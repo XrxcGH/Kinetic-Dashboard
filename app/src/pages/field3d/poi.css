@@ -335,3 +335,60 @@
 .poi-group > .poi-problem {
   margin-top: 4px;
 }
+
+/* ---------------------------------------------------------------- place on the model (item 8 S18) */
+/* The switch, the point it places, the snap choice, where the point is, and six nudge buttons in three columns (one
+   per robot axis: forward and back, left and right, up and down). Every state is an icon and words; the switch also
+   says on or off with aria-pressed. */
+.poi-place-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.poi-place-row .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.poi-place-pos {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.poi-nudges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  gap: 6px;
+  min-width: 0;
+}
+.poi-nudge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  min-height: 40px;
+  height: auto;
+  padding: 4px 6px;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+.poi-nudge-word {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.poi-nudge-axis {
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.poi-nudge:disabled .poi-nudge-axis {
+  color: inherit;
+}

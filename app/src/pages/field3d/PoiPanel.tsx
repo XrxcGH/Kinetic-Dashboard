@@ -4,7 +4,14 @@
 // palette or custom with a contrast-checked label, label text, type, position in the robot frame (inches from the
 // tracking point: +X forward, +Y left, +Z up), yaw, pitch, and roll in degrees, a camera's field of view and resolution
 // (the Limelight 3A preset or custom), visibility, and notes. "Export robot3d.json" saves the file KineticRobot.poi
-// reads and says where it goes. No 3D markers yet: placing points on the model is 8 S18.
+// reads and says where it goes.
+//
+// "Place on the model" (item 8 S18, amendment W17-e): a switch that hands the 3D view's left-button presses on the robot
+// to placing (field/3d/picking.ts: click to put the chosen point on the surface, Shift or "Always snap" to snap to the
+// nearest vertex, edge midpoint, or face center, drag to slide it along the surface, drag the arrow tip to aim it), the
+// point it places, and six nudge buttons (0.25 in a press, 1 in with Shift) along the robot frame's axes, named with
+// their keys; the arrow keys and Page Up and Page Down do the same on the buttons and on the 3D view while placing. The
+// state lives in usePoiStore (`place`, `setPlace`), which the view reads.
 //
 // Every field is a native control with a visible label, so Tab reaches it and screen readers read its name; a number
 // that is not valid shows a message in words under its field (tied by aria-describedby) and changes nothing until it is.
@@ -20,9 +27,10 @@ import {
   CAMERA_PRESETS, POI_TYPES, POI_TYPE_LABEL, cameraFromPreset, parseRobot3d, poiLabelText, type Poi, type PoiType,
 } from '../../../shared/robot3d';
 import {
-  POI_EXPORT_PLACES, POI_PALETTE, POI_LABEL_THEMES, ROBOT3D_FILE_NAME, exportRobot3dText, parsePoiNumber, poiColorProblem, poiLabelInk, poiLabelInks,
+  POI_EXPORT_PLACES, POI_PALETTE, POI_LABEL_THEMES, ROBOT3D_FILE_NAME, exportRobot3dText, parsePoiNumber, placeTargetId, poiColorProblem, poiLabelInk, poiLabelInks,
   poiNameProblem, poiNumberProblem, usePoiStore, type PoiEditResult, type PoiPatch, type PoiTheme,
 } from '../../field/3d/poiStore';
+import { NUDGES, NUDGE_FAST_IN, NUDGE_STEP_IN, nudgeDelta, nudged } from '../../field/3d/picking';
 import { addPoiAuditStates } from './auditStates';
 import type { Field3dPanelContext } from './panels';
 import './poi.css';
@@ -52,6 +60,12 @@ export const POI_TEXT = {
   deleted: (name: string) => `Deleted ${name}. Undo brings it back.`,
   added: (name: string) => `Added ${name} at the tracking point.`,
   undone: 'Undid the last change.',
+  placeHint: 'Click the robot in the 3D view to put the point there. Hold Shift to snap to the nearest vertex, edge midpoint, or face center. Drag along the robot to slide the point, and drag the arrow tip to aim it.',
+  placeOff: 'Off: dragging the 3D view moves the camera.',
+  placeOn: 'On: the 3D view places the point. Drag off the robot to move the camera.',
+  placeNone: 'Add a point first.',
+  nudgeKeys: `Arrow keys move forward, back, left, and right, and Page Up and Page Down move up and down: ${NUDGE_STEP_IN} in a press, ${NUDGE_FAST_IN} in with Shift.`,
+  moved: (name: string, x: number, y: number, z: number) => `Moved ${name} to X ${x}, Y ${y}, Z ${z} in.`,
 } as const;
 
 const DEMO = parseRobot3d(demoSidecar).value;
@@ -88,6 +102,8 @@ export default function PoiPanel({ ctx }: { ctx: Field3dPanelContext }) {
 
   // UI audit states (a no-op outside the audit), once the 3D view has started
   const started = ctx.layers.length > 0;
+  // leaving the page turns "Place on the model" off
+  useEffect(() => () => usePoiStore.getState().setPlace({ on: false, note: '' }), []);
   useEffect(() => {
     if (!started) return;
     return addPoiAuditStates({
@@ -211,6 +227,8 @@ export default function PoiPanel({ ctx }: { ctx: Field3dPanelContext }) {
         </button>
       </div>
 
+      <PlaceSection pois={pois} loading={loading} />
+
       {selected && <PoiEditor key={selected.id} poi={selected} others={pois.filter((p) => p.id !== selected.id)} onStatus={say} />}
 
       <div className="poi-export">
@@ -236,6 +254,112 @@ export default function PoiPanel({ ctx }: { ctx: Field3dPanelContext }) {
         )}
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ place on the model
+
+function PlaceSection({ pois, loading }: { pois: Poi[]; loading: boolean }) {
+  const id = useId();
+  const place = usePoiStore((s) => s.place);
+  const targetId = usePoiStore((s) => placeTargetId(s));
+  const target = pois.find((p) => p.id === targetId) ?? null;
+  const set = usePoiStore.getState().setPlace;
+  const nudge = (key: string, shift: boolean): boolean => {
+    const delta = nudgeDelta(key, shift);
+    if (!delta || !target) return false;
+    const next = nudged(target, delta);
+    if (usePoiStore.getState().edit(target.id, next).ok) set({ note: POI_TEXT.moved(target.name, next.xIn, next.yIn, next.zIn) });
+    return true;
+  };
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (nudge(e.key, e.shiftKey)) e.preventDefault();
+  };
+  const disabled = loading || !target;
+  return (
+    <fieldset className="poi-group poi-place" data-poi-place>
+      <legend>Place on the model</legend>
+      <div className="poi-place-row">
+        <button
+          type="button"
+          className={`btn small${place.on ? ' primary' : ''}`}
+          aria-pressed={place.on}
+          aria-describedby={`${id}-state`}
+          disabled={disabled && !place.on}
+          onClick={() => set({ on: !place.on, note: '' })}
+          data-poi-place-toggle
+        >
+          <Icon name="pencil" size={14} />
+          Place on the model
+        </button>
+      </div>
+      <p id={`${id}-state`} className="poi-line" data-poi-place-state={place.on && target ? 'on' : 'off'}>
+        <Icon name={!target ? 'info' : place.on ? 'check' : 'x'} size={15} />
+        <span>{!target ? POI_TEXT.placeNone : place.on ? POI_TEXT.placeOn : POI_TEXT.placeOff}</span>
+      </p>
+      <div className="poi-field">
+        <label htmlFor={`${id}-target`}>Point to place</label>
+        <select
+          id={`${id}-target`}
+          className="select small"
+          value={targetId ?? ''}
+          disabled={loading || pois.length === 0}
+          onChange={(e) => set({ id: e.currentTarget.value || null, note: '' })}
+          data-poi-place-target
+        >
+          {pois.length === 0 && <option value="">No points</option>}
+          {pois.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name.trim().toLowerCase() === POI_TYPE_LABEL[p.type].toLowerCase() ? p.name : `${p.name} (${POI_TYPE_LABEL[p.type]})`}
+            </option>
+          ))}
+        </select>
+      </div>
+      <label className="checkbox poi-place-snap">
+        <input type="checkbox" checked={place.snap} disabled={disabled} onChange={(e) => set({ snap: e.currentTarget.checked })} data-poi-place-snap />
+        <span>Always snap (Shift snaps too)</span>
+      </label>
+      <p className="hint poi-frame">{POI_TEXT.placeHint}</p>
+      {target && (
+        <p className="poi-place-pos" data-poi-place-pos>
+          {target.name}: X {fmt(target.xIn)}, Y {fmt(target.yIn)}, Z {fmt(target.zIn)} in; yaw {fmt(target.yawDeg)}°, pitch {fmt(target.pitchDeg)}°
+        </p>
+      )}
+      <p className="hint poi-frame">{POI_TEXT.frame}</p>
+      <div className="poi-nudges" role="group" aria-label={target ? `Move ${target.name}` : 'Move the point'} aria-describedby={`${id}-keys`} onKeyDown={onKey} data-poi-nudges>
+        {NUDGES.map((n) => {
+          const axis = n.axis[0] ? `${n.axis[0] > 0 ? '+' : '-'}X` : n.axis[1] ? `${n.axis[1] > 0 ? '+' : '-'}Y` : `${n.axis[2] > 0 ? '+' : '-'}Z`;
+          return (
+            <button
+              key={n.key}
+              type="button"
+              className="btn small ghost poi-nudge"
+              disabled={disabled}
+              aria-label={`${n.word}, ${axis}`}
+              aria-keyshortcuts={n.key}
+              title={`${n.keyName}; Shift moves ${NUDGE_FAST_IN} in`}
+              onClick={(e) => nudge(n.key, e.shiftKey)}
+              data-poi-nudge={n.key}
+            >
+              <span className="poi-nudge-word">{n.word}</span>
+              <span className="poi-nudge-axis">{axis}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p id={`${id}-keys`} className="hint poi-frame">
+        {POI_TEXT.nudgeKeys}
+      </p>
+      <div className="poi-status" role="status" aria-live="polite">
+        {place.note && (
+          <p className="poi-line">
+            <Icon name="info" size={15} />
+            <span>{place.note}</span>
+          </p>
+        )}
+      </div>
+    </fieldset>
   );
 }
 
