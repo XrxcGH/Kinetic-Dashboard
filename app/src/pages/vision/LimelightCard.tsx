@@ -4,7 +4,7 @@
 // robot's Limelight proxy (limelightApi.ts); while competition mode is on the card says the proxy is off and sends
 // nothing.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, robotUrl, useRobot } from '../../robot/store';
 import { HeadButton, InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE } from '../../components/notConnected';
@@ -84,7 +84,6 @@ const STATE_TITLE: Partial<Record<LimelightFailure, string>> = {
 const fmt = (v: number | null | undefined, digits = 1, unit = '') => (v == null ? '–' : `${v.toFixed(digits)}${unit}`);
 
 export default function LimelightCard() {
-  const host = useRobot((s) => s.host);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const blocked = useRobot(robotRequestsBlocked);
   const on = connected && !blocked;
@@ -313,7 +312,7 @@ export default function LimelightCard() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => openExternal(`http://${host}:${WEB_UI_PORT}`, (e) => notify(String(e), 'err'))}
+            onClick={() => openExternal(robotUrl(WEB_UI_PORT), (e) => notify(String(e), 'err'))}
             title="The Limelight’s own settings pages, forwarded by the robot, in your browser"
           >
             <Icon name="external" size={15} /> Limelight web pages
@@ -321,7 +320,7 @@ export default function LimelightCard() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => openExternal(`http://${host}:${STREAM_PORT}`, (e) => notify(String(e), 'err'))}
+            onClick={() => openExternal(robotUrl(STREAM_PORT), (e) => notify(String(e), 'err'))}
             title="The Limelight’s camera stream, forwarded by the robot, in your browser"
           >
             <Icon name="video" size={15} /> Camera stream

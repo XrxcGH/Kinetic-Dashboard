@@ -15,6 +15,7 @@ import {
   visibleOpModeName,
 } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
+import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
@@ -55,6 +56,7 @@ export function ConnectionBar() {
   const lastError = useRobot((s) => s.lastError);
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
+  const link = useRobot((s) => s.link);
   const battery = useBatteryVolts();
   const competitionOff = useCompetitionOff();
   const competitionLocal = useRobot((s) => s.competitionLocal);
@@ -117,6 +119,9 @@ export function ConnectionBar() {
   const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
   const latencyText = `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
+  // Over a USB cable (Settings > Network > Connect over): a "USB" chip in the address well, the device in its tooltip.
+  const usbLink = !replay && status !== 'disconnected' && link?.kind === 'usb' ? link : null;
+  const usbTip = usbLink ? `${connected ? 'Connected' : 'Connecting'} to the robot ${usbLinkTip(usbLink)}. The address is used for Wi-Fi.` : '';
   const build = buildLabel(hello?.build);
   const buildTip = hello?.build?.commit
     ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit} built ${hello.build.time ?? ''}${hello.build.dirty ? ' with uncommitted changes' : ''}`
@@ -140,6 +145,7 @@ export function ConnectionBar() {
     build ?? '',
     recording,
     addr.length,
+    !!usbLink,
   ].join('|');
   // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted).
   const level = useFitLevel(barRef, LV_TIGHT, fitKey, detailsOpen);
@@ -210,7 +216,9 @@ export function ConnectionBar() {
   // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.
-  const statusTip = comp ? comp.long : portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus;
+  const statusTip = comp
+    ? comp.long
+    : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, usbTip].filter(Boolean).join('\n');
   const themeLabel = `Switch to the ${theme === 'dark' ? 'Paper (light)' : 'Ink (dark)'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
@@ -218,7 +226,7 @@ export function ConnectionBar() {
   const detailRows: { k: string; v: string }[] = hasRobot
     ? [
         { k: replay ? 'Source' : 'Robot', v: replay ? 'A recording (not connected)' : robotName },
-        ...(connected && !replay ? [{ k: 'Address', v: `${host}:${port}` }] : []),
+        ...(connected && !replay ? [{ k: 'Address', v: usbLink ? `USB (serial ${usbLink.serial})` : `${host}:${port}` }] : []),
         ...(portReason ? [{ k: 'Port', v: portReason.short }] : []),
         ...(connected && !replay ? [{ k: 'Round trip', v: latencyText }] : []),
         { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : 'None running' },
@@ -233,6 +241,11 @@ export function ConnectionBar() {
       <div className="connbar-group">
         <div className="connbar-addr" ref={addrRef}>
           <span className={`dot ${dot}`} aria-hidden />
+          {usbLink && (
+            <span className="chip" style={{ flex: 'none' }} title={usbTip}>
+              USB<span className="sr-only">: {usbTip}</span>
+            </span>
+          )}
           <input
             className="input mono"
             value={addr}

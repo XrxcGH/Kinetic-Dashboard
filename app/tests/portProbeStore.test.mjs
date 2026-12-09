@@ -159,7 +159,7 @@ test('automatic: 5810 never opens, so 5812 is tried at once; the port is remembe
   assert.equal(st.port, 5812, 'the effective port');
   assert.deepEqual(st.hello.serverPort, { port: 5812, reason: 'fallback-busy' });
   assert.deepEqual(JSON.parse(storage.get('kinetic.robotPorts')), { localhost: 5812 });
-  assert.deepEqual(JSON.parse(storage.get('kinetic.connection')), { host: 'localhost', port: 5812, auto: true });
+  assert.deepEqual(JSON.parse(storage.get('kinetic.connection')), { host: 'localhost', port: 5812, auto: true, over: 'auto', serial: null });
 
   // Next time (the same mode): 5812 first.
   st.disconnect();
@@ -229,7 +229,7 @@ test('a typed port is the only one tried', () => {
   sockets[0].fail();
   assert.deepEqual(ports(), [5810], 'no fallback');
   assert.equal(M.useRobot.getState().lastError, 'Cannot reach ws://localhost:5810/ws. Is the simulator running on this laptop?');
-  assert.deepEqual(JSON.parse(storage.get('kinetic.connection')), { host: 'localhost', port: 5810, auto: false });
+  assert.deepEqual(JSON.parse(storage.get('kinetic.connection')), { host: 'localhost', port: 5810, auto: false, over: 'auto', serial: null });
   // the reconnect keeps the typed port
   M.useRobot.getState().connect();
   assert.deepEqual(ports(), [5810, 5810]);

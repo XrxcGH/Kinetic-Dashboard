@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useThrottledRobot } from '../../dashboard/widgetEnv';
-import { robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl, useRobot } from '../../robot/store';
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
@@ -246,6 +246,8 @@ export function CameraView({
   const config = { ...CAMERA_DEFAULTS, ...raw };
   const fromRobot = config.source === 'robot';
   const host = useRobot((s) => s.host);
+  // Over USB the robot's ports are reached through adb forwards on 127.0.0.1 (robot/link.ts): every URL goes through them.
+  const link = useRobot((s) => s.link);
   const connected = useRobot((s) => s.status === 'connected');
   const replay = useRobot((s) => s.source === 'replay');
   // Competition mode: no stream from the robot (robot cameras, its port 5800, or a custom URL on the robot's address).
@@ -256,7 +258,13 @@ export function CameraView({
   const [attempt, setAttempt] = useState(0);
   const cam = fromRobot ? candidates[Math.min(attempt, Math.max(0, candidates.length - 1))] : undefined;
   const url =
-    config.source === 'custom' ? config.url.trim() : config.source === 'direct' ? `http://${host}:${config.directPort || 5800}/` : cam ? robotHttpUrl(cam.url) : '';
+    config.source === 'custom'
+      ? routeRobotUrl(config.url.trim(), { host, link })
+      : config.source === 'direct'
+        ? robotUrl(config.directPort || 5800, '/', 'http', { host, link })
+        : cam
+          ? robotHttpUrl(cam.url)
+          : '';
   const camName = config.source === 'custom' ? 'The camera' : config.source === 'direct' ? `Port ${config.directPort || 5800}` : cam?.name ?? 'The camera';
   // The marker's topics: the shown robot camera's own (by role) while they are the built-in names.
   const topics = useRobot((s) => s.topics);
