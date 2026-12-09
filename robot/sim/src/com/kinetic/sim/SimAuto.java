@@ -134,8 +134,8 @@ final class SimAuto {
         double[] step(double dt) {
             boolean fresh = sim.simTime - cmdT <= COMMAND_TIMEOUT_S;
             double tx = fresh ? cmdVx : 0, ty = fresh ? cmdVy : 0, tw = fresh ? cmdW : 0;
-            double vMax = BioBuzzConstants.Robot.MAX_SPEED_IN_PER_SEC;
-            double wMax = Math.toRadians(BioBuzzConstants.Robot.MAX_TURN_DEG_PER_SEC);
+            double vMax = DemoConstants.Robot.MAX_SPEED_IN_PER_SEC;
+            double wMax = Math.toRadians(DemoConstants.Robot.MAX_TURN_DEG_PER_SEC);
             double tn = Math.sqrt(tx * tx + ty * ty);
             if (tn > vMax) {
                 tx *= vMax / tn;
@@ -247,7 +247,7 @@ final class SimAuto {
         @Override
         public void execute() {
             double el = KineticCommands.nowS() - t0;
-            feedRequest = el >= BioBuzzConstants.Auto.SETTLE_SEC && sim.atSpeed && pieces() > 0;
+            feedRequest = el >= DemoConstants.Auto.SETTLE_SEC && sim.atSpeed && pieces() > 0;
         }
 
         @Override
@@ -270,7 +270,7 @@ final class SimAuto {
     /** Degrees between the shooter (the back of the robot, the camera side) and the alliance's goal. */
     double aimErrorDeg() {
         double want = Math.atan2(sim.goalY() - sim.poseY, sim.goalX() - sim.poseX);
-        double shooter = sim.heading + Math.toRadians(BioBuzzConstants.Vision.CAMERA_YAW_DEG);
+        double shooter = sim.heading + Math.toRadians(DemoConstants.Vision.CAMERA_YAW_DEG);
         return Math.abs(Math.toDegrees(KineticSim.wrap(want - shooter)));
     }
 
@@ -327,7 +327,7 @@ final class SimAuto {
         KineticAuto.update();
         if (intakeOn && held < CAPACITY) {
             int before = pieces();
-            held = Math.min(CAPACITY, held + dt / Math.max(0.05, BioBuzzConstants.Auto.INTAKE_SEC_PER_PIECE));
+            held = Math.min(CAPACITY, held + dt / Math.max(0.05, DemoConstants.Auto.INTAKE_SEC_PER_PIECE));
             if (pieces() > before) log(String.format(Locale.US, "intake: took a piece (holding %d of %d)", pieces(), CAPACITY));
         }
         logStatus();

@@ -50,7 +50,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 
 | Guide | What it covers |
 |---|---|
-| [Example: team 38063's robot](examples/team-38063.md) | One real team's robot code with Kinetic, as a worked example (the simulator's demo robot is modeled on it): what the team added, the topics it sends, and how Kinetic maps to its test-day checklist. Your robot does not need any of it. |
+| [Example: team 38063's robot](examples/team-38063.md) | One real team's robot code with Kinetic, as a worked example: what the team added, the topics it sends, and how Kinetic maps to its test-day checklist. Your robot does not need any of it. |
 
 ## Safety, always
 

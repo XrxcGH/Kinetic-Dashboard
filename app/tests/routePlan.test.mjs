@@ -25,16 +25,16 @@ import {
 
 const H = -Math.PI / 2;
 const plan = () => ({
-  name: 'Self anchor, shoot, park',
-  id: 'self_anchor_shoot_park',
+  name: 'Shoot and park',
+  id: 'shoot_and_park',
   frame: 'pedro',
   alliance: 'red',
   robot: { w: 16, l: 17.5 },
   totalSec: 8.4,
   steps: [
-    { kind: 'start', pose: [57.924, 9.77, H], t0: 0, t1: 0 },
-    { kind: 'score', label: 'Shoot 3 at the UP cell', pose: [57.924, 9.77, H], target: [57.924, 54.156], count: 3, t0: 0, t1: 2.6 },
-    { kind: 'drive', path: [57.924, 9.77, 40, 60, 22, 120.5], t0: 2.6, t1: 6.2 },
+    { kind: 'start', pose: [57.924, 9.0, H], t0: 0, t1: 0 },
+    { kind: 'score', label: 'Shoot 3 at the UP cell', pose: [57.924, 9.0, H], target: [57.924, 54.156], count: 3, t0: 0, t1: 2.6 },
+    { kind: 'drive', path: [57.924, 9.0, 40, 60, 22, 120.5], t0: 2.6, t1: 6.2 },
     { kind: 'score', pose: [22, 120.5, 0.5], target: [57.924, 54.156], count: 3, t0: 6.2, t1: 8.0 },
     { kind: 'wait', pose: [22, 120.5, 0.5], seconds: 0.4 },
     { kind: 'marker', label: 'Gate', pose: [30, 100, 0] },
@@ -45,8 +45,8 @@ const plan = () => ({
 test('parses an object plan', () => {
   const p = parseRoutePlan(plan());
   assert.ok(p);
-  assert.equal(p.name, 'Self anchor, shoot, park');
-  assert.equal(p.id, 'self_anchor_shoot_park');
+  assert.equal(p.name, 'Shoot and park');
+  assert.equal(p.id, 'shoot_and_park');
   assert.equal(p.frame, 'pedro');
   assert.equal(p.alliance, 'red');
   assert.deepEqual(p.robot, { w: 16, l: 17.5 });
@@ -57,14 +57,14 @@ test('parses an object plan', () => {
   assert.equal(p.steps[3].text, 'Score 3 at (57.9, 54.2)');
   assert.equal(p.steps[2].text, 'Drive to (22.0, 120.5)');
   assert.equal(p.steps[4].text, 'Wait 0.4 s at (22.0, 120.5)');
-  assert.equal(p.steps[0].text, 'Start at (57.9, 9.8)');
+  assert.equal(p.steps[0].text, 'Start at (57.9, 9.0)');
   assert.equal(p.steps[6].text, 'Park at (22.0, 120.5)');
   assert.equal(p.steps[5].text, 'Gate');
   // Badge anchors: the pose, else the halfway point of the drive path.
-  assert.deepEqual(p.steps[0].anchor, [57.924, 9.77]);
+  assert.deepEqual(p.steps[0].anchor, [57.924, 9.0]);
   const a = p.steps[2].anchor;
   assert.ok(a && Number.isFinite(a[0]) && Number.isFinite(a[1]));
-  assert.equal(planSummary(p), 'Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5.');
+  assert.equal(planSummary(p), 'Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5.');
 });
 
 test('parses a JSON string plan, and the live simulator shape', () => {
@@ -72,19 +72,19 @@ test('parses a JSON string plan, and the live simulator shape', () => {
   assert.ok(p);
   assert.equal(p.steps.length, 7);
   const sim = {
-    name: 'Self: shoot 4 from the start, no drive', id: 'self_shoot_only', frame: 'pedro', alliance: 'red',
+    name: 'Shoot 4 from the start, no drive', id: 'shoot_only', frame: 'pedro', alliance: 'red',
     robot: { w: 16, l: 17.5 }, totalSec: 2.6,
     steps: [
-      { kind: 'start', pose: [57.924, 9.77, H], t0: 0, t1: 0, note: 'Anchor start.' },
-      { kind: 'score', label: 'Shoot 4 at the UP cell', pose: [57.924, 9.77, H], target: [57.924, 54.156], count: 4, t0: 0, t1: 2.6 },
-      { kind: 'end', pose: [57.924, 9.77, H], t0: 2.6, t1: 2.6 },
+      { kind: 'start', pose: [57.924, 9.0, H], t0: 0, t1: 0, note: 'Start pose.' },
+      { kind: 'score', label: 'Shoot 4 at the UP cell', pose: [57.924, 9.0, H], target: [57.924, 54.156], count: 4, t0: 0, t1: 2.6 },
+      { kind: 'end', pose: [57.924, 9.0, H], t0: 2.6, t1: 2.6 },
     ],
   };
   const s = parseRoutePlan(JSON.stringify(sim));
   assert.ok(s);
   assert.equal(s.hasExplicitEnd, true);
-  assert.equal(s.steps[0].note, 'Anchor start.');
-  assert.equal(planSummary(s), 'Route Self: shoot 4 from the start, no drive: 3 steps, about 2.6 s, ends at x 57.9, y 9.8.');
+  assert.equal(s.steps[0].note, 'Start pose.');
+  assert.equal(planSummary(s), 'Route Shoot 4 from the start, no drive: 3 steps, about 2.6 s, ends at x 57.9, y 9.0.');
 });
 
 test('rejects garbage', () => {
@@ -368,7 +368,7 @@ test('asFieldFrame and robotSizeFromMeta', () => {
   assert.equal(asFieldFrame('pedro'), 'pedro');
   assert.equal(asFieldFrame(null), undefined);
   assert.equal(asFieldFrame('FTC'), undefined);
-  assert.deepEqual(robotSizeFromMeta({ frame: 'pedro', robot: { w: 17.62, l: 17.8 } }), { w: 17.62, l: 17.8 });
+  assert.deepEqual(robotSizeFromMeta({ frame: 'pedro', robot: { w: 16.5, l: 17.25 } }), { w: 16.5, l: 17.25 });
   assert.deepEqual(robotSizeFromMeta({ robotW: 14, robotL: 16 }), { w: 14, l: 16 });
   assert.equal(robotSizeFromMeta({ robot: { w: 0, l: 18 } }), undefined);
   assert.equal(robotSizeFromMeta({ frame: 'ftc' }), undefined);

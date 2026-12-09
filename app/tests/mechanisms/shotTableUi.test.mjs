@@ -34,18 +34,18 @@ function group(d, v, hits, misses, ago, volts = 12.6) {
 }
 
 const ROWS = [
-  { d: 30, v: 1150 },
-  { d: 39, v: 1200 },
-  { d: 44, v: 1250 },
+  { d: 24, v: 1000 },
+  { d: 36, v: 1150 },
+  { d: 48, v: 1300 },
 ];
 
 /** The audit's seeded log: ready, in the table, more shots needed, too low, and stale (only before the setup). */
 const SEEDED = [
-  ...group(38.5, 1190, 9, 1, 30, 12.6),
-  ...group(30.5, 1150, 9, 1, 40, 12.8),
+  ...group(36.5, 1140, 9, 1, 30, 12.6),
+  ...group(24.5, 1000, 9, 1, 40, 12.8),
   ...group(45.0, 1265, 3, 2, 20, 12.4),
-  ...group(50.0, 1300, 5, 5, 10, 12.2),
-  ...group(26.0, 1100, 4, 2, 300, 13.1),
+  ...group(50.0, 1350, 5, 5, 10, 12.2),
+  ...group(20.0, 950, 4, 2, 300, 13.1),
 ];
 const SETUP_AT = NOW - 120 * MIN;
 const META = {
@@ -53,8 +53,8 @@ const META = {
     setup: SETUP,
     setupAt: SETUP_AT,
     rows: {
-      '30.0': { batteryV: 11.9, setup: { ...SETUP, wheel: 'green 60A' }, at: NOW - 400 * MIN },
-      '39.0': { batteryV: 13.1, setup: SETUP, at: NOW - 60 * MIN },
+      '24.0': { batteryV: 11.9, setup: { ...SETUP, wheel: 'green 60A' }, at: NOW - 400 * MIN },
+      '36.0': { batteryV: 13.1, setup: SETUP, at: NOW - 60 * MIN },
     },
   },
 };
@@ -162,14 +162,14 @@ test('the shot log reads the shot session key, and anything that is not a shot i
   assert.equal(M.SHOT_LOG_KEY, 'kinetic.shotSession');
   assert.match(read('src/pages/shooter/ShotSession.tsx'), /export const SHOT_SESSION_KEY = 'kinetic\.shotSession';/, 'the same key the shot session writes');
   const shots = M.logShots([
-    { id: 5, time: 5, rangeIn: 40, targetTps: 1200, result: 'score', batteryV: 12.5, legal: true },
+    { id: 5, time: 5, rangeIn: 40, targetTps: 1150, result: 'score', batteryV: 12.5, legal: true },
     { id: 7, rangeIn: null, targetTps: null, result: '' }, // an older shot with no time keeps its id as the time
     null,
     [1, 2],
     { note: 'no time' },
   ]);
   assert.equal(shots.length, 2);
-  assert.deepEqual(shots[0], { time: 5, result: 'score', rangeIn: 40, tapedIn: null, targetTps: 1200, batteryV: 12.5, legal: true });
+  assert.deepEqual(shots[0], { time: 5, result: 'score', rangeIn: 40, tapedIn: null, targetTps: 1150, batteryV: 12.5, legal: true });
   assert.equal(shots[1].time, 7);
   assert.equal(shots[1].result, '');
   assert.deepEqual(M.logShots('not a list'), []);
@@ -199,11 +199,11 @@ test('the hit-rate threshold is 10 shots at 80%, and the binomial odds in its co
 });
 
 test('a bin is promoted only when it reaches the threshold: 8 of 10 is ready, 9 of 9 needs more, 7 of 10 is too low', () => {
-  const rows = [{ d: 30, v: 1150 }];
-  const shots = [...group(39, 1200, 8, 2, 30), ...group(45, 1250, 9, 0, 30), ...group(51, 1300, 7, 3, 30)];
+  const rows = [{ d: 24, v: 1000 }];
+  const shots = [...group(39, 1150, 8, 2, 30), ...group(45, 1300, 9, 0, 30), ...group(51, 1350, 7, 3, 30)];
   const bins = byLabel(M.shotBins(shots, rows));
   assert.equal(bins['36–42 in'].status, 'ready');
-  assert.equal(bins['36–42 in'].why, 'Adds a row: 39 in, 1200 ticks/s.');
+  assert.equal(bins['36–42 in'].why, 'Adds a row: 39 in, 1150 ticks/s.');
   assert.equal(bins['42–48 in'].status, 'few');
   assert.equal(bins['42–48 in'].why, 'Needs 10 shots since the setup changed; it has 9.');
   assert.equal(bins['48–54 in'].status, 'low');
@@ -231,35 +231,35 @@ test('the bins match the shot log (makeRates), and shots from before the setup c
   assert.deepEqual(
     bins.map((b) => [b.label, b.status]),
     [
-      ['24–30 in', 'stale'],
-      ['30–36 in', 'inTable'],
+      ['18–24 in', 'stale'],
+      ['24–30 in', 'inTable'],
       ['36–42 in', 'ready'],
       ['42–48 in', 'few'],
       ['48–54 in', 'low'],
     ],
   );
-  assert.equal(by['24–30 in'].n, 0);
-  assert.equal(by['24–30 in'].older, 6);
-  assert.equal(by['24–30 in'].why, 'All 6 shots here are from before the setup changed. Shoot this distance again.');
-  assert.equal(by['30–36 in'].why, 'Row 1 already has 1150 ticks/s near 30.5 in.');
+  assert.equal(by['18–24 in'].n, 0);
+  assert.equal(by['18–24 in'].older, 6);
+  assert.equal(by['18–24 in'].why, 'All 6 shots here are from before the setup changed. Shoot this distance again.');
+  assert.equal(by['24–30 in'].why, 'Row 1 already has 1000 ticks/s near 24.5 in.');
   // the promoted row: the median distance (to 0.5 in) and speed of the scoring shots, and their median volts
   const ready = by['36–42 in'];
-  assert.equal(ready.d, 38.5);
-  assert.equal(ready.v, 1190);
+  assert.equal(ready.d, 36.5);
+  assert.equal(ready.v, 1140);
   assert.equal(ready.batteryV, 12.6);
-  assert.equal(ready.row, 1, 'replaces row 2 (39 in is within the 1 in replace distance)');
-  assert.equal(ready.why, 'Replaces row 2 (39 in, 1200 ticks/s) with 38.5 in, 1190 ticks/s.');
+  assert.equal(ready.row, 1, 'replaces row 2 (36 in is within the 1 in replace distance)');
+  assert.equal(ready.why, 'Replaces row 2 (36 in, 1150 ticks/s) with 36.5 in, 1140 ticks/s.');
 });
 
 test('without a setup time every shot counts; a bin of misses only or without speeds never becomes a row', () => {
   const noSetup = byLabel(M.shotBins(SEEDED, ROWS));
-  assert.equal(noSetup['24–30 in'].status, 'few', 'not stale without a setup time');
-  assert.equal(noSetup['24–30 in'].older, 0);
-  const noSpeed = group(40, 1200, 10, 0, 5).map((s) => ({ ...s, targetTps: null }));
+  assert.equal(noSetup['18–24 in'].status, 'few', 'not stale without a setup time');
+  assert.equal(noSetup['18–24 in'].older, 0);
+  const noSpeed = group(40, 1150, 10, 0, 5).map((s) => ({ ...s, targetTps: null }));
   assert.equal(M.shotBins(noSpeed, ROWS)[0].status, 'noSpeed');
   assert.equal(M.shotBins(noSpeed, ROWS)[0].why, 'The scoring shots have no target speed recorded.');
   // unrated shots (no result chosen yet) are left out, as in the shot log
-  const unrated = group(40, 1200, 10, 0, 5).map((s) => ({ ...s, result: '' }));
+  const unrated = group(40, 1150, 10, 0, 5).map((s) => ({ ...s, result: '' }));
   assert.deepEqual(M.shotBins(unrated, ROWS), []);
 });
 
@@ -268,17 +268,17 @@ test('promoting a ready bin writes its row the way Record row does, and the robo
   const res = M.recordRow(ROWS, ready.d, ready.v, 1.0);
   assert.equal(res.replaced, true);
   assert.equal(res.index, ready.row, 'the row the bin said it replaces');
-  assert.deepEqual(res.rows, [ROWS[0], { d: 38.5, v: 1190 }, ROWS[2]]);
+  assert.deepEqual(res.rows, [ROWS[0], { d: 36.5, v: 1140 }, ROWS[2]]);
   const src = read('src/widgets/special/ShotTableWidget.tsx');
   assert.match(src, /const res = recordRow\(st\.sorted, b\.d, b\.v, st\.config\.replaceWithin\);\n\s*st\.setRows\(res\.rows, res\.index\);/);
   assert.match(src, /useShotMeta\.getState\(\)\.tagRows\(st\.id, \[\{ d: res\.rows\[res\.index\]\.d, batteryV: b\.batteryV \}\]\);/);
   assert.match(src, /if \(b\.status !== 'ready' \|\| b\.d === null \|\| b\.v === null\) return;/, 'only a ready bin is promoted');
   // the promoted table interpolates exactly like before: the clamped straight line through the rows
   const promoted = res.rows;
-  assert.equal(M.velocityAt(promoted, 20), 1150);
-  assert.equal(M.velocityAt(promoted, 38.5), 1190);
-  assert.equal(M.velocityAt(promoted, 41.25), 1220);
-  assert.equal(M.velocityAt(promoted, 60), 1250);
+  assert.equal(M.velocityAt(promoted, 20), 1000);
+  assert.equal(M.velocityAt(promoted, 36.5), 1140);
+  assert.equal(M.velocityAt(promoted, 42.25), 1220);
+  assert.equal(M.velocityAt(promoted, 60), 1300);
 });
 
 // ------------------------------------------------------------------------------------------------ setup and row extras
@@ -292,8 +292,8 @@ test('row extras: keys by distance, stale rows against the current setup, and th
   assert.equal(meta.bad.setup, null, 'a setup of blanks is no setup');
   assert.deepEqual(meta.bad.rows, {});
   const rows = M.withMeta(ROWS, meta[TABLE_ID]);
-  assert.deepEqual(rows[0], { d: 30, v: 1150, batteryV: 11.9, setup: { ...SETUP, wheel: 'green 60A' } });
-  assert.deepEqual(rows[2], { d: 44, v: 1250 }, 'an untagged row has no extras');
+  assert.deepEqual(rows[0], { d: 24, v: 1000, batteryV: 11.9, setup: { ...SETUP, wheel: 'green 60A' } });
+  assert.deepEqual(rows[2], { d: 48, v: 1300 }, 'an untagged row has no extras');
   const status = M.markStale(rows, meta[TABLE_ID].setup).map((s) => s.status);
   assert.deepEqual(status, ['stale', 'current', 'untagged']);
   const spread = M.batterySpread(rows);
@@ -315,7 +315,7 @@ test('the setup store: a change restarts the clock (case and spacing ignored), a
   s.setSetup(id, { wheel: 'green 60A' }, 3000);
   assert.equal(M.useShotMeta.getState().tables[id].setupAt, 3000, 'a different wheel restarts the clock');
   // shots before the change no longer count toward promoting: the same log turns its bin stale
-  const log = group(39, 1200, 10, 0, 0).map((x, i) => ({ ...x, time: 2000 + i }));
+  const log = group(39, 1150, 10, 0, 0).map((x, i) => ({ ...x, time: 2000 + i }));
   assert.equal(M.shotBins(log, [], { setupAt: null })[0].status, 'ready');
   assert.equal(M.shotBins(log, [], { setupAt: M.useShotMeta.getState().tables[id].setupAt })[0].status, 'stale');
   s.tagRows(id, [{ d: 36, batteryV: 12.4 }], 4000);
@@ -362,7 +362,7 @@ test('the editor: the Shots column (icon-free counts with a spoken name), the st
   assert.match(html, /role="radiogroup" aria-label="Fit overlay"/);
   assert.match(html, /<button type="button" class="active"[^>]*>Line<\/button>/);
   assert.match(html, /<b>Guide only:<\/b> RMS error \d+ ticks\/s; leave-one-out needs one more row\./);
-  assert.match(html, /aria-label="Shot table chart: 3 rows from 30 to 44 in, with the live range and speeds and a line fit \(a guide only\)\."/);
+  assert.match(html, /aria-label="Shot table chart: 3 rows from 24 to 48 in, with the live range and speeds and a line fit \(a guide only\)\."/);
   assert.match(html, /Rows were captured between 11\.9 V and 13\.1 V/);
 });
 
@@ -393,7 +393,7 @@ test('the bins table: each status as icon plus words, the rule stated, and Promo
     assert.match(row, /<span class="sp-sr-only">: [^<]+<\/span>/, `${status}: the reason is spoken`);
     assert.equal(row.includes('Promote'), status === 'ready', `${status}: Promote only when ready`);
   }
-  assert.match(html, /aria-label="Promote 36–42 in to a table row: Replaces row 2 \(39 in, 1200 ticks\/s\) with 38\.5 in, 1190 ticks\/s\."/);
+  assert.match(html, /aria-label="Promote 36–42 in to a table row: Replaces row 2 \(36 in, 1150 ticks\/s\) with 36\.5 in, 1140 ticks\/s\."/);
   assert.match(html, /> Replace row 2<\/button>/);
   assert.match(html, /None since the change<span class="muted"> · 6 older<\/span>/);
 });

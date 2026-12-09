@@ -445,10 +445,13 @@ export function launchRows(delta: number, base: Omit<SessionShot, 'id' | 'pendin
 }
 
 /** Last "dip on feed" (% of target) after the flywheel reached speed, from the recent history. */
-function recentDip(targetTopic: string, actualTopic: string): number | undefined {
+/** The at-speed band the dip is measured against: a fraction of the target, with a floor in the speed's units. */
+export type DipBand = { frac: number; floor: number };
+
+function recentDip(targetTopic: string, actualTopic: string, band: DipBand): number | undefined {
   const a = getSeries(actualTopic);
   if (!a || !a.t.length) return undefined;
-  const s = computeStepStats(getSeries(targetTopic), a, { bandFrac: 0.06, bandFloor: 20, minStep: 50, lookbackS: 60, now: a.t[a.t.length - 1] });
+  const s = computeStepStats(getSeries(targetTopic), a, { bandFrac: band.frac, bandFloor: band.floor, minStep: 50, lookbackS: 60, now: a.t[a.t.length - 1] });
   return s.dipPct ?? undefined;
 }
 
@@ -470,11 +473,14 @@ function useLaunchTopicNames(): string {
 
 export function ShotSession({
   tableConfig,
+  dipBand,
   pack = null,
   alliance,
   match,
 }: {
   tableConfig: ShotTableConfig;
+  /** The Flywheel tuner's at-speed band, so the recorded dip uses the band the team set there. */
+  dipBand: DipBand;
   /** The active season pack (its result words and launch rules); null = the generic words and no launch-area rule. */
   pack?: SeasonPack | null;
   /** The team's alliance for `own` and `opponent` launch areas; default: the Auto Builder project's alliance. */
@@ -526,7 +532,7 @@ export function ShotSession({
       rangeIn: r.d,
       targetTps: r.v,
       actualTps: r.actual,
-      dipPct: recentDip(table.config.targetTopic, table.config.actualTopic),
+      dipPct: recentDip(table.config.targetTopic, table.config.actualTopic, dipBand),
       tapedIn: null,
       result: '',
       note: '',

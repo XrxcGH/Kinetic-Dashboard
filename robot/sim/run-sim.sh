@@ -11,7 +11,7 @@
 # (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
 # --interop-demo adds synthetic stand-ins for other FTC libraries, mirrored through Kinetic's adapters (com.kinetic.adapt,
 # compiled in): an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay), and an autoTransition
-# ("Manual TeleOp") on "Auto Route Picker"; without it every default topic stays as it was.
+# ("Driver TeleOp") on "Route Chooser Auto"; without it every default topic stays as it was.
 # --profile demo (the default) is the demo robot; drive adds the "Kinetic Drive Tuning" OpMode on a simulated mecanum
 # drive (Drive Tuning tests end to end, the drive simulator faults); mechanisms adds "Kinetic Mechanism Tuning" with a
 # simulated lift (liftLeft, liftRight, limit switch liftDown), arm, wrist servo, and launcher on three hubs (the

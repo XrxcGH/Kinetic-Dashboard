@@ -158,7 +158,7 @@ const REAL_CATCHES = [
   { src: 'app/src/components/tunables/TunableEditor.tsx:247 (title)', kind: 'label', rule: 'double-space', text: '- X  (Shift: x10, Alt: /10)' },
   { src: 'app/src/components/tunables/tunableMeta.ts:164', kind: 'sentence', rule: 'double-space', text: 'X = X   (code X, saved on the robot)' },
   { src: 'app/src/widgets/special/FieldWidget.tsx:911 (canvas text)', kind: 'label', rule: 'double-space', text: 'x X  y X in  X' },
-  { src: 'app/src/widgets/special/ShotTableWidget.tsx:278 (title)', kind: 'label', rule: 'ellipsis', text: 'Copy the rows as Java ({30.0, 1150.0}, ...)' },
+  { src: 'app/src/widgets/special/ShotTableWidget.tsx:278 (title)', kind: 'label', rule: 'ellipsis', text: 'Copy the rows as Java ({24.0, 1000.0}, ...)' },
 ];
 
 test('real strings from the repo that the rules catch (26)', () => {

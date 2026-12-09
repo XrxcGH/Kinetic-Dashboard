@@ -81,25 +81,25 @@ after(() => {
 });
 
 const ROWS = [
-  { d: 30, v: 1150, out: [0.2] },
-  { d: 39, v: 1200, out: [0.35] },
-  { d: 44, v: 1250, out: [0.4] },
+  { d: 24, v: 1000, out: [0.2] },
+  { d: 36, v: 1150, out: [0.35] },
+  { d: 48, v: 1300, out: [0.4] },
 ];
 
 // ------------------------------------------------------------------------------------------- runtime unchanged
 
 test('velocityAt and inRange are unchanged, and the model is re-exported from shotTable.ts', () => {
   const rows = ROWS.map(({ d, v }) => ({ d, v }));
-  assert.equal(T.velocityAt(rows, 20), 1150);
-  assert.equal(T.velocityAt(rows, 30), 1150);
-  assert.equal(T.velocityAt(rows, 34.5), 1175);
-  assert.equal(T.velocityAt(rows, 41.5), 1225);
-  assert.equal(T.velocityAt(rows, 60), 1250);
+  assert.equal(T.velocityAt(rows, 20), 1000);
+  assert.equal(T.velocityAt(rows, 24), 1000);
+  assert.equal(T.velocityAt(rows, 30), 1075);
+  assert.equal(T.velocityAt(rows, 42), 1225);
+  assert.equal(T.velocityAt(rows, 60), 1300);
   assert.ok(Number.isNaN(T.velocityAt([], 10)));
-  assert.equal(T.inRange(rows, 30), true);
-  assert.equal(T.inRange(rows, 44), true);
-  assert.equal(T.inRange(rows, 29.9), false);
-  assert.equal(T.inRange(rows, 31, 2), false);
+  assert.equal(T.inRange(rows, 24), true);
+  assert.equal(T.inRange(rows, 48), true);
+  assert.equal(T.inRange(rows, 23.9), false);
+  assert.equal(T.inRange(rows, 25, 2), false);
   assert.equal(T.inRange([], 30), false);
   for (const name of ['columnAt', 'outputsAt', 'rowEvidence', 'markStale', 'fitShotCurve', 'batterySpread', 'lutExport']) {
     assert.equal(typeof T[name], 'function', `${name} from shotTable.ts`);
@@ -113,18 +113,18 @@ test('the speed column interpolates exactly like velocityAt', () => {
 // ------------------------------------------------------------------------------------------- columns
 
 test('extra output columns parse, interpolate like the speed, and go back to the robot value', () => {
-  const rows = parseTableValue([[30, 1150, 0.2], [39, 1200, 0.35], [44, 1250, 0.4]]);
+  const rows = parseTableValue([[24, 1000, 0.2], [36, 1150, 0.35], [48, 1300, 0.4]]);
   assert.deepEqual(rows, ROWS);
   assert.equal(outputCount(rows), 1);
-  const at = outputsAt(rows, 34.5);
-  assert.equal(at.v, 1175);
+  const at = outputsAt(rows, 30);
+  assert.equal(at.v, 1075);
   assert.ok(Math.abs(at.out[0] - 0.275) < 1e-12);
   assert.equal(outputsAt(rows, 10).out[0], 0.2);
   assert.equal(outputsAt(rows, 90).out[0], 0.4);
-  assert.deepEqual(tableValue(rows), [[30, 1150, 0.2], [39, 1200, 0.35], [44, 1250, 0.4]]);
+  assert.deepEqual(tableValue(rows), [[24, 1000, 0.2], [36, 1150, 0.35], [48, 1300, 0.4]]);
   // a two-column table stays two columns; a short row is padded with NaN so the editor flags it
-  assert.deepEqual(tableValue(parseTableValue([[30, 1150], [40, 1200]])), [[30, 1150], [40, 1200]]);
-  const ragged = tableValue([{ d: 30, v: 1150, out: [0.2, 7] }, { d: 40, v: 1200 }]);
+  assert.deepEqual(tableValue(parseTableValue([[24, 1000], [36, 1150]])), [[24, 1000], [36, 1150]]);
+  const ragged = tableValue([{ d: 24, v: 1000, out: [0.2, 7] }, { d: 36, v: 1150 }]);
   assert.equal(ragged[1].length, 4);
   assert.ok(Number.isNaN(ragged[1][2]));
   assert.deepEqual(parseTableValue('junk'), []);
@@ -135,13 +135,13 @@ test('extra output columns parse, interpolate like the speed, and go back to the
 
 test('evidence: each rated shot counts for its nearest row within 3 in, with the median battery', () => {
   const shots = [
-    { result: 'score', tapedIn: 31, batteryV: 12.9 },
-    { result: 'miss', rangeIn: 29, batteryV: 12.7 },
-    { result: 'score', tapedIn: 30.5, rangeIn: 50, batteryV: 12.5 }, // the taped distance wins
-    { result: 'score', tapedIn: 38, batteryV: 13.1 },
-    { result: 'high', tapedIn: 41.4, batteryV: 13.0 }, // nearer 39 than 44
+    { result: 'score', tapedIn: 25, batteryV: 12.9 },
+    { result: 'miss', rangeIn: 23, batteryV: 12.7 },
+    { result: 'score', tapedIn: 24.5, rangeIn: 47, batteryV: 12.5 }, // the taped distance wins
+    { result: 'score', tapedIn: 35, batteryV: 13.1 },
+    { result: 'high', tapedIn: 38.4, batteryV: 13.0 }, // within 3 in of 36
     { result: 'score', tapedIn: 52 }, // beyond 3 in of the last row
-    { result: '', tapedIn: 30 }, // no result yet
+    { result: '', tapedIn: 24 }, // no result yet
     { result: 'score' }, // no distance
   ];
   const ev = rowEvidence(ROWS, shots);
@@ -152,10 +152,13 @@ test('evidence: each rated shot counts for its nearest row within 3 in, with the
   assert.equal(ev[2].rate, null);
   assert.equal(ev[2].batteryV, null);
   // a result id in neither vocabulary is left out of the counts and of the battery median alike
-  const odd = rowEvidence(ROWS, [...shots, { result: 'no-such-result', tapedIn: 30, batteryV: 9.0 }, { result: 'no-such-result', tapedIn: 30, batteryV: 9.1 }]);
+  const odd = rowEvidence(ROWS, [...shots, { result: 'no-such-result', tapedIn: 24, batteryV: 9.0 }, { result: 'no-such-result', tapedIn: 24, batteryV: 9.1 }]);
   assert.deepEqual([odd[0].n, odd[0].batteryV], [3, 12.7]);
   // a wider reach takes the far shot too
   assert.equal(rowEvidence(ROWS, shots, { withinIn: 10 })[2].n, 1);
+  // a shot within reach of two rows counts for the nearer one (2.4 in from 40, 2.6 in from 45)
+  const pair = rowEvidence([{ d: 40, v: 1 }, { d: 45, v: 2 }], [{ result: 'score', tapedIn: 42.4 }]);
+  assert.deepEqual(pair.map((e) => e.n), [1, 0]);
   // the row's own captured volts win over the evidence
   assert.equal(rowBattery({ d: 30, v: 1, batteryV: 13.4 }, ev[0]), 13.4);
   assert.equal(rowBattery({ d: 30, v: 1 }, ev[0]), 12.7);
@@ -238,7 +241,7 @@ test('a noisy straight table: the line wins on leave-one-out error', () => {
 });
 
 test('fits need enough rows to judge them, fit any output column, and skip missing values', () => {
-  const two = [{ d: 30, v: 1150 }, { d: 40, v: 1200 }];
+  const two = [{ d: 24, v: 1000 }, { d: 36, v: 1150 }];
   const f = fitShotCurve(two, 1);
   assert.equal(f.ok, false);
   assert.equal(f.reason, 'A line needs at least 3 rows to judge it; the table has 2.');
@@ -267,15 +270,15 @@ test('fits need enough rows to judge them, fit any output column, and skip missi
 test('LUT export: one lut.add per row, sorted, and every lookup strictly inside the first and last rows', () => {
   const e = lutExport([ROWS[2], ROWS[0], ROWS[1]]);
   assert.equal(e.ok, true, e.reason);
-  assert.deepEqual(e.lines, ['lut.add(30.0, 1150.0);', 'lut.add(39.0, 1200.0);', 'lut.add(44.0, 1250.0);']);
-  assert.equal(e.java, 'lut.add(30.0, 1150.0);\nlut.add(39.0, 1200.0);\nlut.add(44.0, 1250.0);\nlut.createLUT();');
-  assert.ok(e.queryMin > 30 && e.queryMax < 44, `${e.queryMin} to ${e.queryMax}`);
-  assert.equal(e.getJava, 'lut.get(Math.max(30.01, Math.min(43.99, distanceIn)))');
-  assert.equal(e.note, 'InterpLUT refuses a distance at or beyond its first and last rows, so clamp each lookup to 30.01 to 43.99 in, strictly inside them.');
+  assert.deepEqual(e.lines, ['lut.add(24.0, 1000.0);', 'lut.add(36.0, 1150.0);', 'lut.add(48.0, 1300.0);']);
+  assert.equal(e.java, 'lut.add(24.0, 1000.0);\nlut.add(36.0, 1150.0);\nlut.add(48.0, 1300.0);\nlut.createLUT();');
+  assert.ok(e.queryMin > 24 && e.queryMax < 48, `${e.queryMin} to ${e.queryMax}`);
+  assert.equal(e.getJava, 'lut.get(Math.max(24.01, Math.min(47.99, distanceIn)))');
+  assert.equal(e.note, 'InterpLUT refuses a distance at or beyond its first and last rows, so clamp each lookup to 24.01 to 47.99 in, strictly inside them.');
   // an output column, and names of the caller's choosing
   const hood = lutExport(ROWS, { column: 0, variable: 'hoodLut', distance: 'range' });
-  assert.deepEqual(hood.lines, ['hoodLut.add(30.0, 0.2);', 'hoodLut.add(39.0, 0.35);', 'hoodLut.add(44.0, 0.4);']);
-  assert.match(hood.getJava, /^hoodLut\.get\(Math\.max\(30\.01, Math\.min\(43\.99, range\)\)\)$/);
+  assert.deepEqual(hood.lines, ['hoodLut.add(24.0, 0.2);', 'hoodLut.add(36.0, 0.35);', 'hoodLut.add(48.0, 0.4);']);
+  assert.match(hood.getJava, /^hoodLut\.get\(Math\.max\(24\.01, Math\.min\(47\.99, range\)\)\)$/);
 });
 
 test('LUT export keeps the margin inside rows that are very close together, and refuses a bad table', () => {

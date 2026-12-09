@@ -225,11 +225,11 @@ const TOPICS = {
   'Field/Target': topic('Field/Target', undefined),
 };
 
-// Hand values (sceneFrame.test.mjs): the red start pose, Pedro (57.924, 9.77, -90 deg) = FTC (60.904, -12.75, 0 deg),
-// world (-0.32385, 0, 1.5469616), yaw -pi/2.
-const RED_START_PEDRO = [57.924, 9.77, -Math.PI / 2];
-const RED_START_FTC = [60.904, -12.75, 0];
-const RED_START_WORLD = [-0.32385, 0, 1.5469616];
+// Hand values (sceneFrame.test.mjs): the red start pose, Pedro (57.924, 9.0, -90 deg) = FTC (61.674, -12.75, 0 deg),
+// world (-0.32385, 0, 1.5665196), yaw -pi/2.
+const RED_START_PEDRO = [57.924, 9.0, -Math.PI / 2];
+const RED_START_FTC = [61.674, -12.75, 0];
+const RED_START_WORLD = [-0.32385, 0, 1.5665196];
 
 test('pose topics: main by poseRank, the vision ghost by role, the target by Field/Target; a ghost is never the main', () => {
   assert.deepEqual(poseTopicsOf(TOPICS), { main: 'Field/Robot', vision: 'Field/Vision', target: 'Field/Target' });
@@ -267,7 +267,7 @@ test('ghost transforms per frame: the same physical pose lands on the same world
     near(by[id].world.yaw, -Math.PI / 2, 1e-12, `${id} yaw`);
     // the matrix's origin is the pose point, and robot +X (forward) points along the heading (Pedro -y = world +Z)
     nearVec(transformPoint(by[id].matrix, [0, 0, 0]), RED_START_WORLD, 1e-9);
-    nearVec(transformPoint(by[id].matrix, [10, 0, 0]), pedroToWorld(S, [57.924, -0.23, 0]), 1e-9, `${id} forward`);
+    nearVec(transformPoint(by[id].matrix, [10, 0, 0]), pedroToWorld(S, [57.924, -1.0, 0]), 1e-9, `${id} forward`);
   }
   // the field center, facing -x: world origin, robot forward is world -X
   nearVec(by.target.world.position, [0, 0, 0], 1e-12);
@@ -303,7 +303,7 @@ test('trail: the last seconds in world meters, lifted, thinned to the cap', () =
   nearVec([...thin.slice(-3)], pedroToWorld(S, [100, 0, 0.3]), 1e-6, 'the last point is kept');
   assert.equal(trailWorldPositions(pts.slice(0, 1), 'pedro', S).length, 0);
   // the same trail in the ftc frame lands where the ftc points are
-  const ftc = trailWorldPositions([{ t: 0, x: 60.904, y: -12.75, h: 0 }, { t: 1, x: 60.904, y: -12.75, h: 0 }], 'ftc', S, { liftIn: 0 });
+  const ftc = trailWorldPositions([{ t: 0, x: 61.674, y: -12.75, h: 0 }, { t: 1, x: 61.674, y: -12.75, h: 0 }], 'ftc', S, { liftIn: 0 });
   nearVec([...ftc.slice(0, 3)], RED_START_WORLD, 1e-6);
 });
 

@@ -1420,7 +1420,7 @@ Older code that sends the usual names keeps working: `Kinetic.vision("Limelight"
 
 Other defaults that are names, not topics:
 
-- **Shooter & Vision quick-run buttons**: the OpModes named **Shooter Tuner** and **Limelight Diagnostic**, else the first OpMode whose name fits (change them with **Quick-run OpModes** on that page).
+- **Shooter & Vision quick-run buttons**: the first OpMode whose name fits (a shooter or flywheel tuner, and a vision or Limelight check or diagnostic); change them with **Quick-run OpModes** on that page.
 - **Hardware name check**: the string fields of a tunables group named `Hardware` (or `HardwareNames`, `HardwareMap`, or `HardwareConfig`), for example `MyConstants.Hardware`, or a list you type on the Hardware page.
 - **Shot table record button**: `Shooter/Record row`, when the Shot table's **Record row** is set to press the robot's button.
 

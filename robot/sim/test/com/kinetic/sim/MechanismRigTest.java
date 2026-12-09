@@ -63,10 +63,10 @@ public class MechanismRigTest {
     public void aMotorsCurrentIsCountedOnceInTheBatterySolve() {
         KineticSim.MechanismRig rig = rig();
         assertTrue(rig.plantDriven(KineticSim.MechanismRig.LIFT_LEFT, false));
-        assertFalse("a demo motor is the demo's load", rig.plantDriven("intakeMotor", true));
-        rig.motor("intakeMotor"); // a roller test borrows it: its default plant draws its current while tuning
-        assertTrue(rig.plantDriven("intakeMotor", true));
-        assertFalse("after tuning it is the demo's again", rig.plantDriven("intakeMotor", false));
+        assertFalse("a demo motor is the demo's load", rig.plantDriven(DemoConstants.Hardware.INTAKE_MOTOR, true));
+        rig.motor(DemoConstants.Hardware.INTAKE_MOTOR); // a roller test borrows it: its default plant draws its current while tuning
+        assertTrue(rig.plantDriven(DemoConstants.Hardware.INTAKE_MOTOR, true));
+        assertFalse("after tuning it is the demo's again", rig.plantDriven(DemoConstants.Hardware.INTAKE_MOTOR, false));
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 import com.kinetic.sim.physics.FlywheelLoad;
 
 import org.junit.Test;
@@ -40,7 +40,7 @@ public class HeadlessDeterminismTest {
         }
         if (s.physicsFlywheel != null) s.physicsFlywheel.addDevices(s.motors, s.servos);
         Kinetic.setFieldFrame("pedro");
-        Kinetic.tunables(BioBuzzConstants.class);
+        Kinetic.tunables(DemoConstants.class);
         KineticSim.route();
         KineticSim.alliance();
         KineticSim.declareControls();
@@ -55,7 +55,7 @@ public class HeadlessDeterminismTest {
     static List<String> trace(KineticSim s) {
         List<String> out = new ArrayList<String>();
         KineticSim.SimOpModeControl ops = s.new SimOpModeControl();
-        ops.init("Auto Route Picker");
+        ops.init(KineticSim.ROUTE_AUTO);
         s.loopOnce(0);
         ops.start();
         for (int tick = 1; tick < TICKS; tick++) {
@@ -135,7 +135,7 @@ public class HeadlessDeterminismTest {
     @Test
     public void theHitModelNeedsTheTableSpeedAndTheHood() {
         KineticSim.PhysicsFlywheel pf = new KineticSim.PhysicsFlywheel(null, null);
-        double range = 39;
+        double range = 36;
         double want = KineticSim.shotTable(range);
         FlywheelLoad load = new FlywheelLoad();
         double hood = KineticSim.PhysicsFlywheel.hoodTable(range);
@@ -146,6 +146,6 @@ public class HeadlessDeterminismTest {
         assertFalse(pf.hit(right, range, hood + 0.2));
         // the hood table spans the shot table's rows
         assertEquals(KineticSim.PhysicsFlywheel.HOOD_NEAR, KineticSim.PhysicsFlywheel.hoodTable(0), 0);
-        assertEquals(KineticSim.PhysicsFlywheel.HOOD_FAR, KineticSim.PhysicsFlywheel.hoodTable(44), 1e-12);
+        assertEquals(KineticSim.PhysicsFlywheel.HOOD_FAR, KineticSim.PhysicsFlywheel.hoodTable(48), 1e-12);
     }
 }

@@ -2,6 +2,13 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- Simulator: the demo robot now uses generic names (Driver TeleOp, Route Chooser Auto, Flywheel Tuner, Hardware Check, and so on), generic route ids, device names, and measurements, and its tunables are under `DemoConstants`. Values saved under the old names no longer apply. To reseed the demo autos and tunables, stop the simulator, delete `robot/sim/data/autos` and `robot/sim/data/tunables.json`, and start it again.
+- **Shooter** page: the **Quick-run OpModes** default to the first OpMode whose name fits (a shooter or flywheel tuner, and a vision or Limelight check). A name you chose before is kept.
+- **Shooter** page: the shooter model's launch angle (60°) and exit height (12 in), and the defaults of the **Flywheel tuner** (an at-speed band of 5% or at least 25 ticks/s, step B at 1150 ticks/s) and the **Trajectory** panel (36 in at 1150 ticks/s), are placeholders. Replace them with your own measurements. A card you changed before keeps all the values it saved then, including the old defaults; type your own numbers into those fields.
+- **Shooter** page: the **Shot session** measures the flywheel dip with the **Flywheel tuner**'s at-speed band (5% or at least 25 ticks/s by default) instead of a fixed band of 6% or at least 20 ticks/s.
+
 ## 1.8.1
 
 - **Hardware** page: on a real Control Hub, the configured devices and the hub readings now show as soon as the robot starts. Before, the list stayed empty until an OpMode's INIT, because the robot library read it before the Robot Controller had loaded the active configuration. The library now reads the list again whenever the configuration loads or changes (checked once a second, never in your OpMode's loop, and with no hub reads in competition mode).

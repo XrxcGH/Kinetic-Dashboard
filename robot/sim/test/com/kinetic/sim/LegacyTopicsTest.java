@@ -3,7 +3,7 @@ package com.kinetic.sim;
 import com.kinetic.Kinetic;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -162,7 +162,7 @@ public class LegacyTopicsTest {
     public static void setUpDemo() {
         sim = newDemo();
         Kinetic.setFieldFrame("pedro");
-        Kinetic.tunables(BioBuzzConstants.class);
+        Kinetic.tunables(DemoConstants.class);
         KineticSim.route();
         KineticSim.alliance();
         Kinetic.button("Shooter/Record row");
@@ -181,7 +181,7 @@ public class LegacyTopicsTest {
         demoRun.setUpRoleTopics();
         demoRun.simHubs.readToggles();
         KineticSim.SimOpModeControl demoOps = demoRun.new SimOpModeControl();
-        demoOps.init("Manual TeleOp");
+        demoOps.init(KineticSim.TELEOP);
         demoRun.step(0);
         demoOps.start();
         for (int tick = 1; tick < 150; tick++) demoRun.step(tick);
@@ -206,7 +206,7 @@ public class LegacyTopicsTest {
         mech.mechRig.setUpTopics();
         mech.simHubs.readToggles();
         KineticSim.SimOpModeControl ops = mech.new SimOpModeControl();
-        ops.init("Manual TeleOp");
+        ops.init(KineticSim.TELEOP);
         mech.step(0);
         ops.start();
         for (int tick = 1; tick < 150; tick++) mech.step(tick);

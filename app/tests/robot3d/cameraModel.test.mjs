@@ -1,7 +1,7 @@
 // Unit tests for field/cameraModel.ts, the shared camera model (VISION-TOOLS-SPEC §4.2; item 8 plan S3, C5; A8):
 // FOV <-> intrinsics, pinhole projection, tag corners in the SDK order, ray to floor, and predicted tx/ty in the sim's
 // convention, against the shared fixture tests/fixtures/camera/predicted-txty.json and a line-for-line port of the
-// KineticSim Limelight formula. The red start case is fieldcad/verified.md finding 2.
+// KineticSim Limelight formula, for the simulator's demo robot mount.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,9 +73,9 @@ function unrolled(camera) {
 
 /**
  * KineticSim's Limelight block, line for line (robot/sim/.../KineticSim.java, the "Limelight" section): the camera mount
- * from BioBuzzConstants.Vision, `ty = atan2(TAG_Z - CAMERA_HEIGHT_IN, flat) - CAMERA_PITCH_UP_DEG`, and the rolled flag.
+ * from DemoConstants.Vision, `ty = atan2(TAG_Z - CAMERA_HEIGHT_IN, flat) - CAMERA_PITCH_UP_DEG`, and the rolled flag.
  */
-function simLimelight(poseX, poseY, heading, tag, normal, m = { fwd: -3.655, left: 0, h: 14.25, yaw: 180, pitch: 40, rolled: true }) {
+function simLimelight(poseX, poseY, heading, tag, normal, m = { fwd: -4, left: 0, h: 12, yaw: 180, pitch: 30, rolled: true }) {
   const wrap = (a) => {
     while (a > Math.PI) a -= 2 * Math.PI;
     while (a < -Math.PI) a += 2 * Math.PI;
@@ -276,28 +276,28 @@ test('projectTagCorners: the red start camera sees all four red1 tags, upright b
   const xs = tags.map((t) => projectFieldPoint(plain, t.center).px);
   assert.deepEqual([...xs].sort((p, q) => p - q), xs);
   // Behind the camera: null.
-  assert.equal(projectTagCorners(plain, { center: [57.924, 0, 14.25], normal: [0, 1, 0] }, 3.25), null);
+  assert.equal(projectTagCorners(plain, { center: [57.924, 0, 12], normal: [0, 1, 0] }, 3.25), null);
 });
 
 // ------------------------------------------------------------------------------------------------ the red start case
 
-test('red start (verified.md finding 2): camera pose, distance, elevation, ty before and after the roll, incidence', () => {
+test('red start: camera pose, distance, elevation, ty before and after the roll, incidence', () => {
   const start = fixture.cases.find((c) => c.id === 'red-start');
   const camera = cameraFor(start.robotPose);
   const camIn = [camera.pose.x, camera.pose.y, camera.pose.z];
-  nearVec(camIn, [57.924, 13.425, 14.25], 1e-9, 'camera position');
+  nearVec(camIn, [57.924, 13.0, 12], 1e-9, 'camera position');
   near(camera.pose.yawRad / D, 90, 1e-9, 'camera yaw');
-  near(camera.pose.pitchRad / D, 40, 1e-9, 'camera pitch');
+  near(camera.pose.pitchRad / D, 30, 1e-9, 'camera pitch');
   near(Math.abs(camera.pose.rollRad / D), 180, 1e-9, 'camera roll');
   const los = lineOfSight(camIn, start.target);
-  near(los.horizontalIn, 44.362, 0.001, 'horizontal distance');
-  near(los.elevationRad / D, 38.60, 0.005, 'elevation');
+  near(los.horizontalIn, 44.787, 0.001, 'horizontal distance');
+  near(los.elevationRad / D, 40.06, 0.005, 'elevation');
   const before = predictTxTy(unrolled(camera), start.target);
   const after = predictTxTy(camera, start.target);
-  near(before.tyDeg, -1.40, 0.005, 'ty before the 180 degree roll');
-  near(after.tyDeg, 1.40, 0.005, 'ty after the roll');
+  near(before.tyDeg, 10.06, 0.005, 'ty before the 180 degree roll');
+  near(after.tyDeg, -10.06, 0.005, 'ty after the roll');
   near(after.txDeg, -before.txDeg, 1e-9, 'tx flips with the roll');
-  near(incidenceRad(camIn, start.target, start.targetNormal) / D, 21.4, 0.005, 'incidence');
+  near(incidenceRad(camIn, start.target, start.targetNormal) / D, 19.94, 0.005, 'incidence');
   // The pinhole convention agrees on the crosshair line (tx about 0).
   const pin = predictTxTy(camera, start.target, 'pinhole');
   near(pin.tyDeg, after.tyDeg, 0.01, 'pinhole ty');
@@ -343,7 +343,7 @@ test('predictTxTy reproduces the KineticSim formula to 0.01 degree across the fi
           for (const rolled of [true, false]) {
             const mount = { ...fixture.mount, rollDeg: rolled ? 180 : 0 };
             const camera = cameraFor({ x, y, headingDeg: h }, mount);
-            const sim = simLimelight(x, y, h * D, target, normal, { fwd: -3.655, left: 0, h: 14.25, yaw: 180, pitch: 40, rolled });
+            const sim = simLimelight(x, y, h * D, target, normal, { fwd: -4, left: 0, h: 12, yaw: 180, pitch: 30, rolled });
             const got = predictTxTy(camera, target);
             near(angDiff(got.txDeg, sim.tx), 0, 0.01, `tx at (${x}, ${y}, ${h})`);
             near(got.tyDeg, sim.ty, 0.01, `ty at (${x}, ${y}, ${h})`);
@@ -367,7 +367,7 @@ test('predictTxTy reproduces the KineticSim formula to 0.01 degree across the fi
 });
 
 test('predictTxTy: a general roll turns the (tx, ty) pair; the pinhole convention turns their tangents', () => {
-  const base = { x: 57.924, y: 20, z: 14.25, yawRad: 90 * D, pitchRad: 40 * D, rollRad: 0 };
+  const base = { x: 57.924, y: 20, z: 12, yawRad: 90 * D, pitchRad: 30 * D, rollRad: 0 };
   const target = [60, 57.787, 49.666];
   const t0 = predictTxTy({ pose: base, intrinsics }, target);
   const p0 = predictTxTy({ pose: base, intrinsics }, target, 'pinhole');
@@ -392,7 +392,7 @@ test('predictTxTy: a general roll turns the (tx, ty) pair; the pinhole conventio
   const side = predictTxTy({ pose: base, intrinsics }, [80, 40, 40]);
   const sidePin = predictTxTy({ pose: base, intrinsics }, [80, 40, 40], 'pinhole');
   assert.ok(Math.abs(side.tyDeg - sidePin.tyDeg) > 0.1, 'the conventions drift apart away from the crosshair');
-  assert.equal(predictTxTy({ pose: base, intrinsics }, [57.924, 0, 14.25], 'pinhole'), null);
+  assert.equal(predictTxTy({ pose: base, intrinsics }, [57.924, 0, 12], 'pinhole'), null);
   assert.ok(predictTxTy({ pose: base, intrinsics }, [57.924, 20, 40]), 'sim answers straight above the camera');
 });
 

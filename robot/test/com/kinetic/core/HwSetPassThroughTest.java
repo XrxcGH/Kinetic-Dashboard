@@ -184,7 +184,7 @@ public class HwSetPassThroughTest {
         assertTrue(msg, msg.startsWith("Device commands are accepted only while the \"Kinetic Device Tester\" OpMode"));
         assertEquals(msg, refusal("t", "hwSet", "prop", "currentLimit", "value", 4));
 
-        core.setOpModeState("Manual TeleOp", "INIT");
+        core.setOpModeState("Driver TeleOp", "INIT");
         core.setHwSetHandler(tester);
         assertEquals("another OpMode", msg, refusal("t", "hwSet", "prop", "clearFault"));
         assertEquals(1, tester.calls.size());

@@ -116,7 +116,7 @@ export function parseChecklist(markdown: string): Checklist {
   return { title, blocks, items };
 }
 
-/** Strings inside double quotes or bold markers, e.g. "Manual TeleOp" or **Pinpoint Live**, used to link items to OpModes and telemetry. */
+/** Strings inside double quotes or bold markers, e.g. "Driver TeleOp" or **Odometry Live**, used to link items to OpModes and telemetry. */
 export function quotedPhrases(s: string): string[] {
   const out = new Set<string>();
   for (const m of s.matchAll(/["“]([^"”]{2,80})["”]/g)) out.add(m[1].trim());

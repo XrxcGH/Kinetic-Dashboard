@@ -3565,7 +3565,7 @@ async function main() {
       const ops = st?.opmodes || [];
       const pick =
         kind === 'teleop'
-          ? ops.find((o) => o.name === 'Manual TeleOp') || ops.find((o) => o.flavor === 'TELEOP')
+          ? ops.find((o) => o.name === 'Driver TeleOp') || ops.find((o) => o.flavor === 'TELEOP')
           : ops.find((o) => o.flavor === 'AUTONOMOUS');
       if (!pick) {
         notes.push(`No ${kind} OpMode on the simulator; skipped those passes.`);
@@ -4056,11 +4056,11 @@ async function visitShotTable(page, combo, p) {
         const shots = [];
         // [distance in, target ticks/s, hits, misses, minutes ago, battery V]
         const groups = [
-          [38.5, 1190, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
-          [30.5, 1150, 9, 1, 40, 12.8], // in the table already (row 1 has 1150 ticks/s)
+          [36.5, 1140, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
+          [24.5, 1000, 9, 1, 40, 12.8], // in the table already (row 1 has 1000 ticks/s)
           [45.0, 1265, 3, 2, 20, 12.4], // needs more shots
-          [50.0, 1300, 5, 5, 10, 12.2], // scores too low
-          [26.0, 1100, 4, 2, 300, 13.1], // only before the setup changed: stale
+          [50.0, 1350, 5, 5, 10, 12.2], // scores too low
+          [20.0, 950, 4, 2, 300, 13.1], // only before the setup changed: stale
         ];
         for (const [d, v, hits, misses, ago, volts] of groups) {
           for (let i = 0; i < hits + misses; i++) {
@@ -4077,8 +4077,8 @@ async function visitShotTable(page, combo, p) {
               setup,
               setupAt: now - 120 * 60000,
               rows: {
-                '30.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
-                '39.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
+                '24.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
+                '36.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
               },
             },
           }),
@@ -4128,7 +4128,7 @@ async function visitShotTable(page, combo, p) {
  * view" tab is added through the prelude's audit tab (the same reload visitTextInput uses) with three cards: every
  * mechanism the robot sends with the details strip, one mechanism at the minimum size, and app-only bars (scale and
  * offset, a servo track, a turret with a target topic, and a roller).  With the simulator
- * connected (sim started with --profile mechanisms), "Manual TeleOp" is started under the OpMode lock so the cards draw
+ * connected (sim started with --profile mechanisms), "Driver TeleOp" is started under the OpMode lock so the cards draw
  * the simulator's real lift and arm with their targets, error, AtTarget, and soft limits; the strip is checked with its
  * TELEOP window and another mechanism chosen, then the settings dialog.  Mechanisms: with the same OpMode running, a new
  * lift's Calibrate step shows the live view of the simulator's Lift.  Each state keeps a screenshot, and one log line
@@ -4178,7 +4178,7 @@ async function visitMechanismView(page, combo, p) {
         runNotes.add('The mechanism view steps (S32) with real mechanisms need a simulator started with --profile mechanisms; this simulator has none, so they run in the separate mechanisms run (README, "Once with the mechanisms simulator").');
         return;
       }
-      const op = (st?.opmodes || []).find((o) => o.name === 'Manual TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
+      const op = (st?.opmodes || []).find((o) => o.name === 'Driver TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
       if (!op || activeName(st?.state)) {
         runNotes.add('The mechanism view steps (S32) with real mechanisms ran only where the simulator was idle and has a TeleOp OpMode.');
         return;

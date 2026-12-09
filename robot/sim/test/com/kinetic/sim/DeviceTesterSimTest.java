@@ -3,7 +3,7 @@ package com.kinetic.sim;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.Topic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 import com.kinetic.sim.physics.SimFaults;
 
 import org.junit.Before;
@@ -157,7 +157,7 @@ public class DeviceTesterSimTest {
         assertEquals("The sign check power must be 0.15 to 0.25 (got 0.300)", refusal(LAUNCHER, "signCheck", 0.3));
         assertEquals("The sign check power must be 0.15 to 0.25 (got -0.200)", refusal(LAUNCHER, "signCheck", -0.2));
         assertEquals("Value must be finite", refusal(LAUNCHER, "signCheck", Double.NaN));
-        assertEquals("'feeder' is not a motor; the sign check needs a motor and its encoder",
+        assertEquals("'" + Hardware.FEEDER + "' is not a motor; the sign check needs a motor and its encoder",
                 refusal(Hardware.FEEDER, "signCheck", 0.2));
         assertEquals("'wrist' is not a motor; the sign check needs a motor and its encoder",
                 refusal(WRIST, "signCheck", 0.2));
@@ -379,12 +379,12 @@ public class DeviceTesterSimTest {
         assertEquals("The servo minimum must be below its maximum (min 0.900, max 0.800)",
                 refusal(WRIST, "servoMin", 0.9));
         assertEquals("'arm' is not a servo; a range applies to servos only", refusal("arm", "servoMin", 0.1));
-        assertEquals("'feeder' is not a servo; a range applies to servos only", refusal(Hardware.FEEDER, "servoMin", 0.1));
+        assertEquals("'" + Hardware.FEEDER + "' is not a servo; a range applies to servos only", refusal(Hardware.FEEDER, "servoMin", 0.1));
         assertEquals("No servo named 'claw' in the active configuration", refusal("claw", "servoMax", 0.5));
         assertEquals("'wrist' is a servo; set its position instead", refusal(WRIST, "power", 0.5));
         assertEquals("'wrist' does not support velocity control", refusal(WRIST, "velocity", 100));
         assertEquals("'arm' is not a servo; set its power instead", refusal("arm", "position", 0.5));
-        assertEquals("'feeder' is not a servo; set its power instead", refusal(Hardware.FEEDER, "position", 0.5));
+        assertEquals("'" + Hardware.FEEDER + "' is not a servo; set its power instead", refusal(Hardware.FEEDER, "position", 0.5));
 
         // the clamp lasts for this run of the tester only
         ops.stop();
@@ -411,12 +411,12 @@ public class DeviceTesterSimTest {
         assertEquals("pwmEnable needs 1 (on) or 0 (off) (got 0.500)", refusal(WRIST, "pwmEnable", 0.5));
         assertEquals("'arm' is not a servo; turning PWM on or off applies to servos only", refusal("arm", "pwmEnable", 0));
         // a continuous servo has PWM control too; with PWM off it goes limp
-        assertEquals("feeder PWM range 700 to 2,400 µs", cmd(Hardware.FEEDER, "pwmLow", 700));
-        assertEquals("feeder PWM off (the servo goes limp)", cmd(Hardware.FEEDER, "pwmEnable", 0));
+        assertEquals(Hardware.FEEDER + " PWM range 700 to 2,400 µs", cmd(Hardware.FEEDER, "pwmLow", 700));
+        assertEquals(Hardware.FEEDER + " PWM off (the servo goes limp)", cmd(Hardware.FEEDER, "pwmEnable", 0));
         cmd(Hardware.FEEDER, "power", 0.5);
         step(1);
         assertEquals(0, s.crServos.get(Hardware.FEEDER)[0], 0);
-        assertEquals("feeder PWM on", cmd(Hardware.FEEDER, "pwmEnable", 1));
+        assertEquals(Hardware.FEEDER + " PWM on", cmd(Hardware.FEEDER, "pwmEnable", 1));
         cmd(Hardware.FEEDER, "power", 0.5);
         step(1);
         assertEquals(0.5, s.crServos.get(Hardware.FEEDER)[0], 0);

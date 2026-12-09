@@ -356,7 +356,7 @@ export function planDurationSec(plan: RoutePlanView): number | undefined {
   return max;
 }
 
-/** One sentence for screen readers: "Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5."
+/** One sentence for screen readers: "Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5."
  *  opts.end false: without where it ends (a short form where the end flag and the route card show it). */
 export function planSummary(plan: RoutePlanView, opts: { end?: boolean } = {}): string {
   const title = (plan.name ?? plan.id ?? '').replace(/[.\s]+$/, '');

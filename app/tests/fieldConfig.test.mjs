@@ -140,7 +140,7 @@ test('robotSizeOf: widget, then robot code, then route, then the Auto Builder pr
 });
 
 test('robotSizeText names the source', () => {
-  assert.equal(robotSizeText({ w: 17.625, l: 17.8, source: 'robot' }), '17.63 × 17.8 in, from the robot code');
+  assert.equal(robotSizeText({ w: 16.125, l: 17.5, source: 'robot' }), '16.13 × 17.5 in, from the robot code');
   assert.equal(robotSizeText({ w: 16, l: 16, source: 'widget' }), '16 × 16 in, set here');
   assert.equal(robotSizeText({ w: 16, l: 17.5, source: 'route' }), "16 × 17.5 in, from the robot code's route");
   assert.equal(robotSizeText({ w: 17.5, l: 19, source: 'project' }), '17.5 × 19 in, from the Auto Builder project');

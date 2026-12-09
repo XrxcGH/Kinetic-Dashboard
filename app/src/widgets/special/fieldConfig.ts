@@ -382,7 +382,7 @@ export function inchesText(n: number): string {
   return String(Math.round(n * 100) / 100);
 }
 
-/** "17.62 × 17.8 in from the robot code" and the like, for settings hints. */
+/** "18 × 18 in from the robot code" and the like, for settings hints. */
 export function robotSizeText(r: { w: number; l: number; source: RobotSizeSource }): string {
   const size = `${inchesText(r.w)} × ${inchesText(r.l)} in`;
   switch (r.source) {

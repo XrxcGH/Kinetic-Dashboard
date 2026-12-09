@@ -200,8 +200,8 @@ export type FieldOp =
 
 /** A planned autonomous route (topic kind 'route', type 'json'), drawn by the Field widget. Inches, radians. */
 export interface RoutePlan {
-  name?: string;                 // title, e.g. "Self anchor, shoot, park"
-  id?: string;                   // machine id, e.g. "self_anchor_shoot_park"
+  name?: string;                 // title, e.g. "Shoot and park"
+  id?: string;                   // machine id, e.g. "shoot_and_park"
   frame?: 'pedro' | 'ftc' | null; // default (absent or null): the topic's meta.frame, else the widget's frame
   alliance?: 'red' | 'blue';     // path ink defaults to the alliance color
   color?: string;                // path ink override
