@@ -59,8 +59,8 @@ function portText(d: DeviceInfo): string | null {
 
 /**
  * Where a device is connected, in words: "Control Hub, port 0", "Expansion Hub 2, servo port 1", "Control Hub, I2C
- * bus 1", "Ethernet, 172.29.0.1", or "USB"; for a hub, how it is connected (hubLinkText).  The SDK's text as is when none
- * of these can be read from it, and "" when there is none.
+ * bus 1", "Ethernet, 172.29.0.1", or "USB"; for a hub, how it is connected (hubLinkText).  The SDK's text as is when
+ * none of these can be read from it, and "" when there is none.
  */
 export function connectionText(d: DeviceInfo, devices: readonly DeviceInfo[]): string {
   if (d.type === 'LynxModule') {
