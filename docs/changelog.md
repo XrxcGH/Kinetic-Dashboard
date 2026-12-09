@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.8.2
 
 - **Settings > Network**: a new **Connect over** choice (Automatic, Wi-Fi, or USB cable) lets Kinetic reach the robot through a USB cable (with adb) while the laptop stays on another Wi-Fi network. Automatic uses USB when exactly one Control Hub is plugged in. The connection, robot web apps, the Limelight, cameras, robot logs, code downloads, and the Road Runner and Pedro Pathing tuning tools all work over the cable, and Kinetic reconnects by itself after you unplug and plug the cable back in. The connection bar and status bar say USB, and a **Laptop adapters** row shows which network adapter reaches the robot (for a second Wi-Fi adapter on the robot network). Kinetic only sets up and removes its own adb port forwards and sends the robot no other adb commands. As before, no USB cable is allowed during matches.
 - Robot library: `Kinetic.targetPose(x, y, heading)` publishes the pose the robot is driving to, drawn on the **Field** as a dashed outline labeled Target. `Kinetic.setRobotExtents(front, rear, left, right)` describes a robot that turns about a point that is not the center of its box: the **Field** draws the box off-center, with the dot and heading arrow at the turning point. Settings > Project can set the same per-side distances.
