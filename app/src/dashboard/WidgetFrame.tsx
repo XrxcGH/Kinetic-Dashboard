@@ -464,10 +464,11 @@ function WidgetFrameImpl({
             onBlur={(e) => commitRename(e.target.value)}
           />
         ) : (
-          // A title longer than its card ends in an ellipsis on purpose: the full title is in the tooltip (titleHint
+          // A title longer than its card wraps to a second line inside the title bar (same bar height on every card);
+          // only a title longer than two lines ends in an ellipsis.  The full title is always in the tooltip (titleHint
           // starts with it) and in the card's aria-label.
           <span
-            className="wf-name truncate"
+            className="wf-name"
             title={titleHint}
             data-audit-allow-truncate
             onDoubleClick={(e) => {

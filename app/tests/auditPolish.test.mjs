@@ -38,10 +38,15 @@ test('Drive Station: the OpMode chip ellipsizes inside, with the full name in it
   assert.match(rule(src('pages/driver/driver.css'), '.ds-tel-head'), /flex-wrap:\s*wrap/, 'a long name moves to its own row first');
 });
 
-test('Dashboard: a widget title that does not fit is an intended ellipsis with the full title as its tooltip', () => {
+test('Dashboard: a widget title that does not fit wraps to two lines, with the full title as its tooltip', () => {
   const tsx = src('dashboard/WidgetFrame.tsx');
-  const at = tsx.indexOf('className="wf-name truncate"');
-  assert.ok(at >= 0);
+  const at = tsx.indexOf('className="wf-name"');
+  assert.ok(at >= 0, 'no one-line ellipsis class on the title');
+  const name = rule(src('dashboard/dashboard.css'), '.wf-name');
+  assert.match(name, /-webkit-line-clamp:\s*2/, 'two lines before an ellipsis');
+  assert.match(name, /white-space:\s*normal/);
+  assert.match(name, /line-height:\s*1\.15/, 'two lines fit the 36 px title bar');
+  assert.doesNotMatch(rule(src('dashboard/dashboard.css'), '.wf-title'), /min-height/, 'the bar keeps one height on every card');
   const span = tsx.slice(at, tsx.indexOf('>', tsx.indexOf('data-audit-allow-truncate', at)));
   assert.match(span, /title=\{titleHint\}/);
   assert.match(span, /data-audit-allow-truncate/);

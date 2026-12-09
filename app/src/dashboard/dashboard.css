@@ -1010,9 +1010,20 @@
   height: 16px;
   margin-right: 4px;
 }
+/* A long title wraps to a second line in the same 36 px bar (two lines of 13.5 px at 1.15 are 31 px); past two lines it
+   ends in an ellipsis, with the full title in its tooltip. */
 .wf-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
   padding: 0 2px;
+  line-height: 1.15;
   text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .wf-rename {
   width: 100%;
