@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.8.3
 
 - **Field** widget: the robot's size from `Kinetic.setRobotSize` or `Kinetic.setRobotExtents` is known before the robot code sends any pose, for example in an OpMode that sends a pose only after the camera sees a tag, and is used for any pose topic that carries no size of its own (also in the **Shooter** page's **Shot session**). Robot library: the size is also published on its own as `Kinetic/RobotSize` (role `robotSize`), only when it changes and not in competition mode. A pose topic's size still wins.
 - **Hardware** page and **Hub health** widget: with no OpMode in INIT or running, **Bulk reads** says "Set by the OpMode" instead of warning that it is OFF. Each OpMode sets its own mode, and the SDK sets OFF until one does. The warning shows only while an OpMode is in INIT or running.
