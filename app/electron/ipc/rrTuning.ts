@@ -52,6 +52,11 @@ export function rrTuningHost(v: unknown): string | null {
   return host;
 }
 
+/** A port the caller passed (the USB forward of 8080), or null when it is missing or not a TCP port. */
+export function rrTuningPort(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 65536 ? v : null;
+}
+
 const isKind = (v: unknown): v is RrTuningKind => typeof v === 'string' && (RR_TUNING_KINDS as readonly string[]).includes(v);
 
 /** The X-Filename header reduced to a safe base name (no folders, no control characters), or undefined. */
@@ -110,17 +115,19 @@ export function createRrTuningClient(opts: RrTuningClientOptions = {}) {
   const headersTimeoutMs = opts.headersTimeoutMs ?? HEADERS_TIMEOUT_MS;
   const maxBytes = opts.maxBytes ?? MAX_BYTES;
 
-  async function fetchLatest(hostArg: unknown, kindArg: unknown): Promise<RrTuningFetchResult> {
+  async function fetchLatest(hostArg: unknown, kindArg: unknown, portArg?: unknown): Promise<RrTuningFetchResult> {
     // The kind is echoed as given so the caller can match the answer to its request.
     const kind = (typeof kindArg === 'string' ? kindArg : '') as RrTuningKind;
     const fail = (): RrTuningFetchResult => ({ ok: false, kind, error: FETCH_FALLBACK });
     const host = rrTuningHost(hostArg);
     if (!host || !isKind(kindArg)) return fail();
+    const at = portArg === undefined || portArg === null ? port : rrTuningPort(portArg);
+    if (at == null) return fail();
     const head = new AbortController();
     const headTimer = setTimeout(() => head.abort(), headersTimeoutMs);
     try {
       const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), head.signal]);
-      const r = await doFetch(`http://${host}:${port}/tuning/${kindArg}/latest.json`, { signal, redirect: 'error' });
+      const r = await doFetch(`http://${host}:${at}/tuning/${kindArg}/latest.json`, { signal, redirect: 'error' });
       clearTimeout(headTimer);
       if (r.status !== 200) {
         await r.body?.cancel().catch(() => {});
@@ -149,5 +156,5 @@ let client: RrTuningClient | null = null;
 const theClient = (): RrTuningClient => (client ??= createRrTuningClient());
 
 export const rrTuningHandlers = {
-  'rrTuning.fetch': (host, kind) => theClient().fetch(host, kind),
+  'rrTuning.fetch': (host, kind, port) => theClient().fetch(host, kind, port),
 } satisfies Record<string, Handler>;

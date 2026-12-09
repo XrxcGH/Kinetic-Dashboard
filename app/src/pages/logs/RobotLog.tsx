@@ -10,7 +10,7 @@
 // again (R704).
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HTTP_ENDPOINTS } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';
 import { isElectron, native } from '../../lib/ipc';
 import { useNav } from '../../lib/nav';
 import { usePersistentState } from '../../lib/storage';
@@ -346,7 +346,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
       return;
     }
     if (!isWifiLog(held)) return;
-    const { host, port } = useRobot.getState();
+    const ep = robotServerEndpoint();
     const name = `robotControllerLog-${held === 'full' ? '' : 'tail-'}${fileStamp()}.txt`;
     setSaving(true);
     try {
@@ -356,7 +356,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
         let written = dest;
         try {
           if (robotRequestsBlocked()) throw new Error('Competition mode is on');
-          written = (await native.robot.downloadRobotLog(host, port, dest, held === 'full')) || dest;
+          written = (await native.robot.downloadRobotLog(ep.host, ep.port, dest, held === 'full', ep.rcPort)) || dest;
         } catch (e) {
           if (loaded == null) throw e;
           await native.fs.writeText(dest, loaded.text);

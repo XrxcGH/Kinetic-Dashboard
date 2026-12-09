@@ -11,6 +11,7 @@ import { useRobot } from '../robot/store';
 import { portReasonText } from '../robot/portProbe';
 import { addrText, BATTERY, batteryLevel, OP_STATE, useBatteryVolts, useCompetitionOff, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
+import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
 import { competitionLine } from '../components/notConnected';
 import { UpdateChip } from './update/UpdateChip';
@@ -97,6 +98,7 @@ export function StatusBar() {
   const opModeState = useRobot((s) => s.opModeState);
   const latencyMs = useRobot((s) => s.latencyMs);
   const source = useRobot((s) => s.source);
+  const link = useRobot((s) => s.link);
   // The battery by role (batteryVolts, else Robot/Battery), in the connection bar's format (robot/format.ts).
   const battery = useBatteryVolts() ?? null;
   const competitionOff = useCompetitionOff();
@@ -113,7 +115,9 @@ export function StatusBar() {
   const connected = status === 'connected' && !replay;
   const connecting = status === 'connecting' && !replay;
   // The effective address ("localhost:5812" only off the default port).  While Kinetic tries both ports, the host alone.
-  const addr = connecting && portAuto ? host : addrText(host, port);
+  // Over a USB cable: "USB", with the device in the tooltip (Settings > Network > Connect over).
+  const usb = (connected || connecting) && link?.kind === 'usb' ? link : null;
+  const addr = usb ? 'USB' : connecting && portAuto ? host : addrText(host, port);
   const portReason = connected ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // Competition mode keeps Kinetic off the robot on purpose: the same status word as the connection bar.
   const comp =
@@ -139,7 +143,7 @@ export function StatusBar() {
           tone: 'ok',
           icon: '✓',
           text: level >= LV_SHORT_CONN ? 'Robot: connected' : `Robot: connected (${addr})`,
-          tip: `Connected to the robot at ${addr}${portReason ? `. ${portReason.tip}` : ''}`,
+          tip: `Connected to the robot ${usb ? usbLinkTip(usb) : `at ${addr}`}${portReason ? `. ${portReason.tip}` : ''}`,
         }
       : comp
         ? { tone: 'off', icon: '⏻', text: level >= LV_SHORT_CONN ? 'Robot: off' : 'Robot: off (competition mode)', tip: comp.long }
@@ -147,8 +151,12 @@ export function StatusBar() {
         ? {
             tone: 'warn',
             icon: '',
-            text: level >= LV_SHORT_CONN ? 'Robot: connecting…' : `Robot: connecting to ${addr}…`,
-            tip: portAuto ? `Trying to reach the robot at ${host} on ports ${DEFAULT_PORT} and ${FALLBACK_PORT}` : `Trying to reach the robot at ${addr}`,
+            text: level >= LV_SHORT_CONN ? 'Robot: connecting…' : usb ? 'Robot: connecting over USB…' : `Robot: connecting to ${addr}…`,
+            tip: usb
+              ? `Trying to reach the robot ${usbLinkTip(usb)}`
+              : portAuto
+                ? `Trying to reach the robot at ${host} on ports ${DEFAULT_PORT} and ${FALLBACK_PORT}`
+                : `Trying to reach the robot at ${addr}`,
           }
         : { tone: 'err', icon: '✕', text: 'Robot: disconnected', tip: 'Not connected. Enter the robot address in the top bar and press Connect.' };
   // While competition mode keeps Kinetic off, the middle says so (and where to turn it off) instead of "Waiting for a

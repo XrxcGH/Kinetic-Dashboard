@@ -4,7 +4,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 
 | Tab | What is in it |
 |---|---|
-| **Network** | Your team number and name, where the robot is, competition mode, and how often widgets redraw. |
+| **Network** | Your team number and name, where the robot is and how to reach it (Wi-Fi or a USB cable), competition mode, and how often widgets redraw. |
 | **Appearance** | The mode (Ink or Paper), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
@@ -28,7 +28,41 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 |---|---|
 | **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
 | **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot. Leave **Port** empty (it says **Automatic**): Kinetic tries 5810, then 5812, starting with the port that worked last time for that address. Type a port only if your robot uses another one; then only that port is tried. In the connection bar, `address:port` does the same. Press **Enter** or **Connect**. |
+| **Connect over** | **Automatic** (the default), **Wi-Fi**, or **USB cable**. See [Connect over](#connect-over). |
+| **USB devices** | The USB devices adb lists (not shown for **Wi-Fi**). Pick the robot here when more than one is plugged in. **Refresh** looks again. |
+| **Laptop adapters** | Which of the laptop's network adapters is on the robot network: **Robot network: Wi-Fi 2 (192.168.43.5)**, or **This laptop is not on the robot network: connect over USB, or add a second Wi-Fi adapter.** See [Two networks at once](#two-networks-at-once). |
 | **Reconnect automatically** | Keep trying when the connection drops, for example after a robot restart. |
+
+### Connect over
+
+Kinetic reaches the robot in one of two ways. Over **Wi-Fi**, the laptop joins the robot's Wi-Fi network and connects to the robot address. Over a **USB cable**, the laptop's Wi-Fi can stay on another network (home or school Wi-Fi, for example), and Kinetic talks to the robot through the cable.
+
+| Choice | What Kinetic does |
+|---|---|
+| **Automatic** (the default) | USB when exactly one Control Hub is plugged into the laptop, else Wi-Fi at the robot address. An address on this laptop (the simulator, `localhost`) always uses that address. |
+| **Wi-Fi** | The robot address, as typed, over whatever network the laptop is on. |
+| **USB cable** | The device picked under **USB devices**, or the only one plugged in. Use this for a phone Robot Controller (Automatic picks only a Control Hub). |
+
+Over USB, Kinetic uses adb (from the Android SDK platform-tools, the same adb that **Code & Deploy** uses to install your code). It runs `adb forward` for each robot port it opens: the Kinetic server (5810, and 5812 for the fallback), the Robot Controller console (8080, which also serves FTC Dashboard), the Limelight pages and stream that the robot forwards (5801 and 5800), Panels (8001), and Pedro Pathing's tuner (10158 and 12649). Each one goes to a free port on this laptop (`127.0.0.1`). Everything in Kinetic that reaches the robot uses these forwards: the connection, the **Robot Web Apps** page, the Limelight card on **Vision**, camera widgets, the robot logs and autos that Kinetic reads, downloading the robot's code (**Code & Deploy**) or log files (**Logs**) to a folder, the **Open Robot Controller console** button on **Hardware**, and Road Runner's tuning import and the Pedro Pathing AutoTune bridge on **Drive Tuning**. A camera on another port gets its forward when the camera widget first asks for it. On **Drive Tuning**, the forwards are used when the address box there holds the robot address; any other address is reached as typed.
+
+- **Set up**: plug the Control Hub's USB-C port into the laptop with a data cable (a charge-only cable shows nothing). A phone Robot Controller needs USB debugging turned on in its developer options, and asks once to allow this laptop.
+- **What changes on the robot**: nothing. Kinetic sends only host-side adb commands (`devices`, `forward`, `forward --list`, and `forward --remove`). It removes its own forwards when you switch to **Wi-Fi**, turn on competition mode, or quit Kinetic, and leaves other programs' forwards alone. If Kinetic stopped without quitting, it reuses or removes its old forwards the next time it connects over USB.
+- **Unplug and plug in again**: the connection drops, and Kinetic sets up the forwards again and reconnects within a few seconds of the cable going back in.
+- **Several devices**: Automatic uses USB only when exactly one Control Hub is listed. With **USB cable**, pick the robot under **USB devices** (each shows its model and serial number).
+- **Where it shows**: the connection bar shows a **USB** chip in the address box, and the status bar reads **Robot: connected (USB)**. Their tooltips name the device and its serial number. **Robot details** shows **Address: USB (serial ...)**.
+- **adb not found**: Kinetic looks for adb in the Android SDK's `platform-tools` folder (from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or the usual Android Studio location), then on `PATH`. Install Android Studio and open it once, or install Google's SDK Platform-Tools (on a Mac, `brew install --cask android-platform-tools`), then press **Refresh**.
+- **In a web browser**: the plain-browser version of Kinetic cannot run adb, so it connects over Wi-Fi only, and **USB cable** says so.
+
+Competition mode is the same over USB: Kinetic makes no robot connection and runs no adb command, and a laptop cabled to the robot during a match is not allowed either (see [Match rules](controllers.md#match-rules)).
+
+### Two networks at once
+
+One Wi-Fi adapter joins one network at a time, so the laptop's built-in Wi-Fi cannot be on home Wi-Fi and the robot's Wi-Fi together. To stay on both:
+
+- **Connect over USB** (above), and keep the built-in Wi-Fi on home Wi-Fi.
+- **Add a second Wi-Fi adapter** (a USB Wi-Fi adapter): join the robot's Wi-Fi with it, and keep the built-in Wi-Fi on home Wi-Fi. Or put the laptop on home Ethernet and join the robot's Wi-Fi with the built-in Wi-Fi.
+
+**Laptop adapters** shows which adapter has an address on the robot's network, for example **Robot network: Wi-Fi 2 (192.168.43.5)**. When a Wi-Fi connection fails, the connection message says whether the laptop is on the robot network. Windows sends traffic for the robot's addresses (`192.168.43.x` for a Control Hub) to the adapter that is on that network, and everything else to the adapter with the lowest metric. If web pages stop loading after you join the robot's Wi-Fi, Windows is sending internet traffic to the robot: raise the robot adapter's interface metric (see [Two networks at once](troubleshooting.md#two-networks-at-once) in Troubleshooting).
 
 **Robot server port** shows up while Kinetic is connected to a robot. It says which port the robot's Kinetic server is on and why, for example **5812** because another program was using 5810 when the robot app started, or because NextFTC's telemetry server (which also uses 5810) is in the robot code. The connection bar's **Robot details** and the status bar's tooltip say the same.
 

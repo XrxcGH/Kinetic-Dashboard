@@ -229,8 +229,8 @@ test('the store probes both ports only in automatic mode, and never in competiti
   // competition mode returns before any socket is opened
   const connect = src.slice(src.indexOf('    connect(host, port) {'), src.indexOf('    setServerConfig(cfg) {'));
   const comp = connect.indexOf('if (get().competitionLocal) {');
-  assert.ok(comp > 0 && comp < connect.indexOf('openSocket(h, ports, 0)'));
-  assert.match(connect.slice(comp, connect.indexOf('openSocket(h, ports, 0)')), /return;\n\s+\}/);
+  assert.ok(comp > 0 && comp < connect.indexOf('startLink(h, ports)'));
+  assert.match(connect.slice(comp, connect.indexOf('startLink(h, ports)')), /return;\n\s+\}/);
   // the wrong-server guard and the remembered port
   assert.match(src, /isKineticHello\(msg\)/);
   assert.match(src, /rememberPort\(readJSON<unknown>\(ROBOT_PORTS_KEY, \{\}\), h, p\)/);

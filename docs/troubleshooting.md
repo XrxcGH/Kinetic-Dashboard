@@ -4,7 +4,8 @@
 
 | Check | How |
 |---|---|
-| The laptop is on the **robot's** Wi-Fi | Windows Wi-Fi menu. The Driver Station's network name is the same one. |
+| The laptop is on the **robot's** Wi-Fi | Windows Wi-Fi menu. The Driver Station's network name is the same one. The connection message says whether any laptop adapter is on the robot's network. To stay on home Wi-Fi, connect over USB or add a second Wi-Fi adapter (see [Two networks at once](#two-networks-at-once)). |
+| Connected over USB | **Settings > Network > Connect over** says how Kinetic reaches the robot. Over USB, see [Kinetic does not connect over USB](#kinetic-does-not-connect-over-usb). |
 | The address is right | `192.168.43.1` for a Control Hub, `192.168.49.1` for a phone robot controller, `localhost` for the simulator. |
 | The robot app runs Kinetic | The deployed code must include the Kinetic library (see [Put Kinetic in your robot code](robot-setup.md)). Open `http://192.168.43.1:5810/` in a browser, and `http://192.168.43.1:5812/` too (the port Kinetic uses when 5810 is taken; see [Kinetic shows port 5812](#kinetic-shows-port-5812)): one of them says Kinetic is running. If `http://192.168.43.1:8080` (the Robot Controller console) opens but neither `:5810` nor `:5812` does, the robot is reachable and the library is not installed: install it and deploy, or see [Without the Kinetic library](getting-started.md#without-the-kinetic-library). Kinetic notices this by itself after about 20 seconds and shows **! No Kinetic library on the robot** in the connection bar (the row under Kinetic's title bar); click it for the setup guide. |
 | Your team uses OnBot Java or Blocks only | The library has to be built into the Robot Controller app once from Android Studio: see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks). |
@@ -13,6 +14,31 @@
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait.
+
+## Kinetic does not connect over USB
+
+| Check | How |
+|---|---|
+| adb is installed | **Settings > Network > USB devices** says where Kinetic looked when it cannot find adb. Install Android Studio and open it once (it installs the platform-tools), or install Google's SDK Platform-Tools and add the folder to `PATH`; on a Mac, `brew install --cask android-platform-tools`. Then press **Refresh**. |
+| The robot is listed | **USB devices** lists what adb sees. Nothing listed: try another cable (many USB-C cables only charge) and another USB port, and wait for the Control Hub to finish starting. **Not allowed yet**: a phone Robot Controller asks on its screen to allow USB debugging from this laptop. **Offline**: plug the cable in again. |
+| The right device is picked | Automatic uses USB only when exactly one Control Hub is plugged in. With two devices, or a phone Robot Controller, choose **USB cable** and pick the robot. |
+| The robot app runs Kinetic | Over USB the same rule holds as on Wi-Fi: the deployed code must include the Kinetic library. The message names the device and the ports Kinetic tried. |
+| Another program is not in the way | Kinetic picks free laptop ports, so a simulator or another dashboard on this laptop does not block it. A second Kinetic window, or Android Studio restarting adb, may drop the forwards for a moment: Kinetic sets them up again on its next try. |
+
+After an unplug, Kinetic reconnects within a few seconds of the cable going back in. Deploy over USB (**Code & Deploy**) uses the same cable while Kinetic is connected.
+
+## Two networks at once
+
+A laptop with one Wi-Fi adapter is on one Wi-Fi network at a time. To keep home Wi-Fi (for the internet) and reach the robot, either connect over USB (**Settings > Network > Connect over**: **USB cable**, or **Automatic** with the Control Hub plugged in), or use two adapters: a USB Wi-Fi adapter on the robot's Wi-Fi and the built-in Wi-Fi on home Wi-Fi (or home on Ethernet).
+
+With two adapters, Windows sends traffic for the robot's network (`192.168.43.0` for a Control Hub, `192.168.49.0` for a phone Robot Controller) to the adapter that has an address there, and the rest to the default route with the lowest metric. **Settings > Network > Laptop adapters** shows which adapter is on the robot network.
+
+| Problem | Fix |
+|---|---|
+| Kinetic says the laptop is not on the robot network | The robot adapter has not joined the robot's Wi-Fi, or it has no address yet. Join the network with that adapter, then wait a few seconds. |
+| Web pages stop loading after the robot adapter joins | Windows sends internet traffic to the robot, which has no internet. Raise the robot adapter's interface metric so the home adapter wins: **Control Panel > Network and Sharing Center > Change adapter settings**, open the robot adapter's **Properties > Internet Protocol Version 4 > Properties > Advanced**, clear **Automatic metric**, and type a higher number (for example 50) than the home adapter's. Or in PowerShell as administrator: `Set-NetIPInterface -InterfaceAlias "Wi-Fi 2" -InterfaceMetric 50`. |
+| Check the routes | Run `route print -4` in a command prompt. The `0.0.0.0` rows are the default routes: the one with the lowest **Metric** should go through the home adapter. The `192.168.43.0` row should name the robot adapter's address as its **Interface**. |
+| Mac | **System Settings > Network**, the **...** menu, **Set Service Order**: put the home adapter above the robot adapter. |
 
 ## Kinetic shows port 5812
 
@@ -65,7 +91,7 @@ At events, many robots share the air, and the event's Wi-Fi staff may watch the 
 - After a Wi-Fi factory reset (the button held at power-on), the hub is back on 2.4 GHz with the default name and password: set them again.
 - On the Driver Station, a ping of 5 ms or less is very good, under 50 ms is responsive, and 250 ms or more for a while is poor. A signal of about −67 dBm or stronger is good; below about −80 dBm the link is close to unusable.
 - If the event's Wi-Fi staff ask you to change the band or channel, do what they ask. Pick channels that do not overlap with other robots near you.
-- The laptop on the robot's Wi-Fi adds traffic. Keep it off the robot's network during matches (see [At an event](#at-an-event)).
+- The laptop on the robot's Wi-Fi adds traffic. Keep it off the robot's network during matches (see [At an event](#at-an-event)). The same goes for a USB cable to the robot: none during matches.
 
 ftc-docs explains this in more depth: [troubleshooting wireless at events](https://ftc-docs.firstinspires.org/control_system_troubleshooting/troubleshooting_wireless_at_events/troubleshooting-wireless-at-events.html), [Wi-Fi bands](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-wifi-bands/tech-tip-wifi-bands.html), [Wi-Fi channel planning](https://ftc-docs.firstinspires.org/control_system_troubleshooting/wifi_channel_planning/wifi-channel-planning.html), and [Wi-Fi monitoring](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-wifi-monitoring/tech-tip-wifi-monitoring.html). REV covers the Control Hub's settings in [Control Hub Wi-Fi](https://docs.revrobotics.com/duo-control/managing-the-control-system/ch-wifi).
 
