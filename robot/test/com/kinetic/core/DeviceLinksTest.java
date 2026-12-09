@@ -39,9 +39,14 @@ public class DeviceLinksTest {
 
     @Test
     public void networkAndUsbLinks() {
-        assertEquals(DeviceLinks.ETHERNET, DeviceLinks.link("eth0:172.29.0.1"));
+        // a Limelight 3A is a network adapter on a USB port, whatever its interface is called
+        assertEquals(DeviceLinks.USB_NETWORK, DeviceLinks.link("eth0:172.29.0.1"));
+        assertEquals(DeviceLinks.USB_NETWORK, DeviceLinks.link("usb0:172.29.0.1"));
         assertEquals("172.29.0.1", DeviceLinks.ipAddress("eth0:172.29.0.1"));
-        assertEquals(DeviceLinks.ETHERNET, DeviceLinks.link("Ethernet over USB, 172.29.0.1"));
+        assertEquals(DeviceLinks.USB_NETWORK, DeviceLinks.link("Ethernet over USB, 172.29.0.1"));
+        assertEquals("only a text that says Ethernet and not USB", DeviceLinks.ETHERNET,
+                DeviceLinks.link("Ethernet, 10.0.0.5"));
+        assertEquals("usb-network", DeviceLinks.USB_NETWORK);
         assertEquals(DeviceLinks.USB, DeviceLinks.link("USB (VendorProduct:vid=0x46d,pid=0x825|SN0001)"));
         assertNull("on a hub: the hub says where", DeviceLinks.link("USB (embedded); module 173; bus 1; addr7=0x31"));
         assertNull("not an address", DeviceLinks.ipAddress("version 1.8.2.300"));
@@ -107,9 +112,9 @@ public class DeviceLinksTest {
         assertEquals("Control Hub", m.get("hubName"));
         assertFalse(m.containsKey("link"));
         DeviceInfo ll = new DeviceInfo("limelight", "Limelight", "x.Limelight3A", "eth0:172.29.0.1", null);
-        ll.link = DeviceLinks.ETHERNET;
+        ll.link = DeviceLinks.link(ll.connection);
         Map<String, Object> l = Json.parseObject(Json.write(ll));
-        assertEquals("ethernet", l.get("link"));
+        assertEquals("usb-network", l.get("link"));
         assertFalse(l.containsKey("bus"));
     }
 }

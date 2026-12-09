@@ -430,8 +430,8 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
                 } else if (d instanceof DcMotor || d instanceof Servo || d instanceof CRServo) {
                     info.hubName = hubs.hubOf(d);
                 } else {
-                    // I2C, analog, and digital devices: their hub (and I2C bus) from the connection text; an Ethernet or
-                    // USB device says so
+                    // I2C, analog, and digital devices: their hub (and I2C bus) from the connection text; a network
+                    // device on USB (a Limelight 3A), an Ethernet device, or a USB device says so
                     info.link = DeviceLinks.link(conn);
                     if (info.link == null && DeviceLinks.module(conn) != null) {
                         info.hubName = hubs.hubOf(d);

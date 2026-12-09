@@ -2460,7 +2460,7 @@ public final class KineticSim {
             if (SimHubs.isActuator(d)) {
                 d.hubName = h.hubOfConnection(d.connection);
             } else if (d.connection != null) {
-                // as the library does: an I2C device's hub and bus, an Ethernet device's link
+                // as the library does: an I2C device's hub and bus, a network or USB device's link
                 d.hubName = h.hubOfConnection(d.connection);
                 if (d.hubName != null) d.bus = DeviceLinks.i2cBus(d.connection);
                 else d.link = DeviceLinks.link(d.connection);
@@ -2571,7 +2571,11 @@ public final class KineticSim {
         static final String[] HUB_NAMES = {CONTROL_HUB, EXPANSION_HUB, "Expansion Hub 3",
                 "Expansion Hub 4 (long name for layout checks)"};
         static final int[] HUB_ADDRESSES = {173, 2, 3, 4};
-        static final String[] HUB_SERIALS = {"SIM-CH-0001", "SIM-EH-0002", "SIM-EH-0003", "SIM-EH-0004"};
+        /**
+         * Hub serials as the SDK reports them: the Control Hub's built-in module says "(embedded)", like a real Control
+         * Hub, so the app shows "Built into the Control Hub"; a child on RS485 reports a serial the library drops.
+         */
+        static final String[] HUB_SERIALS = {"(embedded)", "SIM-EH-0002", "SIM-EH-0003", "SIM-EH-0004"};
         static final String HUB_FIRMWARE = "1.8.2", OLD_HUB_FIRMWARE = "1.8.0";
         /** Resistance of a hub's power wiring in the model, ohms. */
         static final double HUB_WIRE_OHMS = 0.02;

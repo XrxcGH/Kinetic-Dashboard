@@ -24,8 +24,8 @@ public final class DeviceInfo implements Json.JsonWritable {
     /** I2C devices: the hub's I2C bus; null (left out of the JSON) when unknown or not an I2C device. */
     public Integer bus;
     /**
-     * Devices that are not on a hub: {@link DeviceLinks#ETHERNET} or {@link DeviceLinks#USB}; null (left out of the JSON)
-     * otherwise.
+     * Devices that are not on a hub: {@link DeviceLinks#USB_NETWORK} (a network device on USB, such as a Limelight 3A),
+     * {@link DeviceLinks#ETHERNET}, or {@link DeviceLinks#USB}; null (left out of the JSON) otherwise.
      */
     public String link;
 

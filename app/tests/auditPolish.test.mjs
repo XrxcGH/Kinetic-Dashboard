@@ -59,6 +59,23 @@ test('Dashboard: a widget title that does not fit wraps to two lines, with the f
   assert.match(tsx, /aria-label=\{`\$\{title\} widget/);
 });
 
+test('Dashboard: a nested widget title stays on one line inside its 28 px bar, with the full title as its tooltip', () => {
+  const css = src('dashboard/dashboard.css');
+  const bar = rule(css, '.wf.wf-nested > .wf-title');
+  const height = Number(/height:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
+  const font = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
+  const lineHeight = Number(/line-height:\s*(\d+(?:\.\d+)?)/.exec(rule(css, '.wf-name'))?.[1]);
+  assert.ok(height && font && lineHeight);
+  assert.ok(2 * font * lineHeight > height, 'two lines would not fit the nested bar, so it must hold one');
+  assert.ok(font * lineHeight <= height, 'one line fits the nested bar');
+  const name = rule(css, '.wf.wf-nested > .wf-title .wf-name');
+  assert.match(name, /white-space:\s*nowrap/);
+  assert.match(name, /text-overflow:\s*ellipsis/);
+  assert.match(name, /overflow:\s*hidden/);
+  assert.match(name, /-webkit-line-clamp:\s*none/);
+  assert.match(name, /display:\s*block/, 'the two-line box is turned off, so the ellipsis shows on the first line');
+});
+
 test('Logs: the hovered info pill drops its tint and draws an outline in --info', () => {
   const css = src('pages/logs/logs.css');
   const r = rule(css, '.log-row.info:hover .log-lvl');

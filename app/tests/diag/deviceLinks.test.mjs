@@ -15,6 +15,7 @@ import {
   isEmbeddedSerial,
   isSdkPortal,
   moduleOf,
+  networkLinkOf,
   userDevices,
 } from '../../src/robot/deviceLinks.ts';
 import { hubRows } from '../../src/robot/hubs.ts';
@@ -69,12 +70,12 @@ test("the SDK's Control Hub Portal entry is not listed", () => {
   assert.ok(!list.some((d) => d.name === 'Control Hub Portal'));
 });
 
-test('an older library: hub, port, and I2C bus from the connection text; Ethernet and USB devices say so', () => {
+test('an older library: hub, port, and I2C bus from the connection text; network and USB devices say so', () => {
   assert.equal(connectionText(by(OLD, 'leftFront'), OLD), 'Control Hub, port 0');
   assert.equal(connectionText(by(OLD, 'claw'), OLD), 'Expansion Hub 2, servo port 3');
   assert.equal(connectionText(by(OLD, 'imu'), OLD), 'Control Hub, I2C bus 0');
   assert.equal(connectionText(by(OLD, 'odometry'), OLD), 'Expansion Hub 2, I2C bus 1');
-  assert.equal(connectionText(by(OLD, 'camera'), OLD), 'Ethernet, 172.29.0.1');
+  assert.equal(connectionText(by(OLD, 'camera'), OLD), 'USB (network), 172.29.0.1', 'a Limelight 3A is a network adapter on USB');
   assert.equal(connectionText(by(OLD, 'touch'), OLD), 'Control Hub, digital port 1');
   assert.equal(connectionText(by(OLD, 'webcam'), OLD), 'USB');
   // an unknown module: the bus or port alone; nothing readable: the SDK text as is
@@ -87,16 +88,34 @@ test('a newer library: hubName, bus, and link win over the text', () => {
   const devices = [
     hub('Control Hub', 173, true, null, { embedded: true }),
     { name: 'imu', type: 'IMU', className: 'X', connection: 'USB (embedded); module 173; bus 0; addr7=0x28', hubName: 'Control Hub', bus: 0 },
-    { name: 'camera', type: 'Limelight', className: 'X', connection: 'usb0:172.29.0.1', link: 'ethernet' },
+    { name: 'camera', type: 'Limelight', className: 'X', connection: 'usb0:172.29.0.1', link: 'usb-network' },
     { name: 'cam2', type: 'Webcam', className: 'X', link: 'usb' },
     // the simulator's friendly texts
     { name: 'arm', type: 'DcMotor', className: 'X', connection: 'Control Hub, port 2', port: 2 },
   ];
   assert.equal(connectionText(devices[1], devices), 'Control Hub, I2C bus 0');
-  assert.equal(connectionText(devices[2], devices), 'Ethernet, 172.29.0.1');
+  assert.equal(connectionText(devices[2], devices), 'USB (network), 172.29.0.1');
   assert.equal(connectionText(devices[3], devices), 'USB');
   assert.equal(connectionText(devices[4], devices), 'Control Hub, port 2');
   assert.equal(connectionText(devices[0], devices), 'Built into the Control Hub');
+});
+
+test('a network device is on USB (a Limelight 3A is a network adapter there); Ethernet only when the SDK says so', () => {
+  assert.equal(networkLinkOf({ connection: 'eth0:172.29.0.1' }), 'usb-network', 'the interface name eth0 is not an Ethernet port');
+  assert.equal(networkLinkOf({ connection: 'usb0:172.29.0.1' }), 'usb-network');
+  assert.equal(networkLinkOf({ connection: 'Ethernet over USB, 172.29.0.1' }), 'usb-network');
+  assert.equal(networkLinkOf({ connection: 'Ethernet, 10.0.0.5' }), 'ethernet');
+  assert.equal(networkLinkOf({ connection: 'eth0:172.29.0.1', link: 'ethernet' }), 'ethernet', "the library's link wins");
+  const devices = [
+    { name: 'll', type: 'Limelight', className: 'X', connection: 'Ethernet over USB, 172.29.0.1', link: 'usb-network' },
+    { name: 'wired', type: 'Other', className: 'X', connection: 'Ethernet, 10.0.0.5', link: 'ethernet' },
+    { name: 'old', type: 'Other', className: 'X', connection: 'Ethernet, 10.0.0.6' },
+    { name: 'noip', type: 'Limelight', className: 'X', link: 'usb-network' },
+  ];
+  assert.equal(connectionText(devices[0], devices), 'USB (network), 172.29.0.1');
+  assert.equal(connectionText(devices[1], devices), 'Ethernet, 10.0.0.5');
+  assert.equal(connectionText(devices[2], devices), 'Ethernet, 10.0.0.6');
+  assert.equal(connectionText(devices[3], devices), 'USB (network)');
 });
 
 test('hub links: built in, through the parent on RS485, or the serial of a hub on USB', () => {

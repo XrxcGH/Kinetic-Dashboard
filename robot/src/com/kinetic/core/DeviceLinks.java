@@ -16,7 +16,9 @@ import java.util.regex.Pattern;
  * (a hub over USB or RS485 behind it)</li>
  * <li>a motor or servo: {@code "USB (embedded); module 173; port 0"}</li>
  * <li>an I2C device: {@code "USB (embedded); module 173; bus 1; addr7=0x31"}</li>
- * <li>an Ethernet device such as a Limelight 3A: {@code "eth0:172.29.0.1"} (the interface and the address)</li>
+ * <li>a network device such as a Limelight 3A: {@code "eth0:172.29.0.1"} (the interface and the address). A
+ * Limelight 3A plugs into a USB port and acts as a network adapter over that link, so it is {@link #USB_NETWORK}, not
+ * Ethernet (a Control Hub has no Ethernet port)</li>
  * </ul>
  * Every parser is defensive: an unexpected text gives null, never an exception.
  */
@@ -24,7 +26,12 @@ public final class DeviceLinks {
     private DeviceLinks() {
     }
 
-    /** Device link: an Ethernet device (a network address, for example a Limelight 3A). */
+    /**
+     * Device link: a network device on a USB port, reached at a network address over that USB link (for example a
+     * Limelight 3A, which acts as a network adapter).
+     */
+    public static final String USB_NETWORK = "usb-network";
+    /** Device link: a network device whose SDK text says Ethernet and not USB. */
     public static final String ETHERNET = "ethernet";
     /** Device link: straight on the Robot Controller's USB (no hub module in its text). */
     public static final String USB = "usb";
@@ -36,6 +43,7 @@ public final class DeviceLinks {
     private static final Pattern IPV4 =
             Pattern.compile("(?<![\\d.])(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(?![\\d.])");
     private static final Pattern USB_WORD = Pattern.compile("\\busb\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ETHERNET_WORD = Pattern.compile("\\bethernet\\b", Pattern.CASE_INSENSITIVE);
 
     /** The hub module address in a connection text ("...; module 173; ..." gives 173), or null. */
     public static Integer module(String connection) {
@@ -78,14 +86,19 @@ public final class DeviceLinks {
     }
 
     /**
-     * How a device that is not on a hub module is connected: {@link #ETHERNET} when its text holds a network address,
-     * {@link #USB} when it names USB, else null. Null too for anything on a hub module (its hub says where it is).
+     * How a device that is not on a hub module is connected: for a text with a network address, {@link #ETHERNET} only
+     * when it says Ethernet and not USB, else {@link #USB_NETWORK} (a Limelight 3A's {@code "eth0:172.29.0.1"} is a
+     * network adapter on USB); {@link #USB} when it names USB; else null. Null too for anything on a hub module (its hub
+     * says where it is).
      */
     public static String link(String connection) {
         if (connection == null || module(connection) != null) return null;
-        if (ipAddress(connection) != null) return ETHERNET;
         try {
-            if (USB_WORD.matcher(connection).find()) return USB;
+            boolean usb = USB_WORD.matcher(connection).find();
+            if (ipAddress(connection) != null) {
+                return !usb && ETHERNET_WORD.matcher(connection).find() ? ETHERNET : USB_NETWORK;
+            }
+            if (usb) return USB;
         } catch (Throwable ignored) {
         }
         return null;

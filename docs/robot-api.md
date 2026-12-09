@@ -153,6 +153,8 @@ The adapters set it on their own topics too (Pedro poses are `pedro`; Road Runne
 
 `Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose, centered on the pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings > Project > Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
 
+The size also goes out on its own, as the topic `Kinetic/RobotSize` (role `robotSize`, `[w, l, front, rear, left, right]` in inches), so Kinetic knows it before your code sends any pose: for example in an OpMode that sends a pose only after the camera sees a tag, or one that sends none. Kinetic sends it when the size changes and to each app that connects later, never on every loop, and not in competition mode. A pose topic's own size (`meta.robot`) wins over it.
+
 Many robots do not turn about the center of their box: the point your pose names (usually the drivetrain or odometry center, the point the robot turns about) is closer to one end or one side, so the box reaches farther forward than back, or farther to one side. Give the distances from that point to each side instead:
 
 ```java
@@ -963,6 +965,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `chassisCommand` (`CHASSIS_COMMAND`) | `[forward, strafe, turn]`, power | `drive(n).command` → `n/Command` | Mecanum widget's command arrow, Drive Station page |
 | `heading` (`HEADING`) | number, degrees | `odometry(n)` → `n/HeadingDeg` | Gyro widget |
 | `poseSource` (`POSE_SOURCE`) | number of tags (0 = odometry only) | your own topic | Field widget's pose source |
+| `robotSize` (`ROBOT_SIZE`) | `[w, l, front, rear, left, right]`, inches | `setRobotSize`, `setRobotExtents` → `Kinetic/RobotSize` | Field widget's robot outline before any pose arrives, the Shot session's legality |
 | `visionValid` (`VISION_VALID`) | boolean | `vision(n).valid` → `n/valid` | Vision target card, Camera widget crosshair |
 | `tx`, `ty`, `ta` (`TX`, `TY`, `TA`) | degrees, degrees, % of image | `vision(n).target` | Vision target card, Camera widget aim marker |
 | `tagIds` (`TAG_IDS`) | number or text list | `vision(n).tags` → `n/tags` | Tag chips |

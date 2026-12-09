@@ -434,8 +434,12 @@ export interface DeviceInfo {
   hubName?: string;
   /** I2C devices (libraries after 1.8.2): the hub's I2C bus. */
   bus?: number;
-  /** Devices that are not on a hub (libraries after 1.8.2): an Ethernet device such as a Limelight, or a USB one. */
-  link?: 'ethernet' | 'usb';
+  /**
+   * Devices that are not on a hub (libraries after 1.8.2): 'usb-network' for a network device on a USB port (a Limelight
+   * 3A acts as a network adapter over USB), 'ethernet' only for one whose SDK text says Ethernet and not USB, and 'usb'
+   * for a USB device such as a webcam.
+   */
+  link?: 'usb-network' | 'ethernet' | 'usb';
 }
 export interface DevicesMsg {
   t: 'devices';
@@ -926,8 +930,9 @@ export const TOPIC_ROLES = [
   // 'goal' = the final target of a profiled move, 'mechanismView' = a Mechanism2d-style view (Phase 2)
   'setpoint', 'measured', 'output', 'atTarget', 'error', 'position', 'velocity', 'current', 'gain',
   'appliedVolts', 'goal', 'mechanismView',
-  // drive (Kinetic.drive) and odometry (Kinetic.odometry)
-  'wheelPower', 'wheelVelocity', 'chassisSpeeds', 'chassisCommand', 'heading', 'poseSource',
+  // drive (Kinetic.drive) and odometry (Kinetic.odometry); 'robotSize' = the footprint without a pose,
+  // [w, l, front, rear, left, right] in inches (Kinetic/RobotSize, from Kinetic.setRobotSize and setRobotExtents)
+  'wheelPower', 'wheelVelocity', 'chassisSpeeds', 'chassisCommand', 'heading', 'poseSource', 'robotSize',
   // vision (Kinetic.vision); 'visionPose' is a kind 'pose' topic
   'visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'targetRange', 'bearing', 'tagYaw', 'latencyMs', 'fps',
   'visionStatus', 'visionPose',
@@ -1079,7 +1084,15 @@ export const ROLE_FALLBACK_NAMES: Partial<Record<TopicRole, readonly string[]>> 
   statusLevel: ['Robot/StatusLevel'],
   launchCount: ['Shooter/Shots'],
   fusedPose: ['Field/Fused'],
+  robotSize: ['Kinetic/RobotSize'],
 };
+
+/**
+ * The robot's footprint on its own (role 'robotSize'): [w, l, front, rear, left, right] in inches, from
+ * Kinetic.setRobotSize (equal halves) or Kinetic.setRobotExtents, so the app knows the size before any pose arrives.
+ * A pose topic's meta.robot wins over it.
+ */
+export const ROBOT_SIZE_TOPIC = 'Kinetic/RobotSize';
 
 /**
  * A role parameter: one of TOPIC_ROLES, or any other string (a role this app version does not list yet, or a team's own

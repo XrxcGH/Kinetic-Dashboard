@@ -138,7 +138,7 @@ Motor current and I2C devices are not in the bulk data, so each such read costs 
 
 Every motor, servo, sensor, camera, and hub in the active configuration, grouped by type, with its name, class, and connection. The configuration name is shown at the top. Hub readings are in the Hubs card above.
 
-The **Connection** column says where each device is: its hub with the port or I2C bus (**Control Hub, port 0**, **Expansion Hub 2, servo port 1**, **Control Hub, I2C bus 1**), **Ethernet** with the address for a Limelight, or **USB** for a webcam; for a hub, how it is connected. Point at a cell to see the text the SDK reports. The SDK's own "Control Hub Portal" entry (a hub's USB connection, not a device your code uses) is not listed.
+The **Connection** column says where each device is: its hub with the port or I2C bus (**Control Hub, port 0**, **Expansion Hub 2, servo port 1**, **Control Hub, I2C bus 1**), **USB (network)** with the address for a Limelight 3A (it plugs into a USB port and acts as a network adapter there), or **USB** for a webcam; for a hub, how it is connected. Point at a cell to see the text the SDK reports. The SDK's own "Control Hub Portal" entry (a hub's USB connection, not a device your code uses) is not listed.
 
 **Copy device report** puts the configuration and the latest hardware readings on the clipboard as plain text, to paste into a message to a mentor or a forum post. Nothing is sent anywhere. The devices are listed by type, then by name, every reading carries its unit, and there is no clock time in it, so the same robot gives the same text.
 

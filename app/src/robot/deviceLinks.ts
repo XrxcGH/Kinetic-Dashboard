@@ -1,5 +1,6 @@
 // Where each configured device is connected, in words, for the Hardware page's device list and the Hubs card: the
-// device's hub with its port or I2C bus ("Control Hub, I2C bus 1"), an Ethernet or USB device, and each hub's own link
+// device's hub with its port or I2C bus ("Control Hub, I2C bus 1"), a network device on USB (a Limelight 3A), a USB
+// device, and each hub's own link
 // ("Built into the Control Hub", "Through Control Hub (RS485)", or its serial).  Newer libraries send hubName, bus,
 // link, and the hub's embedded and via fields; for older ones the same answers come from the SDK's connection text
 // ("USB (embedded); module 173; bus 1; addr7=0x31", "eth0:172.29.0.1") and its "(embedded)" serial.  Also drops the
@@ -49,6 +50,17 @@ export function ipAddressOf(connection: string | null | undefined): string | nul
   return null;
 }
 
+/**
+ * How a network device is connected, from its link or its SDK text: 'ethernet' only when the text says Ethernet and not
+ * USB, else 'usb-network'.  A Limelight 3A plugs into a USB port and acts as a network adapter over it (its text is
+ * "eth0:172.29.0.1" or "usb0:..."), and a Control Hub has no Ethernet port.
+ */
+export function networkLinkOf(d: Pick<DeviceInfo, 'link' | 'connection'>): 'ethernet' | 'usb-network' {
+  if (d.link === 'ethernet' || d.link === 'usb-network') return d.link;
+  const conn = d.connection ?? '';
+  return /\bethernet\b/i.test(conn) && !/\busb\b/i.test(conn) ? 'ethernet' : 'usb-network';
+}
+
 /** "port 0", "servo port 2", "digital port 3": the device's port in words, or null. */
 function portText(d: DeviceInfo): string | null {
   if (d.port != null && Number.isFinite(d.port)) return d.type === 'Servo' || d.type === 'CRServo' ? `servo port ${d.port}` : `port ${d.port}`;
@@ -59,8 +71,8 @@ function portText(d: DeviceInfo): string | null {
 
 /**
  * Where a device is connected, in words: "Control Hub, port 0", "Expansion Hub 2, servo port 1", "Control Hub, I2C
- * bus 1", "Ethernet, 172.29.0.1", or "USB"; for a hub, how it is connected (hubLinkText).  The SDK's text as is when
- * none of these can be read from it, and "" when there is none.
+ * bus 1", "USB (network), 172.29.0.1", or "USB"; for a hub, how it is connected (hubLinkText).  The SDK's text as is
+ * when none of these can be read from it, and "" when there is none.
  */
 export function connectionText(d: DeviceInfo, devices: readonly DeviceInfo[]): string {
   if (d.type === 'LynxModule') {
@@ -77,7 +89,10 @@ export function connectionText(d: DeviceInfo, devices: readonly DeviceInfo[]): s
   if (hub) return place ? `${hub}, ${place}` : hub;
   if (onModule && place) return place;
   const ip = ipAddressOf(conn);
-  if (d.link === 'ethernet' || (!onModule && ip)) return ip ? `Ethernet, ${ip}` : 'Ethernet';
+  if (d.link === 'ethernet' || d.link === 'usb-network' || (!onModule && ip)) {
+    const label = networkLinkOf(d) === 'ethernet' ? 'Ethernet' : 'USB (network)';
+    return ip ? `${label}, ${ip}` : label;
+  }
   if (d.link === 'usb' || (!onModule && /\busb\b/i.test(conn))) return 'USB';
   if (place) return place;
   return conn;
