@@ -9,7 +9,8 @@ import com.kinetic.KineticPoseEstimator;
  * is above 0), then, on a loop with a new vision frame, the pose the sim publishes on "Field/Limelight" (FTC frame,
  * exactly as published: the estimator converts it, the sim never does), then {@link KineticPoseEstimator#send()}. So
  * the estimator's own topics appear: "Field/Fused" (role fusedPose, meta.frame pedro), "Fused/decision" (role
- * visionDecision), "Fused/correction", and "Fused/counts".
+ * visionDecision), "Fused/correction", "Fused/counts", "Fused/mode" ("shadow"), and "Fused/stdDevs" (vision x, y, and
+ * heading, then odometry x, y, and heading, in inches and radians).
  *
  * <p>Times are the sim clock in nanoseconds. The sim's vision pose is the true pose of the loop it was made in plus
  * noise (not a PnP solve of an older image), so its capture time is that loop's time; subtracting the published

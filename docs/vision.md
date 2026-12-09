@@ -1,6 +1,6 @@
 # Vision
 
-How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
+How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It also covers the tools that use vision: fusing it with odometry, the accuracy test, the tag map, the Color tuner, camera video in recordings, and the Frame library. It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
 
 Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools stop in competition mode (see [Competition mode](#competition-mode)).
 
@@ -13,6 +13,13 @@ Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools s
 - [MegaTag 1 and MegaTag 2](#megatag-1-and-megatag-2)
 - [AprilTag frames](#apriltag-frames)
 - [Camera pose](#camera-pose)
+- [Fusing vision with odometry](#fusing-vision-with-odometry)
+- [The fusion card](#the-fusion-card)
+- [Tools](#tools)
+- [Accuracy test](#accuracy-test)
+- [Tag map](#tag-map)
+- [Color tuner](#color-tuner)
+- [Camera video and the frame library](#camera-video-and-the-frame-library)
 - [Calibration](#calibration)
 - [Exposure and gain](#exposure-and-gain)
 - [Decimation](#decimation)
@@ -59,7 +66,7 @@ A camera picture goes from the camera, through the robot, to the laptop over the
 
 ## The Vision page
 
-**Vision** appears in the navigation when the robot has a camera or sends a topic with a vision role (for example `Limelight/tx`). Kinetic remembers that the last robot had them, so the page stays listed while the robot is off. It has five cards, in this order:
+**Vision** appears in the navigation when the robot has a camera or sends a topic with a vision role (for example `Limelight/tx`). Kinetic remembers that the last robot had them, so the page stays listed while the robot is off. It has up to six cards and a **Tools** card, in this order:
 
 | Card | What it shows | When it appears |
 |---|---|---|
@@ -68,6 +75,8 @@ A camera picture goes from the camera, through the robot, to the laptop over the
 | **Cameras** | Each camera with its caps and live counters, the total data rate and its warning, and the one-viewer advice | The robot lists a camera or sends a vision topic |
 | **Health** | Per camera: capture age, frame rate, dropped frames, and image size, with USB, exposure, and gain hints | The robot lists a camera or sends a vision topic |
 | **Detections** | One row per tag the camera detects, with its position, angles, decision margin, and range | The robot sends `<name>/det/` arrays |
+| **Fusion** | What a `KineticPoseEstimator` decided about each vision frame: its mode, the latest decision, the frames per reason, a 30 second timeline, and the std devs (see [The fusion card](#the-fusion-card)) | The robot runs a `KineticPoseEstimator` (a `fusedPose` topic) |
+| **Tools** | One button for each of the [tools](#tools): **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner** | Always, even with the robot off |
 
 The Limelight card reads the Limelight through the robot, one request at a time: the status every 2 seconds and the results twice a second, only while the card is on screen. The requests go through the robot's [Limelight proxy](robot-api.md#limelight-rest-proxy), which allows only a short list of them.
 
@@ -143,6 +152,133 @@ The numbers above are an example for a camera 6 inches ahead of the robot's cent
 
 For a Limelight, the camera's position on the robot is set in its web page instead.
 
+## Fusing vision with odometry
+
+Odometry drifts a little every loop, and a camera that sees a tag knows where the robot is on the field, a little late. `KineticPoseEstimator` combines them: it keeps the last second and a half of odometry, puts each vision pose back at the moment its picture was taken, and nudges the fused pose by a share of the difference. It also refuses frames you should not trust (too old, too far away, a robot that was spinning, and more). It is plain Java with no vendor types, so it works with Pedro Pathing, Road Runner, or your own odometry. The calls are in [Robot library API](robot-api.md#pose-estimator).
+
+```java
+KineticPoseEstimator fused = new KineticPoseEstimator("Fused").frame("pedro").visionFrame("ftc");
+fused.reset(startX, startY, startHeading);        // before the first loop
+
+// every loop:
+Pose p = follower.getPose();
+fused.addOdometry(p.getX(), p.getY(), p.getHeading(), System.nanoTime());
+if (newFrame) {                                    // only when the camera made a new pose
+    fused.addVision(visionX, visionY, visionHeading, captureNanoTime, tagCount, avgRangeIn, targetAreaPct);
+}
+fused.send();                                      // publishes Field/Fused and the Fused/... topics
+```
+
+The capture time is the moment of the picture on the `System.nanoTime()` clock, the same clock as `addOdometry`: for a Limelight, now minus the result's staleness and latencies. `KineticVisionExample.java` (in `robot/examples/` of the Kinetic repository) shows a full loop with the Limelight.
+
+**Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. Watch the **Fusion** card and the fused pose on the [Field widget](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
+
+```java
+fused.mode(KineticPoseEstimator.APPLY);
+
+// every loop, after addVision:
+if (fused.correctedThisLoop()) {
+    follower.setPose(new Pose(fused.x(), fused.y(), fused.heading()));   // Pedro Pathing
+    // Road Runner: drive.localizer.setPose(new Pose2d(fused.x(), fused.y(), fused.heading()));
+}
+```
+
+Kinetic never calls your localizer: your code decides what to do with the correction, and it must do it in the loop the correction was made. The estimator notices that the next odometry pose jumped by the correction, so it does not count it twice. If the robot starts or stops sharply in that same loop, the jump can be missed, and that one correction counts twice until the next frames remove it.
+
+**Frames.** The estimator's own poses are in the frame you give `frame(...)` (`"pedro"` or `"ftc"`; with no call, the frame from `Kinetic.setFieldFrame`). Vision poses are in `visionFrame(...)`, `"ftc"` by default, which is what the Limelight and AprilTag adapters publish. See [Field frames](robot-api.md#field-frames).
+
+**Name.** The estimator's name (`"Fused"` here) must differ from every vision name (`"Limelight"`, `"Webcam"`), because a name is one set of topics.
+
+**Gates.** Each vision frame gets one decision, and a refused frame never changes the pose:
+
+| Decision | The frame was refused because |
+|---|---|
+| **Accepted** | It was used |
+| **No tags** | It saw no tags |
+| **Stale** | It was older than `maxAgeMs` (250 ms by default) |
+| **Too old for the buffer** | It was older than the odometry buffer, or its capture time was on another clock |
+| **Out of order** | It was captured at or before a frame already accepted |
+| **Jump** | It was farther than `maxJumpIn` (12 in) from the fused pose; after a few agreeing jumps in a row, the next one is accepted, so a bumped robot recovers |
+| **Spinning** | The robot turned faster than `maxSpinDegPerSec` (180 degrees a second) around the capture |
+| **Moving** | The robot drove faster than `maxSpeedInPerSec` (off by default) around the capture |
+| **Low area** | The target was smaller than `minArea` (off by default) |
+| **Tag not allowed** | A tag in view is not in `allowedTags` |
+| **High std dev** | A single tag was beyond `maxRangeIn` (120 in), or its std devs cannot be used |
+| **Out of field** | The pose was outside `fieldBounds`, or not a number |
+| **Rate limit** | It came sooner than `minIntervalMs` after the last accepted frame |
+| **Disabled** | You called `enabled(false)` |
+
+A frame that is accepted pulls the fused pose toward vision by a gain per axis: the more the odometry's std devs exceed the vision's, the more it moves. The vision std devs are the ones you give, or a base value that grows with the distance to the tag and shrinks when two or more tags are in view. Measure your own with the [Accuracy test](#accuracy-test), then call `visionStdDevs(...)`. `tunable(true)` publishes the gates as tunables, so you can change them from the [Tunables page](tuning.md) while you watch the card.
+
+**Topics.** `send()` publishes `Field/<name>` (role `fusedPose`), `<name>/decision` (role `visionDecision`), `<name>/correction` (the correction this loop, `[dx, dy, dHeading]`, shown in both modes), `<name>/counts` (one count per decision), `<name>/mode` (`shadow` or `apply`), and `<name>/stdDevs` (`[vision x, y, heading, odometry x, y, heading]` in inches and radians). The list is in [Vision topics](protocol.md#vision-topics). In competition mode the math still runs and nothing is published.
+
+## The fusion card
+
+The Fusion card on the Vision page reads those topics for each estimator the robot runs. It reads topics only, so it asks the robot for nothing.
+
+- **Mode** and **Last decision**: **Shadow** or **Apply**, and whether the latest frame was accepted or why it was rejected (hover for the reason in words). In Shadow, a note says that your code applies nothing until you switch to Apply.
+- **Frames** and **Accepted**: how many frames the estimator has seen since the robot code started, and the share it used.
+- **Latest correction**: in Shadow, **Latest would-be correction**, the last correction that was not zero, in inches and radians.
+- **Frames per reason**: a bar for **Accepted**, then one for every decision that has happened, each with its number. A check mark or a cross comes before each label, so color is never the only cue.
+- **Accepted and rejected frames**: the last 30 seconds in 15 steps of 2 seconds, one row for accepted frames and one for rejected frames, built on this laptop from how the counts grew while the card was on screen. A sentence above it sums the window up.
+- **Std devs**: the **Vision** std devs of the latest accepted frame (the base ones before any frame) and the **Odometry** std devs, for x, y, and heading.
+
+With no estimator on the robot, the card does not show. A robot library older than the one that sends `<name>/mode` and `<name>/stdDevs` shows **Not reported** for them: update the library. The simulator runs an estimator in Shadow, so the card works with no robot: start it with `--sim-camera` and raise `Sim/odometryDrift` to watch the counts move.
+
+## Tools
+
+The **Tools** card on the Vision page has a button for each tool, each with a sentence that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner**.
+
+## Accuracy test
+
+**Accuracy test** measures how far you can trust your robot's vision pose at each distance from a tag, and suggests std devs for the estimator. Place the robot at marks in front of one tag, record its vision pose, and read the error.
+
+1. Choose the **Layout** (a season's tags, or the SDK samples) and the **Tag**. Only tags with a field position are listed. The **Vision pose** is the topic with the `visionPose` role, such as `Field/Limelight`. Connect to the robot first.
+2. Set the **Distances (in)** and the **Angles off the tag (°)**: each distance is tried at each angle. The defaults are 24, 48, 72, and 96 inches at 0 and 30 degrees. **Samples per mark** is 30 by default (5 to 500). The test holds up to 24 marks.
+3. Put the robot on a mark with its center over the spot and facing the tag, then press **Ready**. In the simulator, drive the robot onto the mark. Keep it still while it records. A badge says whether the vision pose is current.
+4. Each mark gets a row in **Results**: the **Samples** kept out of the frames taken, the **Dropout** (frames with no valid vision pose), the **Bias** (the mean vision pose minus the mark), the **Std dev** (its spread), and the **Expected error (estimate)**, a pinhole estimate from 1 pixel of tag size and 1 degree of bearing. It is an estimate, not a measurement. A mark with fewer than 5 samples says **Too few**: press **Record again**.
+5. **Suggested estimator std devs** gives x, y, and heading from the marks, with a `visionStdDevs` line to **Copy** into your code. Each mark's error is divided by the estimator's distance factor before they are averaged, so the suggestion fits one tag in view; the estimator scales it for two or more tags.
+6. **Export CSV** saves the table. **Clear results** starts over.
+
+Positions are in Kinetic's FTC frame, in inches from the field center. A camera pose that is a few degrees off shows up here as a bias that grows with distance: fix [Camera pose](#camera-pose) before you trust the std devs.
+
+## Tag map
+
+**Tag map** shows a season's AprilTag layout on the field and lets you add the tags your team measured on its own field. It works with the robot off.
+
+- Choose the **Layout**. Poses are shown in Kinetic's FTC frame; a layout written in another frame is turned for you, and the dialog says so.
+- **Team-measured tags** lists your tags: **Add tag** with an id, then edit its **Name**, **Size (in)** (the black square's edge), **X**, **Y**, and **Z** (inches from the field center, Z up from the tiles), **Facing (°)** (the way the tag looks, counterclockwise from +X), and **Tilt (°)** (0 is vertical, 90 lies flat facing up). A team tag replaces the layout's tag with the same id.
+- The dialog checks the layout and your tags, and lists what to fix before you export.
+- **Copy Java** and **Save Java file** give a builder for the SDK's `AprilTagLibrary`, in inches, to give to `AprilTagProcessor.Builder.setTagLibrary(...)`. Nothing is uploaded.
+
+Your tags are saved in this app on this computer, one list per layout; they do not travel with the project yet.
+
+## Color tuner
+
+**Color tuner** finds the color bounds and the search region for vision code that thresholds colors (an OpenCV `inRange`, or the SDK's `ColorBlobLocatorProcessor`), on a live picture from the robot's camera, and sends them to the robot's tunables. It needs a connected robot with a camera Kinetic can show (see [Streams and bandwidth](#streams-and-bandwidth)); the camera server must also let the app read the picture, or the dialog says so. Competition mode and replays turn it off.
+
+1. **Pick colors.** Click the thing you want to find in the camera picture. Each click adds a pick, and the bounds grow to cover all of them, widened by the **Margin** (**Tight**, **Normal**, or **Wide**). **Freeze** holds one picture so you can pick from it. **Clear picks** starts over. With the keyboard, move the cursor with the arrow keys (Shift for 10 pixels) and press Enter.
+2. **Color space.** **HSV** uses OpenCV's scale: hue 0 to 180, saturation, and value 0 to 255. **YCrCb** uses 0 to 255 for each channel. Choose the one your vision code thresholds in. Red wraps around hue 0, so with HSV the **Two ranges** switch gives Range 1 (high hues) and Range 2 (low hues), each with its own pair of tunables. Edit any bound by hand in the table.
+3. **Region of interest.** Choose **Draw region** and drag across the part of the picture to search. A region is a Rect (`org.opencv.core.Rect`, or an `int[4]`): x, y, width, and height in the robot's image pixels. It can also be a `double[4]` in unity-center coordinates: left, top, right, and bottom from -1 to 1, with y up, which the SDK's `ImageRegion.asUnityCenterCoordinates` takes. **Whole picture** clears the region.
+4. **Mask preview.** The second picture shows what passes the bounds in white, with the share that passes. It is **approximate**: Kinetic computes it here from the JPEG stream, and JPEG compression and color conversion differ from what your robot sees. **Cleanup** (opening removes specks, closing fills holes) changes the preview only: use the same 3 by 3 steps in your vision code.
+5. **Send to robot.** Under **Lower tunable**, **Upper tunable**, and **Region tunable**, choose the robot's tunables that hold the bounds and the region: an OpenCV `Scalar` or a `double[3]` for a bound, and a `Rect` or a `double[4]` for the region. The dialog lists the ones that fit. **Send to robot** writes them, like the [Tunables page](tuning.md), and says if the robot refused a value (a wrong length, or live tuning locked). **Read from robot** loads their values back into the dialog.
+
+The color tuner does not save anything on the robot: use **Save to robot** and **Write to code** on the Tunables page when the bounds are right. The simulator started with `--sim-camera` has a `Webcam` camera with three colored game pieces and the tunables `Sim/Color.lower`, `upper`, and `roi`, so you can try the dialog with no robot.
+
+**Rebuild the processor when bounds change.** The SDK's `ColorBlobLocatorProcessor` fixes its color range and region when you build it, so a value changed from the app does not reach a running processor. Keep the values in plain tunable fields. Kinetic replaces a `Scalar` or an array on every change, so comparing the object with the one the processor was built from is enough to notice. In INIT, close the `VisionPortal` and build a new one with a new processor when a value changed (after a short wait, so dragging does not reopen the camera each step), and keep that processor after START. `robot/examples/KineticColorTuningExample.java` does exactly that. Code that reads its OpenCV fields every frame, such as your own processor, needs no rebuild.
+
+## Camera video and the frame library
+
+**Recording camera video.** On the **Recordings** tab of the Logs page, the **Record camera video** switch (off by default, in the desktop app only) saves every camera the robot lists with the next recording. Kinetic samples each camera at most 5 times a second, scales the picture to at most 640 pixels wide, and keeps JPEG frames in two files beside the recording (`<recording>.<camera>.mjpeg` and a frame index). The frames stay on this laptop and nothing changes on the robot. All cameras of a recording together stop at 200 MB, and the recording goes on without video. Competition mode stops it too, because the app reads no camera then. See [Camera video](logs-replay.md#camera-video).
+
+**Frame library.** **Frame library** keeps pictures with the telemetry at their moment, to build pipelines and compare runs later. It adds frames three ways:
+
+- **Camera picture** takes a PNG from a robot camera's stream (the Camera widget's **Snapshot** button adds its picture here too).
+- **Limelight snapshot** asks the Limelight to save a snapshot (the Limelight keeps the picture; the library keeps the moment and its telemetry).
+- **Add frames** pulls a number of frames, spread evenly, from a recording with camera video (desktop app only). In the recording viewer, **Add to frame library** adds one frame.
+
+Each frame shows its time, camera, recording, size, and the values the robot sent at that moment (the key ones first, then **All values**). **Save picture** saves one image, **Remove** drops a frame, **Export** writes the whole library as one JSON file with the pictures inside, and **Clear all** empties it after asking. The library keeps the newest 100 frames in memory until you close the app, so export first to keep them.
+
 ## Calibration
 
 A camera's calibration (its focal length and lens distortion) decides how accurate a tag's distance and angles are. A webcam's size and lens vary from unit to unit.
@@ -176,11 +312,11 @@ Turn it on and off as described in [Competition mode](robot-api.md#competition-m
 
 ## Try it with no robot
 
-The simulator plays a demo Limelight. Start it with `--sim-camera` to make the simulated camera decide which tags are seen, add the per-detection values, and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; and `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct. The simulator also answers the Limelight card's requests with a fake Limelight. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
+The simulator plays a demo Limelight. Start it with `--sim-camera` to make the simulated camera decide which tags are seen, add the per-detection values, and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; and `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct. The simulator also answers the Limelight card's requests with a fake Limelight, runs a pose estimator in Shadow (the Fusion card), and, with `--sim-camera`, plays a `Webcam` camera for the Color tuner. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
 
 ## Not in this version
 
 - A webcam's image through the robot (see [Streams and bandwidth](#streams-and-bandwidth)).
-- Fusing vision with odometry in Kinetic, and the tools for camera pose, tag maps, color tuning, and calibration checks.
+- A calibration check for a camera (see [Calibration](#calibration)).
 
-Your own code can still fuse a vision pose with odometry: read `Field/<name>` and `<name>/stdDevs` from the same values you send to Kinetic.
+Kinetic reads the poses you send and never moves your robot: applying a correction from the estimator is your code's call (see [Fusing vision with odometry](#fusing-vision-with-odometry)).

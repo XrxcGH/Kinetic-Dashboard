@@ -81,6 +81,22 @@ The replay bar at the bottom has **play / pause**, the **speed** (0.25× to 4×)
 
 Use it to look again at a run that went wrong, to tune a graph's settings without the robot, or to show the team what happened.
 
+### Camera video
+
+Turn on **Record camera video** (the switch under the recorder, off by default, desktop app only) before you click **Record**, and Kinetic also saves each camera the robot lists. It samples a camera at most 5 times a second, scales the picture to at most 640 pixels wide, and writes JPEG frames next to the recording: `<recording>.<camera>.mjpeg` and `<recording>.<camera>.frames.jsonl` (an index with the time of each frame). The recorder shows the frames so far while it runs.
+
+- The frames stay on this laptop, and nothing changes on the robot. Recording JSONL files are unchanged.
+- All cameras of one recording stop at **200 MB**. The recording goes on without video, with a note in it, and the list shows **Video (cap reached)**.
+- Competition mode stops the video, because the app reads no camera from the robot then.
+- A camera server that does not let the app read its picture gives no frames. The viewer says so.
+- The list shows a **Video** badge on a recording that has camera video, with the cameras, the frame count, and the size in its tooltip. The index files are not listed as recordings.
+
+**In the recording viewer.** A **Camera video** section shows the frame nearest the plot's cursor, or the **Time** slider. With several cameras, choose one. The **Sync offset** slider (plus or minus 500 ms, **Reset** puts it back to 0) shifts which frame goes with the telemetry: a positive offset shows a later frame, for video that arrives behind the data. Each camera keeps its own offset. If no frame is within a second of the time, the section says how far away the nearest one is. **Add to frame library** keeps the frame, with the telemetry at its time, in the [Frame library](vision.md#camera-video-and-the-frame-library) on the Vision page.
+
+**In a replay.** A **Camera** widget plays the recorded video instead of a live stream (see [Widgets](widgets.md)), at a sync offset of 0: the offset slider is in the recording viewer only. A recording with no video says so in the widget.
+
+The Vision page's **Frame library** can also add several frames at once from a recording: **Add frames** spreads the number you choose evenly over the recording's camera video.
+
 ### Graph and export
 
 The recording viewer plots any numeric topics of a recording over time. Drag across the chart to zoom in; double-click to see the whole recording again. **Export CSV** saves the plotted topics (time plus one column per topic) for a spreadsheet. **Laptop link (ms)** is the round trip of Kinetic's own Wi-Fi link, as the [Link and power card](hardware.md#link-and-power-card) showed it.
