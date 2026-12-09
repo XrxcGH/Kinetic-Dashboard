@@ -9,7 +9,7 @@ import { autoCompareTopic } from '../../robot/poseRank.ts';
 import { topicGroup, VISION_POSE_ROLES } from '../../robot/roles.ts';
 import type { Frame, Rotation } from '../../field/fieldView.ts';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts';
-import { asFieldFrame, parseRoutePlan, robotSizeFromMeta } from '../../field/routePlan.ts';
+import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
 import { DEFAULT_ROBOT_SIZE_IN, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/fieldDefaults.ts';
 import type { FieldProject, FieldProjectState } from '../../field/projectInfo.ts';
 
@@ -323,20 +323,58 @@ export const FIELD_DEFAULTS: FieldConfig = {
 export interface ResolvedFieldConfig extends FieldConfig {
   frame: FrameSetting;
   preset: string;
-  /** The app default robot size, when set in Settings. */
-  appRobot?: { w: number; l: number };
-  /** The Auto Builder project's robot (bumpers included), when one was found. */
-  projectRobot?: { w: number; l: number };
+  /** The app default robot size (with its off-center turning point, when set), when set in Settings. */
+  appRobot?: RobotFootprint;
+  /** The Auto Builder project's robot (bumpers included, around its tracking point), when one was found. */
+  projectRobot?: RobotFootprint;
 }
 
-export function resolveFieldConfig(raw: Partial<FieldConfig>, app: FieldAppDefaults, projectRobot?: { w: number; l: number } | null): ResolvedFieldConfig {
+/**
+ * The app setting (Settings > Project > Field and robot) with the default robot's per-side distances from its turning
+ * point (RobotExtents), next to fieldDefaults' robotW and robotL (which are their sums).  Absent or null = centered.
+ */
+export const ROBOT_EXTENTS_SETTING = 'fieldRobotExtents';
+
+/** A stored ROBOT_EXTENTS_SETTING value, cleaned: the extents, or undefined (absent, null, or a bad value). */
+export function normalizeRobotExtents(v: unknown): RobotExtents | undefined {
+  return v && typeof v === 'object' ? readExtents(v as Record<string, unknown>) : undefined;
+}
+
+/**
+ * The app default robot: robotW x robotL, around the stored extents when they add up to that size (within 0.01 in;
+ * extents left over from an older size are not used).
+ */
+export function appRobotOf(app: FieldAppDefaults, extents?: RobotExtents | null): RobotFootprint | undefined {
+  if (!app.robotW || !app.robotL) return undefined;
+  if (extents && Math.abs(extents.left + extents.right - app.robotW) < 0.01 && Math.abs(extents.front + extents.rear - app.robotL) < 0.01) {
+    return { ...footprintFromExtents(extents), w: app.robotW, l: app.robotL };
+  }
+  return { w: app.robotW, l: app.robotL };
+}
+
+/** The Auto Builder project's robot box (bumpers included) around its tracking point, or undefined. */
+export function projectFootprint(project: Pick<FieldProject, 'robot' | 'trackingOffset'> | null | undefined): RobotFootprint | undefined {
+  if (!project || !(project.robot.w > 0) || !(project.robot.l > 0)) return undefined;
+  const center = centerFromTrackingOffset(project.trackingOffset);
+  return center ? { w: project.robot.w, l: project.robot.l, center } : { w: project.robot.w, l: project.robot.l };
+}
+
+export function resolveFieldConfig(
+  raw: Partial<FieldConfig>,
+  app: FieldAppDefaults,
+  projectRobot?: RobotFootprint | null,
+  appExtents?: RobotExtents | null,
+): ResolvedFieldConfig {
   const c = { ...FIELD_DEFAULTS, ...raw };
   return {
     ...c,
     frame: c.frame ?? app.frame ?? 'auto',
     preset: c.preset ?? app.preset ?? DEFAULT_FIELD_PRESET,
-    appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined,
-    projectRobot: projectRobot && projectRobot.w > 0 && projectRobot.l > 0 ? { w: projectRobot.w, l: projectRobot.l } : undefined,
+    appRobot: appRobotOf(app, appExtents),
+    projectRobot:
+      projectRobot && projectRobot.w > 0 && projectRobot.l > 0
+        ? { w: projectRobot.w, l: projectRobot.l, ...(projectRobot.center ? { center: projectRobot.center } : {}) }
+        : undefined,
   };
 }
 
@@ -352,17 +390,21 @@ export function displayFrameOf(setting: FrameSetting, mainTopic: TopicInfo | und
 
 export type RobotSizeSource = 'widget' | 'robot' | 'route' | 'project' | 'app' | 'default';
 
+/** A robot box and where its size comes from. */
+export type SourcedFootprint = RobotFootprint & { source: RobotSizeSource };
+
 /**
- * The robot footprint to draw: the widget's own size when set, else the size the robot code publishes (the main pose
- * topic's meta, then the first route plan with a robot), else the Auto Builder project's robot (bumpers included), else
- * the app default, else 18 × 18 in (the FTC maximum).
+ * The robot footprint to draw: the widget's own size when set (centered), else the size the robot code publishes (the
+ * main pose topic's meta, with its off-center turning point from Kinetic.setRobotExtents, then the first route plan
+ * with a robot), else the Auto Builder project's robot (bumpers included, around its tracking point), else the app
+ * default, else 18 × 18 in (the FTC maximum).
  */
 export function robotSizeOf(
   c: Pick<ResolvedFieldConfig, 'robotW' | 'robotL' | 'appRobot' | 'projectRobot'>,
   st: { topics: Record<string, TopicInfo>; values: Record<string, unknown> },
   poseTopics: readonly string[],
   routeTopics: readonly string[],
-): { w: number; l: number; source: RobotSizeSource } {
+): SourcedFootprint {
   if (c.robotW && c.robotL && c.robotW > 0 && c.robotL > 0) return { w: c.robotW, l: c.robotL, source: 'widget' };
   for (const name of poseTopics) {
     const r = robotSizeFromMeta(st.topics[name]?.meta);
@@ -382,9 +424,9 @@ export function inchesText(n: number): string {
   return String(Math.round(n * 100) / 100);
 }
 
-/** "17.62 × 17.8 in from the robot code" and the like, for settings hints. */
-export function robotSizeText(r: { w: number; l: number; source: RobotSizeSource }): string {
-  const size = `${inchesText(r.w)} × ${inchesText(r.l)} in`;
+/** "16.5 × 17.25 in, from the robot code" and the like, for settings hints. */
+export function robotSizeText(r: { w: number; l: number; center?: readonly number[]; source: RobotSizeSource }): string {
+  const size = `${inchesText(r.w)} × ${inchesText(r.l)} in${r.center ? ' around an off-center turning point' : ''}`;
   switch (r.source) {
     case 'widget':
       return `${size}, set here`;

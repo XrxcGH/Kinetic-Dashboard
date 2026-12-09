@@ -96,7 +96,8 @@ export type TopicKind =
   | 'text' // writable string set from the dashboard
   /**
    * double[] = [x, y, headingRadians, tags?] (inches); meta.frame = 'pedro' | 'ftc' (see TopicInfo.meta.frame);
-   * meta.robot = { w, l } = the robot footprint (in), from Kinetic.setRobotSize.
+   * meta.robot = { w, l } = the robot footprint (in), from Kinetic.setRobotSize (or with front, rear, left, and right
+   * from Kinetic.setRobotExtents; see TopicInfo.meta.robot).
    * Optional 4th element tags = number of AprilTags in view that the pose is checked against right now:
    * >= 1 -> confirmed by AprilTags ("Tag fix", the true location); 0 -> odometry only ("Odometry estimate");
    * absent -> unknown (the Field widget falls back to its tagsTopic setting).  Robot API: Kinetic.pose(name, x, y, h, tags).
@@ -139,8 +140,14 @@ export interface TopicInfo {
      * half the field size for 72), like Pedro Pathing's FTCCoordinates.
      */
     frame?: 'pedro' | 'ftc';
-    /** pose/path/field/route: robot footprint (in), width side to side and length front to back (Kinetic.setRobotSize). */
-    robot?: { w: number; l: number };
+    /**
+     * pose/path/field/route: robot footprint (in), width side to side and length front to back (Kinetic.setRobotSize),
+     * centered on the pose.  With Kinetic.setRobotExtents also front, rear, left, and right: the distances (in, each 0
+     * or more) from the pose point (the point the robot turns about) to each side, with w = left + right and
+     * l = front + rear.  An app that reads them draws the box off-center around the pose; an older app reads only w
+     * and l and draws a centered box of the same size.
+     */
+    robot?: { w: number; l: number; front?: number; rear?: number; left?: number; right?: number };
     color?: string; // pose/path drawing color
     description?: string;
     /** A mechanism's Setpoint topic: what the mechanism is (MechMeta, KineticMechanism.describe and geometry). */

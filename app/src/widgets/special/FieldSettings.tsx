@@ -7,13 +7,15 @@ import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/disc
 import type { Rotation } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
-import { useFieldAppDefaults, type FieldAppDefaults } from '../../lib/appSettings';
+import { useAppSetting, useFieldAppDefaults } from '../../lib/appSettings';
 import { plural } from '../../lib/text';
 import { useFieldProject } from '../../field/projectInfo';
 import {
-  COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, keepOutHint, resolveFieldConfig, robotSizeOf, robotSizeText,
-  type CompareMode, type FieldConfig, type FrameSetting, type RobotSizeSource,
+  COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, keepOutHint, normalizeRobotExtents, projectFootprint,
+  resolveFieldConfig, ROBOT_EXTENTS_SETTING, robotSizeOf, robotSizeText,
+  type CompareMode, type FieldConfig, type FrameSetting, type SourcedFootprint,
 } from './fieldConfig';
+import type { RobotExtents, RobotFootprint } from '../../field/routePlan';
 
 const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
   { value: 'auto', label: 'Automatic: the frame the robot code names, else Pedro' },
@@ -21,26 +23,31 @@ const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
   { value: 'ftc', label: 'FTC field frame: origin at the center, -72 to 72 in' },
 ];
 
+/**
+ * The default robot's per-side distances from its turning point (Settings > Project > Field and robot), or undefined
+ * when the default robot is centered.  The Field widget and this form pass it to resolveFieldConfig.
+ */
+export function useAppRobotExtents(): RobotExtents | undefined {
+  const [v] = useAppSetting<unknown>(ROBOT_EXTENTS_SETTING, null);
+  return useMemo(() => normalizeRobotExtents(v), [v]);
+}
+
 /** The robot size the field would use without its own override (for the settings hint), from the poses it draws. */
 function useAutoRobotSize(
-  app: FieldAppDefaults,
+  appRobot: RobotFootprint | undefined,
   poseSetting: string[] | null,
   routeSetting: string[] | null,
-  projectRobot: { w: number; l: number } | undefined,
+  projectRobot: RobotFootprint | undefined,
   compareTopic: string | undefined,
-): { w: number; l: number; source: RobotSizeSource } {
+): SourcedFootprint {
   const rankedPoses = useRankedPoseTopics();
   const topicMap = useRobot((s) => s.topics);
   const autoRoutes = useTopicNamesOfKind('route');
   const poses = fieldPoseTopics(poseSetting, rankedPoses, compareTopic, topicMap);
   const routes = pick(routeSetting, autoRoutes);
   // a string, so the selector result compares by value
-  const key = useRobot((s) => {
-    const r = robotSizeOf({ appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined, projectRobot }, s, poses, routes);
-    return `${r.w}|${r.l}|${r.source}`;
-  });
-  const [w, l, source] = key.split('|');
-  return { w: Number(w), l: Number(l), source: source as RobotSizeSource };
+  const key = useRobot((s) => JSON.stringify(robotSizeOf({ appRobot, projectRobot }, s, poses, routes)));
+  return useMemo(() => JSON.parse(key) as SourcedFootprint, [key]);
 }
 
 /**
@@ -69,7 +76,8 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
   const config = { ...FIELD_DEFAULTS, ...raw };
   // the Auto Builder project (published by autobuilder/fieldBridge.ts): its robot size and no-go areas
   const fp = useFieldProject();
-  const resolved = resolveFieldConfig(raw, app, fp.project?.robot);
+  const appExtents = useAppRobotExtents();
+  const resolved = resolveFieldConfig(raw, app, projectFootprint(fp.project), appExtents);
   // The vision ghost: Automatic (the built-in default name), Topic, or Off ('').  Choosing Topic writes nothing until a
   // name is typed (a resolved name is never stored), so the choice is kept here meanwhile.
   const ghostTopic = useCompareTopic(config.compareTopic, config.poseTopics);
@@ -79,7 +87,7 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
   const [typed, setTyped] = useState<string | null>(null);
   const storedMode = compareModeOf(config.compareTopic);
   const ghostMode: CompareMode = topicChosen ? 'topic' : storedMode;
-  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics, resolved.projectRobot, ghostTopic);
+  const autoSize = useAutoRobotSize(resolved.appRobot, config.poseTopics, config.routeTopics, resolved.projectRobot, ghostTopic);
   const customSize = !!(config.robotW && config.robotL);
   const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
@@ -201,8 +209,8 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
         label="Robot size (in)"
         hint={
           customSize
-            ? 'Width (side to side) and length (front to back), for this field only.'
-            : `Automatic: ${robotSizeText(autoSize)}. The robot code can publish its size with Kinetic.setRobotSize(width, length).`
+            ? 'Width (side to side) and length (front to back), for this field only, centered on the pose.'
+            : `Automatic: ${robotSizeText(autoSize)}. The robot code can publish its size with Kinetic.setRobotSize(width, length), or with Kinetic.setRobotExtents(front, rear, left, right) when it turns about a point off the center.`
         }
       >
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>

@@ -368,7 +368,7 @@ test('asFieldFrame and robotSizeFromMeta', () => {
   assert.equal(asFieldFrame('pedro'), 'pedro');
   assert.equal(asFieldFrame(null), undefined);
   assert.equal(asFieldFrame('FTC'), undefined);
-  assert.deepEqual(robotSizeFromMeta({ frame: 'pedro', robot: { w: 17.62, l: 17.8 } }), { w: 17.62, l: 17.8 });
+  assert.deepEqual(robotSizeFromMeta({ frame: 'pedro', robot: { w: 16.5, l: 17.25 } }), { w: 16.5, l: 17.25 });
   assert.deepEqual(robotSizeFromMeta({ robotW: 14, robotL: 16 }), { w: 14, l: 16 });
   assert.equal(robotSizeFromMeta({ robot: { w: 0, l: 18 } }), undefined);
   assert.equal(robotSizeFromMeta({ frame: 'ftc' }), undefined);
