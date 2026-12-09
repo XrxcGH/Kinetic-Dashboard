@@ -2,6 +2,14 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Hardware** page and **Hub health** widget: with no OpMode in INIT or running, **Bulk reads** says "Set by the OpMode" instead of warning that it is OFF. Each OpMode sets its own mode, and the SDK sets OFF until one does. The warning shows only while an OpMode is in INIT or running.
+- **Hardware** page: the **Hubs** card says how each hub is connected: "Built into the Control Hub" for the Control Hub's own hub, "Through Control Hub (RS485)" for an Expansion Hub on RS485, and the serial for a hub on USB, instead of "Serial (embedded)" for both. Robots with an older Kinetic library show the same.
+- **Hardware** page: the device list no longer shows the SDK's "Control Hub Portal" entry, and its **Connection** column says where each device is: the hub with its port or I2C bus ("Control Hub, I2C bus 1") for motors, servos, sensors, the IMU, and odometry computers, "Ethernet" for a Limelight, and "USB" for a webcam. Point at a cell to see the SDK's own text. Robot library: the device list sends each device's hub, I2C bus, and Ethernet or USB link.
+- **Dashboard**: a widget title that does not fit its card wraps to a second line in the title bar instead of ending in an ellipsis. Only a title longer than two lines still ends in one, and the full title is always in its tooltip.
+- **Hubs** card and **Hub health** widget: live hub readings no longer stay empty for a whole session when the request for them failed or was dropped while Kinetic's window was hidden. Kinetic sends the request again when the window shows, and retries a failed request a few seconds later.
+
 ## 1.8.2
 
 - **Settings > Network**: a new **Connect over** choice (Automatic, Wi-Fi, or USB cable) lets Kinetic reach the robot through a USB cable (with adb) while the laptop stays on another Wi-Fi network. Automatic uses USB when exactly one Control Hub is plugged in. The connection, robot web apps, the Limelight, cameras, robot logs, code downloads, and the Road Runner and Pedro Pathing tuning tools all work over the cable, and Kinetic reconnects by itself after you unplug and plug the cable back in. The connection bar and status bar say USB, and a **Laptop adapters** row shows which network adapter reaches the robot (for a second Wi-Fi adapter on the robot network). Kinetic only sets up and removes its own adb port forwards and sends the robot no other adb commands. As before, no USB cable is allowed during matches.

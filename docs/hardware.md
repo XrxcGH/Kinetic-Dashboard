@@ -29,8 +29,8 @@ The hub table:
 | **5 V rail** | The hub's 5 V auxiliary output. |
 | **Current** | The hub's total current, with the GPIO and I2C bus currents under it. Point at the column title for the hub's limits. |
 | **Temp.** | The hub's temperature. |
-| **Bulk reads** | The hub's bulk caching mode: `AUTO`, `MANUAL`, or **! OFF** (see [Bulk caching](#bulk-caching)). |
-| **Firmware** | The hub firmware version and serial number, with **! Older than 1.8.2** (the version the SDK itself warns below) or **! Differs from** another hub that runs newer firmware. Update firmware with REV Hardware Client (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
+| **Bulk reads** | The hub's bulk caching mode while an OpMode is in INIT or running: `AUTO`, `MANUAL`, or **! OFF** (see [Bulk caching](#bulk-caching)). With no OpMode it reads **Set by the OpMode**: each OpMode sets its own mode. |
+| **Firmware** | The hub firmware version and how the hub is connected: **Built into the Control Hub**, **Through Control Hub (RS485)** for a hub on RS485 behind another hub, or the serial number of a hub on USB. A note says **! Older than 1.8.2** (the version the SDK itself warns below) or **! Differs from** another hub that runs newer firmware. Update firmware with REV Hardware Client (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
 
 A dash (**—**) means no reading has arrived yet. **Not reported by this SDK** means no hub sent that reading for several seconds: the FTC SDK on the robot does not offer it.
 
@@ -130,13 +130,15 @@ While a recording runs, each new fault and each lost and restored laptop link is
 
 ### Bulk caching
 
-Without bulk caching, each motor or encoder read is its own hub command. With it, one command reads the whole hub. gm0 recommends `AUTO` on every hub; see [gm0: bulk reads](https://gm0.org/en/latest/docs/software/tutorials/bulk-reads.html). When a hub reads **OFF**, the Hubs card says so with that link. With `MANUAL`, your code clears the cache on each hub once per loop.
+Without bulk caching, each motor or encoder read is its own hub command. With it, one command reads the whole hub. gm0 recommends `AUTO` on every hub; see [gm0: bulk reads](https://gm0.org/en/latest/docs/software/tutorials/bulk-reads.html). When a hub reads **OFF** while an OpMode is in INIT or running, the Hubs card says so with that link. Before INIT the SDK leaves every hub OFF, which is normal: the OpMode sets the mode it uses. With `MANUAL`, your code clears the cache on each hub once per loop.
 
 Motor current and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live hub readings** and the hardware monitor off while you measure loop time.
 
 ## Configured devices
 
-Every motor, servo, sensor, camera, and hub in the active configuration, grouped by type, with its name, class, and port. The configuration name is shown at the top. Hub readings are in the Hubs card above.
+Every motor, servo, sensor, camera, and hub in the active configuration, grouped by type, with its name, class, and connection. The configuration name is shown at the top. Hub readings are in the Hubs card above.
+
+The **Connection** column says where each device is: its hub with the port or I2C bus (**Control Hub, port 0**, **Expansion Hub 2, servo port 1**, **Control Hub, I2C bus 1**), **Ethernet** with the address for a Limelight, or **USB** for a webcam; for a hub, how it is connected. Point at a cell to see the text the SDK reports. The SDK's own "Control Hub Portal" entry (a hub's USB connection, not a device your code uses) is not listed.
 
 **Copy device report** puts the configuration and the latest hardware readings on the clipboard as plain text, to paste into a message to a mentor or a forum post. Nothing is sent anywhere. The devices are listed by type, then by name, every reading carries its unit, and there is no clock time in it, so the same robot gives the same text.
 
