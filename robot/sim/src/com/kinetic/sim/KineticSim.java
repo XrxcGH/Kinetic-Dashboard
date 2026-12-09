@@ -14,6 +14,7 @@ import com.kinetic.RoutePlan;
 import com.kinetic.auto.KineticFrames;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.DeviceInfo;
+import com.kinetic.core.DeviceLinks;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadSnapshot;
@@ -2456,7 +2457,14 @@ public final class KineticSim {
         SimHubs h = simHubs;
         List<DeviceInfo> l = profileDevices();
         for (DeviceInfo d : l) {
-            if (SimHubs.isActuator(d)) d.hubName = h.hubOfConnection(d.connection);
+            if (SimHubs.isActuator(d)) {
+                d.hubName = h.hubOfConnection(d.connection);
+            } else if (d.connection != null) {
+                // as the library does: an I2C device's hub and bus, an Ethernet device's link
+                d.hubName = h.hubOfConnection(d.connection);
+                if (d.hubName != null) d.bus = DeviceLinks.i2cBus(d.connection);
+                else d.link = DeviceLinks.link(d.connection);
+            }
         }
         l.addAll(h.hubDevices());
         l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor",
@@ -2707,7 +2715,8 @@ public final class KineticSim {
                 id.put("parent", parent);
                 id.put("firmware", firmware(name));
                 id.put("serial", HUB_SERIALS[i]);
-                d.hub = Collections.unmodifiableMap(id);
+                // as the library does: a child on RS485 names its parent hub instead of a serial
+                d.hub = DeviceLinks.hubIdentity(id, parent ? null : names.get(0));
                 l.add(d);
             }
             return l;

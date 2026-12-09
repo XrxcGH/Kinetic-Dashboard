@@ -82,7 +82,13 @@ public class SimHubsTest {
         assertEquals(EH, find(l, "flywheel").hubName);
         assertEquals(EH, find(l, Hardware.INTAKE_MOTOR).hubName);
         assertEquals(CH, find(l, Hardware.FEEDER).hubName);
-        assertNull("sensors carry no hubName", find(l, "imu").hubName);
+        assertEquals("an I2C device names its hub", CH, find(l, "imu").hubName);
+        assertEquals(Integer.valueOf(0), find(l, "imu").bus);
+        assertEquals(Integer.valueOf(1), find(l, "pinpoint").bus);
+        assertNull(find(l, "limelight").hubName);
+        assertEquals("ethernet", find(l, "limelight").link);
+        assertNull("a child names its parent, not a serial", eh.get("serial"));
+        assertEquals(CH, eh.get("via"));
         assertNull(find(l, "Control Hub voltage").hub);
         // the JSON carries both new fields
         StringBuilder sb = new StringBuilder();
