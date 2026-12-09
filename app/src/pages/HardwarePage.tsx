@@ -29,16 +29,16 @@ import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
 import { notify, notifyError } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
+import { checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDeviceNames } from '../robot/nameCheck';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { useOpModeActions } from '../components/OpModeRunner';
 import { Empty, HeadButton, Icon, PanelCard } from '../components/panelKit';
 import { usePersistentState } from '../lib/storage';
-import { closestName, errorText } from '../lib/text';
+import { errorText } from '../lib/text';
 import { navigate } from '../lib/nav';
 import { TESTER_LIMIT_AMPS_RANGE, useDiagSettings, useProjectDir } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
-import { joinPath } from '../lib/paths';
 import { StateIcon } from '../widgets/basic/common';
 import { NotConnected } from '../components/notConnected';
 import { HealthSection } from './hardware/HealthSection';
@@ -70,55 +70,6 @@ const CATALOG = parseMotorCatalog(catalogJson).motors;
 
 // ------------------------------------------------------------------------------------------------ expected names
 
-// Device names in the robot code: string literals (or String constants) passed to hardwareMap, in Java or Kotlin.
-//   hardwareMap.get(DcMotor.class, "frontLeft")   hardwareMap.get("frontLeft")   hardwareMap.dcMotor.get("arm")
-//   hardwareMap.tryGet(Servo.class, "claw")       hardwareMap.get(DcMotorEx::class.java, "lift")
-//   hardwareMap.get(DcMotor.class, Names.FRONT_LEFT)  with  static final String FRONT_LEFT = "frontLeft"
-const HW_CALL =
-  /hardwareMap\s*(?:!!)?\.\s*(?:(?:get|tryGet)\s*\(\s*(?:[\w.:<>?]+(?:\.class|::class(?:\.java)?)\s*,\s*)?|\w+\s*\.\s*get\s*\(\s*)("(?:[^"\\\n]|\\.)+"|[A-Za-z_][\w.]*)\s*\)/g;
-const STRING_CONST = /(?:\bString\s+|\b(?:const\s+)?val\s+)([A-Za-z_]\w*)\s*(?::\s*String\s*)?=\s*"((?:[^"\\\n]|\\.)*)"/g;
-const SKIP_SOURCE = /[\\/](build|\.gradle|\.git|generated)[\\/]|[\\/]com[\\/]kinetic[\\/]/;
-
-/** Scans TeamCode (or the whole project) for the device names its code passes to hardwareMap. */
-async function scanCodeDeviceNames(projectDir: string): Promise<{ names: string[]; files: number }> {
-  const teamCode = joinPath(projectDir, 'TeamCode');
-  const root = (await native.fs.exists(teamCode).catch(() => false)) ? teamCode : projectDir;
-  const found = [...(await native.fs.findFiles(root, '*.java').catch(() => [])), ...(await native.fs.findFiles(root, '*.kt').catch(() => []))];
-  const files = found.filter((f) => !SKIP_SOURCE.test(f)).slice(0, 800);
-  const literals = new Set<string>();
-  const idents = new Set<string>();
-  const consts = new Map<string, Set<string>>();
-  let scanned = 0;
-  for (let i = 0; i < files.length; i += 24) {
-    const batch = files.slice(i, i + 24);
-    const texts = await Promise.all(batch.map((f) => native.fs.readText(f).catch(() => '')));
-    for (const raw of texts) {
-      if (!raw) continue;
-      scanned++;
-      // Drop comments (block, then line comments that do not start inside a string or a URL).
-      const text = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"])\/\/[^\n]*/g, '$1');
-      for (const m of text.matchAll(STRING_CONST)) {
-        const set = consts.get(m[1]) ?? new Set<string>();
-        set.add(m[2]);
-        consts.set(m[1], set);
-      }
-      if (!text.includes('hardwareMap')) continue;
-      for (const m of text.matchAll(HW_CALL)) {
-        const arg = m[1];
-        if (arg.startsWith('"')) literals.add(arg.slice(1, -1).replace(/\\(.)/g, '$1'));
-        else idents.add(arg.split('.').pop()!);
-      }
-    }
-  }
-  // A constant counts only when it has one value everywhere (two classes with the same field name are ambiguous).
-  for (const id of idents) {
-    const vals = consts.get(id);
-    if (vals && vals.size === 1) literals.add([...vals][0]);
-  }
-  const names = [...literals].filter((n) => n.trim() && n.length <= 64).sort((a, b) => a.localeCompare(b));
-  return { names, files: scanned };
-}
-
 /** Device names found in the project's code (null while scanning, or without a project folder). */
 function useCodeDeviceNames(): { names: string[]; files: number } | null {
   const [projectDir] = useProjectDir();
@@ -126,7 +77,7 @@ function useCodeDeviceNames(): { names: string[]; files: number } | null {
   useEffect(() => {
     if (!isElectron || !projectDir) return setFound(null);
     let alive = true;
-    scanCodeDeviceNames(projectDir).then(
+    scanCodeDeviceNames(projectDir, native.fs).then(
       (r) => alive && setFound(r),
       () => alive && setFound(null),
     );
@@ -141,21 +92,14 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
   const groups = useRobot((s) => s.tunables);
   const fromTunables = useMemo(() => expectedDeviceNames(groups), [groups]);
   const fromCode = useCodeDeviceNames();
-  // Precedence: your own list, then a Hardware group of text tunables, then the names the code passes to hardwareMap.
-  const auto = fromTunables.length ? fromTunables : (fromCode?.names ?? []);
-  const autoSource: 'tunables' | 'code' | null = fromTunables.length ? 'tunables' : fromCode?.names.length ? 'code' : null;
-  const [custom, setCustom] = usePersistentState<string[] | null>('kinetic.hw.expected', null);
+  const [custom, setCustom] = usePersistentState<string[] | null>(EXPECTED_NAMES_KEY, null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const expected = custom ?? auto;
-  const names = devices.map((d) => d.name);
-  const results = expected.map((n) => {
-    const present = names.includes(n);
-    return { name: n, present, close: present ? null : closestName(n, names) };
-  });
-  const missing = results.filter((r) => !r.present).length;
-  const expectedSet = new Set(expected);
-  const extra = names.filter((n) => !expectedSet.has(n));
+  // Precedence: your own list, then a Hardware group of text tunables, then the names the code passes to hardwareMap.
+  const { expected, autoSource } = pickExpectedNames(custom, fromTunables, fromCode?.names);
+  const check = checkExpectedNames(expected, devices.map((d) => d.name));
+  const { results, extra } = check;
+  const missing = check.missing.length;
 
   return (
     <PanelCard
