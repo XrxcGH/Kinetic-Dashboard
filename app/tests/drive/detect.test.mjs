@@ -219,6 +219,26 @@ test('the template is detected (a later phase) and the Kinetic follower is used 
   assert.ok(r.notes.some((n) => /Kinetic starter template: its tuning comes in a later version, so Drive Tuning starts in the Kinetic follower\./.test(n)));
 });
 
+test('a NextFTC drive config is detected (a later phase) ahead of Pedro 3, and Pedro 3 is used meanwhile', () => {
+  const cfg = src('pedro/Constants', `package org.example.robot.pedro;
+public class Constants {
+    public static ForesightConfig foresight = new ForesightConfig(c -> {});
+    public static NextMecanumConfig drive() {
+        NextMecanumConfig config = new NextMecanumConfig();
+        config.getFrontLeftPort().set(0);
+        return config;
+    }
+}
+`);
+  const r = detectProfile({ gradle: [gradle("implementation 'dev.nextftc.v2:pedro:0.4.0'", 'TeamCode/build.gradle')], sources: [cfg] });
+  assert.equal(r.detected, 'nextftc');
+  assert.equal(r.nextftc, true);
+  assert.deepEqual(r.candidates.map((c) => [c.profile, c.phase]), [['nextftc', 3], ['pedro3', 1]]);
+  assert.equal(r.profile, 'pedro3');
+  assert.ok(r.notes.includes('Found a NextFTC drive config: its tuning comes in a later version, so Drive Tuning starts in Pedro Pathing 3.'));
+  assert.deepEqual(r.anchors['nextftc:NextMecanumConfig'], { file: `${J}/pedro/Constants.java`, classChain: ['Constants'], runtime: '' });
+});
+
 test('more than one follower library: a note with the Oxford comma list', () => {
   const r = detectProfile({
     gradle: [gradle("implementation 'com.pedropathing:revhub:3.0.0'\nimplementation 'com.pedropathing:ftc:2.1.0'\nimplementation 'com.acmerobotics.roadrunner:ftc:0.1.25'")],

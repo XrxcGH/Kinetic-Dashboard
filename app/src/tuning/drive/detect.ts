@@ -9,7 +9,7 @@
 //
 // Pure module (node tests import it): no I/O; the caller reads the files.  `import type` only from @shared.
 import type { DriveLocalizerKind } from '@shared/protocol';
-import { USABLE_PROFILES, listWords, type AnchorMap, type DriveKind, type ProfileId } from './targetMap.ts';
+import { USABLE_PROFILES, listWords, type AnchorMap, type DriveKind, type ProfileId, type TargetAnchor } from './targetMap.ts';
 
 /** Gradle files read for library coordinates, relative to the project root (IntegrationsPage reads the same list). */
 export const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
@@ -361,7 +361,9 @@ function buildAnchors(sources: readonly SourceIndex[]): { anchors: AnchorMap; am
 
 // ------------------------------------------------------------------------------------------------ detection
 
-const PRIORITY: ProfileId[] = ['template', 'pedro3', 'rr1', 'pedro2', 'rr05', 'nextftc', 'kinetic', 'measure'];
+// A NextFTC drive config runs on Pedro Pathing 3 (DRIVE-TUNING-SPEC §3.1 "with pedro3"), so it ranks ahead of pedro3:
+// while nextftc is not built, the page starts in Pedro Pathing 3 with a note.
+const PRIORITY: ProfileId[] = ['template', 'nextftc', 'pedro3', 'rr1', 'pedro2', 'rr05', 'kinetic', 'measure'];
 const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 3, rr05: 1, nextftc: 3 };
 const NAMES: Record<ProfileId, string> = {
   pedro3: 'Pedro Pathing 3',
@@ -466,10 +468,17 @@ export function detectProfile(input: DetectInput): DetectResult {
   const dc = input.sources.find((s) => /(^|\/)DriveConstants\.java$/.test(s.path));
   if (dc) add('rr05', `Found ${dc.path}.`);
 
-  // NextFTC v2 drive config (with its Pedro module).
+  // NextFTC v2 drive config (with its Pedro module, dev.nextftc.v2:pedro, which brings Pedro Pathing 3 with it).
   const nm = findWord(sources, /(?<![.\w])NextMecanumConfig\b/);
   const nextftc = Boolean(nm && /nextftc/i.test(gradleText));
-  if (nextftc && nm) add('nextftc', `Found a NextMecanumConfig in ${nm.path}.`);
+  if (nextftc && nm) {
+    const nextPedro = deps.find((d) => d.group === 'dev.nextftc.v2' && d.name === 'pedro');
+    if (nextPedro) add('nextftc', `Found ${coord(nextPedro)} in ${nextPedro.file}.`);
+    add('nextftc', `Found a NextMecanumConfig in ${nm.path}.`);
+    // Anchor "{nextftc:NextMecanumConfig}" (profiles/nextftc.ts): the class that declares or builds the config.
+    const cfg = nextMecanumAnchor(sources);
+    if (cfg && !Object.prototype.hasOwnProperty.call(anchors, 'nextftc:NextMecanumConfig')) anchors['nextftc:NextMecanumConfig'] = cfg;
+  }
 
   // Kinetic starter template.
   if (input.templateJson != null) add('template', 'Found kinetic.template.json.');
@@ -555,6 +564,21 @@ export function detectProfile(input: DetectInput): DetectResult {
     ambiguous,
     deps,
   };
+}
+
+/**
+ * The class holding the team's NextMecanumConfig: the first one that declares a field or local of that type, else the
+ * first that builds one with new.  No live path (its getter-then-set values are written to the code only).
+ */
+function nextMecanumAnchor(sources: readonly SourceIndex[]): TargetAnchor | null {
+  for (const re of [/(?<![.\w])NextMecanumConfig\s+[A-Za-z_]\w*\s*[=;]/, /(?<![.\w])new\s+NextMecanumConfig\s*\(/]) {
+    for (const s of sources) {
+      const m = re.exec(s.clean);
+      const cls = m ? nearestClass(frameAt(s, m.index)) : null;
+      if (cls) return { file: s.path, classChain: chainOf(cls), runtime: '' };
+    }
+  }
+  return null;
 }
 
 /** RR TuningOpModes.DRIVE_CLASS = MecanumDrive.class or TankDrive.class, when set. */
