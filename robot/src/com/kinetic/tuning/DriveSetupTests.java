@@ -4,15 +4,16 @@ import com.kinetic.core.GamepadSnapshot;
 import com.kinetic.core.Json;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Setup and localizer tests (DRIVE-TUNING-SPEC §3.2, §3.3, §3.5): IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL,
- * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, and LOCALIZATION. Each streams its readings; the app does the math (axis and
- * sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the motors at zero power
- * and end when the robot was moved and then held still; a STOP also ends them, and the result then keeps everything
- * measured so far (with {@code stopped: true}). Package-private.
+ * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD (Phase 3). Each streams its readings; the app does
+ * the math (axis and sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the
+ * motors at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result then
+ * keeps everything measured so far (with {@code stopped: true}). Package-private.
  */
 final class DriveSetupTests {
     private DriveSetupTests() {
@@ -664,6 +665,163 @@ final class DriveSetupTests {
             r.put("start", start.clone());
             r.put("end", pose.clone());
             r.put("turnedRad", turned);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ OCTOQUAD
+
+    /**
+     * OCTOQUAD (Phase 3, item 11 S43; not yet hub-tested with an OctoQuad): each OctoQuad pod's direction and ticks per
+     * inch from two hand pushes, with the motors at zero power (FLOAT; it drives no motor). The student pushes the robot
+     * straight forward the lane distance ({@code distanceIn}, 48 in by default, measured with a tape) and holds it still,
+     * then pushes it the same distance to its LEFT and holds it still. A tank drive, or {@code forwardOnly: true}, skips
+     * the push to the left. Each push ends 1.5 s ({@code stillS}) after the robot stops moving.
+     *
+     * <p>It reads only {@link DriveIO#pods} (FtcDriveIO's OctoQuad channels, in the order par0, par, par1, perp) and the
+     * pose when there is one; the OctoQuad's own localizer and its encoder directions are left as they are, so a
+     * direction is relative to the one the OctoQuad has now. With no pods it ends on its first loop with one plain fault
+     * message (never a throw). A {@code localizer.kind} other than {@code octoquad} is refused at the start.
+     *
+     * <p>Result: per pod ({@code pods}) the ticks of each push, the axis it follows ({@code x} forward or {@code y} left:
+     * the push it moved most in; null when it moved less than 200 ticks in both), its direction ({@code FORWARD} when it
+     * counts up as the robot moves forward for an x pod, or left for a y pod), and its ticks per inch over
+     * {@code distanceIn}; {@code podDirection} and {@code ticksPerInch} by axis (the first pod on each axis); and the
+     * localizer's own distances when it gave a pose. The app redoes the math with the tape distance.
+     */
+    static final class OctoQuadPods extends DriveTests.Proc {
+        static final int FORWARD = 0, LEFT = 1;
+        /** The message when the localizer reads no pod channels. */
+        static final String NO_PODS = "No OctoQuad pod channels were read. Name the parallel and perpendicular pod "
+                + "channels (0 to 7) of the OctoQuad in Setup, then run it again.";
+        boolean lateral, forwardDone, leftDone, leftMoved;
+        double stillS, forwardPoseIn = Double.NaN, leftPoseIn = Double.NaN;
+        /** Pods seen at the start (the count the result reports); 0 ends the test. */
+        int podsAtStart;
+        final double[] forward = new double[MAX_PODS], left = new double[MAX_PODS], leftStart = new double[MAX_PODS];
+        final double[] leftPose = new double[3];
+
+        OctoQuadPods(DriveTests owner) {
+            super(owner, "OCTOQUAD");
+        }
+
+        @Override double defaultCap() { return 1; }
+        @Override double defaultTimeoutS() { return 120; }
+        @Override boolean defaultBrake() { return false; }
+        @Override public boolean powered() { return false; }
+
+        @Override
+        void parse() {
+            String loc = DriveTests.str(DriveTests.obj(params, "localizer"), "kind", null);
+            if (loc != null && !"octoquad".equals(loc)) {
+                throw new IllegalArgumentException("OCTOQUAD calibrates an OctoQuad's pods, and the localizer in Setup is "
+                        + loc + ". Pick the OctoQuad localizer in Setup first.");
+            }
+            stillS = DriveTests.num(params, "stillS", STILL_S);
+            lateral = !tank && !DriveTests.bool(params, "forwardOnly", false);
+        }
+
+        @Override
+        void begin() {
+            setBrake(false); // a push always coasts, whatever zeroPower says
+            podsAtStart = podCount;
+            enter(FORWARD);
+        }
+
+        @Override
+        String phaseName() {
+            if (podsAtStart == 0) return "no pods";
+            String d = DriveTests.round(distanceIn) + " in";
+            if (phase == FORWARD) return moved ? "pushed forward: hold still" : "push the robot " + d + " forward";
+            return leftMoved ? "pushed left: hold still to finish" : "push the robot " + d + " to its left";
+        }
+
+        @Override
+        int tick() {
+            if (podsAtStart == 0) {
+                message = NO_PODS;
+                return FAULT;
+            }
+            if (podCount < podsAtStart) return RUNNING; // a missed read: wait for the next one
+            if (phase == FORWARD) {
+                if (!moved || stillFor() < stillS) return RUNNING;
+                for (int i = 0; i < podsAtStart; i++) forward[i] = podPos[i] - pod0[i];
+                if (hasPose) forwardPoseIn = Math.hypot(pose[0] - start[0], pose[1] - start[1]);
+                forwardDone = true;
+                if (!lateral) return DONE;
+                System.arraycopy(podPos, 0, leftStart, 0, MAX_PODS);
+                System.arraycopy(pose, 0, leftPose, 0, 3);
+                enter(LEFT);
+                return RUNNING;
+            }
+            if (!leftMoved) {
+                for (int i = 0; i < podsAtStart; i++) {
+                    if (DriveTests.finite(podPos[i]) && DriveTests.finite(leftStart[i])
+                            && Math.abs(podPos[i] - leftStart[i]) > MOVED_TICKS) {
+                        leftMoved = true;
+                    }
+                }
+                if (hasPose && Math.hypot(pose[0] - leftPose[0], pose[1] - leftPose[1]) > MOVED_IN) leftMoved = true;
+            }
+            if (!leftMoved || stillFor() < stillS) return RUNNING;
+            for (int i = 0; i < podsAtStart; i++) left[i] = podPos[i] - leftStart[i];
+            if (hasPose) leftPoseIn = Math.hypot(pose[0] - leftPose[0], pose[1] - leftPose[1]);
+            leftDone = true;
+            return DONE;
+        }
+
+        @Override
+        int onTimeout() {
+            if (forwardDone) {
+                message = "Ended at the time cap (" + DriveTests.round(timeoutS) + " s) before the push to the left "
+                        + "finished.";
+                return DONE;
+            }
+            message = "No push finished in " + DriveTests.round(timeoutS) + " s. Push the robot forward and hold it "
+                    + "still, or check the OctoQuad's pod channels in Setup.";
+            return FAULT;
+        }
+
+        /** The axis a pod follows: the push it moved most in; null when it moved less than MOVED_TICKS in both. */
+        static String axis(double fwd, double lft) {
+            double f = DriveTests.finite(fwd) ? Math.abs(fwd) : 0;
+            double l = DriveTests.finite(lft) ? Math.abs(lft) : 0;
+            if (Math.max(f, l) <= MOVED_TICKS) return null;
+            return f >= l ? "x" : "y";
+        }
+
+        @Override
+        void addResult(Map<String, Object> r) {
+            int k = podsAtStart;
+            List<Object> list = new ArrayList<Object>();
+            Map<String, Object> dirs = Json.obj();
+            Map<String, Object> perInch = Json.obj();
+            for (int i = 0; i < k; i++) {
+                double f = forwardDone ? forward[i] : Double.NaN;
+                double l = leftDone ? left[i] : Double.NaN;
+                String a = axis(f, l);
+                double ticks = "x".equals(a) ? f : "y".equals(a) ? l : Double.NaN;
+                String dir = a == null ? null : ticks >= 0 ? "FORWARD" : "REVERSE";
+                double tpi = a == null || !(distanceIn > 0) ? Double.NaN : Math.abs(ticks) / distanceIn;
+                list.add(Json.obj("pod", i, "forwardTicks", f, "leftTicks", l, "axis", a, "direction", dir,
+                        "ticksPerInch", tpi));
+                if (a != null && !dirs.containsKey(a)) {
+                    dirs.put(a, dir);
+                    perInch.put(a, tpi);
+                }
+            }
+            r.put("podCount", k);
+            r.put("pods", list);
+            r.put("podDirection", dirs);
+            r.put("ticksPerInch", perInch);
+            r.put("forwardPods", forwardDone ? Arrays.copyOf(forward, k) : null);
+            r.put("leftPods", leftDone ? Arrays.copyOf(left, k) : null);
+            r.put("forwardDone", forwardDone);
+            r.put("leftDone", leftDone);
+            r.put("lateral", lateral);
+            r.put("distanceIn", distanceIn);
+            r.put("forwardPoseIn", forwardPoseIn);
+            r.put("leftPoseIn", leftPoseIn);
+            r.put("moved", moved);
         }
     }
 }

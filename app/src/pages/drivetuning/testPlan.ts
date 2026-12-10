@@ -281,6 +281,20 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     variants: [{ id: 'default', label: 'Drive with gamepad 1', params: {} }],
     space: ONE(96, 96, 'The robot drives wherever the driver takes it, at half power.'),
   },
+  // Phase 3 (item 11 S43; DriveSetupTests.OctoQuadPods).  The lane distance is the measured push: the robot divides each
+  // pod's ticks by it.  Shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held, 11 §6).
+  OCTOQUAD: {
+    test: 'OCTOQUAD',
+    what: "Finds each OctoQuad pod's direction and ticks per inch: you push the robot forward, then to its left, along a tape measure. Not yet hub-tested with an OctoQuad.",
+    how: 'Press Start, push the robot straight forward the lane distance along a tape, and hold it still for a moment. Then, if the robot strafes and you did not pick Push forward only, push it the same distance to its left and hold it still. It stops by itself.',
+    fullPower: false,
+    variants: [
+      { id: 'default', label: 'Push forward, then left', params: {}, hand: true, holonomic: true },
+      { id: 'forward', label: 'Push forward only', params: { forwardOnly: true }, hand: true },
+    ],
+    space: ONE(72, 72, 'You push the robot forward the lane distance (two tiles by default) and, unless you push forward only, the same distance to its left.'),
+    defaultDistanceIn: 48,
+  },
 };
 
 /** The tests that run at full power (VMAX, DECEL, HEADING_BRAKE). */

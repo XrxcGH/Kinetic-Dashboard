@@ -49,7 +49,7 @@ test('Pedro 3 follows the Foresight order after directions and the localizer', (
   assert.deepEqual(kinds(testOrder({ profile: 'pedro3', drive: 'mecanum', localizer: 'otos' })).slice(0, 3), ['DIRECTIONS', 'OTOS', 'VMAX']);
   assert.deepEqual(kinds(testOrder({ profile: 'pedro3', drive: 'mecanum', localizer: 'deadWheels2' })).slice(0, 5), ['DIRECTIONS', 'IMU', 'PUSH_FORWARD', 'PUSH_LATERAL', 'SPIN_OFFSETS']);
   const oq = gateSteps({ profile: 'pedro3', drive: 'mecanum', localizer: 'octoquad', results: [] });
-  assert.equal(oq.find((s) => s.test === 'OCTOQUAD').state, 'later');
+  assert.equal(oq.find((s) => s.test === 'OCTOQUAD').state, 'blocked', 'OCTOQUAD runs for real (item 11 S43): it waits for the directions, never "later"');
 });
 
 test('Kinetic follower follows §3.4', () => {

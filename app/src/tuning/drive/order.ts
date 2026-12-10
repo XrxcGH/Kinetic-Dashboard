@@ -196,10 +196,10 @@ function pedro3Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): Orde
         s('SPIN_OFFSETS', ['inPerTick', 'lateralInPerTick'], ['podOffsets']),
       ];
     case 'octoquad':
-      return [
-        s('OCTOQUAD', ['directions'], ['podOffsets'], { later: "OctoQuad calibration comes in a later version; use Pedro's OctoQuadTuner for now." }),
-        s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
-      ];
+      // OCTOQUAD (item 11 S43): each pod's direction and ticks per inch from a push forward and a push to the left.  It
+      // reports them without a writable value (Pedro's OctoQuadConfig targets stay at phase 3 until a robot run checks
+      // them), so it gives no result a later step needs and never blocks one.  Not yet hub-tested with an OctoQuad.
+      return [s('OCTOQUAD', ['directions'], [], { optional: true }), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
     default:
       return [s('PUSH_FORWARD', ['directions'], ['inPerTick']), s('PUSH_LATERAL', ['directions'], ['lateralInPerTick']), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
   }
