@@ -65,6 +65,7 @@ import { ghostState as fieldGhostState, keepOutAlliance } from '../../widgets/sp
 import { addField3dAuditStates, setField3dSampler, type Field3dAuditState, type Field3dSample } from './auditStates';
 import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type RobotModelKind, type RobotModelState } from './panels';
 import { closeOfficialFieldDialog } from './OfficialFieldDialog';
+import { useObjectsInScene } from './ObjectsPanel';
 import ViewToolbar from './ViewToolbar';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1094,6 +1095,10 @@ export default function Field3dView() {
     scene?.recolor();
   }, [scene, styleVersion]);
   useScene(scene?.binding ?? null, scene?.invalidate ?? null);
+  // --- r3-objects --- (item 8 S26, amendment W18-e): the Objects list (ObjectsPanel.tsx) drawn in this page's scene
+  // only, outside the layer registry, updated with the live or replayed values, and freed with the view
+  useObjectsInScene(scene, viewRef);
+  // --- end r3-objects ---
 
   useEffect(() => {
     if (!scene) return;
