@@ -6,7 +6,8 @@
 // Autos also get the "Rules" group (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51), from math/score.ts autoRuleRows
 // through useAutoEstimate.ts: holding more pieces than the season allows, a preload other than the season's, crossing to
 // the opponent's side during AUTO, the start pose, the start box, and an auto longer than AUTO.  That last row replaces
-// the Timing group's row for autos, so the same problem is never listed twice (paths keep their Timing row).  Rows say
+// the Timing group's row for autos, so the same problem is never listed twice (paths keep their Timing row).  The robot's
+// expansion check (S55) adds its rows there too, and selecting one opens Project settings at Extensions.  Rows say
 // "risk of", never "legal".
 import { useMemo } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
@@ -15,6 +16,7 @@ import { validateCommandTree, validateMarkers, type CommandIssue } from '../math
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { autoRulesRows } from '../useAutoEstimate';
 import { secondsLabel, useActiveSeason, useSeasonTiming } from '../../lib/season';
+import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
@@ -85,7 +87,9 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     // active season pack, and the same AUTO period as the Timing row it replaces ("auto longer than AUTO").
     const timelineFor = (a: AllianceColor | null) => (a === null || a === project.defaultAlliance ? tl : a === tlOtherAlliance ? tlOther : autoTimeline(auto, paths, project, a));
     rows.push(...autoRulesRows({ pack, project, auto, timelineFor, alliance: null }));
-    // S55: the envelope row (practice/legality.ts envelopeCheck) joins the Rules group here, through autoRuleRows.
+    // S55: the envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
+    // issue, are already in the Rules group above, so the same problem is never listed twice; a click opens Project
+    // settings at Extensions, see focus below).
     return { rows, checkedCommands: !!registered.names };
   }, [key, files, project, registered, autoS, pack]);
 }
@@ -104,7 +108,14 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
   const setView = useAutoBuilder((s) => s.setView);
   const select = useAutoBuilder((s) => s.select);
   const isAuto = !!key && parseFileKey(key).kind === 'auto';
+  const setDialog = useAutoBuilder((s) => s.setDialog);
   const focus = (r: IssueRow) => {
+    // S55: an envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
+    if (r.id.startsWith('rules:envelope')) {
+      navigate('autobuilder', { projectSettings: 'extensions' });
+      setDialog({ kind: 'project', tab: 'controller' });
+      return;
+    }
     if (r.focus.alliance !== undefined) setView({ alliance: r.focus.alliance });
     if (r.focus.timeS !== undefined) setPreview({ playing: false, timeS: r.focus.timeS });
     if (r.focus.select) select(r.focus.select);

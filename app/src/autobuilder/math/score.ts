@@ -41,6 +41,8 @@ import { buildTimeline, namedSeconds, poseAtTime } from './timeline.ts';
 import { timeAtT } from './trajectory.ts';
 import { formatSeconds } from '../panels/logic.ts';
 import { plural } from '../../lib/text.ts';
+import { envelopeBoxFor, envelopeCheck } from '../../practice/legality.ts';
+import { robotEnvelope } from '../model.ts';
 
 /** Shots a make rate needs before the estimate uses it (fewer: an assumed 100%). */
 export const MIN_RATE_SHOTS = 10;
@@ -594,8 +596,8 @@ export function estimateText(e: AutoEstimate): string {
 
 // ------------------------------------------------------------------------------------------------ Rules rows
 
-/** What a Rules row checks. S55 adds 'envelope'. */
-export type RuleRowKind = 'possession' | 'preload' | 'autoSide' | 'startPose' | 'startBox' | 'autoTime';
+/** What a Rules row checks. 'envelope' is S55's (the expansion box after the start, R105). */
+export type RuleRowKind = 'possession' | 'preload' | 'autoSide' | 'startPose' | 'startBox' | 'autoTime' | 'envelope';
 
 /** One row of the Issues panel's "Rules" group (S51 shows them; same focus targets as today's rows). */
 export interface RuleRow {
@@ -625,8 +627,9 @@ function ruleId(pack: SeasonPack | null, kind: RuleCheck['kind'], fallback?: str
 /**
  * The "Rules" rows of an auto (PRACTICE-MATCH-SPEC §4.11 lint rows): held count above the possession limit, a preload
  * other than the pack's, crossing into the opponent's half during AUTO, the start pose (own half, touching the wall,
- * not in the own loading zone), the robot larger than the start box, and an auto longer than AUTO. Warnings only.
- * The one function the Rules group reads; S55 adds the envelope rows here.
+ * not in the own loading zone), the robot larger than the start box, the robot's expansion check (S55: one row per
+ * practice/legality.ts envelopeCheck issue, ids "rules:envelope:<n>", fixed in Project settings > Extensions), and an
+ * auto longer than AUTO. Warnings only. The one function the Rules group reads.
  */
 export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
   const { pack, project, auto } = input;
@@ -748,7 +751,26 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
     }
   }
 
-  // S55: the envelope rows (envelopeCheck in practice/legality.ts) go here.
+  // ---- S55: the envelope rows (R105 after the start; PRACTICE-MATCH-SPEC §4.14).  practice/legality.ts envelopeCheck is
+  // the one R105 function: one row per issue it lists (a side or the height over the box, a reach only a software stop
+  // limits, a reach it cannot read), each fixed in Project settings > Extensions (the Issues panel opens it there from
+  // the "rules:envelope" id, so the focus moves nothing on the field).  No envelope (status 'none') adds nothing; a
+  // check that is not complete and names no issue gets its one line.  The pack sets the box (envelopeBoxFor).
+  const env = envelopeCheck(robotEnvelope(project.robot), project.robot, project.robot.mechanisms, envelopeBoxFor(pack));
+  if (env.status !== 'none') {
+    const issues = env.issues.length || env.status === 'inside' ? env.issues : [{ text: env.text }];
+    issues.forEach((issue, i) =>
+      rows.push({
+        id: `rules:envelope:${i}`,
+        kind: 'envelope',
+        rule: env.box.rule,
+        level: 'warning',
+        message: issue.text.replace(/\.$/, ''),
+        where: 'Project settings · Extensions',
+        focus: {},
+      }),
+    );
+  }
 
   // ---- an auto longer than AUTO (the existing row, from the season's AUTO period)
   const tl = drawn?.timeline;
