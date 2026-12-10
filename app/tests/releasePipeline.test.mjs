@@ -98,7 +98,9 @@ test('extraResources (robot library, docs, and license notices) are shared by bo
 test('release.yml: test, both builds, then one publish job that needs both', () => {
   for (const id of ['test', 'build-windows', 'build-mac', 'publish']) job(id);
   assert.match(job('build-windows'), /runs-on: windows-latest/);
-  assert.match(job('build-mac'), /runs-on: macos-latest/);
+  // The Mac runner can be overridden on a manual run (for example macos-15-intel when Apple Silicon runners are busy).
+  assert.match(job('build-mac'), /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
+  assert.match(release, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
   assert.match(job('publish'), /needs: \[test, build-windows, build-mac\]/);
   assert.doesNotMatch(release, /--publish always/, 'electron-builder never creates the release');
   assert.match(job('build-windows'), /npx electron-builder --win nsis --publish never/);
