@@ -43,6 +43,7 @@ import { isElectron, native } from '../lib/ipc';
 import { StateIcon } from '../widgets/basic/common';
 import { NotConnected } from '../components/notConnected';
 import { HealthSection } from './hardware/HealthSection';
+import { WiringHints } from './hardware/WiringHints';
 import { TimeChart, type ChartSeries } from '../widgets/basic/TimeChart';
 import { useBoxSize } from '../components/diag/useBoxSize';
 import { ServoRangeFinder, requestHw, useServoCommand } from '../components/ServoRangeFinder';
@@ -1492,6 +1493,7 @@ export default function HardwarePage() {
       </div>
       <HealthSection />
       <ExpectedNames devices={devices} checked={!!devicesMsg} />
+      <WiringHints />
       <PanelCard
         icon="usb"
         title="Configured devices"
