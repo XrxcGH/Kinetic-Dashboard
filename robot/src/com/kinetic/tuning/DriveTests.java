@@ -20,8 +20,8 @@ import java.util.Map;
  * guards, and streams. Internal: not a team API. Java 8, no lambdas.
  *
  * <p>Families (package-private): {@code DriveSetupTests} (IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS,
- * OTOS, ODOMETRY_CHECK, LOCALIZATION), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL, RAMP_ANGULAR),
- * {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
+ * OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD, Phase 3), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL,
+ * RAMP_ANGULAR), {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
  * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE), and {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and
  * CENTRIPETAL, Phase 2: Pedro Pathing 2.x).
  *
@@ -39,15 +39,18 @@ import java.util.Map;
  * {@code stopOutputs}) zeroes the motors and calls {@link DriveIO#restore()} exactly once.
  */
 public final class DriveTests {
-    /** Test kinds this robot runs (protocol.ts {@code DriveTestKind}): Phase 1, then the Phase 2 Pedro 2.x kinds. */
+    /**
+     * Test kinds this robot runs (protocol.ts {@code DriveTestKind}): Phase 1, then the Phase 2 Pedro 2.x kinds, then
+     * the Phase 3 OctoQuad calibration.
+     */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
             "IMU", "DIRECTIONS", "PUSH_FORWARD", "PUSH_LATERAL", "SPIN_OFFSETS", "OTOS",
             "RAMP_FORWARD", "RAMP_LATERAL", "RAMP_ANGULAR",
             "VMAX", "DECEL", "HEADING_BRAKE", "HEADING_ID", "BRAKE", "TRANSLATIONAL_ID",
             "FF_CHECK", "FEEDBACK", "ODOMETRY_CHECK", "LOCALIZATION", "VALIDATE",
-            "PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL"));
-    /** Reserved names (Phase 3): refused with a message. */
-    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.asList("OCTOQUAD"));
+            "PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL", "OCTOQUAD"));
+    /** Reserved names (a later phase): refused with a message. None today. */
+    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.<String>asList());
 
     private final DriveIO io;
     private final GamepadSource gamepad;
@@ -101,6 +104,7 @@ public final class DriveTests {
         else if ("OTOS".equals(kind)) p = new DriveSetupTests.Otos(this);
         else if ("ODOMETRY_CHECK".equals(kind)) p = new DriveSetupTests.OdometryCheck(this);
         else if ("LOCALIZATION".equals(kind)) p = new DriveSetupTests.Localization(this);
+        else if ("OCTOQUAD".equals(kind)) p = new DriveSetupTests.OctoQuadPods(this);
         else if ("RAMP_FORWARD".equals(kind)) p = new DriveRampTests.Ramp(this, kind, DriveRampTests.FORWARD);
         else if ("RAMP_LATERAL".equals(kind)) p = new DriveRampTests.Ramp(this, kind, DriveRampTests.LATERAL);
         else if ("RAMP_ANGULAR".equals(kind)) p = new DriveRampTests.Ramp(this, kind, DriveRampTests.ANGULAR);
