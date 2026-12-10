@@ -19,6 +19,7 @@ import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
+import { templateHandlers } from './template';
 import { usbLinkHandlers } from './usbLink';
 import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
@@ -44,6 +45,7 @@ const handlers: Record<Channel, Handler> = {
   ...pedroAutoTuneHandlers,
   ...rrTuningHandlers,
   ...cadHandlers,
+  ...templateHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
