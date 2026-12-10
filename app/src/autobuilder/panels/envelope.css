@@ -1,0 +1,156 @@
+/* Project settings > Extensions (robot.envelope; PRACTICE-MATCH-SPEC §4.14, item 10 plan S55).  Theme tokens only, so
+   both themes keep AA; states carry an icon and words, never color alone; long names and numbers wrap, never clip. */
+.ab-env {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.ab-env-h {
+  scroll-margin-top: var(--space-3);
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
+}
+.ab-env-h:focus {
+  outline: none;
+}
+.ab-env-h:focus-visible {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}
+.ab-env > .hint {
+  margin: 0;
+}
+.ab-env-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-3) var(--space-2);
+  align-items: start;
+  min-width: 0;
+}
+.ab-env-foreign,
+.ab-env-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ab-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-env-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.ab-env-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ab-env-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ab-env-reach,
+.ab-env-sizes {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px var(--space-3);
+  margin: 0;
+  font-size: 12.5px;
+}
+.ab-env-reach > div,
+.ab-env-sizes > div {
+  display: contents;
+}
+.ab-env-reach dt,
+.ab-env-sizes dt {
+  color: var(--text-2);
+}
+.ab-env-reach dd,
+.ab-env-sizes dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ab-env-src {
+  color: var(--text-2);
+}
+.ab-env-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.ab-env-result[data-envelope-status="risk"] {
+  border-color: var(--warn);
+}
+.ab-env-sizes .over dt,
+.ab-env-over {
+  color: var(--text);
+  font-weight: 600;
+}
+.ab-env-over > span[aria-hidden] {
+  color: var(--warn);
+}
+.ab-env-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-env-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ab-env-line > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-env-line > span[aria-hidden] {
+  flex: none;
+  width: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.ab-env-line.warn > span[aria-hidden] {
+  color: var(--warn);
+}
+.ab-env-line.ok > span[aria-hidden] {
+  color: var(--go);
+}
+.ab-env-line.info > span[aria-hidden] {
+  color: var(--text-2);
+}

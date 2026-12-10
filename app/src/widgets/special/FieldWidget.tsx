@@ -18,6 +18,8 @@ import {
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
+import { auditText } from '../../lib/canvasAudit';
+import { drawEnvelopeOutline } from '../../field/envelopeDraw';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
 import { palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
@@ -904,6 +906,28 @@ export function FieldView({
         const gs = small ? 7 : 9;
         tagGlyph(ctx, rsx + halfDiag * v.scale * 0.72 + gs * 0.3, rsy + halfDiag * v.scale * 0.72 + gs * 0.3, gs, drawColor, P.panel, P.bg);
       }
+      // S55: the open project's expansion check (PRACTICE-MATCH-SPEC §4.14, FieldProject.envelope from practice/legality.ts
+      // envelopeCheck): while it says "risk", a dashed outline of the extensions' reach around this robot with a "!" badge
+      // and the check's words (field/envelopeDraw.ts draws nothing for inside, unknown, or none).
+      const env = projectRef.current?.envelope;
+      if (env?.status === 'risk')
+        drawEnvelopeOutline(
+          ctx,
+          { x: sh.x, y: sh.y, headingRad: sh.h, frame: 'pedro', fieldSizeIn: S, robot: { w: rs.w, l: rs.l }, center, sides: env.sides, status: env.status, text: env.text, shortText: env.shortText },
+          {
+            toScreen: (x, y) => toScreen(v, x, y),
+            placer,
+            measure: (text) => chipBox(ctx, chipFont, text, 4, 1),
+            around: (cx, cy, r, bw, bh) => aroundCands(cx, cy, r, bw, bh, 3, placer),
+            chip: (text, box) => drawChipText(ctx, text, box, { font: chipFont, color: P.text, bg: P.panel, border: P.warn, padX: 4, padY: 1, radius: 4, src: 'field:envelope' }),
+            onText: (text, x, y) => auditText(ctx, text, x, y, 'field:envelope'),
+            colors: { line: P.warn, fill: P.panel, glyph: P.text },
+            badgeFont: uiFont(LABEL_MIN_PX, 800),
+            badgeR: small ? 6 : 7,
+            maxTextW: w - 16,
+            short: small,
+          },
+        );
       // In the info box from INFO_POSE_FIELD up; on smaller fields the box would sit on the robot, and the robot's label
       // ("· tags 2", "· odometry 1.4 s") and the readout row under the field already say it.
       if (line && fieldPx >= INFO_POSE_FIELD) info.push({ text: line, color: target });
