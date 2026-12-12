@@ -31,7 +31,7 @@ import {
   poiNameProblem, poiNumberProblem, usePoiStore, type PoiEditResult, type PoiPatch, type PoiTheme,
 } from '../../field/3d/poiStore';
 import { NUDGES, NUDGE_FAST_IN, NUDGE_STEP_IN, nudgeDelta, nudged } from '../../field/3d/picking';
-import { addPoiAuditStates } from './auditStates';
+import { addPoiAuditStates, showDemoRobot } from './auditStates';
 import type { Field3dPanelContext } from './panels';
 import './poi.css';
 
@@ -107,11 +107,7 @@ export default function PoiPanel({ ctx }: { ctx: Field3dPanelContext }) {
   useEffect(() => {
     if (!started) return;
     return addPoiAuditStates({
-      async showDemo() {
-        const robot = () => ctxRef.current.robot;
-        if (robot().kind !== 'demo') document.querySelector<HTMLButtonElement>('[data-f3-use-demo]')?.click();
-        for (let i = 0; i < 200 && (robot().kind !== 'demo' || robot().loading); i++) await new Promise((r) => setTimeout(r, 40));
-      },
+      showDemo: () => showDemoRobot(() => ctxRef.current.robot),
       allLayers() {
         for (const r of ctxRef.current.layers) if (!r.on) ctxRef.current.setLayer(r.id, true);
       },
