@@ -210,7 +210,7 @@ public class KineticModelTest {
             KineticProject p = KineticProject.parse(text);
             assertSameJson("old file", text, p.toJson());
             assertTrue(p.extras.isEmpty());
-            assertTrue(p.robot.extras.isEmpty());
+            assertEquals(text == texts[0] ? "[]" : "[envelope]", p.robot.extras.keySet().toString()); // sim: S56's envelope
             assertTrue(p.controller.extras.isEmpty());
             assertNull(p.robot.provenance);
             assertTrue(Double.isNaN(p.robot.strafeMultiplier));
