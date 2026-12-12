@@ -1,7 +1,8 @@
 // Hub health (DIAGNOSTICS-SPEC §4.2, §4.10): one row per REV hub with its input voltage and verdict, current, 5 V rail,
 // temperature, bulk read mode, firmware, and how it is connected (HubTable), and the Motor current bars
 // (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
-// input, current, temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
+// input, current, temperature, state), a firmware note with the "Update with REV Hardware Client 2" hand-off when a hub
+// is below 1.8.2 or the hubs differ (DIAGNOSTICS-SPEC §4.9), and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
 // (components/diag/useHubSampling.ts).  Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
@@ -21,12 +22,14 @@ import { Row } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
 import { WidgetState } from '../basic/common';
 import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
+import { Rhc2Handoff } from '../../components/diag/Rhc2Handoff';
 import { useHubSampling } from '../../components/diag/useHubSampling';
 import { hubLinkText } from '../../robot/deviceLinks';
 import {
   BULK_SET_BY_OPMODE,
   bulkModeActive,
   firmwareNote,
+  firmwareWarnings,
   hubTopicNames,
   motorCurrentTopics,
   NOT_REPORTED_AFTER_MS,
@@ -134,37 +137,54 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
   const brownoutAt = (hub: string) => faults.find((f) => f.kind === 'brownout' && f.what === hub)?.at ?? null;
 
   if (compact) {
+    const firmware = firmwareWarnings(status);
     return (
-      <ul className="diag-hub-list" aria-label="Hub health">
-        {rows.map((r) => {
-          const v = hubVerdict(r, opRunning, brownoutAt(r.name));
-          return (
-            <li key={r.name} className="diag-hub-item">
-              <div className="diag-hub-item-head">
-                <span className="diag-hub-name" title={r.name}>
-                  {r.name}
-                </span>
-                <Verdict v={v} />
-              </div>
-              {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} className="diag-hub-item-led" />}
-              <div className="diag-hub-item-vals">
-                <span>
-                  <span className="hint">Input </span>
-                  <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
-                </span>
-                <span>
-                  <span className="hint">Current </span>
-                  <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
-                </span>
-                <span>
-                  <span className="hint">Temp. </span>
-                  <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        <ul className="diag-hub-list" aria-label="Hub health">
+          {rows.map((r) => {
+            const v = hubVerdict(r, opRunning, brownoutAt(r.name));
+            return (
+              <li key={r.name} className="diag-hub-item">
+                <div className="diag-hub-item-head">
+                  <span className="diag-hub-name" title={r.name}>
+                    {r.name}
+                  </span>
+                  <Verdict v={v} />
+                </div>
+                {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} className="diag-hub-item-led" />}
+                <div className="diag-hub-item-vals">
+                  <span>
+                    <span className="hint">Input </span>
+                    <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
+                  </span>
+                  <span>
+                    <span className="hint">Current </span>
+                    <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
+                  </span>
+                  <span>
+                    <span className="hint">Temp. </span>
+                    <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {firmware.length > 0 && (
+          <div className="sp-warn" data-firmware-note>
+            <span aria-hidden>!</span>
+            <span className="diag-stack">
+              {/* The live region holds only the words; the button sits outside it, so a screen reader announces the warning, not the button. */}
+              <span className="diag-stack" role="status">
+                {firmware.map((w) => (
+                  <span key={w.text}>{w.text}</span>
+                ))}
+              </span>
+              <Rhc2Handoff small />
+            </span>
+          </div>
+        )}
+      </>
     );
   }
 
