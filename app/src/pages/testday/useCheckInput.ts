@@ -1,11 +1,12 @@
 // The live data behind Test Day's suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15): gathers the robot store
 // (connection, hello versions and names, OpMode state, devices, the battery, hub readings, and Robot/HubWarnings),
 // robot/diagFaults.ts, the active season pack's minVersions (lib/season.ts), the teamIdentity setting
-// (lib/teamIdentity.ts through lib/appSettings.ts), and the expected device names (robot/nameCheck.ts, with the same
-// precedence as the Hardware page), and maps them to autoChecks.ts's CheckInput with suggest.ts checkInputFrom (the
-// pure mapping).  "Read now" asks for hub readings for 3 s at the rate of components/diag/useHubSampling.ts (not while
-// the app is in competition mode or showing a replay), then drops the request, so the hub sampling is back to what it
-// was.  Reads only: it never writes a setting or the expected names list, and it never marks a step.
+// (lib/teamIdentity.ts through lib/appSettings.ts), the expected device names (robot/nameCheck.ts, with the same
+// precedence as the Hardware page), and the session's last Robot check report (robot/robotCheck.ts), and maps them to
+// autoChecks.ts's CheckInput with suggest.ts checkInputFrom (the pure mapping).  "Read now" asks for hub readings for
+// 3 s at the rate of components/diag/useHubSampling.ts (not while the app is in competition mode or showing a replay),
+// then drops the request, so the hub sampling is back to what it was.  Reads only: it never writes a setting or the
+// expected names list, and it never marks a step.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -21,6 +22,7 @@ import { useActiveSeason } from '../../lib/season';
 import { useProjectDir, useTeamIdentity } from '../../lib/appSettings';
 import { usePersistentState } from '../../lib/storage';
 import { isElectron, native } from '../../lib/ipc';
+import { getRobotCheckReport, subscribeRobotCheck } from '../../robot/robotCheck';
 import type { CheckInput } from './autoChecks';
 import { checkInputFrom } from './suggest';
 
@@ -105,11 +107,14 @@ export function useCheckInput(ids: readonly string[]): CheckInputState {
   const fromCode = useCodeDeviceNames(wantCode);
   const expectedNames = useMemo(() => pickExpectedNames(custom, fromTunables, fromCode).expected, [custom, fromTunables, fromCode]);
 
+  // the Hardware page's Robot check card keeps the session's last report
+  const robotCheck = useSyncExternalStore(subscribeRobotCheck, getRobotCheckReport);
+
   const override = useSyncExternalStore(subscribeSeed, getSeed);
   const input = useMemo(() => {
-    const live = checkInputFrom({ status, source, hello, opModeState, devices, values, batteryTopic: battery, team, pack, expectedNames, faults });
+    const live = checkInputFrom({ status, source, hello, opModeState, devices, values, batteryTopic: battery, team, pack, expectedNames, faults, robotCheck });
     return override ? { ...live, ...override } : live;
-  }, [status, source, hello, opModeState, devices, values, battery, team, pack, expectedNames, faults, override]);
+  }, [status, source, hello, opModeState, devices, values, battery, team, pack, expectedNames, faults, robotCheck, override]);
 
   // "Read now": hub readings for READ_NOW_MS, merged with every other monitor request by robot/hw.ts.
   const [reading, setReading] = useState(false);
