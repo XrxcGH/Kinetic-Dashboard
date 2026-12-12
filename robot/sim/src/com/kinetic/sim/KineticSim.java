@@ -594,6 +594,10 @@ public final class KineticSim {
                     System.err.println(e.getMessage());
                     System.exit(2);
                 }
+            // --- p2-envsim --- (plan item 10 S56: --fault envelope)
+            } else if (a.equals("--fault") && i + 1 < args.length) {
+                HandLift.readFault(args[++i]);
+            // --- end p2-envsim ---
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
@@ -608,6 +612,10 @@ public final class KineticSim {
                 );
                 System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
                 System.out.println("       [--season FILE|none] [--season-param NAME=VALUE]"); // --- p2-sim ---
+                // --- p2-envsim ---
+                System.out.println("       [--fault envelope] (with --profile mechanisms): the lift's upper hard stop"
+                        + " moves to " + fmt0(HandLift.ENVELOPE_FAULT_TOP_IN) + " in, past the 29 in expansion height");
+                // --- end p2-envsim ---
                 usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
@@ -711,6 +719,9 @@ public final class KineticSim {
                     + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
             // --- end m2-turret ---
         }
+        // --- p2-envsim --- (plan item 10 S56: --fault envelope raises the lift's upper hard stop; null: no lift)
+        HandLift.applyFault(sim.mechRig);
+        // --- end p2-envsim ---
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
         if (PROFILE_DRIVE.equals(profile)) {
@@ -5432,6 +5443,62 @@ public final class KineticSim {
         protected double externalTorque(double position, double velocity) {
             return hand.torque(super.externalTorque(position, velocity), position, velocity);
         }
+
+        // --- p2-envsim --- (plan item 10 S56: --fault envelope, PRACTICE-MATCH-SPEC §4.14)
+        /** The one name --fault knows: the lift's upper hard stop moves past the 29 in expansion height. */
+        public static final String FAULT_ENVELOPE = "envelope";
+        /** The lift's upper hard stop with --fault envelope, in inches above the bottom (normally LIFT_TRAVEL_M). */
+        public static final double ENVELOPE_FAULT_TOP_IN = 32;
+        /** True after --fault envelope (main() reads its arguments before it builds the rig). */
+        static volatile boolean envelopeFault;
+
+        /**
+         * Reads one --fault NAME: {@link #FAULT_ENVELOPE} turns {@link #envelopeFault} on and returns true; any other name
+         * prints one line and is ignored (returns false).
+         */
+        static boolean readFault(String name) {
+            String n = name == null ? "" : name.trim();
+            if (FAULT_ENVELOPE.equalsIgnoreCase(n)) {
+                envelopeFault = true;
+                return true;
+            }
+            System.err.println("Unknown --fault \"" + n + "\" (the simulator knows " + FAULT_ENVELOPE + "), so it is"
+                    + " ignored.");
+            return false;
+        }
+
+        /** Moves the upper hard stop to {@link #ENVELOPE_FAULT_TOP_IN} inches above the bottom (the lower one stays). */
+        public HandLift breakEnvelope() {
+            limits(lowerStop(), ENVELOPE_FAULT_TOP_IN * MechanismRig.IN / MechanismRig.SPOOL_RADIUS_M);
+            return this;
+        }
+
+        /** The upper hard stop in inches above the bottom. */
+        public double upperStopIn() {
+            return upperStop() * MechanismRig.SPOOL_RADIUS_M / MechanismRig.IN;
+        }
+
+        /**
+         * main()'s step after the rig is built: with --fault envelope, breaks the envelope of {@code rig}'s lift and
+         * says so in one line; with no rig (a profile other than mechanisms), says the fault needs that profile. Returns
+         * true when the stop moved.
+         */
+        static boolean applyFault(MechanismRig rig) {
+            if (!envelopeFault) return false;
+            if (rig == null) {
+                System.err.println("--fault envelope needs --profile mechanisms (the demo lift is in that profile), so it"
+                        + " is ignored.");
+                return false;
+            }
+            synchronized (rig.lock) {
+                rig.lift.breakEnvelope();
+            }
+            System.out.println("Fault envelope: the lift's upper hard stop is " + fmt0(rig.lift.upperStopIn())
+                    + " in above the bottom (normally " + fmt0(MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN)
+                    + " in), so the lift can reach past the 29 in expansion height.");
+            return true;
+        }
+        // --- end p2-envsim ---
     }
 
     /** The mechanisms profile's arm, with a {@link Hand} for simDrag. */
