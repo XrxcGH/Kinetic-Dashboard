@@ -9,18 +9,28 @@
 // the Timing group's row for autos, so the same problem is never listed twice (paths keep their Timing row).  The robot's
 // expansion check (S55) adds its rows there too, and selecting one opens Project settings at Extensions.  Rows say
 // "risk of", never "legal".
+//
+// Autos also check their mechanism goals (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38): mechanisms/goals.ts reads each
+// named command's mechanismGoal against the robot's mechanisms and times it against the AUTO time left, and its rows
+// join the Commands group (ids that start with "goal:"), each selecting the step that runs the command.
 import { useMemo } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
 import { autoIssues, autoTimeline, pathIssues, pathTrajectory, type CollisionIssue } from '../derived';
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { autoRulesRows } from '../useAutoEstimate';
+import { goalRows, goalUses } from '../../mechanisms/goals';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
 import { secondsLabel, useActiveSeason, useSeasonTiming } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
 import { formatSeconds, samePath } from './logic';
+
+/** The motor catalog the goal estimates read (parsed once). */
+const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
 
 export interface IssueRow {
   id: string;
@@ -90,6 +100,10 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     // S55: the envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
     // issue, are already in the Rules group above, so the same problem is never listed twice; a click opens Project
     // settings at Extensions, see focus below).
+    // S38: the goal rows, after the Rules rows (the panel lists them in the Commands group): a goal the mechanism
+    // cannot reach (soft limits, servo range, or top speed), one it cannot reach in the AUTO time left, or one that
+    // names a mechanism, preset, or units the robot does not have.
+    rows.push(...goalRows({ namedCommands: project.namedCommands, mechanisms: project.robot.mechanisms, uses: goalUses(tl), autoS, catalog: MOTOR_CATALOG }));
     return { rows, checkedCommands: !!registered.names };
   }, [key, files, project, registered, autoS, pack]);
 }
