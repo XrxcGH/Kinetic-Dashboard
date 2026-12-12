@@ -1,0 +1,276 @@
+/* The run view (RunOverlay.tsx; SOLO-TESTING-SPEC §2.8).  Readable from about 3 m.  Theme tokens only, so both themes
+   follow; every state has an icon and a word, never color alone; text wraps instead of clipping, and the panel scrolls
+   when a short window cannot fit everything (1000x640 is the smallest checked size). */
+
+.ro {
+  position: fixed;
+  z-index: 2000;
+  left: 0;
+  right: 0;
+  color: var(--text);
+}
+.ro p,
+.ro h2,
+.ro ul {
+  margin: 0;
+}
+.ro-full {
+  top: 0;
+  bottom: 0;
+  background: var(--bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ro-band {
+  top: 0;
+  min-height: 120px;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border-bottom: 2px solid var(--border-strong);
+  box-shadow: var(--shadow-2);
+}
+
+.ro-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(8px, 1.8vh, 16px);
+  max-width: 1100px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: clamp(16px, 3vh, 32px) clamp(16px, 4vw, 48px);
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ro-band .ro-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title actions'
+    'state actions'
+    'instruction actions'
+    'lines actions'
+    'progress actions'
+    'legend actions';
+  align-items: center;
+  column-gap: var(--space-5);
+  row-gap: var(--space-1);
+  min-height: 0;
+  padding: var(--space-3) var(--space-5);
+}
+
+.ro-title {
+  font-family: var(--font-head);
+  font-size: clamp(20px, 4.5vh, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ro-band .ro-title {
+  grid-area: title;
+  font-size: 16px;
+}
+
+.ro-state {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 24px);
+  min-width: 0;
+}
+.ro-band .ro-state {
+  grid-area: state;
+}
+.ro-state-ic {
+  flex: none;
+}
+.ro-word {
+  font-size: clamp(72px, 16vh, 180px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ro-band .ro-word {
+  font-size: 32px;
+}
+.ro-t-run .ro-state-ic,
+.ro-t-count .ro-state-ic {
+  color: var(--go);
+}
+.ro-t-ok .ro-state-ic {
+  color: var(--accent);
+}
+.ro-t-stop .ro-state-ic,
+.ro-t-fault .ro-state-ic {
+  color: var(--stop);
+}
+
+/* Announced once per state change; visually hidden (the big word shows it).  .ro-sr is the dialog's description. */
+.ro-live,
+.ro-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ro-instruction {
+  font-size: clamp(20px, 5vh, 40px);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.ro-band .ro-instruction {
+  grid-area: instruction;
+  font-size: 15px;
+}
+
+.ro-lines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: clamp(16px, 3vh, 24px);
+  font-weight: 600;
+}
+.ro-lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The band keeps the countdown's warnings ("Full power", "Keep the Driver Hub in your hand") as one compact row. */
+.ro-band .ro-lines,
+.ro-lines-band {
+  grid-area: lines;
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  font-size: 14px;
+}
+.ro-line-ic {
+  flex: none;
+  margin-top: 0.2em;
+  color: var(--warn);
+}
+
+.ro-space {
+  min-width: 0;
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.ro-key {
+  font-size: clamp(40px, 12vh, 96px);
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ro-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ro-band .ro-progress {
+  grid-area: progress;
+}
+.ro-bar {
+  position: relative;
+  flex: 1 1 240px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+.ro-band .ro-bar {
+  height: 10px;
+}
+.ro-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+.ro-time {
+  font-size: clamp(18px, 3.5vh, 28px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ro-band .ro-time {
+  font-size: 15px;
+}
+
+.ro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: auto;
+  min-width: 0;
+}
+.ro-band .ro-actions {
+  grid-area: actions;
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 0;
+}
+.ro-stop {
+  flex: 1 1 320px;
+  min-height: clamp(120px, 22vh, 200px);
+  font-size: clamp(36px, 8vh, 64px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  gap: var(--space-3);
+  white-space: normal;
+}
+.ro-band .ro-stop {
+  flex: none;
+  min-height: 56px;
+  min-width: 160px;
+  font-size: 22px;
+}
+.ro-close {
+  flex: 1 1 240px;
+  min-height: 72px;
+  font-size: 24px;
+  font-weight: 700;
+  white-space: normal;
+}
+.ro-band .ro-close {
+  flex: none;
+  min-height: 44px;
+  font-size: 15px;
+}
+.ro-graph {
+  flex: 0 1 auto;
+  align-self: center;
+  min-height: 44px;
+  white-space: normal;
+}
+.ro-legend {
+  font-size: clamp(14px, 2.4vh, 18px);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.ro-band .ro-legend {
+  grid-area: legend;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ro-bar-fill {
+    transition: none;
+  }
+}
