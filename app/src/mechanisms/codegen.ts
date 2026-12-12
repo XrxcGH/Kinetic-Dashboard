@@ -9,7 +9,9 @@
 import type { TargetEdit, TargetShape, TunableChange } from '../../shared/ipc.ts';
 import { ftclibTarget } from '../../electron/lib/javaPatterns.ts';
 import type { PathCForm } from './pathC.ts';
-import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, ticksToUnits, travelUnits } from './types.ts';
+import {
+  MECHANISM_TYPE_LABELS, encoderMotor, hasServoFeedback, isPositionType, parentArm, ticksToUnits, travelUnits,
+} from './types.ts';
 import type {
   AnyKineticMechanism, GainKey, GainSource, MechMotor, MechPhysics, MechanismType, MechanismUnits,
 } from './types.ts';
@@ -39,6 +41,12 @@ const POSITION_TOLERANCE: Record<MechanismUnits, number> = { in: 0.5, deg: 2, re
 const VELOCITY_TOLERANCE: Record<MechanismUnits, number> = { in: 1, deg: 10, rev: 0.5, ticks: 40 };
 /** Seconds a servo move takes before its command finishes (a servo does not report where it is). */
 const SERVO_MOVE_S = 0.5;
+/**
+ * An analog-feedback servo (item 11 S46), checked like a turret: its at-target band (servo positions), the most seconds
+ * a move may take before its command stops waiting, and the feedback volts it starts with at servo positions 0 and 1
+ * (the usual 0 to 3.3 V of an analog input; the student measures both ends).
+ */
+export const FEEDBACK_SERVO = { tolerance: 0.02, moveS: 1.0, voltsAt0: 0, voltsAt1: 3.3 } as const;
 
 const UNIT_SUFFIX: Record<MechanismUnits, string> = { in: 'IN', deg: 'DEG', rev: 'REV', ticks: 'TICKS' };
 const UNIT_WORDS: Record<MechanismUnits, string> = { in: 'inches', deg: 'degrees', rev: 'revolutions', ticks: 'encoder ticks' };
@@ -196,7 +204,11 @@ export function constantValues(m: AnyKineticMechanism): Record<string, number> {
       put('MIN_POSITION', m.servoRange.min);
       put('MAX_POSITION', m.servoRange.max);
     }
-    put('MOVE_S', SERVO_MOVE_S);
+    if (hasServoFeedback(m)) {
+      // checked like a turret: a measured position within a band, with MOVE_S as the most a move may take
+      put('TOLERANCE_POSITION', FEEDBACK_SERVO.tolerance);
+      put('MOVE_S', FEEDBACK_SERVO.moveS);
+    } else put('MOVE_S', SERVO_MOVE_S);
     return out;
   }
   if (m.units !== 'ticks' && m.ticksPerUnit != null) put(`TICKS_PER_${u}`, m.ticksPerUnit);
@@ -464,14 +476,18 @@ function setpointEnum(m: AnyKineticMechanism, what: string): string[] {
   return out;
 }
 
-function commandMethod(): string[] {
+function commandMethod(orStuck = false): string[] {
   return [
-    '    /** For autos: starts the move and finishes at the target (register it with KineticNamedCommands). */',
+    orStuck
+      ? '    /** For autos: starts the move and finishes at the target, or when stuck (register it with KineticNamedCommands). */'
+      : '    /** For autos: starts the move and finishes at the target (register it with KineticNamedCommands). */',
     '    public KineticCommand command(final Setpoint s) {',
     '        return new KineticCommand() {',
     '            @Override public void initialize() { goTo(s); }',
-    '            @Override public void execute() { } // the OpMode loop calls update()',
-    '            @Override public boolean isFinished() { return atTarget(); }',
+    orStuck
+      ? '            @Override public void execute() { } // the servo moves on its own'
+      : '            @Override public void execute() { } // the OpMode loop calls update()',
+    `            @Override public boolean isFinished() { return ${orStuck ? 'atTarget() || stuck()' : 'atTarget()'}; }`,
     '            @Override public void end(boolean interrupted) { }',
     '        };',
     '    }',
@@ -503,6 +519,8 @@ function motorClass(
   const tol = velocity ? `TOLERANCE_${u}_PER_S` : `TOLERANCE_${u}`;
   const label = name;
   const ends = endWords(type);
+  // a wrist on an arm (item 11 S46): cosine gravity adds the parent arm's angle every loop (validate checked the name)
+  const parent = type === 'arm' && gravity === 'COSINE' ? parentArm(m) : null;
 
   const imports = [
     'com.kinetic.KineticTunable',
@@ -529,6 +547,7 @@ function motorClass(
       ' * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so TeleOp keeps the',
       ' * zero that autonomous found and does not home again. After the robot is power cycled it homes on the first update().',
     );
+    if (parent) L.push(...wristComment(name, parent));
   } else {
     L.push(
       ' * <p>Call {@code init(hardwareMap)} once, then {@code update()} every loop; {@code goTo(...)} sets the speed and',
@@ -557,6 +576,7 @@ function motorClass(
     geo.push([`MIN_${u}`, n(`MIN_${u}`)], [`MAX_${u}`, n(`MAX_${u}`)]);
     L.push(...declare(tunable, geo));
     if (values[`HORIZONTAL_${u}`] !== undefined) {
+      if (parent) L.push(`    // HORIZONTAL_${u}: the reading with the wrist in line with ${parent} (parentAngle adds ${parent}'s angle)`);
       L.push(...declare(tunable, [[`HORIZONTAL_${u}`, n(`HORIZONTAL_${u}`)]]));
     }
     L.push(...declare(tunable, [['MAX_POWER', n('MAX_POWER')], [tol, n(tol)]]));
@@ -625,6 +645,7 @@ function motorClass(
   if (homing === 'limitSwitch' || homing === 'stall') {
     L.push(`    private double homeStartS = Double.NaN${homing === 'stall' ? ', stillSinceS' : ''};`, '    private boolean homeFailed;');
   }
+  if (parent) L.push(`    private double parentRadians; // ${parent}'s angle from level (radians), from parentAngle(...)`);
   L.push('');
 
   // init
@@ -731,6 +752,18 @@ function motorClass(
     '    }',
     '',
   );
+  if (parent) {
+    L.push(
+      '    /**',
+      `     * Mounted on ${parent}: its angle from level in radians (positive turns the same way as a positive angle here).`,
+      '     * Call it every loop, before update().',
+      '     */',
+      '    public void parentAngle(double radians) {',
+      '        parentRadians = radians;',
+      '    }',
+      '',
+    );
+  }
   L.push(...commandMethod(), '');
 
   // update
@@ -744,6 +777,7 @@ function motorClass(
   if (position) L.push('        if (!home()) return;');
   L.push(
     `        control.gains().set(${gainArgs});`,
+    ...(parent ? [`        control.gains().gravityAngleOffset(parentRadians); // mounted on ${parent}`] : []),
     `        setPower(control.update(${posArg}, ${enc.field}.getVelocity(), battery()));`,
     '    }',
     '',
@@ -783,6 +817,18 @@ function motorClass(
     '}',
   );
   return { imports, lines: L };
+}
+
+/** The class comment's paragraph for a wrist on an arm: what to call each loop, with an example for an arm in degrees. */
+function wristComment(name: string, parent: string): string[] {
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  const self = lower(name) === lower(parent) ? `${lower(name)}Wrist` : lower(name);
+  return [
+    ' *',
+    ` * <p>Mounted on ${parent}: call {@code parentAngle(radians)} every loop before {@code update()} with ${parent}'s angle`,
+    ' * from level, so gravity is figured at the real angle (this one\'s plus the arm\'s). For an arm in degrees:',
+    ` * {@code ${self}.parentAngle(Math.toRadians(${lower(parent)}.position() - ${mechanismClassName(parent)}.HORIZONTAL_DEG));}`,
+  ];
 }
 
 /** `a.b().c().d()` as one line, or wrapped with the dots aligned 8 spaces in when it passes 120 columns. */
@@ -886,6 +932,7 @@ function homeMethod(
 }
 
 function servoClass(name: string, className: string, m: AnyKineticMechanism, values: Record<string, number>): ClassText {
+  if (hasServoFeedback(m)) return feedbackServoClass(name, className, m, values);
   const imports = [
     'com.kinetic.KineticTunable',
     'com.kinetic.auto.KineticCommand',
@@ -938,6 +985,91 @@ function servoClass(name: string, className: string, m: AnyKineticMechanism, val
     '    }',
     '',
     ...commandMethod(),
+    '}',
+  ];
+  return { imports, lines: L };
+}
+
+/**
+ * Servo positions with analog position feedback (item 11 S46), checked like a turret: position() is measured from the
+ * feedback wire, atTarget() compares it with the target inside TOLERANCE_POSITION, and stuck() says when a move took
+ * longer than MOVE_S (blocked, or the feedback is not wired), so an auto command never waits forever.
+ */
+function feedbackServoClass(name: string, className: string, m: AnyKineticMechanism, values: Record<string, number>): ClassText {
+  const imports = [
+    'com.kinetic.KineticTunable',
+    'com.kinetic.auto.KineticCommand',
+    'com.kinetic.auto.KineticCommands',
+    'com.qualcomm.robotcore.hardware.AnalogInput',
+    'com.qualcomm.robotcore.hardware.HardwareMap',
+    'com.qualcomm.robotcore.hardware.Servo',
+  ].sort();
+  const n = (k: string) => javaNumber(values[k]);
+  const tunable = '@KineticTunable(whileRunning = false) public static double';
+  const L: string[] = [
+    '/**',
+    ` * ${name}. Generated by Kinetic Mechanism Setup on @DATE@ (range measured with the range finder; position feedback).`,
+    ' *',
+    ' * <p>Call {@code init(hardwareMap)} once, then {@code goTo(...)}; positions are kept inside the range the range finder',
+    ' * found, so the servo never pushes against its end stops. The feedback wire reports where the servo really is:',
+    ' * {@code position()} reads it, and {@code atTarget()} is true when it is within TOLERANCE_POSITION of the target.',
+    ' *',
+    ' * <p>Kinetic edits only the values in the constants block when you save from the Mechanisms page.',
+    ' */',
+    `public class ${className} {`,
+    '    // Hardware (names from the Robot Controller configuration)',
+    `    public static final String SERVO = ${javaString(m.servo ?? '')};`,
+    `    public static final String FEEDBACK = ${javaString(m.feedbackInput ?? '')}; // analog input: the position wire`,
+    '    // Range (servo positions, 0 to 1)',
+    ...declare(tunable, [['MIN_POSITION', n('MIN_POSITION')], ['MAX_POSITION', n('MAX_POSITION')]]),
+    '    // Feedback volts at servo positions 0 and 1 (measure them: send each end, then read the volts on the Hardware page)',
+    ...declare(tunable, [['VOLTS_AT_0', javaFixed(FEEDBACK_SERVO.voltsAt0)], ['VOLTS_AT_1', javaFixed(FEEDBACK_SERVO.voltsAt1)]]),
+    '    // At target within this band (servo positions); a move taking longer than MOVE_S seconds is stuck',
+    `    @KineticTunable public static double TOLERANCE_POSITION = ${n('TOLERANCE_POSITION')};`,
+    `    @KineticTunable public static double MOVE_S = ${n('MOVE_S')};`,
+    '',
+    ...setpointEnum(m, 'positions (0 to 1)'),
+    '',
+    '    private Servo servo;',
+    '    private AnalogInput feedback;',
+    '    private double target = Double.NaN, movedAtS = Double.NEGATIVE_INFINITY;',
+    '',
+    '    /** Gets the servo and its feedback input. Call once, in init. */',
+    '    public void init(HardwareMap hw) {',
+    '        servo = hw.get(Servo.class, SERVO);',
+    '        feedback = hw.get(AnalogInput.class, FEEDBACK);',
+    '    }',
+    '',
+    '    /** Moves to a named position. */',
+    '    public void goTo(Setpoint s) {',
+    '        goTo(s.position);',
+    '    }',
+    '',
+    '    /** Moves to a position, kept inside MIN_POSITION to MAX_POSITION. */',
+    '    public void goTo(double position) {',
+    '        target = Math.max(MIN_POSITION, Math.min(MAX_POSITION, position));',
+    '        servo.setPosition(target);',
+    '        movedAtS = KineticCommands.nowS();',
+    '    }',
+    '',
+    '    /** Where the servo is now (0 to 1), measured by the feedback wire. */',
+    '    public double position() {',
+    '        double span = VOLTS_AT_1 - VOLTS_AT_0;',
+    '        if (span == 0) return Double.NaN;',
+    '        return (feedback.getVoltage() - VOLTS_AT_0) / span;',
+    '    }',
+    '',
+    '    /** True when the measured position is within TOLERANCE_POSITION of the target. */',
+    '    public boolean atTarget() {',
+    '        return Math.abs(position() - target) <= TOLERANCE_POSITION;',
+    '    }',
+    '',
+    '    /** True when MOVE_S has passed since the last goTo and it is not at the target (blocked, or no feedback). */',
+    '    public boolean stuck() {',
+    '        return !atTarget() && KineticCommands.nowS() - movedAtS >= MOVE_S;',
+    '    }',
+    '',
+    ...commandMethod(true),
     '}',
   ];
   return { imports, lines: L };
