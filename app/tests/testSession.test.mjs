@@ -544,3 +544,45 @@ test('subscribe sees every change; dispose stops all timers', async () => {
   s.dispose();
   assert.equal(clock.pending(), 0);
 });
+
+// ------------------------------------------------------------------------------------------------ latched runs (SOLO-TESTING-SPEC §2.4, §3)
+
+test('latch: held stays true until the end; setHeld(false) and release() do nothing while latched', async () => {
+  const { clock, tr, s } = setup();
+  await s.start(SPEC, { holdToRun: true, latch: true });
+  s.handleMessage(progress('running'));
+  assert.equal(s.getState().latched, true);
+  s.release();
+  s.setHeld(false);
+  clock.advance(1000);
+  assert.equal(s.getState().held, true);
+  assert.equal(tr.of('testStop').length, 0, 'release never stops a latched run');
+  assert.ok(tr.of('testHeartbeat').every((m) => m.held === true), 'every heartbeat says held');
+  s.stop('Stopped with a key.');
+  assert.equal(tr.of('testStop')[0].reason, 'Stopped with a key.');
+  assert.equal(s.getState().held, false);
+  s.handleMessage(result(false, { message: 'Stopped.' }));
+  assert.equal(s.getState().latched, false, 'the latch ends with the run');
+  assert.equal(s.getState().stopReason, 'Stopped with a key.');
+});
+
+test('latch: a refused start clears it; a later hold-to-run start without latch releases as before', async () => {
+  const { tr, s } = setup();
+  tr.answers.testStart = { ok: false, error: 'Refused.' };
+  await assert.rejects(s.start(SPEC, { holdToRun: true, latch: true }), /Refused/);
+  assert.equal(s.getState().latched, false);
+  delete tr.answers.testStart;
+  await s.start(SPEC, { holdToRun: true });
+  assert.equal(s.getState().latched, false);
+  s.release();
+  assert.equal(tr.of('testStop').length, 1, 'hold path unchanged');
+});
+
+test('latch: the connection dropping ends the run and the latch', async () => {
+  const { s } = setup();
+  await s.start(SPEC, { holdToRun: true, latch: true });
+  s.connectionLost('Connection lost: the robot stopped the test.');
+  assert.equal(s.getState().phase, 'stopped');
+  assert.equal(s.getState().latched, false);
+  assert.equal(s.getState().held, false);
+});

@@ -112,6 +112,11 @@ export interface TestStartSpec {
 export interface TestStartOptions {
   /** A powered test: it runs only while the hold-to-run control is held, and releasing it stops the test. */
   holdToRun?: boolean;
+  /**
+   * An attended click-mode run (SOLO-TESTING-SPEC §2.4, §3): `held` stays true until the run ends, and setHeld(false) and
+   * release() do nothing while it is active.  Only stop(reason) ends it (or the robot, or the connection).
+   */
+  latch?: boolean;
 }
 
 /** The sample stream of the current test. */
@@ -146,6 +151,8 @@ export interface TestSessionState {
   holdToRun: boolean;
   /** The hold-to-run control is held (sent as testHeartbeat.held). */
   held: boolean;
+  /** A latched (click-mode) run is active: held stays true until it ends (SOLO-TESTING-SPEC §2.4). */
+  latched: boolean;
   /** Clock ms when the test was started from here; null when idle. */
   startedAt: number | null;
   elapsedS: number;
@@ -190,6 +197,7 @@ export function initialTestSessionState(): TestSessionState {
     target: null,
     holdToRun: false,
     held: false,
+    latched: false,
     startedAt: null,
     elapsedS: 0,
     message: null,
@@ -362,7 +370,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
   function endRun(patch: Partial<TestSessionState>) {
     stopHeartbeat();
     clearSettle();
-    set({ ...patch, held: false });
+    set({ ...patch, held: false, latched: false });
     // Chunks still missing are asked for once more now that the robot has finished writing them.
     if (missing.size && askMissing([...missing.keys()], true)) {
       advanceAck();
@@ -641,6 +649,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       }
       const id = ++runId;
       const holdToRun = !!opts.holdToRun;
+      const latched = !!opts.latch;
       resetSamples();
       set({
         ...initialTestSessionState(),
@@ -651,6 +660,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
         target: { kind: spec.target.kind, group: spec.target.group },
         holdToRun,
         held: holdToRun,
+        latched,
         startedAt: clock.now(),
         samplesVersion: state.samplesVersion + 1,
       });
@@ -662,7 +672,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
           const why2 = r.error || 'The robot refused to start the test.';
           if (id === runId && state.phase === 'starting') {
             stopHeartbeat();
-            set({ phase: 'idle', held: false, error: why2, startedAt: null });
+            set({ phase: 'idle', held: false, latched: false, error: why2, startedAt: null });
           }
           throw new Error(why2);
         },
@@ -670,7 +680,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
           const why2 = errText(e);
           if (id === runId && state.phase === 'starting') {
             stopHeartbeat();
-            set({ phase: 'idle', held: false, error: why2, startedAt: null });
+            set({ phase: 'idle', held: false, latched: false, error: why2, startedAt: null });
           }
           throw new Error(why2);
         },
@@ -697,6 +707,8 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
     setHeld(held) {
       const h = !!held;
       if (h === state.held) return;
+      // A latched run keeps held true until it ends: only stop() (or the robot, or the connection) ends it.
+      if (!h && state.latched && isTestActive(state)) return;
       if (h) {
         // Pressing again only counts while a hold-to-run test is starting or running.
         if (state.holdToRun && (state.phase === 'starting' || state.phase === 'running')) {
@@ -713,6 +725,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
     },
 
     release() {
+      if (state.latched && isTestActive(state)) return;
       session.setHeld(false);
     },
 
