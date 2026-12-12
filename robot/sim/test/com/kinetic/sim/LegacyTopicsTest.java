@@ -148,7 +148,8 @@ public class LegacyTopicsTest {
             {"Lift/kI", "double"},
             {"Lift/kP", "double"},
             {"Lift/kS", "double"},
-            {"Lift/kV", "double"}};
+            {"Lift/kV", "double"},
+            {"Sim/Wrist on arm", "boolean"}};
 
     static KineticSim sim;
     /** Every topic name and type after the idle demo (read before the mechanisms profile adds its own). */
