@@ -14,7 +14,7 @@ export interface FirstOrderOptions {
   /** Window for the log-linear fit, as fractions of K (defaults 0.1 and 0.8). */
   lo?: number;
   hi?: number;
-  /** Closed-loop speed-up for the kP heuristic (Pedro: heading 18.25, translational 10.2 and 6.2). kP is NaN without it. */
+  /** Closed-loop speed-up for the kP heuristic (Pedro: heading 12, translational 10.2 and 6.2). kP is NaN without it. */
   alpha?: number;
   /** Use absolute speed and input (default true, as Pedro's tuners do). */
   abs?: boolean;
