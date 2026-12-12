@@ -12,6 +12,7 @@ import type { TeamIdentity } from '../../lib/teamIdentity.ts';
 import { listText } from '../../lib/text.ts';
 import { CHECK_LABEL, evaluateCheck, isAutoCheckId, type CheckInput, type CheckResult, type CheckVerdict } from './autoChecks.ts';
 import type { ChecklistItem } from './parse.ts';
+import type { RobotCheckReport } from '../../robot/robotCheck.ts';
 import type { ItemResult, ItemStatus } from './session.ts';
 
 // ------------------------------------------------------------------------------------------------ store to CheckInput
@@ -38,6 +39,8 @@ export interface CheckSnapshot {
   expectedNames?: readonly string[] | null;
   /** The faults latched this session (robot/diagFaults.ts). */
   faults?: readonly DiagFault[] | null;
+  /** The session's last Robot check report (robot/robotCheck.ts). */
+  robotCheck?: RobotCheckReport | null;
 }
 
 function num(v: unknown): number | null {
@@ -64,6 +67,7 @@ export function checkInputFrom(snap: CheckSnapshot): CheckInput {
     hubs: devices ? hubRows(devices, snap.values) : null,
     hubWarnings: snap.values[DIAG_TOPICS.hubWarnings],
     faults: snap.faults ?? [],
+    robotCheck: snap.robotCheck ?? null,
   };
 }
 
