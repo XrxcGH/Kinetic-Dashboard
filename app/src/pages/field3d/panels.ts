@@ -15,6 +15,7 @@ import ImportCadPanel from './ImportDialog';
 import { OfficialFieldPanel } from './OfficialFieldDialog';
 import AlignSavePanel from './AlignStep';
 import ObjectsPanel from './ObjectsPanel';
+import CameraCheckPanel from './CameraCheckPanel';
 
 /** Which robot the view draws: the box from the robot configuration, the demo robot, or a model shown by a panel. */
 export type RobotModelKind = 'box' | 'demo' | 'model';
@@ -64,4 +65,5 @@ export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'officialField', title: 'Official field', icon: 'globe', component: OfficialFieldPanel },
   { id: 'alignSave', title: 'Align and save', icon: 'robot', component: AlignSavePanel },
   { id: 'objects', title: 'Objects', icon: 'box', component: ObjectsPanel },
+  { id: 'cameraCheck', title: 'Camera check', icon: 'camera', component: CameraCheckPanel },
 ];
