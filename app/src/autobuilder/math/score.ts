@@ -449,6 +449,36 @@ function pctText(rate: number): string {
   return `${Math.round(rate * 100)}%`;
 }
 
+/**
+ * LEAVE and AUTO PARK judged from one robot pose (PRACTICE-MATCH-SPEC §4.11 and §4.12): the pack's `leave` and `park`
+ * achievements, from the footprint (bumpers included) against the `perimeter` and own `loading` zones of the pack's
+ * field preset.  `pose` is in the project's frame and inches (as `poseAtTime` gives it); null when it is not known.  The
+ * one judge: `autoEstimate` (the planned pose at min(auto length, AUTO)) and the Practice page's Sim match
+ * (practice/simMatch.ts, the simulator's pose at the end of AUTO) both call it.  Leave first, then park, each only when
+ * the pack has it.
+ */
+export function poseAchievementParts(
+  pack: SeasonPack,
+  project: KProject,
+  pose: { x: number; y: number; rotationDeg: number } | null,
+  alliance: AllianceColor,
+): EstimatePart[] {
+  const parts: EstimatePart[] = [];
+  const foot = pose ? footprintAt(project, pose) : null;
+  const leave = findAchievement(pack, 'leave');
+  const park = findAchievement(pack, 'park');
+  const posePart = (a: Achievement, zone: ZonePoly | null, zoneWord: string, judge: (F: KPoint[], Z: KPoint[]) => boolean) => {
+    const pts = a.points?.auto ?? 0;
+    if (!foot) return { id: a.id, label: a.label, kind: 'pose' as const, met: null, count: null, points: 0, reason: 'The auto has no start pose or path, so the robot pose is not known' };
+    if (!zone) return { id: a.id, label: a.label, kind: 'pose' as const, met: null, count: null, points: 0, reason: `The field has no ${zoneWord} zone` };
+    const met = judge(foot, zone.poly);
+    return { id: a.id, label: a.label, kind: 'pose' as const, met, count: met ? 1 : 0, points: met ? pts : 0 };
+  };
+  if (leave) parts.push(posePart(leave, zoneFor(pack, 'perimeter', alliance), 'perimeter', (F, Z) => insideClear(F, Z, LEAVE_EPS_IN)));
+  if (park) parts.push(posePart(park, zoneFor(pack, 'loading.own', alliance), 'loading', overlaps));
+  return parts;
+}
+
 /** The AUTO estimate of one auto for one alliance (PRACTICE-MATCH-SPEC §4.11). Null without a season pack. */
 export function autoEstimate(input: AutoEstimateInput): AutoEstimate | null {
   const { pack, project, timeline: tl, alliance } = input;
@@ -466,19 +496,9 @@ export function autoEstimate(input: AutoEstimateInput): AutoEstimate | null {
 
   // ---- LEAVE and PARK from the footprint at evalS
   const pose = poseAtTime(tl, evalS);
-  const foot = pose ? footprintAt(project, pose) : null;
-  const leave = findAchievement(pack, 'leave');
-  const park = findAchievement(pack, 'park');
-  const posePart = (a: Achievement, zone: ZonePoly | null, zoneWord: string, judge: (F: KPoint[], Z: KPoint[]) => boolean) => {
-    const pts = a.points?.auto ?? 0;
-    if (!foot) return { id: a.id, label: a.label, kind: 'pose' as const, met: null, count: null, points: 0, reason: 'The auto has no start pose or path, so the robot pose is not known' };
-    if (!zone) return { id: a.id, label: a.label, kind: 'pose' as const, met: null, count: null, points: 0, reason: `The field has no ${zoneWord} zone` };
-    const met = judge(foot, zone.poly);
-    return { id: a.id, label: a.label, kind: 'pose' as const, met, count: met ? 1 : 0, points: met ? pts : 0 };
-  };
-  if (leave) parts.push(posePart(leave, zoneFor(pack, 'perimeter', alliance), 'perimeter', (F, Z) => insideClear(F, Z, LEAVE_EPS_IN)));
-  if (park) parts.push(posePart(park, zoneFor(pack, 'loading.own', alliance), 'loading', overlaps));
-  const poseLabels = [leave, park].filter((a): a is Achievement => !!a).map((a) => a.label);
+  const poseParts = poseAchievementParts(pack, project, pose, alliance);
+  parts.push(...poseParts);
+  const poseLabels = poseParts.map((p) => p.label);
   if (poseLabels.length)
     assumptions.push({ id: 'pose', text: `${poseLabels.join(' and ')} judged from the robot outline, bumpers included, at ${formatSeconds(evalS)}` });
 
