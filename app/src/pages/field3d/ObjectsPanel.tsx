@@ -34,7 +34,7 @@ import { Placer, readableInk } from '../../field/fieldView';
 import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useRobot } from '../../robot/store';
-import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
+import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './auditStates';
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
 import './objects.css';
@@ -99,11 +99,7 @@ export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
   useEffect(() => {
     if (!started || !canvasAuditOn()) return;
     return addObjectAuditStates({
-      async showDemo() {
-        const robot = () => ctxRef.current.robot;
-        if (robot().kind !== 'demo') document.querySelector<HTMLButtonElement>('[data-f3-use-demo]')?.click();
-        for (let i = 0; i < 200 && (robot().kind !== 'demo' || robot().loading); i++) await new Promise((r) => setTimeout(r, 40));
-      },
+      showDemo: () => showDemoRobot(() => ctxRef.current.robot),
       allLayers() {
         for (const r of ctxRef.current.layers) if (!r.on) ctxRef.current.setLayer(r.id, true);
       },

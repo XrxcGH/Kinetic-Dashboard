@@ -940,8 +940,11 @@ export function fieldChoice(preset: string | undefined, frame: string | undefine
 /** This step's audit states (box robot, demo robot, each view, and the layers panel). */
 function field3dAuditStates(scene: Field3dScene, rows: () => LayerRow[]): Field3dAuditState[] {
   const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-  // every state but the layers one shows all the layers (the layers state leaves only the field on for its capture)
+  // the same page whichever state ran before: the official field dialog (its states come first) closes, or it would
+  // cover the view in every capture; every state but the layers one shows all the layers (the layers state leaves only
+  // the field on for its capture)
   const allLayers = () => {
+    closeOfficialFieldDialog();
     for (const r of rows()) if (!r.on) scene.setLayer(r.id, true);
   };
   const view = async (kind: ViewKind, station?: DriverStationChoice) => {
@@ -974,6 +977,7 @@ function field3dAuditStates(scene: Field3dScene, rows: () => LayerRow[]): Field3
     {
       name: 'Layers panel: only the field',
       enter: async () => {
+        closeOfficialFieldDialog();
         scene.controls.reset();
         for (const r of rows()) scene.setLayer(r.id, r.id === 'field');
         document.querySelector('[data-f3-layers]')?.scrollIntoView({ block: 'nearest' });

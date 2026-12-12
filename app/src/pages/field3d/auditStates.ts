@@ -90,6 +90,36 @@ export function setField3dSampler(fn: () => Field3dSample): () => void {
   };
 }
 
+/** The robot model state an audit state reads (`Field3dPanelContext.robot`). */
+interface RobotNow {
+  kind: string;
+  loading: boolean;
+}
+
+/**
+ * Shows the demo robot for a panel's audit states, through the Robot model card's buttons, and resolves once it is
+ * drawn. The card offers "Use the demo robot" only while the box shows, so from a model a panel showed (the Align and
+ * save states leave one) it goes back to the box first. Each wait gives up after 8 seconds.
+ */
+export async function showDemoRobot(robot: () => RobotNow): Promise<void> {
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 40));
+  };
+  const press = async (sel: string) => {
+    await until(() => !!document.querySelector<HTMLButtonElement>(`${sel}:not(:disabled)`));
+    document.querySelector<HTMLButtonElement>(`${sel}:not(:disabled)`)?.click();
+  };
+  const shows = (kind: string) => robot().kind === kind && !robot().loading;
+  if (shows('demo')) return;
+  await until(() => !robot().loading);
+  if (robot().kind === 'model') {
+    await press('[data-f3-use-box]');
+    await until(() => shows('box'));
+  }
+  if (robot().kind !== 'demo') await press('[data-f3-use-demo]');
+  await until(() => shows('demo'));
+}
+
 // ------------------------------------------------------------------------------------------------ 8 S17 points of interest
 // The Points of interest panel's states (PoiPanel.tsx): the list, the editor open on a point, and the editor open on a
 // camera point (its field of view and resolution). Each state shows the demo robot (its POIs) and every layer first, so
