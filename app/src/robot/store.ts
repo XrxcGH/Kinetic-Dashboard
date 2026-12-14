@@ -6,6 +6,10 @@
 // While replaying: source === 'replay', status === 'connected' (so widgets render data), send() returns false, and
 // request() rejects.  Check `source` (or isReplaying()) when you need to know whether the data is live.
 //
+// The status (robot/connStatus.ts): the automatic reconnect loop is 'reconnecting', steady from the first failed or lost
+// connection until the robot connects or the loop stops; it never flips to 'disconnected' between tries.  send() and
+// request() refuse until the status is 'connected'.
+//
 // Laptop link statistics (robot/linkStats.ts): `linkStats` below is fed from the handlers that already exist (the 1 Hz
 // ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
@@ -34,8 +38,10 @@ import type { ConnectOver } from '../../shared/ipc.ts';
 import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, usbLinkTip, wifiFailureHint, type RobotLink } from './link';
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
+import type { ConnStatus } from './connStatus';
 
-export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
+export type { ConnStatus } from './connStatus';
+export { isConnecting } from './connStatus';
 
 /** Where the robot data comes from: the live robot connection, or a recording being replayed. */
 export type DataSource = 'live' | 'replay';
@@ -396,6 +402,8 @@ export function ensureRobotPort(port: number, s: Pick<RobotStore, 'link'> = useR
 const MAX_LOGS = 3000;
 let ws: WebSocket | null = null;
 let reconnectTimer: number | null = null;
+/** Set by the reconnect loop just before its connect(): that try keeps the status 'reconnecting'. */
+let loopTry = false;
 let pingTimer: number | null = null;
 /** Automatic port mode: closes a socket that opened but sent no Kinetic hello in time, so the next port is tried. */
 let helloTimer: number | null = null;
@@ -723,9 +731,8 @@ export const useRobot = create<RobotStore>((set, get) => {
     const stale = () => gen !== linkGen || replayActive || get().competitionLocal;
     const fail = (message: string) => {
       if (stale()) return;
-      set({ status: 'disconnected', lastError: message, connectedSince: null });
       // A USB cable plugged in again is found by the next attempt, a few seconds later.
-      scheduleReconnect();
+      set({ status: lostStatus(), lastError: message, connectedSince: null });
     };
     const go = (link: RobotLink) => {
       if (stale()) return;
@@ -756,12 +763,26 @@ export const useRobot = create<RobotStore>((set, get) => {
     else go({ kind: 'wifi' });
   }
 
-  function scheduleReconnect() {
-    if (reconnectTimer != null || !get().autoReconnect || replayActive) return;
+  /** Schedules the next try of the reconnect loop; false when the loop is off (no try will come). */
+  function scheduleReconnect(): boolean {
+    if (!get().autoReconnect || replayActive) return false;
+    if (reconnectTimer != null) return true;
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = null;
-      if (get().autoReconnect && get().status === 'disconnected' && !replayActive) get().connect();
+      if (get().autoReconnect && get().status === 'reconnecting' && !replayActive) {
+        loopTry = true;
+        get().connect();
+      }
     }, 1500);
+    return true;
+  }
+
+  /**
+   * The status after a failed or lost connection: 'reconnecting' (steady, with the next try scheduled) while the loop
+   * runs, else 'disconnected'.
+   */
+  function lostStatus(): ConnStatus {
+    return scheduleReconnect() ? 'reconnecting' : 'disconnected';
   }
 
   function clearHelloTimer() {
@@ -877,8 +898,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         openSocket(h, ports, i + 1);
         return;
       }
-      set({ status: 'disconnected', lastError: String(e) });
-      scheduleReconnect();
+      set({ status: lostStatus(), lastError: String(e) });
       return;
     }
     ws = sock;
@@ -959,8 +979,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       // Closed on its own after it connected: the link is lost (a socket that never connected was never up).
       linkStats.disconnected(linkNow());
       cleanupSocket();
-      set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
-      scheduleReconnect();
+      set({ status: lostStatus(), connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
     };
   }
 
@@ -1090,6 +1109,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
 
     connect(host, port) {
+      // The reconnect loop's try keeps the status 'reconnecting', so it does not flip between tries.
+      const retry = loopTry;
+      loopTry = false;
       const h = (host ?? get().host).trim() || DEFAULT_ROBOT_HOST;
       // undefined keeps the mode (the reconnect timer, App.tsx, codeStore.ts), null = automatic, a number = that port only.
       const auto = port === undefined ? get().portAuto : port === null;
@@ -1116,9 +1138,16 @@ export const useRobot = create<RobotStore>((set, get) => {
         ws = null;
       }
       cleanupSocket();
+      // This try replaces a scheduled one.
+      if (reconnectTimer != null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (h !== get().host) set({ noLibrary: false });
-      // Every connect() is the user's (the reconnect loop pauses after the robot's competition message), so it clears it.
-      set({ host: h, port: p, portAuto: auto, status: 'connecting', autoReconnect: true, topicsListed: false, competitionRobot: null });
+      // Every try clears the robot's competition message: the loop's tries too, since the loop pauses after that message
+      // until the user presses Connect.
+      const status: ConnStatus = retry ? 'reconnecting' : 'connecting';
+      set({ host: h, port: p, portAuto: auto, status, autoReconnect: true, topicsListed: false, competitionRobot: null });
       startLink(h, ports);
     },
 
@@ -1160,7 +1189,17 @@ export const useRobot = create<RobotStore>((set, get) => {
 
     setAutoReconnect(on) {
       set({ autoReconnect: on });
-      if (on && get().status === 'disconnected' && !replayActive) get().connect();
+      if (on) {
+        if (get().status === 'disconnected' && !replayActive) get().connect();
+        return;
+      }
+      // Off during the reconnect loop: the scheduled try is dropped (disconnected); a try already under way finishes
+      // as a plain connect and is not followed by another.
+      if (reconnectTimer != null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        if (get().status === 'reconnecting') set({ status: 'disconnected' });
+      } else if (get().status === 'reconnecting') set({ status: 'connecting' });
     },
 
     send(msg) {
@@ -1168,7 +1207,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         replayBlocked();
         return false;
       }
-      if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+      // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
+      if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
       ws.send(JSON.stringify(msg));
       return true;
     },

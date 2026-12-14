@@ -7,7 +7,7 @@
 // mode too (R704: no robot request).  It is the last part to shorten: icon plus "Fault", full text in title and label.
 import { useRef } from 'react';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+import { isConnecting, useRobot } from '../robot/store';
 import { portReasonText } from '../robot/portProbe';
 import { addrText, BATTERY, batteryLevel, OP_STATE, useBatteryVolts, useCompetitionOff, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
@@ -113,7 +113,7 @@ export function StatusBar() {
 
   const replay = source === 'replay';
   const connected = status === 'connected' && !replay;
-  const connecting = status === 'connecting' && !replay;
+  const connecting = isConnecting(status) && !replay;
   // The effective address ("localhost:5812" only off the default port).  While Kinetic tries both ports, the host alone.
   // Over a USB cable: "USB", with the device in the tooltip (Settings > Network > Connect over).
   const usb = (connected || connecting) && link?.kind === 'usb' ? link : null;

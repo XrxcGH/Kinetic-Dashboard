@@ -3,20 +3,24 @@
 //   <NotConnected icon="robot" what="its OpModes" />        page-sized empty state (the shared .empty look)
 //   <NotConnected icon="list" what="telemetry" compact />   smaller, for a card
 //
-// Three cases:
+// Four cases:
 //   - competition mode keeps Kinetic off the robot on purpose (API-DESIGN 8.6): say that competition mode is on and
 //     where to turn it off (Settings > Network for the app setting; the Driver Station OpMode or the flag file when
 //     the robot announced it), like the banner and the connection bar.  This case wins over the other two;
 //   - the robot app runs without the Kinetic library (the store's `noLibrary`, set when a failed connection finds the
 //     Robot Controller app answering on port 8080 but nothing on the Kinetic port; plain telemetry, Blocks, OnBot
 //     Java): say so, and offer to install it (Code & Deploy), how to add it (Help), and the Robot Controller console;
+//   - connecting (a connection is being tried, or the reconnect loop runs; robot/connStatus.ts): "Connecting to the
+//     robot", with the full Kinetic loader in the icon tile (it shows after its 300 ms wait, in the same box, so
+//     nothing moves).  The words and the setup button keep the plain case's places;
 //   - not reachable: "Not connected", connect from the top bar, and the robot code needs the Kinetic library.
-// A robot that has the library (and connects) never sees the last two.
+// A robot that has the library (and connects) never sees the no-library case.
 import type { ReactNode } from 'react';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
-import { useRobot } from '../robot/store';
+import { isConnecting, useRobot } from '../robot/store';
 import { competitionWaysBack } from '../robot/competitionStatus';
 import { Icon, type IconName } from './icons';
+import { KineticLoader } from './brand/KineticMark';
 import { LINE_ICONS, LineIcon } from './LineIcon';
 import { PRODUCT } from '@shared/names';
 import './pageKit.css';
@@ -26,6 +30,8 @@ export interface NotConnectedText {
   noLibrary: boolean;
   /** Competition mode keeps Kinetic off the robot: 'local' (the app setting), 'robot' (the robot announced it). */
   competition: CompetitionOff;
+  /** A connection is being tried (connecting or reconnecting; false in the competition and no-library cases). */
+  connecting: boolean;
   title: string;
   hint: string;
 }
@@ -52,15 +58,25 @@ export function competitionLine(kind: CompetitionOff): string | null {
   return kind === 'local' ? COMPETITION_ON_LINE : kind === 'robot' ? COMPETITION_ROBOT_LINE : null;
 }
 
+/** The connecting case's title. */
+export const CONNECTING_TITLE = 'Connecting to the robot';
+
+/** The connecting case's hint, for a page that would show `what`. */
+export function connectingHint(what: string): string {
+  return `${PRODUCT} shows ${what} as soon as the robot answers.`;
+}
+
 /** Title and hint for "not connected" on a page that would show `what` ("its OpModes", "its tunables"). */
 export function useNotConnectedText(what: string): NotConnectedText {
   const competition = useCompetitionOffKind();
   const host = useRobot((s) => s.host);
   const noLibrary = useRobot((s) => s.noLibrary && s.status !== 'connected' && s.source !== 'replay') && !competition;
+  const connecting = useRobot((s) => isConnecting(s.status) && s.source !== 'replay') && !competition && !noLibrary;
   if (competition === 'local')
     return {
       noLibrary,
       competition,
+      connecting,
       title: 'Competition mode is on',
       hint:
         `${PRODUCT} does not connect to the robot while competition mode is on, so ${what} can't show here. ` +
@@ -70,13 +86,16 @@ export function useNotConnectedText(what: string): NotConnectedText {
     return {
       noLibrary,
       competition,
+      connecting,
       title: 'Competition mode is on',
       hint: `The robot turned ${PRODUCT} off for competition mode, so ${what} can't show here. ${competitionWaysBack(host)} Then press Connect.`,
     };
+  if (connecting) return { noLibrary, competition, connecting, title: CONNECTING_TITLE, hint: connectingHint(what) };
   return noLibrary
     ? {
         noLibrary,
         competition,
+        connecting,
         title: `${PRODUCT} isn't in the robot's code`,
         hint:
           `The Control Hub answers, but its code doesn't include the ${PRODUCT} robot library, so ${what} can't show here. ` +
@@ -85,6 +104,7 @@ export function useNotConnectedText(what: string): NotConnectedText {
     : {
         noLibrary,
         competition,
+        connecting,
         title: 'Not connected',
         hint: `Connect to the robot from the top bar to see ${what}. The robot's code needs the ${PRODUCT} robot library.`,
       };
@@ -136,6 +156,7 @@ export function NotConnected({
   hint,
   compact,
   className,
+  loader = true,
 }: {
   icon?: IconName;
   /** A page's own icon drawing, used instead of `icon` while the state is plain "not connected". */
@@ -148,15 +169,32 @@ export function NotConnected({
   hint?: string;
   compact?: boolean;
   className?: string;
+  /**
+   * The connecting case shows the full loader in the icon tile.  false keeps the page's icon there, for a second
+   * not-connected state on a page that already shows one loader (one loader per page).
+   */
+  loader?: boolean;
 }) {
   const t = useNotConnectedText(what);
-  // The page's own title and hint are for plain "not connected"; the competition and no-library cases keep theirs.
-  const own = !t.noLibrary && !t.competition;
+  // The page's own title and hint are for plain "not connected"; the other cases keep theirs.
+  const own = !t.noLibrary && !t.competition && !t.connecting;
   const sz = compact ? 18 : 24;
+  const pageIcon = iconNode ?? <Icon name={icon} size={sz} />;
+  // Keyed by case, so a change of case fades the new words in (the box keeps its size: same tile, same button row).
+  const mode = t.competition ? 'competition' : t.noLibrary ? 'nolib' : t.connecting ? 'connecting' : 'plain';
   return (
-    <div className={`empty fade-in ${compact ? 'pg-compact' : ''} ${t.noLibrary ? 'nc-nolib' : ''} ${className ?? ''}`}>
+    <div key={mode} className={`empty fade-in ${compact ? 'pg-compact' : ''} ${t.noLibrary ? 'nc-nolib' : ''} ${className ?? ''}`}>
       <span className="empty-icon" aria-hidden>
-        {t.competition ? <LineIcon d={LINE_ICONS.power} size={sz} className="nc-power" /> : t.noLibrary ? <Icon name="alert" size={sz} /> : (iconNode ?? <Icon name={icon} size={sz} />)}
+        {t.competition ? (
+          <LineIcon d={LINE_ICONS.power} size={sz} className="nc-power" />
+        ) : t.noLibrary ? (
+          <Icon name="alert" size={sz} />
+        ) : t.connecting && loader ? (
+          // The full loader: 24 px in a compact tile, 26 px (the Drive Station's waiting size) in a page tile.
+          <KineticLoader size={compact ? 24 : 26} />
+        ) : (
+          pageIcon
+        )}
       </span>
       <div className="empty-title">{own ? (title ?? t.title) : t.title}</div>
       <div className="empty-hint">{own ? (hint ?? t.hint) : t.hint}</div>

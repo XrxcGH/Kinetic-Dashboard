@@ -58,9 +58,9 @@ test('the old mark is gone from the app, and the title bar and About show the Ki
   assert.match(tb, /function Mark\(\) \{\s*return <KineticMark className="tb-mark" tight \/>;/);
   assert.match(read('src/shell/titlebar/titlebar.css'), /\.tb-mark \{[^}]*color: var\(--titlebar-mark\);/);
   assert.match(read('src/pages/settings/AboutTab.tsx'), /<div className="settings-about-mark" aria-hidden="true">\s*<KineticMark tight \/>/);
-  assert.match(read('src/shell/ConnectionBar.tsx'), /status === 'connecting' \? <span className="spinner" \/>/);
+  assert.match(read('src/shell/ConnectionBar.tsx'), /connecting \? <span className="spinner" \/>/);
   assert.match(read('src/pages/DashboardPage.tsx'), /<KineticLoader size=\{32\} \/>\s*<div>Loading the dashboard layout…<\/div>/);
-  assert.match(read('src/pages/DriverPage.tsx'), /<KineticLoader size=\{26\} \/>\s*<\/span>\s*<div className="empty-title">Waiting for the OpMode list<\/div>/);
+  assert.match(read('src/pages/DriverPage.tsx'), /<KineticLoader size=\{26\} delayMs=\{0\} \/>\s*<\/span>\s*<div className="empty-title">Waiting for the OpMode list<\/div>/);
 });
 
 test('the docs pictures are the mark, and the README headers show it', () => {

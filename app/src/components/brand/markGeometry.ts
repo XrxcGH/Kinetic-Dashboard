@@ -261,6 +261,12 @@ export function curvePath(h: number): string {
  * reference), where it holds still.
  */
 export const MARK_LOADER = { amp: 25, periodS: 1.5, drawS: 1.1, zeta: 0.32, settleE: 0.15, settleV: 0.6 } as const;
+/**
+ * How long a full loader waits before it shows (ms): most loads finish within the 1.1 s draw-in, and one that ends
+ * before this never shows a half-drawn trace.  The box keeps its size while it waits, so nothing moves when it shows.
+ * The small loader (the CSS .spinner) and the button busy loaders show at once.
+ */
+export const LOADER_DELAY_MS = 300;
 /** At or below this size (px) the loader is the small one: the draw-in alone, looped (the CSS .spinner). */
 export const SMALL_LOADER_MAX_PX = 20;
 /** The small loader's and the reduced-motion mark's opacity while waiting. */

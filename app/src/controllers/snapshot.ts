@@ -94,6 +94,8 @@ export type RobotPadState =
 export interface RobotPadStatusIn {
   /** Connected to a robot, or a recording is being replayed. */
   live: boolean;
+  /** Not live, and a connection is being tried (connecting or the reconnect loop). */
+  connecting?: boolean;
   /** A recording is being replayed (no commands are sent; the replayed topics are decoded). */
   replay: boolean;
   /** hello.features.gamepadMonitor === true once hello arrived (so false on an older library too); undefined before hello. */
@@ -120,6 +122,9 @@ export interface RobotPadStatus {
 export const SNAPSHOT_WAIT_MS = 2000;
 
 export function robotPadStatus(s: RobotPadStatusIn): RobotPadStatus {
+  if (!s.live && s.connecting) {
+    return { state: 'notConnected', chip: 'Connecting to the robot', hint: 'Its gamepads show as soon as it answers, or switch to This laptop.', tone: 'muted' };
+  }
   if (!s.live) {
     return { state: 'notConnected', chip: 'Not connected to a robot', hint: 'Connect from the top bar, or switch to This laptop.', tone: 'muted' };
   }
