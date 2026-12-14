@@ -55,7 +55,7 @@ import { readJSON, writeJSON } from '../../lib/storage';
 export const TAG_MAP_TOOL = {
   id: 'tagMap',
   label: 'Tag map',
-  hint: "See a season's AprilTags on the field, add the tags your team measured, and export them as Java code.",
+  hint: "See a season's tags and add yours.",
 } as const;
 
 // ------------------------------------------------------------------------------------------------ host

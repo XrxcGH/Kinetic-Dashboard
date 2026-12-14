@@ -75,7 +75,7 @@ const FREEZE_CANCELLED = 'The picture was not frozen.';
 export const COLOR_TUNER_TOOL = {
   id: 'colorTuner',
   label: 'Color tuner',
-  hint: 'Pick a color from the camera and send its bounds to the robot.',
+  hint: 'Pick a color and send its bounds.',
 } as const;
 
 /** The audit's made-up picture, tunables, and picks (see the seed at the end). */

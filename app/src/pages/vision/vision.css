@@ -385,6 +385,44 @@
 .vp-acc-current td {
   background: var(--panel-2);
 }
+/* Record in 5 s, and why it is off while no fresh vision pose arrives (the selected mark only). */
+.vp-acc-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.vp-acc-wait {
+  overflow-wrap: normal;
+  transition: opacity var(--dur-fast) var(--ease), visibility var(--dur-fast) var(--ease);
+}
+/* A current pose hides the reason but keeps its space, so the column does not jump as the tag comes and goes. */
+.vp-acc-wait[aria-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+}
+/* Off (aria-disabled, so a focused Record keeps the focus): the look of a disabled button, with no hover lift. */
+.vp-acc-action .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.vp-acc-action .btn[aria-disabled='true']:hover,
+.vp-acc-action .btn[aria-disabled='true']:active {
+  background: var(--panel-2);
+  border-color: var(--border-strong);
+  transform: none;
+  box-shadow: none;
+}
+.vp-acc-action .btn.primary[aria-disabled='true']:hover,
+.vp-acc-action .btn.primary[aria-disabled='true']:active {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-acc-wait {
+    transition: none;
+  }
+}
 .vp-acc-here {
   display: inline-flex;
   margin-right: 4px;

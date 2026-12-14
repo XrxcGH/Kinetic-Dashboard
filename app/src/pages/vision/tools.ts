@@ -11,7 +11,7 @@ export interface VisionTool {
   id: string;
   /** The button's words, such as "Accuracy test". */
   label: string;
-  /** One sentence under the button: what the tool does. */
+  /** One short line under the button (not a tooltip): what the tool does. */
   hint: string;
   /** Opens the tool's dialog or sub-view. */
   open(): void;
