@@ -6,7 +6,7 @@
 //   - Natural deceleration: mean finite-difference acceleration from the power cut until the speed falls to the stop
 //     speed (Foresight: absolute value, in/s²; Pedro 2 zero-power acceleration: signed along the travel, so negative).
 //   - Braking curves: distance (or angle) = a·v + b·v² through the origin (quadOrigin.ts).
-//   - Foresight kP and kV: first-order ID (firstOrder.ts) with Pedro's α: heading 18.25; translational primary 10.2 and
+//   - Foresight kP and kV: first-order ID (firstOrder.ts) with Pedro's α: heading 12; translational primary 10.2 and
 //     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).
 // Pure module, tested in node.
 import { fitLine, kahanSum, rSquared } from '../characterize/fit.ts';
@@ -14,8 +14,11 @@ import { plural } from '../../lib/text.ts';
 import { firstOrderId, type FirstOrderResult } from '../characterize/firstOrder.ts';
 import { quadOriginFit, type QuadOriginResult } from '../characterize/quadOrigin.ts';
 
-/** Pedro's α for the heading kP (HEADING_ID). */
-export const PEDRO_HEADING_ALPHA = 18.25;
+/**
+ * Pedro's α for the heading kP (HEADING_ID). Pedro's Quickstart HeadingTuner uses a fixed 12 since its commit b8706d7
+ * (2026-11-29, "lower heading alpha to 12"); before that it clamped 1 / (0.8·τ) to 4 to 18.25, so 18.25 was only the cap.
+ */
+export const PEDRO_HEADING_ALPHA = 12;
 /** Pedro's α for the primary translational kP (error at or above the breakpoint). */
 export const PEDRO_PRIMARY_ALPHA = 10.2;
 /** Pedro's α for the secondary translational kP (error below the breakpoint). */
@@ -255,7 +258,7 @@ export interface HeadingIdResult extends FirstOrderResult {
   alpha: number;
 }
 
-/** HEADING_ID: first-order ID of the angular speed at a 0.4 turn power, heading kP = τ·α² / K with α = 18.25. */
+/** HEADING_ID: first-order ID of the angular speed at a 0.4 turn power, heading kP = τ·α² / K with α = 12. */
 export function foresightHeadingId(
   t: ArrayLike<number>,
   omega: ArrayLike<number>,
