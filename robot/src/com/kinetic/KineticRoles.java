@@ -203,6 +203,13 @@ public final class KineticRoles {
      * rejected), for example {@code <estimator>/decision}.
      */
     public static final String VISION_DECISION = "visionDecision";
+    /**
+     * Where a camera that moves on the robot is now (a turret camera), relative to the robot: a pose in the robot frame
+     * (the robot3d.ts POI axes: origin at the tracking point, +X forward, +Y left, +Z up from the floor), not a field
+     * pose. The app adds the robot pose to place the camera on the field for the 3D Field Fixed Camera view and the
+     * camera check. No builder sets it. Its array layout and units are not fixed yet.
+     */
+    public static final String CAMERA_POSE = "cameraPose";
 
     // ---- meta keys
 
