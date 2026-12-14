@@ -144,7 +144,7 @@ test('braking curve through the origin recovers a and b; distance is the start-t
   assert.equal(tooFew.ok, false);
 });
 
-test('HEADING_ID: heading kP = τ·18.25² / K from a 0.4 power step', () => {
+test('HEADING_ID: heading kP = τ·12² / K from a 0.4 power step', () => {
   const K = 9.5;
   const tau = 0.12;
   const run = firstOrderRun({ K, tau, input: 0.4, dur: 1.2, seed: 6 });
@@ -153,7 +153,7 @@ test('HEADING_ID: heading kP = τ·18.25² / K from a 0.4 power step', () => {
   assert.equal(res.alpha, PEDRO_HEADING_ALPHA);
   rel(res.K, K, 0.001, 'K');
   rel(res.tau, tau, 0.005, 'tau');
-  rel(res.headingKp, (res.tau * 18.25 ** 2) / res.K, 1e-12, 'kP formula');
+  rel(res.headingKp, (res.tau * 12 ** 2) / res.K, 1e-12, 'kP formula');
 });
 
 test('TRANSLATIONAL_ID: primary and secondary kP, coast and brake kV (forward only)', () => {

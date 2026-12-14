@@ -941,6 +941,11 @@ export const TOPIC_ROLES = [
   // (kind 'pose'); 'fusedPose' = an odometry and vision estimate (kind 'pose'); 'visionDecision' = 'accepted' or a
   // rejection reason
   'visionStdDevs', 'visionCaptureAge', 'pipelineIndex', 'visionPoseAlt', 'fusedPose', 'visionDecision',
+  // a camera that moves on the robot (ROBOT3D-SPEC §2, a turret camera): 'cameraPose' = the camera's pose relative to
+  // the robot, in the robot frame (the robot3d.ts POI axes: origin at the tracking point, +X forward, +Y left, +Z up
+  // from the floor), not a field pose; the app adds the robot pose to place the camera on the field for the 3D Field
+  // Fixed Camera view and the camera check.  Its array layout and units are not fixed yet.
+  'cameraPose',
   // path following, field drawings, and commands (INTEROP-SPEC §4.3, §4.4, §4.7): 'targetPose' = the pose a follower
   // drives to (kind 'pose'); 'poseError' = [x, y, heading] target relative to the robot; 'fieldOverlay' = a FieldOverlay
   // with canvas ops; 'commandsRunning' = string[]; 'commandEvent' = the latest event text ("start <Name>")
@@ -1251,6 +1256,20 @@ export interface HelloFeaturesExt {
   simFaults?: boolean;
   /** Simulator only: the robot accepts SimDragCmd. */
   simDrag?: boolean;
+  /**
+   * Solo testing on the robot (SOLO-TESTING-SPEC §5 Phase C): the robot reads TestRunParams (testStart params.run) and
+   * applies its own solo rules.  Absent on older robots: the app keeps the app-side model (SOLO-TESTING-SPEC §2).
+   */
+  soloRun?: SoloRunFeature;
+}
+/**
+ * hello.features.soloRun.  version = the robot's solo-rule version (1 = the first, Kinetic 1.9.1), so a newer app can
+ * tell which rules the robot enforces.  requireHold = the team's code called Kinetic.tuning.requireHold(true): the app
+ * uses the hold-to-run control for every powered test, as with its own "Require holding the button" option.
+ */
+export interface SoloRunFeature {
+  version: number;
+  requireHold: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1451,12 +1470,35 @@ export interface TestValueTarget {
   valid?: { min?: number; max?: number };
 }
 
+/**
+ * How the app's start control begins a run (SOLO-TESTING-SPEC §3 StartKind): 'read' = nothing moves; 'hand' = the
+ * student moves the robot or mechanism by hand; 'stand' = a powered run after a countdown with the student standing
+ * back; 'walk' = a powered run after a longer countdown that gives the student time to walk up to the robot; 'hold' =
+ * the hold-to-run control (TestHeartbeatCmd held).  'hold' wins whenever the run uses the hold-to-run control (kind
+ * 'hold', the app's "Require holding the button" option, or hello.features.soloRun.requireHold), whatever the start
+ * kind would otherwise be.
+ */
+export type TestAttend = 'read' | 'hand' | 'stand' | 'walk' | 'hold';
+/**
+ * testStart params.run (SOLO-TESTING-SPEC §5 Phase C), for drive and mechanism targets alike.  Sent only to a robot
+ * whose hello.features.soloRun is set; older robots never see it.  attend = how the run was started (TestAttend);
+ * countdownS = the countdown the app ran before testStart (s; 0 = none); loopS = the finite run length of a loop test
+ * (s; the robot asks for a check-in every 30 s on longer runs), absent for every other test.  limits.timeoutS, where
+ * the app sends it (SOLO-TESTING-SPEC §2.5), stays the robot's hard cap whatever loopS says.
+ */
+export interface TestRunParams {
+  attend: TestAttend | (string & {});
+  countdownS: number;
+  loopS?: number;
+}
+
 /** Start one test.  test = a DriveTestKind for drive targets, or a mechanism test kind (MECHANISM-TOOLS-SPEC §3.6). */
 export interface TestStartCmd {
   t: 'testStart';
   test: DriveTestKind | (string & {});
   target: TestTarget;
-  params: DriveTestParams | Record<string, unknown>;
+  /** run: TestRunParams (optional; only for a robot with hello.features.soloRun). */
+  params: (DriveTestParams | Record<string, unknown>) & { run?: TestRunParams };
   req?: number;
 }
 /** STOP: always wins, in the same robot step. */
