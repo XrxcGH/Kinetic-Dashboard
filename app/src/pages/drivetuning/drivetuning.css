@@ -449,9 +449,10 @@
   }
 }
 /*
- * Five-column tables (the result values, Apply's accepted values) stack in narrow boxes: the value's name across the
- * top, the three middle cells side by side with their column names over them, and the last cell across the bottom.
- * The header row stays for screen readers (visually hidden), so each cell keeps its column header.
+ * Five-column tables (Apply's accepted values) stack in narrow boxes: the value's name across the top, the three middle
+ * cells side by side with their column names over them, and the last cell across the bottom.  Four-column tables (the
+ * result values, .dt-table-4) put their three cells after the name on one row.  The header row stays for screen readers
+ * (visually hidden), so each cell keeps its column header.
  */
 @container (max-width: 520px) {
   .dt-table-stack thead {
@@ -491,6 +492,9 @@
   .dt-table-stack td:first-child,
   .dt-table-stack td:last-child {
     grid-column: 1 / -1;
+  }
+  .dt-table-stack.dt-table-4 td:last-child {
+    grid-column: auto;
   }
   .dt-table-stack .badge {
     max-width: 100%;
@@ -669,13 +673,8 @@ rect.dt-dg-loc {
   min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--warn);
   border-radius: var(--radius-sm, 8px);
-  background: var(--warn-soft);
-}
-.dt-space-ok {
-  border-left-color: var(--go);
-  background: var(--go-soft);
+  background: var(--bg-2);
 }
 .dt-space-head {
   display: flex;
@@ -1589,15 +1588,13 @@ rect.dt-dg-loc {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* The verdict line: one sentence with an icon and a tone (color is never the only signal). */
+/* The verdict line: one plain sentence with an icon; the icon and the words ("Good:", "Check it:") carry the tone, so
+   color is never the only signal. */
 .dt-verdict {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
@@ -1611,14 +1608,8 @@ rect.dt-dg-loc {
 .dt-verdict > span {
   min-width: 0;
 }
-.dt-verdict-ok {
-  background: var(--go-soft);
-}
 .dt-verdict-ok > svg {
   color: var(--go);
-}
-.dt-verdict-warn {
-  background: var(--warn-soft);
 }
 .dt-verdict-warn > svg {
   color: var(--warn);
@@ -1639,6 +1630,16 @@ rect.dt-dg-loc {
   font-size: 12.5px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+/* The Pedro bridge's Continue countdown: easy to read at a glance. */
+.dt-bridge-countdown {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+/* The validation table's screen-reader caption is placed absolutely: keep it inside the table, or the whole window
+   scrolls (the same cause as .dt-table-stack above). */
+[data-validation-table] {
+  position: relative;
 }
 .dt-next {
   display: flex;

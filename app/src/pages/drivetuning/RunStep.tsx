@@ -107,6 +107,8 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   const fallback = steps.find((st) => st.state === 'ready' || st.state === 'manual') ?? steps.find((st) => st.state !== 'done') ?? steps[0];
   const selected = steps.find((st) => st.test === selectedTest) ?? fallback;
   const requireHold = useRunSettings().requireHold;
+  // The laptop tip is for the first run of the session only.
+  const firstRun = useDrivePage((s) => s.runs.length === 0);
   // The next test to offer after a result: the first ready (or by-hand) test after this one.
   const at = selected ? steps.findIndex((st) => st.test === selected.test) : -1;
   const next = steps.slice(at + 1).find((st) => st.state === 'ready' || st.state === 'manual') ?? null;
@@ -137,8 +139,8 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   return (
     <div className="dt-step-body fade-in" data-step-body="run">
       <h2 className="dt-body-title">Run tests</h2>
-      <p className="dt-body-hint">Run the tests in order. Each card says what it needs and how much space, and has its own Start.</p>
-      {!requireHold && (
+      <p className="dt-body-hint">Run the tests in order.</p>
+      {!requireHold && firstRun && (
         <p className="dt-inline-note dt-tip" data-solo-tip>
           <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
           Turn the laptop screen toward the test area, and keep the Driver Hub in your hand.
@@ -456,10 +458,13 @@ function TestCard({
         <h3 id={`${id}-t`} className="dt-card-title">
           {label}
         </h3>
-        <span className={`badge ${step.state === 'done' ? 'ok' : step.state === 'blocked' ? 'warn' : 'info'}`}>
-          <LineIcon className="dt-ic" d={STATE_ICON[step.state]} size={12} />
-          {STATE_WORD[step.state]}
-        </span>
+        {/* "Ready" is already in the list beside the card; the other states say something the card does not. */}
+        {step.state !== 'ready' && (
+          <span className={`badge ${step.state === 'done' ? 'ok' : step.state === 'blocked' ? 'warn' : 'info'}`}>
+            <LineIcon className="dt-ic" d={STATE_ICON[step.state]} size={12} />
+            {STATE_WORD[step.state]}
+          </span>
+        )}
       </header>
       {info && <p className="dt-test-what">{info.what}</p>}
       {step.state === 'blocked' && step.message && (
@@ -525,12 +530,6 @@ function TestCard({
               if (withoutLimit && t && typeof t.closest === 'function' && t.closest('.tc-prompt-actions button:not(.go)')) setWithoutLimit(false);
             }}
           >
-            {!blockedReason && (
-              <p className="dt-inline-note" data-start-state>
-                <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
-                {holdPath ? 'Ready: hold the run button.' : ackOnStart && !spaceOk ? 'Ready: check the space below, then start.' : 'Ready: press Start.'}
-              </p>
-            )}
             <TestControls
               spec={spec}
               holdToRun={powered}
@@ -720,6 +719,18 @@ function sameMask(a: readonly boolean[] | undefined, b: readonly boolean[] | und
  * value is confirmed where it is used (§2.6).  A short push asks to push again.  After an accept, "Next" selects the
  * next test (it never starts it).
  */
+/** A result that is accepted (or marked done) and has no Undo: the same plain line as the automatic accept. */
+function AcceptedNote({ markedDone }: { markedDone: boolean }) {
+  return (
+    <span className="dt-accepted" data-accepted="manual">
+      <span className="dt-inline-note">
+        <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+        {markedDone ? 'Marked done.' : 'Accepted.'}
+      </span>
+    </span>
+  );
+}
+
 function ResultCard({
   record,
   required,
@@ -820,17 +831,20 @@ function ResultCard({
     drivePage.autoSkip(record.id);
     notify(a.values.length ? `Accepted ${a.values.length === 1 ? 'one value' : `${a.values.length} values`} from ${TEST_LABELS[a.test]}.` : `${TEST_LABELS[a.test]} marked done.`, 'ok', { timeoutMs: 2500 });
   };
+  // The run's way of running, by its label, when the test has more than one.
+  const runVariants = TEST_INFO[record.test]?.variants ?? [];
+  const variantLabel = runVariants.length > 1 ? runVariants.find((v) => v.id === record.variant)?.label : undefined;
   const acceptLabel = doneOnly ? 'Mark done' : kind !== 'hand' && verdict.flagged ? 'Accept anyway' : 'Accept';
   const graph = useMemo(() => sampleSeries(record.run.columns, record.run.rows), [record.run]);
 
   return (
-    <section className="dt-result" aria-label="Result" data-result-card={record.test}>
+    <section className="dt-result fade-in" aria-label="Result" data-result-card={record.test}>
       <header className="dt-result-head">
         <LineIcon className="dt-ic" d={a.ok ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
         <h4 className="dt-result-title">{a.ok ? 'Result' : 'No result to accept'}</h4>
         <span className="dt-small-note">
+          {variantLabel ? `${variantLabel}, ` : ''}
           {new Date(record.time).toLocaleTimeString()}
-          {record.variant !== 'default' ? `, ${record.variant}` : ''}
         </span>
       </header>
       {a.ok && (
@@ -873,7 +887,7 @@ function ResultCard({
       )}
       {a.values.length > 0 && (
         <div className="table-box dt-table-box">
-          <table className="table dt-table dt-table-stack">
+          <table className="table dt-table dt-table-stack dt-table-4">
             <thead>
               <tr>
                 <th scope="col">Value</th>
@@ -894,7 +908,7 @@ function ResultCard({
                       {valueText(v.value)} <span className="dt-units">{v.units}</span>
                     </td>
                     <td className="mono" data-label="Before">{valueText(prev)}</td>
-                    <td data-label="Change">{changeText(prev, v.value)}</td>
+                    <td data-label="Change">{changeText(prev, v.value) || '—'}</td>
                   </tr>
                 );
               })}
@@ -929,12 +943,15 @@ function ResultCard({
               Run again
             </button>
             {/* The localizer may read short before this push calibrates it: the tape value above decides. */}
-            {a.ok && (
-              <button type="button" className="btn small" disabled={testActive || accepted || markedDone} data-accept onClick={accept}>
-                <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
-                {accepted ? 'Accepted' : markedDone ? 'Marked done' : 'Accept anyway'}
-              </button>
-            )}
+            {a.ok &&
+              (accepted || markedDone ? (
+                <AcceptedNote markedDone={markedDone} />
+              ) : (
+                <button type="button" className="btn small" disabled={testActive} data-accept onClick={accept}>
+                  <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+                  Accept anyway
+                </button>
+              ))}
           </>
         ) : (
           a.ok &&
@@ -949,10 +966,12 @@ function ResultCard({
                 Undo
               </button>
             </span>
+          ) : accepted || markedDone ? (
+            <AcceptedNote markedDone={markedDone} />
           ) : (
-            <button type="button" className="btn small primary" disabled={testActive || accepted || markedDone} data-accept onClick={accept}>
+            <button type="button" className="btn small primary" disabled={testActive} data-accept onClick={accept}>
               <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
-              {accepted ? 'Accepted' : markedDone ? 'Marked done' : acceptLabel}
+              {acceptLabel}
             </button>
           ))
         )}
@@ -962,7 +981,7 @@ function ResultCard({
         </button>
       </div>
       {(accepted || markedDone) && next && (
-        <div className="dt-next" data-next-test={next.test}>
+        <div className="dt-next fade-in" data-next-test={next.test}>
           {endsAwayFromStart(record.test, record.variant) && (
             <p className="dt-inline-note">
               <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />

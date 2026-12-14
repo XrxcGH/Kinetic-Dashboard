@@ -737,6 +737,8 @@ function ConfirmCard({
       return startFocusOk(document) ? null : REFUSE_FOCUS;
     };
     cd.start(gate, () => latest.current.onContinue(card.requestId), startKey);
+    // The countdown sits beside Continue, which can be at the bottom edge of the window: bring it into view.
+    requestAnimationFrame(() => document.querySelector('[data-bridge-countdown]')?.scrollIntoView({ block: 'nearest' }));
   };
   return (
     <article className="dt-card dt-bridge-card" aria-labelledby={`${id}-t`} data-bridge-card={card.cannotStop ? 'noStop' : 'confirm'}>
@@ -782,8 +784,8 @@ function ConfirmCard({
           Continue
         </button>
         {counting && (
-          <span className="dt-inline-note" role="status" aria-live="polite" data-bridge-countdown>
-            <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+          <span className="dt-inline-note dt-bridge-countdown" role="status" aria-live="polite" data-bridge-countdown>
+            <LineIcon className="dt-ic" d={LINE_ICONS.clock} size={14} />
             {`Starting in ${cd.snap.secondsLeft}`}
           </span>
         )}

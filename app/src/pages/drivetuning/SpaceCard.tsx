@@ -110,7 +110,8 @@ export function SpaceCard({
       <div className="dt-space-head">
         <LineIcon className="dt-ic" d={acknowledged ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
         <h4 className="dt-space-title">{title}</h4>
-        <span className={`badge ${acknowledged ? 'ok' : 'warn'}`}>{acknowledged ? 'Space confirmed' : ackOnStart ? 'Start confirms it' : 'Not confirmed'}</span>
+        {/* Click mode: the Start label ("Space is clear: start") says it, so no badge here. */}
+        {!ackOnStart && <span className={`badge ${acknowledged ? 'ok' : 'warn'}`}>{acknowledged ? 'Space confirmed' : 'Not confirmed'}</span>}
       </div>
       <div className="dt-space-body">
         {area && <SpaceDrawing area={area} />}

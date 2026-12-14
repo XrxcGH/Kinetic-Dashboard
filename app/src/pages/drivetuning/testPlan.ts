@@ -55,7 +55,7 @@ export interface TestInfo {
   defaultDistanceIn?: number;
 }
 
-export const POWERED = 'Press Start and stand back. It starts after a short countdown. Any key, a click, or STOP stops it.';
+export const POWERED = 'Press Start and stand back.';
 const PUSH = 'Press Start, then push the robot straight by hand to the end tape. It stops by itself when the robot has been still for a few seconds.';
 const TURN_HAND = 'Press Start, then turn the robot by hand, slowly, on the spot. It stops by itself once the robot has been still for a few seconds.';
 
@@ -379,7 +379,7 @@ export function spaceArea(test: DriveTestKind, variantId: string, distanceIn?: n
 /** The Space card's lines for an area: tiles and inches, what moves, and who stays out. */
 export function spaceLines(lengthIn: number, widthIn: number, what: string): string[] {
   const area = `${tilesFor(lengthIn)} by ${tilesFor(widthIn)} tiles (${lengthIn} by ${widthIn} in), front to back by side to side`;
-  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area. STOP or Esc, any key, or gamepad X stops the robot.'];
+  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area. STOP or Esc stops the robot.'];
 }
 
 /** The Space card's words: the area in tiles and inches, and what moves. */

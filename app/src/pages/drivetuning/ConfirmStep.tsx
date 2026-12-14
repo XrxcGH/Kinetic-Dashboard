@@ -368,12 +368,6 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
           ))}
         </fieldset>
         <div className="dt-start" data-start-block onClickCapture={onStartCapture(chordKey)}>
-          {!blockedReason && (
-            <p className="dt-inline-note">
-              <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
-              {holdPath ? 'Ready: hold the run button.' : ackOnStart && !spaceOk ? 'Ready: check the space below, then start.' : 'Ready: press Run route.'}
-            </p>
-          )}
           <TestControls
             spec={spec}
             holdToRun={powered}

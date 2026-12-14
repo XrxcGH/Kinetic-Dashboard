@@ -214,7 +214,7 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
   }
   if (f.tuning.includes('drive')) {
     const how = f.activeOpMode === DRIVE_TUNING_OPMODE && f.activeState ? (f.activeState === 'INIT' ? 'is in INIT' : 'is running') : 'is ready';
-    return gate('ready', 'ok', `${DRIVE_TUNING_OPMODE} ${how}`, 'The drive stays still until you start a test. STOP, Esc, any key, or a click stops it.');
+    return gate('ready', 'ok', `${DRIVE_TUNING_OPMODE} ${how}`, 'The drive stays still until you start a test.');
   }
   // A missing OpMode (the simulator's profile or an older library) comes before "stop the other OpMode": stopping it
   // would not help.
