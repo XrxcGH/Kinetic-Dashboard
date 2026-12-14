@@ -1,19 +1,26 @@
-// Drive Tuning, step 2: Run tests (item 7 plan S11c; DRIVE-TUNING-SPEC §3.4 to §3.6, §5.5, §5.8).  The tests in order,
-// each locked one with a lock icon and the result it needs; the selected test's card with what it does, its variants
-// and settings, the Space card, the live graph (speeds, and power on a second axis), and the result of its last run:
-// each value with the previous value, the change, the confidence (R², spread over trials), the units, and which
-// estimator produced it.  The test starts from the safety column's control (hold-to-run for powered tests), which this
-// step arms with the test's command and the §5.8 start gate.  Road Runner 1.0's feedback step runs through the team's
-// own drive (OrderStep.follower "rr1": DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step,
-// should a profile have one, has the student type the gains from the library's own tuner.
-import { useEffect, useId, useMemo, useState } from 'react';
+// Drive Tuning, step 2: Run tests (item 7 plan S11c; DRIVE-TUNING-SPEC §3.4 to §3.6, §5.5, §5.8; SOLO-TESTING-SPEC
+// §4.1).  The tests in order, each locked one with a lock icon and the result it needs; the selected test's card with
+// what it does, how to run it, its own Start (one click; soloPlan.ts gives each test its start kind, budget, and limits),
+// the Space card, expert settings under "More", the live graph while it runs, and the result of its last run: a verdict
+// line, each value with the previous value and the change, and the confidence, the estimator, the scatter, and the graph
+// under "Details".  A good powered result is accepted by itself with Undo; a hand or flagged result asks first.  "Next"
+// selects the next test and never starts it.  Road Runner 1.0's feedback step runs through the team's own drive
+// (OrderStep.follower "rr1": DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step, should a
+// profile have one, has the student type the gains from the library's own tuner.
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
 import type { DriveTestKind } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { notify } from '../../components/toast';
 import { saveTextFile } from '../../lib/files';
 import { errorText } from '../../lib/text';
 import { testSession, useTestSession } from '../../robot/testSession';
+import type { TestSamples } from '../../robot/testSessionCore';
 import { ScatterFit } from '../../tuning/ScatterFit';
+import { TestControls, type StartFn } from '../../tuning/TestControls';
+import { REFUSE_HUB, REFUSE_PRACTICE, usesHoldPath, type RunEnd } from '../../tuning/runModel';
+import { playCue } from '../../tuning/runCues';
+import { getRunSettings, useRunBusy, useRunSettings } from '../../tuning/runSettings';
+import { clearChordTarget, setChordTarget } from '../../tuning/useGamepadRemote';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
 import { targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
 import { analyzeRun, BRAKE_ROOM_HINT, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
@@ -21,10 +28,37 @@ import { changeText, getProjectValue, projectForRun, targetKey, valueText } from
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
 import { drivePage, useDrivePage, type RunRecord } from './pageStore';
-import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
+import { DRIVE_TUNING_PAGE, driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { baseParams, hardwareCheck, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
-import { SpaceCard } from './SpaceCard';
-import { isFullPower, isPowered, requiredVariants, rrGainProblems, runCardParams, TEST_INFO, variantsFor } from './testPlan';
+import { SpaceCard, SpaceGlance } from './SpaceCard';
+import { isFullPower, isPowered, requiredVariants, rrGainProblems, runCardParams, spaceArea, spaceText, TEST_INFO, variantsFor } from './testPlan';
+import {
+  AUTO_ACCEPT_FRESH_MS,
+  AUTO_ACCEPT_SETTLE_MS,
+  autoAccepts,
+  BACK_TO_TAPE,
+  displayCapS,
+  endsAwayFromStart,
+  hasWalkUpCap,
+  initialVariant,
+  isCapRefusal,
+  isShortPush,
+  movedFromSamples,
+  pushedText,
+  pushLaneIn,
+  pushMovedIn,
+  runFinished,
+  shortPushText,
+  soloHow,
+  soloInstruction,
+  soloKind,
+  soloOptions,
+  soloWatch,
+  tapePrefill,
+  usesTape,
+  WALK_UP_CAP,
+} from './soloPlan';
+import { verdictFor } from './verdict';
 // --- d2-ui (item 10 S41) ---
 import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
 // --- end d2-ui ---
@@ -72,6 +106,12 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   const listId = useId();
   const fallback = steps.find((st) => st.state === 'ready' || st.state === 'manual') ?? steps.find((st) => st.state !== 'done') ?? steps[0];
   const selected = steps.find((st) => st.test === selectedTest) ?? fallback;
+  const requireHold = useRunSettings().requireHold;
+  // The laptop tip is for the first run of the session only.
+  const firstRun = useDrivePage((s) => s.runs.length === 0);
+  // The next test to offer after a result: the first ready (or by-hand) test after this one.
+  const at = selected ? steps.findIndex((st) => st.test === selected.test) : -1;
+  const next = steps.slice(at + 1).find((st) => st.state === 'ready' || st.state === 'manual') ?? null;
   // --- d2-ui (item 10 S41): the Pedro AutoTune bridge is offered for Pedro Pathing 3 only ---
   const offerBridge = useDrivePage((s) => s.profile) === BRIDGE_PROFILE;
   // --- end d2-ui ---
@@ -99,7 +139,13 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   return (
     <div className="dt-step-body fade-in" data-step-body="run">
       <h2 className="dt-body-title">Run tests</h2>
-      <p className="dt-body-hint">Run the tests in order; each one says what it needs and how much space. Start and STOP are in the safety column.</p>
+      <p className="dt-body-hint">Run the tests in order.</p>
+      {!requireHold && firstRun && (
+        <p className="dt-inline-note dt-tip" data-solo-tip>
+          <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+          Turn the laptop screen toward the test area, and keep the Driver Hub in your hand.
+        </p>
+      )}
       {/* --- d2-ui (item 10 S41) --- */}
       {offerBridge && <BridgeOffer testActive={testActive} />}
       {/* --- end d2-ui --- */}
@@ -125,7 +171,8 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
                     disabled={testActive && !on}
                     title={st.message ? `${TEST_LABELS[st.test]}: ${st.message}` : TEST_LABELS[st.test]}
                     onClick={() => {
-                      useDrivePage.setState({ selectedTest: st.test });
+                      // A pick at the laptop also makes it the gamepad chord target (SOLO-TESTING-SPEC §2.7).
+                      useDrivePage.setState({ selectedTest: st.test, chordKey: st.test });
                       showCard();
                     }}
                   >
@@ -148,7 +195,21 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
             })}
           </ol>
         </nav>
-        {selected && <TestCard key={selected.test} step={selected} gate={gate} batteryV={batteryV} testActive={testActive} />}
+        {selected && (
+          <TestCard
+            key={selected.test}
+            step={selected}
+            gate={gate}
+            batteryV={batteryV}
+            testActive={testActive}
+            next={next}
+            onNext={() => {
+              // Next selects the test and never starts it; the chord waits for a pick at the laptop.
+              if (next) useDrivePage.setState({ selectedTest: next.test, chordKey: null });
+              showCard();
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -161,21 +222,89 @@ function numOrUndef(s: string): number | undefined {
   return s.trim() !== '' && Number.isFinite(n) ? n : undefined;
 }
 
-function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate: DriveGate; batteryV: number | undefined; testActive: boolean }) {
+/**
+ * The gamepad chord target for a card (SOLO-TESTING-SPEC §2.7): while `key` is the test the person last picked or
+ * started at the laptop (pageStore chordKey), LB+RB starts this card through the same path as its Start.  `refuse`
+ * names a reason a chord may not start it now (shown as a toast; the card's own refusals show in its run view).
+ */
+export function useCardChord(key: string, startRef: MutableRefObject<StartFn | null>, refuse?: () => string | null): void {
+  const chordKey = useDrivePage((s) => s.chordKey);
+  const wrap = useRef<StartFn | null>(null);
+  const refuseRef = useRef(refuse);
+  refuseRef.current = refuse;
+  wrap.current = (source, o) => {
+    const why = source === 'gamepad' ? (refuseRef.current?.() ?? null) : null;
+    if (why) {
+      notify(why, 'warn');
+      return why;
+    }
+    if (startRef.current) return startRef.current(source, o);
+    // The person may be at the robot: say it out loud (the fault cue) as well as on screen.
+    if (source === 'gamepad') {
+      playCue('fault', getRunSettings());
+      notify(CHORD_NOTHING_TO_START, 'warn');
+    }
+    return CHORD_NOTHING_TO_START;
+  };
+  useEffect(() => {
+    if (chordKey !== key) return;
+    setChordTarget({ pageId: DRIVE_TUNING_PAGE, key, startRef: wrap });
+    return () => clearChordTarget(DRIVE_TUNING_PAGE);
+  }, [chordKey, key]);
+}
+
+/** A chord aimed at a card with no Start (the Confirm step's runs live on Confirm; a later or manual test). */
+export const CHORD_NOTHING_TO_START = 'Nothing to start here yet. Pick a test with a Start on the laptop.';
+
+/** A click on a card's Start (or Run again) makes that card the chord target: the person started it at the laptop. */
+export function onStartCapture(key: string) {
+  return (e: ReactMouseEvent<HTMLElement>) => {
+    const t = e.target as Element | null;
+    if (t && typeof t.closest === 'function' && t.closest('.tc-start, [data-run-again], [data-without-limit]')) useDrivePage.setState({ chordKey: key });
+  };
+}
+
+function TestCard({
+  step,
+  gate,
+  batteryV,
+  testActive,
+  next,
+  onNext,
+}: {
+  step: GatedStep;
+  gate: DriveGate;
+  batteryV: number | undefined;
+  testActive: boolean;
+  next: GatedStep | null;
+  onNext(): void;
+}) {
   const test = step.test;
   const info = TEST_INFO[test];
   const state = useDrivePage((s) => s);
   const targets = useTargets();
   const devices = useDevices();
+  const runSettings = useRunSettings();
+  const runBusy = useRunBusy();
+  // A countdown or a run view is open: nothing that changes the kind or the command may change (§2.4).
+  const locked = testActive || runBusy;
   const setup = state.setup;
   const profile = state.profile ?? 'measure';
   const drive = setup?.drive ?? 'mecanum';
   // The profile picks its own variants (Road Runner 1.0's FEEDBACK runs through its own drive, not the Kinetic follower).
   const variants = variantsFor(test, drive, profile);
-  const [variant, setVariant] = useState(variants[0]?.id ?? 'default');
+  const [variant, setVariant] = useState(() => initialVariant(test, variants));
   const [distance, setDistance] = useState('');
   const [powerCap, setPowerCap] = useState('');
-  const [tape, setTape] = useState('');
+  const [tape, setTape] = useState(() => tapePrefill(test));
+  const [windowS, setWindowS] = useState('5');
+  /** "Run without the 0.5 limit": the next laptop start only (never remembered, never a chord start). */
+  const [withoutLimit, setWithoutLimit] = useState(false);
+  const withoutLimitRef = useRef(false);
+  withoutLimitRef.current = withoutLimit;
+  const pendingFull = useRef(false);
+  const [capRefusal, setCapRefusal] = useState<string | null>(null);
+  const startRef = useRef<StartFn | null>(null);
   const feedbackTargets = useMemo(() => feedbackTargetsFor(profile, setup, targets), [profile, setup, targets]);
   const [gains, setGains] = useState<Record<string, string>>(() => initialGains(feedbackTargets, state.acceptedValues, state.codeValues, state.project?.projectJson ?? null));
   const id = useId();
@@ -198,6 +327,19 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
   const gainInputs = kineticFeedback || teamFeedback;
   const gainProblems = useMemo(() => (teamFeedback ? rrGainProblems(drive, typedGains) : []), [teamFeedback, drive, typedGains]);
 
+  // The start kind (soloPlan.ts) and the solo fields of the command: the budget, the walk-up limit, and stillS.
+  const kind = soloKind(test, variant);
+  const holdPath = usesHoldPath(kind, runSettings.requireHold);
+  const walkCap = !runSettings.requireHold && hasWalkUpCap(test, variant);
+  const solo = soloOptions({
+    test,
+    variant,
+    requireHold: runSettings.requireHold,
+    someoneAtLaptop: runSettings.someoneAtLaptop,
+    typedCap: numOrUndef(powerCap),
+    withoutLimit,
+  });
+
   const spec = useMemo(() => {
     if (!startable || !setup) return null;
     const base = baseParams(setup, localizerKnowns(profile, setup, known));
@@ -210,7 +352,7 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
       profile,
       drive,
       base,
-      opts: { variant, distanceIn: numOrUndef(distance), powerCap: numOrUndef(powerCap) },
+      opts: { variant, distanceIn: numOrUndef(distance), powerCap: solo.powerCap, timeoutS: solo.timeoutS, stillS: solo.stillS },
       knowns: {
         'kS.V': known['kS.V'],
         'kV.Vin': known['kV.Vin'],
@@ -222,10 +364,12 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
       extra,
     });
     return { test, target: { kind: 'drive' as const, group: profile }, params };
-  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, targets, typedGains, test, variant, distance, powerCap, profile, drive, step.follower]);
+  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, targets, typedGains, test, variant, distance, profile, drive, step.follower, solo.timeoutS, solo.stillS, solo.powerCap]);
 
   const nameProblem = setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.';
   const spaceOk = hasSpaceAck(state.acks, profile, test);
+  // Click mode: the Start records the Space card's acknowledgment ("Space is clear: start"), so it is not a block here.
+  const ackOnStart = !holdPath;
   const fullPower = isFullPower(test);
   const prereqOk = step.state === 'ready' || step.state === 'done';
   const gateReason = driveStartBlocked({
@@ -233,21 +377,23 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
     batteryV,
     prerequisitesMet: prereqOk,
     prerequisiteReason: step.message,
-    spaceAcknowledged: spaceOk,
+    spaceAcknowledged: ackOnStart || spaceOk,
     fullPowerConfirmed: state.acks.fullPower,
     fullPower,
   });
+  const capMax = walkCap ? WALK_UP_CAP : 1;
   const fieldProblem =
-    numOrUndef(powerCap) !== undefined && !((numOrUndef(powerCap) as number) > 0 && (numOrUndef(powerCap) as number) <= 1)
-      ? 'The power cap must be above 0 and at most 1.'
+    numOrUndef(powerCap) !== undefined && !((numOrUndef(powerCap) as number) > 0 && (numOrUndef(powerCap) as number) <= capMax)
+      ? `The power cap must be above 0 and at most ${capMax}.`
       : numOrUndef(distance) !== undefined && !((numOrUndef(distance) as number) > 0)
-        ? 'The distance must be above 0.'
+        ? 'The clear floor ahead must be above 0.'
         : null;
   const blockedReason = gateReason ?? nameProblem ?? fieldProblem;
   const powered = isPowered(test, variant);
   const label = TEST_LABELS[test];
+  const lane = pushLaneIn(test);
 
-  // Arm the safety column's start control with this test; disarm when the card goes away.
+  // Keep the card's test, variant, and analysis inputs with each run (the page's run recorder reads them).
   useEffect(() => {
     if (!spec) {
       drivePage.setArmed(null);
@@ -257,17 +403,54 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
       spec,
       holdToRun: powered,
       blockedReason,
-      label: powered ? `Hold to run: ${label}` : `Start: ${label}`,
+      label,
       variant,
       inputs: { typedDistanceIn: numOrUndef(tape), typedGains: gainInputs ? typedGains : undefined },
     });
   }, [spec, powered, blockedReason, label, variant, tape, gainInputs, typedGains]);
   useEffect(() => () => drivePage.setArmed(null), []);
 
+  useCardChord(test, startRef, () => (withoutLimitRef.current ? 'Start the run without the 0.5 limit from the laptop.' : null));
+
+  // "Run without the 0.5 limit": once the card's command has the limit lifted, start it from the laptop.
+  useEffect(() => {
+    if (!withoutLimit || !pendingFull.current || solo.powerCap !== 1) return;
+    pendingFull.current = false;
+    const why = startRef.current ? startRef.current('laptop') : 'Nothing to start.';
+    // Practice stop or the Driver Hub question opens first: its own Start runs this same start, so the choice stays
+    // (every end clears it, and so does the question's Cancel).
+    if (why && why !== REFUSE_PRACTICE && why !== REFUSE_HUB) setWithoutLimit(false);
+  }, [withoutLimit, solo.powerCap, spec]);
+
+  const noteCapRefusal = (message: string | null | undefined) => {
+    if (walkCap && isCapRefusal(message)) setCapRefusal(message ?? null);
+  };
+  const onEnded = (end: RunEnd) => {
+    setWithoutLimit(false);
+    if (end === 'done') setCapRefusal(null);
+    else {
+      const st = testSession.getState();
+      noteCapRefusal([st.fault?.message, st.stopReason, st.result?.message, st.message].find((m) => isCapRefusal(m)) ?? null);
+    }
+  };
+
   const runs = state.runs.filter((r) => r.test === test);
   const latest = [...runs].reverse().find((r) => r.variant === variant) ?? runs[runs.length - 1] ?? null;
+  // Each new run of this test starts its "Pushed to (in)" from the lane again (a value typed for the last push is not
+  // carried to the next one).
+  const newestRun = runs[runs.length - 1]?.id ?? null;
+  const seenRun = useRef(newestRun);
+  useEffect(() => {
+    if (newestRun === seenRun.current) return;
+    seenRun.current = newestRun;
+    setTape(tapePrefill(test));
+  }, [newestRun, test]);
   const required = requiredVariants(test, profile, drive);
   const acceptedVariants = state.acceptedVariants[test] ?? [];
+  const latestRefusal = latest && latest.variant === variant && isCapRefusal(latest.run.message) ? latest.run.message : null;
+  const refusal = walkCap ? (capRefusal ?? latestRefusal) : null;
+  const sp = spaceText(test, variant, numOrUndef(distance));
+  const area = spaceArea(test, variant, numOrUndef(distance));
 
   return (
     <article className="dt-testcard" aria-labelledby={`${id}-t`} data-test-card={test}>
@@ -275,10 +458,13 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
         <h3 id={`${id}-t`} className="dt-card-title">
           {label}
         </h3>
-        <span className={`badge ${step.state === 'done' ? 'ok' : step.state === 'blocked' ? 'warn' : 'info'}`}>
-          <LineIcon className="dt-ic" d={STATE_ICON[step.state]} size={12} />
-          {STATE_WORD[step.state]}
-        </span>
+        {/* "Ready" is already in the list beside the card; the other states say something the card does not. */}
+        {step.state !== 'ready' && (
+          <span className={`badge ${step.state === 'done' ? 'ok' : step.state === 'blocked' ? 'warn' : 'info'}`}>
+            <LineIcon className="dt-ic" d={STATE_ICON[step.state]} size={12} />
+            {STATE_WORD[step.state]}
+          </span>
+        )}
       </header>
       {info && <p className="dt-test-what">{info.what}</p>}
       {step.state === 'blocked' && step.message && (
@@ -294,14 +480,14 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
 
       {startable && info && (
         <>
-          <p className="dt-small-note">{info.how}</p>
+          <p className="dt-test-how">{soloHow(test, variant, { liveEdit: gainInputs, holdPath })}</p>
           {required.length > 0 && (
             <p className="dt-small-note">
               Run it both ways: {required.map((r) => `${r === 'left' ? 'left' : 'forward'} ${acceptedVariants.includes(r) ? '(accepted)' : '(not yet)'}`).join(' and ')}.
             </p>
           )}
           {variants.length > 1 && (
-            <fieldset className="dt-variants" disabled={testActive}>
+            <fieldset className="dt-variants" disabled={locked}>
               <legend className="dt-legend">How to run it</legend>
               {variants.map((v) => (
                 <label key={v.id} className="dt-checkline">
@@ -311,26 +497,14 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
               ))}
             </fieldset>
           )}
-          <div className="dt-form-grid">
-            {info.defaultDistanceIn != null && (
+          {info.defaultDistanceIn != null && (
+            <div className="dt-form-grid">
               <label className="dt-field">
-                <span>Lane distance (in)</span>
-                <input className="input small" inputMode="decimal" placeholder={`${info.defaultDistanceIn} (default)`} value={distance} onChange={(e) => setDistance(e.target.value)} disabled={testActive} />
+                <span>Clear floor ahead (in)</span>
+                <input className="input small" inputMode="decimal" placeholder={`${info.defaultDistanceIn} (default)`} value={distance} onChange={(e) => setDistance(e.target.value)} disabled={locked} />
               </label>
-            )}
-            {powered && (
-              <label className="dt-field">
-                <span>Power cap (0 to 1)</span>
-                <input className="input small" inputMode="decimal" placeholder="Test default" value={powerCap} onChange={(e) => setPowerCap(e.target.value)} disabled={testActive} />
-              </label>
-            )}
-            {(test === 'PUSH_FORWARD' || test === 'PUSH_LATERAL' || (test === 'OTOS' && variant === 'linear')) && (
-              <label className="dt-field">
-                <span>Tape-measure distance (in)</span>
-                <input className="input small" inputMode="decimal" placeholder="Optional for pushes" value={tape} onChange={(e) => setTape(e.target.value)} />
-              </label>
-            )}
-          </div>
+            </div>
+          )}
           {fieldProblem && (
             <p className="dt-inline-note dt-note-warn" role="alert">
               <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
@@ -344,6 +518,62 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
               {`${g} Kinetic leaves it out of the run, so your drive keeps its own.`}
             </p>
           ))}
+
+          {/* The card's own Start (SOLO-TESTING-SPEC §4.1.1): beside the instructions, sticky in a narrow window. */}
+          <div
+            className="dt-start"
+            data-start-block
+            onClickCapture={(e) => {
+              onStartCapture(test)(e);
+              // Cancel on the Driver Hub question drops a pending "Run without the 0.5 limit".
+              const t = e.target as Element | null;
+              if (withoutLimit && t && typeof t.closest === 'function' && t.closest('.tc-prompt-actions button:not(.go)')) setWithoutLimit(false);
+            }}
+          >
+            <TestControls
+              spec={spec}
+              holdToRun={powered}
+              kind={kind}
+              blockedReason={blockedReason}
+              escToStop={false}
+              showFault={false}
+              title={label}
+              budgetS={displayCapS(test, variant, runSettings.requireHold)}
+              instruction={soloInstruction(test, variant)}
+              keyNumber={lane != null ? (s) => pushKeyNumber(s, lane) : undefined}
+              ack={ackOnStart && !spaceOk ? 'space' : null}
+              onAck={() => drivePage.acknowledgeSpace(test)}
+              liveEdit={gainInputs}
+              startRef={startRef}
+              onEnded={onEnded}
+              onStartError={(e) => noteCapRefusal(e.message)}
+              watch={kind === 'hand' ? null : soloWatch(test, known.inPerTick, setup?.localizer)}
+              fullPower={fullPower || (walkCap && withoutLimit)}
+              space={<SpaceGlance area={area} line={sp.lines[0]} />}
+            />
+            {refusal && (
+              <div className="dt-cap-refusal" data-cap-refusal>
+                <p className="dt-inline-note dt-note-warn">
+                  <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+                  <span>{refusal}</span>
+                </p>
+                <button
+                  type="button"
+                  className="btn small warn"
+                  data-without-limit
+                  disabled={locked || !!blockedReason}
+                  onClick={() => {
+                    pendingFull.current = true;
+                    setWithoutLimit(true);
+                  }}
+                >
+                  <LineIcon className="dt-ic" d={LINE_ICONS.power} size={14} />
+                  Run without the 0.5 limit
+                </button>
+              </div>
+            )}
+          </div>
+
           <SpaceCard
             test={test}
             variant={variant}
@@ -353,13 +583,44 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
             fullPowerConfirmed={state.acks.fullPower}
             onAcknowledge={() => drivePage.acknowledgeSpace(test)}
             onConfirmFullPower={() => drivePage.confirmFullPower()}
+            ackOnStart={ackOnStart}
           />
-          <p className={`dt-inline-note ${blockedReason ? 'dt-note-warn' : ''}`} data-start-state>
-            <LineIcon className="dt-ic" d={blockedReason ? LINE_ICONS.lock : LINE_ICONS.check} size={14} />
-            {blockedReason ? `Cannot start yet: ${blockedReason}` : `Ready: ${powered ? 'hold the run button in the safety column.' : 'press Start in the safety column.'}`}
-          </p>
-          <LivePanel test={test} latest={latest} />
-          {latest && <ResultCard key={latest.id} record={latest} required={required} testActive={testActive} tapeIn={numOrUndef(tape)} />}
+
+          {/* Expert settings, out of the way (SOLO-TESTING-SPEC §4.1.5). */}
+          <details className="dt-more">
+            <summary>More</summary>
+            <div className="dt-form-grid">
+              {powered && (
+                <label className="dt-field">
+                  <span>{walkCap ? 'Power cap (0 to 0.5)' : 'Power cap (0 to 1)'}</span>
+                  <input className="input small" inputMode="decimal" placeholder={walkCap ? '0.5' : 'Test default'} value={powerCap} onChange={(e) => setPowerCap(e.target.value)} disabled={locked} />
+                </label>
+              )}
+              <label className="dt-field">
+                <span>Graph length (s)</span>
+                <input className="input small" inputMode="decimal" value={windowS} onChange={(e) => setWindowS(e.target.value)} />
+              </label>
+            </div>
+          </details>
+
+          <LivePanel test={test} windowS={windowS} liveEdit={gainInputs} />
+          {latest && (
+            <ResultCard
+              key={latest.id}
+              record={latest}
+              required={required}
+              testActive={testActive}
+              tape={tape}
+              onTape={setTape}
+              startBlocked={!!blockedReason || locked}
+              onRunAgain={() => {
+                useDrivePage.setState({ chordKey: test });
+                startRef.current?.('laptop');
+              }}
+              next={next}
+              onNext={onNext}
+            />
+          )}
           {/* --- d2-refine (item 10 S47): the FEEDBACK gain history and the optional refine (FEEDBACK only) --- */}
           {test === 'FEEDBACK' && gainInputs && (
             <GainHistory
@@ -382,33 +643,39 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
   );
 }
 
+/** The run view's key number for a push: "Pushed 41.8 in of 48". */
+function pushKeyNumber(s: TestSamples, lane: number): string | null {
+  const moved = movedFromSamples(s.columns, s.rows);
+  return moved == null ? null : pushedText(moved, lane);
+}
+
 // ------------------------------------------------------------------------------------------------ live graph
 
-function LivePanel({ test, latest }: { test: DriveTestKind; latest: RunRecord | null }) {
-  const phase = useTestSession((s) => s.phase);
+/**
+ * The live graph while this card's test runs (the run view's "Show the graph" uncovers it); a finished run's graph is
+ * under the result's Details.  It shows the last few seconds ("Graph length" under More).  A run whose gains are typed
+ * live keeps the page usable, so it can pause the graph with its own button (never a key); during any other powered
+ * run a click stops the robot, so there is no pause button to press by mistake.
+ */
+function LivePanel({ test, windowS, liveEdit }: { test: DriveTestKind; windowS: string; liveEdit: boolean }) {
   const running = useTestSession((s) => s.test === test && s.target?.kind === 'drive' && (s.phase === 'starting' || s.phase === 'running' || s.phase === 'stopping'));
   const version = useTestSession((s) => s.samplesVersion);
   const values = useTestSession((s) => s.values);
   const data = useMemo(() => {
-    if (running) {
-      const smp = testSession.getSamples();
-      return sampleSeries(smp.columns, smp.rows);
-    }
-    return latest ? sampleSeries(latest.run.columns, latest.run.rows) : { x: [], series: [] };
+    if (!running) return { x: [], series: [] };
+    const smp = testSession.getSamples();
+    return sampleSeries(smp.columns, smp.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, version, latest, phase]);
-  // While a test runs the graph shows the last few seconds (5 s by default, FTC Dashboard's habit) and can be paused
-  // with its own button (never a key); a finished run shows whole.
-  const [windowS, setWindowS] = useState('5');
+  }, [running, version]);
   const [paused, setPaused] = useState<ReturnType<typeof sampleSeries> | null>(null);
   useEffect(() => {
     if (!running) setPaused(null);
   }, [running]);
+  if (!running) return null;
   const win = numOrUndef(windowS);
-  const live = running ? lastSeconds(data, win !== undefined && win > 0 ? win : 5) : data;
+  const live = lastSeconds(data, win !== undefined && win > 0 ? win : 5);
   const shown = paused ?? live;
-  const readouts = running ? Object.entries(values).slice(0, 6) : [];
-  if (!data.x.length && !running) return null;
+  const readouts = Object.entries(values).slice(0, 6);
   return (
     <section className="dt-live" aria-label="Live graph">
       {readouts.length > 0 && (
@@ -421,20 +688,14 @@ function LivePanel({ test, latest }: { test: DriveTestKind; latest: RunRecord | 
           ))}
         </dl>
       )}
-      <div className="dt-graph-tools">
-        <label className="dt-field dt-field-window">
-          <span>Live window (s)</span>
-          <input className="input small" inputMode="decimal" value={windowS} onChange={(e) => setWindowS(e.target.value)} />
-        </label>
-        {running ? (
+      {liveEdit && (
+        <div className="dt-graph-tools">
           <button type="button" className="btn small ghost" onClick={() => setPaused(paused ? null : live)}>
             <LineIcon className="dt-ic" d={paused ? LINE_ICONS.play : LINE_ICONS.pause} size={14} />
             {paused ? 'Resume graph' : 'Pause graph'}
           </button>
-        ) : (
-          <span className="dt-small-note">The whole run is shown.</span>
-        )}
-      </div>
+        </div>
+      )}
       {shown.x.length > 1 ? (
         <LiveGraph x={shown.x} series={shown.series} leftLabel="Speed" rightLabel="Power" label={`${TEST_LABELS[test]} samples`} />
       ) : (
@@ -451,10 +712,52 @@ function sameMask(a: readonly boolean[] | undefined, b: readonly boolean[] | und
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecord; required: string[]; testActive: boolean; tapeIn?: number }) {
+/**
+ * A run's result: the verdict line, then MEASURED, BEFORE, and CHANGE; the fit details, the notes, the scatter, and the
+ * graph under Details.  A finished, unflagged powered result is accepted by itself with Undo (D4); a flagged one asks
+ * "Accept anyway"; a hand result is never accepted by itself and shows "Pushed to (in)" beside its Accept, so the tape
+ * value is confirmed where it is used (§2.6).  A short push asks to push again.  After an accept, "Next" selects the
+ * next test (it never starts it).
+ */
+/** A result that is accepted (or marked done) and has no Undo: the same plain line as the automatic accept. */
+function AcceptedNote({ markedDone }: { markedDone: boolean }) {
+  return (
+    <span className="dt-accepted" data-accepted="manual">
+      <span className="dt-inline-note">
+        <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+        {markedDone ? 'Marked done.' : 'Accepted.'}
+      </span>
+    </span>
+  );
+}
+
+function ResultCard({
+  record,
+  required,
+  testActive,
+  tape,
+  onTape,
+  startBlocked,
+  onRunAgain,
+  next,
+  onNext,
+}: {
+  record: RunRecord;
+  required: string[];
+  testActive: boolean;
+  tape: string;
+  onTape(v: string): void;
+  startBlocked: boolean;
+  onRunAgain(): void;
+  next: GatedStep | null;
+  onNext(): void;
+}) {
   const state = useDrivePage((s) => s);
   const targets = useTargets();
+  const tapeId = useId();
   const [exclude, setExclude] = useState<boolean[] | undefined>(undefined);
+  const tapeTest = usesTape(record.test, record.variant);
+  const tapeIn = tapeTest ? numOrUndef(tape) : undefined;
   const ctx = useMemo(
     () =>
       analyzeContext(state, targets, record.params, {
@@ -474,6 +777,38 @@ function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecor
   // The BRAKE room hint on a failed run, unless the refusal above already says it.
   const brakeFail = record.test === 'BRAKE' && !record.run.ok && !a.reason?.includes(BRAKE_ROOM_HINT);
 
+  const kind = soloKind(record.test, record.variant);
+  const liveEdit = record.inputs?.typedGains !== undefined;
+  // A test whose normal end is the person's stop (Localization, Feedback, the hold loops) counts that stop as finished.
+  const finished = runFinished(record.test, record.variant, record.run.ok, record.stopReason);
+  const personEnd = finished && !!record.stopReason;
+  const verdict = verdictFor(a, finished);
+  // The verdict line already says the first warning when it is the reason for "Check it".
+  const listedWarnings = a.warnings.filter((w) => verdict.text !== `Check it: ${w}`);
+  const lane = pushLaneIn(record.test);
+  const moved = lane != null ? pushMovedIn(record.run.values, record.run.columns, record.run.rows) : null;
+  const shortPush = lane != null && moved != null && isShortPush(moved, lane);
+  const cap = (record.params.limits as { powerCap?: unknown } | undefined)?.powerCap;
+  const capped = hasWalkUpCap(record.test, record.variant) && typeof cap === 'number' && cap < 1;
+  const handled = state.autoHandled.includes(record.id);
+  const undoable = !!state.autoUndo[record.id] && (accepted || markedDone);
+
+  // The automatic accept (D4): decided once per run, after the result settles (late sample chunks), for a fresh run only.
+  // The decision reads the latest analysis through a ref, so the page's other updates (the battery reading, the store)
+  // never restart the settle timer; only a new or updated run does.
+  const decide = useRef<() => void>(() => {});
+  decide.current = () => {
+    const yes = autoAccepts({ kind, liveEdit, ok: a.ok, flagged: verdict.flagged || shortPush, finished }) && !accepted && !markedDone;
+    if (yes) drivePage.autoAccept(record.id, a, record.variant, required, false);
+    else drivePage.autoSkip(record.id);
+  };
+  useEffect(() => {
+    if (handled || testActive) return;
+    if (Date.now() - record.time > AUTO_ACCEPT_FRESH_MS) return;
+    const t = setTimeout(() => decide.current(), AUTO_ACCEPT_SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [handled, testActive, record.id, record.time, record.run]);
+
   const exportCsv = async () => {
     try {
       const when = new Date(record.time).toISOString().replace(/[:T]/g, '-').slice(0, 19);
@@ -491,58 +826,89 @@ function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecor
     return t ? state.codeValues[t.id] : undefined;
   };
 
+  const accept = () => {
+    drivePage.accept(a, record.variant, required, testActive);
+    drivePage.autoSkip(record.id);
+    notify(a.values.length ? `Accepted ${a.values.length === 1 ? 'one value' : `${a.values.length} values`} from ${TEST_LABELS[a.test]}.` : `${TEST_LABELS[a.test]} marked done.`, 'ok', { timeoutMs: 2500 });
+  };
+  // The run's way of running, by its label, when the test has more than one.
+  const runVariants = TEST_INFO[record.test]?.variants ?? [];
+  const variantLabel = runVariants.length > 1 ? runVariants.find((v) => v.id === record.variant)?.label : undefined;
+  const acceptLabel = doneOnly ? 'Mark done' : kind !== 'hand' && verdict.flagged ? 'Accept anyway' : 'Accept';
+  const graph = useMemo(() => sampleSeries(record.run.columns, record.run.rows), [record.run]);
+
   return (
-    <section className="dt-result" aria-label="Result" data-result-card={record.test}>
+    <section className="dt-result fade-in" aria-label="Result" data-result-card={record.test}>
       <header className="dt-result-head">
         <LineIcon className="dt-ic" d={a.ok ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
         <h4 className="dt-result-title">{a.ok ? 'Result' : 'No result to accept'}</h4>
         <span className="dt-small-note">
+          {variantLabel ? `${variantLabel}, ` : ''}
           {new Date(record.time).toLocaleTimeString()}
-          {record.variant !== 'default' ? `, ${record.variant}` : ''}
         </span>
       </header>
-      {(record.stopReason || !record.run.ok) && (
-        <p className="dt-inline-note dt-note-warn">
-          <LineIcon className="dt-ic" d={LINE_ICONS.stop} size={14} />
-          Stop reason: {record.stopReason || record.run.message || 'The test did not finish.'}
+      {a.ok && (
+        <p className={`dt-verdict dt-verdict-${verdict.tone === 'good' ? 'ok' : 'warn'}`} data-verdict={verdict.tone}>
+          <LineIcon className="dt-ic" d={verdict.tone === 'good' ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
+          <span>{verdict.text}</span>
         </p>
       )}
+      {personEnd ? (
+        <p className="dt-inline-note" data-stop-reason="person">
+          <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+          {record.stopReason}
+        </p>
+      ) : (
+        (record.stopReason || !record.run.ok) && (
+          <p className="dt-inline-note dt-note-warn">
+            <LineIcon className="dt-ic" d={LINE_ICONS.stop} size={14} />
+            Stop reason: {record.stopReason || record.run.message || 'The test did not finish.'}
+          </p>
+        )
+      )}
       {!a.ok && a.reason && <p className="dt-small-note">{a.reason}</p>}
+      {shortPush && moved != null && lane != null && (
+        <p className="dt-inline-note dt-note-warn" data-short-push>
+          <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+          {shortPushText(moved, lane)}
+        </p>
+      )}
       {brakeFail && (
         <p className="dt-inline-note dt-note-warn" data-brake-hint>
           <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
           {BRAKE_ROOM_HINT}
         </p>
       )}
+      {capped && (
+        <p className="dt-inline-note" data-capped>
+          <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+          {`Measured with the power limited to ${cap}.`}
+        </p>
+      )}
       {a.values.length > 0 && (
         <div className="table-box dt-table-box">
-          <table className="table dt-table dt-table-stack">
+          <table className="table dt-table dt-table-stack dt-table-4">
             <thead>
               <tr>
                 <th scope="col">Value</th>
                 <th scope="col">Measured</th>
                 <th scope="col">Before</th>
                 <th scope="col">Change</th>
-                <th scope="col">Confidence</th>
               </tr>
             </thead>
             <tbody>
               {a.values.map((v) => {
                 const prev = previous(v.key);
-                const conf = [v.r2 != null ? `R² ${v.r2.toFixed(3)}` : '', v.spread != null ? `spread ${fmtPct(v.spread)}` : '', v.n != null ? `n ${v.n}` : ''].filter(Boolean).join(', ');
                 return (
                   <tr key={v.key}>
                     <td>
                       <span className="dt-value-label">{v.label}</span>
-                      <span className="dt-estimator">{v.suggestion ? `${v.estimator} (suggestion)` : v.estimator}</span>
                     </td>
                     <td className="mono" data-label="Measured">
                       {valueText(v.value)} <span className="dt-units">{v.units}</span>
-                      {v.inches && <span className="dt-estimator">{v.inches}</span>}
                     </td>
                     <td className="mono" data-label="Before">{valueText(prev)}</td>
-                    <td data-label="Change">{changeText(prev, v.value)}</td>
-                    <td data-label="Confidence">{conf || '—'}</td>
+                    <td data-label="Change">{changeText(prev, v.value) || '—'}</td>
                   </tr>
                 );
               })}
@@ -550,9 +916,9 @@ function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecor
           </table>
         </div>
       )}
-      {a.warnings.length > 0 && (
+      {listedWarnings.length > 0 && (
         <ul className="dt-checks">
-          {a.warnings.map((w) => (
+          {listedWarnings.map((w) => (
             <li key={w} className="dt-check dt-check-warn">
               <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={16} />
               <span>{w}</span>
@@ -560,53 +926,121 @@ function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecor
           ))}
         </ul>
       )}
-      {a.notes.length > 0 && (
-        <ul className="dt-checks">
-          {a.notes.map((n) => (
-            <li key={n} className="dt-check dt-check-unknown">
-              <LineIcon className="dt-ic" d={LINE_ICONS.info} size={16} />
-              <span>{n}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {base.scatter && (
-        <div className="dt-scatter">
-          <ScatterFit
-            x={base.scatter.x}
-            y={base.scatter.y}
-            xLabel={base.scatter.xLabel}
-            yLabel={base.scatter.yLabel}
-            model={base.scatter.model}
-            slopeLabel={base.scatter.slopeLabel}
-            interceptLabel={base.scatter.interceptLabel}
-            onFit={(_fit, mask) => {
-              if (!sameMask(mask, exclude)) setExclude(mask.slice());
-            }}
-          />
-        </div>
-      )}
       <div className="dt-actions">
-        {a.ok && (
-          <button
-            type="button"
-            className="btn small primary"
-            disabled={testActive || accepted || markedDone}
-            data-accept
-            onClick={() => {
-              drivePage.accept(a, record.variant, required, testActive);
-              notify(a.values.length ? `Accepted ${a.values.length === 1 ? 'one value' : `${a.values.length} values`} from ${TEST_LABELS[a.test]}.` : `${TEST_LABELS[a.test]} marked done.`, 'ok', { timeoutMs: 2500 });
-            }}
-          >
-            <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
-            {accepted ? 'Accepted' : doneOnly ? (markedDone ? 'Marked done' : 'Mark done') : 'Accept values'}
-          </button>
+        {tapeTest && (
+          <label className="dt-field dt-field-tape" htmlFor={tapeId}>
+            <span>Pushed to (in)</span>
+            <input id={tapeId} className="input small" inputMode="decimal" value={tape} onChange={(e) => onTape(e.target.value)} aria-describedby={`${tapeId}-h`} />
+            <span id={`${tapeId}-h`} className="dt-field-hint">
+              Change it if you stopped short of the tape.
+            </span>
+          </label>
+        )}
+        {shortPush ? (
+          <>
+            <button type="button" className="btn small primary" data-run-again disabled={startBlocked} onClick={onRunAgain}>
+              <LineIcon className="dt-ic" d={LINE_ICONS.play} size={14} />
+              Run again
+            </button>
+            {/* The localizer may read short before this push calibrates it: the tape value above decides. */}
+            {a.ok &&
+              (accepted || markedDone ? (
+                <AcceptedNote markedDone={markedDone} />
+              ) : (
+                <button type="button" className="btn small" disabled={testActive} data-accept onClick={accept}>
+                  <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+                  Accept anyway
+                </button>
+              ))}
+          </>
+        ) : (
+          a.ok &&
+          (undoable ? (
+            <span className="dt-accepted" data-accepted="auto">
+              <span className="dt-inline-note">
+                <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+                Accepted.
+              </span>
+              <button type="button" className="btn small ghost" data-undo-accept onClick={() => drivePage.undoAutoAccept(record.id, a, testActive)} disabled={testActive}>
+                <LineIcon className="dt-ic" d={LINE_ICONS.revert} size={14} />
+                Undo
+              </button>
+            </span>
+          ) : accepted || markedDone ? (
+            <AcceptedNote markedDone={markedDone} />
+          ) : (
+            <button type="button" className="btn small primary" disabled={testActive} data-accept onClick={accept}>
+              <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
+              {acceptLabel}
+            </button>
+          ))
         )}
         <button type="button" className="btn small ghost" onClick={() => void exportCsv()} disabled={!record.run.rows.length}>
           <LineIcon className="dt-ic" d={LINE_ICONS.download} size={14} />
           Export CSV
         </button>
       </div>
+      {(accepted || markedDone) && next && (
+        <div className="dt-next fade-in" data-next-test={next.test}>
+          {endsAwayFromStart(record.test, record.variant) && (
+            <p className="dt-inline-note">
+              <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+              {BACK_TO_TAPE}
+            </p>
+          )}
+          <button type="button" className="btn small primary" onClick={onNext} disabled={testActive}>
+            <LineIcon className="dt-ic" d={LINE_ICONS.chevron} size={14} />
+            Next: {TEST_LABELS[next.test]}
+          </button>
+        </div>
+      )}
+      {(a.values.length > 0 || a.notes.length > 0 || !!base.scatter || graph.x.length > 1) && (
+        <details className="dt-details">
+          <summary>Details</summary>
+          {a.values.length > 0 && (
+            <ul className="dt-detail-list">
+              {a.values.map((v) => {
+                const conf = [v.r2 != null ? `R² ${v.r2.toFixed(3)}` : '', v.spread != null ? `spread ${fmtPct(v.spread)}` : '', v.n != null ? `n ${v.n}` : ''].filter(Boolean).join(', ');
+                return (
+                  <li key={v.key}>
+                    <span className="dt-value-label">{v.label}</span>
+                    {conf && <span className="mono">{conf}</span>}
+                    <span className="dt-estimator">{v.suggestion ? `${v.estimator} (suggestion)` : v.estimator}</span>
+                    {v.inches && <span className="dt-estimator">{v.inches}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {a.notes.length > 0 && (
+            <ul className="dt-checks">
+              {a.notes.map((n) => (
+                <li key={n} className="dt-check dt-check-unknown">
+                  <LineIcon className="dt-ic" d={LINE_ICONS.info} size={16} />
+                  <span>{n}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {base.scatter && (
+            <div className="dt-scatter">
+              <ScatterFit
+                x={base.scatter.x}
+                y={base.scatter.y}
+                xLabel={base.scatter.xLabel}
+                yLabel={base.scatter.yLabel}
+                model={base.scatter.model}
+                slopeLabel={base.scatter.slopeLabel}
+                interceptLabel={base.scatter.interceptLabel}
+                onFit={(_fit, mask) => {
+                  if (!sameMask(mask, exclude)) setExclude(mask.slice());
+                }}
+              />
+            </div>
+          )}
+          {graph.x.length > 1 && <LiveGraph x={graph.x} series={graph.series} leftLabel="Speed" rightLabel="Power" label={`${TEST_LABELS[record.test]} samples`} />}
+        </details>
+      )}
     </section>
   );
 }

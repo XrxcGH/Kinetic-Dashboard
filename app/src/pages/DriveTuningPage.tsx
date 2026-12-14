@@ -3,21 +3,23 @@
 //
 // The page shell: the header, the robot gate (connection, competition mode, replay, a library with tuning tests,
 // and whether the "Kinetic Drive Tuning" OpMode is in INIT or running, with an INIT button), the four step tabs with
-// their lock reasons, the safety column (battery, competition mode, and the always-visible STOP with the status line and
-// fault card from tuning/TestControls, armed by the Run and Confirm steps with their test), and the leave-the-page
-// confirmation while a test runs.  The steps (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/ (S11b to
-// S11d); the rules are in drivetuning/pageState.ts.
+// their lock reasons, the status rail (competition mode, the OpMode, the battery, the gamepad remote, and the
+// always-visible STOP with the status line and fault card from tuning/TestControls), and the leave-the-page confirmation
+// while a test runs.  The steps (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/ (S11b to S11d); the rules
+// are in drivetuning/pageState.ts.
 //
-// Safety: a test starts only from the safety column's control (TestControls; hold-to-run for powered tests), with the
-// §5.8 start gate the step computed.  Test commands go only through robot/testSession.ts, which sends nothing in
-// competition mode; the gate says so in words.  Leaving the page while a test runs asks first and stops the test; if the
-// page goes away anyway, the test is stopped on the way out.
+// Safety: a test starts only from its card's own TestControls (one click, a countdown for powered tests, and a run view
+// with every stop input; SOLO-TESTING-SPEC §2), with the §5.8 start gate the step computed.  Test commands go only
+// through robot/testSession.ts, which sends nothing in competition mode; the gate says so in words.  The page holds the
+// gamepad remote's lease once (LB+RB starts the test picked at the laptop, X stops).  Leaving the page while a test runs
+// asks first and stops the test; if the page goes away anyway, the test is stopped on the way out.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { DRIVE_TUNING_OPMODE, type DriveTestKind } from '@shared/protocol';
 import { useRobot, robotRequestsBlocked, isReplaying } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
 import { testSession, useTestSession } from '../robot/testSession';
 import { TestControls } from '../tuning/TestControls';
+import { useGamepadRemote } from '../tuning/useGamepadRemote';
 import { TEST_LABELS } from '../tuning/drive/order';
 import { useOpModeActions } from '../components/OpModeRunner';
 import { askConfirm } from '../components/Modal';
@@ -28,6 +30,7 @@ import {
   batteryNote,
   driveRobotGate,
   driveSteps,
+  DRIVE_TUNING_PAGE,
   leaveMessage,
   leaveNeedsConfirm,
   LEAVE_OK,
@@ -280,13 +283,13 @@ function StepTabs({ steps, panelId, onPick }: { steps: DriveStepInfo[]; panelId:
   );
 }
 
-// ------------------------------------------------------------------------------------------------ safety column
+// ------------------------------------------------------------------------------------------------ status rail
 
 const BATTERY_ICON = { block: LINE_ICONS.warn, warn: LINE_ICONS.warn, ok: LINE_ICONS.check, unknown: LINE_ICONS.info } as const;
 
-function SafetyColumn({ gate }: { gate: DriveGate }) {
+/** The status rail: what blocks a test, the gamepad remote, and the page STOP (each card has its own Start and STOP). */
+function SafetyColumn({ gate, remote }: { gate: DriveGate; remote: { ready: boolean; chip: string | null } }) {
   const volts = useBatteryVolts();
-  const armed = useDrivePage((s) => s.armed);
   // Only a live robot's battery counts: not while disconnected, replaying, in competition mode, or before its hello.
   const showBattery = !(['disconnected', 'replay', 'competition', 'noLibrary', 'waiting'] as DriveGate['kind'][]).includes(gate.kind);
   const battery = batteryNote(showBattery ? volts : undefined);
@@ -294,7 +297,7 @@ function SafetyColumn({ gate }: { gate: DriveGate }) {
   return (
     <aside className="dt-safety panel" aria-labelledby="dt-safety-title">
       <h2 id="dt-safety-title" className="dt-safety-title">
-        Safety
+        Status
       </h2>
       <ul className="dt-checks">
         <li className={`dt-check dt-check-${competition ? 'block' : 'ok'}`}>
@@ -311,9 +314,14 @@ function SafetyColumn({ gate }: { gate: DriveGate }) {
             <span>{battery.text}</span>
           </li>
         )}
+        {remote.chip && (
+          <li className={`dt-check dt-check-${remote.ready ? 'ok' : 'unknown'}`} data-remote-chip>
+            <LineIcon className="dt-ic" d={remote.ready ? LINE_ICONS.check : LINE_ICONS.info} size={16} />
+            <span>{remote.chip}</span>
+          </li>
+        )}
       </ul>
-      {armed && <p className="dt-armed">{armed.label}</p>}
-      <TestControls spec={armed?.spec ?? null} holdToRun={armed?.holdToRun ?? false} blockedReason={armed?.blockedReason ?? null} startLabel={armed?.holdToRun ? 'Hold to run' : 'Start'} />
+      <TestControls />
     </aside>
   );
 }
@@ -329,6 +337,8 @@ export default function DriveTuningPage() {
   const volts = useBatteryVolts();
   useLeaveGuard();
   useRunRecorder();
+  // One gamepad remote lease for the page (SOLO-TESTING-SPEC §2.7), never one per card.
+  const remote = useGamepadRemote(DRIVE_TUNING_PAGE);
   // --- d2-ui (item 10 S41): the Pedro AutoTune bridge takes the Run tests panel while open (pedro3 only) ---
   const bridgeOpen = useBridge((s) => s.open) && page.profile === BRIDGE_PROFILE;
   // --- end d2-ui ---
@@ -385,7 +395,7 @@ export default function DriveTuningPage() {
             {current.id === 'confirm' && <ConfirmStep gate={gate} batteryV={volts} testActive={testActive} />}
           </section>
         </div>
-        <SafetyColumn gate={gate} />
+        <SafetyColumn gate={gate} remote={remote} />
       </div>
     </div>
   );
