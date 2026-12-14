@@ -19,7 +19,7 @@
 // lays out each state through bridgeAuditSeed.dev.ts (preview: nothing is sent).
 //
 // The model part (bridge* functions above the components) is pure and tested in tests/drive/bridgePanel.test.mjs.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
 import { PEDRO_DEFAULT_PORTS, type PedroInputField, type PedroRequestId, type PedroTuner } from '@shared/ipc';
@@ -28,6 +28,9 @@ import { notify } from '../../components/toast';
 import { ipcErrorText, isElectron, native, onNative } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
 import { robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { createCountdown, isCountdownCancelKey, type CountdownSnapshot } from '../../tuning/countdown';
+import { CANCELLED_TEXT, REFUSE_FOCUS, startFocusOk } from '../../tuning/runModel';
+import { playCue, prepareCues, type CueName, type CueSettings } from '../../tuning/runCues';
 import { testOrder, TEST_LABELS } from '../../tuning/drive/order';
 import {
   checkPedroProcedure,
@@ -595,6 +598,7 @@ export function BridgePanel({ gate, testActive }: { gate: DriveGate; testActive:
               card={confirmCard}
               acked={s.ackedFor === confirmCard.requestId}
               disabled={!!blocked || s.busy === 'send'}
+              blockedReason={blocked}
               onAck={(on) => useBridge.setState({ ackedFor: on ? confirmCard.requestId : null })}
               onContinue={(id) => void send((api) => api.confirm(id))}
               onKinetic={pickKineticTest}
@@ -699,6 +703,7 @@ function ConfirmCard({
   card,
   acked,
   disabled,
+  blockedReason,
   onAck,
   onContinue,
   onKinetic,
@@ -706,12 +711,33 @@ function ConfirmCard({
   card: Extract<PedroCard, { kind: 'confirm' }>;
   acked: boolean;
   disabled: boolean;
+  /** Why sending is blocked now (competition mode, not the desktop app); null while only a send is in flight. */
+  blockedReason: string | null;
   onAck(on: boolean): void;
   onContinue(id: PedroRequestId): void;
   onKinetic(test: DriveTestKind): void;
 }) {
   const id = useId();
   const reason = bridgeContinueBlocked(card, acked ? card.requestId : null);
+  const cd = useContinueCountdown();
+  const counting = cd.snap.state === 'counting';
+  // The latest props for the countdown, which outlives the render that started it: the gate (every second and at 0)
+  // and the send read these, never the values captured at the click.
+  const latest = useRef({ acked, disabled, blockedReason, onContinue });
+  latest.current = { acked, disabled, blockedReason, onContinue };
+  // Continue starts the step's OpMode 3 s later (SOLO-TESTING-SPEC §4.1.9): nothing is sent until 0, and any key, a
+  // click, or leaving the window cancels it first.  Every second and at 0 the robot gate (competition mode, the desktop
+  // block, a send in flight), the card's reason, and the focus are asked again.
+  const startContinue = (startKey: string | null) => {
+    const gate = () => {
+      const now = latest.current;
+      if (now.disabled) return now.blockedReason ?? CANCELLED_TEXT;
+      const why = bridgeContinueBlocked(card, now.acked ? card.requestId : null);
+      if (why) return why;
+      return startFocusOk(document) ? null : REFUSE_FOCUS;
+    };
+    cd.start(gate, () => latest.current.onContinue(card.requestId), startKey);
+  };
   return (
     <article className="dt-card dt-bridge-card" aria-labelledby={`${id}-t`} data-bridge-card={card.cannotStop ? 'noStop' : 'confirm'}>
       <h3 id={`${id}-t`} className="dt-card-title">
@@ -743,12 +769,30 @@ function ConfirmCard({
           </div>
         </section>
       )}
-      <p className="dt-small-note">The step’s OpMode starts by itself after Continue.</p>
+      <p className="dt-small-note">The step’s OpMode starts 3 seconds after Continue. Any key or a click cancels it before then.</p>
       <div className="dt-actions">
-        <button type="button" className="btn small primary" onClick={() => onContinue(card.requestId)} disabled={disabled || !!reason} data-bridge-continue>
+        <button
+          type="button"
+          className="btn small primary"
+          onClick={(e) => startContinue(e.detail === 0 ? 'Enter' : null)}
+          disabled={disabled || !!reason || counting}
+          data-bridge-continue
+        >
           <LineIcon className="dt-ic" d={LINE_ICONS.play} size={14} />
           Continue
         </button>
+        {counting && (
+          <span className="dt-inline-note" role="status" aria-live="polite" data-bridge-countdown>
+            <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+            {`Starting in ${cd.snap.secondsLeft}`}
+          </span>
+        )}
+        {cd.snap.state === 'cancelled' && cd.snap.reason && (
+          <span className="dt-inline-note dt-note-warn" role="status">
+            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+            {cd.snap.reason}
+          </span>
+        )}
         {reason && (
           <span className="dt-inline-note dt-note-warn">
             <LineIcon className="dt-ic" d={LINE_ICONS.lock} size={14} />
@@ -758,6 +802,86 @@ function ConfirmCard({
       </div>
     </article>
   );
+}
+
+/**
+ * The test sounds with the person's Run options (sounds, volume, voice).  The settings module is loaded on first use, so
+ * this panel's model stays loadable on its own (tests/drive/bridgePanel.test.mjs bundles it without the app settings).
+ */
+function bridgeCue(name: CueName | 'prepare', secondsLeft?: number): void {
+  void import('../../tuning/runSettings')
+    .then((m) => {
+      const s: CueSettings = m.getRunSettings();
+      if (name === 'prepare') prepareCues(s);
+      else playCue(name, s, secondsLeft);
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * The Continue countdown: the pure countdown machine (tuning/countdown.ts) with the window's cancel inputs (any key but a
+ * modifier, any click, blur, a hidden page) and the shared cues (a tick each second, the go pair, the stopped note).
+ * Unmounting the card cancels it.  (useCountdown is not used here: it brings the robot stores and the gamepad remote,
+ * which this panel's model must load without.)
+ */
+function useContinueCountdown(): { snap: CountdownSnapshot; start(gate: () => string | null, onFire: () => void, startKey: string | null): void } {
+  const ref = useRef<ReturnType<typeof createCountdown> | null>(null);
+  if (!ref.current) {
+    ref.current = createCountdown({
+      now: () => performance.now(),
+      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+      clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
+    });
+  }
+  const cd = ref.current;
+  const [snap, setSnap] = useState<CountdownSnapshot>(() => cd.get());
+  const startKey = useRef<string | null>(null);
+  useEffect(() => cd.subscribe(setSnap), [cd]);
+  useEffect(
+    () => () => {
+      cd.cancel(CANCELLED_TEXT);
+      cd.dispose();
+    },
+    [cd],
+  );
+  const counting = snap.state === 'counting';
+  useEffect(() => {
+    if (!counting) return;
+    const cancel = () => cd.cancel(CANCELLED_TEXT);
+    const onKey = (e: KeyboardEvent) => {
+      if (isCountdownCancelKey(e, startKey.current)) cancel();
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') cancel();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', cancel, true);
+    window.addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', cancel, true);
+      window.removeEventListener('blur', cancel);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [counting, cd]);
+  return {
+    snap,
+    start(gate, onFire, key) {
+      startKey.current = key;
+      bridgeCue('prepare');
+      cd.start({
+        seconds: 3,
+        gate,
+        onTick: (left, last) => bridgeCue(last ? 'tickLast' : 'tick', left),
+        onFire: () => {
+          bridgeCue('go');
+          onFire();
+        },
+        onCancel: (reason) => bridgeCue(reason === CANCELLED_TEXT ? 'stopped' : 'fault'),
+      });
+    },
+  };
 }
 
 function InputsCard({

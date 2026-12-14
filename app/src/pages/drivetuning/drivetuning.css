@@ -274,11 +274,6 @@
     max-height: none;
   }
 }
-.dt-armed {
-  font-size: 13px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
 
 /* ------------------------------------------------------------------------------------------------ step parts */
 .dt-card {
@@ -865,6 +860,13 @@ rect.dt-dg-loc {
 .dt-test-what {
   font-size: 13.5px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dt-test-how {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .dt-variants {
@@ -1488,4 +1490,160 @@ rect.dt-dg-loc {
   margin: 0;
   font-size: 13.5px;
   font-weight: 650;
+}
+
+/* ------------------------------------------------------------------------------------------------ one person (SOLO-TESTING-SPEC §4.1) */
+/* The card's own Start block: the readiness line, the TestControls Start, and the walk-up refusal.  In a narrow window it
+   stays at the bottom of the view while the card scrolls, so Start is always one click away. */
+.dt-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+@media (max-width: 860px) {
+  .dt-start {
+    position: sticky;
+    bottom: var(--space-2);
+    z-index: 2;
+    box-shadow: var(--shadow-1);
+  }
+}
+.dt-cap-refusal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-cap-refusal > .dt-inline-note {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dt-tip {
+  overflow-wrap: anywhere;
+}
+/* The small drawing the run view shows beside its countdown. */
+.dt-space-glance {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-space-glance-line {
+  flex: 1 1 140px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+/* "More" and "Details": expert settings and the fit details, closed by default. */
+.dt-more,
+.dt-details {
+  min-width: 0;
+}
+.dt-more > summary,
+.dt-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dt-more > summary:focus-visible,
+.dt-details > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
+}
+.dt-more[open] > summary,
+.dt-details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+.dt-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dt-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.dt-detail-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The verdict line: one sentence with an icon and a tone (color is never the only signal). */
+.dt-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dt-verdict > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.dt-verdict > span {
+  min-width: 0;
+}
+.dt-verdict-ok {
+  background: var(--go-soft);
+}
+.dt-verdict-ok > svg {
+  color: var(--go);
+}
+.dt-verdict-warn {
+  background: var(--warn-soft);
+}
+.dt-verdict-warn > svg {
+  color: var(--warn);
+}
+.dt-accepted {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-field-tape {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.dt-field > .dt-field-hint {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dt-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }

@@ -1,7 +1,9 @@
-// The Space card (item 7 plan S11b and S11c; DRIVE-TUNING-SPEC §5.2, §9 "Space"): before a test can start, the student
-// reads how much clear floor it needs, in tiles and inches, drawn to scale on 24 in tiles, and confirms the space is
-// clear, once per test this session.  Pressing Space never stops a test and never acknowledges this card (Space plays
-// and pauses the replay bar); the acknowledgment is a button.  Full-power tests also ask once per session.
+// The Space card (item 7 plan S11b and S11c; DRIVE-TUNING-SPEC §5.2, §9 "Space"; SOLO-TESTING-SPEC §2.11): before a
+// test can start, the student reads how much clear floor it needs, in tiles and inches, drawn to scale on 24 in tiles,
+// and confirms the space is clear, once per test this session.  In click mode the test card's Start confirms it ("Space
+// is clear: start"), so this card shows no button of its own (`ackOnStart`); "Require holding the button" keeps the
+// button here.  Pressing Space never acknowledges this card; the acknowledgment is a button.  Full-power tests also ask
+// once per session.  SpaceGlance is the drawing and the first line, for the run view's countdown.
 import type { ReactElement } from 'react';
 import type { DriveTestKind } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -17,7 +19,7 @@ export interface SpaceArea {
 const ROBOT_IN = 18;
 
 /** The clear area drawn to scale on tiles, front at the top, with the robot where it starts and the way it travels. */
-function SpaceDrawing({ area }: { area: SpaceArea }) {
+export function SpaceDrawing({ area }: { area: SpaceArea }) {
   const cols = tilesFor(area.widthIn);
   const rows = tilesFor(area.lengthIn);
   // At most 112 px on the longer side, 16 px per tile at most.
@@ -61,6 +63,16 @@ function SpaceDrawing({ area }: { area: SpaceArea }) {
   );
 }
 
+/** The space at a glance (the run view's countdown): the drawing and the area line. */
+export function SpaceGlance({ area, line }: { area: SpaceArea | null; line: string | undefined }) {
+  return (
+    <div className="dt-space-glance">
+      {area && <SpaceDrawing area={area} />}
+      {line && <p className="dt-space-glance-line">{line}</p>}
+    </div>
+  );
+}
+
 export function SpaceCard({
   test,
   variant,
@@ -73,6 +85,7 @@ export function SpaceCard({
   titleOverride,
   linesOverride,
   areaOverride,
+  ackOnStart,
 }: {
   test: DriveTestKind;
   variant: string;
@@ -85,6 +98,8 @@ export function SpaceCard({
   titleOverride?: string;
   linesOverride?: string[];
   areaOverride?: SpaceArea;
+  /** Click mode: the test card's Start records the acknowledgment, so this card has no button for it. */
+  ackOnStart?: boolean;
 }) {
   const sp = spaceText(test, variant, distanceIn);
   const title = titleOverride ?? sp.title;
@@ -95,7 +110,7 @@ export function SpaceCard({
       <div className="dt-space-head">
         <LineIcon className="dt-ic" d={acknowledged ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
         <h4 className="dt-space-title">{title}</h4>
-        <span className={`badge ${acknowledged ? 'ok' : 'warn'}`}>{acknowledged ? 'Space confirmed' : 'Not confirmed'}</span>
+        <span className={`badge ${acknowledged ? 'ok' : 'warn'}`}>{acknowledged ? 'Space confirmed' : ackOnStart ? 'Start confirms it' : 'Not confirmed'}</span>
       </div>
       <div className="dt-space-body">
         {area && <SpaceDrawing area={area} />}
@@ -106,9 +121,9 @@ export function SpaceCard({
         </ul>
       </div>
       {/* No empty actions row once the space is confirmed (the card's padding stays even). */}
-      {(!acknowledged || fullPower) && (
+      {((!acknowledged && !ackOnStart) || fullPower) && (
         <div className="dt-space-actions">
-          {!acknowledged && (
+          {!acknowledged && !ackOnStart && (
             <button type="button" className="btn small primary" onClick={onAcknowledge} data-ack-space>
               <LineIcon className="dt-ic" d={LINE_ICONS.check} size={14} />
               The space is clear
