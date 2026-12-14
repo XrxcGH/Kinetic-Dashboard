@@ -108,6 +108,10 @@ test('the A5 channel names stay as listed for the later lanes', () => {
   for (const ch of ['stats.eventsKeyStatus', 'stats.eventsKeySet', 'stats.eventsKeyRemove', 'fs.writeTemp', 'tools.findAdvantageScope', 'recorderVideo.append']) {
     assert.ok(contract.includes(ch), `${ch} missing from the contract`);
   }
+  // CF-1 (PS3-AMENDMENT §6): the powerSaveBlocker stub that lane solo-wake builds.
+  for (const ch of ['powerSaveBlocker.start', 'powerSaveBlocker.stop', 'powerSaveBlocker.isStarted']) {
+    assert.ok(contract.includes(ch), `${ch} missing from the contract`);
+  }
   // Never a getter for the FTC Events API key: the only key channels are status, set, and remove.
   const keyChannels = contract.filter((ch) => ch.startsWith('stats.') && /key/i.test(ch));
   assert.deepEqual(keyChannels.sort(), ['stats.eventsKeyRemove', 'stats.eventsKeySet', 'stats.eventsKeyStatus']);

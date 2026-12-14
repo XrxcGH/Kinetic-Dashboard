@@ -912,6 +912,21 @@ export interface KineticNativeApi {
     /** The bytes of one frame (off and len from its index entry; at most 4 MB). */
     readFrame(recordingFile: string, camera: string, off: number, len: number): Promise<Uint8Array>;
   };
+
+  // --- powerSaveBlocker --- (CF-1 contract; SOLO-TESTING-SPEC §2.8, Phase B; lane solo-wake builds it; pending until then)
+  /**
+   * Keeps the display awake while a test run view is open (Electron powerSaveBlocker 'prevent-display-sleep'), next to
+   * the renderer's navigator.wakeLock.  Main process only; the renderer never picks another blocker type.  The main
+   * process stops every blocker a window started when that window reloads or its webContents is destroyed.
+   */
+  powerSaveBlocker: {
+    /** Starts blocking display sleep; resolves with the id to pass to stop. */
+    start(): Promise<number>;
+    /** Stops the blocker with this id (an unknown or already stopped id does nothing). */
+    stop(id: number): Promise<void>;
+    /** Whether the blocker with this id is still blocking. */
+    isStarted(id: number): Promise<boolean>;
+  };
 }
 
 /** The app window's frame and state ('window.state' events carry the same object). */
