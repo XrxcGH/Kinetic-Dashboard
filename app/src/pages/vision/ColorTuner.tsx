@@ -10,6 +10,11 @@
 // The UI audit fills the dialog with a made-up picture and made-up tunables through window.__kineticColorTunerSeed (dev
 // builds, registered only while globalThis.__kineticAudit is set): its writes change the made-up tunables only, and
 // nothing is sent to a robot.
+//
+// One person (SOLO-TESTING-SPEC §4.7): "Freeze in 3 s" beside Freeze counts down (useCountdown: ticks, and any key or
+// click cancels it) and freezes the picture at 0, so the person can hold the sample in front of the camera.  The run view
+// (RunOverlay) is a band at the top, so the picture stays in view while they aim; while it is open, Esc cancels it
+// instead of closing the dialog.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
@@ -23,6 +28,9 @@ import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store'
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
 import { listText } from '../../lib/text';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
+import { useCountdown } from '../../tuning/useCountdown';
+import { RunOverlay } from '../../tuning/RunOverlay';
+import { CANCELLED_TEXT, REFUSE_FOCUS, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import {
   CHANNELS,
   DEFAULT_MARGIN,
@@ -54,11 +62,20 @@ import {
 import './vision.css';
 import './colorTuner.css';
 
+/** "Freeze in 3 s": the countdown before the picture freezes (SOLO-TESTING-SPEC §4.7). */
+export const FREEZE_COUNTDOWN_S = 3;
+/** The ended run view closes by itself after this long (any key or click closes it sooner). */
+const FREEZE_LINGER_MS = 2500;
+const FREEZE_TITLE = 'Freeze the picture';
+const FREEZE_INSTRUCTION = 'Hold the sample in front of the camera.';
+const FREEZE_DONE = 'The picture is frozen. Pick colors from it.';
+const FREEZE_CANCELLED = 'The picture was not frozen.';
+
 /** The Vision page's Tools entry, without `open` (tools.ts adds `open: openColorTuner`). */
 export const COLOR_TUNER_TOOL = {
   id: 'colorTuner',
   label: 'Color tuner',
-  hint: 'Click a camera stream to pick a color, set HSV or YCrCb bounds and a region, and send them to the robot’s tunables.',
+  hint: 'Pick a color from the camera and send its bounds to the robot.',
 } as const;
 
 /** The audit's made-up picture, tunables, and picks (see the seed at the end). */
@@ -253,6 +270,59 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
   // the picture
   const [frozen, setFrozen] = useState(false);
   const live = !seed && connected && !replay && !blocked && !!cam;
+
+  // "Freeze in 3 s": a countdown, then the picture freezes (nothing is sent to the robot).
+  const freezeCd = useCountdown();
+  const [freezeView, setFreezeView] = useState<{ state: RunViewState; reason: string | null } | null>(null);
+  const freezeRef = useRef({ live, frozen, view: freezeView });
+  freezeRef.current = { live, frozen, view: freezeView };
+  const freezeKey = useRef<string | null>(null);
+  const freezeGate = (): string | null => {
+    if (!freezeRef.current.live) return 'The camera stream is not available.';
+    if (freezeRef.current.frozen) return 'The picture is already frozen.';
+    if (typeof document !== 'undefined' && !startFocusOk(document)) return REFUSE_FOCUS;
+    return null;
+  };
+  const startFreeze = (startKey: string | null) => {
+    if (freezeRef.current.view || frozen || !live) return;
+    setFreezeView({ state: 'counting', reason: null });
+    freezeCd.start({
+      seconds: FREEZE_COUNTDOWN_S,
+      gate: freezeGate,
+      label: FREEZE_TITLE,
+      instruction: FREEZE_INSTRUCTION,
+      startKey,
+      onFire: () => {
+        setFrozen(true);
+        setFreezeView({ state: 'done', reason: FREEZE_DONE });
+        setSaid('Picture frozen.');
+      },
+    });
+  };
+  const dismissFreeze = () => {
+    if (freezeCd.state === 'counting') freezeCd.cancel();
+    setFreezeView(null);
+    freezeCd.reset();
+  };
+  useEffect(() => {
+    if (freezeCd.state !== 'cancelled') return;
+    setFreezeView((v) => (v ? { state: 'cancelled', reason: !freezeCd.reason || freezeCd.reason === CANCELLED_TEXT ? FREEZE_CANCELLED : freezeCd.reason } : v));
+  }, [freezeCd.state, freezeCd.reason]);
+  const freezeEnded = !!freezeView && freezeView.state !== 'counting';
+  useEffect(() => {
+    if (!freezeEnded) return;
+    const h = setTimeout(() => {
+      setFreezeView(null);
+      freezeCd.reset();
+    }, FREEZE_LINGER_MS);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freezeEnded]);
+  /** While the run view is open, Esc belongs to it (it cancels the countdown or closes the view), not to the dialog. */
+  const closeDialog = () => {
+    if (freezeRef.current.view) return;
+    onClose();
+  };
   const stream = useStreamFrame(live && cam ? robotHttpUrl(cam.url) : null, cam?.name ?? '', frozen);
   const seedFrame = useMemo(() => (seed ? new ImageData(new Uint8ClampedArray(seed.frame.data), seed.frame.width, seed.frame.height) : null), [seed]);
   const frame: ImageData | null = seedFrame ?? stream.frame;
@@ -634,7 +704,7 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
   return (
     <Modal
       title="Color tuner"
-      onClose={onClose}
+      onClose={closeDialog}
       width="min(1120px, calc((100vw - 32px) / var(--css-zoom, 1)))"
       actions={
         <>
@@ -686,6 +756,16 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
           </div>
           <button type="button" className="btn small" onClick={() => setFrozen((f) => !f)} disabled={!live} aria-pressed={frozen} title={frozen ? 'Follow the live stream again' : 'Hold this picture to pick colors from it'}>
             <Icon name={frozen ? 'play' : 'pause'} size={13} /> {frozen ? 'Resume' : 'Freeze'}
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            onKeyDown={(e) => (freezeKey.current = e.key)}
+            onClick={(e) => startFreeze(e.detail === 0 && freezeKey.current === 'Enter' ? 'Enter' : null)}
+            disabled={!live || frozen || !!freezeView}
+            title="Freeze the picture after a short countdown, so you can hold the sample in front of the camera"
+          >
+            <Icon name="clock" size={13} /> Freeze in {FREEZE_COUNTDOWN_S} s
           </button>
         </div>
         {streamWhy && (
@@ -911,6 +991,21 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
           </section>
         </div>
       </div>
+      {/* A band at the top, so the picture stays in view while the person aims the sample (any key or click still cancels). */}
+      {freezeView && (
+        <RunOverlay
+          mode="band"
+          state={freezeView.state}
+          title={FREEZE_TITLE}
+          instruction={freezeView.state === 'counting' ? FREEZE_INSTRUCTION : undefined}
+          secondsLeft={freezeCd.secondsLeft}
+          legend="hand"
+          reason={freezeView.reason}
+          graph={false}
+          onStop={() => freezeCd.cancel()}
+          onDismiss={dismissFreeze}
+        />
+      )}
     </Modal>
   );
 }

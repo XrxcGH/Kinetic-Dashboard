@@ -136,7 +136,12 @@
   }
 }
 
-/* Tools card */
+/* Tools card: at the top of the page, across the full width (SOLO-TESTING-SPEC §4.7) */
+.vp-tools-top {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .vp-tools {
   display: grid;
   gap: 10px;
@@ -303,6 +308,9 @@
   width: 100%;
   min-width: 0;
 }
+.vp-acc-details > summary {
+  overflow-wrap: anywhere;
+}
 .vp-acc-topic {
   font-size: 13px;
   line-height: var(--control-h-sm, 28px);
@@ -337,6 +345,22 @@
   font-size: 15px;
   line-height: 1.4;
 }
+/* The marks heading with More marks at its right (it wraps under the heading when narrow). */
+.vp-acc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.vp-acc-head .vp-acc-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vp-acc-span {
+  grid-column: 1 / -1;
+}
 .vp-acc-tagpos {
   font-size: 13px;
   font-weight: 400;
@@ -344,9 +368,10 @@
 .vp-acc-table {
   max-height: 300px;
 }
+/* The same cell padding as the other Vision tables (.vp-table), so the last row keeps 8 px above the box edge. */
 .vp-acc-grid th,
 .vp-acc-grid td {
-  padding: 6px 8px;
+  padding: 8px 10px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
