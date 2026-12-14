@@ -230,7 +230,7 @@ With no estimator on the robot, the card does not show. A robot library older th
 
 ## Tools
 
-The **Tools** card at the top of the Vision page has a button for each tool, each with a sentence that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner**.
+The **Tools** card at the top of the Vision page has a button for each tool, each with one short line that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner**.
 
 ## Accuracy test
 
@@ -238,7 +238,7 @@ The **Tools** card at the top of the Vision page has a button for each tool, eac
 
 1. Choose the **Layout** (a season's tags, or the SDK samples) and the **Tag**. Only tags with a field position are listed. The **Vision pose** is the topic with the `visionPose` role, such as `Field/Limelight`. Connect to the robot first.
 2. **Marks for tag** lists 4 marks by default: 24 and 72 inches from the tag, at 0 and 30 degrees, each in floor words such as "24 in straight out from tag 12, facing it". **More marks** adds 48 and 96 inches. Under **Details**, set your own **Distances (in)**, **Angles off the tag (°)**, and **Samples per mark** (30 by default, 5 to 500), and see each mark's x, y, and heading. The test holds up to 24 marks.
-3. Put the robot on a mark with its center over the spot and facing the tag, then press **Record in 5 s** on its row and step out of the camera's view. Any key or a click cancels the countdown. When it ends, Kinetic waits until the vision pose holds still for 1 second, records, plays a sound, and selects the next mark; **Esc** or **STOP** stops it, and nothing is kept for that mark. In the simulator, drive the robot onto the mark first. A badge says whether the vision pose is current.
+3. Put the robot on a mark with its center over the spot and facing the tag, then press **Record in 5 s** on its row and step out of the camera's view. Any key or a click cancels the countdown. When it ends, Kinetic waits until the vision pose holds still for 1 second, records, plays a sound, and selects the next mark; **Esc** or **STOP** stops it, and nothing is kept for that mark. In the simulator, drive the robot onto the mark first. A badge says whether the vision pose is current, and **Record in 5 s** stays off, with **Waiting for a vision pose** beside the selected mark's button, until a current vision pose arrives.
 4. Each mark gets a row in **Results**: the **Samples** kept out of the frames taken, the **Dropout** (frames with no valid vision pose), the **Bias** (the mean vision pose minus the mark), the **Std dev** (its spread), and the **Expected error (estimate)**, a pinhole estimate from 1 pixel of tag size and 1 degree of bearing. It is an estimate, not a measurement. A mark with fewer than 5 samples says **Too few**: press **Record again in 5 s**.
 5. **Suggested estimator std devs** gives x, y, and heading from the marks, with a `visionStdDevs` line to **Copy** into your code. Each mark's error is divided by the estimator's distance factor before they are averaged, so the suggestion fits one tag in view; the estimator scales it for two or more tags.
 6. **Export CSV** saves the table. **Clear results** starts over.

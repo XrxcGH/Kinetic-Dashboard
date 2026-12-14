@@ -88,7 +88,7 @@ if (import.meta.env.DEV) void import('./accuracyAuditSeed.dev');
 export const ACCURACY_TEST_TOOL = {
   id: 'accuracyTest',
   label: 'Accuracy test',
-  hint: 'Measure the vision error at marks in front of a tag.',
+  hint: 'Measure vision error at marks.',
 } as const;
 
 // ------------------------------------------------------------------------------------------------ one person
@@ -97,6 +97,10 @@ export const ACCURACY_TEST_TOOL = {
 export const RECORD_COUNTDOWN_S = 5;
 /** A mark's button: "Record in 5 s", or "Record again in 5 s" once it has a result. */
 export const recordLabel = (recorded: boolean) => `${recorded ? 'Record again' : 'Record'} in ${RECORD_COUNTDOWN_S} s`;
+/** Why "Record in 5 s" is off while the robot is connected but no fresh vision pose arrives (shown beside it). */
+export const WAITING_POSE_TEXT = 'Waiting for a vision pose';
+/** "Record in 5 s" needs a fresh vision pose: the same rule the recording counts a frame by (state 'fresh'). */
+export const poseReady = (state: string) => state === 'fresh';
 /** The distances a person records by default, near and far: 2 distances x 2 angles = 4 marks.  "More marks" adds the rest. */
 export const FEW_DISTANCES_IN: readonly number[] = DEFAULT_DISTANCES_IN.filter((_, i) => i % 2 === 0);
 /** After the countdown, the vision pose must hold steady this long before recording starts. */
@@ -662,7 +666,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
 
   const status = liveStatus(live);
   const recording = progress != null || flow != null;
-  const canRecord = connected && live.state !== 'noTopic' && !recording && !!sel;
+  // a fresh vision pose too (the rule a recorded frame uses), so a press never starts a countdown that cannot record
+  const waitingPose = connected && live.state !== 'noTopic' && !poseReady(live.state);
+  const canRecord = connected && live.state !== 'noTopic' && !waitingPose && !recording && !!sel;
   const [details, setDetails] = useState(false);
   const allDistances = isAllDistances(dist.values);
   /** Distances typed under Details that are neither preset: More marks would replace them, so it is off. */
@@ -925,19 +931,31 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                                 <Icon name="stop" size={14} /> Stop
                               </button>
                             ) : (
-                              <button
-                                type="button"
-                                className={`btn small${isSel ? ' primary' : ''}`}
-                                disabled={!canRecord}
-                                onKeyDown={(e) => (readyKey.current = e.key)}
-                                onClick={(e) => {
-                                  setSelected(i);
-                                  startFlow(m, e.detail === 0 && readyKey.current === 'Enter' ? 'Enter' : null);
-                                }}
-                                aria-label={`${recordLabel(!!stats[m.id])}: ${want} samples at ${markFloorWords(m, tag.id)}`}
-                              >
-                                <Icon name="record" size={14} /> {recordLabel(!!stats[m.id])}
-                              </button>
+                              <div className="vp-acc-action">
+                                <button
+                                  type="button"
+                                  className={`btn small${isSel ? ' primary' : ''}`}
+                                  aria-disabled={!canRecord || undefined}
+                                  onKeyDown={(e) => (readyKey.current = e.key)}
+                                  onClick={(e) => {
+                                    if (!canRecord) return; // off by aria-disabled, so a focused button keeps the focus
+                                    setSelected(i);
+                                    startFlow(m, e.detail === 0 && readyKey.current === 'Enter' ? 'Enter' : null);
+                                  }}
+                                  aria-label={`${recordLabel(!!stats[m.id])}: ${want} samples at ${markFloorWords(m, tag.id)}`}
+                                  aria-describedby={waitingPose && isSel && !recording ? `${uid}-wait` : undefined}
+                                  title={waitingPose && !recording ? WAITING_POSE_TEXT : undefined}
+                                >
+                                  <Icon name="record" size={14} /> {recordLabel(!!stats[m.id])}
+                                </button>
+                                {/* the reason beside the selected mark's button only, so the column stays quiet; its space
+                                    stays while the pose comes and goes, so the table never jumps */}
+                                {isSel && (
+                                  <span id={`${uid}-wait`} className="hint vp-acc-wait" aria-hidden={waitingPose && !recording ? undefined : true}>
+                                    {WAITING_POSE_TEXT}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </td>
                         </tr>

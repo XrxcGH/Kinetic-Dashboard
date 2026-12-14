@@ -63,11 +63,11 @@ The row it adds is the median distance and target speed of the scoring shots. Th
 
 ### Shot session
 
-The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note.
+The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note. **How to run a shot session** above the table opens the steps; it starts closed, and stays open or closed the way you leave it.
 
-To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. While a shot has no result, **Made (M)** and **Missed (N)** rate the oldest such shot; the M and N keys do the same when the cursor is not in a field.
+To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. The large **Made (M)** and **Missed (N)** buttons, readable from across the room, rate the oldest shot with no result; its row is highlighted and scrolled into view in the table. The M and N keys do the same when the cursor is not in a field.
 
-The result buttons use the words of the [season rules](settings.md#season-rules): for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score**, **High**, **Low**, and **Miss**. Shots saved by older versions keep their words.
+Each row's **Result** menu lists the words of the [season rules](settings.md#season-rules) with their symbols: for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score** (✓), **High** (↑), **Low** (↓), and **Miss** (✕). Shots saved by older versions keep their words.
 
 Each row also keeps what the robot reported when the shot was recorded. A column stays empty when the robot does not send it.
 
@@ -78,6 +78,8 @@ Each row also keeps what the robot reported when the shot was recorded. A column
 | **Pose** | The robot's position in inches and its heading, from the Field widget's main pose topic. |
 | **Match** | While a [practice match](practice-match.md) runs: the period and the match time, such as **AUTO 0:12**. The column appears once a shot has one. |
 | **Status** | **Scored**; **Scored but penalized** or **Not scored: outside the launch area** (with the rule and the foul) for a hit launched from outside the season's launch area; or a miss's own word. |
+
+In a window 1024 px wide or narrower, the table hides **Dip**, **Battery**, and **Pose** so it fits without scrolling sideways. The Markdown and CSV exports keep them.
 
 **Launch areas.** When the season pack has a launch-area rule, Kinetic checks the robot's outline at the shot's pose against the rule's launch areas (for the alliance chosen on the Practice Match page), and says why when it cannot: **No launch-area rule**, **Not checked: no robot pose**, **Not checked: no robot size**, **Not checked: no alliance chosen**, or **Not checked: a launch area is not on this field**. The BIOBUZZ pack has no launch-area rule, so its shots are never penalized here.
 
