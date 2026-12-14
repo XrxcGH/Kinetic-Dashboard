@@ -10,9 +10,13 @@
 // Reduced motion: no drawing or swinging; the still mark at 45% while waiting and 100% when done.  The full loader
 // asks for frames only while it is on screen and moving (one shared frame loop, ./loaderTicker.ts), and stops cleanly
 // on unmount.
+//
+// The full loader waits LOADER_DELAY_MS (300 ms) before it shows, holding its box, so a short load never flashes a
+// half-drawn trace and nothing moves when it appears; it then fades in and draws in from the dot.  Work that finished
+// during the wait (`done`) shows the settled logo at once.  The small loader shows at once.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { MARK_SQUARE_VIEWBOX, MARK_TIGHT_VIEWBOX, MARK_DOT, MARK_JOINS_PATH, MARK_PATH, MARK_STROKE, SMALL_LOADER_MAX_PX, loaderFrame, loaderStart, loaderStep } from './markGeometry';
-import { createTicker, type Ticker } from './loaderTicker';
+import { LOADER_DELAY_MS, MARK_SQUARE_VIEWBOX, MARK_TIGHT_VIEWBOX, MARK_DOT, MARK_JOINS_PATH, MARK_PATH, MARK_STROKE, SMALL_LOADER_MAX_PX, loaderFrame, loaderStart, loaderStep } from './markGeometry';
+import { createRevealGate, createTicker, type Ticker } from './loaderTicker';
 
 const VIEWBOX = MARK_SQUARE_VIEWBOX;
 
@@ -49,9 +53,11 @@ export interface KineticLoaderProps {
   className?: string;
   /** Spoken name; without it the loader is decorative (the text next to it says what is happening). */
   label?: string;
+  /** Full loader only: ms before it shows (default LOADER_DELAY_MS; 0 = at once).  Read when it mounts. */
+  delayMs?: number;
 }
 
-export function KineticLoader({ size = 24, done = false, className, label }: KineticLoaderProps) {
+export function KineticLoader({ size = 24, done = false, className, label, delayMs = LOADER_DELAY_MS }: KineticLoaderProps) {
   if (size <= SMALL_LOADER_MAX_PX) {
     // Done: the still mark, cropped like the loader's mask so it does not change size.
     if (done) return <KineticMark size={size} className={className} label={label} tight />;
@@ -63,16 +69,26 @@ export function KineticLoader({ size = 24, done = false, className, label }: Kin
       />
     );
   }
-  return <FullLoader size={size} done={done} className={className} label={label} />;
+  return <FullLoader size={size} done={done} className={className} label={label} delayMs={delayMs} />;
 }
 
-function FullLoader({ size, done, className, label }: Required<Pick<KineticLoaderProps, 'size' | 'done'>> & Pick<KineticLoaderProps, 'className' | 'label'>) {
+/** The fade as the full loader shows after its wait (ms); none with reduced motion. */
+const SHOW_FADE_MS = 160;
+
+function FullLoader({
+  size,
+  done,
+  className,
+  label,
+  delayMs,
+}: Required<Pick<KineticLoaderProps, 'size' | 'done' | 'delayMs'>> & Pick<KineticLoaderProps, 'className' | 'label'>) {
   const svgRef = useRef<SVGSVGElement>(null);
   const traceRef = useRef<SVGPathElement>(null);
   const joinsRef = useRef<SVGPathElement>(null);
   const doneRef = useRef(done);
   doneRef.current = done;
   const kickRef = useRef<() => void>(() => undefined);
+  const delayRef = useRef(delayMs);
 
   // A layout effect: the first frame is drawn before the browser paints, so the full logo never flashes first.
   useLayoutEffect(() => {
@@ -85,6 +101,21 @@ function FullLoader({ size, done, className, label }: Required<Pick<KineticLoade
     let visible = true;
     let stop: (() => void) | null = null;
     let alive = true;
+
+    // The wait: hidden, holding its box.  Then it starts from the draw-in (or settled, when the work is done).
+    const gate = createRevealGate(
+      delayRef.current,
+      () => {
+        if (!alive) return;
+        svg.style.visibility = '';
+        state = doneRef.current ? { ...loaderStart(), e: 0, reveal: 1, settled: true } : loaderStart();
+        if (!mq?.matches) svg.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: SHOW_FADE_MS, easing: 'ease-out' });
+        kick();
+      },
+      (fn, ms) => window.setTimeout(fn, ms),
+      (id) => window.clearTimeout(id),
+    );
+    if (!gate.shown()) svg.style.visibility = 'hidden';
 
     const draw = (): boolean => {
       const f = loaderFrame(state, { reduced: !!mq?.matches, done: doneRef.current });
@@ -102,6 +133,11 @@ function FullLoader({ size, done, className, label }: Required<Pick<KineticLoade
     };
     const kick = () => {
       if (!alive) return;
+      if (!gate.shown()) {
+        // Still in its wait: nothing to draw, unless the work already finished (then the settled logo, at once).
+        if (doneRef.current) gate.showNow();
+        return;
+      }
       // Waiting again after it settled (a reconnect): start over from the draw-in.
       if (!doneRef.current && state.settled) state = loaderStart();
       const still = draw();
@@ -125,6 +161,7 @@ function FullLoader({ size, done, className, label }: Required<Pick<KineticLoade
     kick();
     return () => {
       alive = false;
+      gate.dispose();
       io?.disconnect();
       mq?.removeEventListener?.('change', kick);
       stop?.();

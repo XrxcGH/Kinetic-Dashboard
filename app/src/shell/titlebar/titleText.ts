@@ -8,7 +8,7 @@ export const APP_NAME = 'Kinetic';
 
 /** What the robot segment needs from the robot store. */
 export interface RobotContext {
-  status: string; // 'connected' | 'connecting' | 'disconnected'
+  status: string; // 'connected' | 'connecting' | 'reconnecting' | 'disconnected'
   source: string; // 'live' | 'replay'
   name?: string | null;
   sim?: boolean;

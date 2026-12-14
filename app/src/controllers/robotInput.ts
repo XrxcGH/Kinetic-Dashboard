@@ -6,7 +6,7 @@
 // Decoding and statuses are the pure snapshot.ts; this module only wires the robot store.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GAMEPAD_MONITOR_RENEW_MS, GAMEPAD_TOPICS } from '@shared/protocol';
-import { useRobot, type RobotStore } from '../robot/store';
+import { isConnecting, useRobot, type RobotStore } from '../robot/store';
 import type { FamilyVariant, PadInput } from './types';
 import {
   decodeSnapshot, familyFromType, robotPadStatus, snapshotSummaryKey, summaryFromKey, type DecodedSnapshot, type RobotPadStatus,
@@ -104,6 +104,7 @@ export function useRobotPadFrame(slot: 1 | 2, enabled: boolean, cb: (f: RobotPad
 export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedAt: number | null, playstation: boolean): RobotPadStatus & { type: string; detected: FamilyVariant | null } {
   const live = useRobot(connected);
   const replay = useRobot((s) => s.source === 'replay');
+  const connecting = useRobot((s) => isConnecting(s.status) && s.source !== 'replay');
   // false once hello says the library cannot (an older library omits the key): "Update the Kinetic library"
   const feature = useRobot((s) => (s.hello ? s.hello.features?.gamepadMonitor === true : undefined));
   // a short key, not the value: no render when only the sticks or buttons change
@@ -119,6 +120,6 @@ export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedA
   }, [waiting]);
   const type = typeof typeValue === 'string' ? typeValue : '';
   const waitedMs = decoded.status === 'none' && monitorStartedAt != null ? Math.max(0, now - monitorStartedAt) : 0;
-  const status = robotPadStatus({ live, replay, feature, decoded, waitedMs, type, playstation });
+  const status = robotPadStatus({ live, connecting, replay, feature, decoded, waitedMs, type, playstation });
   return { ...status, type, detected: familyFromType(type) };
 }

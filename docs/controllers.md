@@ -59,6 +59,7 @@ Kinetic remembers your choice on this laptop. Before you choose, it shows **Robo
 | **No controller assigned on the Driver Station** | On the controller, press **Start + A** for gamepad 1 or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
 | **Choose or INIT an OpMode on the Driver Station to read its gamepads** | The robot reads the gamepads of the OpMode that is selected or running. |
 | **Kinetic virtual gamepad is driving this slot** | A Kinetic laptop gamepad (the Drive Station page, in another window or on another laptop) is sending to this slot. Turn it off there to test the real controller. |
+| **Connecting to the robot** | Kinetic is trying to reach the robot and keeps trying until it answers; the gamepads show as soon as it does. Press **Disconnect** to stop, or switch to **This laptop**. |
 | **Not connected to a robot** | Press **Connect** in the connection bar (or choose **Robot > Connect**), or switch to **This laptop**. |
 | **Waiting for the robot** | The page has asked the robot for its gamepads; the first values usually arrive within a second or two. |
 | **Robot does not report gamepads** | Update the Kinetic library in your TeamCode (**Update Kinetic in this project** in **Settings > About**), or wait for the robot. |
