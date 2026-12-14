@@ -20,6 +20,7 @@ import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 import { AutoTransitionLine } from '../components/OpModeRunner';
+import { KineticLoader } from '../components/brand/KineticMark';
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -548,7 +549,7 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
         ) : opModes.length === 0 ? (
           <div className="empty ds-empty">
             <span className="empty-icon">
-              <span className="spinner lg" />
+              <KineticLoader size={26} />
             </span>
             <div className="empty-title">Waiting for the OpMode list</div>
             <div className="empty-hint">The robot has not sent its OpModes yet.</div>

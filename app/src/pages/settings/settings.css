@@ -766,14 +766,13 @@
   justify-content: center;
   background: var(--card-head-bg, var(--accent));
   color: var(--card-head-text, var(--accent-text));
-  /* The ◢◤ brand mark, set like the nav logo and Help > About: tight tracking joins the two triangles, and the
-     padding re-centers the pair because the negative tracking also trims the last glyph. ~38 px wide in a 60 px box. */
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -3px;
-  padding-right: 3px;
   box-shadow: var(--shadow-1, none);
+}
+/* The Kinetic mark (the title bar's mark, larger): 40 px wide in the 60 px box. */
+.settings-about-mark > .kmark {
+  display: block;
+  width: 40px;
+  height: 28px;
 }
 .settings-about-text {
   min-width: 0;
