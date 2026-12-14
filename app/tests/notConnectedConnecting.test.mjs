@@ -84,7 +84,7 @@ after(() => {
 const BASE = { status: 'disconnected', source: 'live', noLibrary: false, competitionLocal: false, competitionRobot: null };
 
 /** Renders <NotConnected {...props} /> with the store showing `state` (server rendering reads the initial-state object). */
-function render(state, props = {}) {
+function renderRaw(state, props = {}) {
   const init = M.useRobot.getInitialState();
   const saved = { ...init };
   Object.assign(init, BASE, state);
@@ -96,6 +96,10 @@ function render(state, props = {}) {
     M.useRobot.setState(init, true);
   }
 }
+
+/** The visible words: drops the hidden words a case holds for the other case's height (.nc-ghost). */
+const visible = (html) => html.replace(/<span class="nc-ghost" aria-hidden="true">[^<]*<\/span>/g, '');
+const render = (state, props) => visible(renderRaw(state, props));
 
 const loaderSize = (html) => /<svg class="kloader"[^>]*width="(\d+)"/.exec(html)?.[1] ?? null;
 
@@ -134,6 +138,21 @@ test('plain "Not connected" when nothing is being tried; no loader', () => {
   assert.match(html, /Not connected/);
   assert.doesNotMatch(html, /Connecting to the robot/);
   assert.equal(loaderSize(html), null);
+});
+
+test('connecting and plain hold each other\'s words (hidden) so the tile and the title stay put; other cases hold none', () => {
+  const ghosts = (html) => [...html.matchAll(/<span class="nc-ghost" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(ghosts(renderRaw({ status: 'reconnecting' })), [
+    'Not connected',
+    'Connect to the robot from the top bar to see its OpModes. The robot&#x27;s code needs the Kinetic robot library.',
+  ]);
+  assert.deepEqual(ghosts(renderRaw({ status: 'connecting' }, { title: 'Not connected to the robot', hint: 'Connect from the top bar.' })), [
+    'Not connected to the robot',
+    'Connect from the top bar.',
+  ]);
+  assert.deepEqual(ghosts(renderRaw({ status: 'disconnected' })), ['Connecting to the robot', 'Kinetic shows its OpModes as soon as the robot answers.']);
+  assert.deepEqual(ghosts(renderRaw({ status: 'reconnecting', noLibrary: true })), []);
+  assert.deepEqual(ghosts(renderRaw({ status: 'connecting', competitionLocal: true })), []);
 });
 
 test('the no-library and competition cases win over connecting', () => {
