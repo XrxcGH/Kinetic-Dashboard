@@ -211,7 +211,8 @@ export function ConnectionBar() {
       : []),
   ];
 
-  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
+  // Connecting: the small Kinetic loader (the mark drawing in), in the status's amber.
+  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? <span className="spinner" /> : '✕';
   const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
   // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;

@@ -183,7 +183,7 @@ export function StatusBar() {
     <footer ref={barRef} className={`statusbar${tight ? ' statusbar-tight' : ''}`} aria-label="Status">
       <div className={`statusbar-cell statusbar-conn ${conn.tone}`} role="status" aria-live="polite" title={conn.tip}>
         <span className="statusbar-icon" aria-hidden>
-          {connecting ? <span className="spinner" style={{ width: 10, height: 10 }} /> : conn.icon}
+          {connecting ? <span className="spinner" /> : conn.icon}
         </span>
         <span>{conn.text}</span>
       </div>
