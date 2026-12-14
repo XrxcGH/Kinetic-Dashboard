@@ -5547,7 +5547,9 @@ async function visitRobotCheck(page, combo, p) {
         await captureHere(page, combo, p, 'Robot check: distance test passed');
       });
       if (imu) {
-        await step(combo, p, 'Robot check: IMU sign test', async () => {
+        // A stalled IMU step leaves its test running (step() does not cancel it), so the drift Start stays disabled;
+        // skip the drift step then instead of logging a second error for the same stall.
+        const signOk = await step(combo, p, 'Robot check: IMU sign test', async () => {
           if (!(await press(imu, 'Start'))) throw new Error(`No enabled Start for the IMU sign test (${imu})`);
           await result(imu, '.off', 3000);
           await sleep(800);
@@ -5558,7 +5560,7 @@ async function visitRobotCheck(page, combo, p) {
           await showTest(imu);
           await captureHere(page, combo, p, 'Robot check: IMU sign test finished');
         });
-        await step(combo, p, 'Robot check: drift test', async () => {
+        if (signOk) await step(combo, p, 'Robot check: drift test', async () => {
           if (!(await press(drift, 'Start'))) throw new Error(`No enabled Start for the drift test (${drift})`);
           await sleep(1500);
           await showTest(drift);
