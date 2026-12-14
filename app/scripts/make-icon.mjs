@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { MARK_DOT, MARK_PATH, MARK_STROKE, flatten, markJoins, parsePath } from '../src/components/brand/markGeometry.ts';
+import { MARK_CENTER_SHIFT, MARK_DOT, MARK_PATH, MARK_STROKE, flatten, markJoins, parsePath } from '../src/components/brand/markGeometry.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -22,7 +22,9 @@ const MAC = process.argv.includes('--mac');
 
 const BOX = 1024;
 const TILE = { x: 40, y: 40, w: 944, h: 944, r: 180 };
-const MARK_AT = 128;
+// The 256 mark box sits at 128 in the 1024 tile canvas, shifted so the logo's outer edges are centered in the tile.
+const MARK_AT_X = 128 - MARK_CENTER_SHIFT.x * 3;
+const MARK_AT_Y = 128 - MARK_CENTER_SHIFT.y * 3;
 const MARK_SCALE = 3;
 // Apple's grid: the tile's body is 824 of the 1024 canvas, centered.
 const GRID = MAC ? 824 / TILE.w : 1;
@@ -123,7 +125,7 @@ for (let y = 0; y < S; y++) {
         const t = clamp01(0.5 - tileSd(u, v) / pitch);
         if (t === 0) continue;
         tile += t;
-        const m = clamp01(0.5 - (markSd((u - MARK_AT) / MARK_SCALE, (v - MARK_AT) / MARK_SCALE) * MARK_SCALE) / pitch);
+        const m = clamp01(0.5 - (markSd((u - MARK_AT_X) / MARK_SCALE, (v - MARK_AT_Y) / MARK_SCALE) * MARK_SCALE) / pitch);
         mark += t * m;
       }
     const a = tile > 0 ? mark / tile : 0;

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Kinetic">
   <title>Kinetic</title>
   <rect x="40" y="40" width="944" height="944" rx="180" fill="#1C2126"/>
-  <g transform="translate(128 128) scale(3)">
+  <g transform="translate(114.5 122) scale(3)">
     <path d="M 44 183 C 68 183 74.3 64 134 64 C 163.5 64 171.5 93 201 93 H 234" fill="none" stroke="#A98CD1" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="44" cy="183" r="28" fill="#A98CD1"/>
     <path d="M 72 182.67 A 40 40 0 0 1 75.05 166.86 L 61.19 161.12 L 44 183 Z M 40.65 155.2 A 12 12 0 0 0 50.43 147.57 L 64.44 152.92 L 44 183 Z" fill="#A98CD1"/>

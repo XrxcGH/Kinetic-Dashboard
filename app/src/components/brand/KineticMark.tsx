@@ -11,10 +11,10 @@
 // asks for frames only while it is on screen and moving (one shared frame loop, ./loaderTicker.ts), and stops cleanly
 // on unmount.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { MARK_BOX, MARK_TIGHT_VIEWBOX, MARK_DOT, MARK_JOINS_PATH, MARK_PATH, MARK_STROKE, SMALL_LOADER_MAX_PX, loaderFrame, loaderStart, loaderStep } from './markGeometry';
+import { MARK_SQUARE_VIEWBOX, MARK_TIGHT_VIEWBOX, MARK_DOT, MARK_JOINS_PATH, MARK_PATH, MARK_STROKE, SMALL_LOADER_MAX_PX, loaderFrame, loaderStart, loaderStep } from './markGeometry';
 import { createTicker, type Ticker } from './loaderTicker';
 
-const VIEWBOX = `0 0 ${MARK_BOX} ${MARK_BOX}`;
+const VIEWBOX = MARK_SQUARE_VIEWBOX;
 
 function a11y(label?: string) {
   return label ? { role: 'img' as const, 'aria-label': label } : { 'aria-hidden': true as const };

@@ -162,3 +162,19 @@ test('a drawing frame shows the joins only once the trace has reached them', () 
   assert.equal(f1.d, curvePath(LOGO_H + s.e));
   assert.equal(f1.joins, markJoins(f1.d).d);
 });
+
+test('the logo is centered in its square box: equal margins left and right, and top and bottom', async () => {
+  const g = await import('../../src/components/brand/markGeometry.ts');
+  const w = g.MARK_STROKE / 2;
+  let x0 = g.MARK_DOT.cx - g.MARK_DOT.r, x1 = g.MARK_DOT.cx + g.MARK_DOT.r, y0 = g.MARK_DOT.cy - g.MARK_DOT.r, y1 = g.MARK_DOT.cy + g.MARK_DOT.r;
+  for (const [x, y] of g.flatten(g.parsePath(g.MARK_PATH), 512)) {
+    x0 = Math.min(x0, x - w); x1 = Math.max(x1, x + w); y0 = Math.min(y0, y - w); y1 = Math.max(y1, y + w);
+  }
+  // the measured outer edges match the recorded bounds
+  for (const [k, v] of Object.entries({ x0, x1, y0, y1 })) assert.ok(Math.abs(v - g.MARK_BOUNDS[k]) < 0.6, `${k} ${v}`);
+  const [vx, vy, vw, vh] = g.MARK_SQUARE_VIEWBOX.split(' ').map(Number);
+  assert.ok(Math.abs((x0 - vx) - (vx + vw - x1)) < 1, `left ${x0 - vx} vs right ${vx + vw - x1}`);
+  assert.ok(Math.abs((y0 - vy) - (vy + vh - y1)) < 1, `top ${y0 - vy} vs bottom ${vy + vh - y1}`);
+  const [tx, ty, tw, th] = g.MARK_TIGHT_VIEWBOX.split(' ').map(Number);
+  assert.ok(Math.abs((x0 - tx) - (tx + tw - x1)) < 1 && Math.abs((y0 - ty) - (ty + th - y1)) < 1, 'tight box centered');
+});
