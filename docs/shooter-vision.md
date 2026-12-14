@@ -65,6 +65,8 @@ The row it adds is the median distance and target speed of the scoring shots. Th
 
 The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note.
 
+To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. While a shot has no result, **Made (M)** and **Missed (N)** rate the oldest such shot; the M and N keys do the same when the cursor is not in a field.
+
 The result buttons use the words of the [season rules](settings.md#season-rules): for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score**, **High**, **Low**, and **Miss**. Shots saved by older versions keep their words.
 
 Each row also keeps what the robot reported when the shot was recorded. A column stays empty when the robot does not send it.
@@ -81,7 +83,7 @@ Each row also keeps what the robot reported when the shot was recorded. A column
 
 **During a practice match.** When a result counts toward a scoring achievement of the pack, the row offers **+1** with the achievement's name to count the shot on the [practice scorer](practice-match.md#score-the-match), and then says **Counted on the scorer**. A result that only feeds an estimate gets no button: BIOBUZZ **Into CELL** feeds the HIVE TIP estimate, and you count the tip itself on the scorer.
 
-**Add a row per launch** (shown when the robot sends a launch count, see [Game counts](robot-api.md#game-counts)) adds a row each time the count goes up, such as "Launch detected at 1:12, choose a result". You choose the result; Kinetic never fills it in.
+**Add a row per launch** (shown, and on by default, when the robot sends a launch count, see [Game counts](robot-api.md#game-counts)) adds a row each time the count goes up, such as "Launch detected at 1:12, choose a result". You choose the result; Kinetic never fills it in.
 
 **Make rate** in the toolbar is the shots that hit out of the shots with a result.
 

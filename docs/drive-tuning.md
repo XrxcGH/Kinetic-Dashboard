@@ -9,7 +9,7 @@ Drive Tuning is a practice and pit tool. It sends nothing in competition mode, a
 - The Kinetic robot library that ships with this app, deployed to the robot. It adds the OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic"). Tests run only while that OpMode is in INIT or running; the page has an **INIT** button for it.
 - The desktop app and your project folder, to read and write your code. In a web browser you can still pick a drive library, run tests, and update values on the robot.
 - A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable.
-- Clear floor space (each test says how much), and one person at the laptop with a hand near **STOP** or **Esc**.
+- Clear floor space (each test says how much) and a tape measure for the push tests. Keep the Driver Hub in your hand while tests run; a gamepad registered on the Driver Station lets you start and stop tests from the robot (see [Working alone](#working-alone)).
 
 To try it without a robot, run the simulator with its drive robot (`--profile drive`; see **Simulator** in the Kinetic repository's `robot/README.md`).
 
@@ -19,12 +19,24 @@ The page has four steps. Each one unlocks when the one before it is done; a lock
 
 | Step | What you do |
 |---|---|
-| **Setup** | Pick the drive library, check the code, the hardware names, and the safety card. |
-| **Run tests** | Run the tests in order; each one says what it needs and how much space. |
+| **Setup** | Pick the drive library, check the code and the hardware names, read the safety card, and practice stopping once. |
+| **Run tests** | Run the tests in order; each card says what it needs and how much space, and has its own **Start**. |
 | **Apply** | Update the values on the robot, write them to the code, then build and deploy. |
 | **Confirm and try it** | Check that the new values are in use, then drive the validation runs. |
 
-The column at the right always shows **STOP** (also **Esc**), what the robot is doing, and any fault. Leaving the page while a test runs asks first and stops the test.
+The **Status** column at the right shows whether tests can run, the battery, the gamepad remote, and **STOP** (also **Esc**) with what the robot is doing and any fault. Leaving the page while a test runs asks first and stops the test.
+
+## Working alone
+
+One person can run every test. The general rules are in [Starting and stopping a test](tuning.md#starting-and-stopping-a-test); for Drive Tuning:
+
+- Turn the laptop screen toward the test area and keep the Driver Hub in your hand. While a test runs, the run view shows the countdown, the time used, and a large **STOP**, readable from across the room.
+- **Practice stop** is on the Setup step's safety card, once per app session.
+- **Stops**: any key, a click, **STOP**, or gamepad **X** stops a test that moves; **STOP** on the Driver Hub always works. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**.
+- **Gamepad remote**: **LB** and **RB** together start the test you picked on the laptop, and **X** stops it. The **Status** column says whether it is ready.
+- **Time limits**: **Feedback tuning** and **PIDF loops** stop after 45 seconds, **Feedforward check** and **Centripetal scaling** after 60, and **Localization test** after 2 minutes. The other tests use the robot's own limits.
+- **Sounds**: the countdown ticks and a sound marks the end. Turn them off, or have the steps said out loud, in **Run options** on any test card.
+- **Require holding the button** in **Run options** brings back hold-to-run: every test that moves runs only while you hold its button (or **Enter**), and letting go stops it. The Space card then has its own **The space is clear** button, and the time limits above are not sent.
 
 ## Setup
 
@@ -62,7 +74,9 @@ Use the names from the robot's configuration. For each drive motor, set the name
 
 ### Safety card
 
-The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, the hub firmware (older than 1.8.2, or different on two hubs, gives wrong encoder speeds; update it with the REV Hardware Client), clear floor space, one person at **STOP** or **Esc**, and that powered tests run only while someone holds the run button. Check **I read the safety card, and a teammate knows where STOP is.**, then **Next: Run tests**.
+The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, the hub firmware (older than 1.8.2, or different on two hubs, gives wrong encoder speeds; update it with the REV Hardware Client), clear floor space, and how to stop a test. Press **Practice stopping**: a 5 s countdown starts and nothing moves. Stop it the way you would stop a real test (for example with **Esc**), and the card says you are ready. Then press **Next: Run tests**. The drill counts once per app session, on every page.
+
+With **Require holding the button** on (see [Working alone](#working-alone)), the card asks instead for **I read the safety card, and a teammate knows where STOP is.**
 
 ## Run tests
 
@@ -70,12 +84,11 @@ The list shows the tests in the order your library needs them. Each test says wh
 
 Before a test starts:
 
-- The **Space** card shows the floor it needs, in tiles and inches, drawn to scale. Clear it and confirm, once per test each session.
-- **Top speed**, **Coast deceleration**, **Heading braking**, and (Pedro Pathing 2.x) **Predictive braking** run at full power: allow full power once per session.
-- **Powered tests** run only while you hold **Hold to run** (or **Enter**). Letting go stops the robot. Push tests (you push the robot) stop when the robot is still.
-- **Space** never stops a test. **STOP** and **Esc** always do.
+- The **Space** card shows the floor it needs, in tiles and inches, drawn to scale. The first time you run a test in a session, its Start reads **Space is clear: start**: clear the space, then press it.
+- **Top speed**, **Coast deceleration**, **Heading braking**, and (Pedro Pathing 2.x) **Predictive braking** run at full power: press **Allow full power this session** on the Space card once per session.
+- **Start, countdown, and stops.** A test that moves starts after a short countdown, then runs until it ends. Any key, a click, **STOP**, or gamepad **X** stops it. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**. A push or turn by hand starts at once and ends by itself when the robot has been still for a few seconds; **Esc**, **STOP**, or gamepad **X** stops it sooner. See [Starting and stopping a test](tuning.md#starting-and-stopping-a-test).
 
-The robot also stops a test by itself when the laptop's link drops for 250 ms, at the test's time and distance limits, and when its guard trips (a brownout sign, an over-current or stalled motor, a hub that stops responding or resets, or no battery). A fault stays until you fix the cause and press **Clear**; new tests stay blocked until then.
+The robot also stops a test by itself when the laptop's link drops for 250 ms, at the test's time and distance limits, and when its guard trips (a brownout sign, an over-current or stalled motor, a hub that stops responding or resets, or no battery). Kinetic stops a test when the wheels turn but the robot's position does not change, and when the robot stops sending test data; Directions and the tests you do by hand have no position check, and a run without one says **No frozen-position check on this run.** A fault stays until you fix the cause and press **Clear**; new tests stay blocked until then.
 
 ### The tests
 
@@ -85,7 +98,7 @@ The robot also stops a test by itself when the laptop's link drops for 250 ms, a
 | **Directions** | Spins each wheel briefly, one at a time and then in patterns, and checks which way each motor and encoder turns. On the floor, or on a block. | 36 × 36 in |
 | **Forward push** | You push the robot straight forward along a tape measure; Kinetic compares the ticks with the distance you type (inches per tick). | 72 × 24 in |
 | **Lateral push** | The same to the robot's left (mecanum). | 24 × 72 in |
-| **Spin for offsets** | Turns half a turn (powered or by hand) and solves where the localizer's pods sit from the center. | 36 × 36 in |
+| **Spin for offsets** | Turns half a turn (by hand, the default, or powered) and solves where the localizer's pods sit from the center. | 36 × 36 in |
 | **OTOS calibration** | The OTOS angular scalar from turns, and the linear scalar from a push along a tape measure. | 36 × 36 in, plus a lane for the push |
 | **Forward ramp** | Slowly raises the power while the robot drives forward, then fits the static power (kS) and the velocity gain (kV). | 96 × 24 in |
 | **Lateral ramp** | The same while strafing left, to measure how much slower the robot strafes (mecanum). | 24 × 96 in |
@@ -97,12 +110,12 @@ The robot also stops a test by itself when the laptop's link drops for 250 ms, a
 | **Heading response** | A short turn burst, for Pedro Pathing's heading gain. | 36 × 36 in |
 | **Braking distance** | Drives at several powers and brakes, to fit the braking distance against the speed. | 96 × 24 in |
 | **Translational response** | Short bursts forward and left, for Pedro Pathing's translational gains. | 72 × 72 in |
-| **PIDF loops** | Pedro Pathing 2.x. Turns off every loop in your follower but one and measures it: the translational and heading loops hold the robot still while you push or twist it, and the drive loop drives 40 in out and back. | 64 × 36 in |
+| **PIDF loops** | Pedro Pathing 2.x. Turns off every loop in your follower but one and measures it: the translational and heading loops hold the robot still while you push or twist it, and the drive loop drives 40 in out and back. For the hold loops, press **Start** and walk over during the countdown; they run at most 0.5 power and stop after 45 seconds. If your follower cannot limit the power, the robot refuses the run and the card offers **Run without the 0.5 limit**. | 64 × 36 in |
 | **Predictive braking** | Pedro Pathing 2.x. Drives forward and back at powers from full down to 0.2, brakes each time, and fits the braking distance against the speed (kLinear and kQuadratic). Runs at full power. | 120 × 24 in |
 | **Centripetal scaling** | Pedro Pathing 2.x. Your follower drives a 20 in curve out and back, over and over, and Kinetic measures whether the robot runs wide or cuts inside the turn. | 44 × 44 in |
 | **Feedback tuning** | Follows a straight path 64 in out and back, over and over, with the feedback gains you type, and reports the tracking error of each pass. With the Kinetic follower it drives Kinetic's own follower; with Road Runner 1.0 it drives your Road Runner drive. | 84 × 24 in |
 | **Odometry check** | Short moves and turns, then a rest: checks the pose reads each move in the right direction and holds still at rest. | 84 × 84 in |
-| **Localization test** | A teammate drives with gamepad 1 at half power while the field view shows the pose; press A each time the robot is back on a floor mark. | 96 × 96 in |
+| **Localization test** | You drive with gamepad 1 at half power while the field view shows the pose. Start it with **LB** and **RB** together (or **Start** on the laptop, then walk over), press A each time the robot is back on a floor mark, and X when you are done. It stops by itself after 2 minutes. | 96 × 96 in |
 
 Which tests your library runs, in order:
 
@@ -119,13 +132,13 @@ For Road Runner 1.0, **Feedback tuning** drives your own Road Runner drive 64 in
 
 ### Results
 
-After a test, the result card shows each value: the measured value, the value before, the change, and how sure the fit is (R², the spread, and the number of samples), with a scatter plot of the fit where there is one. The label under each value says where it came from, for example **Road Runner's fit, written**, **Pedro's estimator, written**, **Kinetic's fit, written**, **Kinetic's suggestion**, or **SparkFun's formula, written**. Notes and warnings explain anything unusual, and **Stop reason** says why the test ended.
+After a test, the result card opens with a one-line verdict (**Good** or **Check it**, with the reason), then each value: the measured value, the value before, and the change. Warnings explain anything unusual, and **Stop reason** says why the test ended. **Details** shows how sure each fit is (R², the spread, and the number of samples), where each value came from (for example **Road Runner's fit, written**, **Pedro's estimator, written**, **Kinetic's fit, written**, **Kinetic's suggestion**, or **SparkFun's formula, written**), the notes, and a scatter plot of the fit where there is one.
 
-**Accept values** keeps the values for **Apply** (**Mark done** for a test that only checks). **Export CSV** saves the test's samples.
+A good result of a test that moves (except **Feedback tuning**, which you accept yourself) is kept for **Apply** by itself: the card says **Accepted.** with **Undo**. A result marked **Check it** asks **Accept anyway**. A test you do by hand is never accepted by itself: for a push, check **Pushed to (in)** (it starts at the lane length; change it if you stopped short of the tape), then press **Accept**. A short push says so and offers **Run again**. **Mark done** is for a test that only checks, and **Export CSV** saves the test's samples.
 
 ### Gain history and refine
 
-**Feedback tuning** keeps every run of the session in **Gain history**, newest first: the gains it ran with and, for each pass, the overshoot, the settling time, and the peak and RMS cross-track, heading, and along-track errors. A metric the follower does not send reads **Not measured**, never 0: Road Runner's drive sends no along-track error, so Kinetic cannot measure it there. **Restore** puts a past set of gains back in the gain fields; start the run from the safety column as usual.
+**Feedback tuning** keeps every run of the session in **Gain history**, newest first: the gains it ran with and, for each pass, the overshoot, the settling time, and the peak and RMS cross-track, heading, and along-track errors. A metric the follower does not send reads **Not measured**, never 0: Road Runner's drive sends no along-track error, so Kinetic cannot measure it there. **Restore** puts a past set of gains back in the gain fields; then press **Start** on the card.
 
 **Refine (optional)** is off until you press **Start refining**, and it needs two Feedback tuning runs first. It suggests the next gains to try, changing one gain per trial to lower the overshoot plus the settling time, and it stays inside bounds shown on the card (inside every limit Road Runner's drive checks). **Use the proposed gains** fills the gain fields; you start each trial yourself. It stops when no change helps or after 12 trials, with the reason in words, and **Restore the best set** puts the best gains back.
 
@@ -149,6 +162,8 @@ The validation runs drive the Kinetic follower over your localizer, whatever you
 | **Strafe** | 48 in left and back (mecanum). |
 | **Square** | A square with 24 in sides (mecanum). |
 | **Turn** | A quarter, a half, and a whole turn on the spot, each and back. |
+
+Pick a path under **Path**, then press **Run route** (it names the path, for example **Run route: Line**): the run starts after a short countdown and ends by itself. **Hold** (with your own follower) counts down longer, so you can walk over and push the robot.
 
 The table compares the last run before the latest apply with the last run after it (the error along the path, off the path, and in heading), with a verdict, and the graph lays both runs' errors over each other.
 
@@ -201,7 +216,7 @@ Pedro Pathing 2.x's documentation is not available offline, so Kinetic has not c
 Under **Run tests** with Pedro Pathing 3 selected, **Pedro's own AutoTune** offers **Open the AutoTune bridge**. Kinetic's own tests stay the default; the bridge runs Pedro Pathing's own tuning procedures on the robot and brings their results to **Apply**. It is **not yet tested on a robot** (a held check): treat the first run with extra care.
 
 - It is in the desktop app only, and the robot code with Pedro's tuning library must be running. Type the **Robot address** and press **List procedures**, then choose one under **Procedures on the robot**. Kinetic finds each procedure by its name.
-- Each step appears as a card: a confirmation first (**Continue** sends it), then inputs with their type and bounds and the error next to the field, then the running step. Pedro sends no samples, so there are no graphs.
+- Each step appears as a card: a confirmation first (**Continue** starts the step's OpMode 3 seconds later; any key or a click cancels it before then), then inputs with their type and bounds and the error next to the field, then the running step. Pedro sends no samples, so there are no graphs.
 - **STOP** ends the running step and then the procedure. Kinetic cannot stop every step: a step whose `canStop` is false (every Foresight step, and any step Pedro reports as one it cannot stop) first shows a red card, **Kinetic cannot stop this step**. Check **I will keep a hand on the Driver Station STOP during this step.** before **Continue** works, and keep your hand there: **STOP** in the bridge does not end that step, only the Driver Station STOP does. The card also offers Kinetic's own **Top speed** and **Coast deceleration** tests, which STOP does end.
 - Results appear mapped onto your library's values; **Accept** sends them to **Apply** with Kinetic's own results, and each is written through the normal writer, with a diff and a backup. Pedro's generated code is shown read-only and never pasted. A result Kinetic does not know can be bound to a field with **Bind to a field**.
 - In competition mode the bridge sends nothing, and **STOP** is disabled with every other send, as Drive Tuning sends nothing at all in competition mode. Use the Driver Station STOP.
