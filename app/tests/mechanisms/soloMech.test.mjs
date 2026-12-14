@@ -286,7 +286,7 @@ test('Measure automatically is one run sequence over the three cards, each start
   assert.match(src, /import \{ useRunSequence, type StartFn \} from '\.\.\/\.\.\/tuning\/runSequence';/);
   assert.match(src, /const seq = useRunSequence\(stepStarts\.map\(\(startRef, i\) => \(\{ startRef, label: runLabels\[i\] \}\)\)\);/);
   for (const i of [0, 1, 2]) {
-    assert.match(src, new RegExp(`startRef=\\{cardStarts\\[${i}\\]\\}\\s+onEnded=\\{\\(e\\) => seq\\.ended\\(${i}, e\\)\\}`), `card ${i + 1}`);
+    assert.match(src, new RegExp(`startRef=\\{cardStarts\\[${i}\\]\\}\\s+onEnded=\\{\\(e, why\\) => seq\\.ended\\(${i}, e, why\\)\\}`), `card ${i + 1}`);
   }
   assert.match(src, /confirmFreeToMove\(name\);\s+\}\s+seq\.start\(\);/);
   assert.match(src, /\{p\.onBlocks \? 'Start all three' : 'Free to move: start all three'\}/, 'the click that ticks the box says so');

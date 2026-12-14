@@ -234,14 +234,30 @@ export function runStateAnnounce(state: RunViewState): string {
 
 /**
  * The robot's phase text in plain words for the run view (§2.8): "waiting for a push" gives "Push the robot now" and the
- * push view; "hold still" gives "Hold still".  Anything else keeps the robot's own sentence.
+ * push view; "hold still" gives "Hold still".  Anything else keeps the robot's own sentence, starting with a capital
+ * ("ramping forward" reads "Ramping forward").
  */
 export function plainPhase(message: string | null | undefined): { state: 'running' | 'push' | 'still'; text: string | null } {
   const m = (message ?? '').trim();
   if (!m) return { state: 'running', text: null };
   if (/waiting for a push|push (it|the robot) now/i.test(m)) return { state: 'push', text: 'Push the robot now' };
   if (/hold (it )?still/i.test(m)) return { state: 'still', text: 'Hold still' };
-  return { state: 'running', text: m };
+  return { state: 'running', text: m.charAt(0).toUpperCase() + m.slice(1) };
+}
+
+/**
+ * The run view's instruction line once the countdown is over: the robot's phase in plain words while it runs (never the
+ * state word a second time, so "Hold still" shows once), else the card's own line; none once the run ended, since the
+ * countdown's "Stand back" no longer applies (the end's reason shows instead).
+ */
+export function runInstruction(
+  view: RunViewState,
+  phase: { state: RunViewState; text: string | null },
+  cardInstruction?: string,
+): string | undefined {
+  if (view === 'done' || view === 'stopped' || view === 'fault' || view === 'cancelled') return undefined;
+  if (phase.text) return phase.text === runStateWord(phase.state) ? undefined : phase.text;
+  return cardInstruction;
 }
 
 /** "0:07" for seconds. */

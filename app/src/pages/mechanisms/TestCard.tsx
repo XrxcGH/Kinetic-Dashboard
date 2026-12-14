@@ -409,7 +409,7 @@ export interface TestCardProps {
   /** Programmatic start (Measure automatically); the card makes its own when omitted (the gamepad chord). */
   startRef?: MutableRefObject<StartFn | null>;
   /** How a run this card started ended (a run sequence). */
-  onEnded?(end: RunEnd): void;
+  onEnded?(end: RunEnd, reason?: string | null): void;
 }
 
 export function TestCard(p: TestCardProps) {

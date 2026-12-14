@@ -50,7 +50,9 @@ import { sysidNameSets, sysidScale, sysidWpilibNamesOn, sysidWpilog, sysidFileNa
 import { FlywheelIdCard } from './FlywheelIdCard';
 import { TestCard, Verdict, cardKey, clearCardRun, confirmFreeToMove, useCardRun, useMechCards, useMechTestGate, type CardRun, type MechStepProps } from './TestCard';
 import { useRunSequence, type StartFn } from '../../tuning/runSequence';
-import { useRunBusy, useRunSettings } from '../../tuning/runSettings';
+import { practicedThisSession, useRunBusy, useRunSettings } from '../../tuning/runSettings';
+import { PracticeStop } from '../../tuning/PracticeStop';
+import { PRACTICE_PASS_LINGER_MS } from '../../tuning/TestControls';
 
 const CATALOG = parseMotorCatalog(catalogJson);
 
@@ -398,6 +400,22 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
     if (p.onBlocks) ticked.current = false;
   }, [p.onBlocks]);
   const freeOk = () => p.onBlocks || ticked.current;
+  // Before the session's Practice stop, "Start all three" shows the drill here (as a card's Start does in its card); once
+  // it passes, its "You are ready" stays a moment, then focus goes back to the button.
+  const [drill, setDrill] = useState(false);
+  const allBtn = useRef<HTMLButtonElement>(null);
+  const drillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (drillTimer.current) clearTimeout(drillTimer.current);
+  }, []);
+  const onDrillPass = () => {
+    if (drillTimer.current) clearTimeout(drillTimer.current);
+    drillTimer.current = setTimeout(() => {
+      drillTimer.current = null;
+      setDrill(false);
+      allBtn.current?.focus();
+    }, PRACTICE_PASS_LINGER_MS);
+  };
 
   // One Start runs all three: each step opens its card, then starts it through the card's own start (startRef) once the
   // card's controls are mounted.  The cards' onEnded tell the sequence how each run ended.
@@ -572,11 +590,16 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         {!requireHold && (
           <div className="mx-char-run">
             <button
+              ref={allBtn}
               type="button"
               className="btn go mx-char-all"
               disabled={!!p.blockedReason || !!gateAll || runs.length > 0 || running || runBusy || seq.state === 'running'}
               aria-describedby={`${id}-run-why`}
               onClick={() => {
+                if (!practicedThisSession()) {
+                  setDrill(true);
+                  return;
+                }
                 if (!p.onBlocks) {
                   ticked.current = true;
                   confirmFreeToMove(name);
@@ -600,6 +623,11 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
                         : 'About 30 seconds.'}
               </span>
             </p>
+            {drill && (
+              <div className="tc-prompt" role="group" aria-label="Practice stop">
+                <PracticeStop compact onPass={onDrillPass} />
+              </div>
+            )}
           </div>
         )}
         <ul className="mx-char-parts" aria-label="Parts measured">
@@ -644,7 +672,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         startLabel={runLabels[0]}
         holdStartLabel="Hold to ramp"
         startRef={cardStarts[0]}
-        onEnded={(e) => seq.ended(0, e)}
+        onEnded={(e, why) => seq.ended(0, e, why)}
         blockedReason={cardBlock(0, qs)}
         inputs={[{ key: 'voltsPerS', label: 'Ramp rate', unit: 'V/s', default: 1, min: 0.25, max: 4, step: 0.05 }]}
         params={(v) => testParams(name, k, { voltsPerS: v.voltsPerS, reverse: true })}
@@ -668,7 +696,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         startLabel={runLabels[1]}
         holdStartLabel={`Hold to step ${up}`}
         startRef={cardStarts[1]}
-        onEnded={(e) => seq.ended(1, e)}
+        onEnded={(e, why) => seq.ended(1, e, why)}
         blockedReason={cardBlock(1, dynF)}
         inputs={stepInputs}
         params={(v) => testParams(name, k, { volts: v.volts, durationS: v.durationS, direction: 1 })}
@@ -691,7 +719,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         startLabel={runLabels[2]}
         holdStartLabel={`Hold to step ${down}`}
         startRef={cardStarts[2]}
-        onEnded={(e) => seq.ended(2, e)}
+        onEnded={(e, why) => seq.ended(2, e, why)}
         blockedReason={cardBlock(2, dynR)}
         inputs={stepInputs}
         params={(v) => testParams(name, k, { volts: v.volts, durationS: v.durationS, direction: -1 })}

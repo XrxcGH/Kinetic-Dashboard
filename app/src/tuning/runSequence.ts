@@ -29,8 +29,8 @@ export interface RunSequence {
   subscribe(fn: (s: SequenceSnapshot) => void): () => void;
   /** Starts run 1; false when it was refused (the sequence is then cancelled). */
   start(): boolean;
-  /** Run `index` ended this way. */
-  ended(index: number, end: RunEnd): void;
+  /** Run `index` ended this way; a refused start's reason (the robot's own sentence) is added to the message. */
+  ended(index: number, end: RunEnd, reason?: string | null): void;
   /** Cancels the rest (any cancel input between runs, leaving the page, unmount). */
   cancel(reason?: string): void;
 }
@@ -76,10 +76,10 @@ export function createRunSequence(labels: readonly string[], startStep: (index: 
       if (snap.state === 'running' || total === 0) return false;
       return run(0);
     },
-    ended(index, end) {
+    ended(index, end, reason) {
       if (snap.state !== 'running' || index !== snap.index) return;
       if (end !== 'done') {
-        stopAt(index, end);
+        stopAt(index, end, end === 'refused' ? (reason ?? undefined) : undefined);
         return;
       }
       if (index >= total - 1) {
@@ -105,8 +105,8 @@ export interface RunSequenceApi extends SequenceSnapshot {
   /** One click: starts run 1 (returns false when refused). */
   start(): boolean;
   cancel(reason?: string): void;
-  /** Wire each step's TestControls onEnded here: onEnded={(e) => seq.ended(i, e)}. */
-  ended(index: number, end: RunEnd): void;
+  /** Wire each step's TestControls onEnded here: onEnded={(e, why) => seq.ended(i, e, why)}. */
+  ended(index: number, end: RunEnd, reason?: string | null): void;
 }
 
 /** React: a run sequence over the steps' start refs, cancelled on unmount. */
@@ -139,6 +139,6 @@ export function useRunSequence(steps: readonly RunSequenceStep[], opts: { gapS?:
     ...snap,
     start: () => seqRef.current?.start() ?? false,
     cancel: (reason) => seqRef.current?.cancel(reason),
-    ended: (index, end) => seqRef.current?.ended(index, end),
+    ended: (index, end, reason) => seqRef.current?.ended(index, end, reason),
   };
 }

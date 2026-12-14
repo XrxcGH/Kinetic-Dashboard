@@ -121,6 +121,13 @@ test('stop reasons are plain sentences, each distinct; the run view words and le
   assert.deepEqual(R.plainPhase('waiting for a push'), { state: 'push', text: 'Push the robot now' });
   assert.deepEqual(R.plainPhase('pushed: hold still to finish'), { state: 'still', text: 'Hold still' });
   assert.deepEqual(R.plainPhase('Ramping'), { state: 'running', text: 'Ramping' });
+  assert.deepEqual(R.plainPhase('motor 1, settling'), { state: 'running', text: 'Motor 1, settling' });
+  // the instruction never repeats the state word, and a run that ended drops the countdown's line
+  assert.equal(R.runInstruction('still', R.plainPhase('pushed: hold still to finish'), 'Push the robot straight forward to the end tape.'), undefined);
+  assert.equal(R.runInstruction('push', R.plainPhase('waiting for a push'), 'Stand back.'), 'Push the robot now');
+  assert.equal(R.runInstruction('running', R.plainPhase('stepping at 3.5 V'), 'Stand back.'), 'Stepping at 3.5 V');
+  assert.equal(R.runInstruction('running', R.plainPhase(null), 'Stand back.'), 'Stand back.');
+  for (const v of ['done', 'stopped', 'fault', 'cancelled']) assert.equal(R.runInstruction(v, R.plainPhase(null), 'Stand back.'), undefined, v);
   assert.equal(R.progressText(7, 45), '0:07 of 0:45');
   assert.equal(R.progressText(75.4), '1:15');
   assert.equal(R.hintFor('stand', false, true), 'Starts after a short countdown. Any key, a click, STOP, or gamepad X stops it.');

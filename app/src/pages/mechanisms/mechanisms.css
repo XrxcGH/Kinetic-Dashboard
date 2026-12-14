@@ -1413,7 +1413,8 @@
   cursor: pointer;
   width: fit-content;
   max-width: 100%;
-  padding: 2px 0;
+  min-height: 24px;
+  padding: 3px 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
@@ -1459,6 +1460,9 @@
 .mx-char-run > .mx-note {
   flex: 1 1 220px;
   min-width: 0;
+}
+.mx-char-run > .tc-prompt {
+  flex: 1 1 100%;
 }
 .mx-howto > summary {
   cursor: pointer;

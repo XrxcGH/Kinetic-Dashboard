@@ -66,6 +66,20 @@ test('a refused start of the next run ends the sequence with the refusal', async
   assert.match(seq.get().message, /could not start, so the rest did not run\. Clear the fault first\./);
 });
 
+test("the robot refusing a run after its countdown ends the sequence with the robot's reason; other ends add no reason", async () => {
+  const { seq } = await setup();
+  seq.start();
+  seq.ended(0, 'done');
+  seq.ended(1, 'done');
+  seq.ended(2, 'refused', 'The arm is already at its lower soft limit: move it away first.');
+  assert.equal(seq.get().state, 'cancelled');
+  assert.equal(seq.get().message, 'Run 3 of 3 (Quick step down) could not start. The arm is already at its lower soft limit: move it away first.');
+  const b = await setup();
+  b.seq.start();
+  b.seq.ended(0, 'stopped', 'Stopped with a key.');
+  assert.equal(b.seq.get().message, 'Run 1 of 3 (Slow ramp) stopped, so the rest did not run.');
+});
+
 test('the gap countdown being cancelled (a key, a click, leaving) ends the rest; late ends of other runs are ignored', async () => {
   const { seq, calls } = await setup();
   seq.start();

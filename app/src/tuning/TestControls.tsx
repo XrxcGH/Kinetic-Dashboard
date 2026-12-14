@@ -54,6 +54,7 @@ import {
   REFUSE_PRACTICE,
   REFUSE_SPEC_CHANGED,
   resolveKind,
+  runInstruction,
   startFocusOk,
   startLabelFor,
   STOP_REASON_BLUR,
@@ -118,8 +119,8 @@ export interface TestControlsProps {
   liveEdit?: boolean;
   /** Programmatic start (the gamepad chord, a run sequence): the same path as a click; returns the refusal or null. */
   startRef?: MutableRefObject<StartFn | null>;
-  /** How a run this control started ended (or its countdown, or its start request). */
-  onEnded?(end: RunEnd): void;
+  /** How a run this control started ended (or its countdown, or its start request), and why when it did not finish. */
+  onEnded?(end: RunEnd, reason?: string | null): void;
   /** Frozen-position watchdog options (drive cards pass them); null or omitted = no pose rules (the stalled-stream stop stays). */
   watch?: FrozenPoseOptions | null;
   /** The run view's title (default: the start label). */
@@ -384,7 +385,7 @@ export function TestControls({
     setEnded({ end, reason: why ?? null });
     const s = getRunSettings();
     playCue(end === 'done' ? 'done' : end === 'fault' ? 'fault' : 'stopped', s);
-    latest.current.solo.onEnded?.(end);
+    latest.current.solo.onEnded?.(end, why ?? null);
   }, [state.phase, state.startedAt, state.fault, state.stopReason]);
 
   // A countdown that was cancelled shows as ended too.
@@ -392,7 +393,7 @@ export function TestControls({
     if (countdown.state !== 'cancelled' || !capRef.current || endedRef.current) return;
     endedRef.current = true;
     setEnded({ end: 'cancelled', reason: countdown.reason });
-    latest.current.solo.onEnded?.('cancelled');
+    latest.current.solo.onEnded?.('cancelled', countdown.reason);
   }, [countdown.state, countdown.reason]);
 
   // The run view closes by itself a few seconds after the end.
@@ -432,7 +433,7 @@ export function TestControls({
     endedRef.current = true;
     setCap(captureFor('laptop', title));
     setEnded({ end: 'refused', reason: text });
-    latest.current.solo.onEnded?.('refused');
+    latest.current.solo.onEnded?.('refused', text);
     return text;
   }
 
@@ -556,7 +557,7 @@ export function TestControls({
     endedRef.current = true;
     playCue('fault', getRunSettings());
     setEnded({ end: 'refused', reason: text });
-    latest.current.solo.onEnded?.('refused');
+    latest.current.solo.onEnded?.('refused', text);
   }
 
   function fire(c: Captured) {
@@ -818,7 +819,7 @@ export function TestControls({
           mode={cap.band ? 'band' : 'full'}
           state={view}
           title={cap.title}
-          instruction={view === 'counting' ? countdownInstruction(cap) : (phaseView.text ?? cap.instruction)}
+          instruction={view === 'counting' ? countdownInstruction(cap) : runInstruction(view, phaseView, cap.instruction)}
           keyNumber={keyNumber}
           secondsLeft={countdown.secondsLeft}
           elapsedS={ownActive ? state.elapsedS : undefined}
