@@ -19,7 +19,7 @@ export function RunOptions({ disabled }: RunOptionsProps) {
   const walkChoices: number[] = [];
   for (let v = WALK_UP_RANGE.min; v <= WALK_UP_RANGE.max; v += 5) walkChoices.push(v);
   return (
-    <div className="tc-opts">
+    <>
       <button
         type="button"
         className="btn small tc-opts-btn"
@@ -114,6 +114,6 @@ export function RunOptions({ disabled }: RunOptionsProps) {
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

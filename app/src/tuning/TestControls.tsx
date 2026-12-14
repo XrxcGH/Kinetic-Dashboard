@@ -709,7 +709,7 @@ export function TestControls({
 
   return (
     <section className="tc" aria-label="Test controls">
-      <div className="tc-row">
+      <div className={`tc-row${hideIdleStop ? ' tc-row-slot' : ''}`}>
         {spec &&
           (holdPath ? (
             <button
@@ -753,8 +753,10 @@ export function TestControls({
             STOP
           </button>
         )}
-        {/* callers written before click mode (no kind) get no Run options: none of them applies to their runs */}
-        {spec && !legacy && kind !== 'hold' && <RunOptions disabled={busy} />}
+        {/* callers written before click mode (no kind) get no Run options: none of them applies to their runs.  With
+            hideIdleStop the card's STOP takes the Run options place while it shows (the two share one box), so the row
+            does not reflow when a run starts or ends. */}
+        {spec && !legacy && kind !== 'hold' && !(hideIdleStop && busy) && <RunOptions disabled={busy} />}
       </div>
 
       {spec && !holdPath && prompt === 'practice' && (

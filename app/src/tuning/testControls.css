@@ -146,13 +146,17 @@
 
 /* Run options (RunOptions.tsx): a disclosure that opens in place, so nothing floats or clips.  Its button sits in the
    row beside Start and STOP; the open panel takes a line of its own below them, so the row's buttons keep their height. */
-.tc-opts {
-  display: contents;
-}
 .tc-opts-btn {
   align-self: flex-start;
   min-height: 44px;
   white-space: normal;
+}
+/* A card that hides its idle STOP (hideIdleStop): Run options and STOP take turns in one slot beside Start, in the same
+   box, so STOP showing up for a run moves nothing, on Start's line or wrapped under it. */
+.tc-row-slot > .btn.tc-opts-btn {
+  align-self: stretch;
+  min-width: 120px;
+  min-height: 44px;
 }
 .tc-opts-panel {
   display: flex;
