@@ -232,28 +232,6 @@
   gap: var(--space-2);
 }
 
-/* The gamepad remote's chip on a test card. */
-.tc-chip {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 2px var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  color: var(--text-2);
-  font-size: 12px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.tc-chip-ready {
-  color: var(--text);
-  border-color: var(--go);
-}
-.tc-chip-ready .tc-ic {
-  color: var(--go);
-}
-
 /* Practice stop (PracticeStop.tsx). */
 .ps {
   display: flex;

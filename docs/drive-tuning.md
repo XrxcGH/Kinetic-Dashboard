@@ -24,7 +24,7 @@ The page has four steps. Each one unlocks when the one before it is done; a lock
 | **Apply** | Update the values on the robot, write them to the code, then build and deploy. |
 | **Confirm and try it** | Check that the new values are in use, then drive the validation runs. |
 
-The **Status** column at the right shows whether tests can run, the battery, the gamepad remote, and **STOP** (also **Esc**) with what the robot is doing and any fault. Leaving the page while a test runs asks first and stops the test.
+At the top, one line says when the robot is ready; otherwise a banner says what to fix. The **Status** column at the right shows whether tests can run, the battery, the gamepad remote, and **STOP** (also **Esc**) with what the robot is doing and any fault. A test card shows its own **STOP** only while its countdown or run is going. Leaving the page while a test runs asks first and stops the test.
 
 ## Working alone
 
@@ -36,7 +36,7 @@ One person can run every test. The general rules are in [Starting and stopping a
 - **Gamepad remote**: **LB** and **RB** together start the test you picked on the laptop, and **X** stops it. The **Status** column says whether it is ready.
 - **Time limits**: **Feedback tuning** and **PIDF loops** stop after 45 seconds, **Feedforward check** and **Centripetal scaling** after 60, and **Localization test** after 2 minutes. The other tests use the robot's own limits.
 - **Sounds**: the countdown ticks and a sound marks the end. Turn them off, or have the steps said out loud, in **Run options** on any test card.
-- **Require holding the button** in **Run options** brings back hold-to-run: every test that moves runs only while you hold its button (or **Enter**), and letting go stops it. The Space card then has its own **The space is clear** button, and the time limits above are not sent.
+- **Require holding the button** in **Run options** brings back hold-to-run: every test that moves runs only while you hold its button (or **Enter**), and letting go stops it. The Space card then has its own **The space is clear** button for every test, the ones by hand included, results wait for **Accept**, and the time limits above are not sent.
 
 ## Setup
 
@@ -134,7 +134,7 @@ For Road Runner 1.0, **Feedback tuning** drives your own Road Runner drive 64 in
 
 After a test, the result card opens with a one-line verdict (**Good** or **Check it**, with the reason), then each value: the measured value, the value before, and the change. Warnings explain anything unusual, and **Stop reason** says why the test ended. **Details** shows how sure each fit is (R², the spread, and the number of samples), where each value came from (for example **Road Runner's fit, written**, **Pedro's estimator, written**, **Kinetic's fit, written**, **Kinetic's suggestion**, or **SparkFun's formula, written**), the notes, and a scatter plot of the fit where there is one.
 
-A good result of a test that moves (except **Feedback tuning**, which you accept yourself) is kept for **Apply** by itself: the card says **Accepted.** with **Undo**. A result marked **Check it** asks **Accept anyway**. A test you do by hand is never accepted by itself: for a push, check **Pushed to (in)** (it starts at the lane length; change it if you stopped short of the tape), then press **Accept**. A short push says so and offers **Run again**. **Mark done** is for a test that only checks, and **Export CSV** saves the test's samples.
+A good result of a test that moves (except **Feedback tuning**, which you accept yourself) is kept for **Apply** by itself: the card says **Accepted.** with **Undo**. With **Require holding the button** on, every result waits for **Accept** instead. A result marked **Check it** asks **Accept anyway**. A test you do by hand is never accepted by itself: for a push, check **Pushed to (in)** (it starts at the lane length; change it if you stopped short of the tape), then press **Accept**. A short push says so and offers **Run again**. **Mark done** is for a test that only checks, and **Export CSV** saves the test's samples.
 
 ### Gain history and refine
 

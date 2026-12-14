@@ -3,10 +3,11 @@
 // what it does, how to run it, its own Start (one click; soloPlan.ts gives each test its start kind, budget, and limits),
 // the Space card, expert settings under "More", the live graph while it runs, and the result of its last run: a verdict
 // line, each value with the previous value and the change, and the confidence, the estimator, the scatter, and the graph
-// under "Details".  A good powered result is accepted by itself with Undo; a hand or flagged result asks first.  "Next"
-// selects the next test and never starts it.  Road Runner 1.0's feedback step runs through the team's own drive
-// (OrderStep.follower "rr1": DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step, should a
-// profile have one, has the student type the gains from the library's own tuner.
+// under "Details".  A good powered result is accepted by itself with Undo (click mode only; "Require holding the button"
+// keeps the manual Accept); a hand or flagged result asks first.  "Next" selects the next test and never starts it.
+// Road Runner 1.0's feedback step runs through the team's own drive (OrderStep.follower "rr1":
+// DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step, should a profile have one, has the
+// student type the gains from the library's own tuner.
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
 import type { DriveTestKind } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -369,7 +370,8 @@ function TestCard({
   const nameProblem = setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.';
   const spaceOk = hasSpaceAck(state.acks, profile, test);
   // Click mode: the Start records the Space card's acknowledgment ("Space is clear: start"), so it is not a block here.
-  const ackOnStart = !holdPath;
+  // "Require holding the button" keeps the Space card's own button for every test, hand tests included (§2.11).
+  const ackOnStart = !holdPath && !runSettings.requireHold;
   const fullPower = isFullPower(test);
   const prereqOk = step.state === 'ready' || step.state === 'done';
   const gateReason = driveStartBlocked({
@@ -537,6 +539,7 @@ function TestCard({
               blockedReason={blockedReason}
               escToStop={false}
               showFault={false}
+              hideIdleStop
               title={label}
               budgetS={displayCapS(test, variant, runSettings.requireHold)}
               instruction={soloInstruction(test, variant)}
@@ -792,13 +795,15 @@ function ResultCard({
   const capped = hasWalkUpCap(record.test, record.variant) && typeof cap === 'number' && cap < 1;
   const handled = state.autoHandled.includes(record.id);
   const undoable = !!state.autoUndo[record.id] && (accepted || markedDone);
+  // "Require holding the button" keeps today's manual Accept (no automatic accept with Undo).
+  const holdMode = useRunSettings().requireHold;
 
   // The automatic accept (D4): decided once per run, after the result settles (late sample chunks), for a fresh run only.
   // The decision reads the latest analysis through a ref, so the page's other updates (the battery reading, the store)
   // never restart the settle timer; only a new or updated run does.
   const decide = useRef<() => void>(() => {});
   decide.current = () => {
-    const yes = autoAccepts({ kind, liveEdit, ok: a.ok, flagged: verdict.flagged || shortPush, finished }) && !accepted && !markedDone;
+    const yes = autoAccepts({ kind, liveEdit, ok: a.ok, flagged: verdict.flagged || shortPush, finished, holdMode }) && !accepted && !markedDone;
     if (yes) drivePage.autoAccept(record.id, a, record.variant, required, false);
     else drivePage.autoSkip(record.id);
   };

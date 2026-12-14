@@ -1,6 +1,8 @@
 // The controls every tuning test page shares (item 7 plan P5; MECHANISM-TOOLS-SPEC §8.2, §8.3, D14; DRIVE-TUNING-SPEC
 // §5.5; SOLO-TESTING-SPEC §2 and §3): an always-visible STOP (reachable by Tab), the test's Start, Esc handled at page
-// level while this is mounted, the status line (icon plus words), and the latched fault card with Clear.
+// level while this is mounted, the status line (icon plus words), and the latched fault card with Clear.  A test card on
+// a page whose title bar and status rail already show STOP passes hideIdleStop: its own STOP then shows only while its
+// countdown or a run is going.
 //
 // Start kinds (SOLO-TESTING-SPEC §2.2; runModel.ts).  With no `kind`, a caller written before click mode keeps today's
 // behavior: hold-to-run callers get the hold path (today's code and label) and the others a Hand run whose run view is
@@ -19,7 +21,7 @@
 // click, STOP, blur, a hidden page, leaving the page, unmount, the stale gamepad stop, and the frozen-position watchdog
 // with the stalled-stream stop.  Hand runs and band-view (live edit) runs: Esc, STOP, blur, hidden, leave, and unmount.
 // Every guard is enforced on the robot; this mirrors it.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
 import type { TestTarget } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { useNav } from '../lib/nav';
@@ -129,6 +131,11 @@ export interface TestControlsProps {
   fullPower?: boolean;
   /** The space the test needs, shown during the countdown. */
   space?: ReactNode;
+  /**
+   * Hide this control's STOP while nothing counts down or runs (test cards on pages whose title bar and status rail
+   * already show STOP).  It shows again for the countdown and the run; Esc, gamepad X, and the run view are unchanged.
+   */
+  hideIdleStop?: boolean;
 }
 
 /** The same test: equal JSON (a page memo may rebuild an equal spec with a new identity). */
@@ -209,6 +216,7 @@ export function TestControls({
   escToStop = true,
   onStartError,
   showFault = true,
+  hideIdleStop = false,
   ...solo
 }: TestControlsProps) {
   const state = useTestSession((s) => s);
@@ -644,6 +652,18 @@ export function TestControls({
   // Pages read this (useRunBusy) to disable inputs that could change the kind or the spec mid-run (§2.4).
   const ownBusy = counting || (cap != null && !ended) || ownActive;
   useEffect(() => (ownBusy ? holdRunBusy() : undefined), [ownBusy]);
+  // hideIdleStop: a STOP that leaves while it has focus (the run it stopped ended) hands focus to Start, not the page.
+  const stopEl = useRef<HTMLButtonElement | null>(null);
+  const stopHadFocus = useRef(false);
+  const stopRef = useCallback((el: HTMLButtonElement | null) => {
+    if (!el && stopEl.current && stopEl.current === document.activeElement) stopHadFocus.current = true;
+    stopEl.current = el;
+  }, []);
+  useEffect(() => {
+    if (busy || !stopHadFocus.current) return;
+    stopHadFocus.current = false;
+    startBtn.current?.focus();
+  }, [busy]);
   const clickText = startLabelFor(kind, { ack: solo.ack, base: startLabel });
   // a caller written before click mode keeps its own label on the hold button, exactly as before
   const holdText = legacy && holdToRun ? (startLabel ?? 'Hold to run') : holdLabel(startLabel);
@@ -680,7 +700,9 @@ export function TestControls({
   let view: RunViewState | null = null;
   if (cap) {
     if (counting) view = 'counting';
-    else if (ended) view = ended.end === 'done' ? 'done' : ended.end === 'fault' ? 'fault' : ended.end === 'stopped' ? 'stopped' : 'cancelled';
+    // a start that was refused (by the robot after testStart, or before anything was sent) reads "Not started"; only a
+    // countdown that was called off reads "Canceled"
+    else if (ended) view = ended.end === 'done' ? 'done' : ended.end === 'fault' ? 'fault' : ended.end === 'stopped' ? 'stopped' : ended.end === 'refused' ? 'refused' : 'cancelled';
     else view = phaseView.state;
   }
   const lines = cap ? [...cap.lines, ...(unguarded ? [UNGUARDED_LINE] : [])] : [];
@@ -719,15 +741,18 @@ export function TestControls({
               {clickText}
             </button>
           ))}
-        <button
-          type="button"
-          className="btn stop tc-stop"
-          aria-keyshortcuts="Escape"
-          onClick={onPageStop}
-        >
-          <LineIcon className="tc-ic" d={LINE_ICONS.stop} size={18} solid />
-          STOP
-        </button>
+        {(!hideIdleStop || busy) && (
+          <button
+            ref={stopRef}
+            type="button"
+            className={`btn stop tc-stop${hideIdleStop ? ' fade-in' : ''}`}
+            aria-keyshortcuts="Escape"
+            onClick={onPageStop}
+          >
+            <LineIcon className="tc-ic" d={LINE_ICONS.stop} size={18} solid />
+            STOP
+          </button>
+        )}
         {/* callers written before click mode (no kind) get no Run options: none of them applies to their runs */}
         {spec && !legacy && kind !== 'hold' && <RunOptions disabled={busy} />}
       </div>
@@ -780,13 +805,6 @@ export function TestControls({
         <p className="tc-blocked">
           <LineIcon className="tc-ic" d={LINE_ICONS.lock} size={16} />
           <span>{reason}</span>
-        </p>
-      )}
-
-      {spec && !holdPath && remote.held && remote.chip && (
-        <p className={`tc-chip${remote.ready ? ' tc-chip-ready' : ''}`}>
-          <LineIcon className="tc-ic" d={remote.ready ? LINE_ICONS.check : LINE_ICONS.info} size={14} />
-          <span>{remote.chip}</span>
         </p>
       )}
 

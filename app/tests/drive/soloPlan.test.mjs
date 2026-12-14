@@ -391,7 +391,7 @@ test('a result never starts a test: Next only selects (and clears the chord targ
   assert.match(actions, /data-accept/);
   // The automatic accept is decided once per run, on a timer keyed on the run (not on every page update).
   assert.match(src, /\}, \[handled, testActive, record\.id, record\.time, record\.run\]\);/);
-  assert.match(src, /autoAccepts\(\{ kind, liveEdit, ok: a\.ok, flagged: verdict\.flagged \|\| shortPush, finished \}\)/);
+  assert.match(src, /autoAccepts\(\{ kind, liveEdit, ok: a\.ok, flagged: verdict\.flagged \|\| shortPush, finished, holdMode \}\)/);
 });
 
 test('the Pedro bridge Continue counts down 3 s first and sends nothing before 0', () => {

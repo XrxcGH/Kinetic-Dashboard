@@ -376,6 +376,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
             startLabel={runLabel}
             escToStop={false}
             showFault={false}
+            hideIdleStop
             title={`${kind} route`}
             budgetS={confirmCapS(kind)}
             instruction={confirmInstruction(kind)}

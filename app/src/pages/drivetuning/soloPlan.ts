@@ -378,15 +378,18 @@ export interface AutoAcceptFacts {
   flagged: boolean;
   /** The robot finished the run (run.ok, no stop reason). */
   finished: boolean;
+  /** "Require holding the button" is on: the rollback mode keeps the manual Accept for every result. */
+  holdMode?: boolean;
 }
 
 /**
  * Whether a result is accepted by itself, with Undo (D4): a finished, unflagged result of a powered run.  Hand results
  * are never accepted by themselves (the tape value must be confirmed at Accept, §2.6), nor are flagged ones, nor runs
- * whose typed gains the person judges.  Nothing reaches the code until the Apply step's confirmation.
+ * whose typed gains the person judges, nor anything in "Require holding the button" mode (it keeps the manual Accept).
+ * Nothing reaches the code until the Apply step's confirmation.
  */
 export function autoAccepts(f: AutoAcceptFacts): boolean {
-  if (f.kind === 'hand') return false;
+  if (f.kind === 'hand' || f.holdMode) return false;
   return f.ok && f.finished && !f.flagged && !f.liveEdit;
 }
 

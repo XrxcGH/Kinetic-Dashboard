@@ -203,7 +203,11 @@ export function startFocusOk(doc: { hasFocus(): boolean; visibilityState: string
 
 // ------------------------------------------------------------------------------------------------ the run view's state
 
-export type RunViewState = 'counting' | 'running' | 'push' | 'still' | 'done' | 'stopped' | 'fault' | 'cancelled';
+/**
+ * 'cancelled' is a countdown the person (or a page change) called off; 'refused' is a start the robot or the app refused
+ * (after testStart, or before anything was sent), which reads "Not started" with the reason.
+ */
+export type RunViewState = 'counting' | 'running' | 'push' | 'still' | 'done' | 'stopped' | 'fault' | 'cancelled' | 'refused';
 
 /** The big state word of the run view. */
 export function runStateWord(state: RunViewState, secondsLeft?: number): string {
@@ -224,6 +228,8 @@ export function runStateWord(state: RunViewState, secondsLeft?: number): string 
       return 'Fault';
     case 'cancelled':
       return 'Canceled';
+    case 'refused':
+      return 'Not started';
   }
 }
 
@@ -255,7 +261,7 @@ export function runInstruction(
   phase: { state: RunViewState; text: string | null },
   cardInstruction?: string,
 ): string | undefined {
-  if (view === 'done' || view === 'stopped' || view === 'fault' || view === 'cancelled') return undefined;
+  if (view === 'done' || view === 'stopped' || view === 'fault' || view === 'cancelled' || view === 'refused') return undefined;
   if (phase.text) return phase.text === runStateWord(phase.state) ? undefined : phase.text;
   return cardInstruction;
 }

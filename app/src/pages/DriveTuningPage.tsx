@@ -163,8 +163,10 @@ const GATE_ICON: Record<DriveGate['tone'], IconName> = { ok: 'check', info: 'inf
 function GateCard({ gate }: { gate: DriveGate }) {
   const { busy, act } = useOpModeActions();
   const titleId = useId();
+  // Ready: one quiet line with no box, so the test card's Start sits higher on a short screen.  Every other state keeps
+  // the full banner.
   return (
-    <section className={`dt-gate dt-tone-${gate.tone}`} aria-labelledby={titleId}>
+    <section className={`dt-gate dt-tone-${gate.tone}${gate.ready ? ' dt-gate-line' : ''}`} aria-labelledby={titleId}>
       <span className="dt-gate-icon" aria-hidden>
         <Icon name={GATE_ICON[gate.tone]} size={18} />
       </span>

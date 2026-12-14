@@ -560,6 +560,7 @@ export function TestCard(p: TestCardProps) {
             startLabel={holdPath && kind !== 'hold' && p.startLabel ? (p.holdStartLabel ?? mechHoldLabel(p.startLabel)) : (p.startLabel ?? (kind === 'hold' ? 'Hold to run' : 'Start'))}
             escToStop={false}
             showFault={false}
+            hideIdleStop
             title={p.title}
             instruction={instruction}
             keyNumber={keyNumber}

@@ -284,7 +284,7 @@ test('the Tune step puts the action first and the formula under "How it works"; 
 test('Measure automatically is one run sequence over the three cards, each started through its own startRef', () => {
   const src = read('src/pages/mechanisms/CharacterizePanel.tsx');
   assert.match(src, /import \{ useRunSequence, type StartFn \} from '\.\.\/\.\.\/tuning\/runSequence';/);
-  assert.match(src, /const seq = useRunSequence\(stepStarts\.map\(\(startRef, i\) => \(\{ startRef, label: runLabels\[i\] \}\)\)\);/);
+  assert.match(src, /const seq = useRunSequence\(stepStarts\.map\(\(startRef, i\) => \(\{ startRef, label: runLabels\[i\], pause: pauses\[i\] \}\)\)\);/);
   for (const i of [0, 1, 2]) {
     assert.match(src, new RegExp(`startRef=\\{cardStarts\\[${i}\\]\\}\\s+onEnded=\\{\\(e, why\\) => seq\\.ended\\(${i}, e, why\\)\\}`), `card ${i + 1}`);
   }

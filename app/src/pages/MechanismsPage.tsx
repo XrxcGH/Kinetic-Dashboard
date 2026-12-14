@@ -66,7 +66,7 @@ import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
 import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
 import { setFreeToMoveHandler } from './mechanisms/TestCard';
-import { useGamepadRemote } from '../tuning/useGamepadRemote';
+import { useGamepadRemote, useRemoteStatus } from '../tuning/useGamepadRemote';
 import { useStopOnLeave } from '../tuning/useStopOnLeave';
 import { removalNotice, unsavedApplied } from '../mechanisms/ownership';
 import './mechanisms/mechanisms.css';
@@ -550,6 +550,8 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const battery = batteryNote(connected ? volts : undefined);
   const position = kinetic ? isPositionType(kinetic.type) : false;
   const limits = kinetic?.limits ?? null;
+  // The gamepad remote's chip lives here, on the status column, never on a test card.
+  const remote = useRemoteStatus();
 
   return (
     <aside className="mx-side" aria-labelledby={titleId}>
@@ -572,6 +574,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
                   : `${MECHANISM_TUNING_OPMODE} is not in INIT.`}
           </SafetyCheck>
           {connected && <SafetyCheck level={battery.level}>{battery.text}</SafetyCheck>}
+          {remote.chip && <SafetyCheck level={remote.ready ? 'ok' : 'unknown'}>{remote.chip}</SafetyCheck>}
         </ul>
         {connected && op.listed && !op.ready && !op.other && !competition && (
           <button

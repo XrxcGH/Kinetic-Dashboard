@@ -1,6 +1,6 @@
 // The run view (SOLO-TESTING-SPEC §2.8): opens at the start click and covers the window until a few seconds after the end,
 // readable from about 3 m: the test name, a big state word with its own icon ("Starting in 3", "Running", "Push now",
-// "Hold still", "Done", "Stopped", "Fault", "Canceled"), one instruction line, one key number, progress against the time
+// "Hold still", "Done", "Stopped", "Fault", "Canceled", "Not started"), one instruction line, one key number, progress against the time
 // limit, a large STOP, and the stop legend.  "Show the graph" shrinks it to a top band (the page stays inert, and a click
 // outside the band still stops).  Band-view runs (live edit, Calibrate's sweep) open straight into the band with the
 // page usable.  Rendered through a portal by the control that started the run; the stop inputs themselves are wired by
@@ -50,9 +50,10 @@ const ICON: Record<RunViewState, string> = {
   stopped: LINE_ICONS.stop,
   fault: LINE_ICONS.warn,
   cancelled: LINE_ICONS.stop,
+  refused: LINE_ICONS.stop,
 };
 
-const TERMINAL: ReadonlySet<RunViewState> = new Set(['done', 'stopped', 'fault', 'cancelled']);
+const TERMINAL: ReadonlySet<RunViewState> = new Set(['done', 'stopped', 'fault', 'cancelled', 'refused']);
 /** Close (and any key or click) dismisses the ended view only after this long. */
 export const CLOSE_ARM_MS = 300;
 
@@ -60,7 +61,7 @@ export const CLOSE_ARM_MS = 300;
 function toneOf(state: RunViewState): string {
   if (state === 'done') return 'ok';
   if (state === 'fault') return 'fault';
-  if (state === 'stopped' || state === 'cancelled') return 'stop';
+  if (state === 'stopped' || state === 'cancelled' || state === 'refused') return 'stop';
   if (state === 'counting') return 'count';
   return 'run';
 }
@@ -179,7 +180,7 @@ export function RunOverlay(p: RunOverlayProps) {
           {p.instruction ? `. ${p.instruction}` : ''}
         </span>
         <div className="ro-state">
-          <LineIcon className="ro-state-ic" d={ICON[p.state]} size={band ? 28 : 56} solid={p.state === 'stopped' || p.state === 'cancelled'} />
+          <LineIcon className="ro-state-ic" d={ICON[p.state]} size={band ? 28 : 56} solid={p.state === 'stopped' || p.state === 'cancelled' || p.state === 'refused'} />
           <span className="ro-word" aria-hidden="true">
             {word}
           </span>
