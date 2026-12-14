@@ -47,7 +47,7 @@ export function directionQuestion(type: MechanismType): { q: string; right: stri
 
 /** How long the checks take and how to stop them (one click starts them; "Require holding the button" keeps the hold). */
 export function checksDuration(requireHold: boolean): string {
-  return requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds. Any key, a click, or STOP stops it.';
+  return requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds.';
 }
 
 /** A signature of the devices: a nudge answer belongs to the devices it was given for. */

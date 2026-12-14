@@ -420,15 +420,24 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
   useEffect(() => {
     if (seq.state !== 'running') pending.current = null;
   }, [seq.state]);
-  // Children's effects run first, so the opened card's controls have set their start by now.
+  // Children's effects run first, so the opened card's controls have set their start by now.  The start waits one task:
+  // in the commit that mounts the card's controls, React's development double effect unmounts and remounts them right
+  // after this effect, and that would drop a countdown started here (the run view then froze at "Starting in 3").
+  const seqNow = useRef(seq);
+  seqNow.current = seq;
   useEffect(() => {
     const w = pending.current;
     if (!w || seq.state !== 'running' || seq.index !== w.i) return;
-    const fn = cardStarts[w.i].current;
-    if (!fn || open !== keys[w.i]) return;
-    pending.current = null;
-    const why = freeOk() ? fn('laptop', { minCountdownS: w.minCountdownS }) : FREE_TO_MOVE_FIRST;
-    if (why) seq.cancel(why);
+    if (!cardStarts[w.i].current || open !== keys[w.i]) return;
+    const t = setTimeout(() => {
+      const s = seqNow.current;
+      const fn = cardStarts[w.i].current;
+      if (pending.current !== w || s.state !== 'running' || s.index !== w.i || !fn || useMechCards.getState().open !== keys[w.i]) return;
+      pending.current = null;
+      const why = freeOk() ? fn('laptop', { minCountdownS: w.minCountdownS }) : FREE_TO_MOVE_FIRST;
+      if (why) s.cancel(why);
+    }, 0);
+    return () => clearTimeout(t);
   });
 
   useEffect(() => {
@@ -557,14 +566,14 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
           <span>
             {requireHold
               ? `Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. Hold the button through each run; letting go stops the ${label}. Each runs once; Reset runs them again.`
-              : `Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. One Start runs all three, with a short countdown before each. Any key, a click, or STOP stops them. Each runs once; Reset runs them again.`}
+              : `Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. One Start runs all three, with a short countdown before each. Each runs once; Reset runs them again.`}
           </span>
         </p>
         {!requireHold && (
           <div className="mx-char-run">
             <button
               type="button"
-              className="btn go small"
+              className="btn go mx-char-all"
               disabled={!!p.blockedReason || !!gateAll || runs.length > 0 || running || runBusy || seq.state === 'running'}
               aria-describedby={`${id}-run-why`}
               onClick={() => {
@@ -576,7 +585,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
               }}
               data-mech-char-all
             >
-              <Icon name="play" size={14} /> {p.onBlocks ? 'Start all three' : 'Free to move: start all three'}
+              <Icon name="play" size={18} /> {p.onBlocks ? 'Start all three' : 'Free to move: start all three'}
             </button>
             <p id={`${id}-run-why`} className="mx-note" role="status">
               <span>
@@ -588,7 +597,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
                       ? gateAll
                       : runs.length > 0
                         ? 'Reset first to run all three again.'
-                        : 'About 30 seconds. Stand back during each countdown.'}
+                        : 'About 30 seconds.'}
               </span>
             </p>
           </div>

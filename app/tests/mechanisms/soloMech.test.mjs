@@ -237,7 +237,8 @@ test('no user-facing "mentor" in pages/mechanisms', () => {
 test('the Start labels are plain verbs (§6); only JOG and the hold path say Hold', () => {
   const check = read('src/pages/mechanisms/CheckStep.tsx');
   for (const l of ['Read the modes', 'Nudge', 'Run the checks']) assert.match(check, new RegExp(`startLabel="${l}"`), l);
-  assert.equal(M.checksDuration(false), 'About 20 to 40 seconds. Any key, a click, or STOP stops it.');
+  // the card's hint under Start already says how to stop it
+  assert.equal(M.checksDuration(false), 'About 20 to 40 seconds.');
   assert.equal(M.checksDuration(true), 'About 20 to 40 seconds. Keep holding; letting go stops it.');
   assert.deepEqual(M.charRunLabels('up', 'down'), ['Slow ramp', 'Quick step up', 'Quick step down']);
   assert.deepEqual(M.charRunLabels('forward', 'in reverse'), ['Slow ramp', 'Quick step forward', 'Quick step in reverse']);
@@ -261,7 +262,8 @@ test('the Start labels are plain verbs (§6); only JOG and the hold path say Hol
   assert.match(charSrc, /holdStartLabel=\{`Hold to step \$\{up\}`\}/);
   const days = read('src/pages/testday/MechanismChecks.tsx');
   assert.match(days, /startLabel=\{servo \? 'Run the check' : 'Run the checks'\}/);
-  assert.match(days, /About 20 to 40 seconds\. Any key, a click, or STOP stops it\./);
+  assert.match(days, /'About 20 to 40 seconds\.'/);
+  assert.doesNotMatch(days, /About 20 to 40 seconds\. Any key/);
 });
 
 test('the Tune step puts the action first and the formula under "How it works"; gains have plain names', () => {
@@ -289,7 +291,7 @@ test('Measure automatically is one run sequence over the three cards, each start
   assert.match(src, /confirmFreeToMove\(name\);\s+\}\s+seq\.start\(\);/);
   assert.match(src, /\{p\.onBlocks \? 'Start all three' : 'Free to move: start all three'\}/, 'the click that ticks the box says so');
   assert.match(src, /if \(!freeOk\(\)\) return FREE_TO_MOVE_FIRST;/, 'a box unticked mid-sequence stops it');
-  assert.match(src, /One Start runs all three, with a short countdown before each\. Any key, a click, or STOP stops them\./);
+  assert.match(src, /One Start runs all three, with a short countdown before each\. Each runs once; Reset runs them again\./);
   assert.doesNotMatch(src, /testSession\.start\(/, 'never a direct start');
   for (const f of ['TestCard', 'CheckStep', 'TuneStep', 'CalibrateStep', 'FlywheelTools', 'FlywheelIdCard']) {
     assert.doesNotMatch(read(`src/pages/mechanisms/${f}.tsx`), /testSession\.start\(/, f);
@@ -346,7 +348,7 @@ async function dom() {
       `export { markFullPower, markPracticed, useRunSession } from './src/tuning/runSettings.ts';`,
       `export { ackRefusal } from './src/tuning/runModel.ts';`,
       `export { testParams } from './src/mechanisms/mechanismStore.ts';`,
-      `export { useState } from 'react';`,
+      `export { useState, StrictMode } from 'react';`,
     ]);
     D.win.document.hasFocus = () => true;
     D.sock = D.connect();
@@ -403,7 +405,7 @@ test('the gamepad chord is refused while "Allow full power" is pending, and noth
 });
 
 test('"Free to move: start all three" ticks the box at its click, opens run 1, and a key during its countdown cancels the rest', async () => {
-  const { M: X, mount, sock, win, key: press } = await dom();
+  const { M: X, mount, sock, win, key: press, flush } = await dom();
   const lift = { ...wheel({ type: 'lift', units: 'in', ticksPerUnit: 100, limits: { min: 0, max: 30 } }), feed: null };
   X.useMechCards.setState({ open: null, runs: {}, owner: null });
   // the page's store stands in: the handler ticks the box, and the panel re-renders with it ticked
@@ -418,7 +420,9 @@ test('"Free to move: start all three" ticks the box at its click, opens run 1, a
     tick = setOnBlocks;
     return X.createElement(X.CharacterizePanel, { name: NAME, kinetic: lift, onBlocks, dispatch: noop, blockedReason: null });
   }
-  const ui = await mount(X.createElement(Page));
+  // StrictMode as the app runs in development: its double effect on the newly opened card once left run 1's countdown
+  // frozen at "Starting in 3" with no stop input working
+  const ui = await mount(X.createElement(X.StrictMode, null, X.createElement(Page)));
   try {
     const all = ui.host.querySelector('[data-mech-char-all]');
     assert.ok(all, 'the one Start');
@@ -428,6 +432,11 @@ test('"Free to move: start all three" ticks the box at its click, opens run 1, a
     assert.deepEqual(ticks, [NAME], 'the click whose words say so ticks the box, once');
     assert.match(ui.host.querySelector('[data-mech-char-all]')?.textContent ?? '', /Start all three/);
     assert.equal(X.useMechCards.getState().open, X.cardKey(NAME, 'charQs'), 'run 1 opened');
+    // the opened card starts one task later (never in the commit that mounted its controls)
+    await X.act(async () => {
+      await flush();
+    });
+    assert.equal(!!win.document.querySelector('[data-run-overlay] [data-run-stop]'), true, 'run 1 counts down in the run view');
     assert.equal(sock.of('testStart').length, 0, 'nothing is sent during the countdown');
     await X.act(async () => void press('a'));
     const why = ui.host.querySelector('[data-mech-char-all]')?.getAttribute('aria-describedby');

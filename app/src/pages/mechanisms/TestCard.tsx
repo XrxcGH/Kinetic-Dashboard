@@ -658,11 +658,13 @@ function Result({ run, kinetic, title, render, liveGraph }: { run: CardRun; kine
   const fix = run.ok ? null : fixFor(run.message);
   return (
     <div className="mx-test-result" data-mech-result>
+      {/* the header's state word already says it finished: only the run's own message shows here */}
       {run.ok ? (
-        <p className="mx-callout mx-callout-ok" role="status">
-          <Icon name="check" size={16} />
-          <span>{run.message ? `Finished. ${run.message}` : 'Finished.'}</span>
-        </p>
+        run.message && (
+          <p className="mx-note" role="status">
+            <span>{run.message}</span>
+          </p>
+        )
       ) : (
         <div className="mx-callout mx-callout-warn" role="status">
           <Icon name="alert" size={16} />
@@ -795,8 +797,9 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
   return (
     <button
       type="button"
-      className="btn small mx-mark-later"
+      className={`btn small mx-mark-later${counting ? ' mx-mark-later-on' : ''}`}
       disabled={disabled && !counting}
+      aria-label={counting ? `${label}: cancel, ${cd.secondsLeft} s left` : undefined}
       onClick={() => {
         if (counting) {
           cd.cancel();
@@ -819,7 +822,7 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
       }}
       data-mech-mark-later={which}
     >
-      {counting ? `${label} in ${cd.secondsLeft} s` : `${label} in 5 s`}
+      {counting ? `Cancel (${cd.secondsLeft} s)` : `${label} in 5 s`}
     </button>
   );
 }

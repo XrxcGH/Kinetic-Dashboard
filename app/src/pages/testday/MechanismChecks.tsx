@@ -236,11 +236,15 @@ function ChecksBody({ entries, steps, selected, onEvidence }: { entries: Mechani
         <label className="mx-field mx-field-name" htmlFor={pickId}>
           <span>Mechanism</span>
           <select id={pickId} className="select small" value={entry.name} onChange={(e) => setChosen(e.target.value)} data-testday-checks-mechanism>
-            {entries.map((e) => (
-              <option key={e.name} value={e.name}>
-                {e.name} ({MECHANISM_TYPE_LABELS[toV2(e.kinetic!).type]})
-              </option>
-            ))}
+            {entries.map((e) => {
+              // "Flywheel (Flywheel)" reads as the name alone
+              const type = MECHANISM_TYPE_LABELS[toV2(e.kinetic!).type];
+              return (
+                <option key={e.name} value={e.name}>
+                  {e.name.toLowerCase() === type.toLowerCase() ? e.name : `${e.name} (${type})`}
+                </option>
+              );
+            })}
           </select>
         </label>
       )}
@@ -365,7 +369,7 @@ function MechanismCard({ entry, steps, selected, onEvidence }: { entry: Mechanis
         setup={
           servo ? undefined : (
             <p className="mx-note" style={{ margin: 0 }}>
-              <span>{requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds. Any key, a click, or STOP stops it.'}</span>
+              <span>{requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds.'}</span>
             </p>
           )
         }

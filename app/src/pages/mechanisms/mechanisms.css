@@ -1436,12 +1436,25 @@
 .mx-mark-later {
   font-variant-numeric: tabular-nums;
 }
+/* counting: reads as the active control (a border and weight, not color alone; the label says Cancel) */
+.mx-mark-later-on {
+  border-color: var(--accent);
+  font-weight: 600;
+}
 .mx-char-run {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+/* "Start all three" matches every card's Start (tuning/testControls.css .tc-start) */
+.mx-char-all {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  font-size: 15px;
+  white-space: normal;
+  text-align: center;
 }
 .mx-char-run > .mx-note {
   flex: 1 1 220px;
