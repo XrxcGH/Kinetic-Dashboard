@@ -8,16 +8,23 @@
 // Kinetic's FTC frame with the team-measured tags from the tag map, as TagMapEditor.tsx does.  The vision pose is turned
 // into the FTC frame from its topic's frame (the Field widget's frame setting when the topic names none).
 //
-// Placing the robot: on a robot, the student puts it on the mark, facing the tag, and presses Ready.  The simulator's
+// Placing the robot: on a robot, the student puts it on the mark, facing the tag, and presses Record in 5 s.  The simulator's
 // simDrag command (hello.features.simDrag) holds a mechanism, not the robot, so in the simulator the student drives the
 // robot to the mark too; the robot readout (odometry) says how far it is from the mark.
 //
 // The UI audit fills the dialog with made-up frames through accuracyAuditSeed.dev.ts (dev builds, while
 // globalThis.__kineticAudit is set): nothing moves the robot and nothing is written.
+//
+// One person (SOLO-TESTING-SPEC §4.7): 4 marks by default (2 distances x 2 angles; "More marks" adds the rest), each
+// in floor words ("48 in straight out from tag 12, facing it"; x and y under Details).  Each mark's button, "Record in 5 s",
+// counts down (useCountdown: ticks, "Step out of the camera's view"; any key or click cancels it), then waits until the vision pose
+// is steady for 1 s (steadyPose), records, chimes, and selects the next mark.  The run view (RunOverlay) shows each
+// step from across the room; while it is open, Esc stops it instead of closing the dialog.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Modal } from '../../components/Modal';
+import { Callout } from '../../components/pageKit';
 import { Icon, type IconName } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { resolveRoleTopic, topicsByRole } from '@shared/protocol';
@@ -68,6 +75,11 @@ import {
 } from '../../tuning/visionAccuracy';
 import { MEGATAG_FALLBACK_NAMES, cameraPoseStale, isZeroPose, poseOf } from './megaTag';
 import { fieldSizeOf, resolveFieldConfig, topicFrameOf, type FrameSetting } from '../../widgets/special/fieldConfig';
+import { useCountdown } from '../../tuning/useCountdown';
+import { RunOverlay } from '../../tuning/RunOverlay';
+import { CANCELLED_TEXT, REFUSE_FOCUS, isEscKey, startFocusOk, type RunViewState } from '../../tuning/runModel';
+import { playCue } from '../../tuning/runCues';
+import { getRunSettings } from '../../tuning/runSettings';
 import './vision.css';
 
 if (import.meta.env.DEV) void import('./accuracyAuditSeed.dev');
@@ -76,8 +88,116 @@ if (import.meta.env.DEV) void import('./accuracyAuditSeed.dev');
 export const ACCURACY_TEST_TOOL = {
   id: 'accuracyTest',
   label: 'Accuracy test',
-  hint: 'Place the robot at marks in front of a tag, record its vision pose, and get the error at each distance and suggested estimator std devs.',
+  hint: 'Measure the vision error at marks in front of a tag.',
 } as const;
+
+// ------------------------------------------------------------------------------------------------ one person
+
+/** "Record in 5 s": the countdown after the mark's button, so the person can step out of the camera's view. */
+export const RECORD_COUNTDOWN_S = 5;
+/** A mark's button: "Record in 5 s", or "Record again in 5 s" once it has a result. */
+export const recordLabel = (recorded: boolean) => `${recorded ? 'Record again' : 'Record'} in ${RECORD_COUNTDOWN_S} s`;
+/** The distances a person records by default, near and far: 2 distances x 2 angles = 4 marks.  "More marks" adds the rest. */
+export const FEW_DISTANCES_IN: readonly number[] = DEFAULT_DISTANCES_IN.filter((_, i) => i % 2 === 0);
+/** After the countdown, the vision pose must hold steady this long before recording starts. */
+export const STEADY_MS = 1000;
+/** Waiting for a steady pose gives up after this long (someone still in view, or the robot still rocking). */
+export const STEADY_LIMIT_MS = 15000;
+/** The ended run view closes by itself after this long (any key or click closes it sooner). */
+const RUN_LINGER_MS = 3000;
+
+export const RECORD_INSTRUCTION = "Step out of the camera's view.";
+export const SETTLE_INSTRUCTION = 'Waiting for the vision pose to hold still.';
+export const RECORDING_INSTRUCTION = 'Recording. Keep everything still.';
+export const NOT_STEADY_TEXT =
+  `The vision pose did not hold still for 1 second. Check that nothing moves in front of the camera and that it sees the tag, then press Record in ${RECORD_COUNTDOWN_S} s again.`;
+export const RECORD_CANCELLED = 'Nothing was recorded.';
+export const RECORD_STOPPED = 'Nothing was kept for this mark.';
+
+/** One reading of the vision pose while waiting for it to hold still (`t` in ms; `pose` null = no valid pose). */
+export interface PoseObs {
+  t: number;
+  pose: readonly [number, number, number] | null;
+}
+
+/** How still is still: over `windowMs`, x and y within `moveIn` and the heading within `turnDeg`; `periodMs` = the tick. */
+export interface SteadyRule {
+  windowMs: number;
+  moveIn: number;
+  turnDeg: number;
+  periodMs: number;
+}
+
+/**
+ * The rule for a mark: vision noise grows with the distance, so a far mark gets more room.  The rule rejects motion (a
+ * person walking off, the robot rocking), not the noise the test measures.
+ */
+export function steadyRuleFor(distanceIn: number): SteadyRule {
+  return { windowMs: STEADY_MS, moveIn: Math.max(1, 0.03 * distanceIn), turnDeg: 2, periodMs: SAMPLE_PERIOD_MS };
+}
+
+/**
+ * Whether the vision pose held steady for the whole window that ends at `nowMs`: the readings cover the window (the first
+ * one inside it is within one tick of its start), every reading in it has a pose (a person in front of the camera hides
+ * the tag), and x, y, and the heading each stayed inside the rule's band.
+ */
+export function steadyPose(obs: readonly PoseObs[], nowMs: number, rule: SteadyRule): boolean {
+  const from = nowMs - rule.windowMs;
+  const win = obs.filter((o) => o.t >= from && o.t <= nowMs);
+  if (win.length < 3 || win[0].t > from + rule.periodMs) return false;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  let h0 = Infinity;
+  let h1 = -Infinity;
+  const first = win[0].pose;
+  for (const o of win) {
+    const p = o.pose;
+    if (!p || !first || !p.every((v) => Number.isFinite(v))) return false;
+    x0 = Math.min(x0, p[0]);
+    x1 = Math.max(x1, p[0]);
+    y0 = Math.min(y0, p[1]);
+    y1 = Math.max(y1, p[1]);
+    // the heading as a turn from the first reading, wrapped, so a pose near +-180 degrees is not a jump
+    const d = Math.atan2(Math.sin(p[2] - first[2]), Math.cos(p[2] - first[2]));
+    h0 = Math.min(h0, d);
+    h1 = Math.max(h1, d);
+  }
+  return x1 - x0 <= rule.moveIn && y1 - y0 <= rule.moveIn && ((h1 - h0) * 180) / Math.PI <= rule.turnDeg;
+}
+
+/** The readings worth keeping at `nowMs` (the window and one tick before it). */
+export function trimObs(obs: readonly PoseObs[], nowMs: number, rule: SteadyRule): PoseObs[] {
+  const keep = nowMs - rule.windowMs - rule.periodMs;
+  return obs.filter((o) => o.t >= keep);
+}
+
+/** A mark in floor words: "48 in straight out from tag 12, facing it", or "... 30° to the tag's left ..." off the line. */
+export function markFloorWords(m: Pick<Mark, 'distanceIn' | 'angleDeg'>, tagId: number): string {
+  const a = Math.abs(m.angleDeg);
+  if (a < 0.5) return `${m.distanceIn} in straight out from tag ${tagId}, facing it`;
+  // angleDeg turns counterclockwise from the way the tag faces: to the tag's left, as the tag sees it
+  return `${m.distanceIn} in out from tag ${tagId}, ${a}° to the tag's ${m.angleDeg > 0 ? 'left' : 'right'}, facing it`;
+}
+
+/** Whether a list of distances is every default distance (More marks on). */
+export function isAllDistances(values: readonly number[]): boolean {
+  return values.length === DEFAULT_DISTANCES_IN.length && DEFAULT_DISTANCES_IN.every((d) => values.includes(d));
+}
+
+/** The distance list is the few default ones (any order). */
+export function isFewDistances(values: readonly number[]): boolean {
+  return values.length === FEW_DISTANCES_IN.length && FEW_DISTANCES_IN.every((d) => values.includes(d));
+}
+
+/** The run view's state for a mark's flow. */
+function flowViewState(f: { phase: FlowPhase; end?: RunViewState }): RunViewState {
+  if (f.phase === 'counting') return 'counting';
+  if (f.phase === 'settling') return 'still';
+  if (f.phase === 'recording') return 'running';
+  return f.end ?? 'done';
+}
 
 // ------------------------------------------------------------------------------------------------ host
 
@@ -163,7 +283,6 @@ const liveKey = (r: LiveReading) =>
 
 const fmt = (v: number, d = 1) => (Number.isFinite(v) ? (Number(v.toFixed(d)) + 0).toFixed(d) : '–');
 const deg = (r: number) => (r * 180) / Math.PI;
-const markLabel = (m: Pick<Mark, 'distanceIn' | 'angleDeg'>) => `${m.distanceIn} in at ${m.angleDeg}°`;
 
 interface StatusView {
   icon: IconName;
@@ -189,6 +308,19 @@ function liveStatus(r: LiveReading): StatusView {
 // ------------------------------------------------------------------------------------------------ the dialog
 
 const NO_FRAMES: Record<string, FrameSample[]> = {};
+
+/** The one-person flow of one mark: the countdown, the wait for a steady pose, the recording, and how it ended. */
+type FlowPhase = 'counting' | 'settling' | 'recording' | 'ended';
+interface Flow {
+  markId: string;
+  /** The mark in floor words (the run view's title). */
+  title: string;
+  phase: FlowPhase;
+  want: number;
+  settleAt?: number;
+  end?: RunViewState;
+  reason?: string | null;
+}
 
 interface Recording {
   markId: string;
@@ -219,7 +351,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   const [tagId, setTagId] = useState<number | null>(null);
   const tag = tags.find((t) => t.id === tagId) ?? tags[0] ?? null;
 
-  const [distText, setDistText] = useState(DEFAULT_DISTANCES_IN.join(', '));
+  const [distText, setDistText] = useState(FEW_DISTANCES_IN.join(', '));
   const [angleText, setAngleText] = useState(DEFAULT_ANGLES_DEG.join(', '));
   const [samplesText, setSamplesText] = useState(String(DEFAULT_SAMPLES));
   const dist = useMemo(() => parseNumberList(distText, DISTANCE_RANGE_IN, 'Distance'), [distText]);
@@ -264,10 +396,15 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   keyRef.current = resultKey;
   const marksRef = useRef(marks);
   marksRef.current = marks;
+  /** The one-person flow's tick (waiting for a steady pose), set every render. */
+  const flowTick = useRef<((r: LiveReading) => void) | null>(null);
+  /** The one-person flow's end of a recording (its samples), set every render. */
+  const flowRecorded = useRef<((markId: string, samples: number) => void) | null>(null);
   useEffect(() => {
     const id = window.setInterval(() => {
       const r = readLive(useRobot.getState(), topicRef.current, frameSetting, S);
       setLive((prev) => (liveKey(prev) === liveKey(r) ? prev : r));
+      flowTick.current?.(r);
       const cur = rec.current;
       if (!cur) return;
       const kind = classifyFrame(r.state === 'fresh', r.ts, cur.lastTs);
@@ -286,6 +423,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
         const list = marksRef.current;
         const at = list.findIndex((m) => m.id === cur.markId);
         if (at >= 0 && at + 1 < list.length) setSelected(at + 1);
+        flowRecorded.current?.(cur.markId, done.filter((f) => f != null).length);
       } else {
         setProgress({ markId: cur.markId, samples, frames: cur.frames.length });
       }
@@ -297,13 +435,188 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   useEffect(() => {
     rec.current = null;
     setProgress(null);
+    const f = flowRef.current;
+    if (f && (f.phase === 'settling' || f.phase === 'recording')) endFlow('stopped', RECORD_STOPPED);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultKey, distText, angleText]);
 
-  const startRecording = (m: Mark) => {
-    rec.current = { markId: m.id, frames: [], want, limit: want * FRAMES_PER_SAMPLE_LIMIT };
-    setProgress({ markId: m.id, samples: 0, frames: 0 });
+  // ---------------------------------------------------------------------------------------------- Record in 5 s
+  // Record in 5 s: a countdown (step out of view), then wait for a steady vision pose, record, chime, and select the next mark.
+  const countdown = useCountdown();
+  const [flow, setFlowState] = useState<Flow | null>(null);
+  const flowRef = useRef<Flow | null>(null);
+  const setFlow = (f: Flow | null) => {
+    flowRef.current = f;
+    setFlowState(f);
   };
+  const obsRef = useRef<PoseObs[]>([]);
+  const readyKey = useRef<string | null>(null);
+  /** The dialog's content, and where the focus was when Record in 5 s was pressed (it goes back there after the run view). */
+  const accRef = useRef<HTMLDivElement>(null);
+  const flowFocus = useRef<HTMLElement | null>(null);
+
+  /** Why the last Record in 5 s did not record (kept beside the marks after the run view closes); null after a recording. */
+  const [lastNote, setLastNote] = useState<{ end: RunViewState; text: string } | null>(null);
+
+  function endFlow(end: RunViewState, reason: string | null) {
+    const f = flowRef.current;
+    if (!f || f.phase === 'ended') return;
+    setFlow({ ...f, phase: 'ended', end, reason });
+    // a cancel or stop the person pressed needs no note; a fault or a refusal stays beside the marks
+    setLastNote(end === 'done' || !reason || reason === RECORD_CANCELLED || reason === RECORD_STOPPED ? null : { end, text: reason });
+    // a canceled countdown already played its cue (useCountdown)
+    if (end !== 'cancelled') playCue(end === 'done' ? 'done' : end === 'fault' ? 'fault' : 'stopped', getRunSettings());
+  }
+
+  /** Esc, STOP, or a change of marks during the wait or the recording: nothing is kept for the mark. */
+  function stopFlow() {
+    const f = flowRef.current;
+    if (!f) return;
+    if (f.phase === 'counting') {
+      countdown.cancel();
+      return;
+    }
+    if (f.phase !== 'settling' && f.phase !== 'recording') return;
+    rec.current = null;
+    setProgress(null);
+    endFlow('stopped', RECORD_STOPPED);
+  }
+
+  function dismissFlow() {
+    const f = flowRef.current;
+    if (f && (f.phase === 'settling' || f.phase === 'recording')) return;
+    if (f?.phase === 'counting') countdown.cancel();
+    setFlow(null);
+    countdown.reset();
+  }
+
+  /** The start gate: asked at the click, every second, and again at 0 (focus included). */
+  function flowGate(markId: string): string | null {
+    if (useRobot.getState().status !== 'connected') return 'The robot is not connected.';
+    if (!marksRef.current.some((x) => x.id === markId)) return `The marks changed. Press Record in ${RECORD_COUNTDOWN_S} s again.`;
+    if (typeof document !== 'undefined' && !startFocusOk(document)) return REFUSE_FOCUS;
+    return null;
+  }
+
+  function startFlow(m: Mark, startKey: string | null) {
+    if (flowRef.current || rec.current || !tag) return;
+    const title = markFloorWords(m, tag.id);
+    setLastNote(null);
+    flowFocus.current = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    setFlow({ markId: m.id, title, phase: 'counting', want });
+    countdown.start({
+      seconds: RECORD_COUNTDOWN_S,
+      gate: () => flowGate(m.id),
+      label: title,
+      instruction: RECORD_INSTRUCTION,
+      startKey,
+      onFire: () => {
+        const f = flowRef.current;
+        if (!f || f.phase !== 'counting') return;
+        obsRef.current = [];
+        setFlow({ ...f, phase: 'settling', settleAt: performance.now() });
+      },
+    });
+  }
+
+  // A canceled countdown (an input, the gate, or a refusal at the click) shows as ended.
+  useEffect(() => {
+    const f = flowRef.current;
+    if (countdown.state !== 'cancelled' || f?.phase !== 'counting') return;
+    const why = countdown.reason;
+    endFlow('cancelled', !why || why === CANCELLED_TEXT ? RECORD_CANCELLED : why);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdown.state, countdown.reason]);
+
+  // Waiting for a steady pose: each tick adds a reading; steady for 1 s starts the recording.
+  flowTick.current = (r: LiveReading) => {
+    const f = flowRef.current;
+    if (!f || f.phase !== 'settling') return;
+    const now = performance.now();
+    const mark = marksRef.current.find((x) => x.id === f.markId);
+    if (!mark) {
+      endFlow('stopped', `The marks changed. Press Record in ${RECORD_COUNTDOWN_S} s again.`);
+      return;
+    }
+    const rule = steadyRuleFor(mark.distanceIn);
+    obsRef.current = trimObs([...obsRef.current, { t: now, pose: r.state === 'fresh' ? r.pose : null }], now, rule);
+    if (steadyPose(obsRef.current, now, rule)) {
+      rec.current = { markId: mark.id, frames: [], want: f.want, limit: f.want * FRAMES_PER_SAMPLE_LIMIT };
+      setProgress({ markId: mark.id, samples: 0, frames: 0 });
+      setFlow({ ...f, phase: 'recording' });
+    } else if (now - (f.settleAt ?? now) > STEADY_LIMIT_MS) {
+      endFlow('fault', NOT_STEADY_TEXT);
+    }
+  };
+
+  // The recording of the flow's mark finished: chime and say what is next (the next mark is already selected).
+  flowRecorded.current = (markId: string, samples: number) => {
+    const f = flowRef.current;
+    if (!f || f.phase !== 'recording' || f.markId !== markId) return;
+    if (samples < MIN_SAMPLES) {
+      // the tick already selected the next mark: select this one again, so the highlighted button records it
+      const again = marksRef.current.findIndex((x) => x.id === markId);
+      if (again >= 0) setSelected(again);
+      endFlow('fault', `Only ${samples} frames had a vision pose. Check that the camera sees the tag, then record this mark again.`);
+      return;
+    }
+    const list = marksRef.current;
+    const at = list.findIndex((x) => x.id === markId);
+    const next = at >= 0 ? list.slice(at + 1).find((x) => !byMarkRef.current[x.id]) : undefined;
+    if (next) setSelected(list.indexOf(next));
+    endFlow('done', `Recorded ${samples} samples.${next && tag ? ` Next: ${markFloorWords(next, tag.id)}.` : ''}`);
+  };
+
+  // While the run view is open, Esc stops the wait or the recording (the countdown has its own cancel inputs).
+  const flowPhase = flow?.phase;
+  useEffect(() => {
+    if (flowPhase !== 'settling' && flowPhase !== 'recording') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isEscKey(e.key)) stopFlow();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowPhase]);
+
+  // The run view covers the window, so the dialog under it (a portal outside #root, which the run view makes inert) is
+  // inert too while it is open: Tab cannot reach the dialog behind it.  Afterward the focus goes back to the mark's button.
+  const flowOpen = flow != null;
+  useEffect(() => {
+    if (!flowOpen) return;
+    const backdrop = accRef.current?.closest<HTMLElement>('.modal-backdrop');
+    if (!backdrop) return;
+    const had = backdrop.hasAttribute('inert');
+    backdrop.setAttribute('inert', '');
+    return () => {
+      if (!had) backdrop.removeAttribute('inert');
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected) return;
+      const back = flowFocus.current;
+      const target = back && back.isConnected && !back.closest('[inert]') && !(back as HTMLButtonElement).disabled ? back : accRef.current?.closest<HTMLElement>('.modal');
+      target?.focus({ preventScroll: true });
+    };
+  }, [flowOpen]);
+
+  // The ended view closes by itself after a moment.
+  useEffect(() => {
+    if (flowPhase !== 'ended') return;
+    const h = setTimeout(() => dismissFlow(), RUN_LINGER_MS);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowPhase]);
+
+  /** While the run view is open, Esc belongs to it (it stops, cancels, or closes the view), not to the dialog. */
+  const closeDialog = () => {
+    if (flowRef.current) return;
+    onClose();
+  };
+
   const stopRecording = () => {
+    if (flowRef.current) {
+      stopFlow();
+      return;
+    }
     rec.current = null;
     setProgress(null);
   };
@@ -315,6 +628,8 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   }, [marks, byMark]);
   const results = useMemo(() => marks.filter((m) => stats[m.id]).map((m) => ({ mark: m, stats: stats[m.id] })), [marks, stats]);
   const suggestion = useMemo(() => suggestStdDevs(results), [results]);
+  const byMarkRef = useRef(byMark);
+  byMarkRef.current = byMark;
   const allDone = marks.length > 0 && marks.every((m) => stats[m.id]?.enough);
   const half = S / 2;
 
@@ -346,8 +661,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   };
 
   const status = liveStatus(live);
-  const recording = progress != null;
+  const recording = progress != null || flow != null;
   const canRecord = connected && live.state !== 'noTopic' && !recording && !!sel;
+  const [details, setDetails] = useState(false);
+  const allDistances = isAllDistances(dist.values);
+  /** Distances typed under Details that are neither preset: More marks would replace them, so it is off. */
+  const ownDistances = !allDistances && !isFewDistances(dist.values);
   const odoOff = sel && live.odo ? Math.hypot(live.odo[0] - sel.x, live.odo[1] - sel.y) : null;
   const summary = !tag
     ? null
@@ -360,7 +679,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   return (
     <Modal
       title="Accuracy test"
-      onClose={onClose}
+      onClose={closeDialog}
       width="min(1040px, calc((100vw - 32px) / var(--css-zoom, 1)))"
       actions={
         <>
@@ -376,7 +695,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
         </>
       }
     >
-      <div className="vp-acc" data-vp="accuracy-test">
+      <div className="vp-acc" data-vp="accuracy-test" ref={accRef}>
         <section className="vp-acc-setup" aria-label="Test setup">
           <div className="vp-acc-field">
             <label className="label" htmlFor={`${uid}-layout`}>
@@ -424,50 +743,56 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
               </span>
             )}
           </div>
-          <div className="vp-acc-field">
-            <label className="label" htmlFor={`${uid}-dist`}>
-              Distances (in)
-            </label>
-            <input
-              id={`${uid}-dist`}
-              className="input small mono"
-              value={distText}
-              disabled={recording}
-              aria-invalid={dist.problems.length ? true : undefined}
-              aria-describedby={dist.problems.length ? `${uid}-dist-err` : undefined}
-              onChange={(e) => setDistText(e.target.value)}
-            />
-          </div>
-          <div className="vp-acc-field">
-            <label className="label" htmlFor={`${uid}-ang`}>
-              Angles off the tag (°)
-            </label>
-            <input
-              id={`${uid}-ang`}
-              className="input small mono"
-              value={angleText}
-              disabled={recording}
-              aria-invalid={angles.problems.length ? true : undefined}
-              aria-describedby={angles.problems.length ? `${uid}-ang-err` : undefined}
-              onChange={(e) => setAngleText(e.target.value)}
-            />
-          </div>
-          <div className="vp-acc-field">
-            <label className="label" htmlFor={`${uid}-n`}>
-              Samples per mark
-            </label>
-            <input
-              id={`${uid}-n`}
-              className="input small mono"
-              inputMode="numeric"
-              value={samplesText}
-              disabled={recording}
-              aria-invalid={samplesBad ? true : undefined}
-              aria-describedby={samplesBad ? `${uid}-n-err` : undefined}
-              onChange={(e) => setSamplesText(e.target.value)}
-            />
-          </div>
         </section>
+        <details className="sp-details vp-acc-details" open={details} onToggle={(e) => setDetails((e.target as HTMLDetailsElement).open)}>
+          <summary>Details</summary>
+          <div className="sp-details-body vp-acc-setup">
+            <div className="vp-acc-field">
+              <label className="label" htmlFor={`${uid}-dist`}>
+                Distances (in)
+              </label>
+              <input
+                id={`${uid}-dist`}
+                className="input small mono"
+                value={distText}
+                disabled={recording}
+                aria-invalid={dist.problems.length ? true : undefined}
+                aria-describedby={dist.problems.length ? `${uid}-dist-err` : undefined}
+                onChange={(e) => setDistText(e.target.value)}
+              />
+            </div>
+            <div className="vp-acc-field">
+              <label className="label" htmlFor={`${uid}-ang`}>
+                Angles off the tag (°)
+              </label>
+              <input
+                id={`${uid}-ang`}
+                className="input small mono"
+                value={angleText}
+                disabled={recording}
+                aria-invalid={angles.problems.length ? true : undefined}
+                aria-describedby={angles.problems.length ? `${uid}-ang-err` : undefined}
+                onChange={(e) => setAngleText(e.target.value)}
+              />
+            </div>
+            <div className="vp-acc-field">
+              <label className="label" htmlFor={`${uid}-n`}>
+                Samples per mark
+              </label>
+              <input
+                id={`${uid}-n`}
+                className="input small mono"
+                inputMode="numeric"
+                value={samplesText}
+                disabled={recording}
+                aria-invalid={samplesBad ? true : undefined}
+                aria-describedby={samplesBad ? `${uid}-n-err` : undefined}
+                onChange={(e) => setSamplesText(e.target.value)}
+              />
+            </div>
+            <p className="hint vp-acc-note vp-acc-span">Positions are in Kinetic&apos;s FTC frame, inches from the field center.</p>
+          </div>
+        </details>
         {(dist.problems.length > 0 || angles.problems.length > 0 || samplesBad || tooMany) && (
           <div className="vp-acc-problems">
             {dist.problems.length > 0 && (
@@ -509,14 +834,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
           <p className="hint vp-acc-note">
             {live.pose ? `Vision pose: x ${fmt(live.pose[0])}, y ${fmt(live.pose[1])} in, heading ${fmt(deg(live.pose[2]), 0)}°. ` : ''}
             {live.odo ? `Robot (odometry): x ${fmt(live.odo[0])}, y ${fmt(live.odo[1])} in, heading ${fmt(deg(live.odo[2]), 0)}°` : ''}
-            {live.odo && odoOff != null && sel ? `, ${fmt(odoOff)} in from the ${markLabel(sel)} mark.` : live.odo ? '.' : ''}
+            {live.odo && odoOff != null && sel && tag ? `, ${fmt(odoOff)} in from the selected mark.` : live.odo ? '.' : ''}
           </p>
           <p className="hint vp-acc-note">
             {isSim
-              ? 'In the simulator, drive the robot onto the mark, facing the tag, then press Ready. '
-              : 'Put the robot on the mark with its center over the spot and facing the tag, then press Ready. '}
-            Keep it still while it records; frames with no vision pose count as dropout. Positions are in Kinetic&apos;s FTC frame,
-            inches from the field center.
+              ? `Drive the robot onto the mark, facing the tag, and press Record in ${RECORD_COUNTDOWN_S} s.`
+              : `Put the robot on the mark, facing the tag, and press Record in ${RECORD_COUNTDOWN_S} s. It records once the vision pose holds still.`}
           </p>
         </section>
 
@@ -528,19 +851,37 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
         ) : (
           <>
             <section className="col" aria-labelledby={`${uid}-marks`} style={{ gap: 'var(--space-2)' }}>
-              <h3 id={`${uid}-marks`} className="vp-acc-title">
-                Marks for tag {tag.id}{' '}
-                <span className="hint vp-acc-tagpos">
-                  (tag at x {fmt(tag.x)}, y {fmt(tag.y)} in, facing {fmt(tag.yawDeg, 0)}°)
-                </span>
-              </h3>
+              <div className="vp-acc-head">
+                <h3 id={`${uid}-marks`} className="vp-acc-title">
+                  Marks for tag {tag.id}{' '}
+                  <span className="hint vp-acc-tagpos">
+                    (tag at x {fmt(tag.x)}, y {fmt(tag.y)} in, facing {fmt(tag.yawDeg, 0)}°)
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-pressed={allDistances}
+                  disabled={recording || ownDistances}
+                  onClick={() => setDistText((allDistances ? FEW_DISTANCES_IN : DEFAULT_DISTANCES_IN).join(', '))}
+                  title={
+                    ownDistances
+                      ? 'Your own distances under Details are in use'
+                      : allDistances
+                        ? `Back to ${FEW_DISTANCES_IN.length} distances`
+                        : `Record at all ${DEFAULT_DISTANCES_IN.length} distances`
+                  }
+                >
+                  <Icon name={allDistances ? 'check' : 'plus'} size={14} /> More marks
+                </button>
+              </div>
               <div className="table-box vp-acc-table" tabIndex={0} role="region" aria-labelledby={`${uid}-marks`}>
                 <table className="table vp-acc-grid">
                   <thead>
                     <tr>
                       <th scope="col">Mark</th>
-                      <th scope="col">Place at (in)</th>
-                      <th scope="col">Heading</th>
+                      {details && <th scope="col">Place at (in)</th>}
+                      {details && <th scope="col">Heading</th>}
                       <th scope="col">Status</th>
                       <th scope="col">
                         <span className="sr-only">Action</span>
@@ -559,10 +900,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                                 <Icon name="arrowRight" size={12} />
                               </span>
                             )}
-                            {markLabel(m)}
-                          </td>
-                          <td className="mono">
-                            x {fmt(m.x)}, y {fmt(m.y)}
+                            {markFloorWords(m, tag.id)}
                             {!on && (
                               <>
                                 {' '}
@@ -572,7 +910,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                               </>
                             )}
                           </td>
-                          <td className="mono">{fmt(deg(m.headingRad), 0)}°</td>
+                          {details && (
+                            <td className="mono">
+                              x {fmt(m.x)}, y {fmt(m.y)}
+                            </td>
+                          )}
+                          {details && <td className="mono">{fmt(deg(m.headingRad), 0)}°</td>}
                           <td>
                             <StatusBadge s={markStatus(m)} />
                           </td>
@@ -586,13 +929,14 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                                 type="button"
                                 className={`btn small${isSel ? ' primary' : ''}`}
                                 disabled={!canRecord}
-                                onClick={() => {
+                                onKeyDown={(e) => (readyKey.current = e.key)}
+                                onClick={(e) => {
                                   setSelected(i);
-                                  startRecording(m);
+                                  startFlow(m, e.detail === 0 && readyKey.current === 'Enter' ? 'Enter' : null);
                                 }}
-                                aria-label={`${stats[m.id] ? 'Record again' : 'Ready'}: record ${want} samples at ${markLabel(m)}`}
+                                aria-label={`${recordLabel(!!stats[m.id])}: ${want} samples at ${markFloorWords(m, tag.id)}`}
                               >
-                                <Icon name="record" size={14} /> {stats[m.id] ? 'Record again' : 'Ready'}
+                                <Icon name="record" size={14} /> {recordLabel(!!stats[m.id])}
                               </button>
                             )}
                           </td>
@@ -602,6 +946,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                   </tbody>
                 </table>
               </div>
+              {/* Why the last Record in 5 s kept nothing, after its run view closed (cleared by the next one). */}
+              {lastNote && !flow && (
+                <Callout kind={lastNote.end === 'fault' ? 'warn' : 'info'} icon={lastNote.end === 'fault' ? 'alert' : 'info'} role="status">
+                  {lastNote.text}
+                </Callout>
+              )}
             </section>
 
             <section className="col" aria-labelledby={`${uid}-res`} style={{ gap: 'var(--space-2)' }}>
@@ -627,7 +977,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                       {results.map(({ mark: m, stats: s }) => (
                         <tr key={m.id}>
                           <td>
-                            {markLabel(m)}
+                            {markFloorWords(m, tag.id)}
                             {!s.enough && (
                               <>
                                 {' '}
@@ -690,6 +1040,23 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
           </>
         )}
       </div>
+      {flow && (
+        <RunOverlay
+          mode="full"
+          state={flowViewState(flow)}
+          title={flow.title}
+          instruction={
+            flow.phase === 'counting' ? RECORD_INSTRUCTION : flow.phase === 'settling' ? SETTLE_INSTRUCTION : flow.phase === 'recording' ? RECORDING_INSTRUCTION : undefined
+          }
+          keyNumber={flow.phase === 'recording' && progress?.markId === flow.markId ? `${progress.samples} of ${flow.want}` : null}
+          secondsLeft={countdown.secondsLeft}
+          legend="hand"
+          reason={flow.phase === 'ended' ? (flow.reason ?? null) : null}
+          graph={false}
+          onStop={stopFlow}
+          onDismiss={dismissFlow}
+        />
+      )}
     </Modal>
   );
 }
