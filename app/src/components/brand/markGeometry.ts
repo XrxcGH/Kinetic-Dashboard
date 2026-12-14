@@ -18,6 +18,17 @@ export type Cubic = readonly [Pt, Pt, Pt, Pt];
 export const MARK_BOX = 256;
 /** A viewBox cropped to the mark with 2 units to spare (x 16..249, y 49..211), for inline uses sized by width. */
 export const MARK_TIGHT_VIEWBOX = '14 47 237 166';
+/** The logo's outer edges in the 256 box: the dot's left edge, the end cap, the peak's top, and the dot's bottom. */
+export const MARK_BOUNDS = { x0: 16, x1: 249, y0: 49, y1: 211 } as const;
+/**
+ * The square viewBox, shifted so the logo's outer edges are equally far from the box on the left and right, and on the
+ * top and bottom (the drawing's own center is at 132.5, 130, not 128, 128).
+ */
+export const MARK_CENTER_SHIFT = {
+  x: (MARK_BOUNDS.x0 + MARK_BOUNDS.x1) / 2 - MARK_BOX / 2,
+  y: (MARK_BOUNDS.y0 + MARK_BOUNDS.y1) / 2 - MARK_BOX / 2,
+} as const;
+export const MARK_SQUARE_VIEWBOX = `${MARK_CENTER_SHIFT.x} ${MARK_CENTER_SHIFT.y} ${MARK_BOX} ${MARK_BOX}`;
 /** The trace.  Stroke MARK_STROKE wide with round caps and joins. */
 export const MARK_PATH = 'M 44 183 C 68 183 74.3 64 134 64 C 163.5 64 171.5 93 201 93 H 234';
 export const MARK_STROKE = 30;
