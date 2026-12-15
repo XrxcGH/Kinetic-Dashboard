@@ -1,0 +1,260 @@
+package com.kinetic.auto;
+
+import com.kinetic.core.AutoFiles;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.Topic;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Arrays;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * B1 and QB-G13 (API-DESIGN §6.15): in competition mode the dashboard choosers return their code defaults, so the
+ * runner falls back to {@code Options.defaultAuto} and {@code Options.defaultAlliance}; a loaded auto and
+ * {@code setAlliance} still win (OPEN-QUESTIONS S2). The Driver Station picker in KineticAutoOpMode steps through
+ * {@code autos()} with {@code load()} and picks the alliance with {@code setAlliance}; this test drives the same calls.
+ */
+public class KineticAutoCompetitionDefaultsTest {
+    private static final double S = 141.348;
+
+    File dir;
+    AutoFiles files;
+    KineticAutoRunnerTest.FakeDrive drive;
+    final KineticCommandsTest.FakeClock clock = new KineticCommandsTest.FakeClock();
+
+    static String project() {
+        return "{ \"version\": 1, \"frame\": \"pedro\", \"fieldSizeIn\": " + S + ", \"allianceFlip\": \"rotate180\","
+                + " \"defaultAlliance\": \"red\", \"collisionMode\": \"warn\", \"keepOut\": [] }";
+    }
+
+    void write(String rel, String text) throws Exception {
+        files.write(rel, text.getBytes("UTF-8"));
+    }
+
+    @Before
+    public void setUp() throws Exception {
+        dir = Files.createTempDirectory("kinetic-auto-comp").toFile();
+        files = new AutoFiles(dir, null);
+        write(AutoFiles.PROJECT_FILE, project());
+        write("paths/P1.kpath", KineticAutoRunnerTest.path("P1", new double[]{20, 30}, new double[]{60, 30}, 0, 0, null));
+        write("paths/P2.kpath", KineticAutoRunnerTest.path("P2", new double[]{30, 100}, new double[]{70, 100}, 90, 90, null));
+        write("autos/Alpha.kauto", KineticAutoRunnerTest.auto("Alpha", "{ \"type\": \"path\", \"path\": \"P1\" }"));
+        write("autos/Beta.kauto", KineticAutoRunnerTest.auto("Beta", "{ \"type\": \"path\", \"path\": \"P2\" }"));
+
+        KineticAuto.reset();
+        KineticNamedCommands.clear();
+        KineticCommands.setClock(clock);
+        clock.t = 100;
+        KineticAuto.setFiles(files);
+        drive = new KineticAutoRunnerTest.FakeDrive();
+        KineticCore.get().topics().remove("Auto/Alliance");
+    }
+
+    @After
+    public void tearDown() {
+        KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, false);
+        KineticAuto.reset();
+        KineticNamedCommands.clear();
+        KineticCommands.setClock(null);
+        KineticCore.get().topics().remove("Auto/Alliance");
+        if (dir != null) KineticAutoRunnerTest.deleteAll(dir);
+    }
+
+    private static void competition(boolean on) {
+        KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, on);
+    }
+
+    private static KineticAuto.Options options(String defaultAuto, String defaultAlliance) {
+        KineticAuto.Options o = new KineticAuto.Options();
+        o.defaultAuto = defaultAuto;
+        o.defaultAlliance = defaultAlliance;
+        return o;
+    }
+
+    /** The loaded plan's start pose: x, y (in), and the heading's cosine and sine. */
+    private static void assertStart(double x, double y, double headingDeg) {
+        double[] sp = KineticAuto.plan().startPose();
+        assertNotNull("the plan has a start pose", sp);
+        assertEquals("start x", x, sp[0], 1e-3);
+        assertEquals("start y", y, sp[1], 1e-3);
+        assertEquals("start heading cos", Math.cos(Math.toRadians(headingDeg)), Math.cos(Math.toRadians(sp[2])), 1e-6);
+        assertEquals("start heading sin", Math.sin(Math.toRadians(headingDeg)), Math.sin(Math.toRadians(sp[2])), 1e-6);
+    }
+
+    /** What the Driver Station picker does on a D-pad press: the auto after (+1) or before (-1) the loaded one. */
+    private static void step(int by) {
+        String[] names = KineticAuto.autos();
+        int i = Arrays.asList(names).indexOf(KineticAuto.loadedAuto());
+        int next = i < 0 ? (by > 0 ? 0 : names.length - 1) : ((i + by) % names.length + names.length) % names.length;
+        KineticAuto.load(names[next]);
+    }
+
+    @Test
+    public void optionsCopyKeepsTheDefaults() {
+        KineticAuto.Options c = options("Beta", "blue").copy();
+        assertEquals("Beta", c.defaultAuto);
+        assertEquals("blue", c.defaultAlliance);
+        KineticAuto.Options d = new KineticAuto.Options().copy();
+        assertEquals(null, d.defaultAuto);
+        assertEquals(null, d.defaultAlliance);
+    }
+
+    @Test
+    public void competitionModeRunsTheDefaultAutoForTheDefaultAlliance() {
+        competition(true);
+        KineticAuto.configure(drive, options("Beta", "blue"));
+        assertArrayEquals(new String[]{"Alpha", "Beta"}, KineticAuto.autos());
+        KineticAuto.initLoop();
+        assertEquals("Beta", KineticAuto.loadedAuto());
+        assertEquals("blue", KineticAuto.alliance());
+        // rotate180 for blue: P2 starts at (30, 100) heading 90 for red
+        assertStart(S - 30, S - 100, 270);
+        KineticAuto.start();
+        assertTrue(Arrays.toString(KineticAuto.warnings()), KineticAuto.isRunning());
+        double[] reset = drive.setPoses.get(drive.setPoses.size() - 1);
+        assertEquals(S - 30, reset[0], 1e-3);
+        assertEquals(S - 100, reset[1], 1e-3);
+        assertEquals(-1, Math.sin(reset[2]), 1e-6);
+        KineticAuto.stop();
+    }
+
+    @Test
+    public void competitionModeWithoutDefaultsKeepsTheFirstAutoAndTheProjectAlliance() {
+        competition(true);
+        KineticAuto.configure(drive, new KineticAuto.Options());
+        KineticAuto.initLoop();
+        assertEquals("Alpha", KineticAuto.loadedAuto());
+        assertEquals("red", KineticAuto.alliance());
+        assertStart(20, 30, 0);
+    }
+
+    @Test
+    public void thePickerStepsThroughTheAutosAndSetsTheAlliance() {
+        competition(true);
+        KineticAuto.configure(drive, options("Alpha", "red"));
+        KineticAuto.initLoop();
+        assertEquals("Alpha", KineticAuto.loadedAuto());
+
+        step(1);
+        KineticAuto.initLoop();
+        assertEquals("a picked auto beats defaultAuto", "Beta", KineticAuto.loadedAuto());
+        assertStart(30, 100, 90);
+        step(1);
+        KineticAuto.initLoop();
+        assertEquals("down wraps to the first auto", "Alpha", KineticAuto.loadedAuto());
+        step(-1);
+        KineticAuto.initLoop();
+        assertEquals("up wraps to the last auto", "Beta", KineticAuto.loadedAuto());
+
+        KineticAuto.setAlliance("blue");
+        KineticAuto.initLoop();
+        assertEquals("blue", KineticAuto.alliance());
+        assertEquals("Beta", KineticAuto.loadedAuto());
+        assertStart(S - 30, S - 100, 270);
+
+        KineticAuto.setAlliance("red");
+        KineticAuto.initLoop();
+        assertEquals("red", KineticAuto.alliance());
+        assertStart(30, 100, 90);
+
+        KineticAuto.setAlliance("blue");
+        KineticAuto.start();
+        assertTrue(Arrays.toString(KineticAuto.warnings()), KineticAuto.isRunning());
+        double[] reset = drive.setPoses.get(drive.setPoses.size() - 1);
+        assertEquals(S - 30, reset[0], 1e-3);
+        assertEquals(S - 100, reset[1], 1e-3);
+        KineticAuto.stop();
+    }
+
+    @Test
+    public void theDefaultsReplaceOnlyTheFallbacks() {
+        competition(true);
+        // a loaded auto wins over defaultAuto, and setAlliance wins over defaultAlliance
+        KineticAuto.configure(drive, options("Beta", "blue"));
+        assertTrue(KineticAuto.load("Alpha"));
+        assertEquals("Alpha", KineticAuto.chooser());
+        KineticAuto.initLoop();
+        assertEquals("Alpha", KineticAuto.loadedAuto());
+        KineticAuto.setAlliance("red");
+        assertEquals("red", KineticAuto.alliance());
+        KineticAuto.setAlliance(null);
+        assertEquals("blue", KineticAuto.alliance());
+
+        // options.alliance wins over defaultAlliance
+        KineticAuto.Options o = options("Beta", "blue");
+        o.alliance = "red";
+        KineticAuto.configure(drive, o);
+        assertEquals("red", KineticAuto.alliance());
+
+        // a defaultAuto that is not on the robot falls back to the first auto; a bad alliance to the project's
+        KineticAuto.reset();
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options("Gamma", "green"));
+        assertEquals("Alpha", KineticAuto.chooser());
+        assertEquals("red", KineticAuto.alliance());
+
+        // the alliance is read without regard to case or spaces
+        KineticAuto.configure(drive, options("", " BLUE "));
+        assertEquals("Alpha", KineticAuto.chooser());
+        assertEquals("blue", KineticAuto.alliance());
+
+        // without the alliance chooser, defaultAlliance is still the fallback
+        KineticAuto.Options none = options(null, "blue");
+        none.allianceChooser = false;
+        KineticAuto.configure(drive, none);
+        assertEquals("blue", KineticAuto.alliance());
+    }
+
+    @Test
+    public void withCompetitionModeOffTheChoosersStartOnTheDefaultsAndTheAppWins() {
+        competition(false);
+        KineticAuto.Options o = options("Beta", "blue");
+        o.chooserTopic = "Auto/CompDefaultsTestRoutine";
+        KineticCore.get().topics().remove(o.chooserTopic);
+        KineticAuto.configure(drive, o);
+        KineticAuto.initLoop();
+        assertEquals("Beta", KineticAuto.loadedAuto());
+        assertEquals("blue", KineticAuto.alliance());
+        Topic routine = KineticCore.get().topics().get(o.chooserTopic);
+        Topic alliance = KineticCore.get().topics().get("Auto/Alliance");
+        assertNotNull(routine);
+        assertNotNull(alliance);
+        assertEquals("Beta", routine.value());
+        assertEquals("Blue", alliance.value());
+
+        // the drive team picks on the dashboard
+        KineticCore.get().topics().setValue(routine, "Alpha", KineticCore.now());
+        KineticCore.get().topics().setValue(alliance, "Red", KineticCore.now());
+        clock.t += 2;
+        KineticAuto.initLoop();
+        assertEquals("Alpha", KineticAuto.loadedAuto());
+        assertEquals("red", KineticAuto.alliance());
+        assertStart(20, 30, 0);
+        KineticCore.get().topics().remove(o.chooserTopic);
+    }
+
+    @Test
+    public void anEmptyRobotStillReturnsNoAuto() throws Exception {
+        competition(true);
+        File empty = Files.createTempDirectory("kinetic-auto-comp-empty").toFile();
+        try {
+            KineticAuto.setFiles(new AutoFiles(empty, null));
+            KineticAuto.configure(drive, options("Beta", "blue"));
+            assertEquals("", KineticAuto.chooser());
+            assertEquals(0, KineticAuto.autos().length);
+            assertEquals("blue", KineticAuto.alliance());
+        } finally {
+            KineticAuto.setFiles(files);
+            KineticAutoRunnerTest.deleteAll(empty);
+        }
+    }
+}
