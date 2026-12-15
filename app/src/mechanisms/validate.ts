@@ -2,8 +2,8 @@
 // and the motion profile against what the motor can do at 10 V in the worst direction.  The achievable-limit math uses
 // the same formulas as the library's KineticGains (§3.1).  Pure and test-importable (node --test).
 import {
-  GAIN_KEYS, GRAVITY_BY_TYPE, MECHANISM_TYPE_LABELS, UNIT_NAMES, deviceNames, isMechanismType, isMotorType,
-  isPositionType, radiansPerUnit, ticksToUnits, travelUnits,
+  GAIN_KEYS, GRAVITY_BY_TYPE, MECHANISM_TYPE_LABELS, UNIT_NAMES, canMountOnArm, deviceNames, hasServoFeedback,
+  isMechanismType, isMotorType, isPositionType, parentArm, radiansPerUnit, ticksToUnits, travelUnits,
 } from './types.ts';
 import type { AnyKineticMechanism, MechGains } from './types.ts';
 
@@ -82,12 +82,13 @@ export function maxAbsCos(a: number, b: number): number {
 
 /**
  * Worst-case gravity volts (KineticGains.worstGravityVolts): 0 for NONE, kG for STATIC (a lift moving up), and
- * kG·max|cos θ| over the soft limits for COSINE.  An arm without a horizontal mark or in non-angle units gets kG.
+ * kG·max|cos θ| over the soft limits for COSINE.  An arm without a horizontal mark or in non-angle units gets kG, and
+ * so does a wrist on an arm (item 11 S46: the arm's angle is added every loop, so it can meet any angle).
  */
 export function worstGravityVolts(m: AnyKineticMechanism): number {
   const g = m.gains;
   if (g.gravity === 'NONE') return 0;
-  if (g.gravity === 'STATIC') return Math.abs(g.kG);
+  if (g.gravity === 'STATIC' || parentArm(m)) return Math.abs(g.kG);
   const rad = radiansPerUnit(m.units);
   const c = m.calibration;
   const horizontal = c && c.horizontalTicks != null ? ticksToUnits(m, c.horizontalTicks) : null;
@@ -184,6 +185,9 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
     err('name', `Another mechanism is already named "${name}" (names must differ by more than capital letters).`);
   }
 
+  // wrist on an arm (item 11 S46): shown on the Type step, so its problems use the field 'type'
+  mountProblems(name, m, ctx, err);
+
   // devices
   const live = ctx.live ?? null;
   const mine = new Set<string>();
@@ -229,6 +233,11 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
   if (m.type === 'servo') {
     if (!m.servo) err('servo', 'Pick the servo.');
     else checkDevice('servo', m.servo, live?.servos, 'servo');
+    // an analog-feedback servo (item 11 S46): the live list has no analog inputs, so only the name is checked
+    if (hasServoFeedback(m)) {
+      if (!m.feedbackInput) err('servoFeedback', 'Type the analog input the servo\'s feedback wire is plugged into, or turn off "Has position feedback."');
+      else checkDevice('servoFeedback', m.feedbackInput, undefined, 'analog input');
+    }
   }
   if (m.feed) {
     if (mine.has(m.feed)) err('feed', `"${m.feed}" is listed twice. Each device can appear once.`);
@@ -258,7 +267,11 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
       }
     }
     if (m.type === 'arm' && m.gains.gravity === 'COSINE') {
-      if (!c || c.horizontalTicks == null) err('calibration', 'Mark horizontal in Calibrate: cosine gravity needs the angle where the arm is level.');
+      if (!c || c.horizontalTicks == null) {
+        err('calibration', m.mountedOn
+          ? 'Mark horizontal in Calibrate with the wrist in line with its arm: cosine gravity needs that reading.'
+          : 'Mark horizontal in Calibrate: cosine gravity needs the angle where the arm is level.');
+      }
       if (radiansPerUnit(m.units) == null) err('units', 'Cosine gravity needs the arm in degrees or revolutions.');
     }
 
@@ -360,4 +373,49 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
     }
   }
   return out;
+}
+
+/**
+ * The "Mounted on" checks (item 11 S46): only an arm or a servo rides on an arm, never on itself, and with the project's
+ * other mechanisms known (ctx.others), the parent is an existing arm and the chain of parents never comes back to it.
+ */
+function mountProblems(name: string, m: AnyKineticMechanism, ctx: ValidateContext, err: (field: string, message: string) => void): void {
+  const parent = typeof m.mountedOn === 'string' ? m.mountedOn : '';
+  if (!parent) return;
+  if (!canMountOnArm(m.type)) {
+    err('type', `Only an arm or a servo can be mounted on an arm. Set "Mounted on" to None for this ${MECHANISM_TYPE_LABELS[m.type].toLowerCase()}.`);
+    return;
+  }
+  if (nameProblem(parent)) {
+    err('type', `"${parent}" is not a mechanism name. Pick the arm it rides on, or None.`);
+    return;
+  }
+  if (parent.toLowerCase() === name.toLowerCase()) {
+    err('type', `${name || 'This mechanism'} cannot be mounted on itself. Pick the arm it rides on, or None.`);
+    return;
+  }
+  const others = ctx.others;
+  if (!others) return;
+  const find = (n: string) => others.find((o) => o.name === n) ?? null;
+  const p = find(parent);
+  if (!p) {
+    err('type', `No mechanism is named ${parent}. Pick the arm it rides on, or None.`);
+    return;
+  }
+  if (!p.kinetic || p.kinetic.type !== 'arm') {
+    err('type', `${parent} is not an arm. A wrist rides on an arm: pick one, or None.`);
+    return;
+  }
+  // follow the parents up: reaching this mechanism again is a loop (a visited set stops at any other loop)
+  const seen = new Set<string>([parent]);
+  let cur = p.kinetic.mountedOn;
+  while (typeof cur === 'string' && cur) {
+    if (cur.toLowerCase() === name.toLowerCase()) {
+      err('type', `${name} would end up riding on itself through ${parent}. One mechanism in that chain must sit on the robot: set its "Mounted on" to None.`);
+      return;
+    }
+    if (seen.has(cur)) return;
+    seen.add(cur);
+    cur = find(cur)?.kinetic?.mountedOn;
+  }
 }

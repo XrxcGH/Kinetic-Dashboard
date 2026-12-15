@@ -3,7 +3,8 @@
 // switch for position types, the servo for servo positions, an optional feed device for a flywheel, and the motor model
 // from the catalog ("Other (type values)" keeps typed numbers, tagged typed).  Names come from the robot's live
 // configuration when it is connected (any name can still be typed); a device another mechanism already uses is warned,
-// never refused.  Directions are only a starting point here: the Check step confirms them on the robot.
+// never refused.  Directions are only a starting point here: the Check step confirms them on the robot.  A servo may
+// have position feedback (an analog-feedback servo, item 11 S46): its feedback wire's analog input is named here.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import catalogJson from '@shared/motorCatalog.json';
 import { nmToKgCm, parseMotorCatalog, type CatalogMotor } from '@shared/motorCatalog';
@@ -196,6 +197,38 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
             />
           </label>
           <Issues list={fieldIssues('servo')} />
+          <label className="mx-check" data-mech-feedback>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={k.hasFeedback === true}
+              aria-describedby={`${id}-feedback-note`}
+              onChange={(e) => onEdit({ hasFeedback: e.target.checked })}
+            />
+            <span>Has position feedback</span>
+          </label>
+          <p id={`${id}-feedback-note`} className="mx-note">
+            <span>
+              {k.hasFeedback
+                ? 'Its feedback wire reports where the servo really is, so the generated code checks the measured position against the target, like a turret.'
+                : 'Turn this on for a servo with a fourth wire (analog position feedback) plugged into an analog port.'}
+            </span>
+          </p>
+          {k.hasFeedback === true && (
+            <label className="mx-field mx-field-name">
+              <span>Feedback analog input</span>
+              <input
+                className="input small mono"
+                value={k.feedbackInput ?? ''}
+                spellCheck={false}
+                autoComplete="off"
+                data-mech-feedback-input
+                onChange={(e) => onEdit({ feedbackInput: e.target.value || null }, 'feedbackInput')}
+                onBlur={onEndGesture}
+              />
+            </label>
+          )}
+          <Issues list={fieldIssues('servoFeedback')} />
         </section>
       )}
 

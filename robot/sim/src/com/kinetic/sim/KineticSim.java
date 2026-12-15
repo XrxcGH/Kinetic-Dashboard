@@ -4659,6 +4659,21 @@ public final class KineticSim {
         /** The turret's position and velocity in ticks (sim thread only). */
         private final double[] turretSense = new double[2];
         // --- end m2-turret ---
+        // --- m3-wrist ---
+        /**
+         * The wrist demo (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): with the {@link #WRIST_ON_ARM} toggle on, the
+         * {@link #WRIST} servo rides on the arm, and the profile publishes its absolute angle ({@link #WRIST_ANGLE}: the
+         * arm's angle plus the servo's, from horizontal-forward) and the arm's angle ({@link #WRIST_PARENT}: the gravity
+         * offset a wrist's code passes to {@code KineticGains.gravityAngleOffset}, in degrees). Off by default: neither
+         * topic is published, and the servo holds 0.5 as before.
+         */
+        public static final String WRIST_ON_ARM = "Sim/Wrist on arm", WRIST_ANGLE = "Sim/Wrist/Angle deg",
+                WRIST_PARENT = "Sim/Wrist/Arm deg";
+        /** Degrees the wrist servo turns over its whole range (0 to 1); at 0.5 it is in line with the arm. */
+        static final double WRIST_RANGE_DEG = 180;
+        /** True once {@link #setUpTopics()} registered the toggle (a rig without topics never reads it). */
+        private volatile boolean wristTopics;
+        // --- end m3-wrist ---
 
         /**
          * A rig with motors from {@code catalog} (null: the built-in fallback) on a robot whose other configured devices
@@ -4868,6 +4883,10 @@ public final class KineticSim {
                 turretTarget();
             }
             // --- end m2-turret ---
+            // --- m3-wrist --- (off by default, so the profile publishes what it did before)
+            Kinetic.toggle(WRIST_ON_ARM, false);
+            wristTopics = true;
+            // --- end m3-wrist ---
         }
 
         static double liftTarget() {
@@ -5032,7 +5051,27 @@ public final class KineticSim {
             }
             double[] w = servos.get(WRIST);
             if (w != null) w[0] = wristPosition;
+            // --- m3-wrist --- (the wrist demo: its absolute angle follows the arm while the toggle is on)
+            if (wristTopics && Kinetic.toggle(WRIST_ON_ARM, false)) publishWrist();
+            // --- end m3-wrist ---
         }
+
+        // --- m3-wrist ---
+        /** The wrist's absolute angle (degrees from horizontal-forward): the arm's angle plus the servo's from center. */
+        static double wristAbsoluteDeg(double armDeg, double servoPosition) {
+            return armDeg + (servoPosition - 0.5) * WRIST_RANGE_DEG;
+        }
+
+        /** Publishes the wrist demo's two angles (sim thread; only while the {@link #WRIST_ON_ARM} toggle is on). */
+        void publishWrist() {
+            double armDeg;
+            synchronized (lock) {
+                armDeg = armPlant.angleDeg();
+            }
+            Kinetic.put(WRIST_PARENT, armDeg);
+            Kinetic.put(WRIST_ANGLE, wristAbsoluteDeg(armDeg, wristPosition));
+        }
+        // --- end m3-wrist ---
 
         // ---- SimTuneIO.Resolver (called under the physics lock)
 

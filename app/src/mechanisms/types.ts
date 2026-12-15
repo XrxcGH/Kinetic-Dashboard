@@ -27,6 +27,9 @@ export const isMechanismType = (s: unknown): s is MechanismType =>
   typeof s === 'string' && (MECHANISM_TYPES as readonly string[]).includes(s);
 export const isPositionType = (t: MechanismType): boolean => POSITION_TYPES.includes(t);
 export const isMotorType = (t: MechanismType): boolean => MOTOR_TYPES.includes(t);
+/** Types that may be mounted on an arm (a wrist, item 11 S46): an arm (a motor wrist) or servo positions. */
+export const WRIST_TYPES: readonly MechanismType[] = ['arm', 'servo'];
+export const canMountOnArm = (t: MechanismType): boolean => WRIST_TYPES.includes(t);
 
 /** Mechanism units (the library's KineticMechanismControl.units). */
 export const MECHANISM_UNITS = ['in', 'deg', 'rev', 'ticks'] as const;
@@ -185,6 +188,15 @@ export interface KineticMechanism {
   checkedAt?: string | null;
   editedAt?: string | null;
   savedAt?: string | null;
+  /**
+   * Wrist on an arm (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): the name of the arm this arm or servo rides on; absent or
+   * null when it sits on the robot.  An arm wrist's cosine gravity then adds the parent arm's angle every loop.
+   */
+  mountedOn?: string | null;
+  /** Servo positions: an analog-feedback servo (item 11 S46), checked like a turret (its position is measured). */
+  hasFeedback?: boolean;
+  /** The analog input the feedback servo's position wire is plugged into (Robot Controller configuration name). */
+  feedbackInput?: string | null;
 }
 
 /** A version 1 object (rev 2 shape): the same without physics. */
@@ -288,13 +300,24 @@ export function encoderMotor(m: Pick<KineticMechanism, 'motors'>): MechMotor | n
   return m.motors.find((x) => x.encoder) ?? null;
 }
 
-/** Every device name a mechanism uses (motors, limit switch, servo, feed device). */
+/** Every device name a mechanism uses (motors, limit switch, servo, its feedback input, and the feed device). */
 export function deviceNames(m: AnyKineticMechanism): string[] {
   const out = m.motors.map((x) => x.name);
   if (m.limitSwitch) out.push(m.limitSwitch);
   if (m.servo) out.push(m.servo);
+  if (hasServoFeedback(m) && m.feedbackInput) out.push(m.feedbackInput);
   if (m.feed) out.push(m.feed);
   return out.filter((n) => n.length > 0);
+}
+
+/** True for servo positions with analog position feedback (item 11 S46). */
+export function hasServoFeedback(m: Pick<AnyKineticMechanism, 'type' | 'hasFeedback'>): boolean {
+  return m.type === 'servo' && m.hasFeedback === true;
+}
+
+/** The arm a wrist rides on, or null when it sits on the robot (or its type cannot be mounted). */
+export function parentArm(m: Pick<AnyKineticMechanism, 'type' | 'mountedOn'>): string | null {
+  return canMountOnArm(m.type) && typeof m.mountedOn === 'string' && m.mountedOn ? m.mountedOn : null;
 }
 
 // ------------------------------------------------------------------------------------------------ parsing
@@ -443,8 +466,13 @@ export function parseKinetic(raw: unknown): KineticParse {
     opt.limitSwitchEnd = raw.limitSwitchEnd === 'max' ? 'max' : 'min';
     if (raw.limitSwitchEnd !== 'max' && raw.limitSwitchEnd !== 'min') warn('limitSwitchEnd');
   }
-  for (const k of ['servo', 'feed', 'checkedAt', 'editedAt', 'savedAt'] as const) {
+  for (const k of ['servo', 'feed', 'checkedAt', 'editedAt', 'savedAt', 'mountedOn', 'feedbackInput'] as const) {
     if (raw[k] !== undefined) opt[k] = str(raw[k], k);
+  }
+  // item 11 S46: absent stays absent, so an older file saves unchanged
+  if (raw.hasFeedback !== undefined) {
+    opt.hasFeedback = raw.hasFeedback === true;
+    if (typeof raw.hasFeedback !== 'boolean') warn('hasFeedback');
   }
   if (raw.servoRange !== undefined) {
     const r = raw.servoRange;

@@ -232,6 +232,15 @@ test('resolveRoleTopic: fusedPose by role, then Field/Fused; the vision details 
   assert.equal(resolveRoleTopic(t, 'targetPose', 'RR'), 'Field/RR/Target');
 });
 
+// ------------------------------------------------------------------------------------- cameraPose (CF-1; K12-25, QB-G5)
+
+test('cameraPose is in TOPIC_ROLES and KineticRoles.CAMERA_POSE (with Javadoc), and has no older name', () => {
+  const java = readFileSync(new URL('../../robot/src/com/kinetic/KineticRoles.java', import.meta.url), 'utf8');
+  assert.ok(isTopicRole('cameraPose'));
+  assert.match(java, /\*\/\s*public\s+static\s+final\s+String\s+CAMERA_POSE\s*=\s*"cameraPose"\s*;/);
+  assert.equal(ROLE_FALLBACK_NAMES.cameraPose, undefined);
+});
+
 // ------------------------------------------------------------------------------------------------ Java parity
 
 test('TOPIC_ROLES and KineticRoles.java list the same roles', () => {

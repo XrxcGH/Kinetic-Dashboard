@@ -6,6 +6,7 @@ import com.kinetic.core.LimelightLink;
 import com.kinetic.core.Topic;
 import com.kinetic.core.TopicStore;
 import com.kinetic.core.Tunables;
+import com.kinetic.tuning.TuneLimits;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -1833,6 +1834,95 @@ public final class Kinetic {
             failOnce("camera", name, e);
         }
     }
+
+    // ------------------------------------------------------------------------------------------------ test settings
+
+    // --- solo-c1 --- Kinetic.tuning: the team's output cap and requireHold (SOLO-TESTING-SPEC §5 Phase C)
+    /**
+     * Settings for Kinetic's own tests (the Drive Tuning and Mechanism Tuning OpModes, the Device Tester) and for
+     * {@link KineticTestGuard}. Set them once in an {@code @OnCreateEventLoop} method, so they apply before Kinetic's
+     * tuning OpModes run (a static block or the INIT of your own OpMode runs only when that OpMode does):
+     *
+     * <pre>
+     *   &#64;OnCreateEventLoop
+     *   public static void register(Context context, FtcEventLoop eventLoop) {
+     *       Kinetic.tuning.maxPower(0.8);       // no Kinetic test drives a motor above 0.8
+     *       Kinetic.tuning.requireHold(true);   // every powered test runs only while the button is held in the app
+     *   }
+     * </pre>
+     */
+    public static final Tuning tuning = new Tuning();
+
+    /** The type of {@link Kinetic#tuning}. Thread-safe; both settings also apply while competition mode is on. */
+    public static final class Tuning {
+        /**
+         * The output cap when your code sets none (the tuning OpModes show "Output cap 0.6 (Kinetic default)"). The
+         * flywheel and roller Max speed test is exempt from it: it spins in place and runs up to its mentor power.
+         */
+        public static final double DEFAULT_MAX_POWER = TuneLimits.KINETIC_DEFAULT_MAX_POWER;
+        /** The lowest and highest output cap {@link #maxPower(double)} accepts. */
+        public static final double MIN_MAX_POWER = TuneLimits.TEAM_MAX_MIN, MAX_MAX_POWER = TuneLimits.TEAM_MAX_MAX;
+
+        Tuning() {
+        }
+
+        /**
+         * Your robot's output cap for every Kinetic test: no test drives a motor above it, whatever the app asks (each
+         * test's own cap can only be lower). Accepts 0.1 to 1.0; a value outside that range is clamped into it (a
+         * warning goes to the robot log), and NaN is ignored. Without this call the cap is {@link #DEFAULT_MAX_POWER},
+         * except for the flywheel and roller Max speed test, which runs up to its mentor power; a cap you set here
+         * applies to every test, Max speed included. {@link KineticTestGuard} uses the same cap.
+         */
+        public Tuning maxPower(double max) {
+            try {
+                if (Double.isNaN(max)) {
+                    logOnce("tuning.maxPower.nan", "warn", "Kinetic.tuning.maxPower(NaN) was ignored.");
+                    return this;
+                }
+                double v = TuneLimits.setTeamMax(max);
+                if (v != max) {
+                    logOnce("tuning.maxPower.range", "warn", "Kinetic.tuning.maxPower takes 0.1 to 1.0, so "
+                            + max + " was set as " + v + ".");
+                }
+            } catch (Throwable t) {
+                failOnce("tuning.maxPower", "", t);
+            }
+            return this;
+        }
+
+        /**
+         * The output cap in effect: the value from {@link #maxPower(double)}, or {@link #DEFAULT_MAX_POWER} (which the
+         * Max speed test is exempt from).
+         */
+        public double maxPower() {
+            return TuneLimits.teamMax();
+        }
+
+        /**
+         * True: every powered Kinetic test runs only while the person holds the button in the app (no countdown
+         * start), and the robot refuses a test the app starts any other way, including every powered test from an app
+         * too old to say how it started one. The app reads it when it connects.
+         */
+        public Tuning requireHold(boolean on) {
+            try {
+                core().setSoloRequireHold(on);
+            } catch (Throwable t) {
+                failOnce("tuning.requireHold", "", t);
+            }
+            return this;
+        }
+
+        /** The value from {@link #requireHold(boolean)} (false by default). */
+        public boolean requireHold() {
+            return core().soloRequireHold();
+        }
+
+        /** The tuning OpModes' INIT line: "Output cap 0.8", or "Output cap 0.6 (Kinetic default)" with no call. */
+        public String outputCapLine() {
+            return TuneLimits.outputCapLine();
+        }
+    }
+    // --- end solo-c1 ---
 
     // ------------------------------------------------------------------------------------------------ competition mode
 
