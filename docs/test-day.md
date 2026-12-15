@@ -6,7 +6,7 @@ The **Test Day** page turns a Markdown checklist (for example your project's `do
 
 Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's Markdown files that have at least one `- [ ]` box).
 
-No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, a [practice match](#practice-match), and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester**, **Kinetic Drive Tuning**, and **Kinetic Mechanism Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, a [practice match](#practice-match), and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester**, **Kinetic Drive Tuning**, and **Kinetic Mechanism Tuning**) are never picked. Without a project folder it asks where to save. The **Starter checklists** group also has a [mechanism bring-up](#mechanism-bring-up) checklist and a [pre-match self-check](#pre-match-self-check); each button goes away once the project's `docs/` folder has its file. Or save something like this yourself and grow it over the season:
 
 ```markdown
 ## 1. Before power
@@ -52,6 +52,59 @@ The right-hand panel always shows the robot connection, battery voltage, the act
 ## Mechanism bring-up
 
 **Create a mechanism bring-up checklist** (next to **Create a starter checklist**, until the project has one) writes `docs/MECHANISM_BRING_UP.md`: before power, connect (with the active configuration's name), then one section for each mechanism set up in the project (a blank one when there are none), and a wrap-up. Each mechanism's section follows the order the [Mechanisms](mechanisms.md) page uses: its devices, its calibration (or its servo range), its directions, the mechanism checks, its tuning, and its saved gains. The steps use the mechanism's own name and type, and it works for any robot.
+
+## Pre-match self-check
+
+**Create a pre-match self-check** (in the **Starter checklists** group) writes `docs/PRE_MATCH_SELF_CHECK.md`: the checks to run in the minutes before a match. It never overwrites a file; if the project already has one, Kinetic opens it. Like the other starters it names no team, robot, OpMode, or device. You edit it and keep it with your code.
+
+It has four sections:
+
+1. **Kinetic checks**: the steps Kinetic can check from the live robot, one for each check in the table under [Step suggestions](#step-suggestions): the battery at rest, the software versions, the Robot Controller name, the active configuration, the device names, the hubs responding, the hub firmware (with a pointer to **Update with REV Hardware Client 2**), the hub voltages, hub warnings, bulk reads, faults this session, and the [Robot check](hardware.md#robot-check). The versions step names the SDK and the Robot Controller (RC) app.
+2. **Driver Station**: steps only the Driver Station can answer, because Kinetic cannot see it: Self-Inspect shows no red or orange items, the 5 GHz channel (a blank to fill in), the signal at the far end of the field, the Robot Controller password is not the default, Self-Inspect shows **Yes** for **Matches DS Version**, and the Driver Hub is charged.
+3. **Robot**: steps you check by looking: a camera on the USB 3.0 port, the grounding strap fitted, no bare connector within 10 mm of the frame, and the XT30 plugs tight on every hub.
+4. **Last step**: **Kinetic competition mode is on**. The toolbar shows **Open competition mode** for a checklist that has this step: it opens the competition mode switch in **Settings** and its confirmation. Once competition mode is on, Kinetic disconnects from the robot by design, so make this the last thing you do.
+
+## Step suggestions
+
+A step can name Kinetic checks with indented comment lines, one for each check. The comment is invisible in other Markdown viewers:
+
+```markdown
+- [ ] **1.1** The battery reads 12.6 V or more at rest, with no OpMode running
+  <!-- kinetic-check: battery-rest -->
+```
+
+While Kinetic is connected to a live robot, each such step shows a chip with what Kinetic found, for example **Kinetic suggests: Pass (12.71 V)**. Every chip has an icon and words:
+
+| The chip says | Meaning | Accept |
+|---|---|---|
+| **Kinetic suggests: Pass** | The check passed. | Marks the step passed. |
+| **Kinetic suggests: Warning** | Something is off but not wrong. | Marks the step failed, so you look at it. |
+| **Kinetic suggests: Fail** | The check failed. | Marks the step failed. |
+| **Kinetic cannot check this yet** | Kinetic has no reading. The chip says what is missing. | None. |
+| **Kinetic found** | Information only. | None. |
+
+Kinetic never marks a step by itself. **Accept** on a chip sets that step's result and saves the evidence as a capture (the first line is **Kinetic suggestion: Pass**, then what Kinetic read), so it lands in the exported report. **Accept all suggestions** in the toolbar does the same for every step that is not done yet and has a pass, warning, or fail suggestion. Accept shows only when the suggestion is not already the step's result. With no robot connected, or in a replay, there are no chips.
+
+A step with several checks shows the worst one, and an unknown check outranks a pass, so a step is never suggested as passed while one of its checks could not be read. Each check is listed under the chip. An id that Kinetic does not know is flagged, with a note to fix its line, and never dropped.
+
+Some hub checks are unknown while **Live hub readings** are off. **Read now** on the chip reads the hubs for 3 seconds and then puts hub readings back the way they were. It is not offered in competition mode or a replay.
+
+| Check id | Pass | Warning or fail | Not known |
+|---|---|---|---|
+| `battery-rest` | 12.6 V or more with no OpMode running | Warning from 12.0 to 12.6 V; fail below 12.0 V, or with no 12 V battery reading | No reading, or an OpMode is running |
+| `versions` | The SDK and RC app versions are known, and at or above the season pack's minimums when it names any | Warning when one is below a minimum | The robot did not report them |
+| `rc-name` | The Robot Controller name is your team number followed by `-RC`; the number comes from **Settings > Network** | Warning when the name has your number in another form (check the format on Self-Inspect); fail when the number does not match | No team number in Settings, or no name reported |
+| `config-name` | An active configuration is reported (its name is the evidence) | | None reported |
+| `device-names` | Every expected name is in the configuration (see [Name check](hardware.md#name-check)) | Fail, naming the missing names | No expected names |
+| `hubs-responding` | Every hub reports and none is not responding | Fail, naming the hub | Hub readings are off |
+| `hub-firmware` | Every hub runs the same firmware, 1.8.2 or newer | Warning on older firmware or hubs that differ | Firmware not reported or not recognized |
+| `hub-voltage-match` | The hub inputs are within 0.5 V of each other at rest | Warning, naming the lower hub | Fewer than two hubs with a reading, or an OpMode is running |
+| `hub-warnings` | The SDK's hub warnings are empty | Warning, listing them | The robot does not send them |
+| `bulk-caching` | Information only: each hub's mode | | No hub reported a mode |
+| `no-faults` | No fault this session | Warning, listing the faults | |
+| `robot-check` | The session's last [Robot check](hardware.md#robot-check) had no failure and nothing to try again | Warning when a test needs another try; fail when one failed, naming the tests | The Robot check has not run this session |
+
+The check ids are the ones in this table. The self-check starter uses each of them once.
 
 ## Mechanism checks
 
