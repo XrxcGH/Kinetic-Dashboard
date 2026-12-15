@@ -25,17 +25,17 @@ interface AutoStep {
 /** The auto-checked steps, in the §4.8 table's order (one per check id). */
 const AUTO_STEPS: readonly AutoStep[] = [
   { check: 'battery-rest', text: `The battery reads ${BATTERY_WARN} V or more at rest, with no OpMode running` },
-  { check: 'versions', text: 'The SDK and Robot Controller app versions are known, and meet the season minimums when the season rules set them' },
+  { check: 'versions', text: 'The SDK and Robot Controller (RC) app versions are known, and meet the season minimums when the season pack sets them' },
   { check: 'rc-name', text: 'The Robot Controller name is your team number followed by -RC, the way Self-Inspect expects it' },
   { check: 'config-name', text: 'The active configuration is the one your code is written for' },
   { check: 'device-names', text: 'Every device has the name the code expects (Hardware page, Name check)' },
   { check: 'hubs-responding', text: 'Every hub reports, and none is shown as not responding' },
-  { check: 'hub-firmware', text: `Every hub runs the same firmware, version ${HUB_FIRMWARE_FLOOR} or newer` },
+  { check: 'hub-firmware', text: `Every hub runs the same firmware, version ${HUB_FIRMWARE_FLOOR} or newer (update with REV Hardware Client 2)` },
   { check: 'hub-voltage-match', text: `The hub input voltages are within ${HUB_GAP_V} V of each other at rest` },
   { check: 'hub-warnings', text: 'No hub warnings are showing' },
   { check: 'bulk-caching', text: 'The bulk read mode of each hub is the one your code sets' },
   { check: 'no-faults', text: 'No brownout, over-current, or other fault was seen this session' },
-  { check: 'robot-check', text: 'The Robot Check on the Hardware page passed this session' },
+  { check: 'robot-check', text: 'The Robot check on the Hardware page passed this session' },
 ];
 
 /** The Driver Station steps (Kinetic cannot see the Driver Station), in the §4.8 order. */
