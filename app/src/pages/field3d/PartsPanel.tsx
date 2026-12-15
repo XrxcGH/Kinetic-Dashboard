@@ -1,12 +1,18 @@
-// The parts of the robot model on the 3D Field page (ROBOT3D-SPEC §1 "Downscaling"; item 8 plan S16): each part (a GLB
-// node: one per color, plus each NOSIMPLIFY part and each moving part) with a Show switch, its triangles, and a tag for a
-// part kept as it is (NOSIMPLIFY), and "Hide parts smaller than" to drop the small hardware from the view. Hidden parts
+// The parts of the robot model on the 3D Field page (ROBOT3D-SPEC §1 "Downscaling"; item 8 plan S16): the parts (GLB
+// nodes: one per color, plus each NOSIMPLIFY part and each moving part) with a Show switch, their triangles, and a tag for
+// a part kept as it is (NOSIMPLIFY), and "Hide parts smaller than" to drop the small hardware from the view. Hidden parts
 // are recorded in robot3d.json (`PartInfo.hidden`); the view and AdvantageScope's export skip them. The changes go into
 // the model store (field/3d/modelStore.ts), so Save writes them. States are an icon and words, never color alone.
-import { useId, useState } from 'react';
+//
+// Grouped by color here, at render time (K12-04, item 8 S24): the parts that never move are listed one row per color,
+// whatever the file holds (a GLB written by Kinetic already joins them; another may keep many nodes of one color), and
+// that row's switch shows or hides every part of the color, so hiding one color always works. A NOSIMPLIFY part keeps
+// its own row and switch where it shows (it is its own node, like a camera). The moving parts (those a component names,
+// shared/robot3d.ts `Component.parts`, or a component's own node) stay one row each, after them.
+import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
+import { partRows, type PartRowData } from '../../field/3d/components';
 import { TINY_PART_DEFAULT_IN, tinyPartNames, useModelStore } from '../../field/3d/modelStore';
-import type { PartInfo } from '../../../shared/robot3d';
 
 /** Words (sentence case, American English; the copy lint reads them). */
 export const PARTS_TEXT = {
@@ -25,10 +31,13 @@ export const PARTS_TEXT = {
   hiddenNote: ', hidden',
   show: (name: string) => `Show ${name}`,
   tinyBad: 'Enter a size of more than 0 in, like 1.',
+  colorParts: (n: number, hidden: number) => `${n} parts${hidden ? `, ${hidden} hidden` : ''}`,
+  moving: (component: string) => `Moves with ${component}`,
 } as const;
 
 export default function PartsPanel() {
   const parts = useModelStore((s) => s.sidecar?.parts ?? null);
+  const components = useModelStore((s) => s.sidecar?.components ?? null);
   const geometry = useModelStore((s) => s.geometry);
   const units = useModelStore((s) => s.sidecar?.alignment.units ?? 'in');
   const [tinyOn, setTinyOn] = useState(false);
@@ -111,8 +120,8 @@ export default function PartsPanel() {
           )}
           {!geometry && <p className="hint al-wrap">{PARTS_TEXT.tinyNeedsShape}</p>}
           <ul className="al-part-list" aria-label={PARTS_TEXT.title} data-al-part-list>
-            {parts.map((p) => (
-              <PartRow key={p.name} part={p} />
+            {partRows(parts, components ?? []).map((r) => (
+              <PartRow key={r.key} row={r} />
             ))}
           </ul>
           <div className="al-actions">
@@ -140,26 +149,39 @@ export default function PartsPanel() {
   );
 }
 
-function PartRow({ part }: { part: PartInfo }) {
+function PartRow({ row }: { row: PartRowData }) {
+  const all = row.hidden === row.names.length;
+  const some = row.hidden > 0 && !all;
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = some;
+  }, [some]);
+  const detail = [
+    // a whole hidden row says so once, at the end
+    row.names.length > 1 ? PARTS_TEXT.colorParts(row.names.length, some ? row.hidden : 0) : '',
+    PARTS_TEXT.triangles(row.triangles),
+    row.component ? PARTS_TEXT.moving(row.component) : '',
+  ].filter(Boolean).join(', ');
   return (
-    <li className={`al-part${part.hidden ? ' is-hidden' : ''}`} data-al-part={part.name}>
+    <li className={`al-part${all ? ' is-hidden' : ''}`} data-al-part={row.names.length === 1 ? row.names[0] : row.label}>
       <label className="al-part-show">
         <input
+          ref={box}
           type="checkbox"
-          checked={!part.hidden}
-          aria-label={PARTS_TEXT.show(part.name)}
-          onChange={(e) => useModelStore.getState().setPartsHidden([part.name], !e.currentTarget.checked)}
+          checked={!all}
+          aria-label={PARTS_TEXT.show(row.label)}
+          onChange={() => useModelStore.getState().setPartsHidden(row.names, !all)}
         />
-        <span className="al-swatch" style={{ background: part.color }} aria-hidden />
+        <span className="al-swatch" style={{ background: row.color }} aria-hidden />
         <span className="al-part-text">
-          <span className="al-part-name">{part.name}</span>
+          <span className="al-part-name">{row.label}</span>
           <span className="al-part-detail">
-            {PARTS_TEXT.triangles(part.triangles)}
-            {part.hidden ? PARTS_TEXT.hiddenNote : ''}
+            {detail}
+            {all ? PARTS_TEXT.hiddenNote : ''}
           </span>
         </span>
       </label>
-      {part.noSimplify && (
+      {row.noSimplify && (
         <span className="al-tag" title={PARTS_TEXT.noSimplifyTip}>
           <Icon name="info" size={13} />
           <span>{PARTS_TEXT.noSimplify}</span>

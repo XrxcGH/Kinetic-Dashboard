@@ -1,0 +1,285 @@
+/* 3D Field page, Components panel (item 8 plan S24; ComponentsPanel.tsx). Theme tokens only, so both modes and custom
+   theme colors follow; long names and topics wrap (never clipped) in the 272 px side column and full width under the
+   view. Values are words and numbers; color is never the only sign. */
+.cmp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cmp p,
+.cmp-editor p {
+  margin: 0;
+}
+.cmp-wrap {
+  overflow-wrap: anywhere;
+}
+.cmp-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.cmp-line svg {
+  flex: none;
+  margin-top: 1px;
+}
+.cmp-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cmp-status:empty {
+  display: none;
+}
+.cmp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cmp-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.cmp-smooth {
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+/* ---------------------------------------------------------------- the list */
+.cmp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmp-row {
+  min-width: 0;
+}
+.cmp-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cmp-pick:hover {
+  background: var(--bg-2);
+}
+.cmp-pick:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.cmp-pick svg {
+  flex: none;
+  color: var(--text-2);
+}
+.cmp-row-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cmp-row-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cmp-row-detail {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cmp-row-value {
+  flex: none;
+  max-width: 45%;
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.cmp-row-test {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- the editor (a dialog) */
+.cmp-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cmp-editor-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cmp-editor-title svg {
+  flex: none;
+}
+.cmp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.cmp-field > label,
+.cmp-label {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cmp-field .input,
+.cmp-field .select {
+  width: 100%;
+}
+.cmp-num-input {
+  font-variant-numeric: tabular-nums;
+}
+.cmp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cmp-group > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cmp-grid3,
+.cmp-grid2 {
+  display: grid;
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+}
+.cmp-grid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cmp-grid2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cmp-check {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.cmp-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--stop);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.cmp-problem svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* the parts: a checkbox, the part's color, and its name; a part another component moves says which */
+.cmp-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.cmp-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 4px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cmp-part.is-taken {
+  color: var(--text-2);
+  cursor: default;
+}
+.cmp-part input {
+  flex: none;
+}
+.cmp-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.cmp-part-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cmp-part-note {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* the Test slider and its value */
+.cmp-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cmp-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.cmp-test-value {
+  flex: none;
+  min-width: 64px;
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* even rhythm (the UI audit's gap check): a hint or a problem line sits under its control like the groups */
+.cmp-field > .cmp-problem,
+.cmp-group > .cmp-problem {
+  margin-top: 4px;
+}

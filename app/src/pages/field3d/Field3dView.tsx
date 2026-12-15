@@ -66,6 +66,7 @@ import { addField3dAuditStates, setField3dSampler, type Field3dAuditState, type 
 import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type RobotModelKind, type RobotModelState } from './panels';
 import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import { useObjectsInScene } from './ObjectsPanel';
+import { useComponentsInScene } from './ComponentsPanel';
 import ViewToolbar from './ViewToolbar';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1103,6 +1104,9 @@ export default function Field3dView() {
   // only, outside the layer registry, updated with the live or replayed values, and freed with the view
   useObjectsInScene(scene, viewRef);
   // --- end r3-objects ---
+  // --- r3-comp --- (item 8 S24): the robot model's components move with their robot values in this page's scene
+  useComponentsInScene(scene);
+  // --- end r3-comp ---
 
   useEffect(() => {
     if (!scene) return;
