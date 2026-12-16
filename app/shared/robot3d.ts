@@ -171,11 +171,22 @@ export interface Component extends Extra {
   axis: Vec3;
   /** The topic whose value drives it; empty = not bound yet. */
   topic: string;
-  /** Model value = topic value x scale + offset, in `units`. */
+  /**
+   * Model value = topic value x scale + offset, in `units`. "Reverse direction" is a negative scale (there is no
+   * separate field), so a positive topic value turns or slides the other way.
+   */
   scale: number;
   offset: number;
   /** Angle units for `rotate`, length units for `slide`. */
   units: ComponentUnits;
+  /**
+   * The component this one rides on, by its `name` (an arm on a turret moves with the turret). Absent = it rides on the
+   * robot. A name no component has, or a loop of parents, is listed by `parseRobot3d` and left out.
+   */
+  parent?: string;
+  /** Limits on the model value, in `units` (absent = no limit); the view never moves the parts past them. */
+  min?: number;
+  max?: number;
 }
 
 /** How the imported model was placed in the robot frame. `matrix` is authoritative; the rest records the choices. */
@@ -489,7 +500,7 @@ const QUALITY_KEYS = ['preset', 'triangles', 'originalTriangles'] as const;
 const PART_KEYS = ['name', 'color', 'triangles', 'hidden', 'noSimplify'] as const;
 const POI_KEYS = ['id', 'name', 'type', 'color', 'label', 'xIn', 'yIn', 'zIn', 'yawDeg', 'pitchDeg', 'rollDeg', 'direction', 'camera', 'visible', 'notes'] as const;
 const CAMERA_KEYS = ['hfovDeg', 'vfovDeg', 'resolution', 'preset'] as const;
-const COMPONENT_KEYS = ['name', 'parts', 'kind', 'pivotIn', 'axis', 'topic', 'scale', 'offset', 'units'] as const;
+const COMPONENT_KEYS = ['name', 'parts', 'kind', 'pivotIn', 'axis', 'topic', 'scale', 'offset', 'units', 'parent', 'min', 'max'] as const;
 
 function readAlignment(r: Reader, o: Obj | undefined, path: string): Alignment {
   const d = defaultAlignment();
@@ -611,7 +622,7 @@ function readComponent(r: Reader, o: Obj, path: string, i: number): Component {
     else r.err(idx(pp, j), `Expected a part name, found ${describe(p)}.`);
   });
   const allowedUnits: readonly ComponentUnits[] = kind === 'rotate' ? ANGLE_UNITS : LENGTH_UNITS;
-  return {
+  const c: Component = {
     ...extras(o, COMPONENT_KEYS),
     name: r.str(o, 'name', path, `Component ${i + 1}`, true),
     parts,
@@ -623,6 +634,104 @@ function readComponent(r: Reader, o: Obj, path: string, i: number): Component {
     offset: r.num(o, 'offset', path, 0),
     units: r.oneOf(o, 'units', path, allowedUnits, kind === 'rotate' ? 'deg' : 'in'),
   };
+  // the optional keys stay absent when the file has none, so an older file reads (and writes) exactly as before
+  if (o.parent !== undefined) {
+    const parent = r.str(o, 'parent', path, '').trim();
+    if (parent) c.parent = parent;
+  }
+  const limit = (key: 'min' | 'max'): number | undefined => {
+    if (o[key] === undefined) return undefined;
+    const before = r.errors.length;
+    const v = r.num(o, key, path, 0);
+    return r.errors.length === before ? v : undefined;
+  };
+  const min = limit('min');
+  const max = limit('max');
+  if (min !== undefined) c.min = min;
+  if (max !== undefined) {
+    if (min !== undefined && max < min) r.err(at(path, 'max'), `Expected ${min} or more (the lower limit), found ${max}. The upper limit was left out.`);
+    else c.max = max;
+  }
+  return c;
+}
+
+/** A component name not used in `components`, built from `base` (`Arm`, `Arm 2`, ...). */
+export function uniqueComponentName(components: readonly Pick<Component, 'name'>[], base: string): string {
+  const used = new Set(components.map((c) => c.name));
+  const stem = base.trim() || 'Component';
+  if (!used.has(stem)) return stem;
+  for (let n = 2; ; n++) if (!used.has(`${stem} ${n}`)) return `${stem} ${n}`;
+}
+
+/**
+ * The loop of parents through `name`, when following parents from it comes back to it: the names in order, starting
+ * and ending with `name` (`['Arm', 'Turret', 'Arm']`). `parent` replaces the component's own parent (to check a change
+ * before making it; null = none). Null when there is no loop. A parent no component has ends the walk (no loop).
+ */
+export function componentParentLoop(components: readonly Pick<Component, 'name' | 'parent'>[], name: string, parent?: string | null): string[] | null {
+  const byName = new Map<string, Pick<Component, 'name' | 'parent'>>();
+  for (const c of components) if (!byName.has(c.name)) byName.set(c.name, c);
+  const chain = [name];
+  const seen = new Set<string>([name]);
+  let next = parent === undefined ? byName.get(name)?.parent : parent ?? undefined;
+  while (next !== undefined) {
+    chain.push(next);
+    if (next === name) return chain;
+    // a loop that does not pass through `name` is not this component's to report
+    if (seen.has(next)) return null;
+    seen.add(next);
+    const c = byName.get(next);
+    if (!c) return null;
+    next = c.parent;
+  }
+  return null;
+}
+
+/** The plain sentence for a loop of parents (`componentParentLoop`'s names). */
+export function componentLoopText(loop: readonly string[]): string {
+  if (loop.length <= 2) return `"${loop[0]}" cannot ride on itself.`;
+  const pairs: string[] = [];
+  for (let k = 0; k + 1 < loop.length; k++) pairs.push(`"${loop[k]}" rides on "${loop[k + 1]}"`);
+  return `The parents make a loop: ${listAnd(pairs)}.`;
+}
+
+function listAnd(items: readonly string[]): string {
+  if (items.length <= 2) return items.join(' and ');
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+/**
+ * The file-level component checks, after each component is read: a repeated name is renamed (parents name components,
+ * so names stay unique; a parent that named the repeated name means the first one), and a parent that no component has,
+ * or one that makes a loop, is left out. Each is listed at its component's path.
+ */
+function checkComponents(r: Reader, components: Component[], paths: Map<Component, string>): void {
+  const names = new Set<string>();
+  for (const c of components) {
+    if (names.has(c.name)) {
+      const renamed = uniqueComponentName(components, c.name);
+      r.err(at(paths.get(c) ?? '', 'name'), `The name "${c.name}" is used by another component. This one was renamed "${renamed}".`);
+      c.name = renamed;
+    }
+    names.add(c.name);
+  }
+  for (const c of components) {
+    if (c.parent === undefined) continue;
+    const p = at(paths.get(c) ?? '', 'parent');
+    if (c.parent === c.name) {
+      r.err(p, `${componentLoopText([c.name, c.name])} The parent was left out.`);
+      delete c.parent;
+    } else if (!names.has(c.parent)) {
+      r.err(p, `No component is named "${c.parent}". The parent was left out.`);
+      delete c.parent;
+    } else {
+      const loop = componentParentLoop(components, c.name);
+      if (loop) {
+        r.err(p, `${componentLoopText(loop)} This parent was left out.`);
+        delete c.parent;
+      }
+    }
+  }
 }
 
 /** Reads each list entry that is an object; any other entry is dropped and listed. */
@@ -642,7 +751,9 @@ function readList<T>(r: Reader, list: unknown[], path: string, what: string, rea
  * `value` is null only when the input is not a robot3d sidecar (not an object, not JSON, a missing or different
  * format, or another format major). Otherwise every bad value is replaced by its default and listed in `errors` with its
  * path; missing optional values take their defaults silently; unknown keys are kept at every level; a list entry that
- * is not an object is dropped and listed; and a repeated POI id is renamed (`camera-2`) and listed, so ids stay unique.
+ * is not an object is dropped and listed; a repeated POI id is renamed (`camera-2`) and listed, so ids stay unique; and
+ * so is a repeated component name (`Arm 2`), while a component parent that no component has, or that makes a loop, is
+ * left out and listed (a file with no parents reads exactly as before).
  */
 export function parseRobot3d(raw: unknown): Robot3dParse {
   const r = new Reader();
@@ -692,7 +803,13 @@ export function parseRobot3d(raw: unknown): Robot3dParse {
     kept.add(poi.id);
     return poi;
   });
-  const components = readList(r, r.arr(data, 'components', ''), 'components', 'a component', (o, p, i) => readComponent(r, o, p, i));
+  const componentPaths = new Map<Component, string>();
+  const components = readList(r, r.arr(data, 'components', ''), 'components', 'a component', (o, p, i) => {
+    const c = readComponent(r, o, p, i);
+    componentPaths.set(c, p);
+    return c;
+  });
+  checkComponents(r, components, componentPaths);
 
   const value: Robot3d = { ...extras(data, ROBOT_KEYS), format: ROBOT3D_FORMAT, name, model, alignment, quality, parts, pois, components };
   return { value, errors: r.errors };
