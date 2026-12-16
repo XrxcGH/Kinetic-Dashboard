@@ -50,7 +50,7 @@ import './frameLibrary.css';
 export const FRAME_LIBRARY_TOOL = {
   id: 'frameLibrary',
   label: 'Frame library',
-  hint: 'Keep camera pictures, Limelight snapshots, and recording frames with the telemetry at that moment, then export them.',
+  hint: 'Keep and export camera frames.',
 } as const;
 
 // ------------------------------------------------------------------------------------------------ host

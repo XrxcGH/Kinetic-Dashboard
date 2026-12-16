@@ -15,7 +15,7 @@ import type { ThemeName } from '../../lib/theme';
 import { UI_SCALES } from '../../lib/uiScaleMath';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { sendStop } from '../../robot/stopOpMode';
-import { useRobot } from '../../robot/store';
+import { isConnecting, useRobot } from '../../robot/store';
 import type { MenuId } from './titlebarStore';
 
 export type TextCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll';
@@ -141,7 +141,7 @@ function viewItems(c: AppMenuContext): MenuEntry[] {
 function robotItems(c: AppMenuContext): MenuEntry[] {
   const replay = c.robot.source === 'replay';
   const replayHint = replay ? 'Stop the replay first' : undefined;
-  const linked = c.robot.status === 'connected' || c.robot.status === 'connecting';
+  const linked = c.robot.status === 'connected' || isConnecting(c.robot.status);
   return [
     linked && !replay
       ? { label: 'Disconnect', onSelect: () => useRobot.getState().disconnect() }

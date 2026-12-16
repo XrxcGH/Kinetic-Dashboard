@@ -4,6 +4,7 @@ import com.kinetic.core.AnalogReadings;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceLinks;
 import com.kinetic.core.DeviceProvider;
+import com.kinetic.core.GamepadFeedback;
 import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadSnapshot;
 import com.kinetic.core.GamepadSource;
@@ -64,7 +65,7 @@ import java.util.Set;
  * never imported, so this compiles and runs on every SDK Kinetic supports.
  */
 final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonitor, HubMonitor, GamepadSink,
-        GamepadSource, OpModeManagerNotifier.Notifications {
+        GamepadSource, GamepadFeedback.Platform, OpModeManagerNotifier.Notifications {
 
     private final OpModeManagerImpl manager;
     private final KineticCore core;
@@ -81,6 +82,7 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         // --- i2-tun2 --- the app's classes for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
         core.tunables().setAppClasses(DexClasses.INSTANCE);
         // --- end i2-tun2 ---
+        GamepadFeedback.setPlatform(this); // the newest event loop's platform reads and cues the gamepads
     }
 
     // --- i2-tun2 --- class enumeration for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
@@ -557,6 +559,9 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         if (name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) return;
         Gamepad target = slot == 1 ? op.gamepad1 : op.gamepad2;
         if (target == null) return;
+        long stamp = s == null ? 0 : System.nanoTime();
+        if (slot == 1) injected1 = stamp;
+        else injected2 = stamp;
         Gamepad v = new Gamepad();
         v.copy(target); // keeps id, user, and type
         if (s == null) s = new GamepadState();
@@ -587,6 +592,90 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         }
         // copy() serializes and parses, which also updates the PS aliases, trigger flags, and edge detection
         target.copy(v);
+    }
+
+    // ------------------------------------------------------------------------------------------------ gamepad feedback
+
+    /**
+     * When {@link #apply} last copied a Kinetic virtual gamepad into slot 1 or 2 (System.nanoTime; 0 = never or zeroed).
+     * The core applies an enabled virtual gamepad every 20 ms, so a slot written in the last
+     * {@link #INJECTED_RECENT_NANOS} is still driven by it.
+     */
+    private volatile long injected1, injected2;
+    private static final long INJECTED_RECENT_NANOS = 200L * 1000000L;
+
+    @Override
+    public Object pad(int slot) {
+        try {
+            OpMode op = manager.getActiveOpMode();
+            String name = manager.getActiveOpModeName();
+            if (op == null || name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) return null;
+            return slot == 1 ? op.gamepad1 : slot == 2 ? op.gamepad2 : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Button bits of an SDK gamepad (plain field reads, like {@link #sample}: never the edge getters), with
+     * {@link GamepadFeedback#NOT_A_PERSON} for a synthetic gamepad or a slot a virtual gamepad drives, and
+     * {@link GamepadFeedback#DISCONNECTED} for a gamepad with the unassociated id; -1 for any other object.
+     */
+    @Override
+    public int buttons(Object pad) {
+        if (!(pad instanceof Gamepad)) return -1;
+        Gamepad g = (Gamepad) pad;
+        int b = 0;
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_A, g.a);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_B, g.b);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_X, g.x);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_Y, g.y);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_UP, g.dpad_up);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_DOWN, g.dpad_down);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_LEFT, g.dpad_left);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_RIGHT, g.dpad_right);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_LEFT_BUMPER, g.left_bumper);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_RIGHT_BUMPER, g.right_bumper);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_BACK, g.back);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_START, g.start);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_GUIDE, g.guide);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_LEFT_STICK_BUTTON, g.left_stick_button);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_RIGHT_STICK_BUTTON, g.right_stick_button);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_TOUCHPAD, readBoolean(TOUCHPAD, g));
+        int id = ID == null ? 0 : readInt(ID, g);
+        if (id == ID_SYNTHETIC || injected(g)) b |= GamepadFeedback.NOT_A_PERSON;
+        if (id == ID_UNASSOCIATED) b |= GamepadFeedback.DISCONNECTED;
+        return b;
+    }
+
+    /** True when g is the active OpMode's gamepad1 or gamepad2 and a virtual gamepad wrote it in the last 200 ms. */
+    private boolean injected(Gamepad g) {
+        long now = System.nanoTime();
+        long t1 = injected1, t2 = injected2;
+        if (t1 != 0 && now - t1 < INJECTED_RECENT_NANOS && g == pad(1)) return true;
+        return t2 != 0 && now - t2 < INJECTED_RECENT_NANOS && g == pad(2);
+    }
+
+    /**
+     * Rumble and light on an SDK gamepad (SDK 7 and later have both; a gamepad without a light ignores the color). A
+     * Driver Station that cannot play an effect drops it. False for any other object or when the SDK call fails.
+     */
+    @Override
+    public boolean cue(Object pad, GamepadFeedback.Cue cue) {
+        if (!(pad instanceof Gamepad) || cue == null) return false;
+        Gamepad g = (Gamepad) pad;
+        try {
+            g.setLedColor(cue.red, cue.green, cue.blue, cue.ledMs);
+        } catch (Throwable ignored) {
+            // no light on this gamepad or SDK: the rumble still plays
+        }
+        try {
+            if (cue.blips > 0) g.rumbleBlips(cue.blips);
+            else if (cue.rumbleMs > 0) g.rumble(cue.rumbleMs);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ gamepad monitor

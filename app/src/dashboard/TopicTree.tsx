@@ -3,7 +3,7 @@
 // folder to fill a new tab with one widget per topic.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TopicInfo } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+import { isConnecting, useRobot } from '../robot/store';
 import { formatValue, leafName } from '../lib/format';
 import { readJSON, TOPIC_TREE_OPEN_KEY, writeJSON } from '../lib/storage';
 import { createFocusRequest, useInterval } from '../lib/hooks';
@@ -306,13 +306,17 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
             <div className="sd-empty-icon" aria-hidden>
               <DashIcon name={names.length ? 'search' : 'topics'} size={22} />
             </div>
-            <div className="sd-empty-title">{names.length ? 'No topic matches' : status === 'connected' ? 'No topics yet' : 'Not connected'}</div>
+            <div className="sd-empty-title">
+              {names.length ? 'No topic matches' : status === 'connected' ? 'No topics yet' : isConnecting(status) ? 'Connecting to the robot' : 'Not connected'}
+            </div>
             <div className="sd-empty-hint">
               {names.length
                 ? 'Try a shorter search, or part of a folder name.'
                 : status === 'connected'
                   ? 'The robot has not published any topics. Start an OpMode that uses Kinetic.'
-                  : 'Connect to the robot (or replay a recording) to see its topics here.'}
+                  : isConnecting(status)
+                    ? 'Its topics show here as soon as the robot answers.'
+                    : 'Connect to the robot (or replay a recording) to see its topics here.'}
             </div>
             {names.length > 0 && (
               <button className="btn small" onClick={() => setQuery('')}>

@@ -196,10 +196,7 @@
   width: 14px;
   height: 14px;
 }
-.ws-offline .ws-tile,
-.ws-waiting .ws-tile {
-  animation: ws-breathe 2.4s var(--ease-in-out, ease-in-out) infinite;
-}
+/* Waiting and offline tiles hold still: a dashboard can show dozens at once, so no card animates while it waits. */
 /* Title and hint: real text, visually hidden until the form has room for them. */
 .ws-title,
 .ws-hint,
@@ -493,17 +490,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes ws-breathe {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.78;
-    transform: scale(0.96);
   }
 }
 
@@ -2058,9 +2044,7 @@ input[type='range'].bw-range:disabled {
   .bw-alert,
   .btn.bw-log-latest,
   .btn.bw-send.bw-send-in,
-  .ws-in,
-  .ws-offline .ws-tile,
-  .ws-waiting .ws-tile {
+  .ws-in {
     animation: none;
   }
 }

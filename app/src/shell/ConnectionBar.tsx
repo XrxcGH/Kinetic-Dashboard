@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+import { isConnecting, useRobot } from '../robot/store';
 import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
@@ -108,13 +108,15 @@ export function ConnectionBar() {
 
   const replay = source === 'replay';
   const connected = status === 'connected';
+  // The reconnect loop reads as connecting: the bar holds "Connecting…" and Disconnect between tries.
+  const connecting = isConnecting(status);
   const hasRobot = connected || replay;
   // Competition mode keeps Kinetic off the robot on purpose (the app setting, or the robot's announcement): not an error.
   const compOff = competitionOff && !connected && !replay;
   const comp = compOff ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host }) : null;
   // The robot app answered on port 8080 but Kinetic did not: the robot's code has no Kinetic library.
   const missingLib = noLibrary && !connected && !replay && !compOff;
-  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : status === 'connecting' ? 'warn live' : 'err';
+  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
   const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
@@ -160,7 +162,7 @@ export function ConnectionBar() {
         ? comp.full
         : missingLib
         ? `No ${PRODUCT} library on the robot`
-        : status === 'connecting'
+        : connecting
           ? 'Connecting…'
           : 'Not connected';
   const statusText = replay
@@ -211,8 +213,9 @@ export function ConnectionBar() {
       : []),
   ];
 
-  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
-  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
+  // Connecting: the small Kinetic loader (the mark drawing in), in the status's amber.
+  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : connecting ? <span className="spinner" /> : '✕';
+  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || connecting ? 'text-warn' : 'muted';
   // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.

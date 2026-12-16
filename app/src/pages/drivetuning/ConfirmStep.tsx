@@ -7,7 +7,11 @@
 // same follower, and says "Not measured" for a metric the run does not send; a run the robot refuses shows the robot's
 // own sentence.  The graph lays their tracking errors over each other.  Revert puts back the values the robot and the
 // code had before Kinetic changed them.
-import { useEffect, useMemo, useState } from 'react';
+//
+// One person (SOLO-TESTING-SPEC §4.2): the card has its own "Run route" (one click, a 3 s countdown, then the robot
+// drives the route and ends by itself).  Hold is Walk-up: a longer countdown to reach the robot, no time budget sent (the
+// robot's computed cap, about 16.5 s, is already short), and no power cap (the team follower refuses one below 1).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TargetEditResult } from '@shared/ipc';
 import { askConfirm } from '../../components/Modal';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -15,6 +19,9 @@ import { notify } from '../../components/toast';
 import { isElectron, native } from '../../lib/ipc';
 import { errorText, plural } from '../../lib/text';
 import { testSession } from '../../robot/testSession';
+import { TestControls, type StartFn } from '../../tuning/TestControls';
+import { isPoweredKind, usesHoldPath } from '../../tuning/runModel';
+import { useRunBusy, useRunSettings } from '../../tuning/runSettings';
 import type { ValidationRun } from '../../tuning/drive/order';
 import { kineticMap } from '../../tuning/drive/profiles';
 import { toTestValueTarget } from '../../tuning/drive/targetMap';
@@ -46,12 +53,19 @@ import { drivePage, useDrivePage } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { writeProjectValues } from './projectWrite';
 import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
-import { SpaceCard } from './SpaceCard';
+import { onStartCapture, useCardChord } from './RunStep';
+import { SpaceCard, SpaceGlance } from './SpaceCard';
+import { confirmCapS, confirmInstruction, confirmKind, soloWatch } from './soloPlan';
 import { spaceLines, VALIDATION_WORDS } from './testPlan';
 
 const CHECK_ICON: Record<CheckState, string> = { done: LINE_ICONS.check, todo: LINE_ICONS.warn, partial: LINE_ICONS.warn, notNeeded: LINE_ICONS.info };
 const CHECK_LEVEL: Record<CheckState, string> = { done: 'ok', todo: 'warn', partial: 'warn', notNeeded: 'unknown' };
 const CHECK_WORD: Record<CheckState, string> = { done: 'Done', todo: 'Not yet', partial: 'Partly', notNeeded: 'Not needed' };
+
+/** The gamepad chord target key of a Confirm run (the follower and the path the person picked). */
+function chordKeyFor(f: ValidationFollower, run: ValidationRun): string {
+  return f === 'kinetic' ? `VALIDATE:${run}` : `VALIDATE:${f}:${run}`;
+}
 
 export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; batteryV: number | undefined; testActive: boolean }) {
   const state = useDrivePage((s) => s);
@@ -77,8 +91,19 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
   const kind = runs.includes(picked) ? picked : runs[0];
   const setFollower = (f: ValidationFollower) => {
     setFollowerState(f);
-    if (!validationPaths(f, drive).includes(picked)) setKind(validationPaths(f, drive)[0]);
+    const k = validationPaths(f, drive).includes(picked) ? picked : validationPaths(f, drive)[0];
+    if (k !== picked) setKind(k);
+    useDrivePage.setState({ chordKey: chordKeyFor(f, k) });
   };
+  const pickRun = (r: ValidationRun) => {
+    setKind(r);
+    // A pick at the laptop makes it the gamepad chord target (SOLO-TESTING-SPEC §2.7).
+    useDrivePage.setState({ chordKey: chordKeyFor(shownFollower, r) });
+  };
+  const runSettings = useRunSettings();
+  const runBusy = useRunBusy();
+  const locked = testActive || runBusy;
+  const startRef = useRef<StartFn | null>(null);
   const [busy, setBusy] = useState(false);
 
   // The accepted values with their targets, for the checklist and Revert.
@@ -131,17 +156,26 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
 
   const ackKey = shownFollower === 'kinetic' ? `VALIDATE:${kind}` : `VALIDATE:${shownFollower}:${kind}`;
   const spaceOk = hasSpaceAck(state.acks, profile, ackKey);
+  const runKind = confirmKind(kind);
+  const holdPath = usesHoldPath(runKind, runSettings.requireHold);
+  // Click mode: "Space is clear: start" records the Space card's acknowledgment, so it is not a block here.
+  const ackOnStart = !holdPath;
   const blockedReason =
-    driveStartBlocked({ gate, batteryV, prerequisitesMet: true, spaceAcknowledged: spaceOk }) ?? (setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.');
+    driveStartBlocked({ gate, batteryV, prerequisitesMet: true, spaceAcknowledged: ackOnStart || spaceOk }) ??
+    (setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.');
+  const runLabel = holdPath ? `Hold to run: ${kind}` : `Run route: ${kind}`;
+  const powered = isPoweredKind(runKind);
 
   useEffect(() => {
     if (!spec) {
       drivePage.setArmed(null);
       return;
     }
-    drivePage.setArmed({ spec, holdToRun: true, blockedReason, label: `Hold to run: ${kind}`, variant: kind });
-  }, [spec, blockedReason, kind]);
+    drivePage.setArmed({ spec, holdToRun: powered, blockedReason, label: runLabel, variant: kind });
+  }, [spec, blockedReason, kind, runLabel, powered]);
   useEffect(() => () => drivePage.setArmed(null), []);
+  const chordKey = chordKeyFor(shownFollower, kind);
+  useCardChord(chordKey, startRef);
 
   const { before, after } = beforeAfter(state.validations, kind, state.applyTime, shownFollower);
   const table = compareTable(before?.metrics ?? null, after?.metrics ?? null, kind);
@@ -312,7 +346,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
           Run one before you apply and one after to compare, or only one after to check.
         </p>
         {followers.length > 1 && (
-          <fieldset className="dt-variants" disabled={testActive} data-validation-follower>
+          <fieldset className="dt-variants" disabled={locked} data-validation-follower>
             <legend className="dt-legend">Follower</legend>
             {followers.map((f) => (
               <label key={f} className="dt-checkline">
@@ -322,17 +356,37 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
             ))}
           </fieldset>
         )}
-        <fieldset className="dt-variants" disabled={testActive} data-validation-paths={shownFollower}>
+        <fieldset className="dt-variants" disabled={locked} data-validation-paths={shownFollower}>
           <legend className="dt-legend">Path</legend>
           {runs.map((r) => (
             <label key={r} className="dt-checkline">
-              <input type="radio" name="dt-validate-run" value={r} checked={kind === r} onChange={() => setKind(r)} />
+              <input type="radio" name="dt-validate-run" value={r} checked={kind === r} onChange={() => pickRun(r)} />
               <span>
                 {r}: {VALIDATION_WORDS[r].what}
               </span>
             </label>
           ))}
         </fieldset>
+        <div className="dt-start" data-start-block onClickCapture={onStartCapture(chordKey)}>
+          <TestControls
+            spec={spec}
+            holdToRun={powered}
+            kind={runKind}
+            blockedReason={blockedReason}
+            startLabel={runLabel}
+            escToStop={false}
+            showFault={false}
+            hideIdleStop
+            title={`${kind} route`}
+            budgetS={confirmCapS(kind)}
+            instruction={confirmInstruction(kind)}
+            ack={ackOnStart && !spaceOk ? 'space' : null}
+            onAck={() => drivePage.acknowledgeSpace(ackKey)}
+            startRef={startRef}
+            watch={soloWatch('VALIDATE', state.canon.inPerTick, state.setup?.localizer)}
+            space={<SpaceGlance area={{ lengthIn: words.space.lengthIn, widthIn: words.space.widthIn, travel: pathTravel(kind) }} line={spaceLines(words.space.lengthIn, words.space.widthIn, words.space.text)[0]} />}
+          />
+        </div>
         <SpaceCard
           test="VALIDATE"
           variant={kind}
@@ -344,11 +398,8 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
           titleOverride={`Space for ${kind}`}
           linesOverride={spaceLines(words.space.lengthIn, words.space.widthIn, words.space.text)}
           areaOverride={{ lengthIn: words.space.lengthIn, widthIn: words.space.widthIn, travel: pathTravel(kind) }}
+          ackOnStart={ackOnStart}
         />
-        <p className={`dt-inline-note ${blockedReason ? 'dt-note-warn' : ''}`}>
-          <LineIcon className="dt-ic" d={blockedReason ? LINE_ICONS.lock : LINE_ICONS.check} size={14} />
-          {blockedReason ? `Cannot start yet: ${blockedReason}` : 'Ready: hold the run button in the safety column.'}
-        </p>
         {problem && (
           <p className="dt-inline-note dt-note-warn" role="status" data-validation-problem>
             <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
@@ -386,7 +437,11 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
           </table>
         </div>
         {after && <p className="dt-small-note">Latest: {metricsSummary(after.metrics)}</p>}
-        {!before && !after && <p className="dt-small-note">No {kind} run yet. Hold the run button in the safety column to drive it.</p>}
+        {!before && !after && (
+          <p className="dt-small-note">
+            {holdPath ? `No ${kind} run yet. Hold the run button to drive it.` : `No ${kind} run yet. Press Run route to drive it.`}
+          </p>
+        )}
         {overlay && <LiveGraph x={overlay.x} series={overlay.series} leftLabel={series.axis} label={`${kind} tracking error, before and after`} height={180} />}
       </section>
 

@@ -175,7 +175,7 @@ test('automatic: both ports fail; the text names both, and the reconnect starts 
   sockets[0].fail();
   sockets[1].fail();
   const st = M.useRobot.getState();
-  assert.equal(st.status, 'disconnected');
+  assert.equal(st.status, 'reconnecting', 'the reconnect loop holds one steady status between tries');
   assert.equal(st.lastError, 'Cannot reach localhost (ports 5810 and 5812). Is the simulator running on this laptop?');
   await wait(1700);
   assert.deepEqual(ports(), [5810, 5812, 5810], 'the reconnect tries 5810 first again');

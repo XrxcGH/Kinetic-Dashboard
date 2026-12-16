@@ -20,7 +20,7 @@ import { BIND_HELP } from '../../dashboard/slotHelp';
 import type { CoverageSummary } from '../../dashboard/slotCoverage';
 import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { useRobot, type RobotStore } from '../../robot/store';
+import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { notify } from '../../components/toast';
 import { formatNumber } from '../../lib/format';
@@ -96,7 +96,7 @@ export function connectionLine(f: ConnFacts): Line {
     return { text: `Connected to ${name}`, tone: 'ok', tip: `Connected to ${addr}` };
   }
   if (f.noLibrary) return { text: "Kinetic isn't in the robot's code", tone: 'warn', tip: `The robot at ${addr} answers, but its code has no Kinetic library.` };
-  if (f.status === 'connecting') return { text: `Connecting to ${addr}`, tone: 'off' };
+  if (isConnecting(f.status)) return { text: `Connecting to ${addr}`, tone: 'off' };
   return { text: 'Not connected', tone: 'off', tip: `Kinetic connects to ${addr}.` };
 }
 

@@ -16,6 +16,7 @@ import { titlebarAccent, type WindowKeyAction } from '@shared/titlebar';
 import { macTitlebarReserve } from '@shared/macos';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
+import { KineticMark } from '../../components/brand/KineticMark';
 import { DashIcon } from '../../dashboard/icons';
 import { derivedFor, useResolvedThemeColors } from '../../lib/themeColors';
 import { isTextTarget } from '../../lib/dom';
@@ -104,14 +105,9 @@ function measureTitlebar(fullScreen: boolean): void {
   root.setProperty('--titlebar-offset', m.offset);
 }
 
-/** The Kinetic mark: ◢ in the team-derived --titlebar-mark, ◤ in the bar's text color.  Decorative. */
+/** The Kinetic mark in the team-derived --titlebar-mark.  Decorative. */
 function Mark() {
-  return (
-    <svg className="tb-mark" width="24" height="18" viewBox="0 0 24 18" aria-hidden focusable="false">
-      <path className="tb-mark-a" d="M0 18H11.5V0z" />
-      <path className="tb-mark-b" d="M12.5 0H24L12.5 18z" />
-    </svg>
-  );
+  return <KineticMark className="tb-mark" tight />;
 }
 
 function MenuGlyph() {

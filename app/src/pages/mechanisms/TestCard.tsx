@@ -4,22 +4,36 @@
 // the code that would change, or an error with a fix.
 //
 // One card is open at a time on the page; only the open card shows the start control, so the test that starts belongs to
-// it.  Start, hold-to-run, STOP, Esc, and the status line are tuning/TestControls (the page's safety column keeps its own
-// STOP, the page-level Esc, and the fault card, so a fault shows and is announced once).  All traffic goes through robot/testSession.  The result of each
-// card is kept for the session, so it stays when another card runs.  Gating (§8.3): connected, "Kinetic Mechanism
-// Tuning" in INIT or running, competition mode off, the battery at least 12.0 V, and for powered tests "Robot on blocks /
-// mechanism free" ticked; the robot enforces every guard itself.
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+// it.  Start, STOP, Esc, and the status line are tuning/TestControls (the page's safety column keeps its own STOP, the
+// page-level Esc, and the fault card, so a fault shows and is announced once).  All traffic goes through
+// robot/testSession.  The result of each card is kept for the session, so it stays when another card runs.  Gating
+// (§8.3): connected, "Kinetic Mechanism Tuning" in INIT or running, competition mode off, the battery at least 12.0 V,
+// and for powered tests "Robot on blocks / mechanism free"; the robot enforces every guard itself.
+//
+// One person (SOLO-TESTING-SPEC §2.2, §2.11, §4.4): the card derives its start kind from the spec it would send
+// (mechStartKind: JOG is Hold, a CHECKS of read-only checks is Read, SWEEP and unpowered cards are Hand, a Burst fed by
+// hand is Walk-up, everything else powered is Stand-back), so one click starts it (with a countdown when it moves).
+// An unticked "free to move" is not a block in click mode: the Start reads "Free to move: start" and ticks it; a run
+// above the test power cap asks "Allow full power: start" once per app session.  "Require holding the button" (Run
+// options) and JOG keep today's hold-to-run control and gate.  The open card is the gamepad remote's chord target on the
+// Mechanisms page.
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { MECHANISM_TUNING_OPMODE, type TestFault } from '@shared/protocol';
 import { isTestActive, testSession, useTestSession, type TestPhase, type TestSessionState } from '../../robot/testSession';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../../robot/selectors';
-import { TestControls } from '../../tuning/TestControls';
+import { TestControls, type StartFn } from '../../tuning/TestControls';
+import { isReadKindSpec, usesHoldPath, type Ack, type RunEnd, type StartKind } from '../../tuning/runModel';
+import { getRunSettings, markFullPower, useRunBusy, useRunSession, useRunSettings } from '../../tuning/runSettings';
+import { setChordTarget, useRemote } from '../../tuning/useGamepadRemote';
+import { playCue } from '../../tuning/runCues';
+import { useCountdown } from '../../tuning/useCountdown';
+import { useNav } from '../../lib/nav';
 import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { ticksToUnits, type KineticMechanism } from '../../mechanisms/types';
-import { TEST_BATTERY_BLOCK_V, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
+import { TEST_BATTERY_BLOCK_V, TEST_POWER_CAP, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
 import type { Issue } from '../../mechanisms/validate';
 // A test's samples are drawn with a graph preset's lines (widgets/basic/graphPresets.ts) on the drive-tuning sample graph.
 import { presetSampleLines } from '../../widgets/basic/graphPresets';
@@ -149,6 +163,100 @@ export function useMechTestGate(powered: boolean, onBlocks: boolean): string | n
   return null;
 }
 
+// ------------------------------------------------------------------------------------------------ one person (SOLO-TESTING-SPEC)
+
+/** The spec a card would send (only what the start kind reads). */
+export interface MechSpecLike {
+  test: string;
+  params?: unknown;
+}
+
+const paramsOf = (spec: MechSpecLike): Record<string, unknown> =>
+  spec.params && typeof spec.params === 'object' && !Array.isArray(spec.params) ? (spec.params as Record<string, unknown>) : {};
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * The start kind of a mechanism card (§2.2), derived from the spec it would send, never from a card's own claim: JOG is
+ * Hold; a CHECKS of only read-only checks (runMode, countedVsFed) is Read, and any other CHECKS list is Stand-back even if
+ * a card claims Read; SWEEP and an unpowered card (the servo check) are Hand; a Burst fed by hand is Walk-up; everything
+ * else powered is Stand-back.
+ */
+export function mechStartKind(spec: MechSpecLike, powered: boolean, _claimed?: StartKind): StartKind {
+  if (spec.test === 'JOG') return 'hold';
+  if (isReadKindSpec(spec)) return 'read';
+  if (spec.test === 'SWEEP' || !powered) return 'hand';
+  if (spec.test === 'BURST') {
+    const feeder = paramsOf(spec).feeder;
+    const by = feeder && typeof feeder === 'object' ? (feeder as Record<string, unknown>).kind : undefined;
+    if (by === 'hand') return 'walk';
+  }
+  return 'stand';
+}
+
+/** The power a spec allows: its power limit, or its fixed power (MAX SPEED), whichever is higher; null for none. */
+export function mechPower(spec: MechSpecLike): number | null {
+  const p = paramsOf(spec);
+  const lim = p.limits && typeof p.limits === 'object' ? (p.limits as Record<string, unknown>) : {};
+  const caps = [finite(lim.powerCap), finite(p.power)].filter((x): x is number => x != null).map(Math.abs);
+  return caps.length ? Math.max(...caps) : null;
+}
+
+/** A run above the test power cap (MAX SPEED at 100%, a Burst with a raised limit): "Allow full power" applies (§2.11). */
+export function mechFullPower(spec: MechSpecLike): boolean {
+  const p = mechPower(spec);
+  return p != null && p > TEST_POWER_CAP + 1e-9;
+}
+
+/** The time limit a spec sends itself (a sweep's typed limit), shown on the run view; mechanism caps are never shortened. */
+export function mechBudgetS(spec: MechSpecLike): number | undefined {
+  const lim = paramsOf(spec).limits;
+  const t = lim && typeof lim === 'object' ? finite((lim as Record<string, unknown>).timeoutS) : null;
+  return t != null && t > 0 ? t : undefined;
+}
+
+/**
+ * The acknowledgment a card's Start still needs (§2.11), or null.  Each click records one acknowledgment and starts: "Free
+ * to move: start" for an unticked tick, or "Allow full power: start" for a run above the test power cap.  A full-power
+ * run whose tick is still unticked has none: the card blocks until the Safety card's tick is set (the card's gate), so
+ * one click never records both.  The hold path keeps the tick as a block instead, and a Hand run is unpowered.
+ */
+export function mechAck(o: { kind: StartKind; holdPath: boolean; onBlocks: boolean; fullPower: boolean; fullAllowed: boolean }): Ack {
+  if (o.holdPath || o.kind === 'hand' || o.kind === 'hold') return null;
+  if (o.fullPower && !o.fullAllowed) return o.onBlocks ? 'full' : null;
+  if (!o.onBlocks) return 'free';
+  return null;
+}
+
+/**
+ * Whether the card's run view keeps the page usable (band view, §2.4): only a sweep, whose Mark buttons are pressed
+ * mid-run.  Setpoint runs change gains between runs, so they get the full run view, where any key or a click stops them
+ * (as the Start's hint says).
+ */
+export function mechLiveEdit(test: string): boolean {
+  return test === 'SWEEP';
+}
+
+/**
+ * The Start label on the hold path ("Require holding the button"): "Hold to <verb>" from the card's plain label, so it
+ * reads as it did before click mode ("Hold to nudge"); a label that already says Hold stays.
+ */
+export function mechHoldLabel(label: string): string {
+  const t = label.trim();
+  if (/^hold\b/i.test(t)) return t;
+  const lower = t.length > 1 && t[1] === t[1].toLowerCase() ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  return `Hold to ${lower}`;
+}
+
+/** Ticks "Robot on blocks / mechanism free to move" for a mechanism (the Mechanisms page registers it; its store owns it). */
+let freeToMove: ((mechanism: string) => void) | null = null;
+export function setFreeToMoveHandler(fn: ((mechanism: string) => void) | null): void {
+  freeToMove = fn;
+}
+/** Ticks it from a control whose own words say "Free to move" (Measure automatically's "Free to move: start all three"). */
+export function confirmFreeToMove(mechanism: string): void {
+  freeToMove?.(mechanism);
+}
+
 // ------------------------------------------------------------------------------------------------ inputs
 
 /** A typed input of a test (§3.6: defaults, minimum, and maximum). */
@@ -160,6 +268,8 @@ export interface TestInput {
   min: number;
   max: number;
   step?: number;
+  /** Shown under "More" (the card keeps only the inputs most runs change in view). */
+  more?: boolean;
 }
 
 const fmtNum = (x: number, d = 3) => (Number.isFinite(x) ? String(Number(x.toPrecision(d))) : '—');
@@ -251,7 +361,7 @@ export interface TestCardProps {
   test: string;
   mechanism: string;
   kinetic: KineticMechanism;
-  /** Drives motors: hold-to-run, the battery block, and the on-blocks tick apply. */
+  /** Drives motors: the battery block and the free-to-move confirmation apply. */
   powered: boolean;
   /** What will move. */
   what: string;
@@ -264,8 +374,12 @@ export interface TestCardProps {
   /** Setup instructions before the start. */
   setup?: ReactNode;
   inputs?: TestInput[];
-  /** testStart params from the typed inputs. */
-  params(values: Record<string, number>): Record<string, unknown>;
+  /**
+   * testStart params from the typed inputs.  `ctx.onBlocks` is true when the run can only start once the person has
+   * confirmed the mechanism is free to move (ticked, or the Start that ticks it), so a spec that carries onBlocks stays
+   * the same across that click.
+   */
+  params(values: Record<string, number>, ctx: { onBlocks: boolean }): Record<string, unknown>;
   /** The step's own reason it cannot run yet (a missing calibration, …); null = none. */
   blockedReason?: string | null;
   onBlocks: boolean;
@@ -282,6 +396,20 @@ export interface TestCardProps {
   done?: boolean;
   /** STOP, Esc, or letting go is how this test normally ends (SWEEP, JOG): a stop with a result reads as finished. */
   stopEnds?: boolean;
+  /** The run view keeps the page usable (band view): default for a sweep and a setpoint run (mechLiveEdit). */
+  liveEdit?: boolean;
+  /** The run view's one instruction line (default: "Stand back.", or the walk-up line). */
+  instruction?: string;
+  /** The run view's key number from the live values and the typed inputs ("2 of 3"). */
+  keyNumber?(live: Record<string, number>, inputs: Record<string, number>): string | null;
+  /** A live value that counts pieces: each increase plays one blip (a Burst's counted shots). */
+  pieceCue?: string;
+  /** The Start label on the hold path ("Require holding the button"); default "Hold to <startLabel>". */
+  holdStartLabel?: string;
+  /** Programmatic start (Measure automatically); the card makes its own when omitted (the gamepad chord). */
+  startRef?: MutableRefObject<StartFn | null>;
+  /** How a run this card started ended (a run sequence). */
+  onEnded?(end: RunEnd, reason?: string | null): void;
 }
 
 export function TestCard(p: TestCardProps) {
@@ -303,17 +431,62 @@ export function TestCard(p: TestCardProps) {
   const [text, setText] = useState<Record<string, string>>({});
   const inputs = p.inputs ?? [];
   const { values, problem } = readInputs(inputs, text);
-  const gate = useMechTestGate(p.powered, p.onBlocks);
-  const blocked = p.blockedReason || problem || gate;
+  const settings = useRunSettings();
+  const fullAllowed = useRunSession((s) => s.fullPowerThisSession);
+  const runBusy = useRunBusy();
+  // Click mode: an unticked "free to move" is the Start's acknowledgment, not a block (JOG and the hold path keep the block).
+  const clickConfirm = !settings.requireHold && p.test !== 'JOG';
+  const confirmed = p.onBlocks || clickConfirm;
   // Always a spec, so the start control shows (disabled, with the reason) while the test cannot start.
-  const spec = { test: p.test, target: { kind: 'mechanism' as const, group: p.mechanism }, params: problem ? {} : p.params(values) };
+  const spec = { test: p.test, target: { kind: 'mechanism' as const, group: p.mechanism }, params: problem ? {} : p.params(values, { onBlocks: confirmed }) };
   if (open) openSpecs.set(p.cardKey, spec.params);
+  const kind = mechStartKind(spec, p.powered);
+  const holdPath = usesHoldPath(kind, settings.requireHold);
+  const fullPower = mechFullPower(spec);
+  // One acknowledgment per click (§2.11): a full-power run keeps the Safety card's tick as a block until it is ticked, so
+  // "Allow full power: start" never records "free to move" as well.
+  const gate = useMechTestGate(p.powered, p.onBlocks || (clickConfirm && !(fullPower && !fullAllowed)));
+  const blocked = p.blockedReason || problem || gate;
+  const ack = mechAck({ kind, holdPath, onBlocks: p.onBlocks, fullPower, fullAllowed });
+  const onAck = () => {
+    if (ack === 'full') markFullPower();
+    else if (ack === 'free') freeToMove?.(p.mechanism);
+  };
+  const liveEdit = p.liveEdit ?? mechLiveEdit(p.test);
+  const instruction = p.instruction ?? (kind === 'walk' ? 'Walk to the robot. Keep your hands clear of the moving parts.' : kind === 'read' ? 'Nothing moves.' : undefined);
+  const keyNumberFn = p.keyNumber;
+  const keyNumber = keyNumberFn ? () => keyNumberFn(testSession.getState().values, values) : undefined;
+
+  // The open card is the gamepad remote's chord target on the Mechanisms page (never on Test Day, never for a hold).
+  const ownStart = useRef<StartFn | null>(null);
+  const startRef = p.startRef ?? ownStart;
+  useEffect(() => {
+    if (!open || holdPath || useNav.getState().page !== 'mechanisms') return;
+    const target = { pageId: 'mechanisms', key: p.cardKey, startRef };
+    setChordTarget(target);
+    return () => {
+      if (useRemote.getState().target === target) setChordTarget(null);
+    };
+  }, [open, holdPath, p.cardKey, startRef]);
   // live samples (re-read when new chunks arrive)
   const liveSamples = useMemo(
     () => (live ? testSession.getSamples() : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [live, session.samplesVersion],
   );
+
+  // One blip per counted piece while this card's run goes (§2.9).
+  const count = live && p.pieceCue ? session.values[p.pieceCue] : undefined;
+  const lastCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (!live || !p.pieceCue) {
+      lastCount.current = null;
+      return;
+    }
+    if (typeof count !== 'number' || !Number.isFinite(count)) return;
+    if (count > (lastCount.current ?? 0)) playCue('piece', getRunSettings());
+    lastCount.current = count;
+  }, [live, count, p.pieceCue]);
 
   const state: 'running' | 'ok' | 'error' | 'idle' = live ? 'running' : run ? (run.ok ? 'ok' : 'error') : 'idle';
   const badge =
@@ -371,41 +544,33 @@ export function TestCard(p: TestCardProps) {
           </dl>
           {p.setup && <div className="mx-test-setup">{p.setup}</div>}
           {p.children}
-          {inputs.length > 0 && (
-            <div className="mx-form-grid">
-              {inputs.map((i) => (
-                <label key={i.key} className="mx-field">
-                  <span>
-                    {i.label}
-                    {i.unit ? ` (${i.unit})` : ''}
-                  </span>
-                  <input
-                    className="input small mono"
-                    type="number"
-                    inputMode="decimal"
-                    min={i.min}
-                    max={i.max}
-                    step={i.step ?? 'any'}
-                    value={text[i.key] ?? String(i.default)}
-                    disabled={anyActive}
-                    onChange={(e) => setText((t) => ({ ...t, [i.key]: e.target.value }))}
-                    aria-describedby={`${titleId}-${i.key}`}
-                  />
-                  <span id={`${titleId}-${i.key}`} className="mx-field-range">
-                    {fmtNum(i.min)} to {fmtNum(i.max)}, default {fmtNum(i.default)}
-                  </span>
-                </label>
-              ))}
-            </div>
+          {inputs.some((i) => !i.more) && <InputGrid inputs={inputs.filter((i) => !i.more)} text={text} setText={setText} disabled={anyActive || runBusy} idBase={titleId} />}
+          {inputs.some((i) => i.more) && (
+            <details className="mx-more" data-mech-more>
+              <summary>More</summary>
+              <InputGrid inputs={inputs.filter((i) => i.more)} text={text} setText={setText} disabled={anyActive || runBusy} idBase={titleId} />
+            </details>
           )}
 
           <TestControls
             spec={spec}
             holdToRun={p.powered}
+            kind={kind}
             blockedReason={live ? null : blocked}
-            startLabel={p.startLabel ?? (p.powered ? 'Hold to run' : 'Start')}
+            startLabel={holdPath && kind !== 'hold' && p.startLabel ? (p.holdStartLabel ?? mechHoldLabel(p.startLabel)) : (p.startLabel ?? (kind === 'hold' ? 'Hold to run' : 'Start'))}
             escToStop={false}
             showFault={false}
+            hideIdleStop
+            title={p.title}
+            instruction={instruction}
+            keyNumber={keyNumber}
+            ack={ack}
+            onAck={onAck}
+            liveEdit={liveEdit}
+            startRef={startRef}
+            onEnded={p.onEnded}
+            budgetS={mechBudgetS(spec)}
+            fullPower={fullPower}
           />
 
           {live && (
@@ -421,6 +586,49 @@ export function TestCard(p: TestCardProps) {
         </div>
       )}
     </section>
+  );
+}
+
+/** A card's typed inputs; the range under each shows while it has focus (the problem line names it when it is wrong). */
+function InputGrid({
+  inputs,
+  text,
+  setText,
+  disabled,
+  idBase,
+}: {
+  inputs: readonly TestInput[];
+  text: Record<string, string>;
+  setText(f: (t: Record<string, string>) => Record<string, string>): void;
+  disabled: boolean;
+  idBase: string;
+}) {
+  return (
+    <div className="mx-form-grid">
+      {inputs.map((i) => (
+        <label key={i.key} className="mx-field">
+          <span>
+            {i.label}
+            {i.unit ? ` (${i.unit})` : ''}
+          </span>
+          <input
+            className="input small mono"
+            type="number"
+            inputMode="decimal"
+            min={i.min}
+            max={i.max}
+            step={i.step ?? 'any'}
+            value={text[i.key] ?? String(i.default)}
+            disabled={disabled}
+            onChange={(e) => setText((t) => ({ ...t, [i.key]: e.target.value }))}
+            aria-describedby={`${idBase}-${i.key}`}
+          />
+          <span id={`${idBase}-${i.key}`} className="mx-field-range mx-field-range-focus">
+            {fmtNum(i.min)} to {fmtNum(i.max)}, default {fmtNum(i.default)}
+          </span>
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -451,11 +659,13 @@ function Result({ run, kinetic, title, render, liveGraph }: { run: CardRun; kine
   const fix = run.ok ? null : fixFor(run.message);
   return (
     <div className="mx-test-result" data-mech-result>
+      {/* the header's state word already says it finished: only the run's own message shows here */}
       {run.ok ? (
-        <p className="mx-callout mx-callout-ok" role="status">
-          <Icon name="check" size={16} />
-          <span>{run.message ? `Finished. ${run.message}` : 'Finished.'}</span>
-        </p>
+        run.message && (
+          <p className="mx-note" role="status">
+            <span>{run.message}</span>
+          </p>
+        )
       ) : (
         <div className="mx-callout mx-callout-warn" role="status">
           <Icon name="alert" size={16} />
@@ -567,4 +777,53 @@ export interface MechStepProps {
   /** Ends the open typing gesture (on blur), so the next typing is its own undo step. */
   onEndGesture(): void;
   footer: ReactNode;
+}
+
+// ------------------------------------------------------------------------------------------------ mark later (one person)
+
+/** The chime after "Mark ... in 5 s" waits for the countdown's go notes to end. */
+const MARK_CHIME_DELAY_MS = 450;
+
+/**
+ * "Mark zero in 5 s" beside each Mark button in Calibrate (SOLO-TESTING-SPEC §4.4.7): a 5 s countdown with ticks
+ * (tuning/useCountdown, so any key, a click, or leaving cancels it), then the mark at the reading at that moment and a
+ * chime, so one person can walk over and hold a gravity-loaded mechanism at the spot first.  Nothing is sent to the robot.
+ */
+export function MarkLater({ label, which, disabled, onMark }: { label: string; which: string; disabled: boolean; onMark(): void }) {
+  const cd = useCountdown();
+  const latest = useRef({ onMark, disabled });
+  latest.current = { onMark, disabled };
+  const canceledAt = useRef(0);
+  const counting = cd.state === 'counting';
+  return (
+    <button
+      type="button"
+      className={`btn small mx-mark-later${counting ? ' mx-mark-later-on' : ''}`}
+      disabled={disabled && !counting}
+      aria-label={counting ? `${label}: cancel, ${cd.secondsLeft} s left` : undefined}
+      onClick={() => {
+        if (counting) {
+          cd.cancel();
+          return;
+        }
+        // the press that canceled a countdown (its pointer down) never starts a new one
+        if (performance.now() - canceledAt.current < 600) return;
+        cd.start({
+          seconds: 5,
+          label,
+          gate: () => (latest.current.disabled ? 'No reading from the encoder yet.' : null),
+          onFire: () => {
+            latest.current.onMark();
+            setTimeout(() => playCue('done', getRunSettings()), MARK_CHIME_DELAY_MS);
+          },
+          onCancel: () => {
+            canceledAt.current = performance.now();
+          },
+        });
+      }}
+      data-mech-mark-later={which}
+    >
+      {counting ? `Cancel (${cd.secondsLeft} s)` : `${label} in 5 s`}
+    </button>
+  );
 }

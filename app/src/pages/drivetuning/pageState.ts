@@ -57,7 +57,7 @@ export interface DriveStepInfo extends DriveStepDef {
 }
 
 export const STEP_LOCKED_RUNNING = 'A test is running. Stop it before you change steps.';
-export const STEP_LOCKED_SETUP = 'Finish Setup first: pick the drive library and check the safety card.';
+export const STEP_LOCKED_SETUP = 'Finish Setup first: pick the drive library and practice stopping once.';
 export const STEP_LOCKED_RESULTS = 'Run a test and accept at least one value first.';
 export const STEP_LOCKED_APPLY = 'Apply at least one value first: on the robot or written to the code.';
 
@@ -214,7 +214,7 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
   }
   if (f.tuning.includes('drive')) {
     const how = f.activeOpMode === DRIVE_TUNING_OPMODE && f.activeState ? (f.activeState === 'INIT' ? 'is in INIT' : 'is running') : 'is ready';
-    return gate('ready', 'ok', `${DRIVE_TUNING_OPMODE} ${how}`, 'The drive stays still until you start a test. STOP, Esc, or letting go of a hold-to-run button stops it.');
+    return gate('ready', 'ok', `${DRIVE_TUNING_OPMODE} ${how}`, 'The drive stays still until you start a test.');
   }
   // A missing OpMode (the simulator's profile or an older library) comes before "stop the other OpMode": stopping it
   // would not help.

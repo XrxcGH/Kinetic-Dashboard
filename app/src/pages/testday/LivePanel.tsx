@@ -2,7 +2,7 @@
 // and the telemetry values a step quotes.
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
-import { useRobot } from '../../robot/store';
+import { isConnecting, useRobot } from '../../robot/store';
 import { BATTERY, batteryLevel, useBatteryVolts } from '../../robot/selectors';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
@@ -110,9 +110,9 @@ export function LivePanel() {
         <Icon name="robot" size={18} />
         <h2>Live robot</h2>
         <span className="spacer" />
-        <span className={`badge ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'off'}`} role="status">
-          <span className={`dot ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'err'}`} />
-          {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Not connected'}
+        <span className={`badge ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`} role="status">
+          <span className={`dot ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'err'}`} />
+          {status === 'connected' ? 'Connected' : isConnecting(status) ? 'Connecting…' : 'Not connected'}
         </span>
         {typeof battery === 'number' && (
           <span className={`badge mono ${BATTERY[batteryLevel(battery)].badge}`} title="Battery voltage">

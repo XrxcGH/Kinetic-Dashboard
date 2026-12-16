@@ -2,7 +2,7 @@
 // pages/mechanisms/CharacterizePanel.tsx bundled with esbuild into a fresh OS temp folder and run in node.  The panel's
 // own helpers on the simulator's known-truth fixtures (the runs it fits, the model per type, the scatter it box-selects
 // on, the gains "Use these values" writes, the hold-probe fallback, and the CSV), then the panel rendered with
-// react-dom/server (the three hold-to-run cards in order, Reset, the verdicts as icon plus words, the table, and the
+// react-dom/server (the three one-click cards in order, Reset, the verdicts as icon plus words, the table, and the
 // keyboard names), and text checks of the Tune step's embed and the UI audit's visit.  Fixtures are synthetic.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -160,7 +160,7 @@ const rel = (a, b) => Math.abs(a - b) / Math.abs(b);
 
 // ------------------------------------------------------------------------------------------------ helpers
 
-test('three hold-to-run tests in order: the ramp each way (RAMP), then the step forward and in reverse (STEP)', () => {
+test('three powered tests in order: the ramp each way (RAMP), then the step forward and in reverse (STEP)', () => {
   assert.deepEqual(
     M.CHAR_CARDS.map((c) => [c.id, c.test, [...c.parts]]),
     [
@@ -396,12 +396,12 @@ test('before any run: the head card, the four parts not run yet, and the three c
   assert.doesNotMatch(html, /data-mech-char-result/);
 });
 
-test('an open card waits for the one before it and is hold-to-run', () => {
+test('an open card waits for the one before it and starts with one click', () => {
   const { k } = liftRuns();
   M.useMechCards.setState({ runs: {}, owner: null });
   const html = render(k, M.cardKey(NAME, 'charDynF'));
   assert.match(html, /Run the slow ramp first\./);
-  assert.match(html, /Hold to step up/);
+  assert.match(html, /Quick step up/);
 });
 
 test('after runs: Reset, the parts used, the scatter with E and I, verdicts as icon plus words, the table, Use these values, and Export CSV', () => {
@@ -443,7 +443,7 @@ test('a flywheel (no gravity term) measures kS, kV, and kA, steps forward and in
   const html = render(k, M.cardKey(NAME, 'charDynR'));
   assert.match(html, /measure kS, kV, and kA together/);
   assert.match(html, /Run 3 of 3: quick step in reverse \(dynamic\)/);
-  assert.match(html, /Hold to step in reverse/);
+  assert.match(html, /Quick step in reverse/);
   assert.doesNotMatch(html, /gravity/i);
   assert.match(html, /<h3 id="[^"]+" tabindex="-1" class="mx-card-title">Measure automatically/, 'Reset can move the focus to the title');
   M.useMechCards.setState({ runs: {}, open: null, owner: null });
