@@ -2,6 +2,17 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.0-beta.1
+
+Test build of 1.9.0 for one-person robot testing. The full 1.9.0 notes come with the stable release.
+
+- **Drive Tuning**, **Mechanisms**, and the Test Day **Mechanism checks** card start tests with one click, so one person can run them: a countdown before any test that moves (3 s, or 10 s for a hands-on test), stops on any key, a click, **STOP**, or gamepad **X**, a **Practice stop** once per app session, **Not started** with the reason when the robot refuses a test, an optional gamepad remote (**LB** and **RB** to start), and **Run options** on each test card. See "Starting and stopping a test" in the Tuning guide. It works with the robot library from 1.8.x.
+- **Vision** and **Shooter** tools for one person: timed starts with a countdown, and key or click stops.
+- Robot link: a steady **Reconnecting** state and a **Connecting to the robot** screen, with **STOP** reachable from every run view.
+- New Kinetic logo: the app icon, title bar, About, and loading states, with a connecting animation.
+- Robot library: odometry and vision fusion (`KineticPoseEstimator`), shown in the Vision page's **Fusion** card, and a robot-side test guard for tuning tests (`KineticTestGuard`): tuning tests are capped at output 0.6 by default (`Kinetic.tuning.maxPower` sets your own cap), **Max speed** is exempt from the default cap, and competition mode refuses tests. The robot-side guard is not yet tested on a Control Hub.
+- **Drive Tuning**: the Pedro Pathing 3 heading kP uses Pedro's current heading constant (it was about 2.3 times too high).
+
 ## 1.8.3
 
 - **Field** widget: the robot's size from `Kinetic.setRobotSize` or `Kinetic.setRobotExtents` is known before the robot code sends any pose, for example in an OpMode that sends a pose only after the camera sees a tag, and is used for any pose topic that carries no size of its own (also in the **Shooter** page's **Shot session**). Robot library: the size is also published on its own as `Kinetic/RobotSize` (role `robotSize`), only when it changes and not in competition mode. A pose topic's size still wins.
