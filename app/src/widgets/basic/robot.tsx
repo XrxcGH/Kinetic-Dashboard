@@ -362,19 +362,21 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     ) : null;
 
   // The OpMode list gets the room it needs first: "Choose an OpMode…" (or the chosen name) must never be cut off.
-  // The state badge beside it shrinks to its mark, then leaves the row (it stays in the accessibility tree).
+  // The state badge beside it drops its mark and keeps the word, then leaves the row (it stays in the accessibility
+  // tree, and the buttons and the tooltip still say the state).  It never shrinks to a bare mark: a small round shape
+  // with no word read like a button (C12).
   const selFont = compact || micro ? 12 : 13;
   const longPlaceholder = 'Choose an OpMode…';
   // Text, the select's 12 px left padding, about 34 px for its arrow and right padding, and slack for the font.
   const selNeed = (text: string) => measureEm(text, 'ui', 400) * selFont + 60;
   const stepW = numbered ? 26 : 0;
   const wordBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 42;
-  const markBadgeW = 30;
+  const plainBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 26;
   const room = width - stepW;
   const need = selNeed(choice || longPlaceholder);
-  const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= markBadgeW ? 'mark' : 'hidden';
+  const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= plainBadgeW ? 'plain' : 'hidden';
   const microInitW = measureEm('INIT', 'ui', 700, 0.03) * 12 + 18;
-  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : markBadgeW);
+  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : plainBadgeW);
   // Truly too narrow (the smallest grid at the smallest size): a shorter placeholder instead of a cut-off one.
   const placeholder = selNeed(longPlaceholder) <= selRoom ? longPlaceholder : 'OpMode…';
 
@@ -505,10 +507,10 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
           aria-label={`OpMode state: ${stateWord}`}
           title={`OpMode state: ${stateWord}`}
         >
-          {connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />}
+          {badge === 'word' && (connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />)}
           {/* A live region announces its text, not its aria-label: the word stays in it (read out only) when the badge
-              shrinks to its mark. */}
-          {badge === 'word' ? stateWord : <span className="sr-only">{stateWord}</span>}
+              leaves the row. */}
+          {badge === 'hidden' ? <span className="sr-only">{stateWord}</span> : stateWord}
         </span>
       </div>
       <div className="bw-opmode-steps" role="group" aria-label="OpMode controls" style={{ height: btnH }}>

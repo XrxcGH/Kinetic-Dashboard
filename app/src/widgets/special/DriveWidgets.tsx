@@ -1,6 +1,6 @@
 // Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
 // wheel that disagrees; its wheels are found by role first, mecanumTopics.ts), the odometry widget (pose readout,
-// distance traveled and moved since a reset, speed: "push 48 in, read about 48"), and the Robot speed dial
+// distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial
 // (DEFAULT-TABS-SPEC §6.6).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findTopicByRole, roleMetaOf, type TopicInfo } from '@shared/protocol';
@@ -19,6 +19,8 @@ import { useInterval } from '../../lib/hooks';
 import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
+import { askConfirm } from '../../components/Modal';
+import { ZERO_HERE_CONFIRM } from './fieldToolbar';
 import { builtInWheelTopics, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
 import '../../components/panelKit.css';
@@ -468,9 +470,14 @@ export function OdometryView({
   const traveled = ref ? travel - ref.travel : travel;
   const checking = !!ref && moved != null && config.expectedIn > 0;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
-  const reset = () => {
+  // Zero here (the Field card's name for the same action): asks first (Escape cancels), then reads the pose of the
+  // moment OK is pressed.
+  const zeroHere = async () => {
     if (x == null || y == null) return;
-    setConfig({ reference: { x, y, h: h ?? 0, travel: getTravel(topic) } });
+    if (!(await askConfirm(ZERO_HERE_CONFIRM))) return;
+    const now = numArray(useRobot.getState().values[topic]);
+    if (!now || now.length < 2) return;
+    setConfig({ reference: { x: now[0], y: now[1], h: now[2] ?? 0, travel: getTravel(topic) } });
   };
   if (!topic) return <OdometryEmpty inline={inline} />;
   const unit = (u: string) => <span className="u">{u}</span>;
@@ -480,8 +487,8 @@ export function OdometryView({
         <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={topic}>
           {topic}
         </span>
-        <button className="btn small primary" style={{ flex: 'none' }} onClick={reset} disabled={x == null} title="Remember this pose; the numbers below count from here">
-          <Icon name="crosshair" size={14} /> Reset here
+        <button className="btn small primary" style={{ flex: 'none' }} onClick={() => void zeroHere()} disabled={x == null} title="Remember this pose; the numbers below count from here">
+          <Icon name="crosshair" size={14} /> Zero here
         </button>
       </div>
       <div className="sp-stats sp-pose">
@@ -496,7 +503,7 @@ export function OdometryView({
         </Stat>
       </div>
       <div className="sp-stats dense">
-        <Stat label="Moved" title="Straight-line distance from the reset point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
+        <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}
         </Stat>
@@ -534,7 +541,7 @@ export function OdometryView({
           </span>
         )}
       </div>
-      {!ref && <div className="sp-note">Press Reset here, push the robot along the tape, then read Moved.</div>}
+      {!ref && <div className="sp-note">Press Zero here, push the robot along the tape, then read Moved.</div>}
     </div>
   );
 }
@@ -562,7 +569,7 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   type: 'odometry',
   name: 'Odometry',
   category: 'Robot',
-  description: 'x, y, and heading with distance moved since a reset, path length, and speed (push 48 in, read about 48).',
+  description: 'x, y, and heading with distance moved since Zero here, path length, and speed (push 48 in, read about 48).',
   defaultSize: { w: 5, h: 6 },
   minSize: { w: 3, h: 3 },
   icon: '📍',
