@@ -422,6 +422,20 @@
   border: 0;
 }
 
+/* Run mode (components/WidgetState.tsx QUIET_WHEN_LOCKED): on a locked dashboard card an empty, all clear, or no-topic
+   state is its icon and title; the hint leaves the view the same way (read out, and in the tooltip). */
+.ws.ws-quiet .ws-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* compact: always one row (a status line under other content); not a size container */
 .ws.ws-compact {
   height: auto;
