@@ -1,5 +1,5 @@
-// Dashboard settings outside the layout itself: the grid size (cell pitch), the faint grid, the layout lock key, and
-// the side panel (open state, tab, width).  layoutStore re-exports everything here.
+// Dashboard settings outside the layout itself: the grid size (cell pitch), the faint grid, Fit to window, the layout
+// lock key, and the side panel (open state, tab, width).  layoutStore re-exports everything here.
 import { peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, TOPIC_TREE_OPEN_KEY, UI_SCALE_KEY, writeLS } from '../lib/storage';
 
@@ -10,6 +10,13 @@ import { readLS, TOPIC_TREE_OPEN_KEY, UI_SCALE_KEY, writeLS } from '../lib/stora
 export const GRID_SIZE_KEY = 'gridSize';
 /** boolean: draw the faint grid on the canvas (default true). */
 export const SHOW_GRID_KEY = 'showGrid';
+/**
+ * boolean: a layout from the robot or a file that is larger than the grid on screen is drawn smaller, text included,
+ * so it fits without scrolling (default true).  Never larger, never below FIT_MIN_SCALE (layoutGeometry.ts), and never
+ * the default tabs, which are drawn for the window already (layoutRev.fitToWindowApplies).  Only the view changes:
+ * the saved layout keeps its cells.
+ */
+export const FIT_TO_WINDOW_KEY = 'fitToWindow';
 /** boolean: lock the layout, so widgets cannot be moved or resized (default false). */
 export const LAYOUT_LOCKED_KEY = 'layoutLocked';
 
@@ -62,6 +69,12 @@ export function useShowGrid(): [boolean, (on: boolean) => void] {
   return [raw !== false, setRaw];
 }
 
+/** React hook: [fitToWindow, setFitToWindow] (see FIT_TO_WINDOW_KEY). */
+export function useFitToWindow(): [boolean, (on: boolean) => void] {
+  const [raw, setRaw] = useAppSetting<boolean>(FIT_TO_WINDOW_KEY, true);
+  return [raw !== false, setRaw];
+}
+
 // ------------------------------------------------------------------------------------------------ side panel
 
 /** Id of the tab the dashboard showed last. */
@@ -104,4 +117,24 @@ export function sidePanelStartsOpen(): boolean {
   }
   writeLS(SIDE_PANEL_VISIBLE_KEY, open ? '1' : '0');
   return open;
+}
+
+const closeListeners = new Set<() => void>();
+
+/**
+ * Closes the side panel because a layout came from the robot or a file (its cards get the whole width).  Saved at
+ * once, so a Dashboard that is not open starts with it closed; an open one closes it with its usual slide.  Once, at
+ * that moment: the user's own toggle works as before afterwards.
+ */
+export function closeSidePanelForLoadedLayout() {
+  writeLS(SIDE_PANEL_VISIBLE_KEY, '0');
+  for (const fn of Array.from(closeListeners)) fn();
+}
+
+/** The open Dashboard's side panel listens here (useSidePanelState).  Returns the unsubscribe. */
+export function onSidePanelCloseRequest(fn: () => void): () => void {
+  closeListeners.add(fn);
+  return () => {
+    closeListeners.delete(fn);
+  };
 }

@@ -104,18 +104,17 @@ test('teamLine: number and name, either one, or nothing', () => {
 
 // ------------------------------------------------------------------------------------------------ status bar levels
 
-test('status bar: the team label gives way after the robot name and before the connection text shortens', () => {
+test('status bar: the team label gives way after the version and before the connection text shortens', () => {
   const src = read('../src/shell/StatusBar.tsx');
   const lv = Object.fromEntries([...src.matchAll(/const (LV_[A-Z_]+) = (\d+);/g)].map((m) => [m[1], Number(m[2])]));
-  assert.deepEqual(lv, { LV_NO_VERSION: 1, LV_NO_ROBOT_NAME: 2, LV_NO_TEAM: 3, LV_SHORT_CONN: 4, LV_NO_BATTERY: 5, LV_TIGHT: 6, LV_SHORT_FAULT: 7 });
+  // 1.9.1 B8: the robot name, OpMode, and battery are on the connection bar only, so their levels are gone
+  assert.deepEqual(lv, { LV_NO_VERSION: 1, LV_NO_TEAM: 2, LV_SHORT_CONN: 3, LV_SHORT_FAULT: 4 });
   assert.match(src, /useFitLevel\(barRef, LV_SHORT_FAULT, fitKey\)/, 'the fit runs up to the last level (the fault chip shortens last)');
   assert.match(src, /const fitKey = \[[^\]]*teamText[^\]]*\]/, 'the fit key includes the team label');
   assert.match(src, /teamText && level < LV_NO_TEAM/, 'the label shows only when set and below its level');
   assert.match(src, /className="statusbar-team"/);
-  // the middle tooltip starts with the visible team label (tests/statusBarTooltip.test.mjs), and the team line (with the
-  // team name) follows as detail when it says more
-  assert.match(src, /centerTooltip\(\{\s*team: teamText,/, 'the middle tooltip starts with the visible team label');
-  assert.match(src, /detail: \[fullTeam !== teamText \? fullTeam : null,/, 'then the team line with the name');
+  // the middle's tooltip is the team line, with the team name when one is set (tests/statusBarTooltip.test.mjs)
+  assert.match(src, /title=\{fullTeam \|\| undefined\}/, 'the middle tooltip is the team line');
 });
 
 test('status bar and Settings: no team number is assumed anywhere', () => {
