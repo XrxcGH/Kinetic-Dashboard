@@ -387,6 +387,24 @@ function WidgetFrameImpl({
     : nested
       ? `${title}\nDrag out of the list to put this widget on the grid. Double-click to rename.`
       : `${title}\nDrag to move. Shift+click selects several. Double-click to rename.\nKeyboard: Space selects, then the arrow keys move it and Shift+arrow resizes it.`;
+  // The start of the title bar: a list's pill, then (unlocked only: locking hides it with the buttons) the "Found
+  // automatically" marker.  The end gets a hidden copy (`mirror`), so the title stays centered on the card.
+  const found = editing && guessed.length > 0 ? `Found automatically: ${guessed.join(', ')}. Choose another in settings.` : '';
+  const titleStart = (mirror: boolean) => (
+    <>
+      {isList && (
+        <span className="wf-pill wf-pill-quiet" title={mirror ? undefined : 'List layout: a card that stacks widgets'}>
+          <DashIcon name="stack" size={12} />
+          <span className="wf-pill-text">{inst.children?.length ?? 0}</span>
+        </span>
+      )}
+      {found && (
+        <span className="wf-found" role={mirror ? undefined : 'img'} aria-label={mirror ? undefined : found} title={mirror ? undefined : found}>
+          <DashIcon name="search" size={14} />
+        </span>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -423,7 +441,7 @@ function WidgetFrameImpl({
       aria-describedby={editing && !nested ? CARD_KEYS_HINT_ID : undefined}
     >
       <div
-        className={`wf-title${canDrag ? ' wf-drag' : ''}${canDragOut ? ' wf-dragout' : ''}`}
+        className={`wf-title${canDrag ? ' wf-drag' : ''}${canDragOut ? ' wf-dragout' : ''}${renaming ? ' wf-renaming' : ''}`}
         onClick={onTitleClick}
         draggable={canDragOut}
         onDragStart={
@@ -440,12 +458,7 @@ function WidgetFrameImpl({
         <span className="wf-title-side wf-title-start">
           {/* No per-card "Offline" tag: the connection bar and the status bar already say it, and the widget's own
               empty state reads "Waiting for the robot".  Screen readers get it from the card's label. */}
-          {isList && (
-            <span className="wf-pill wf-pill-quiet" title="List layout: a card that stacks widgets">
-              <DashIcon name="stack" size={12} />
-              <span className="wf-pill-text">{inst.children?.length ?? 0}</span>
-            </span>
-          )}
+          {titleStart(false)}
         </span>
         {renaming ? (
           <input
@@ -479,17 +492,13 @@ function WidgetFrameImpl({
             {title}
           </span>
         )}
-        <span className="wf-title-side wf-actions">
-          {guessed.length > 0 && (
-            <span
-              className="wf-found"
-              role="img"
-              aria-label={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
-              title={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
-            >
-              <DashIcon name="search" size={14} />
-            </span>
-          )}
+        {(isList || found) && (
+          <span className="wf-title-side wf-title-mirror" aria-hidden>
+            {titleStart(true)}
+          </span>
+        )}
+        {/* Over the title's end, shown on hover or focus while unlocked; never while locked (dashboard.css). */}
+        <span className="wf-actions">
           <TitleButton
             className="wf-btn wf-btn-settings wf-nodrag"
             icon="gear"
