@@ -48,6 +48,7 @@ import {
   type LabelBox,
 } from './ticks';
 import { niceScale, niceScaleWidth } from './niceScale';
+import './battery.css';
 import { outsideEndLabels } from './dialLayout';
 
 /** The topic holds something that is not a number (a string or an array). */
@@ -1114,9 +1115,98 @@ function batteryRoles(t: TopicInfo | undefined): { roles?: SavedRoleBind[] } {
 interface BatteryCfg {
   topic: string;
   roles?: SavedRoleBind[];
+  /** The bar's range in volts (absent, as in older layouts: BATTERY_MIN_V to BATTERY_MAX_V). */
+  min?: number;
+  max?: number;
+  /** Low below this (amber), Replace below errBelow (red).  Absent: BATTERY_WARN and BATTERY_LOW. */
+  warnBelow?: number;
+  errBelow?: number;
+  /** Decimal places of the volts (absent: 2). */
+  precision?: number;
+  /** The scale's labels: round volts (absent) or even quarters of the range. */
+  scale?: 'even' | 'nice';
 }
 
-function Battery({ config, width, height }: WidgetProps<BatteryCfg>) {
+/** The bar's range when the card does not set one: the voltage view's (4 to 13 V). */
+export const BATTERY_MIN_V = 4;
+export const BATTERY_MAX_V = 13;
+
+/**
+ * The card's inner height (px, inside its padding) from which the last 5 minutes show as a trend under the bar.  A
+ * card 3 rows tall on the 64 px grid is about 120 px inside, so 3 rows and more have the trend; 2 rows (about 58 px)
+ * show the volts and the bar only.
+ */
+export const BATTERY_TREND_MIN_H = 110;
+
+export interface BatteryLayout {
+  /** The volts' font size and the head row's height. */
+  font: number;
+  headH: number;
+  /**
+   * How the status shows beside the volts: the word badge (Good, Low, Replace) when the card is wide enough, else the
+   * glyph in a circle, or the glyph before the volts on a card too short for either.  Never color alone.
+   */
+  mark: 'badge' | 'glyph' | 'inline';
+  /** The bar's height, and whether its scale has ticks and labels. */
+  barH: number;
+  ticks: boolean;
+  labels: boolean;
+  /** The trend's height (0: no trend). */
+  trendH: number;
+  /** The gap between the parts. */
+  gap: number;
+}
+
+/** Heights of the status marks (theme.css .badge min-height; basic.css .bw-battery-mark). */
+const BADGE_H = 22;
+const GLYPH_H = 20;
+/** The space above the scale (battery.css .bw-battery-bar > .bw-ticks margin-top). */
+const BATTERY_SCALE_GAP = 3;
+
+/**
+ * How a `width` x `height` battery card is laid out: the volts and the status on top, the bar with its scale under
+ * them, and the trend under that once the card is BATTERY_TREND_MIN_H or taller.  The parts always fit the height
+ * (from a 2-row card on the smallest grid, about 26 px inside, up): a short card gives up the scale's labels, then its
+ * ticks, before the status mark moves in front of the volts.  Exported for tests.
+ */
+export function batteryLayout(width: number, height: number): BatteryLayout {
+  const wide = width >= 150;
+  const scaleOf = (labels: boolean, ticks: boolean) => (labels ? SCALE_H + BATTERY_SCALE_GAP : ticks ? SCALE_H_TICKS + BATTERY_SCALE_GAP : 0);
+  const markOf = (room: number): BatteryLayout['mark'] => (wide && room >= BADGE_H ? 'badge' : room >= GLYPH_H ? 'glyph' : 'inline');
+  const headOf = (font: number, mark: BatteryLayout['mark']) =>
+    // One line of the volts (line-height 1.15); the small epsilon keeps a whole pixel from rounding up.
+    Math.max(Math.ceil(font * 1.15 - 1e-6), mark === 'badge' ? BADGE_H : mark === 'glyph' ? GLYPH_H : 0);
+  if (height >= BATTERY_TREND_MIN_H) {
+    const gap = 8;
+    const font = clamp(Math.min(height * 0.18, width / 6.4), 16, 32);
+    const mark = markOf(Infinity);
+    const headH = headOf(font, mark);
+    const barH = 10;
+    const trendH = Math.floor(height - headH - barH - scaleOf(true, true) - 2 * gap);
+    if (trendH >= 32) return { font, headH, mark, barH, ticks: true, labels: true, trendH, gap };
+  }
+  const gap = height < 50 ? 4 : height < 90 ? 6 : 8;
+  const barH = clamp(Math.round(height * 0.12), 6, 14);
+  // The scale's labels from a 2-row card on the 64 px grid (about 58 px inside), its ticks from 42 px.
+  const tiers: [boolean, boolean][] = [];
+  if (height >= 58) tiers.push([true, true]);
+  if (height >= 42) tiers.push([false, true]);
+  tiers.push([false, false]);
+  let room = 0;
+  let labels = false;
+  let ticks = false;
+  for (const [l, t] of tiers) {
+    labels = l;
+    ticks = t;
+    room = Math.floor(height - barH - scaleOf(l, t) - gap);
+    if (room >= GLYPH_H) break;
+  }
+  const mark = markOf(room);
+  const font = clamp(Math.min(room / 1.15, width / 6.4), 12, 40);
+  return { font, headH: headOf(font, mark), mark, barH, ticks, labels, trendH: 0, gap };
+}
+
+function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryCfg>) {
   const topics = useRobot((s) => s.topics);
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
   const topic = config.topic || autoTopic;
@@ -1125,41 +1215,63 @@ function Battery({ config, width, height }: WidgetProps<BatteryCfg>) {
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
   const n = toNumber(raw);
   if (!Number.isFinite(n)) return <NotANumber topic={topic} />;
-  const status = n < 12 ? 'err' : n < 12.6 ? 'warn' : 'ok';
+  const min = config.min ?? BATTERY_MIN_V;
+  const max = config.max ?? BATTERY_MAX_V;
+  const warnBelow = config.warnBelow ?? BATTERY_WARN;
+  const errBelow = config.errBelow ?? BATTERY_LOW;
+  const status = n < errBelow ? 'err' : n < warnBelow ? 'warn' : 'ok';
   const word = status === 'err' ? 'Replace' : status === 'warn' ? 'Low' : 'Good';
-  const font = clamp(Math.min(height * 0.34, width / 6.4), 16, 40);
-  const headH = Math.ceil(font * 1.15);
-  const chartH = height - headH - 8;
-  const badge = width >= 150;
+  const volts = n.toFixed(clamp(Math.round(config.precision ?? 2), 0, 4));
+  const L = batteryLayout(width, height);
+  const posOf = (v: number) => clamp((v - min) / (max - min || 1), 0, 1);
+  const marks = [
+    { v: warnBelow, cls: 'warn' },
+    { v: errBelow, cls: 'err' },
+  ].filter((m) => m.v > Math.min(min, max) && m.v < Math.max(min, max));
+  const Scale = config.scale === 'even' ? TickScale : NiceTickScale;
+  // The trend keeps the range where a battery lives (11 to 14 V with the default limits), so a sag reads clearly.
+  const trendMin = errBelow - 1;
+  const trendMax = Math.max(14, warnBelow + 1.4);
   return (
-    <div className={`bw-battery ${status}`} role="group" aria-label={`Battery ${n.toFixed(2)} volts, ${word}`}>
-      <div className="bw-battery-head" style={{ height: headH }}>
-        <span className="mono bw-battery-volts" style={{ fontSize: font }}>
-          {n.toFixed(2)}
+    <div className={`bw-battery ${status}`} style={{ gap: L.gap }} role="group" aria-label={`Battery ${volts} volts, ${word}`}>
+      <div className="bw-battery-head" style={{ height: L.headH }}>
+        <span className="mono bw-battery-volts" style={{ fontSize: L.font }} title={L.mark === 'inline' ? word : undefined}>
+          {L.mark === 'inline' && <span aria-hidden>{STATUS_GLYPH[status]} </span>}
+          {volts}
           <span className="bw-units">V</span>
         </span>
-        {badge ? (
+        {L.mark === 'badge' ? (
           <span className={`badge ${status}`}>
             {STATUS_GLYPH[status]} {word}
           </span>
-        ) : (
+        ) : L.mark === 'glyph' ? (
           <span className={`bw-battery-mark ${status}`} title={word} aria-hidden>
             {STATUS_GLYPH[status]}
           </span>
-        )}
+        ) : null}
       </div>
-      {chartH >= 14 && (
+      {/* The bar with its scale: the same track, limit notches, and round-volt scale as the voltage view. */}
+      <div className="bw-battery-bar" aria-hidden>
+        <div className="bw-bar-track" style={{ height: L.barH }}>
+          <div className={`bw-bar-fill${(updatePeriodMs ?? 50) >= 50 ? ' smooth' : ''}`} style={{ clipPath: `inset(0 ${(1 - posOf(n)) * 100}% 0 0 round 999px)` }} />
+          {marks.map((m) => (
+            <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ left: `${posOf(m.v) * 100}%` }} />
+          ))}
+        </div>
+        {L.ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={L.labels} inset={1} />}
+      </div>
+      {L.trendH > 0 && (
         <TimeChart
           series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
           width={Math.max(10, width)}
-          height={chartH}
+          height={L.trendH}
           windowSec={300}
           axes={false}
           grid={false}
           fill
-          yMin={11}
-          yMax={14}
-          bands={[{ from: 11, to: 12, color: 'var(--stop-soft)' }]}
+          yMin={trendMin}
+          yMax={trendMax}
+          bands={[{ from: trendMin, to: errBelow, color: 'var(--stop-soft)' }]}
           ariaLabel="Battery voltage over the last 5 minutes"
         />
       )}
@@ -1171,7 +1283,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   type: 'battery',
   name: 'Battery',
   category: 'Robot',
-  description: 'Battery voltage with a Good / Low / Replace word and the last 5 minutes as a trend.',
+  description: 'Battery voltage on a bar with a scale and a Good, Low, or Replace word. A taller card adds the last 5 minutes as a trend.',
   icon: '🔋',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
@@ -1179,11 +1291,26 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   defaultConfig: (t) => ({ topic: t?.name ?? '', ...batteryRoles(t) }),
   fit: (t) => (t.name === 'Robot/Battery' || roleMetaOf(t).role === 'batteryVolts' ? 9 : /battery/i.test(t.name) ? 5 : 0),
   component: Battery,
-  settings: ({ config, setConfig }) => (
-    <Field label="Topic" hint="Good at 12.6 V or more, Low below 12.6 V, Replace below 12 V.">
-      <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
-    </Field>
-  ),
+  settings: ({ config, setConfig }) => {
+    const warn = config.warnBelow ?? BATTERY_WARN;
+    const err = config.errBelow ?? BATTERY_LOW;
+    return (
+      <>
+        <Field label="Topic" hint={`Good at ${warn} V or more, Low below ${warn} V, Replace below ${err} V.`}>
+          <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
+        </Field>
+        <FieldGrid>
+          <Field label="Minimum">
+            <NumberInput value={config.min ?? BATTERY_MIN_V} onChange={(min) => setConfig({ min })} />
+          </Field>
+          <Field label="Maximum">
+            <NumberInput value={config.max ?? BATTERY_MAX_V} onChange={(max) => setConfig({ max })} />
+          </Field>
+        </FieldGrid>
+        <ThresholdFields config={{ warnBelow: warn, errBelow: err }} setConfig={setConfig} />
+      </>
+    );
+  },
 };
 
 // ------------------------------------------------------------------------------------------------ encoder

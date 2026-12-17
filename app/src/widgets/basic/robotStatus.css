@@ -263,6 +263,23 @@
   color: var(--muted);
   font-weight: 400;
 }
+/* Under the label (a row's Look): the label on its own line, where the other rows' labels are, and the value centered
+   under it, its lines balanced so long text does not leave one word alone (ReadoutsWidget.tsx lookOf). */
+.rdout-row.rdout-under {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.rdout-under .rdout-label {
+  max-width: none;
+}
+.rdout-under .rdout-dd {
+  flex: none;
+  text-align: center;
+}
+.rdout-under .rdout-value {
+  text-wrap: balance;
+}
 /* "Not sent: …" and Show how: the button wraps under the words when the card is too narrow for both. */
 .rdout-foot {
   flex: none;
