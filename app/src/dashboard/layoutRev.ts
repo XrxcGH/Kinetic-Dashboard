@@ -12,7 +12,7 @@ import type { DashboardLayout, WidgetInstance } from './types.ts';
  * whose cards find their data by role (DEFAULT-TABS-SPEC).  Raise it only when the generated tabs change in a way an
  * existing user should be offered; never lower it.
  */
-export const DEFAULT_LAYOUT_GEN = 2;
+export const DEFAULT_LAYOUT_GEN = 3; // 3: one Battery card (bar, scale, and trend) on every default tab (1.9.1).
 
 /** Per layout name: what the default layout generator made (saved as kinetic.layoutAuto.<name>). */
 export interface LayoutAutoRecord {

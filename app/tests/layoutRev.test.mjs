@@ -16,24 +16,34 @@ import {
 } from '../src/dashboard/layoutRev.ts';
 
 const SIG = '[["Setup","disabled",[]]]';
+/** The current generation (3 since 1.9.1: one Battery card on every default tab). */
+const G = DEFAULT_LAYOUT_GEN;
 const EDITED = '[["Setup","disabled",["moved"]]]';
 
 // ------------------------------------------------------------------------------------------------ layoutRevAction (§8 table)
 
-test('the generation is 2', () => {
-  assert.equal(DEFAULT_LAYOUT_GEN, 2);
+test('the generation is 3', () => {
+  assert.equal(DEFAULT_LAYOUT_GEN, 3);
 });
 
-test('gen 2, untouched: follow (it may be redrawn for the window and the robot)', () => {
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 2 }, SIG), 'follow');
+test('current gen, untouched: follow (it may be redrawn for the window and the robot)', () => {
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: G }, SIG), 'follow');
   // Whatever was offered before.
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 2, offeredRev: 2 }, SIG), 'follow');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: G, offeredRev: G }, SIG), 'follow');
 });
 
-test('gen 2, changed by the user (or not generated): user, never redrawn', () => {
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 2 }, EDITED), 'user');
-  assert.equal(layoutRevAction({ sig: null, features: [], gen: 2 }, SIG), 'user');
-  assert.equal(layoutRevAction({ sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 }, EDITED), 'user');
+test('current gen, changed by the user (or not generated): user, never redrawn', () => {
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: G }, EDITED), 'user');
+  assert.equal(layoutRevAction({ sig: null, features: [], gen: G }, SIG), 'user');
+  assert.equal(layoutRevAction({ sig: SIG, features: ['camera'], gen: G, offeredRev: G }, EDITED), 'user');
+});
+
+test('gen 3: a layout gen 2 drew (1.4.0 to 1.9.0), untouched or changed, gets the offer once and is never redrawn', () => {
+  for (const sig of [SIG, EDITED]) {
+    const rec = { sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 };
+    assert.equal(layoutRevAction(rec, sig), 'offer');
+    assert.equal(layoutRevAction(markOffered(rec), sig), 'none');
+  }
 });
 
 test('gen 1 untouched (a record from before generations): offer, never follow', () => {
@@ -56,16 +66,16 @@ test('no record (imported, downloaded, or from the robot): offer', () => {
 });
 
 test('already offered: none (treated as the user layout), for gen 1 and for no record', () => {
-  assert.equal(layoutRevAction({ sig: SIG, features: [], offeredRev: 2 }, SIG), 'none');
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 1, offeredRev: 2 }, EDITED), 'none');
-  assert.equal(layoutRevAction({ sig: null, features: [], offeredRev: 3 }, SIG), 'none');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], offeredRev: G }, SIG), 'none');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 1, offeredRev: G }, EDITED), 'none');
+  assert.equal(layoutRevAction({ sig: null, features: [], offeredRev: G + 1 }, SIG), 'none');
   // Offered an older generation only: offered again for this one.
-  assert.equal(layoutRevAction({ sig: SIG, features: [], offeredRev: 1 }, SIG), 'offer');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], offeredRev: G - 1 }, SIG), 'offer');
 });
 
 test('a layout a newer generation drew is never redrawn and never offered older defaults', () => {
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 3 }, SIG), 'user');
-  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: 3 }, EDITED), 'user');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: G + 1 }, SIG), 'user');
+  assert.equal(layoutRevAction({ sig: SIG, features: [], gen: G + 1 }, EDITED), 'user');
 });
 
 test('a later generation offers again to layouts the current one drew', () => {
@@ -128,9 +138,9 @@ test('mergeLayoutAutoRecord keeps gen and offeredRev when the features or the si
   assert.deepEqual(mergeLayoutAutoRecord(rec, { features: ['camera', 'flywheel'] }), { sig: SIG, features: ['camera', 'flywheel'], gen: 2, offeredRev: 2 });
   assert.deepEqual(mergeLayoutAutoRecord(rec, { sig: EDITED }), { sig: EDITED, features: ['camera'], gen: 2, offeredRev: 2 });
   // A gen-1 record that was offered keeps its offer when the per-feature path records new features.
-  const old = { sig: SIG, features: [], offeredRev: 2 };
+  const old = { sig: SIG, features: [], offeredRev: G };
   const next = mergeLayoutAutoRecord(old, { features: ['shooterSpeed'] });
-  assert.deepEqual(next, { sig: SIG, features: ['shooterSpeed'], offeredRev: 2 });
+  assert.deepEqual(next, { sig: SIG, features: ['shooterSpeed'], offeredRev: G });
   assert.equal(layoutRevAction(next, SIG), 'none');
 });
 
@@ -145,10 +155,10 @@ test('mergeLayoutAutoRecord never changes its input, and no record starts empty'
   assert.deepEqual(mergeLayoutAutoRecord(rec, { sig: undefined, gen: undefined }), rec);
 });
 
-test('makeDefaultLayout-style write over a gen-1 record: gen 2, follow, the old offer kept', () => {
+test('makeDefaultLayout-style write over an older record: the current gen, follow, the old offer kept', () => {
   const old = parseLayoutAutoRecord(JSON.stringify({ sig: 'old', features: ['camera'], offeredRev: 2 }));
   const next = mergeLayoutAutoRecord(old, { sig: SIG, features: [], gen: DEFAULT_LAYOUT_GEN });
-  assert.deepEqual(next, { sig: SIG, features: [], gen: 2, offeredRev: 2 });
+  assert.deepEqual(next, { sig: SIG, features: [], gen: G, offeredRev: 2 });
   assert.equal(layoutRevAction(next, SIG), 'follow');
   // Ctrl+Z brings the old tabs back: their signature differs, so they are the user's layout (never redrawn, no offer).
   assert.equal(layoutRevAction(next, 'old'), 'user');
@@ -160,7 +170,7 @@ test('markOffered: the offer shows once per layout name', () => {
   const rec = parseLayoutAutoRecord(JSON.stringify({ sig: SIG, features: ['camera'] }));
   assert.equal(layoutRevAction(rec, SIG), 'offer');
   const offered = markOffered(rec);
-  assert.deepEqual(offered, { sig: SIG, features: ['camera'], offeredRev: 2 });
+  assert.deepEqual(offered, { sig: SIG, features: ['camera'], offeredRev: G });
   assert.equal(layoutRevAction(offered, SIG), 'none');
   assert.equal(layoutRevAction(offered, EDITED), 'none');
   // The layout itself is not touched by the offer: sig and features stay, gen stays absent.
@@ -170,7 +180,7 @@ test('markOffered: the offer shows once per layout name', () => {
 });
 
 test('markOffered on a layout with no record creates { sig: null, features: [] }', () => {
-  assert.deepEqual(markOffered(null), { sig: null, features: [], offeredRev: 2 });
+  assert.deepEqual(markOffered(null), { sig: null, features: [], offeredRev: G });
   assert.equal(layoutRevAction(markOffered(null), SIG), 'none');
 });
 

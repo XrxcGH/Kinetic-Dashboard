@@ -335,6 +335,23 @@ test('readItems and bindsByRow tolerate older and hand-edited configs', () => {
   assert.equal(b.get(4).bind, 'gamePiece');
 });
 
+test('readItems keeps a row look of beside or under and drops anything else (older rows have none: beside)', () => {
+  const items = M.readItems({
+    items: [
+      { label: 'A', topic: 'A/a', format: 'text', look: 'under' },
+      { label: 'B', topic: 'B/b', format: 'number', look: 'beside' },
+      { label: 'C', topic: 'C/c', format: 'number', look: 'large' },
+      { label: 'D', topic: 'D/d', format: 'text', look: 3 },
+      { label: 'E', topic: 'E/e', format: 'text' },
+    ],
+  });
+  assert.deepEqual(items.map((it) => it.look), ['under', 'beside', undefined, undefined, undefined]);
+  assert.ok(!('look' in items[2]) && !('look' in items[3]) && !('look' in items[4]));
+  assert.deepEqual(items.map((it) => M.lookOf(it)), ['under', 'beside', 'beside', 'beside', 'beside']);
+  // The gallery and Setup rows keep today's look.
+  for (const it of M.readoutsDefaults().items) assert.equal(it.look, undefined, it.label);
+});
+
 test('the Setup readouts resolve on a simulator-shaped robot: heading by name, position from the main pose', () => {
   const eff = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM });
   const items = eff.config.items;
@@ -521,6 +538,64 @@ test('render Readouts: values, the status glyph, and unresolved rows folded into
   // The rows scroll in a named region that takes the keyboard focus; at this height the footer stays below it.
   assert.match(html, /class="rdout-scroll" tabindex="0" role="group" aria-label="Readouts"/);
   assert.match(html, /<\/dl><\/div><div class="rdout-foot">/);
+});
+
+test('render Readouts: numbers and positions in mono, words in the UI font; values stay bold (.rdout-value)', () => {
+  assert.equal(M.monoValue('number'), true);
+  assert.equal(M.monoValue('pose'), true);
+  assert.equal(M.monoValue('text'), false);
+  assert.equal(M.monoValue('bool'), false);
+  const cfg = {
+    items: [
+      { label: 'Status', topic: 'Robot/Status', format: 'text' },
+      { label: 'Heading', topic: 'Drive/HeadingDeg', format: 'number', units: 'deg', precision: 1 },
+      { label: 'Position', topic: 'Field/Robot', format: 'pose' },
+      { label: 'Target', topic: 'Limelight/valid', format: 'bool' },
+    ],
+  };
+  const html = render(READOUTS(), cfg, connected(), SIZE_4x4);
+  // The status line (with its level's glyph) and the yes or no word: no mono.
+  assert.match(html, /<span class="rdout-value tone-ok" title="✓ Ready to run/);
+  assert.match(html, /<span class="rdout-value tone-ok" title="✓ Yes/);
+  // The number and the position: mono.
+  assert.match(html, /<span class="rdout-value mono" title="90\.0 deg/);
+  assert.match(html, /<span class="rdout-value mono" title="x 12\.3, y 45\.6 in/);
+  const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/robotStatus.css'), 'utf8');
+  assert.match(css, /\n\.rdout-value \{[^}]*font-weight: 600;/);
+});
+
+test('render Readouts: a row set to Under the label stacks the label over the centered value; others stay beside', () => {
+  const cfg = {
+    items: [
+      { label: 'Status', topic: 'Robot/Status', format: 'text', look: 'under' },
+      { label: 'Heading', topic: 'Drive/HeadingDeg', format: 'number', units: 'deg', precision: 1 },
+    ],
+  };
+  const html = render(READOUTS(), cfg, connected(), SIZE_4x4);
+  assert.match(html, /<div class="rdout-row rdout-under"><dt class="rdout-label">Status<\/dt><dd class="rdout-dd"><span class="rdout-value tone-ok"/);
+  assert.match(html, /<div class="rdout-row"><dt class="rdout-label">Heading<\/dt>/);
+  // Nothing truncates in either look.
+  assert.doesNotMatch(html, /class="rdout-(value|text|label)[^"]*"[^>]*data-audit-allow-truncate/);
+  // The look's CSS: a column, the value centered and balanced, no width cap on the label.
+  const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/robotStatus.css'), 'utf8');
+  const rule = (sel) => {
+    const i = css.indexOf(`\n${sel} {`);
+    assert.ok(i >= 0, sel);
+    return css.slice(i, css.indexOf('}', i));
+  };
+  assert.match(rule('.rdout-row.rdout-under'), /flex-direction: column;/);
+  assert.match(rule('.rdout-under .rdout-dd'), /text-align: center;/);
+  assert.match(rule('.rdout-under .rdout-value'), /text-wrap: balance;/);
+  assert.match(rule('.rdout-under .rdout-label'), /max-width: none;/);
+});
+
+test('Readouts settings: each row has a Look choice, Beside the label or Under the label', () => {
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/ReadoutsWidget.tsx'), 'utf8');
+  assert.match(src, /\{ value: 'beside', label: 'Beside the label' \}/);
+  assert.match(src, /\{ value: 'under', label: 'Under the label' \}/);
+  assert.match(src, /<Field label="Look" group>/);
+  // Beside the label is saved as no field at all, so a row set back reads like an older row.
+  assert.match(src, /setItem\(i, \{ look: look === 'under' \? 'under' : undefined \}\)/);
 });
 
 test('render Readouts at 3×2: the Not sent footer scrolls with the rows instead of taking a fixed line', () => {

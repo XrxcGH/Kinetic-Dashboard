@@ -277,6 +277,8 @@ test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/power
   assert.equal(BATTERY_WARN_V, BATTERY_WARN);
   assert.equal(BATTERY_LOW_V, BATTERY_LOW);
   for (const id of ['setup.battery', 'auto.battery', 'testing.battery', 'teleop.battery']) {
+    // One battery look (1.9.1 audit B9): every default tab has the Battery card (the bar, and the trend when tall).
+    assert.equal(slotDef(id).type, 'battery', id);
     const c = slotDef(id).config;
     assert.equal(c.warnBelow, BATTERY_WARN_V, id);
     assert.equal(c.errBelow, BATTERY_LOW_V, id);
