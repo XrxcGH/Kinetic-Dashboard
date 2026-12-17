@@ -7,7 +7,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
-import { askText } from '../../components/Modal';
+import { askConfirm, askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
 import { pick, useRankedPoseTopics, useRoleGroups, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
@@ -47,7 +47,7 @@ import {
   keepOutsFit, inchesText, NEW_FIELD_TOOLS, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
-import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
+import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
@@ -1440,11 +1440,18 @@ export function FieldView({
     }
   }
 
-  function zeroHere() {
-    const st = useRobot.getState();
+  async function zeroHere() {
     if (!mainTopic) return;
-    const pose = numArray(st.values[mainTopic]);
-    if (!pose || pose.length < 2) return;
+    const posed = () => {
+      const p = numArray(useRobot.getState().values[mainTopic]);
+      return p && p.length >= 2 ? p : null;
+    };
+    if (!posed()) return;
+    // Asks first (Escape cancels), then reads the pose of the moment OK is pressed.
+    if (!(await askConfirm(ZERO_HERE_CONFIRM))) return;
+    const st = useRobot.getState();
+    const pose = posed();
+    if (!pose) return;
     const tf = frameOf(st.topics[mainTopic]);
     const [x, y] = fromFrame(tf, fieldSizeOf(config), pose[0], pose[1]);
     // stored in the pedro (drawing) frame, like markers
@@ -1515,7 +1522,7 @@ export function FieldView({
       label: 'Zero here',
       title: "Remember the robot's pose now; the readout shows how far it is from here (drift check)",
       disabled: !mainTopic,
-      onClick: zeroHere,
+      onClick: () => void zeroHere(),
     },
   ];
   if (config.reference) tools.push({ key: 'clearRef', icon: 'x', label: 'Clear ref', title: 'Forget the reference point', onClick: () => setConfig({ reference: null }) });

@@ -253,20 +253,21 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
               <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} right={split && s.axis === 'right'} onRender={measureLegend} />
             ))}
           </div>
+          {/* Freeze, not Pause: next to live robot data "Pause" reads like pausing the robot.  It only holds the
+              plot (the robot keeps running), and Unfreeze goes back to the live plot.  The word says the state, so
+              there is no aria-pressed. */}
           <button
             type="button"
-            className={`btn ghost small icon bw-pause ${paused ? 'on' : ''}`}
+            className={`btn ghost small bw-pause ${paused ? 'on' : ''}`}
             onClick={() => setPaused(!paused)}
-            aria-pressed={paused}
-            aria-label={paused ? 'Resume the graph' : 'Pause the graph'}
-            title={paused ? 'Resume' : 'Pause (freeze the graph)'}
+            title={paused ? 'Unfreeze: the graph follows the robot again' : 'Freeze the graph to read it (the robot keeps running)'}
           >
-            {paused ? '▶' : '❚❚'}
+            {paused ? 'Unfreeze' : 'Freeze'}
           </button>
         </div>
       )}
       {chartH >= 24 && (
-        // Without the legend there is no Resume button, so the plot cannot stay frozen.
+        // Without the legend there is no Unfreeze button, so the plot cannot stay frozen.
         <TimeChart
           series={series}
           width={Math.max(20, width)}
@@ -391,7 +392,7 @@ export const graph: WidgetDefinition<GraphCfg> = {
   type: 'graph',
   name: 'Graph',
   category: 'Graphs',
-  description: 'Numbers over time. Drop more topics on it to add lines; hover to read values; pause to freeze.',
+  description: 'Numbers over time. Drop more topics on it to add lines; hover to read values; Freeze to hold the plot.',
   icon: '📈',
   bodyPadding: 10,
   defaultSize: { w: 6, h: 4 },

@@ -135,7 +135,8 @@ function showGettingStartedTip() {
 /**
  * The tools at the right end of the tab strip: Auto tabs, Lock, the save state, and the side-panel toggle.  They give
  * way by the strip's fit level (TabBar, TITLEBAR-SPEC section 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes
- * the save state an icon, and 3 drops the Auto tabs label (the switch and the pause mark stay).
+ * the save state an icon, and 3 drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is
+ * paused (a tab picked by hand during an OpMode) a Resume button beside it, at every level, turns it back on at once.
  */
 function DashTools(p: {
   locked: boolean;
@@ -144,6 +145,7 @@ function DashTools(p: {
   autoPaused: boolean;
   autoTitle: string;
   panelShown: boolean;
+  onResumeAuto(): void;
   onToggleLock(): void;
   onTogglePanel(): void;
 }) {
@@ -152,9 +154,15 @@ function DashTools(p: {
   const saveIconOnly = level >= 2;
   const autoLabel = level < 3;
   const saveText = p.dirty ? 'Saving…' : 'Saved';
+  const autoRef = useRef<HTMLSpanElement>(null);
+  const resume = () => {
+    p.onResumeAuto();
+    // The button leaves with the pause: the focus goes to the Auto tabs switch beside it, not to the page.
+    autoRef.current?.querySelector('input')?.focus();
+  };
   return (
     <>
-      <span className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
+      <span ref={autoRef} className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
         <Switch
           checked={p.autoSwitch}
           onChange={setAutoSwitch}
@@ -180,6 +188,11 @@ function DashTools(p: {
           }
         />
       </span>
+      {p.autoPaused && (
+        <button type="button" className="dash-stool dash-auto-resume fade-in" aria-label="Resume automatic tabs" title="Tabs follow the robot again now" onClick={resume}>
+          Resume
+        </button>
+      )}
       <button
         type="button"
         className={`dash-stool dash-lock${lockIconOnly ? ' icon-only' : ''}`}
@@ -502,11 +515,20 @@ export default function DashboardPage() {
   const autoTitle = !autoSwitch
     ? 'Off: tabs change only when you pick one.'
     : pausedKey
-      ? 'Paused: you picked a tab by hand. Tabs follow the robot again when the next OpMode starts or stops.'
+      ? 'Paused: you picked a tab by hand. Tabs follow the robot again with Resume, or when the next OpMode starts or stops.'
       : autoTarget
         ? `On: the "${autoTarget.name}" tab opens for the current robot state.`
         : 'On: right-click a tab to choose when it opens (Autonomous, TeleOp, Testing, or Setup).';
   const autoPaused = !!pausedKey && autoSwitch;
+  // Resume (the paused chip): Auto tabs follows the robot again at once and opens the tab for the robot's state now, as
+  // robotEvents does when the next OpMode starts or stops.
+  const resumeAutoTabs = () => {
+    useLayout.setState({ autoSwitchPausedKey: null });
+    const r = useRobot.getState();
+    const l = useLayout.getState();
+    const target = l.layout.tabs.find((t) => t.mode === modeForOpMode(r.opModeState, r.opModes));
+    if (target && target.id !== l.activeTabId) selectTab(target.id, false);
+  };
 
   if (!loaded) {
     return (
@@ -537,6 +559,7 @@ export default function DashboardPage() {
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}
                 panelShown={panelShown}
+                onResumeAuto={resumeAutoTabs}
                 onToggleLock={toggleLock}
                 onTogglePanel={() => (panelShown ? closePanel() : openPanel(panelTab))}
               />

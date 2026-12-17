@@ -15,6 +15,16 @@ export interface ToolSpec {
   onClick(): void;
 }
 
+/**
+ * The confirm before Zero here (the Field card's tool and the Odometry card's button, one name for one action): it
+ * moves only the app's reference point, never the robot's pose, and the sentence says so.  Escape cancels.
+ */
+export const ZERO_HERE_CONFIRM = {
+  title: 'Zero here?',
+  message: "The reference point is set to where the robot is now; the robot's pose does not change.",
+  okLabel: 'Zero here',
+} as const;
+
 export const CHIP = 30; // tool chip height (and the width of an icon-only chip), px
 const CHIP_GAP = 6;
 const TOOLS_GAP = 8; // between the tools and the field
