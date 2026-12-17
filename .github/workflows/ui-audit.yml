@@ -70,9 +70,12 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Start the simulator and Vite
+      - name: Audit at ${{ matrix.size }}
+        # The simulator, Vite, and the audit run in one step: Windows runners end a step's background processes with it.
         env:
           SIM_ARGS: ${{ inputs.sim_args }}
+          AUDIT_ARGS: ${{ inputs.audit_args }}
+          JOBS: ${{ inputs.jobs }}
         run: |
           $logs = Join-Path $env:RUNNER_TEMP 'servers'; New-Item -ItemType Directory -Force $logs | Out-Null
           $store = Join-Path $env:RUNNER_TEMP 'simstore'
@@ -95,18 +98,15 @@ jobs:
             try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 http://127.0.0.1:5180/; if ($r.StatusCode -eq 200) { 'The app answers'; break } } catch { Start-Sleep -Seconds 1 }
           }
 
-      - name: Audit at ${{ matrix.size }}
-        working-directory: app
-        env:
-          AUDIT_ARGS: ${{ inputs.audit_args }}
-          JOBS: ${{ inputs.jobs }}
-        run: |
+          Push-Location app
           $out = Join-Path $env:RUNNER_TEMP 'audit'
           $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
           $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
           if ($env:AUDIT_ARGS) { $a += $env:AUDIT_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
           node @a
           if ($LASTEXITCODE -ne 0) { throw "The audit exited with $LASTEXITCODE" }
+
+          Pop-Location
 
       - name: Keep the report
         if: always()
