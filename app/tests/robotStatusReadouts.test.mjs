@@ -364,8 +364,8 @@ function withRobot(state, fn) {
   }
 }
 
-function render(def, config, state, size) {
-  const props = { id: 'w1', config, setConfig() {}, width: size.width, height: size.height, editing: false };
+function render(def, config, state, size, editing = false) {
+  const props = { id: 'w1', config, setConfig() {}, width: size.width, height: size.height, editing };
   return withRobot(state, () => M.renderToStaticMarkup(M.createElement(def.component, props)));
 }
 
@@ -482,7 +482,8 @@ test('render Robot status: the Dashboard data row and next step read the real co
   // The numbers the card must show, from slotCoverage.ts itself.
   const sum = M.summarizeCoverage(M.coverageOf(layout, { topics: state.topics, topicsListed: true, source: 'live', hello: state.hello }));
   assert.ok(sum.total > 5 && sum.found > 0 && sum.missing.length > 0, 'the simulator-shaped robot finds some and misses some');
-  const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
+  // Unlocked: the setup helper What's missing? shows (run mode hides it while the layout is locked; see below).
+  const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }, true));
   assert.match(html, /class="rstat-label-text">Dashboard data</);
   assert.match(html, new RegExp(`tone-warn"[^>]*>${sum.found} of ${sum.total} found<`));
   // The count never truncates: it wraps (no truncation marker), and What's missing? wraps under it (rstat-cov).
@@ -491,6 +492,11 @@ test('render Robot status: the Dashboard data row and next step read the real co
   assert.match(html, new RegExp(n === 1 ? '1 card is waiting for data\\.' : `${n} cards are waiting for data\\.`));
   // One What's missing? button: the footer's, since missing data is the next step.
   assert.equal(html.match(/What&#x27;s missing\?/g)?.length, 1);
+  // Locked (run mode): the count and the next step stay, What's missing? does not.
+  const locked = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
+  assert.match(locked, new RegExp(`${sum.found} of ${sum.total} found<`));
+  assert.match(locked, /waiting for data\./);
+  assert.doesNotMatch(locked, /What&#x27;s missing\?/);
 
   // The topic list not complete yet: Checking…, and no missing-data step.
   const checking = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), connected({ topicsListed: false }), { width: 286, height: 250 }));

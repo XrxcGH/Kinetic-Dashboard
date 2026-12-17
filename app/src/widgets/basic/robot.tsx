@@ -294,7 +294,7 @@ function wrapLineCount(text: string, room: number, size: number, weight: number)
 }
 
 /** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
-function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
+function OpModeControl({ width, height, editing }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
@@ -342,13 +342,17 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
   // The hint under the buttons wraps (an OpMode's name can be long): 18 px lines, beside the 24 px state tile when
   // offline (12.5 px semibold) or across the card (12 px).  Layouts by the room there is: micro (one row), compact
   // (two rows; the hint is the tooltip), or full (two rows and the whole hint).
+  // Run mode: while the layout is locked the connected step hint and the step numbers are left out (the state badge
+  // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
+  const stepHint = editing || !connected;
   const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 12.5, connected ? 400 : 600);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
+  const hintRoom = stepHint ? 8 + hintH : 0;
   const micro = height < 52;
   // Full: the list (36), the buttons (28 or more), and the hint, 8 px apart.
-  const compact = height < 104 || height - 36 - 8 - 8 - hintH < 28;
-  const numbered = !compact && width >= 330;
-  const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - 8 - hintH, 28, 60);
+  const compact = height < 104 || height - 36 - 8 - hintRoom < 28;
+  const numbered = !compact && stepHint && width >= 330;
+  const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - hintRoom, 28, 60);
   const stateWord = !connected ? 'Offline' : isRunning ? 'Running' : isInit ? 'INIT' : 'Stopped';
   const step = (n: number) =>
     numbered ? (
@@ -491,7 +495,7 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
     );
   }
   return (
-    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact ? hint : undefined}>
+    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint ? hint : undefined}>
       <div className="bw-opmode-top">
         {step(1)}
         {select}
@@ -513,6 +517,7 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
         {stopBtn}
       </div>
       {!compact &&
+        stepHint &&
         (connected ? (
           <span className="hint bw-opmode-hint">{hint}</span>
         ) : (
@@ -541,9 +546,9 @@ function Telemetry({ config, width }: WidgetProps<{ fontSize?: number }>) {
   const live = useRobotLive();
   if (!tel || tel.items.length === 0)
     return live ? (
-      <WidgetState kind="empty" icon="telemetry" title="No telemetry yet" hint="Start an OpMode to see its telemetry here." />
+      <WidgetState kind="empty" icon="telemetry" title="No telemetry yet" hint="Start an OpMode to see its telemetry." />
     ) : (
-      <WidgetState kind="offline" hint="Connect to the robot, then start an OpMode to see its telemetry here." />
+      <WidgetState kind="offline" hint="Connect to the robot, then start an OpMode." />
     );
   const fontSize = clamp(config.fontSize ?? (width > 500 ? 15 : 13), 11, 48);
   return (
@@ -637,9 +642,9 @@ function LogWidget({ config }: WidgetProps<LogCfg>) {
   }, [shown]);
   if (shown.length === 0)
     return live ? (
-      <WidgetState kind="empty" icon="list" title="No messages yet" hint="Robot messages at this level show up here as they arrive." />
+      <WidgetState kind="empty" icon="list" title="No messages yet" hint="Messages at this level show up here." />
     ) : (
-      <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its messages." />
+      <WidgetState kind="offline" hint="Connect to the robot, or replay a recording." />
     );
   // Robot clock to wall clock, rounded to 100 ms so the memoized rows do not all re-render for clock drift; the time
   // shows whole seconds.
@@ -730,9 +735,9 @@ function Alerts({ id }: WidgetProps<Record<string, never>>) {
   };
   if (alerts.length === 0)
     return live ? (
-      <WidgetState kind="clear" title="All clear" hint="Messages the robot sends with Kinetic.notify(...) stay here until you dismiss them." />
+      <WidgetState kind="clear" title="All clear" hint="Kinetic.notify(...) messages stay here until you dismiss them." />
     ) : (
-      <WidgetState kind="offline" hint="Alerts the robot sends with Kinetic.notify(...) show up here while connected." />
+      <WidgetState kind="offline" hint="Connect to the robot to see its alerts." />
     );
   const offset = Date.now() - robotNowMs();
   return (

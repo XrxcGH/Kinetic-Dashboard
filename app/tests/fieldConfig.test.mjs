@@ -34,10 +34,14 @@ const {
   ghostState,
   ghostValidTopic,
   fieldSizeOf,
+  fieldToolsMode,
+  fieldToolsShown,
   inchesText,
   keepOutAlliance,
   keepOutHint,
   keepOutsFit,
+  NEW_FIELD_TOOLS,
+  overlayLayerChoices,
   resolveFieldConfig,
   robotSizeOf,
   robotSizeText,
@@ -355,4 +359,48 @@ test('ghostReadoutText: the comparison with its age, for the rows under the fiel
   // no main pose to compare with
   assert.equal(ghostReadoutText('Vision', null, 650), 'Vision, 0.7 s old');
   assert.equal(ghostReadoutText('Vision', null), 'Vision');
+});
+
+// ------------------------------------------------------------------------------------------------ 1.9.1 B1: a quiet Field card
+
+test('B1: tools, text readout, and pose box default to today (always, on, on), also in saved layouts without the keys', () => {
+  assert.equal(FIELD_DEFAULTS.tools, 'always');
+  assert.equal(FIELD_DEFAULTS.showReadout, true);
+  assert.equal(FIELD_DEFAULTS.showPoseBox, true);
+  const r = resolveFieldConfig({ poseTopics: null }, {});
+  assert.equal(r.tools, 'always');
+  assert.equal(r.showReadout, true);
+  assert.equal(r.showPoseBox, true);
+  // A saved choice is kept.
+  const off = resolveFieldConfig({ tools: 'off', showReadout: false, showPoseBox: false }, {});
+  assert.deepEqual([off.tools, off.showReadout, off.showPoseBox], ['off', false, false]);
+  // New cards from the gallery or the Topics panel show their tools only while the layout is unlocked.
+  assert.equal(NEW_FIELD_TOOLS, 'unlocked');
+});
+
+test('B1: fieldToolsMode cleans a stored value; anything unknown is always', () => {
+  for (const v of ['always', 'unlocked', 'off']) assert.equal(fieldToolsMode(v), v);
+  for (const v of [undefined, null, '', 'Off', 'never', 1, true, {}]) assert.equal(fieldToolsMode(v), 'always');
+});
+
+test('B1: fieldToolsShown across the three modes, locked and unlocked', () => {
+  const rows = ['always', 'unlocked', 'off', undefined, 'bad'].map((m) => [m, fieldToolsShown(m, false), fieldToolsShown(m, true)]);
+  assert.deepEqual(rows, [
+    ['always', true, true],
+    ['unlocked', true, false],
+    ['off', false, false],
+    [undefined, true, true],
+    ['bad', true, true],
+  ]);
+});
+
+test('B1: the settings list every announced overlay layer, plus hidden ones the robot does not announce now', () => {
+  assert.deepEqual(overlayLayerChoices(['Dash', 'Vision'], undefined), ['Dash', 'Vision']);
+  // A hidden layer that is announced is listed once, with its announced spelling.
+  assert.deepEqual(overlayLayerChoices(['Dash'], ['overlay:dash']), ['Dash']);
+  // Offline (nothing announced): a hidden layer is still listed, so it can be turned back on.
+  assert.deepEqual(overlayLayerChoices([], ['overlay:dash', 'overlay:vision', 'overlay:dash']), ['dash', 'vision']);
+  // Junk in the stored list is ignored.
+  assert.deepEqual(overlayLayerChoices([], ['nope', 'overlay:', 'overlay:  ', 3, null]), []);
+  assert.deepEqual(overlayLayerChoices(['Dash'], 'overlay:x'), ['Dash']);
 });

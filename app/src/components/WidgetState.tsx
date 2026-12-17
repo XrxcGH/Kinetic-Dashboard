@@ -6,7 +6,7 @@
 // would need to import basic.css here.
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRobot } from '../robot/store';
-import { useOpenSettings } from '../dashboard/widgetEnv';
+import { useOpenSettings, useWidgetEnv } from '../dashboard/widgetEnv';
 
 // Line icons for the states (16 px grid, currentColor, the same stroke style as the dashboard's DashIcon set).  They
 // are decorative: the state's title is real text next to them.
@@ -139,7 +139,25 @@ export interface WidgetStateAction {
   label: string;
   onClick(): void;
   icon?: StateIconName;
+  /**
+   * A setup helper (it opens the settings or help, such as Choose topic or Show me how): hidden on a dashboard card
+   * while the layout is locked.  Default: true for the gear and help icons (no icon is the gear), false for the others
+   * (Reconnect, Turn on readings, Try again).
+   */
+  setup?: boolean;
 }
+
+/** Whether an action is a setup helper (WidgetStateAction.setup), hidden while the layout is locked. */
+export function isSetupAction(a: WidgetStateAction): boolean {
+  return a.setup ?? ((a.icon ?? 'gear') === 'gear' || a.icon === 'help');
+}
+
+/**
+ * The kinds whose hint leaves the view on a dashboard card while the layout is locked (run mode): the icon and the
+ * title stay, and the hint stays read out and in the tooltip.  Offline, waiting, missing, and error keep their hint:
+ * it says what to do.
+ */
+export const QUIET_WHEN_LOCKED: readonly WidgetStateKind[] = ['empty', 'clear', 'unbound'];
 
 export interface WidgetStateProps {
   kind: WidgetStateKind;
@@ -172,8 +190,8 @@ const STATE_TITLE: Record<WidgetStateKind, string> = {
 
 const STATE_HINT: Partial<Record<WidgetStateKind, string>> = {
   offline: 'Connect to the robot, or replay a recording.',
-  waiting: 'Connected. The value shows here as soon as the robot sends it.',
-  missing: 'It appears when the robot code publishes it, usually once an OpMode runs. Choose another topic, or remove this card.',
+  waiting: 'Connected. It shows here once the robot sends it.',
+  missing: 'It usually appears once an OpMode runs.',
   unbound: 'Drop a topic here, or choose one in the settings.',
 };
 
@@ -187,7 +205,7 @@ const STATE_ICON: Record<WidgetStateKind, StateIconName> = {
   error: 'warning',
 };
 
-const NO_LIBRARY_HINT = 'The robot answers, but its code has no Kinetic library. Install it from Code & Deploy, then deploy.';
+const NO_LIBRARY_HINT = 'Install it from Code & Deploy, then deploy.';
 
 /** How long a 'waiting' state stays invisible, so a value that arrives right after connecting causes no flash. */
 const WAITING_DELAY_MS = 300;
@@ -199,6 +217,9 @@ const WAITING_DELAY_MS = 300;
  */
 export function WidgetState({ kind, title, hint, icon, action, compact, overlay, className }: WidgetStateProps) {
   const openSettings = useOpenSettings();
+  // On a dashboard card (it has an id) while the layout is locked: setup helpers hide, and quiet kinds show no hint.
+  const env = useWidgetEnv();
+  const runMode = env.id !== '' && !env.editing;
   // 'waiting' appears only WAITING_DELAY_MS after it began (also after a switch from 'offline' at connect); any other
   // kind shows right away.  The kind that finished its delay is remembered, so a switch never flashes for a frame.
   const [settled, setSettled] = useState<WidgetStateKind | null>(kind === 'waiting' ? null : kind);
@@ -215,12 +236,14 @@ export function WidgetState({ kind, title, hint, icon, action, compact, overlay,
   const noLib = useRobot((s) => kind === 'offline' && s.noLibrary && s.status !== 'connected' && s.source !== 'replay');
   const t = title ?? (noLib ? "Kinetic isn't in the robot's code" : STATE_TITLE[kind]);
   const h = hint ?? (noLib && title === undefined ? NO_LIBRARY_HINT : STATE_HINT[kind]);
-  const act =
+  const offered: WidgetStateAction | null =
     action === null
       ? null
       : action ?? ((kind === 'unbound' || kind === 'missing') && openSettings ? { label: 'Choose topic', onClick: openSettings, icon: 'gear' as const } : null);
+  const act = offered && runMode && isSetupAction(offered) ? null : offered;
+  const quiet = runMode && !!h && QUIET_WHEN_LOCKED.includes(kind);
   const live = kind === 'offline' || kind === 'waiting';
-  const cls = ['ws', `ws-${kind}`, compact ? 'ws-compact' : '', overlay ? 'ws-overlay' : '', className ?? ''].filter(Boolean).join(' ');
+  const cls = ['ws', `ws-${kind}`, compact ? 'ws-compact' : '', overlay ? 'ws-overlay' : '', quiet ? 'ws-quiet' : '', className ?? ''].filter(Boolean).join(' ');
 
   // Before the delay ends the box keeps its place but shows nothing (and says nothing).
   if (kind === 'waiting' && settled !== 'waiting') return <div className={`${cls} ws-pending`} aria-hidden />;
