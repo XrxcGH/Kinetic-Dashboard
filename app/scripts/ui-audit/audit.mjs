@@ -3126,7 +3126,18 @@ async function visitFaultChip(page, combo, p) {
         await page.setViewport({ ...size, width });
         await settle(page, 60);
       }
-      if (!(await short())) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+      if (!(await short())) {
+        // Since 1.9.1 the status bar holds less (the connection bar has the robot, OpMode, latency, and battery), so the
+        // full chip may fit even at the narrowest window. That is fine as long as nothing in the bar is cut off.
+        const fits = await page.evaluate((s) => {
+          const chip = document.querySelector(s);
+          const bar = chip?.closest('.statusbar') || chip?.parentElement;
+          return !!chip && !!bar && chip.scrollWidth <= chip.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1;
+        }, FAULT_CHIP);
+        if (!fits) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+        runNotes.add(`The full fault chip fits the status bar even at ${width} px wide (${combo.label}).`);
+        return;
+      }
       await settle(page, 200);
       const chip = await captureStatusBar(page, combo, p, 'Status bar: fault chip, shortened to Fault', { chipOnly: true });
       if (chip?.text !== 'Fault') throw new Error(`The shortened fault chip says "${chip?.text}"`);
