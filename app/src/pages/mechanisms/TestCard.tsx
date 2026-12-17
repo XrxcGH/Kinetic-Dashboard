@@ -497,7 +497,8 @@ export function TestCard(p: TestCardProps) {
         : state === 'ok'
           ? { icon: LINE_ICONS.check, word: 'Finished' }
           : state === 'error'
-            ? { icon: LINE_ICONS.warn, word: 'Stopped' }
+            ? // a start the robot refused (kept with phase idle) never ran: it reads "Not started", as in the run view
+              { icon: LINE_ICONS.warn, word: run?.phase === 'idle' ? 'Not started' : 'Stopped' }
             : { icon: LINE_ICONS.clock, word: 'Not run yet' };
 
   return (

@@ -2,16 +2,16 @@
    follow; every state has an icon and a word, never color alone; text wraps instead of clipping, and the panel scrolls
    when a short window cannot fit everything (1000x640 is the smallest checked size). */
 
-.ro {
+.ro-root {
   position: fixed;
   z-index: 2000;
   left: 0;
   right: 0;
   color: var(--text);
 }
-.ro p,
-.ro h2,
-.ro ul {
+.ro-root p,
+.ro-root h2,
+.ro-root ul {
   margin: 0;
 }
 .ro-full {

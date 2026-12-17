@@ -170,7 +170,7 @@ export function RunOverlay(p: RunOverlayProps) {
   const pct = cap ? Math.min(100, Math.max(0, ((p.elapsedS ?? 0) / cap) * 100)) : null;
 
   const view = (
-    <div className={`ro ro-${band ? 'band' : 'full'} ro-t-${toneOf(p.state)}`} data-run-overlay="">
+    <div className={`ro-root ro-${band ? 'band' : 'full'} ro-t-${toneOf(p.state)}`} data-run-overlay="">
       <div className="ro-panel" role="alertdialog" aria-modal={p.mode === 'full'} aria-labelledby={titleId} aria-describedby={descId}>
         <h2 id={titleId} className="ro-title">
           {p.title}
