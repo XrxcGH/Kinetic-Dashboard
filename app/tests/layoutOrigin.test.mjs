@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fitToWindowApplies, layoutRevAction, loadedUntouched, markOffered, mergeLayoutAutoRecord, parseLayoutAutoRecord } from '../src/dashboard/layoutRev.ts';
+import { DEFAULT_LAYOUT_GEN, fitToWindowApplies, layoutRevAction, loadedUntouched, markOffered, mergeLayoutAutoRecord, parseLayoutAutoRecord } from '../src/dashboard/layoutRev.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -57,8 +57,10 @@ test('an origin does not change what the generator may do with the layout', () =
   // no record before, an origin-only record now: still offered the new defaults (once it is edited)
   assert.equal(layoutRevAction(null, 'S'), 'offer');
   assert.equal(layoutRevAction(mergeLayoutAutoRecord(null, { origin: 'robot', originSig: 'S' }), 'S'), 'offer');
-  // a generated record replaced from a file: the user's layout, as before
-  assert.equal(layoutRevAction(mergeLayoutAutoRecord({ sig: 'A', features: [], gen: 2 }, { origin: 'file', originSig: 'S' }), 'S'), 'user');
+  // a generated record of the current generation replaced from a file: the user's layout, as before
+  assert.equal(layoutRevAction(mergeLayoutAutoRecord({ sig: 'A', features: [], gen: DEFAULT_LAYOUT_GEN }, { origin: 'file', originSig: 'S' }), 'S'), 'user');
+  // one of an older generation: offered the new defaults (once it is edited), as without the origin
+  assert.equal(layoutRevAction(mergeLayoutAutoRecord({ sig: 'A', features: [], gen: 2 }, { origin: 'file', originSig: 'S' }), 'S'), 'offer');
 });
 
 test('Fit to window: a layout from the robot or a file, never the default tabs', () => {

@@ -7,11 +7,11 @@ The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that
 | Part | What it is |
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add widget**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
-| **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
+| **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab, each with a small menu button, and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
 | **Grid** | The widgets of the open tab. Widgets snap to its cells. |
 | **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
 
-In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon, **Saved** becomes an icon, and the **Auto tabs** switch drops its label. Point at a tool to see its name. On every page, the connection bar under the title bar and the status bar at the bottom of the window show the connection, the robot and its OpMode, the latency, and the battery. See [Look around](getting-started.md#4-look-around) for the whole window.
+In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon, **Saved** becomes an icon, and the **Auto tabs** switch drops its label. Point at a tool to see its name. On every page, the connection bar under the title bar shows the connection, the robot and its OpMode, the latency, and the battery. The status bar at the bottom of the window says whether Kinetic is connected and shows the team label, messages, and the version. See [Look around](getting-started.md#4-look-around) for the whole window.
 
 ### Menus
 
@@ -20,8 +20,8 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 | Menu | Dashboard items |
 |---|---|
 | **File** | **Open from a file…** (Ctrl+O), **Save now** (Ctrl+S), **Save a copy as a file…** (Ctrl+Shift+S), **Download from robot…** (Ctrl+D), **Upload to robot**, **Import tabs from a file…**, **Open the default tabs as a new layout**, and **Reset to the default layout…** |
-| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **New tab…**, **Clear this tab…**, and **Clear layout…** |
-| **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Grid size**, and **Auto tabs** |
+| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** |
+| **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Fit to window**, **Grid size**, and **Auto tabs** |
 | **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Widget reference**, and **Show the getting-started tip** |
 
 **Clear layout…** removes the widgets from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the widgets back. **File > Manage layouts…** (opens **Settings > Layouts**) and **Help > About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
@@ -34,8 +34,8 @@ Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Al
 - Click a tab to open it, or press **1** … **9** for the first nine tabs (**Ctrl+1** … **Ctrl+9** also work).
 - Double-click a tab (or press **F2** on it) to rename it.
 - Drag a tab to reorder it, or press **Alt+←** / **Alt+→** on it.
-- Click a tab's **×** (or middle-click the tab) to delete it. A tab with widgets asks first, and **Ctrl+Z** brings it back.
-- Right-click a tab to rename, duplicate, move, export, or delete it, or to choose when it opens automatically.
+- Open a tab's menu (its small button, or right-click the tab) to rename, duplicate, move, export, or delete it (**Delete tab…**), or to choose when it opens automatically. Middle-click a tab, or press **Delete** on it, to delete it too. A tab with widgets asks first, and **Ctrl+Z** brings it back.
+- A tab that opens by itself shows a small tag (Auto, TeleOp, Test, or Setup) unless its name already says it.
 
 The first time, Kinetic makes five tabs for you, sized for your window. Their cards work with any robot that runs the Kinetic library:
 
@@ -43,9 +43,11 @@ The first time, Kinetic makes five tabs for you, sized for your window. Their ca
 |---|---|
 | **Setup** | **Robot status**, the battery, alerts, OpMode control, **Robot buttons**, **Auto choices**, **Readouts**, the loop time, the camera, and the robot log. Opens while no OpMode runs. |
 | **Autonomous** | The field, alerts, the match time, **Game piece**, **Target in view**, the battery, the heading, the speed, the position, OpMode control, the camera, and telemetry. |
-| **TeleOp** | **Game piece**, **Target in view**, alerts, the field, the match time, the drive (mecanum), the heading, a battery gauge, and **Mechanisms**. |
+| **TeleOp** | **Game piece**, **Target in view**, alerts, the field, the match time, the drive (mecanum), the heading, the battery, and **Mechanisms**. |
 | **Testing** | OpMode control, **Commands**, **Setpoints**, **Tunables**, a **Target vs. actual** graph, telemetry, the battery, and the robot log. |
 | **Tuning** | The PID tuner, telemetry, and a graph, plus cards for what your robot sends (below). |
+
+Every default tab has the same **Battery** card: the volts over a bar with a scale, plus a trend when the card is tall enough. The **Field** cards on the default tabs keep their tools while the layout is locked (**Tools: Always**; see [Field settings](widgets.md#field-settings)).
 
 A small window cannot show every card at once: the most useful cards come first, and a few go below the fold (scroll down to see them). The graph and the PID tuner on **Tuning** start empty: open their settings (⚙), or drag topics onto them from the **Topics** panel, to choose what they show. The PID tuner fits any setpoint and measurement, such as an arm, a lift, a drive, or a flywheel.
 
@@ -81,7 +83,7 @@ Many robots send these only while an OpMode runs, so the cards can appear the fi
 
 #### New default tabs in an older layout
 
-A layout made by an older version of Kinetic keeps its tabs: Kinetic never redraws a layout you already have. Once, a note (**New default tabs**) offers **See them…**, which gives you three choices:
+A layout made by an older version of Kinetic keeps its tabs: Kinetic never redraws a layout you already have. Once, a note (**New default tabs**) offers **See them…**, which gives you three choices. A layout of the default tabs from Kinetic 1.4 to 1.9.0 gets a shorter note about the one **Battery** card. A layout from the robot or a file gets no note (and no **Cards for this robot** note or getting-started tip) until you change it.
 
 | Choice | What happens |
 |---|---|
@@ -125,7 +127,23 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 | Undo or redo | **Ctrl+Z**, and **Ctrl+Y** (or **Ctrl+Shift+Z**). |
 | Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
 
-The gear, **⋯**, and **×** appear when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows values keeps them, slightly dimmed. A widget whose topic the robot does not send says so, with a **Choose topic** button. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows values keeps them, slightly dimmed. A widget whose topic the robot does not send says so, with a **Choose topic** button. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+
+### Locked layout
+
+A locked layout is for driving: it shows values and the buttons that act on the robot, and hides the rest.
+
+- The cards' gear, **⋯**, and **×**, and the **Found automatically** icon. Right-click a card (or long-press it on a touch screen) for its menu.
+- Tab editing: the tabs' menu buttons, **+**, renaming, reordering, and **Delete tab…**. A tab's menu (right-click) keeps **Open this tab automatically** and **Export tab as JSON…**.
+- The **Edit** menu's **Paste widgets**, **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** (disabled).
+- Setup helpers on the cards, such as **Choose topic**, **Show me how**, and **What's missing?**.
+- Explanatory hints: an empty card, or one with no topic yet, shows its icon and a short title. A card that is offline, waiting, or missing data keeps its hint, since it says what to do.
+
+**Unlock**, **Fit to window**, and the **Field** card's tools (when its **Tools** setting is **Always**) still work.
+
+### Fit to window
+
+A layout from the robot or a file that is larger than the window is drawn smaller, text included, so it looks as it was designed. It only shrinks, never grows, and all tabs use one scale. Below three quarters of full size, the grid scrolls instead. The default tabs fit by themselves. Turn it off in **Settings > Appearance > Fit to window** (or **View > Fit to window**).
 
 ### List layouts
 
@@ -180,6 +198,8 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 | **Full reload** | All of your tabs are replaced by the robot layout. |
 
 **Ctrl+Z** undoes a download. A layout can also ship in the APK as the asset `kinetic/layout.json`; the robot serves it when no uploaded layout exists.
+
+Opening a layout from a file or the robot closes the side panel, so the cards get the whole width, and [Fit to window](#fit-to-window) draws it smaller when it is larger than the window.
 
 **Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
 

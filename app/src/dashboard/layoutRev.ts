@@ -152,6 +152,29 @@ export function layoutHasSlots(layout: DashboardLayout): boolean {
   return layout.tabs.some((t) => t.widgets.some(has));
 }
 
+/**
+ * Which "New default tabs" offer a layout gets (DEFAULT-TABS-SPEC §8), once layoutRevAction says 'offer' and the
+ * layout is not exactly as it came from the robot or a file (loadedUntouched):
+ * - 2: the layout has no cards of the slot tabs (made before them, imported, or from the robot): offer the slot tabs,
+ *   unless that offer was already shown (`offeredRev` 2 or more: the user saw the slot tabs and kept their own).
+ * - 3: it has slot cards, and one of them is not the type its slot has today (`slotType`, from defaultTabDefs.ts
+ *   slotDef): a layout of the generation 2 tabs, offered the one Battery card that generation 3 brings.
+ * - null: no offer: an empty layout (it has its own "Use the default layout" button), or one whose slot cards all
+ *   match today's slots already (a copy of the current defaults saved under another name, for example).
+ */
+export function newDefaultsOfferGen(layout: DashboardLayout, slotType: (slot: string) => string | undefined, offeredRev = 0): 2 | 3 | null {
+  if (!layout.tabs.length) return null;
+  if (!layoutHasSlots(layout)) return offeredRev >= 2 ? null : 2;
+  let current = true;
+  const check = (w: WidgetInstance) => {
+    const slot = (w.config as { slot?: unknown } | undefined)?.slot;
+    if (typeof slot === 'string' && slot !== '' && slotType(slot) !== w.type) current = false;
+    (w.children ?? []).forEach(check);
+  };
+  layout.tabs.forEach((t) => t.widgets.forEach(check));
+  return current ? null : 3;
+}
+
 /** The layout name for "Open as a new layout": `base`, else `base 2`, `base 3`, ... (names compare without case). */
 export function freeLayoutName(base: string, taken: Iterable<string>): string {
   const used = new Set(Array.from(taken, (n) => n.trim().toLowerCase()));

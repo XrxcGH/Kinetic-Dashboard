@@ -339,7 +339,7 @@ export function footSqueezesRows(boxH: number, footH: number): boolean {
   return boxH > 0 && footH > 0 && boxH - footH - FOOT_GAP_PX < MIN_ROWS_PX;
 }
 
-function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
+function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>) {
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
   const topics = useRobot((s) => s.topics);
@@ -435,10 +435,13 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
       <span className="rdout-foot-text" title={`Not sent: ${notSent}`} data-audit-allow-truncate>
         Not sent: {notSent}
       </span>
-      <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
-        <StateIcon name="help" size={14} />
-        Show how
-      </button>
+      {/* A setup helper: none while the layout is locked (run mode); the Not sent line stays. */}
+      {editing && (
+        <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
+          <StateIcon name="help" size={14} />
+          Show how
+        </button>
+      )}
     </div>
   );
   return (

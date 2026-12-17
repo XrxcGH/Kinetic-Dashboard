@@ -22,7 +22,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 | **Team name** | Optional, up to 60 characters. It shows on exported images (for example "Team 12345 Robo Rangers") and in the status bar's tooltip. |
 | **Clear** | Empties both. |
 
-The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, the robot name, and then the team label before it shortens the connection or hides the battery; the tooltip of the middle of the status bar still has the team.
+The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, and then the team label, before it shortens the connection; the tooltip of the middle of the status bar still has the team.
 
 | Setting | What it does |
 |---|---|
@@ -109,7 +109,8 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | Draws the faint grid lines behind the widgets. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
-| **Lock layout** | Widgets stay where they are: no moving or resizing. They still work. Same as **L** on the Dashboard. |
+| **Fit to window** | On (the default): a layout from the robot or a file that is larger than the window is drawn smaller so it fits (shrink only). The default tabs fit by themselves. See [Fit to window](dashboard.md#fit-to-window). |
+| **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
 Animations follow the system's reduce motion setting; turn that on to switch them off.

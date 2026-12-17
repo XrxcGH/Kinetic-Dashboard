@@ -112,7 +112,10 @@ const fieldCard = (slot: string): SlotDef => ({
   slot,
   type: 'field',
   title: 'Field',
-  // The field finds the robot's main pose by itself (VISION V3), so it needs no binds.
+  // The field finds the robot's main pose by itself (VISION V3), so it needs no binds.  The default tabs keep the
+  // tools in run mode (1.9.1 audit B1); a new card from the gallery starts as While unlocked (NEW_FIELD_TOOLS).  The
+  // slot config is applied over the widget's defaultConfig (defaultLayout.ts build).
+  config: { tools: 'always' },
   minH: 4,
   prefH: 9,
   maxH: 'colW+1',

@@ -2,6 +2,20 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Dashboard**: locking the layout now gives a clean driving view. Cards hide their gear, **⋯**, **×**, and **Found automatically** icon; the tab strip hides its menu buttons and **+**, and tabs cannot be renamed, moved, or deleted; setup buttons such as **Choose topic**, **Show me how**, and **What's missing?** hide; empty cards show only their icon and title. Values and the buttons that act on the robot stay. Right-click a card for its menu.
+- **Dashboard**: the **Edit** menu's **Paste widgets**, **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** are disabled while the layout is locked.
+- **Field** card: a **Tools** setting (**Always**, **While unlocked**, or **Off**), and **Text readout** and **Pose box** switches. The default tabs keep their tools; a new Field card shows them only while the layout is unlocked. The overlay layers are in the settings too.
+- **Battery**: one **Battery** card on every default tab, TeleOp included: the volts over a bar with a scale, plus the last 5 minutes as a trend when the card is tall enough. A layout of the older default tabs gets a one-time **New default tabs** note about it. The **Voltage view** stays in the gallery.
+- **Readouts**: each row has a **Look**, **Beside the label** or **Under the label** (centered, for a long status line). Words and yes or no values no longer use the fixed-width font.
+- **Fit to window** (**Settings > Appearance**, on by default): a layout from the robot or a file that is larger than the window is drawn smaller, text included, so it looks as designed. It never enlarges, and below three quarters of full size the grid scrolls.
+- **Dashboard**: card titles are centered, and the title-bar buttons appear over the end of the title on hover. Cards use three text sizes, and big numbers snap to a few sizes so similar cards match.
+- **Dashboard**: a tab's **×** became a menu button; **Delete tab…** is in the tab's menu. A tab's tag (such as TeleOp) is left out when the tab's name already says it.
+- **Dashboard**: opening a layout from the robot or a file closes the side panel. The **Cards for this robot** and **New default tabs** notes and the getting-started tip wait until you change such a layout, and **Edit > Cards for this robot…** asks for the robot's cards any time.
+- The status bar no longer repeats the robot name, OpMode, latency, and battery; the connection bar shows them.
+- Shorter hints on empty cards.
+
 ## 1.9.0
 
 - **Drive Tuning**, **Mechanisms**, and the Test Day **Mechanism checks** card start tests with one click, so one person can run them. A countdown comes before any test that moves (3 s, or 10 s for a hands-on test). A run view shows the test while it runs, and any key, a click, **STOP**, or gamepad **X** stops it. **Practice stop** asks you to try stopping once per app session. When the robot refuses a test, the card says **Not started** and gives the reason. **Run options** on each test card set the countdown and the optional gamepad remote (**LB** and **RB** start a test). See "Starting and stopping a test" in the Tuning guide.

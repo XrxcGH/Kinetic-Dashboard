@@ -528,7 +528,7 @@ test('render Robot status: the Dashboard data row and next step read the real co
 
 test('render Readouts: values, the status glyph, and unresolved rows folded into the footer', () => {
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM }).config;
-  const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
+  const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 }, true);
   assert.match(html, /<dl class="rdout-rows"/);
   assert.match(html, /Ready to run/);
   assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Ready to run<\/span>/);
@@ -544,6 +544,10 @@ test('render Readouts: values, the status glyph, and unresolved rows folded into
   // The rows scroll in a named region that takes the keyboard focus; at this height the footer stays below it.
   assert.match(html, /class="rdout-scroll" tabindex="0" role="group" aria-label="Readouts"/);
   assert.match(html, /<\/dl><\/div><div class="rdout-foot">/);
+  // Locked (run mode): Show how is a setup helper and leaves; the Not sent line stays.
+  const locked = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
+  assert.match(locked, /Not sent: Tags seen, Game piece/);
+  assert.doesNotMatch(locked, /Show how/);
 });
 
 test('render Readouts: numbers and positions in mono, words in the UI font; values stay bold (.rdout-value)', () => {

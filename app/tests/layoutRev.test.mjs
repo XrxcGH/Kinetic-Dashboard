@@ -10,10 +10,14 @@ import {
   freeLayoutName,
   layoutHasSlots,
   layoutRevAction,
+  loadedUntouched,
   markOffered,
   mergeLayoutAutoRecord,
+  newDefaultsOfferGen,
   parseLayoutAutoRecord,
 } from '../src/dashboard/layoutRev.ts';
+import { DEFAULT_TAB_DEFS, slotDef } from '../src/dashboard/defaultTabDefs.ts';
+import { readFileSync } from 'node:fs';
 
 const SIG = '[["Setup","disabled",[]]]';
 /** The current generation (3 since 1.9.1: one Battery card on every default tab). */
@@ -203,6 +207,76 @@ test('layoutHasSlots: only a card with a slot of the generated tabs counts', () 
   assert.equal(layoutHasSlots(L(W(), W({ topic: '', slot: 'setup.battery' }))), true);
   // Inside a list layout too.
   assert.equal(layoutHasSlots(L(W({}, [W({ slot: 'auto.heading' })]))), true);
+});
+
+// ------------------------------------------------------------------------------------------------ the gen 3 offer (1.9.1 B9)
+
+/** Today's slot types, as NewDefaultsDialog passes them. */
+const slotType = (slot) => slotDef(slot)?.type;
+/** The 1.9.0 (generation 2) type of the battery slots: a voltage bar, and a dial on TeleOp. */
+const GEN2_TYPE = { 'setup.battery': 'voltage', 'auto.battery': 'voltage', 'testing.battery': 'voltage', 'teleop.battery': 'gauge' };
+/** The default tabs as cards with their slots; `typeOf` picks each card's type (today's by default). */
+const slotLayout = (typeOf = (s) => slotDef(s).type) => ({
+  version: 1,
+  tabs: DEFAULT_TAB_DEFS.map((t) => ({
+    id: t.name,
+    name: t.name,
+    widgets: t.columns.flatMap((c) => c.slots.map((s) => ({ id: s.slot, type: typeOf(s.slot), title: s.title, x: 0, y: 0, w: 2, h: 2, config: { slot: s.slot } }))),
+  })),
+});
+const gen2Layout = () => slotLayout((s) => GEN2_TYPE[s] ?? slotDef(s).type);
+
+/** What NewDefaultsOffer decides, in its order: the generation action, the robot or file rule, then which offer. */
+const offerFor = (rec, sig, layout) =>
+  layoutRevAction(rec, sig) !== 'offer' || loadedUntouched(rec, sig) ? null : newDefaultsOfferGen(layout, slotType, rec?.offeredRev);
+
+test('gen 3 offer: an untouched 1.9.0 default layout (gen 2) gets the short Battery card offer', () => {
+  assert.equal(offerFor({ sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 }, SIG, gen2Layout()), 3);
+  // Edited too, and with the battery cards inside a list layout.
+  assert.equal(offerFor({ sig: SIG, features: [], gen: 2 }, EDITED, gen2Layout()), 3);
+  const L2 = gen2Layout();
+  const t = L2.tabs[0];
+  t.widgets = [{ ...W(), children: t.widgets }];
+  assert.equal(newDefaultsOfferGen(L2, slotType), 3);
+});
+
+test('gen 3 offer: none when every slot card already has its slot type; the gen 2 offer for a layout without slots', () => {
+  assert.equal(newDefaultsOfferGen(slotLayout(), slotType), null);
+  assert.equal(newDefaultsOfferGen({ version: 1, tabs: [] }, slotType), null);
+  // A card whose slot no longer exists counts as not current.
+  assert.equal(newDefaultsOfferGen(L(W({ slot: 'gone.card' })), slotType), 3);
+  // Older layouts (gen 1, imported, or with no record) keep the full "new tabs" offer.
+  assert.equal(offerFor({ sig: SIG, features: [] }, SIG, L(W({ topic: 'Robot/Battery' }))), 2);
+  assert.equal(offerFor(null, SIG, L(W({ topic: 'Robot/Battery' }))), 2);
+  // A layout without slot cards that was already offered the slot tabs (and kept its own) is not asked again.
+  assert.equal(offerFor({ sig: SIG, features: [], offeredRev: 2 }, SIG, L(W({ topic: 'Robot/Battery' }))), null);
+  assert.equal(newDefaultsOfferGen(L(W({ topic: 'Robot/Battery' })), slotType, 2), null);
+  // A slot layout still gets the gen 3 offer after the gen 2 one.
+  assert.equal(newDefaultsOfferGen(gen2Layout(), slotType, 2), 3);
+});
+
+test('gen 3 offer: a layout exactly as it came from the robot or a file gets none until it is edited (B11)', () => {
+  for (const origin of ['robot', 'file']) {
+    const rec = { sig: null, features: [], origin, originSig: SIG };
+    assert.equal(offerFor(rec, SIG, gen2Layout()), null, origin);
+    assert.equal(offerFor(rec, SIG, L(W({ topic: 'Robot/Battery' }))), null, origin);
+    // Not marked as offered, so the first load after an edit offers it.
+    assert.equal(offerFor(rec, EDITED, gen2Layout()), 3, origin);
+  }
+});
+
+test('gen 3 offer: declining (Keep my tabs) changes no tab, and the offer never comes back', () => {
+  const layout = gen2Layout();
+  const before = JSON.stringify(layout);
+  const rec = markOffered({ sig: SIG, features: [], gen: 2, offeredRev: 2 });
+  assert.equal(offerFor(rec, SIG, layout), null);
+  assert.equal(layoutRevAction(rec, SIG), 'none', 'not redrawn either');
+  assert.equal(JSON.stringify(layout), before);
+  const tsx = readFileSync(new URL('../src/dashboard/NewDefaultsDialog.tsx', import.meta.url), 'utf8');
+  assert.match(tsx, /<button type="button" className="btn" onClick=\{onClose\}>\s*Keep my tabs/, 'Keep my tabs only closes the dialog');
+  // The page asks newDefaultsOfferGen with today's slot types, after the generation and robot or file checks.
+  assert.match(tsx, /if \(loadedUntouched\(rec, sig\)\) return;[\s\S]{0,600}const gen = newDefaultsOfferGen\(l\.layout, \(slot\) => slotDef\(slot\)\?\.type, rec\?\.offeredRev\);\s*if \(gen === null\) return;/);
+  assert.match(tsx, /gen === 3\s*\? "Kinetic's default tabs now have one Battery card/);
 });
 
 test('freeLayoutName: the base name, else the first free number (names compare without case)', () => {

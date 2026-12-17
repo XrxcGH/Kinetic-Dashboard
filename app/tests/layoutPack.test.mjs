@@ -287,6 +287,22 @@ test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/power
   }
 });
 
+test('data: the default tabs\' Field cards keep their tools in run mode (1.9.1 audit B1: Always)', () => {
+  // A new Field card from the gallery starts as While unlocked (FieldWidget defaultConfig, NEW_FIELD_TOOLS); the slot
+  // config is applied over it when the default layout builds the card, so the default tabs keep Always.
+  for (const id of ['auto.field', 'teleop.field']) {
+    assert.equal(slotDef(id).type, 'field', id);
+    assert.equal(slotDef(id).config?.tools, 'always', id);
+  }
+  for (const def of DEFAULT_TAB_DEFS)
+    for (const p of packTab(def, 17, 8)) if (p.type === 'field') assert.equal(p.config?.tools, 'always', p.slot);
+  const dl = readFileSync(new URL('dashboard/defaultLayout.ts', SRC), 'utf8');
+  const build = dl.slice(dl.indexOf('function build(spec: Spec)'), dl.indexOf('function withSlot('));
+  assert.ok(build.indexOf('makeInstance(def, topic') > 0, 'build makes the card from its defaultConfig');
+  assert.ok(build.indexOf('if (spec.config) inst.config = { ...inst.config, ...spec.config };') > build.indexOf('makeInstance(def, topic'), 'then applies the slot config over it');
+  assert.match(dl, /\.\.\.\(p\.config \? \{ config: p\.config \} : \{\}\),/, 'packedSpecs passes the slot config on');
+});
+
 test('data: CARD_MIN equals the minSize of every widget definition that exists today', () => {
   // The registry imports React, so read the widget sources: each definition has `type: '…'` and, a few lines later,
   // `minSize: { w: N, h: N }`.  Types that a later stage adds (robot-status, readouts, …) are skipped until they exist.

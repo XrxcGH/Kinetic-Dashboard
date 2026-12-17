@@ -97,7 +97,8 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
           disabled: !selection.length,
           onSelect: () => tab && copyWidgets(tab.id, selection),
         },
-        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: !c.hasClipboard, onSelect: c.paste },
+        // While locked (run mode) the entries that change the arrangement are disabled, like the locked tab strip and cards.
+        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: c.locked || !c.hasClipboard, onSelect: c.paste },
         {
           label: 'Select all widgets',
           icon: <DashIcon name="selectAll" />,
@@ -118,10 +119,10 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         },
         { kind: 'sep' },
         // The "Cards for this robot" note on demand (it stays away from a layout from the robot or a file until it is edited).
-        { label: 'Cards for this robot…', icon: <DashIcon name="fromRobot" />, desc: 'Add cards for data your tabs do not show yet', onSelect: offerCardsForRobot },
-        { label: 'New tab…', icon: <DashIcon name="plus" />, onSelect: () => void promptNewTab() },
-        { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
-        { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
+        { label: 'Cards for this robot…', icon: <DashIcon name="fromRobot" />, desc: 'Add cards for data your tabs do not show yet', disabled: c.locked, onSelect: offerCardsForRobot },
+        { label: 'New tab…', icon: <DashIcon name="plus" />, disabled: c.locked, onSelect: () => void promptNewTab() },
+        { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: c.locked || !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
+        { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.locked || c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
       ],
     },
     {

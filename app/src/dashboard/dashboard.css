@@ -428,7 +428,7 @@
   background: var(--tabstrip-bg, #4e356e);
   color: var(--tab-text, #e9e0f7);
 }
-.dash-tab-close {
+.dash-tab-menu {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -443,15 +443,15 @@
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.dash-tab:hover .dash-tab-close,
-.dash-tab:focus-visible .dash-tab-close,
-.dash-tab-close:focus-visible {
+.dash-tab:hover .dash-tab-menu,
+.dash-tab:focus-visible .dash-tab-menu,
+.dash-tab-menu:focus-visible {
   opacity: 0.85;
 }
-.dash-tab.active .dash-tab-close {
+.dash-tab.active .dash-tab-menu {
   opacity: 0.6;
 }
-.dash-tab .dash-tab-close:hover {
+.dash-tab .dash-tab-menu:hover {
   opacity: 1;
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
@@ -475,18 +475,18 @@
 .dash-tab-add:active {
   transform: scale(0.92);
 }
-/* The ring of the + button is the strip's ring color; a close button takes its tab's text color, so it also reads on
-   the light pill of the active tab. */
+/* The ring of the + button is the strip's ring color; a tab's menu button takes its tab's text color, so it also reads
+   on the light pill of the active tab. */
 .dash-tab-add:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--tabstrip-tool-ring, #e9e0f7);
 }
-.dash-tab-close:focus-visible {
+.dash-tab-menu:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px currentColor;
 }
 @media (hover: none) {
-  .dash-tab-close {
+  .dash-tab-menu {
     opacity: 0.7;
   }
 }

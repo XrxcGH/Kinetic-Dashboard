@@ -14,6 +14,7 @@ import {
   addTab,
   deleteTab,
   duplicateTab,
+  ensureUnlocked,
   exportTabJson,
   moveTab,
   renameTab,
@@ -36,7 +37,7 @@ import { MODE_TAG, showModeChip } from './tabChip';
 /** The words read for a tab's mode (the tag is short; the name says when the tab opens). */
 const MODE_SPOKEN: Record<TabMode, string> = { none: '', auto: 'Autonomous', teleop: 'TeleOp', testing: 'Testing', disabled: 'Setup, when no OpMode runs' };
 /** Width a tab's menu button takes (button plus gap); compact tabs and a locked layout leave it out. */
-const CLOSE_W = 30;
+const MENU_W = 30;
 
 /** Id of the grid panel that every dashboard tab controls (DashboardPage renders it). */
 export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
@@ -61,8 +62,9 @@ function toolsContentWidth(el: HTMLElement | null): number {
   return el.scrollWidth - free;
 }
 
-/** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout). */
+/** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout).  Not while locked. */
 export async function promptNewTab() {
+  if (!ensureUnlocked('add a tab')) return;
   const name = await askText({
     title: 'New tab',
     label: 'Tab name',
@@ -111,7 +113,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
         if (!compact && overflow) compact = true;
         // Leave compact mode only when the full tabs (with their menu buttons, none while locked) would fit beside the +
         // button and the tools as they are now.
-        else if (compact && !overflow && strip.clientWidth - 60 - toolsContentWidth(toolsRef.current) >= list.scrollWidth + tabs.length * (locked ? 0 : CLOSE_W)) compact = false;
+        else if (compact && !overflow && strip.clientWidth - 60 - toolsContentWidth(toolsRef.current) >= list.scrollWidth + tabs.length * (locked ? 0 : MENU_W)) compact = false;
         const canLeft = list.scrollLeft > 1;
         const canRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
         return cur.compact === compact && cur.canLeft === canLeft && cur.canRight === canRight ? cur : { compact, canLeft, canRight };
@@ -391,10 +393,10 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
                 </span>
               )}
               {menuButton && (
-                // The tab's menu (Delete tab is in it, with its confirmation).  It takes the small round button style
-                // the close button had (dashboard.css .dash-tab-close: shown on hover, focus, and the active tab).
+                // The tab's menu (Delete tab is in it, with its confirmation): a small round button (dashboard.css
+                // .dash-tab-menu: shown on hover, focus, and the active tab).
                 <button
-                  className="dash-tab-close dash-tab-menu"
+                  className="dash-tab-menu"
                   tabIndex={-1}
                   aria-hidden
                   aria-label={`Options for the tab ${t.name}`}

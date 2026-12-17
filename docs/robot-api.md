@@ -1045,7 +1045,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
 | `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
 | `commandEvent` (`COMMAND_EVENT`) | text, the latest event (`start Name`) | `KineticFtcLib.commandScheduler` → `Commands/Event` | Any text widget; no widget looks for this role yet |
-| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
+| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
 | `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | `Robot/LoopMs`, sent by the library (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)) | The default tabs' **Loop time** gauge and the **Robot status** card |
@@ -1489,7 +1489,7 @@ The widget's settings show what it found under **Data source** (for example "Aut
 
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
-| **Battery** (with no topic chosen), the default tabs' battery cards, the connection bar, and the status bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
+| **Battery** (with no topic chosen), the default tabs' **Battery** cards, and the connection bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
 | **Robot status**, **Readouts** on Setup, and the status bar | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
@@ -1522,7 +1522,7 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 | Data | Cards | Role | Usual name | Last resort |
 |---|---|---|---|---|
-| [Battery](#default-tabs-battery) | Battery (Setup, Autonomous, and Testing), the battery gauge (TeleOp) | `batteryVolts` | `Robot/Battery` | |
+| [Battery](#default-tabs-battery) | Battery (every tab) | `batteryVolts` | `Robot/Battery` | |
 | [Loop time](#default-tabs-loop-time) | Loop time, Robot status | `loopTime` | `Robot/LoopMs` | |
 | [Status](#default-tabs-status) | Robot status, Readouts | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
 | [Heading](#default-tabs-heading) | Heading, Readouts | `heading` | `Drive/HeadingDeg` | A number named `heading` or `yaw`; the main pose |
@@ -1534,7 +1534,7 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 ### Default tabs: battery
 
-The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
+Every default tab has the same **Battery** card: the volts over a bar with a scale, plus a trend when the card is tall enough. The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
 
 ```java
 Kinetic.battery(voltageSensor.getVoltage());

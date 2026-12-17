@@ -237,3 +237,24 @@ test('the OpMode card leaves out its step hint and numbers while locked; offline
   assert.match(robot, /\{!compact &&\n\s+stepHint &&\n\s+\(connected \? \(/);
   assert.match(robot, /title=\{compact \|\| !stepHint \? hint : undefined\}/, 'the hint stays the tooltip');
 });
+
+// ------------------------------------------------------------------------------------------------ Edit menu and tab strip
+
+test('locked: the Edit menu entries that change the arrangement are disabled; Lock and Fit to window stay', () => {
+  const menus = read('src/dashboard/dashMenus.tsx');
+  const entry = (label) => {
+    const at = menus.indexOf(`label: '${label}'`);
+    assert.ok(at > 0, label);
+    return menus.slice(at, menus.indexOf('onSelect', at));
+  };
+  for (const label of ['Paste widgets', 'Cards for this robot…', 'New tab…', 'Clear this tab…', 'Clear layout…', 'Select all widgets']) {
+    assert.match(entry(label), /disabled: c\.locked( \|\||,)/, label);
+  }
+  for (const label of ['Lock layout', 'Fit to window']) assert.doesNotMatch(entry(label), /disabled/, label);
+  // Every other way to add a tab asks to unlock first (the + button is hidden while locked).
+  const tabBar = read('src/dashboard/TabBar.tsx');
+  assert.match(tabBar, /export async function promptNewTab\(\) \{\s*if \(!ensureUnlocked\('add a tab'\)\) return;/);
+  // The tab's menu button is named for what it is.
+  assert.match(tabBar, /className="dash-tab-menu"/);
+  assert.doesNotMatch(tabBar + read('src/dashboard/dashboard.css'), /dash-tab-close/);
+});

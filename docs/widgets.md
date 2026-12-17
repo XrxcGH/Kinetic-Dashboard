@@ -21,7 +21,7 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 | **Single color view** / **Multicolor view** | A `#RRGGBB` string, or a list of them as a gradient. | Color sensors, LEDs. |
 | **Number bar** | A filled bar from a minimum to a maximum, horizontal or vertical, with a labeled scale and optional amber and red thresholds. | Power, fill levels. |
 | **Radial gauge** | A dial with a needle, for a value with a known range. **Scale**: **Even** labels, or **Nice numbers** on round steps (such as 4, 6, 8, 10, and 12). Optional amber and red limits (below or above a value) color the value and say so in words. An optional **Target topic** draws a notch outside the dial, such as a setpoint. | Flywheel speed, loop time, battery. |
-| **Readouts** | A short list of labeled values: numbers, yes or no, text, and positions. Each row can find its data by role on any robot. | Loop time, position, a few key numbers at once. |
+| **Readouts** | A short list of labeled values: numbers, yes or no, text, and positions. Each row can find its data by role on any robot. Each row's **Look** puts the value **Beside the label** (the default) or **Under the label**, centered, for a long status line. Numbers and positions use a fixed-width font; words use the normal one. | Loop time, position, a few key numbers at once. |
 
 ## Graphs
 
@@ -59,8 +59,8 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 | **Telemetry** | The Driver Station telemetry screen, larger. |
 | **Log** | Robot messages with a level filter. |
 | **Alerts** | Notifications the robot sent (`Kinetic.notify`), kept until dismissed. |
-| **Battery** | Voltage with Good / Low / Replace and a 5-minute trend. |
-| **Voltage view** | A voltage bar with a labeled scale (amber below 12.6 V, red below 12 V). |
+| **Battery** | The voltage with Good, Low, or Replace over a bar with a scale (amber below 12.6 V, red below 12 V). A card tall enough adds the last 5 minutes as a trend. Every default tab uses it. |
+| **Voltage view** | A voltage bar with a labeled scale (amber below 12.6 V, red below 12 V), without the Good, Low, or Replace word or the trend. |
 | **Hub health** | Each REV hub: its input voltage with a plain verdict (such as **✓ Good** or **✕ Possible brownout**), current, temperature, and state, as on the Hardware page's Hubs card. It has its own **Live hub readings** switch, shared with the Hubs card. **Show each motor's current under the hubs** (in its settings, off by default) adds the motor current bars. A hub that stopped responding gets an **LED codes** button. See [Hubs card](hardware.md#hubs-card). |
 | **Link and power** | The round trip of the laptop link (Kinetic's own connection to the robot, not the Driver Station's link), with missed pongs and lost links, and the battery and hub input voltage, on one time axis. **Time window** (in its settings): 2, 5, or 10 minutes. See [Link and power card](hardware.md#link-and-power-card). |
 | **Gyro (heading dial)** | A compass dial for the heading (degrees, radians, or a pose). |
@@ -93,6 +93,9 @@ Besides the topics to draw (robots, paths, and overlays), the frame, the view, t
 | **Pose source** | Show | Draws the main robot green and solid for a tag fix, or amber and dashed with an uncertainty ring for an odometry estimate. **Off** draws it in its usual color. |
 | **Pose source: tags topic** | Empty ("Tags topic: automatic") | Where to read the tag count when the pose has no 4th number. Empty uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid`. |
 | **Vision ghost** | Automatic | The vision pose, drawn as a dashed ghost of the robot with its distance to the main robot. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. **Automatic** finds the vision pose by role, **Topic** names one, and **Off** hides it. |
+| **Tools** | **Always** on the default tabs; **While unlocked** for a new card | When the tool chips show: **Always**, only while the layout is unlocked (**While unlocked**), or never (**Off**). Rotate, Mirror, Legend, No-go areas, and the overlay layers are in the settings too, so **Off** loses only Measure, Marker, Zero here, Clear, and Export PNG. Only on a dashboard card. |
+| **Show: Text readout** | On | The text under the field on a large card: the poses, the pose source, and the routes. Screen readers still get it when it is off. |
+| **Show: Pose box** | On | The box in a field corner with the pose source, the vision ghost, and the reference. Turn it off when it covers the tiles on a small card. Measure and hover lines still show there while you use them. |
 | **Show: No-go areas** | Off | Draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project, hatched and named (also the **No-go areas** tool on the field). The hint says where the project came from: the open Auto Builder project, the project folder, or the robot. A project made for a field of another size is not drawn. |
 
 The field stays usable at the smallest widget size: when there is no room, it hides labels and decorations instead of cutting them off.
@@ -146,6 +149,8 @@ Instead of a blank card or a made-up value, a widget with nothing to draw shows 
 A topic name your robot "doesn't publish" usually comes from a card made for another robot: a shared layout file, or a card for a mechanism your robot does not have, such as a shooter or a Limelight. Every widget can be pointed at any topic, so you never need to rename things in your code to match a card. To see what your robot does send, open the **Topics** tab of the side panel. For the roles and names the built-in widgets look for, see [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 While the robot is disconnected, cards dim slightly, and a card with no value to show says **Waiting for the robot**. Values come back on their own when it reconnects.
+
+While the layout is locked, an empty, all clear, or no-topic card shows only its icon and title (point at it for the rest), and setup buttons such as **Choose topic** and **Show me how** are hidden. Offline, waiting, and not published cards keep their hint, since it says what to do. See [Locked layout](dashboard.md#locked-layout).
 
 ### Cards on the default tabs
 
