@@ -2,7 +2,7 @@
 // inline gain editors, a history of tried gain sets (PID), and an optional automatic step test (PID).  Topics and gains
 // are found by ROLE in a mechanism group (Kinetic.mechanism / Kinetic.pidf): the flywheel tuner's automatic group is
 // the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand).
-// Remember (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
+// Add to tried sets (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
 // so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
 // to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay (§4.6.3): the RMS speed error over
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
@@ -344,7 +344,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const statsRef = useRef<StepStats | null>(null);
   statsRef.current = stats;
 
-  /** Adds the current gains to the history with the step stats they gave (`withStats`: a manual Remember). An
+  /** Adds the current gains to the history with the step stats they gave (`withStats`: a manual Add to tried sets). An
    *  unchanged set updates the newest entry's stats instead of adding a copy. */
   function remember(withStats: boolean) {
     const gains: Record<string, number> = {};
@@ -464,14 +464,14 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
               ))}
             </div>
             {topicGains.length > 0 && (
-              <div className="hint">Gains marked Live (code) are not saved on the robot. To keep a value, change it in the robot code.</div>
+              <div className="hint">Gains marked Live (code) are not kept on the robot. To keep a value, change it in the robot code.</div>
             )}
             {gainCount > 0 && (
               <div className="row" style={{ gap: 6 }}>
                 {fields.length > 0 && (
                   <>
                     <button className="btn small" onClick={saveGains} title="Keep these gains on the robot across restarts">
-                      <Icon name="save" size={14} /> Save on robot
+                      <Icon name="save" size={14} /> Keep on robot
                     </button>
                     <button
                       className={`btn small ${wc.busy ? 'busy' : ''}`}
@@ -483,7 +483,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                   </>
                 )}
                 <button className="btn small ghost" onClick={() => remember(true)} title="Add the current gains to the history, with the step stats they gave">
-                  <Icon name="history" size={14} /> Remember
+                  <Icon name="history" size={14} /> Add to tried sets
                 </button>
               </div>
             )}

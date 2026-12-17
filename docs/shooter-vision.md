@@ -29,10 +29,10 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current range and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live range and target speed. |
-| Try it live | **Send live**. Most code reads the table at INIT, so INIT again. |
-| Keep it | **Save on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
+| Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
+| Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
-| Name the setup | **Setup** takes the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
+| Name the setup | **Columns** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
 | See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
 | Add a row from the log | **Shot log by distance** (below) turns a distance that scores into a row. See [Promote a distance](#promote-a-distance). |
 
@@ -40,7 +40,7 @@ The table warns when its rows were captured at very different battery voltages (
 
 ### Rows from an older setup
 
-**Setup** (a button on the shot table) names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
+**Columns** (a button on the shot table) opens **Hardware setup**, which names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
 
 ### Fit
 
@@ -59,7 +59,7 @@ The table warns when its rows were captured at very different battery voltages (
 | **Stale** | Only shots from before the last setup change. |
 | **In the table** | The table already has that speed at that distance. |
 
-The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Send live** to use it, **Save on robot** to keep it, and **Write to code** to put it in your source.
+The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Try (live)** to use it, **Keep on robot** to keep it, and **Write to code** to put it in your source.
 
 ### Shot session
 

@@ -66,10 +66,12 @@ A field whose type is a plain class (a `PARAMS`-style object, as in a Road Runne
 
 ## Keep or undo
 
+Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **Keep on robot**, and **Write to code**. On this page a value is tried live as soon as you press **Enter**.
+
 | Button | What it does |
 |---|---|
 | **Revert** (per field) | Back to the code's value; forgets the saved value. |
-| **Save to robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
+| **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
 | **Revert all** | Every field back to the code's values. |
 | **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` and `.kt` files of your project folder (Kotlin too: see the note under this table). Only the values change; comments and formatting stay. Build and deploy afterward. |
 | **Snapshot…** | Lists every value on the robot that differs from your code, one line each (`<id> = <value>   (code <default>)`), with **Copy** and **Write to code…**. Use it to copy tuned values by hand, for example on a laptop without the project folder or for an OnBot Java team. |
@@ -99,7 +101,7 @@ A tuner measures the **last setpoint step** (a change of at least 5% of the new 
 
 **More stats** adds **Rise 10–90%**, **Dead time** (from the step until the measurement starts to move), **Peak time**, **Settle to 5%** and **Settle to 2%** (until it stays within that share of the step), **ITAE** (the integral of time × absolute error after the step: lower is better for the same step size, and it grows with the step size), and **Steps** (the steps found in the last 60 seconds, when there is more than one; the numbers are the last step's).
 
-**Remember** adds the current gains to the history together with the numbers they gave, such as "rise 0.32 s, overshoot 4.1%, settle 0.80 s", so you can compare the gain sets you tried and click one to restore it. A set remembered by an older version of Kinetic shows only its note.
+**Add to tried sets** adds the current gains to **Tried gain sets** together with the numbers they gave, such as "rise 0.32 s, overshoot 4.1%, settle 0.80 s", so you can compare the gain sets you tried and click one to restore it. A set added by an older version of Kinetic shows only its note.
 
 While you tune, a graph marks each gain you send from Kinetic ("kP 0.010 → 0.020"), the start and end of a test, and any [mark your robot code makes](robot-api.md#marks) with a labeled tick, so you can see what changed before a step. A recording keeps them too.
 
@@ -111,5 +113,5 @@ The same numbers, worked out for a recording instead of live data, are on the Lo
 
 1. Put the graph of the thing you tune next to its gains (a dashboard tab or the PID tuner).
 2. Change one value at a time; note what happened (the Test Day page has notes).
-3. **Save to robot** when it is good, so a restart does not lose it.
+3. **Keep on robot** when it is good, so a restart does not lose it.
 4. At the end: **Write to code**, build, deploy, commit, and revert the saved values.

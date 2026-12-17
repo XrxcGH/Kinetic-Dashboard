@@ -1,4 +1,4 @@
-// Tunables: edit the robot's constants live, save them on the robot, and write them back into the Java code.
+// Tunables: try the robot's constants live, keep them on the robot, and write them back into the Java code.
 // Layout: page header with the actions (always visible; only the list scrolls), a filter bar, the group tree on the
 // left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a word
 // (Modified, Saved, Read-only), never with color alone.  @KineticTunable metadata adds a label (the Java name below
@@ -642,7 +642,7 @@ export default function TunablesPage() {
   const header = (
     <div className="page-header tn-header">
       <h1>Tunables</h1>
-      <span className="page-sub">Edit constants live, save them on the robot, and write them back into your code.</span>
+      <span className="page-sub">Try constants live, keep them on the robot, and write them back into your code.</span>
       <div className="toolbar tn-header-actions">
         <button
           className={`btn ${busy === 'revert' ? 'busy' : ''}`}
@@ -656,9 +656,9 @@ export default function TunablesPage() {
           className={`btn go ${busy === 'save' ? 'busy' : ''}`}
           disabled={!connected || !modifiedFields.length || busy != null}
           onClick={saveToRobot}
-          title="Save the modified values on the robot (/sdcard/FIRST/kinetic/tunables.json); they are applied at every robot start"
+          title="Keep the changed values on the robot (/sdcard/FIRST/kinetic/tunables.json); they are applied at every robot start"
         >
-          {busy !== 'save' && <Icon d={IC.upload} size={15} />} Save to robot
+          {busy !== 'save' && <Icon d={IC.upload} size={15} />} Keep on robot
           {modifiedFields.length > 0 && <span className="tn-btn-count">{modifiedFields.length}</span>}
         </button>
         <button
