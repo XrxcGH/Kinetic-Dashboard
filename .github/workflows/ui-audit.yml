@@ -80,7 +80,7 @@ jobs:
           if ($env:SIM_ARGS) { $simArgs += $env:SIM_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
           Start-Process pwsh -ArgumentList $simArgs -RedirectStandardOutput (Join-Path $logs 'sim.log') -RedirectStandardError (Join-Path $logs 'sim.err.log')
           $vite = Join-Path $PWD 'app/node_modules/vite/bin/vite.js'
-          Start-Process node -WorkingDirectory app -ArgumentList @($vite, '--port', '5180', '--strictPort') -RedirectStandardOutput (Join-Path $logs 'vite.log') -RedirectStandardError (Join-Path $logs 'vite.err.log')
+          Start-Process node -WorkingDirectory app -ArgumentList @($vite, '--host', '127.0.0.1', '--port', '5180', '--strictPort') -RedirectStandardOutput (Join-Path $logs 'vite.log') -RedirectStandardError (Join-Path $logs 'vite.err.log')
           foreach ($port in 5180, 5810) {
             $up = $false
             for ($i = 0; $i -lt 360; $i++) {
@@ -89,6 +89,10 @@ jobs:
             }
             if (-not $up) { Get-ChildItem $logs | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }; throw "Nothing is listening on port $port" }
             "Port $port is up"
+          }
+          # The first page load makes Vite pre-bundle dependencies; wait until the app answers before the audit starts.
+          for ($i = 0; $i -lt 120; $i++) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 http://127.0.0.1:5180/; if ($r.StatusCode -eq 200) { 'The app answers'; break } } catch { Start-Sleep -Seconds 1 }
           }
 
       - name: Audit at ${{ matrix.size }}
@@ -99,7 +103,7 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'audit'
           $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-          $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://localhost:5180', '--sim', 'ws://localhost:5810/ws', '--browser', $chrome, '--out', $out)
+          $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
           if ($env:AUDIT_ARGS) { $a += $env:AUDIT_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
           node @a
           if ($LASTEXITCODE -ne 0) { throw "The audit exited with $LASTEXITCODE" }
