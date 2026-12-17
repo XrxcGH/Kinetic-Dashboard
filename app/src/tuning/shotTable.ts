@@ -265,7 +265,7 @@ export function useShotTable(raw: ShotTableConfig) {
       const r = await useRobot.getState().tune(field.id, value);
       if (!r.ok) throw new Error(r.error || 'refused');
       useShotDrafts.getState().reset(field.id, value);
-      notify(`Sent ${rows.length} rows to the robot (live, not saved yet).`, 'ok');
+      notify(`Sent ${rows.length} rows to the robot (live, not kept on the robot yet).`, 'ok');
       return true;
     } catch (e) {
       notify(`Send failed: ${errorText(e)}`, 'err');
