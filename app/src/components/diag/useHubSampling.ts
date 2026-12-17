@@ -1,11 +1,10 @@
 // Hub readings while a Robot health view is on screen (DIAGNOSTICS-SPEC §4.2, §4.10, Q2): a visible Hubs card or Hub
 // health widget asks the robot for hub-only readings (hwMonitor scope 'hubs') at 1 Hz, merged with every other monitor
-// request by robot/hw.ts.  "Live hub readings" follows the setting diag.autoHubSampling until the user flips the
-// switch on a card or widget; that choice lasts for this app session and is shared by every card and widget.  No
+// request by robot/hw.ts.  It follows the setting diag.autoHubSampling (Settings > Network > Robot health); the cards
+// have no switch of their own since 1.9.1 (C8: their one control is Live readings, which asks for every device).  No
 // request while the app is in competition mode (it makes no robot connection then, R704), during a replay, or while
 // the window is hidden.
 import { useEffect, useState, type RefObject } from 'react';
-import { create } from 'zustand';
 import { useRobot } from '../../robot/store';
 import { useHwMonitor } from '../../robot/hw';
 import { useDiagSettings } from '../../lib/appSettings';
@@ -14,24 +13,6 @@ import { isPageVisible, watchPageVisible } from './pageVisible';
 /** The rate a visible health view asks for (hub readings are at most 2 Hz on the robot). */
 export const HUB_SAMPLING_HZ = 1;
 
-interface HubLiveState {
-  /** The user's choice this session; null = follow the setting diag.autoHubSampling. */
-  override: boolean | null;
-  setLive(on: boolean): void;
-}
-
-export const useHubLive = create<HubLiveState>((set) => ({
-  override: null,
-  setLive: (on) => set({ override: on }),
-}));
-
-/** Whether live hub readings are on (the session choice, else the setting) and the switch's setter. */
-export function useHubLiveSwitch(): { live: boolean; setLive(on: boolean): void } {
-  const auto = useDiagSettings().autoHubSampling;
-  const override = useHubLive((s) => s.override);
-  const setLive = useHubLive((s) => s.setLive);
-  return { live: override ?? auto, setLive };
-}
 
 /** true while the element is on screen (any part of it intersects the viewport) and the window is visible. */
 export function useOnScreen(ref: RefObject<Element | null>): boolean {
@@ -57,11 +38,11 @@ export function useOnScreen(ref: RefObject<Element | null>): boolean {
 let nextId = 0;
 
 /**
- * Asks for hub readings at 1 Hz while `ref` is on screen and live hub readings are on.  `id` names the consumer in
- * robot/hw.ts (one per card or widget).  Returns the switch state.
+ * Asks for hub readings at 1 Hz while `ref` is on screen and the setting diag.autoHubSampling is on.  `id` names the
+ * consumer in robot/hw.ts (one per card or widget).  `live` is the setting.
  */
-export function useHubSampling(ref: RefObject<Element | null>, idHint: string): { live: boolean; setLive(on: boolean): void; onScreen: boolean } {
-  const { live, setLive } = useHubLiveSwitch();
+export function useHubSampling(ref: RefObject<Element | null>, idHint: string): { live: boolean; onScreen: boolean } {
+  const live = useDiagSettings().autoHubSampling;
   const onScreen = useOnScreen(ref);
   const [id] = useState(() => `${idHint}-${++nextId}`);
   const blocked = useRobot((s) => s.competitionLocal || s.source === 'replay');
@@ -73,5 +54,5 @@ export function useHubSampling(ref: RefObject<Element | null>, idHint: string): 
       void useHwMonitor.getState().request(id, null);
     };
   }, [want, id]);
-  return { live, setLive, onScreen };
+  return { live, onScreen };
 }
