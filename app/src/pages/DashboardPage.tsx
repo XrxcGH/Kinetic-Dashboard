@@ -30,6 +30,7 @@ import {
   setLocked,
   setSelection,
   toggleLocked,
+  useFitToWindow,
   useGridSizeSetting,
   useLayout,
   useLayoutLocked,
@@ -43,7 +44,16 @@ import { useTitleBarContribution } from '../shell/titlebar/titlebarStore';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
-import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAsConfig, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
+import {
+  currentLayoutLoadedUntouched,
+  fittingWidgets,
+  makeDefaultLayout,
+  makeInstance,
+  makeListLayout,
+  showAsConfig,
+  topicInfoFor,
+  widgetTopics,
+} from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
 import { modeForOpMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
@@ -53,13 +63,13 @@ import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { Switch } from '../components/Switch';
 import { askConfirm } from '../components/Modal';
-import { notify, notifyError } from '../components/toast';
+import { dismissToast, notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
 import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
-import { readLS, writeLS } from '../lib/storage';
+import { readLS, removeLS, writeLS } from '../lib/storage';
 import { KineticLoader } from '../components/brand/KineticMark';
 import '../dashboard/dashboard.css';
 
@@ -96,15 +106,30 @@ function removeKeepingFocus(tabId: string, ids: string[]) {
 
 /** localStorage key: the one-time "getting started" tip was shown. */
 const DASH_TIP_KEY = 'kinetic.dashTipSeen';
+/** How long the tip stays on screen. */
+const DASH_TIP_MS = 30000;
+/** The tip on screen (its toast id and when it showed), so a layout from the robot or a file can take it away. */
+let tipShown: { id: number; at: number } | null = null;
 
 /** The one-time tip: how to move, resize, and bind a widget (the default layout is full, so no empty-tab hint shows). */
 function showGettingStartedTip() {
   writeLS(DASH_TIP_KEY, '1');
-  notify(
+  const id = notify(
     'Drag a title bar to move a widget, or an edge or corner to resize it. The gear on a title bar picks its robot value. Press A for widgets and T for topics.',
     'info',
-    { title: 'Getting started', timeoutMs: 30000, action: { label: 'Got it', onClick: () => {} } },
+    {
+      title: 'Getting started',
+      timeoutMs: DASH_TIP_MS,
+      action: {
+        label: 'Got it',
+        // Dismissed by the user: a layout from the robot or a file does not bring it back.
+        onClick: () => {
+          tipShown = null;
+        },
+      },
+    },
   );
+  tipShown = { id, at: Date.now() };
 }
 
 /**
@@ -205,6 +230,7 @@ export default function DashboardPage() {
   const locked = useLayoutLocked();
   const [showGrid, setShowGrid] = useShowGrid();
   const [gridSize, setGridSize] = useGridSizeSetting();
+  const [fitToWindow, setFitToWindow] = useFitToWindow();
   // The CSS zoom on <html> (1 in the desktop app, which zooms the whole page instead): what pointer math divides by.
   const cssZoom = useUiScale((s) => s.cssZoom);
   const tab = tabs.find((t) => t.id === activeId) ?? tabs[0];
@@ -220,10 +246,26 @@ export default function DashboardPage() {
     void ensureLayoutLoaded(makeDefaultLayout);
   }, []);
 
-  // First use: one short tip on moving, resizing, and binding widgets (only while the layout can be changed).
+  // First use: one short tip on moving, resizing, and binding widgets (only while the layout can be changed).  A layout
+  // exactly as it came from the robot or a file gets no tip until the user edits it, and a tip still on screen when such
+  // a layout arrives goes away (and comes back after the first edit).  Checked after every layout change: the
+  // origin is recorded right after the layout is applied.
+  const layoutNow = useLayout((s) => s.layout);
   useEffect(() => {
-    if (loaded && !locked && readLS(DASH_TIP_KEY) !== '1') showGettingStartedTip();
-  }, [loaded, locked]);
+    if (!loaded) return;
+    const onScreen = !!tipShown && Date.now() - tipShown.at < DASH_TIP_MS;
+    const unseen = readLS(DASH_TIP_KEY) !== '1';
+    if (!onScreen && !(unseen && !locked)) return;
+    if (currentLayoutLoadedUntouched()) {
+      if (onScreen && tipShown) {
+        dismissToast(tipShown.id);
+        removeLS(DASH_TIP_KEY);
+      }
+      tipShown = null;
+      return;
+    }
+    if (unseen && !locked) showGettingStartedTip();
+  }, [loaded, locked, layoutNow]);
 
   // If the stored active tab vanished, show the first one.
   useEffect(() => {
@@ -418,10 +460,12 @@ export default function DashboardPage() {
     panelTab,
     showGrid,
     gridSize,
+    fitToWindow,
     autoSwitch,
     togglePanelTab,
     setShowGrid,
     setGridSize,
+    setFitToWindow,
     paste,
     toggleLock,
     importTabs,

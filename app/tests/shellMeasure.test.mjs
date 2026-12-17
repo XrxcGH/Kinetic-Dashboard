@@ -53,12 +53,11 @@ test('formatVolts: two decimals in both bars, so 11.96 V never reads as 12.0 V (
   assert.equal(formatVolts(Number.POSITIVE_INFINITY), '– V');
 });
 
-test('the status bar and the connection bar both format the battery with formatVolts', () => {
-  for (const file of ['../src/shell/StatusBar.tsx', '../src/shell/ConnectionBar.tsx']) {
-    const src = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(src, /formatVolts\(battery\)/, `${file} uses formatVolts`);
-    assert.doesNotMatch(src, /battery\.toFixed\(/, `${file} has no hand-rolled battery format`);
-  }
+test('the connection bar formats the battery with formatVolts (the status bar no longer repeats it, 1.9.1 B8)', () => {
+  const src = readFileSync(new URL('../src/shell/ConnectionBar.tsx', import.meta.url), 'utf8');
+  assert.match(src, /formatVolts\(battery\)/, 'ConnectionBar.tsx uses formatVolts');
+  assert.doesNotMatch(src, /battery\.toFixed\(/, 'ConnectionBar.tsx has no hand-rolled battery format');
+  assert.doesNotMatch(readFileSync(new URL('../src/shell/StatusBar.tsx', import.meta.url), 'utf8'), /formatVolts|useBatteryVolts/, 'the status bar shows no battery');
 });
 
 test('vite.config.ts keeps the dev server from watching build output (L10: EBUSY during dist:dir)', () => {
@@ -71,8 +70,10 @@ test('competition mode copy: the status bar and the Drive Station say competitio
   const nc = readFileSync(new URL('../src/components/notConnected.tsx', import.meta.url), 'utf8');
   assert.match(nc, /COMPETITION_SETTINGS_PLACE = 'Settings > Network'/);
   assert.match(nc, /title: 'Competition mode is on'/);
+  // the status bar's connection word says it (its tooltip has the full sentence); the middle shows only the team label
   const sb = readFileSync(new URL('../src/shell/StatusBar.tsx', import.meta.url), 'utf8');
-  assert.match(sb, /competitionLine\(/);
+  assert.match(sb, /'Robot: off \(competition mode\)'/);
+  assert.match(sb, /tip: comp\.long/);
   const ds = readFileSync(new URL('../src/pages/DriverPage.tsx', import.meta.url), 'utf8');
   assert.match(ds, /Competition mode is on/);
 });

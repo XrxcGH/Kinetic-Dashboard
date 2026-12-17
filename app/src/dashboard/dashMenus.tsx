@@ -4,6 +4,7 @@
 import type { DashboardTab } from './types';
 import { GRID_SIZES, GRID_SIZE_LABELS, copyWidgets, redo, saveNow, setAutoSwitch, setSelection, undo, type GridSize } from './layoutStore';
 import { exportLayoutFile, openLayoutFile, saveLayoutToRobot } from './layoutFiles';
+import { offerCardsForRobot } from './widgetFactory';
 import { DashIcon } from './icons';
 import type { MenuDef } from '../shell/MenuBar';
 import type { MenuId, PageContribution } from '../shell/titlebar/titlebarStore';
@@ -30,10 +31,13 @@ export interface DashMenuContext {
   panelTab: SidePanelTab;
   showGrid: boolean;
   gridSize: GridSize;
+  /** The Fit to window app setting (layoutSettings FIT_TO_WINDOW_KEY). */
+  fitToWindow: boolean;
   autoSwitch: boolean;
   togglePanelTab(t: SidePanelTab): void;
   setShowGrid(on: boolean): void;
   setGridSize(px: number): void;
+  setFitToWindow(on: boolean): void;
   paste(): void;
   toggleLock(): void;
   importTabs(): Promise<void>;
@@ -113,6 +117,8 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
           onSelect: c.toggleLock,
         },
         { kind: 'sep' },
+        // The "Cards for this robot" note on demand (it stays away from a layout from the robot or a file until it is edited).
+        { label: 'Cards for this robot…', icon: <DashIcon name="fromRobot" />, desc: 'Add cards for data your tabs do not show yet', onSelect: offerCardsForRobot },
         { label: 'New tab…', icon: <DashIcon name="plus" />, onSelect: () => void promptNewTab() },
         { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
         { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
@@ -127,6 +133,13 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         { label: 'Widgets', text: 'Widgets', shortcut: 'A', checked: c.panelShown && c.panelTab === 'widgets', onSelect: () => c.togglePanelTab('widgets') },
         { kind: 'sep' },
         { label: 'Show grid', text: 'Show grid', checked: c.showGrid, onSelect: () => c.setShowGrid(!c.showGrid) },
+        {
+          label: 'Fit to window',
+          text: 'Fit to window',
+          desc: 'A layout from the robot or a file is drawn smaller to fit',
+          checked: c.fitToWindow,
+          onSelect: () => c.setFitToWindow(!c.fitToWindow),
+        },
         { kind: 'title', label: 'Grid size' },
         ...GRID_SIZES.map((px) => ({
           label: `${GRID_SIZE_LABELS[px]} · ${px} px`,

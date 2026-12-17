@@ -36,13 +36,14 @@ const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic
 const LV_SHORT_STATUS = 3; // -> "Connected"
 const LV_COMPACT_ADDR = 4; // the address field shrinks to fit the address
 const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar below still says it in words)
-const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the status bar and the details say it)
+const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the details say it)
 const LV_TIGHT = 7; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
  * and recent addresses, connect / disconnect, link status), robot (active OpMode with a global STOP, battery, build),
- * and tools (recording / replay status and the theme switch).  It degrades by levels as the window narrows (see
+ * and tools (recording / replay status and the theme switch).  It is the one place for the robot name, OpMode, round
+ * trip, and battery: the status bar at the bottom does not repeat them.  It degrades by levels as the window narrows (see
  * useFitLevel): nothing is cut or drawn over something else at any width the app supports.
  */
 export function ConnectionBar() {

@@ -1,7 +1,8 @@
 // The one-time "New default tabs" offer (DEFAULT-TABS-SPEC §8).  A layout an older generation of the default layout
 // generator drew, or one with no record (imported, downloaded, or from the robot), is never redrawn: once per layout
 // name, an info toast offers the new tabs, and its dialog lets the user open them as a new layout, reset to them, or
-// keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.
+// keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.  A layout
+// from the robot or a file is not offered until the user edits it (layoutRev.loadedUntouched).
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Modal } from '../components/Modal';
@@ -10,7 +11,7 @@ import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { DashIcon } from './icons';
 import { listLayouts, readLayoutAutoRecord, saveNow, storeLayout, switchLayout, useLayout, writeLayoutAutoRecord } from './layoutStore';
-import { freeLayoutName, layoutHasSlots, layoutRevAction, markOffered } from './layoutRev';
+import { freeLayoutName, layoutHasSlots, layoutRevAction, loadedUntouched, markOffered } from './layoutRev';
 import { layoutSignature, makeDefaultLayout } from './widgetFactory';
 
 /** The name "Open as a new layout" gives the default tabs ("Kinetic defaults 2" and so on when it is taken). */
@@ -67,7 +68,11 @@ export function NewDefaultsOffer({ onReset }: { onReset(): Promise<void> }) {
       const l = useLayout.getState();
       if (!l.loaded || l.name !== name) return;
       const rec = readLayoutAutoRecord(name);
-      if (layoutRevAction(rec, layoutSignature(l.layout)) !== 'offer') return;
+      const sig = layoutSignature(l.layout);
+      if (layoutRevAction(rec, sig) !== 'offer') return;
+      // A layout exactly as it came from the robot or a file is the team's own: not offered (nor marked) until the
+      // user edits it; the next load after that offers it.
+      if (loadedUntouched(rec, sig)) return;
       // At most once per layout name, whatever the user does with it.
       writeLayoutAutoRecord(name, markOffered(rec));
       // An empty layout has its own "Use the default layout" button, and a layout that already has the new cards (a

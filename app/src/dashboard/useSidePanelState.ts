@@ -1,7 +1,15 @@
 // The dashboard side panel's state (open, closing, tab, width, search focus requests), kept in localStorage so it
 // survives leaving the page and restarts.
 import { useEffect, useRef, useState } from 'react';
-import { SIDE_PANEL_DEFAULT, SIDE_PANEL_TAB_KEY, SIDE_PANEL_VISIBLE_KEY, SIDE_PANEL_WIDTH_KEY, clampPanelWidth, sidePanelStartsOpen } from './layoutStore';
+import {
+  SIDE_PANEL_DEFAULT,
+  SIDE_PANEL_TAB_KEY,
+  SIDE_PANEL_VISIBLE_KEY,
+  SIDE_PANEL_WIDTH_KEY,
+  clampPanelWidth,
+  onSidePanelCloseRequest,
+  sidePanelStartsOpen,
+} from './layoutStore';
 import type { SidePanelTab } from './SidePanel';
 import { readLS, writeLS } from '../lib/storage';
 
@@ -74,6 +82,10 @@ export function useSidePanelState(): SidePanelState {
     }, PANEL_CLOSE_MS);
   };
   const panelShown = panelOpen && !panelClosing;
+  // A layout from the robot or a file closes the panel (closeSidePanelForLoadedLayout); the latest closePanel runs.
+  const closeRef = useRef(closePanel);
+  closeRef.current = closePanel;
+  useEffect(() => onSidePanelCloseRequest(() => closeRef.current()), []);
   const togglePanelTab = (t: SidePanelTab, focusSearch = false) => {
     if (panelShown && panelTab === t && !focusSearch) closePanel();
     else openPanel(t, focusSearch);
