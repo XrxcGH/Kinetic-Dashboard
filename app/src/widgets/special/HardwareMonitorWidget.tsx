@@ -26,22 +26,40 @@ export function HwValue({ name, digits }: { name: string; digits?: number }) {
   return <span className="mono">{text}</span>;
 }
 
-export function HwMonitorSwitch({ small }: { /** Compact controls for a widget card. */ small?: boolean }) {
+/** The cost of live readings, said once beside the switch (the monitor's hub commands share the bus with the OpMode). */
+export const LIVE_READINGS_COST = "Adds to the robot's loop time";
+
+/**
+ * The one Live readings control (C8): a switch with its rate beside it (enabled only while on) and the cost in one
+ * short line.  The switch is the user's request for every device's readings (scope 'all', robot/hw.ts), the same
+ * request as before; the Robot health cards' hub-only readings stay automatic (Settings > Network > Robot health).
+ * Disabled while no robot is connected live: a replay or competition mode (no robot connection) sends nothing.
+ */
+export function HwMonitorSwitch({ small, cost = true }: { /** Compact controls for a widget card. */ small?: boolean; /** Show the cost line. */ cost?: boolean }) {
   const { enabled, hz, busy, set } = useHwMonitor();
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const off = busy || !connected;
   return (
-    <div className="row" style={{ gap: 12, minWidth: 0 }}>
-      <Switch checked={enabled} disabled={busy} onChange={(v) => set(v)} label="Live readings" title="Ask the robot to publish HW/<device>/<property> (costs bus time)" />
-      <label className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <span className="hint">Rate</span>
-        <select className={`select ${small ? 'small' : ''}`} value={hz} disabled={busy} onChange={(e) => set(enabled, Number(e.target.value))} aria-label="Hardware monitor rate (Hz)">
+    <div className="row hw-live" style={{ gap: small ? '6px 10px' : '6px 12px', minWidth: 0, flexWrap: 'wrap' }}>
+      <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
+        <Switch checked={enabled} disabled={off} onChange={(v) => set(v)} label="Live readings" title={connected ? undefined : 'Connect to the robot to turn on live readings'} />
+        <select
+          className="select small"
+          value={hz}
+          disabled={off || !enabled}
+          onChange={(e) => set(true, Number(e.target.value))}
+          aria-label="Live readings rate"
+          title={enabled ? 'How often the robot sends the readings' : 'Turn on Live readings to change the rate'}
+        >
           {[1, 2, 5, 10, 20].map((r) => (
             <option key={r} value={r}>
               {r} Hz
             </option>
           ))}
         </select>
-      </label>
-      {busy && <span className="spinner" role="status" aria-label="Waiting for the robot" />}
+        {busy && <span className="spinner" role="status" aria-label="Waiting for the robot" />}
+      </span>
+      {cost && <span className="hint">{LIVE_READINGS_COST}</span>}
     </div>
   );
 }
