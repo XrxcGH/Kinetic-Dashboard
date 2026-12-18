@@ -8,9 +8,14 @@
 // import job lives in this module, not in the dialog, so closing the dialog keeps it running and opening it again shows
 // its progress. The view reads the same store (field/3d/officialFieldMesh.ts).
 //
+// QB-G43 and G45: the same import takes the user's own .glb or .gltf field (kept on this computer the same way, with its
+// named nodes; officialFieldMesh.ts), with an "Omit game pieces named" pattern. The panel's Field components section
+// lists the field components of the preset (the season pack's, plus the local model's sidecar: fieldComponents.ts),
+// each with its value now or why it does not move.
+//
 // States are an icon and words; color is never the only sign. Every control is a native button, switch, or link, so
 // Tab reaches it and screen readers read its name; the progress is a labeled progress bar with its stage in words.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { CadProgressEvent, OfficialFieldInfo } from '../../../shared/ipc';
 import { Icon, type IconName } from '../../components/icons';
@@ -18,13 +23,20 @@ import { askConfirm, Modal } from '../../components/Modal';
 import { Switch } from '../../components/Switch';
 import { field3dPreset } from '../../field/3d/fieldModel';
 import {
-  OFFICIAL_FIELD_MESSAGES, officialFieldAvailable, patchOfficialField, refreshOfficialFieldInfo, setOfficialFieldInfo, setOfficialFieldOn,
-  useOfficialField, type OfficialFieldPresetState,
+  activeFieldComponents, fieldComponentReadout, fieldComponentTopic, foundKey, readFieldComponent, setSeasonFieldPack, useFieldComponents,
+  type FieldComponentDef, type FieldModelKind,
+} from '../../field/3d/fieldComponents';
+import {
+  clearLocalField, importLocalField, localFieldKind, OFFICIAL_FIELD_MESSAGES, officialFieldAvailable, patchOfficialField, refreshOfficialFieldInfo,
+  reloadLocalFieldComponents, setLocalFieldInfo, setLocalFieldOmit, setOfficialFieldInfo, setOfficialFieldOn, useOfficialField,
+  type LocalFieldInfo, type OfficialFieldPresetState,
 } from '../../field/3d/officialFieldMesh';
 import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { formatBytes } from '../../lib/format';
 import { ipcErrorText, isElectron, native, onNative, openExternal } from '../../lib/ipc';
+import { activeSeason, useActiveSeason, useSeason } from '../../lib/season';
+import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import type { Field3dPanelContext } from './panels';
 import './officialField.css';
@@ -48,10 +60,26 @@ export const OFFICIAL_FIELD_TEXT = {
   loading: 'Loading the official field into the 3D view…',
   manage: 'Manage the official field',
   importFirst: 'Import the official field',
-  choose: 'Choose the zip and import',
+  choose: 'Choose a file and import',
   chooseAgain: 'Choose a file and import again',
-  pickTitle: 'Choose the field CAD zip or STEP file from FIRST',
-  pickFilter: 'Field CAD (zip or STEP)',
+  pickTitle: 'Choose the field CAD zip or STEP file from FIRST, or your own .glb or .gltf field',
+  pickFilter: 'Field CAD or model (zip, STEP, glb, or gltf)',
+  localImported: (name: string, when: string, size: string) => `${name}, imported on ${when} (${size}).`,
+  localInUse: 'The 3D view shows your field model.',
+  localOff: 'The 3D view shows Kinetic’s field.',
+  localDone: 'Imported. The 3D view can show your field model now.',
+  omitted: (n: number) => (n === 1 ? '1 part omitted.' : `${n} parts omitted.`),
+  useLocal: 'Use this field model in the 3D view',
+  omitLabel: 'Omit game pieces named',
+  omitHint: 'For .glb and .gltf models. Separate words with commas; parts whose names contain one are hidden.',
+  componentsTitle: 'Field components',
+  componentsFrom: (where: string) => `From ${where}.`,
+  componentsAnd: (a: string, b: string) => `${a} and ${b}`,
+  seasonPack: (name: string) => `the ${name} season pack`,
+  noData: 'No data',
+  notInModel: 'Not in this field model',
+  componentProblems: (first: string, more: number) => (more > 0 ? `${first} (${more} more)` : first),
+  reload: 'Reload components',
   cancel: 'Cancel',
   canceled: 'Import canceled. Nothing was saved.',
   use: 'Use the official field in the 3D view',
@@ -59,6 +87,8 @@ export const OFFICIAL_FIELD_TEXT = {
   clearTitle: 'Clear the official field?',
   clearMessage: 'Kinetic deletes it from this computer, and the 3D view shows Kinetic’s field. Import it again to use it.',
   cleared: 'Cleared. The 3D view shows Kinetic’s field.',
+  clearLocalTitle: 'Clear your field model?',
+  clearLocalMessage: 'Kinetic removes its copy, and the 3D view shows Kinetic’s field. Your own file is not changed.',
   done: 'Imported. The 3D view can show the official field now.',
   close: 'Close',
   memoryAsk: (need: string, free: string) =>
@@ -75,6 +105,10 @@ export const OFFICIAL_FIELD_TEXT = {
   } as Record<CadProgressEvent['stage'], string>,
   attempt: (n: number) => `try ${n}`,
 } as const;
+
+// the field components' season block follows the active pack, on the page and in every 3D Field widget
+setSeasonFieldPack(activeSeason().pack);
+useSeason.subscribe(() => setSeasonFieldPack(activeSeason().pack));
 
 /** The import time to show (the field run: about 1.5 minutes, plan C3). */
 export const OFFICIAL_FIELD_ESTIMATE_MS = 90_000;
@@ -99,6 +133,8 @@ export interface OfficialImportState {
   estimateBytes: number;
   freeBytes: number;
   message: string;
+  /** A local .glb or .gltf import (quick: no progress bar and no Cancel). */
+  local: boolean;
 }
 
 const IDLE: OfficialImportState = {
@@ -113,6 +149,7 @@ const IDLE: OfficialImportState = {
   estimateBytes: 0,
   freeBytes: 0,
   message: '',
+  local: false,
 };
 
 export const useOfficialImport = create<OfficialImportState>(() => ({ ...IDLE }));
@@ -136,11 +173,11 @@ export function closeOfficialFieldDialog(): void {
 }
 
 async function chooseFile(): Promise<string | null> {
-  return native.dialog.openFile(OFFICIAL_FIELD_TEXT.pickTitle, [{ name: OFFICIAL_FIELD_TEXT.pickFilter, extensions: ['zip', 'step', 'stp'] }]);
+  return native.dialog.openFile(OFFICIAL_FIELD_TEXT.pickTitle, [{ name: OFFICIAL_FIELD_TEXT.pickFilter, extensions: ['zip', 'step', 'stp', 'glb', 'gltf'] }]);
 }
 
 /** Imports a file (asks for one when none is given), with progress, for the dialog's preset. */
-export async function startOfficialImport(presetId: string, file?: string, allowLowMemory = false): Promise<void> {
+export async function startOfficialImport(presetId: string, file?: string, allowLowMemory = false, omit = ''): Promise<void> {
   if (useOfficialImport.getState().phase === 'importing') return;
   let path = file ?? null;
   if (!path) {
@@ -153,7 +190,20 @@ export async function startOfficialImport(presetId: string, file?: string, allow
   }
   if (!path) return;
   const jobId = `official-field-${Date.now()}-${++jobCount}`;
-  set({ phase: 'importing', presetId, jobId, file: path, started: Date.now(), stage: 'reading', attempt: 0, message: '' });
+  if (localFieldKind(path)) {
+    // QB-G43: the user's own glTF field, copied as it is (the official import of the preset is cleared)
+    set({ phase: 'importing', local: true, presetId, jobId, file: path, started: Date.now(), stage: 'writing', attempt: 0, message: '' });
+    try {
+      const info = await importLocalField(presetId, path, omit);
+      if (useOfficialImport.getState().jobId !== jobId) return;
+      setLocalFieldInfo(presetId, info);
+      set({ phase: 'done', local: false, message: OFFICIAL_FIELD_TEXT.localDone });
+    } catch (e) {
+      if (useOfficialImport.getState().jobId === jobId) set({ phase: 'error', local: false, message: ipcErrorText(e) });
+    }
+    return;
+  }
+  set({ phase: 'importing', local: false, presetId, jobId, file: path, started: Date.now(), stage: 'reading', attempt: 0, message: '' });
   const off = onNative('cad.progress', (e) => {
     if (e.jobId !== jobId) return;
     set({ stage: e.stage, attempt: e.attempt ?? 0 });
@@ -162,6 +212,7 @@ export async function startOfficialImport(presetId: string, file?: string, allow
     const r = await native.cad.importOfficialField(path, presetId, { jobId, allowLowMemory });
     if (useOfficialImport.getState().jobId !== jobId) return;
     if (r.status === 'ok') {
+      await clearLocalField(presetId).catch(() => undefined);
       setOfficialFieldInfo(presetId, r.info);
       set({ phase: 'done', message: OFFICIAL_FIELD_TEXT.done });
     } else if (r.status === 'confirmMemory') {
@@ -179,15 +230,23 @@ export async function startOfficialImport(presetId: string, file?: string, allow
 /** Cancels the running import (its call then ends as canceled). */
 export function cancelOfficialImport(): void {
   const s = useOfficialImport.getState();
+  if (s.phase === 'importing' && s.local) return;
   if (s.phase === 'importing' && s.jobId) void native.cad.cancel(s.jobId).catch(() => undefined);
   else if (s.phase === 'confirmMemory') set({ phase: 'canceled', message: OFFICIAL_FIELD_TEXT.canceled });
 }
 
 async function clearOfficial(presetId: string): Promise<void> {
-  const ok = await askConfirm({ title: OFFICIAL_FIELD_TEXT.clearTitle, message: OFFICIAL_FIELD_TEXT.clearMessage, okLabel: OFFICIAL_FIELD_TEXT.clear, danger: true });
+  const local = !!useOfficialField.getState().presets[presetId]?.local;
+  const ok = await askConfirm({
+    title: local ? OFFICIAL_FIELD_TEXT.clearLocalTitle : OFFICIAL_FIELD_TEXT.clearTitle,
+    message: local ? OFFICIAL_FIELD_TEXT.clearLocalMessage : OFFICIAL_FIELD_TEXT.clearMessage,
+    okLabel: OFFICIAL_FIELD_TEXT.clear,
+    danger: true,
+  });
   if (!ok) return;
   try {
     await native.cad.officialFieldClear(presetId);
+    await clearLocalField(presetId);
     setOfficialFieldInfo(presetId, { presetId, cached: false });
     set({ phase: 'idle', message: OFFICIAL_FIELD_TEXT.cleared });
   } catch (e) {
@@ -230,6 +289,14 @@ function dateText(ms: number): string {
 export function officialStatusLine(available: boolean, st: OfficialFieldPresetState): { icon: IconName; text: string; kind: 'ok' | 'info' | 'alert' } {
   if (!available) return { icon: 'info', text: OFFICIAL_FIELD_TEXT.noPreset, kind: 'info' };
   if (st.load === 'error' && st.message) return { icon: 'alert', text: st.message, kind: 'alert' };
+  const local = st.local;
+  if (local) {
+    const when = OFFICIAL_FIELD_TEXT.localImported(local.sourceName, dateText(local.modified), formatBytes(local.bytes));
+    if (!st.on) return { icon: 'check', text: `${when} ${OFFICIAL_FIELD_TEXT.localOff}`, kind: 'ok' };
+    if (st.load === 'loading') return { icon: 'refresh', text: `${when} ${OFFICIAL_FIELD_TEXT.loading}`, kind: 'info' };
+    const omitted = st.omitted > 0 ? ` ${OFFICIAL_FIELD_TEXT.omitted(st.omitted)}` : '';
+    return { icon: 'check', text: `${when} ${OFFICIAL_FIELD_TEXT.localInUse}${omitted}`, kind: 'ok' };
+  }
   const info = st.info;
   if (!info?.cached) return { icon: 'info', text: st.checked || !isElectron ? OFFICIAL_FIELD_TEXT.notImported : OFFICIAL_FIELD_TEXT.off, kind: 'info' };
   const when = OFFICIAL_FIELD_TEXT.imported(dateText(info.modified ?? Date.now()), formatBytes(info.bytes ?? 0));
@@ -245,7 +312,7 @@ function usePresetId(): string {
 
 function usePresetState(presetId: string): OfficialFieldPresetState {
   const st = useOfficialField((s) => s.presets[presetId]);
-  return st ?? { on: false, info: null, checked: false, load: 'idle', message: '' };
+  return st ?? { on: false, info: null, checked: false, load: 'idle', message: '', local: null, omitted: 0, localRev: 0 };
 }
 
 function StatusLine({ line }: { line: ReturnType<typeof officialStatusLine> }) {
@@ -275,6 +342,9 @@ export function OfficialFieldPanel(_props: { ctx: Field3dPanelContext }) {
 
   useEffect(() => addOfficialFieldAuditStates(presetId), [presetId]);
 
+  const season = useActiveSeason();
+  useEffect(() => setSeasonFieldPack(season.pack), [season.pack]);
+
   return (
     <div className="of" data-of-panel>
       <StatusLine line={officialStatusLine(available, st)} />
@@ -287,12 +357,117 @@ export function OfficialFieldPanel(_props: { ctx: Field3dPanelContext }) {
       {available && (
         <div className="of-actions">
           <button type="button" className="btn small" onClick={() => openOfficialFieldDialog(presetId)} data-of-open>
-            {st.info?.cached ? OFFICIAL_FIELD_TEXT.manage : OFFICIAL_FIELD_TEXT.importFirst}
+            {st.info?.cached || st.local ? OFFICIAL_FIELD_TEXT.manage : OFFICIAL_FIELD_TEXT.importFirst}
           </button>
         </div>
       )}
+      <FieldComponentsSection presetId={presetId} st={st} />
       {open && <OfficialFieldDialog presetId={presetId} />}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Field components (QB-G43, G47)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How often the section reads the robot values (ms). */
+const READ_MS = 250;
+const NO_COMPONENTS: readonly FieldComponentDef[] = [];
+
+/** Made-up rows for an audit state (null: the live ones). */
+const useComponentsSample = create<{ sample: { list: readonly FieldComponentDef[]; values: Record<string, string> } | null }>(() => ({ sample: null }));
+
+/** Which model the 3D view draws for the preset now. */
+export function fieldModelKind(presetId: string, st: OfficialFieldPresetState): FieldModelKind {
+  if (!officialFieldAvailable(presetId) || !st.on || st.load !== 'loaded') return 'generic';
+  return st.local ? 'local' : st.info?.cached ? 'official' : 'generic';
+}
+
+/** Each component's value now as words ('' with no value), read from the robot store a few times a second. */
+function useReadouts(list: readonly FieldComponentDef[]): Record<string, string> {
+  const [out, setOut] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let last = '';
+    const tick = () => {
+      const st = useRobot.getState();
+      const next: Record<string, string> = {};
+      for (const c of list) {
+        const topic = fieldComponentTopic(c, st.topics);
+        next[c.name] = topic ? fieldComponentReadout(c, readFieldComponent(c, st.values[topic], st.topics[topic])) : '';
+      }
+      const key = JSON.stringify(next);
+      if (key === last) return;
+      last = key;
+      setOut(next);
+    };
+    tick();
+    if (!list.length) return;
+    const t = window.setInterval(tick, READ_MS);
+    return () => window.clearInterval(t);
+  }, [list]);
+  return out;
+}
+
+function FieldComponentsSection({ presetId, st }: { presetId: string; st: OfficialFieldPresetState }) {
+  const titleId = useId();
+  const season = useFieldComponents((s) => s.season);
+  const localSrc = useFieldComponents((s) => s.local[presetId]);
+  const model = fieldModelKind(presetId, st);
+  const found = useFieldComponents((s) => s.found[foundKey(presetId, model)]);
+  const sample = useComponentsSample((s) => s.sample);
+  // activeFieldComponents keeps one array while its sources are the same, so the effects below run on a change only
+  const live = activeFieldComponents(presetId, model);
+  const list = sample?.list ?? live;
+  const readouts = useReadouts(sample ? NO_COMPONENTS : list);
+  const values = sample?.values ?? readouts;
+
+  const seasonHere = season && season.fieldPreset === presetId ? season : null;
+  const localHere = model === 'local' ? localSrc : undefined;
+  const where: string[] = [];
+  if (seasonHere?.list.length) where.push(OFFICIAL_FIELD_TEXT.seasonPack(seasonHere.packName));
+  if (localHere?.name && localHere.list.length) where.push(localHere.name);
+  const from = where.length === 2 ? OFFICIAL_FIELD_TEXT.componentsAnd(where[0], where[1]) : where[0];
+  const errors = sample ? [] : [...(seasonHere?.errors ?? []), ...(localHere?.errors ?? [])];
+  const canReload = !sample && !!st.local && isElectron;
+  if (!list.length && !errors.length && !canReload) return null;
+
+  return (
+    <section className="of-comp" aria-labelledby={titleId} data-of-components>
+      <h3 id={titleId} className="of-comp-title">
+        {OFFICIAL_FIELD_TEXT.componentsTitle}
+      </h3>
+      {from && <p className="hint">{OFFICIAL_FIELD_TEXT.componentsFrom(from)}</p>}
+      {list.length > 0 && (
+        <ul className="of-comp-list">
+          {list.map((c) => {
+            const missing = !sample && found?.[c.name] === false;
+            const v = missing ? OFFICIAL_FIELD_TEXT.notInModel : values[c.name] || OFFICIAL_FIELD_TEXT.noData;
+            return (
+              <li key={c.name} className="of-comp-row" data-of-component={c.name}>
+                <span className="of-comp-name">{c.label}</span>
+                <span className="of-comp-value" data-quiet={missing || !values[c.name] ? '' : undefined}>
+                  {v}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {errors.length > 0 && (
+        <p className="of-line" data-kind="alert">
+          <Icon name="alert" size={15} />
+          <span>{OFFICIAL_FIELD_TEXT.componentProblems(errors[0], errors.length - 1)}</span>
+        </p>
+      )}
+      {canReload && (
+        <div className="of-actions">
+          <button type="button" className="btn small" onClick={() => void reloadLocalFieldComponents(presetId)} data-of-reload>
+            <Icon name="refresh" size={14} /> {OFFICIAL_FIELD_TEXT.reload}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -322,7 +497,20 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
   const share = progressShare(elapsed);
   const descId = useId();
   const progressId = useId();
-  const cached = !!st.info?.cached;
+  const omitId = useId();
+  const omitHintId = useId();
+  const local = st.local;
+  const cached = !!st.info?.cached || !!local;
+  const [omit, setOmit] = useState(() => local?.omit ?? '');
+  const seenLocal = useRef(local);
+  useEffect(() => {
+    if (seenLocal.current === local) return;
+    seenLocal.current = local;
+    setOmit(local?.omit ?? '');
+  }, [local]);
+  const applyOmit = () => {
+    if (local && omit.trim() !== local.omit) void setLocalFieldOmit(presetId, omit).catch((e) => useOfficialImport.setState({ phase: 'error', message: ipcErrorText(e) }));
+  };
   const stage = OFFICIAL_FIELD_TEXT.stages[job.stage] ?? OFFICIAL_FIELD_TEXT.stages.reading;
   const stageText = job.stage === 'simplifying' && job.attempt > 0 ? `${stage} (${OFFICIAL_FIELD_TEXT.attempt(job.attempt)})` : stage;
 
@@ -349,7 +537,7 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
             </button>
           )}
           <span className="of-spacer" />
-          {importing ? (
+          {importing && !job.local ? (
             <button type="button" className="btn" onClick={cancelOfficialImport} data-of-cancel>
               {OFFICIAL_FIELD_TEXT.cancel}
             </button>
@@ -412,7 +600,7 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
               ) : null}
               {!importing && <StatusLine line={officialStatusLine(true, st)} />}
             </div>
-            {importing && (
+            {importing && !job.local && (
               <div className="of-progress">
                 <div
                   className="of-bar"
@@ -445,7 +633,7 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
                   <button
                     type="button"
                     className={`btn small ${cached ? '' : 'primary'}`}
-                    onClick={() => void startOfficialImport(presetId)}
+                    onClick={() => void startOfficialImport(presetId, undefined, false, omit)}
                     disabled={!isElectron}
                     data-of-import
                   >
@@ -456,12 +644,35 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
             )}
             {!isElectron && <p className="hint">{OFFICIAL_FIELD_MESSAGES.desktopOnly}</p>}
 
+            <div className="of-omit">
+              <label htmlFor={omitId}>{OFFICIAL_FIELD_TEXT.omitLabel}</label>
+              <input
+                id={omitId}
+                className="input"
+                type="text"
+                value={omit}
+                spellCheck={false}
+                autoComplete="off"
+                disabled={importing}
+                aria-describedby={omitHintId}
+                onChange={(e) => setOmit(e.currentTarget.value)}
+                onBlur={applyOmit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') applyOmit();
+                }}
+                data-of-omit
+              />
+              <span id={omitHintId} className="hint">
+                {OFFICIAL_FIELD_TEXT.omitHint}
+              </span>
+            </div>
+
             <div className="of-use">
               <Switch
                 checked={st.on && cached}
                 disabled={!cached || importing}
                 onChange={(on) => setOfficialFieldOn(presetId, on)}
-                label={OFFICIAL_FIELD_TEXT.use}
+                label={local ? OFFICIAL_FIELD_TEXT.useLocal : OFFICIAL_FIELD_TEXT.use}
               />
             </div>
           </>
@@ -481,7 +692,33 @@ export const OFFICIAL_FIELD_AUDIT_STATES = [
   'Official field: importing',
   'Official field: imported',
   'Official field: error',
+  'Official field: your model',
+  'Field components: list',
 ] as const;
+
+/** Made-up info for the local model state (no path, so no view reads a file). */
+function sampleLocal(presetId: string): LocalFieldInfo {
+  return {
+    presetId, path: '', kind: 'glb', sourceName: 'field-model.glb', sourcePath: '', bytes: 18_874_368, modified: Date.UTC(2026, 11, 14, 17), sidecarPath: '', sidecar: null,
+    omit: 'piece, ball*',
+  };
+}
+
+/** Made-up rows for the Field components state: the preset's own components when it has some, else two samples. */
+function sampleComponents(presetId: string): { list: readonly FieldComponentDef[]; values: Record<string, string> } {
+  const own = activeFieldComponents(presetId, 'generic');
+  const list: readonly FieldComponentDef[] = own.length
+    ? own
+    : [
+        { name: 'gateLeft', label: 'Left gate', parts: ['gate'], kind: 'rotate', pivotIn: [0, 0, 0], axis: [0, 0, 1], topic: '', scale: 1, offset: 0, units: 'rad', frame: 'ftc', drawnAt: 0, source: 'season' },
+        { name: 'gateRight', label: 'Right gate', parts: ['gate'], kind: 'rotate', pivotIn: [0, 0, 0], axis: [0, 0, 1], topic: '', scale: 1, offset: 0, units: 'rad', frame: 'ftc', drawnAt: 0, source: 'season' },
+      ];
+  const values: Record<string, string> = {};
+  list.forEach((c, i) => {
+    values[c.name] = i === 0 ? '−30.0°' : '';
+  });
+  return { list, values };
+}
 
 /** Made-up info for the imported state (no file is read: the official field stays off). */
 function sampleInfo(presetId: string): OfficialFieldInfo {
@@ -496,7 +733,8 @@ function sampleInfo(presetId: string): OfficialFieldInfo {
 export function addOfficialFieldAuditStates(presetId: string): () => void {
   const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
   const show = async (job: Partial<OfficialImportState>, preset: Partial<OfficialFieldPresetState>) => {
-    patchOfficialField(presetId, { checked: true, load: 'idle', message: '', ...preset });
+    useComponentsSample.setState({ sample: null });
+    patchOfficialField(presetId, { checked: true, load: 'idle', message: '', local: null, omitted: 0, ...preset });
     useOfficialImport.setState({ ...IDLE, open: true, presetId, ...job });
     await frames();
   };
@@ -515,6 +753,20 @@ export function addOfficialFieldAuditStates(presetId: string): () => void {
           { info: { presetId, cached: false } },
         ),
     },
+    {
+      name: OFFICIAL_FIELD_AUDIT_STATES[4],
+      enter: () => show({ phase: 'done', message: OFFICIAL_FIELD_TEXT.localDone }, { info: { presetId, cached: false }, local: sampleLocal(presetId) }),
+    },
+    {
+      name: OFFICIAL_FIELD_AUDIT_STATES[5],
+      enter: async () => {
+        await show({}, { info: { presetId, cached: false } });
+        useOfficialImport.setState({ open: false });
+        useComponentsSample.setState({ sample: sampleComponents(presetId) });
+        document.querySelector<HTMLElement>('[data-of-panel]')?.scrollIntoView({ block: 'center' });
+        await frames();
+      },
+    },
   ];
   let off: (() => void) | null = null;
   let gone = false;
@@ -524,5 +776,6 @@ export function addOfficialFieldAuditStates(presetId: string): () => void {
   return () => {
     gone = true;
     off?.();
+    useComponentsSample.setState({ sample: null });
   };
 }
