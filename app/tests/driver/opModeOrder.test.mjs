@@ -12,21 +12,21 @@ test('groups: the team first (numeric order), then Kinetic, then the built-in te
     op('Test Gamepad (Built-in)'),
     op('Test Hardware (Built-in)'),
     op('Arm Tuner', '10 Bench'),
-    op('Main TeleOp', '0 Competition'),
-    op('Pose Live', '1 Start here'),
-    op('Pinpoint Live', '1 Start here'),
-    op('00 Robot Check', '1 Start here'),
+    op('Main TeleOp', '0 Match'),
+    op('Pose Live', '1 Setup'),
+    op('Odometry Live', '1 Setup'),
+    op('00 System Check', '1 Setup'),
     op('Lift Test', '2 Tests'),
   ]);
   assert.deepEqual(
     groups.map((g) => g.label),
-    ['Competition', 'Start here', 'Tests', 'Bench', 'Kinetic', 'Built-in'],
+    ['Match', 'Setup', 'Tests', 'Bench', 'Kinetic', 'Built-in'],
   );
   assert.deepEqual(
     groups[1].items.map((o) => o.name),
-    ['00 Robot Check', 'Pinpoint Live', 'Pose Live'],
+    ['00 System Check', 'Odometry Live', 'Pose Live'],
   );
-  assert.equal(groups[1].group, '1 Start here', 'the raw group name is kept for matching');
+  assert.equal(groups[1].group, '1 Setup', 'the raw group name is kept for matching');
 });
 
 test('no-group bucket: "Other" unless every member is a built-in test', () => {
@@ -38,7 +38,7 @@ test('no-group bucket: "Other" unless every member is a built-in test', () => {
 });
 
 test('groupLabel drops a leading sort number only', () => {
-  assert.equal(groupLabel('0 Competition'), 'Competition');
+  assert.equal(groupLabel('0 Match'), 'Match');
   assert.equal(groupLabel('12_Tests'), 'Tests');
   assert.equal(groupLabel('Bench'), 'Bench');
   assert.equal(groupLabel('42'), '42');

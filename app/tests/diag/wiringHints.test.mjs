@@ -240,7 +240,7 @@ test('hints group by hub in the Hubs card order, and every hint is a worded sugg
     assert.doesNotMatch(h.text + h.title, /\b(error|must|colour|centre|behaviour)\b/i, `${h.rule} words`);
     assert.doesNotMatch(h.text, /\s{2}/);
     assert.match(h.link.url, /^https:\/\/(docs\.revrobotics\.com|ftc-docs\.firstinspires\.org)\//);
-    assert.match(h.link.label, /^(REV|ftc-docs): /);
+    assert.match(h.link.label, /^(REV|FTC Docs): /);
     assert.doesNotMatch(h.title, /\.$/);
   }
 });

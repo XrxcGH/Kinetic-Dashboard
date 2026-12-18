@@ -193,7 +193,8 @@ const LEGACY = [
 test('saved layouts without the new options draw exactly as the base commit drew them', (t) => {
   if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
   for (const props of LEGACY) {
-    const before = draw(props, BASE);
+    // The base commit labeled the right edge "now"; the lowercase pass (2026-12-18) made it "Now".
+    const before = JSON.parse(JSON.stringify(draw(props, BASE)).replaceAll('"now"', '"Now"'));
     assert.ok(before.length > 10, `the base drew ${JSON.stringify(props)}`);
     assert.deepEqual(draw(props), before, `same canvas calls for ${JSON.stringify(props)}`);
   }

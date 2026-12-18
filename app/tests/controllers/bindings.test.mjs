@@ -178,17 +178,17 @@ test('ControlMapValue import: topics by role or prefix, JSON text or object, com
 
 test('no OpMode running and no map for every OpMode: the last one run, else the first labeled TeleOp', () => {
   const rm = (name, opMode) => ({ topic: `Kinetic/Controls/${name}`, value: { v: 1, name, ...(opMode ? { opMode } : {}), bindings: [] } });
-  const maps = [rm('Robot Check'), rm('Main TeleOp'), rm('Tuner map', 'Shooter Tuner')];
-  assert.deepEqual(robotLabeledOpModes(maps), ['Robot Check', 'Main TeleOp', 'Shooter Tuner']);
-  const teleOps = ['Main TeleOp', 'Robot Check', 'Shooter Tuner'];
-  assert.deepEqual(fallbackRobotOpMode(maps, 'Shooter Tuner', teleOps), { opMode: 'Shooter Tuner', why: 'last' });
+  const maps = [rm('Robot Check'), rm('Main TeleOp'), rm('Tuner map', 'Arm Tuner')];
+  assert.deepEqual(robotLabeledOpModes(maps), ['Robot Check', 'Main TeleOp', 'Arm Tuner']);
+  const teleOps = ['Main TeleOp', 'Robot Check', 'Arm Tuner'];
+  assert.deepEqual(fallbackRobotOpMode(maps, 'Arm Tuner', teleOps), { opMode: 'Arm Tuner', why: 'last' });
   assert.deepEqual(fallbackRobotOpMode(maps, 'Not labeled', teleOps), { opMode: 'Main TeleOp', why: 'first' });
   assert.deepEqual(fallbackRobotOpMode(maps, null, ['Other TeleOp', 'Robot Check']), { opMode: 'Robot Check', why: 'first' });
   assert.equal(fallbackRobotOpMode(maps, null, ['Other TeleOp']), null);
   assert.equal(fallbackRobotOpMode([], 'Main TeleOp', teleOps), null);
   // a map for every OpMode (Kinetic.controls() "Default") is what the page shows: no fallback
   assert.equal(fallbackRobotOpMode([...maps, rm('Default')], 'Main TeleOp', teleOps), null);
-  assert.deepEqual(robotLabeledOpModes([...maps, rm('Default'), rm(ALL_TELEOPS)]), ['Robot Check', 'Main TeleOp', 'Shooter Tuner']);
+  assert.deepEqual(robotLabeledOpModes([...maps, rm('Default'), rm(ALL_TELEOPS)]), ['Robot Check', 'Main TeleOp', 'Arm Tuner']);
 });
 
 test('merge precedence: user > robot > guesses', () => {
