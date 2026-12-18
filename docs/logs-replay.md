@@ -32,6 +32,9 @@ With a USB cable, Kinetic reads the files without the robot's Wi-Fi, through adb
 | **Log** | Text files with `Log` in the name (and their numbered copies, such as `.txt.1`) at the top of the device's storage and in its `FIRST` folder: the Robot Controller log on a robot, and the Driver Station's logs on a Driver Hub or Driver Station phone. |
 | **Match log** | Every file in `FIRST/matchlogs`. |
 | **Configuration** | The hardware configurations in `FIRST` (`*.xml`). |
+| **Data log**, **AUTO + TELEOP** | Every `.wpilog` file on the device, newest first. The two files of a match (AUTO, then TELEOP) are one row that opens on one timeline. |
+
+A data log may name its kind in its WPILOG header (`kind` set to `auto`, `teleop`, `pit`, or `tuning`, as JSON or `kind=auto`): each AUTO log then pairs with the last TELEOP log that starts before the next AUTO log and within 15 minutes of it, and pit and tuning logs never pair. Logs without a kind pair by their names and times.
 
 - **Open** copies the file to this computer (in the `robot-logs` folder of Kinetic's app data folder, one folder per device) and shows it in the viewer.
 - **Save as…** copies the file where you choose.

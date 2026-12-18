@@ -549,6 +549,12 @@
 .lf-name-in > .lf-kind {
   flex: none;
 }
+/* A match row: its AUTO and TELEOP file names, one per line. */
+.lf-name-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .lf-actions {
   display: flex;
   gap: 6px;
