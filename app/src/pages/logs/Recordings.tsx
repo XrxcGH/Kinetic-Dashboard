@@ -1,12 +1,16 @@
 // The Recordings tab: the recorder, the list of recordings, and the recording viewer. "Open file…" opens a Kinetic
 // recording (.jsonl) or a WPILOG file (.wpilog, item 10 S16), which is read into an in-memory recording.
+// The 3D Field page (G47) opens files through the same helpers (pickRecordingFile, parseRecordingFile) and replays
+// them where it is: beginReplay takes the page to show (the Logs page keeps going to the dashboard). Every replay also
+// sets its phase marks (field/3d/phaseSource.ts: practice marks, else Match/Phase, else the OpMode runs and the season
+// timing) for the replay bar's bands and phase jumps.
 // The recorder's "Record camera video" switch (item 7c S32, off by default) and the list's Video badges read the
 // recording's camera video sidecar (robot/videoSidecar.ts, recorderVideo.*); the list hides the sidecar index files.
 import { useEffect, useState } from 'react';
 import { VIDEO_SIDECAR_MAX_FPS, VIDEO_SIDECAR_MAX_WIDTH, type RecordingInfo } from '@shared/ipc';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isElectron, native } from '../../lib/ipc';
-import { navigate } from '../../lib/nav';
+import { navigate, useNav } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { openBinaryFile } from '../../lib/files';
 import { formatBytes, formatDuration } from '../../lib/format';
@@ -15,7 +19,9 @@ import { useNow } from '../../lib/hooks';
 import { setRecordVideo, stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
 import { isSidecarIndexName, sidecarAtCap, VIDEO_CAP_MB } from '../../robot/videoSidecar';
 import { Switch } from '../../components/Switch';
-import { clearReplayMarks, setReplayMarks } from '../../robot/events';
+import { clearReplayMarks, setReplayMarks, setReplayPhaseMarks } from '../../robot/events';
+import { recordingPhaseMarks } from '../../field/3d/phaseSource';
+import { getSeasonTiming } from '../../lib/season';
 import { isWpilogBytes, isWpilogName, parseRecording, wpilogToRecording, type ParsedRecording } from './recording';
 import { importSummaryText } from './WpilogExport';
 import { RecordingViewer } from './RecordingViewer';
@@ -33,7 +39,7 @@ interface ListedRecording {
   memoryText?: string;
 }
 
-function displayName(name: string): string {
+export function displayName(name: string): string {
   return baseName(name).replace(/\.(jsonl|wpilog)$/i, '');
 }
 
@@ -49,7 +55,7 @@ const OPEN_FILTERS = [
  * else as text (so a large recording is not held to the 32 MB binary read); a browser reads the bytes and tells a
  * WPILOG file by its header.
  */
-async function pickRecordingFile(): Promise<{ name: string; text?: string; bytes?: Uint8Array } | null> {
+export async function pickRecordingFile(): Promise<{ name: string; text?: string; bytes?: Uint8Array } | null> {
   if (isElectron) {
     const path = await native.dialog.openFile('Open a recording', OPEN_FILTERS);
     if (!path) return null;
@@ -62,22 +68,38 @@ async function pickRecordingFile(): Promise<{ name: string; text?: string; bytes
   return { name: f.name, text: new TextDecoder().decode(f.bytes) };
 }
 
-async function beginReplay(rec: ParsedRecording) {
+/**
+ * A picked or dropped file as a recording: a WPILOG file (by its header) is imported, anything else is read as
+ * recording lines. Throws a WpilogError, with a message for people, for a broken WPILOG file.
+ */
+export function parseRecordingFile(f: { name: string; text?: string; bytes?: Uint8Array }): ParsedRecording {
+  if (f.bytes && isWpilogBytes(f.bytes)) return wpilogToRecording(f.name, f.bytes);
+  return parseRecording(f.name, f.text ?? new TextDecoder().decode(f.bytes ?? new Uint8Array()));
+}
+
+/**
+ * Replays a recording through every page and shows `page` (the dashboard from the Logs page; the 3D Field page replays
+ * where it is). Returns whether the replay started.
+ */
+export async function beginReplay(rec: ParsedRecording, page = 'dashboard'): Promise<boolean> {
   if (!rec.entries.length) {
     notify('This recording is empty.', 'warn');
-    return;
+    return false;
   }
   if (useRecorder.getState().recording) {
     await stopRecording();
   }
   // The replay bar draws the match phase bands of these marks; it clears them when the replay ends.
   setReplayMarks(rec.marks);
+  setReplayPhaseMarks(recordingPhaseMarks(rec, getSeasonTiming()).marks);
   useRobot.getState().startReplay(displayName(rec.name), rec.entries);
-  if (useRobot.getState().source !== 'replay') clearReplayMarks();
-  else {
-    navigate('dashboard');
-    notify('Use the bar at the bottom to pause, seek, change the speed, or exit replay.', 'info', { title: `Replaying ${displayName(rec.name)}` });
+  if (useRobot.getState().source !== 'replay') {
+    clearReplayMarks();
+    return false;
   }
+  if (useNav.getState().page !== page) navigate(page);
+  notify('Use the bar at the bottom to pause, seek, change the speed, or exit replay.', 'info', { title: `Replaying ${displayName(rec.name)}` });
+  return true;
 }
 
 export function RecordingsTab() {
