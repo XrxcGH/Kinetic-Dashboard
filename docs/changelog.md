@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.2
 
 - **Fit to window** now scales every layout, the default tabs included, up or down to fill the dashboard, centered, with no scrolling and no smallest size. Cards never move to fit: opening the side panel makes the whole layout smaller. Turn it off in **Settings > Appearance** for the grid at its own size, which scrolls.
 - **Show grid** is off unless you turn it on, except while you build a new layout (**File > New layout…** or **Clear layout…**), where the faint grid shows until you first lock it. Your own choice in **View > Show grid** or **Settings > Appearance** always wins and is kept; **Settings > Appearance > Automatic** goes back to the default.
