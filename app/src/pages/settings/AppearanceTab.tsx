@@ -462,7 +462,7 @@ function DashboardCard() {
   return (
     <Card id="grid" title="Dashboard" sub="The grid that widgets snap to, and text inputs." icon={IC.grid}>
       <div className="settings-rows">
-        <Row label="Show grid" hint="Draw the faint grid lines behind the widgets.">
+        <Row label="Show grid" hint="Draw the faint grid lines behind the widgets. Until you choose, they show only while you build a new layout, up to its first lock.">
           <Toggle name="Show grid" checked={showGrid} onChange={setShowGrid} />
         </Row>
         <Row
@@ -491,7 +491,7 @@ function DashboardCard() {
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
         </Row>
-        <Row label="Fit to window" hint="A layout from the robot or a file that is larger than the window is drawn smaller so it fits. The default tabs fit by themselves.">
+        <Row label="Fit to window" hint="Every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">

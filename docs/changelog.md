@@ -2,6 +2,14 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Fit to window** now scales every layout, the default tabs included, up or down to fill the dashboard, centered, with no scrolling and no smallest size. Cards never move to fit: opening the side panel makes the whole layout smaller. Turn it off in **Settings > Appearance** for the grid at its own size, which scrolls.
+- **Show grid** is off unless you turn it on, except while you build a new layout (after **Clear layout…**), where the faint grid shows until you first lock it. Your own choice in **View > Show grid** or **Settings > Appearance** always wins and is kept.
+- **Charts** (Graph, Trajectory, and Shot table) stay sharp at every **Fit to window** scale.
+- **Selected cards**: **Duplicate**, **Copy**, and **Remove** now sit at the right end of the tab strip instead of floating over the bottom row of cards.
+- **Default tabs**: redrawn on one grid for a 1920 × 1080 screen, with fewer, larger cards (36 instead of 42) that keep their place from tab to tab. **Autonomous** and **TeleOp** have no OpMode card (the connection bar shows the OpMode and **Stop**), **Readouts** has no Status row (**Robot status** shows it), **Testing** shows at most two mechanism graphs, and **Tuning** uses one arrangement for every robot. A layout of the older default tabs gets a one-time **New default tabs** note.
+
 ## 1.9.1
 
 - **Dashboard**: locking the layout now gives a clean driving view. Cards hide their gear, **⋯**, **×**, and **Found automatically** icon; the tab strip hides its menu buttons and **+**, and tabs cannot be renamed, moved, or deleted; setup buttons such as **Choose topic**, **Show me how**, and **What's missing?** hide; empty cards show only their icon and title. Values and the buttons that act on the robot stay. Right-click a card for its menu.

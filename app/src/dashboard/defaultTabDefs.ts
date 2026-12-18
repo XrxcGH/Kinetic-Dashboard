@@ -1,15 +1,22 @@
-// The content of the generated Setup, Autonomous, TeleOp, and Testing tabs as data (DEFAULT-TABS-SPEC §4), for
-// packTab() in layoutPack.ts.  Each card is a slot with a stable id (saved as `config.slot`).  A card that reads
-// topics saves its keys empty and carries role binds (`roles`), so it finds its data on any team's robot by what the
-// data means; kind- and store-based cards (OpMode, Alerts, Camera, Robot inputs, and so on) need no binds.
+// The content of the generated Setup, Autonomous, TeleOp, and Testing tabs as data (default tabs 2, user 2026-12-18;
+// plans/default-tabs-2/layout.json).  Every tab is a fixed arrangement on one 24 x 13 grid of 64 px cells
+// (DEFAULT_GRID), designed for the dashboard area of a 1920 x 1080 window; Fit to window scales it to any window.
+// Every tab uses the same column lines (x = 0, 10, 17, 24), every column ends on row 13, and a card that is on two
+// tabs keeps its rectangle (OpMode on Setup and Testing; Field, Match time, Game piece, Target in view, and Heading on
+// Autonomous and TeleOp).  Each card is a slot with a stable id (saved as `config.slot`).  A card that reads topics
+// saves its keys empty and carries role binds (`roles`), so it finds its data on any team's robot by what the data
+// means; kind- and store-based cards (OpMode, Alerts, Camera, Robot inputs, and so on) need no binds.
 //
 // Pure (no React, no store, no DOM), so tests/layoutPack.test.mjs runs it in node: keep the imports relative, with
 // the .ts suffix, and type-only.  It cannot import the widget registry, so CARD_MIN repeats each widget's minSize.
-import type { ColumnDef, SlotDef, SlotRoleBind, TabDef } from './layoutPack.ts';
+import type { SlotDef, SlotRoleBind, TabDef } from './layoutPack.ts';
+
+/** The design grid of the default tabs, in 64 px cells: every tab fills it exactly. */
+export const DEFAULT_GRID = { cols: 24, rows: 13 } as const;
 
 /**
- * The minimum size (w x h, 64 px units) of every widget type the default tabs use: equal to that definition's
- * `minSize`.  Every slot's `minH` and its column's `minW` are at least these (tests/layoutPack.test.mjs).
+ * The minimum size (w x h, 64 px units) of every widget type the default tabs use, Tuning included: equal to that
+ * definition's `minSize`.  Every default card is at least this large (tests/layoutPack.test.mjs).
  */
 export const CARD_MIN: Readonly<Record<string, { readonly w: number; readonly h: number }>> = {
   'opmode-control': { w: 4, h: 2 },
@@ -33,6 +40,10 @@ export const CARD_MIN: Readonly<Record<string, { readonly w: number; readonly h:
   mechanisms: { w: 3, h: 3 },
   'robot-speed': { w: 3, h: 3 },
   tunableList: { w: 4, h: 3 },
+  pidTuner: { w: 4, h: 4 },
+  flywheelTuner: { w: 4, h: 4 },
+  shotTable: { w: 4, h: 4 },
+  limelight: { w: 3, h: 3 },
 };
 
 /**
@@ -42,6 +53,9 @@ export const CARD_MIN: Readonly<Record<string, { readonly w: number; readonly h:
 export const BATTERY_WARN_V = 12.6;
 export const BATTERY_LOW_V = 12;
 
+type Rect = Pick<SlotDef, 'x' | 'y' | 'w' | 'h'>;
+const at = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
+
 // ------------------------------------------------------------------------------------------------ shared cards
 
 const bindTopic = (bind: SlotRoleBind['bind']): SlotRoleBind[] => [{ key: 'topic', bind }];
@@ -50,65 +64,45 @@ const bindTopic = (bind: SlotRoleBind['bind']): SlotRoleBind[] => [{ key: 'topic
  * The Battery card: the volts with a Good, Low, or Replace word over a 4-13 V bar that turns amber and then red as the
  * battery runs down, and the last 5 minutes as a trend when the card is tall enough (graphs.tsx BATTERY_TREND_MIN_H).
  */
-const batteryBar = (slot: string, minH: number, prefH: number, priority: SlotDef['priority'], dropped: SlotDef['dropped']): SlotDef => ({
+const batteryBar = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'battery',
   title: 'Battery',
   config: { topic: '', min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN_V, errBelow: BATTERY_LOW_V },
   roles: bindTopic('battery'),
-  minH,
-  prefH,
-  priority,
-  dropped,
+  ...r,
 });
 
-const gamePieceBox = (slot: string, priority: SlotDef['priority']): SlotDef => ({
+const gamePieceBox = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'boolean-box',
   title: 'Game piece',
   config: { topic: '', trueText: 'LOADED', falseText: 'EMPTY' },
   roles: bindTopic('gamePiece'),
-  minH: 2,
-  prefH: 2,
-  priority,
-  dropped: 'below',
+  ...r,
 });
 
-const visionBox = (slot: string, priority: SlotDef['priority']): SlotDef => ({
+const visionBox = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'boolean-box',
   title: 'Target in view',
   config: { topic: '', trueText: 'TARGET', falseText: 'NO TARGET' },
   roles: bindTopic('vision'),
-  minH: 2,
-  prefH: 2,
-  priority,
-  dropped: 'below',
+  ...r,
 });
 
-const headingDial = (slot: string, priority: SlotDef['priority'], dropped: SlotDef['dropped']): SlotDef => ({
+const headingDial = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'gyro',
   title: 'Heading',
   config: { topic: '', units: 'deg', ccwPositive: true },
   roles: bindTopic('heading'),
-  minH: 3,
-  prefH: 4,
-  priority,
-  dropped,
+  ...r,
 });
 
-const opModeCard = (slot: string, priority: SlotDef['priority']): SlotDef => ({
-  slot,
-  type: 'opmode-control',
-  title: 'OpMode',
-  minH: 3,
-  prefH: 3,
-  priority,
-  dropped: 'below',
-});
+const opModeCard = (slot: string, r: Rect): SlotDef => ({ slot, type: 'opmode-control', title: 'OpMode', ...r });
 
-const fieldCard = (slot: string): SlotDef => ({
+const fieldCard = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'field',
   title: 'Field',
@@ -116,88 +110,74 @@ const fieldCard = (slot: string): SlotDef => ({
   // tools in run mode (1.9.1 audit B1); a new card from the gallery starts as While unlocked (NEW_FIELD_TOOLS).  The
   // slot config is applied over the widget's defaultConfig (defaultLayout.ts build).
   config: { tools: 'always' },
-  minH: 4,
-  prefH: 9,
-  maxH: 'colW+1',
-  priority: 0,
-  dropped: 'below',
+  ...r,
 });
 
-const col = (id: string, minW: number, prefW: number, maxW: number, priority: ColumnDef['priority'], slots: SlotDef[], fill?: true): ColumnDef =>
-  fill ? { id, minW, prefW, maxW, priority, fill, slots } : { id, minW, prefW, maxW, priority, slots };
+// ------------------------------------------------------------------------------------------------ Setup
 
-// ------------------------------------------------------------------------------------------------ Setup (§4.1)
-
-/** Opens while no OpMode runs: the robot's state, the OpMode and its choices, the sensors, and the log. */
+/**
+ * Opens while no OpMode runs: the robot's health on the left, the OpMode and its choices in the middle, and the
+ * sensors and the log on the right.
+ */
 export const SETUP_TAB: TabDef = {
   name: 'Setup',
   mode: 'disabled',
   columns: [
-    col('Robot', 4, 5, 5, 1, [
-      {
-        slot: 'setup.status',
-        type: 'robot-status',
-        title: 'Robot status',
-        config: {
-          items: [
-            { row: 'status', topic: '' },
-            { row: 'statusLevel', topic: '' },
-            { row: 'loopTime', topic: '' },
+    {
+      id: 'Robot',
+      slots: [
+        {
+          slot: 'setup.status',
+          type: 'robot-status',
+          title: 'Robot status',
+          config: {
+            items: [
+              { row: 'status', topic: '' },
+              { row: 'statusLevel', topic: '' },
+              { row: 'loopTime', topic: '' },
+            ],
+          },
+          roles: [
+            { key: 'items.0.topic', bind: 'status', role: 'status', optional: true },
+            { key: 'items.1.topic', bind: 'status', role: 'statusLevel', optional: true },
+            { key: 'items.2.topic', bind: 'loopTime', optional: true },
           ],
+          ...at(0, 0, 10, 5),
         },
-        roles: [
-          { key: 'items.0.topic', bind: 'status', role: 'status', optional: true },
-          { key: 'items.1.topic', bind: 'status', role: 'statusLevel', optional: true },
-          { key: 'items.2.topic', bind: 'loopTime', optional: true },
-        ],
-        minH: 3,
-        prefH: 4,
-        fill: true,
-        priority: 0,
-        dropped: 'below',
-      },
-      batteryBar('setup.battery', 2, 2, 0, 'below'),
-      { slot: 'setup.alerts', type: 'alerts', title: 'Alerts', minH: 2, prefH: 3, priority: 3, dropped: 'below' },
-    ]),
-    col('Run', 4, 4, 5, 1, [
-      opModeCard('setup.opMode', 0),
-      {
-        slot: 'setup.actions',
-        type: 'input-group',
-        title: 'Robot buttons',
-        config: { kinds: ['button', 'toggle'], topics: null },
-        minH: 2,
-        prefH: 3,
-        priority: 0,
-        dropped: 'below',
-      },
-      {
-        slot: 'setup.choices',
-        type: 'chooserGroup',
-        title: 'Auto choices',
+        batteryBar('setup.battery', at(0, 5, 5, 4)),
+        {
+          slot: 'setup.loopTime',
+          type: 'gauge',
+          title: 'Loop time',
+          // No good or bad colors: a loop time depends on the robot (DIAGNOSTICS G10).
+          config: { topic: '', min: 0, max: 50, units: 'ms', precision: 1, scale: 'nice' },
+          roles: bindTopic('loopTime'),
+          ...at(5, 5, 5, 4),
+        },
+        { slot: 'setup.alerts', type: 'alerts', title: 'Alerts', ...at(0, 9, 10, 4) },
+      ],
+    },
+    {
+      id: 'Run',
+      slots: [
+        opModeCard('setup.opMode', at(10, 0, 7, 3)),
         // Every chooser the robot sends, whatever its name.
-        config: { topics: null },
-        minH: 2,
-        prefH: 3,
-        fill: true,
-        priority: 2,
-        dropped: 'below',
-      },
-    ]),
-    col(
-      'Sensors',
-      3,
-      4,
-      6,
-      1,
-      [
+        { slot: 'setup.choices', type: 'chooserGroup', title: 'Auto choices', config: { topics: null }, ...at(10, 3, 7, 6) },
+        { slot: 'setup.actions', type: 'input-group', title: 'Robot buttons', config: { kinds: ['button', 'toggle'], topics: null }, ...at(10, 9, 7, 4) },
+      ],
+    },
+    {
+      id: 'Sensors',
+      slots: [
+        // The camera card lists the robot's cameras (hello.cameras) by itself.
+        { slot: 'setup.camera', type: 'camera', title: 'Camera', ...at(17, 0, 7, 5) },
         {
           slot: 'setup.readouts',
           type: 'readouts',
           title: 'Readouts',
+          // No Status row: Robot status shows it.
           config: {
             items: [
-              { label: 'Status', topic: '', format: 'text' },
               { label: 'Heading', topic: '', format: 'number', units: 'deg', precision: 1 },
               { label: 'Position', topic: '', format: 'pose' },
               { label: 'Tags seen', topic: '', format: 'number', precision: 0 },
@@ -206,222 +186,130 @@ export const SETUP_TAB: TabDef = {
             ],
           },
           roles: [
-            { key: 'items.0.topic', bind: 'status', role: 'status', optional: true },
-            { key: 'items.1.topic', bind: 'heading', optional: true },
-            { key: 'items.2.topic', bind: 'position', optional: true },
-            { key: 'items.3.topic', bind: 'tagCount', optional: true },
-            { key: 'items.4.topic', bind: 'gamePiece', optional: true },
-            { key: 'items.5.topic', bind: 'vision', optional: true },
+            { key: 'items.0.topic', bind: 'heading', optional: true },
+            { key: 'items.1.topic', bind: 'position', optional: true },
+            { key: 'items.2.topic', bind: 'tagCount', optional: true },
+            { key: 'items.3.topic', bind: 'gamePiece', optional: true },
+            { key: 'items.4.topic', bind: 'vision', optional: true },
           ],
-          minH: 2,
-          prefH: 4,
-          priority: 0,
-          dropped: 'below',
+          ...at(17, 5, 7, 4),
         },
-        {
-          slot: 'setup.loopTime',
-          type: 'gauge',
-          title: 'Loop time',
-          // No good or bad colors: a loop time depends on the robot (DIAGNOSTICS G10).
-          config: { topic: '', min: 0, max: 50, units: 'ms', precision: 1, scale: 'nice' },
-          roles: bindTopic('loopTime'),
-          minH: 2,
-          prefH: 3,
-          priority: 0,
-          dropped: 'below',
-        },
-        // The camera card lists the robot's cameras (hello.cameras) by itself.
-        { slot: 'setup.camera', type: 'camera', title: 'Camera', minH: 3, prefH: 5, fill: true, priority: 0, dropped: 'below' },
+        { slot: 'setup.log', type: 'log', title: 'Robot log', ...at(17, 9, 7, 4) },
       ],
-      true,
-    ),
-    col('Log', 3, 4, 6, 3, [{ slot: 'setup.log', type: 'log', title: 'Robot log', minH: 2, prefH: 4, fill: true, priority: 3, dropped: 'omit' }]),
+    },
   ],
 };
 
-// ------------------------------------------------------------------------------------------------ Autonomous (§4.2)
+// ------------------------------------------------------------------------------------------------ Autonomous
 
-/** Opens when autonomous starts: the field, the match, how the robot moves, and the run. */
+/**
+ * Opens when autonomous starts: the field and the match time on the left, then the quick checks, how the robot moves,
+ * the camera, and telemetry.  The connection bar shows the OpMode and Stop, so the tab has no OpMode card.
+ */
 export const AUTO_TAB: TabDef = {
   name: 'Autonomous',
   mode: 'auto',
   columns: [
-    col('Field', 4, 6, 9, 1, [
-      fieldCard('auto.field'),
-      { slot: 'auto.alerts', type: 'alerts', title: 'Alerts', minH: 2, prefH: 2, fill: true, priority: 3, dropped: 'omit' },
-    ]),
-    col('Match', 3, 4, 4, 1, [
-      { slot: 'auto.timer', type: 'match-timer', title: 'Match time', minH: 2, prefH: 3, fill: true, priority: 1, dropped: 'below' },
-      gamePieceBox('auto.gamePiece', 0),
-      visionBox('auto.vision', 0),
-      batteryBar('auto.battery', 2, 2, 3, 'omit'),
-    ]),
-    col('Motion', 3, 3, 4, 1, [
-      headingDial('auto.heading', 0, 'below'),
-      {
-        slot: 'auto.speed',
-        type: 'robot-speed',
-        title: 'Speed',
-        config: { topic: '' },
-        roles: bindTopic('speed'),
-        minH: 3,
-        prefH: 4,
-        fill: true,
-        priority: 0,
-        dropped: 'below',
-      },
-      {
-        slot: 'auto.readouts',
-        type: 'readouts',
-        title: 'Position',
-        config: {
-          items: [
-            { label: 'Position', topic: '', format: 'pose' },
-            { label: 'Tags seen', topic: '', format: 'number', precision: 0 },
-          ],
-        },
-        roles: [
-          { key: 'items.0.topic', bind: 'position', optional: true },
-          { key: 'items.1.topic', bind: 'tagCount', optional: true },
-        ],
-        minH: 3,
-        prefH: 3,
-        priority: 3,
-        dropped: 'omit',
-      },
-    ]),
-    col(
-      'Run',
-      4,
-      5,
-      6,
-      2,
-      [
-        opModeCard('auto.opMode', 1),
-        { slot: 'auto.camera', type: 'camera', title: 'Camera', minH: 3, prefH: 4, priority: 2, dropped: 'below' },
-        { slot: 'auto.telemetry', type: 'telemetry', title: 'Telemetry', minH: 2, prefH: 4, fill: true, priority: 3, dropped: 'below' },
+    {
+      id: 'Field',
+      slots: [fieldCard('auto.field', at(0, 0, 10, 11)), { slot: 'auto.timer', type: 'match-timer', title: 'Match time', ...at(0, 11, 10, 2) }],
+    },
+    {
+      id: 'Details',
+      slots: [
+        gamePieceBox('auto.gamePiece', at(10, 0, 7, 2)),
+        visionBox('auto.vision', at(17, 0, 7, 2)),
+        headingDial('auto.heading', at(10, 2, 7, 5)),
+        { slot: 'auto.speed', type: 'robot-speed', title: 'Speed', config: { topic: '' }, roles: bindTopic('speed'), ...at(17, 2, 7, 5) },
+        { slot: 'auto.camera', type: 'camera', title: 'Camera', ...at(10, 7, 7, 6) },
+        { slot: 'auto.telemetry', type: 'telemetry', title: 'Telemetry', ...at(17, 7, 7, 6) },
       ],
-      true,
-    ),
+    },
   ],
 };
 
-// ------------------------------------------------------------------------------------------------ TeleOp (§4.3)
+// ------------------------------------------------------------------------------------------------ TeleOp
 
-/** Opens when TeleOp starts: quick checks, the field, the drive, and tick-scale gauges. */
+/**
+ * Opens when TeleOp starts: the field, the match time, and the quick checks where Autonomous has them, then the
+ * battery, the drive, and the mechanisms.
+ */
 export const TELEOP_TAB: TabDef = {
   name: 'TeleOp',
   mode: 'teleop',
   columns: [
-    col('Checks', 3, 4, 4, 2, [
-      gamePieceBox('teleop.gamePiece', 1),
-      visionBox('teleop.vision', 2),
-      { slot: 'teleop.alerts', type: 'alerts', title: 'Alerts', minH: 2, prefH: 3, fill: true, priority: 3, dropped: 'omit' },
-    ]),
-    col('Field', 4, 6, 8, 1, [
-      fieldCard('teleop.field'),
-      { slot: 'teleop.timer', type: 'match-timer', title: 'Match time', minH: 2, prefH: 2, fill: true, priority: 1, dropped: 'below' },
-    ]),
-    col('Drive', 3, 4, 5, 1, [
-      // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9).
-      { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', minH: 3, prefH: 5, fill: true, priority: 0, dropped: 'below' },
-      headingDial('teleop.heading', 3, 'omit'),
-    ]),
-    col(
-      'Gauges',
-      3,
-      4,
-      5,
-      1,
-      [
-        // The same Battery card as the other tabs; 3 rows or more, so it shows the trend under the bar.
-        batteryBar('teleop.battery', 3, 4, 0, 'below'),
-        {
-          slot: 'teleop.mechanisms',
-          type: 'mechanisms',
-          title: 'Mechanisms',
-          // Every mechanism group the robot sends.
-          config: { groups: null, scale: 'nice' },
-          minH: 3,
-          prefH: 4,
-          fill: true,
-          priority: 0,
-          dropped: 'below',
-        },
+    {
+      id: 'Field',
+      slots: [fieldCard('teleop.field', at(0, 0, 10, 11)), { slot: 'teleop.timer', type: 'match-timer', title: 'Match time', ...at(0, 11, 10, 2) }],
+    },
+    {
+      id: 'Details',
+      slots: [
+        gamePieceBox('teleop.gamePiece', at(10, 0, 7, 2)),
+        visionBox('teleop.vision', at(17, 0, 7, 2)),
+        headingDial('teleop.heading', at(10, 2, 7, 5)),
+        // 5 rows: the bar and the 5-minute trend under it.
+        batteryBar('teleop.battery', at(17, 2, 7, 5)),
+        // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9).
+        { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', ...at(10, 7, 7, 6) },
+        // Every mechanism group the robot sends.
+        { slot: 'teleop.mechanisms', type: 'mechanisms', title: 'Mechanisms', config: { groups: null, scale: 'nice' }, ...at(17, 7, 7, 6) },
       ],
-      true,
-    ),
+    },
   ],
 };
 
-// ------------------------------------------------------------------------------------------------ Testing (§4.4)
+// ------------------------------------------------------------------------------------------------ Testing
 
-/** Opens in test OpModes: run the robot, change tunables, and watch a mechanism follow its target. */
+/** The Testing tab's graph area (0, 0, 10 x 8): Target vs. actual, or it and one more mechanism group's graph. */
+export const TESTING_GRAPH_AREA = at(0, 0, 10, 8);
+
+/** Opens in test OpModes: watch a mechanism follow its target while running commands, setpoints, and tunables. */
 export const TESTING_TAB: TabDef = {
   name: 'Testing',
   mode: 'testing',
   columns: [
-    col('Run', 4, 4, 5, 1, [
-      opModeCard('testing.opMode', 1),
-      {
-        slot: 'testing.commands',
-        type: 'input-group',
-        title: 'Commands',
-        config: { kinds: ['button'], topics: null },
-        minH: 2,
-        prefH: 3,
-        priority: 0,
-        dropped: 'below',
-      },
-      {
-        slot: 'testing.sliders',
-        type: 'input-group',
-        title: 'Setpoints',
-        config: { kinds: ['number'], topics: null, tunableRoles: ['setpoint'] },
-        minH: 2,
-        prefH: 3,
-        fill: true,
-        priority: 0,
-        dropped: 'below',
-      },
-    ]),
-    col(
-      'Tunables',
-      4,
-      5,
-      7,
-      1,
-      [{ slot: 'testing.tunables', type: 'tunableList', title: 'Tunables', minH: 3, prefH: 99, fill: true, priority: 0, dropped: 'below' }],
-      true,
-    ),
-    col('Watch', 3, 5, 8, 1, [
-      {
-        slot: 'testing.graph',
-        type: 'graph',
-        title: 'Target vs. actual',
-        // The setpoint line is dashed and stepped, like the per-mechanism Testing graphs: a cue that is not color
-        // alone, and a target that jumps draws as a staircase.
-        config: { series: [{ topic: '', dashed: true, stepped: true }, { topic: '' }], windowSec: 10 },
-        // The measured line picks the first mechanism group; the target line follows it into the same group and is
-        // left out when that group has no setpoint.
-        roles: [
-          { key: 'series.1.topic', bind: 'mechanism', role: 'measured', group: '$first' },
-          { key: 'series.0.topic', bind: 'mechanism', role: 'setpoint', sameGroupAs: 'series.1.topic', optional: true },
-        ],
-        minH: 3,
-        prefH: 5,
-        fill: true,
-        priority: 0,
-        dropped: 'below',
-      },
-      { slot: 'testing.telemetry', type: 'telemetry', title: 'Telemetry', minH: 2, prefH: 3, priority: 2, dropped: 'below' },
-      batteryBar('testing.battery', 2, 2, 3, 'omit'),
-      { slot: 'testing.log', type: 'log', title: 'Robot log', minH: 2, prefH: 3, priority: 3, dropped: 'omit' },
-    ]),
+    {
+      id: 'Watch',
+      slots: [
+        {
+          slot: 'testing.graph',
+          type: 'graph',
+          title: 'Target vs. actual',
+          // The setpoint line is dashed and stepped, like the per-mechanism Testing graphs: a cue that is not color
+          // alone, and a target that jumps draws as a staircase.
+          config: { series: [{ topic: '', dashed: true, stepped: true }, { topic: '' }], windowSec: 10 },
+          // The measured line picks the first mechanism group; the target line follows it into the same group and is
+          // left out when that group has no setpoint.
+          roles: [
+            { key: 'series.1.topic', bind: 'mechanism', role: 'measured', group: '$first' },
+            { key: 'series.0.topic', bind: 'mechanism', role: 'setpoint', sameGroupAs: 'series.1.topic', optional: true },
+          ],
+          ...TESTING_GRAPH_AREA,
+        },
+        { slot: 'testing.telemetry', type: 'telemetry', title: 'Telemetry', ...at(0, 8, 5, 5) },
+        { slot: 'testing.log', type: 'log', title: 'Robot log', ...at(5, 8, 5, 5) },
+      ],
+    },
+    {
+      id: 'Run',
+      slots: [
+        opModeCard('testing.opMode', at(10, 0, 7, 3)),
+        { slot: 'testing.commands', type: 'input-group', title: 'Commands', config: { kinds: ['button'], topics: null }, ...at(10, 3, 7, 4) },
+        {
+          slot: 'testing.sliders',
+          type: 'input-group',
+          title: 'Setpoints',
+          config: { kinds: ['number'], topics: null, tunableRoles: ['setpoint'] },
+          ...at(10, 7, 7, 6),
+        },
+      ],
+    },
+    { id: 'Tune', slots: [{ slot: 'testing.tunables', type: 'tunableList', title: 'Tunables', ...at(17, 0, 7, 13) }] },
   ],
 };
 
-/** The packed default tabs, in tab-bar order.  Tuning stays feature-driven in defaultLayout.ts (§4.5). */
+/** The slot tabs, in tab-bar order.  Tuning is feature-driven in defaultLayout.ts, on the same grid. */
 export const DEFAULT_TAB_DEFS: readonly TabDef[] = [SETUP_TAB, AUTO_TAB, TELEOP_TAB, TESTING_TAB];
 
 /** Every slot of the default tabs by id (for "Use automatic", coverage, and the help copy). */

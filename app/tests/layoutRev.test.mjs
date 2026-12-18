@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_LAYOUT_GEN,
   freeLayoutName,
+  gridShown,
   layoutHasSlots,
   layoutRevAction,
   loadedUntouched,
@@ -20,14 +21,14 @@ import { DEFAULT_TAB_DEFS, slotDef } from '../src/dashboard/defaultTabDefs.ts';
 import { readFileSync } from 'node:fs';
 
 const SIG = '[["Setup","disabled",[]]]';
-/** The current generation (3 since 1.9.1: one Battery card on every default tab). */
+/** The current generation (4 since default tabs 2: one 24 x 13 grid that scales to fit the window). */
 const G = DEFAULT_LAYOUT_GEN;
 const EDITED = '[["Setup","disabled",["moved"]]]';
 
 // ------------------------------------------------------------------------------------------------ layoutRevAction (§8 table)
 
-test('the generation is 3', () => {
-  assert.equal(DEFAULT_LAYOUT_GEN, 3);
+test('the generation is 4', () => {
+  assert.equal(DEFAULT_LAYOUT_GEN, 4);
 });
 
 test('current gen, untouched: follow (it may be redrawn for the window and the robot)', () => {
@@ -42,10 +43,18 @@ test('current gen, changed by the user (or not generated): user, never redrawn',
   assert.equal(layoutRevAction({ sig: SIG, features: ['camera'], gen: G, offeredRev: G }, EDITED), 'user');
 });
 
-test('gen 3: a layout gen 2 drew (1.4.0 to 1.9.0), untouched or changed, gets the offer once and is never redrawn', () => {
+test('gen 4: a layout gen 2 drew (1.4.0 to 1.9.0), untouched or changed, gets the offer once and is never redrawn', () => {
   for (const sig of [SIG, EDITED]) {
     const rec = { sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 };
     assert.equal(layoutRevAction(rec, sig), 'offer');
+    assert.equal(layoutRevAction(markOffered(rec), sig), 'none');
+  }
+});
+
+test('gen 4: an untouched 1.9.1 default (gen 3) gets the offer once and is never redrawn; an edited one too', () => {
+  for (const sig of [SIG, EDITED]) {
+    const rec = { sig: SIG, features: [], gen: 3, offeredRev: 2 };
+    assert.equal(layoutRevAction(rec, sig), 'offer', 'never follow: the new generator never redraws it');
     assert.equal(layoutRevAction(markOffered(rec), sig), 'none');
   }
 });
@@ -209,12 +218,23 @@ test('layoutHasSlots: only a card with a slot of the generated tabs counts', () 
   assert.equal(layoutHasSlots(L(W({}, [W({ slot: 'auto.heading' })]))), true);
 });
 
-// ------------------------------------------------------------------------------------------------ the gen 3 offer (1.9.1 B9)
+// ------------------------------------------------------------------------------------------------ the gen 4 offer (default tabs 2)
 
 /** Today's slot types, as NewDefaultsDialog passes them. */
 const slotType = (slot) => slotDef(slot)?.type;
 /** The 1.9.0 (generation 2) type of the battery slots: a voltage bar, and a dial on TeleOp. */
 const GEN2_TYPE = { 'setup.battery': 'voltage', 'auto.battery': 'voltage', 'testing.battery': 'voltage', 'teleop.battery': 'gauge' };
+/** The 1.9.1 (generation 3) slots that default tabs 2 dropped, by tab, with their types. */
+const GEN3_GONE = {
+  Autonomous: [
+    ['auto.alerts', 'alerts'],
+    ['auto.battery', 'battery'],
+    ['auto.readouts', 'readouts'],
+    ['auto.opMode', 'opmode-control'],
+  ],
+  TeleOp: [['teleop.alerts', 'alerts']],
+  Testing: [['testing.battery', 'battery']],
+};
 /** The default tabs as cards with their slots; `typeOf` picks each card's type (today's by default). */
 const slotLayout = (typeOf = (s) => slotDef(s).type) => ({
   version: 1,
@@ -224,51 +244,65 @@ const slotLayout = (typeOf = (s) => slotDef(s).type) => ({
     widgets: t.columns.flatMap((c) => c.slots.map((s) => ({ id: s.slot, type: typeOf(s.slot), title: s.title, x: 0, y: 0, w: 2, h: 2, config: { slot: s.slot } }))),
   })),
 });
-const gen2Layout = () => slotLayout((s) => GEN2_TYPE[s] ?? slotDef(s).type);
+/** The 1.9.1 default tabs (generation 3): today's slots and the ones default tabs 2 dropped. */
+const gen3Layout = (typeOf = (s, type) => type) => {
+  const l = slotLayout((s) => typeOf(s, slotDef(s).type));
+  for (const t of l.tabs)
+    for (const [slot, type] of GEN3_GONE[t.name] ?? []) t.widgets.push({ id: slot, type: typeOf(slot, type), title: slot, x: 0, y: 0, w: 2, h: 2, config: { slot } });
+  return l;
+};
+const gen2Layout = () => gen3Layout((s, type) => GEN2_TYPE[s] ?? type);
 
 /** What NewDefaultsOffer decides, in its order: the generation action, the robot or file rule, then which offer. */
 const offerFor = (rec, sig, layout) =>
   layoutRevAction(rec, sig) !== 'offer' || loadedUntouched(rec, sig) ? null : newDefaultsOfferGen(layout, slotType, rec?.offeredRev);
 
-test('gen 3 offer: an untouched 1.9.0 default layout (gen 2) gets the short Battery card offer', () => {
-  assert.equal(offerFor({ sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 }, SIG, gen2Layout()), 3);
-  // Edited too, and with the battery cards inside a list layout.
-  assert.equal(offerFor({ sig: SIG, features: [], gen: 2 }, EDITED, gen2Layout()), 3);
-  const L2 = gen2Layout();
-  const t = L2.tabs[0];
-  t.widgets = [{ ...W(), children: t.widgets }];
-  assert.equal(newDefaultsOfferGen(L2, slotType), 3);
+test('gen 4 offer: an untouched 1.9.1 default layout (gen 3) gets the short new arrangement offer', () => {
+  assert.equal(offerFor({ sig: SIG, features: [], gen: 3, offeredRev: 2 }, SIG, gen3Layout()), 4);
+  assert.equal(newDefaultsOfferGen(gen3Layout(), slotType, 3), 4);
+  // Even with only the dropped Autonomous slots left in it.
+  assert.equal(newDefaultsOfferGen(L(W({ slot: 'auto.opMode' })), slotType), 4);
 });
 
-test('gen 3 offer: none when every slot card already has its slot type; the gen 2 offer for a layout without slots', () => {
+test('gen 4 offer: a 1.9.0 default layout (gen 2) gets it too, untouched or edited, also inside a list layout', () => {
+  assert.equal(offerFor({ sig: SIG, features: ['camera'], gen: 2, offeredRev: 2 }, SIG, gen2Layout()), 4);
+  assert.equal(offerFor({ sig: SIG, features: [], gen: 2 }, EDITED, gen2Layout()), 4);
+  // Only the battery types differ: today's Setup tab with a 1.9.0 voltage bar.
+  const L2 = slotLayout((s) => (s === 'setup.battery' ? 'voltage' : slotDef(s).type));
+  const t = L2.tabs[0];
+  t.widgets = [{ ...W(), children: t.widgets }];
+  assert.equal(newDefaultsOfferGen(L2, slotType), 4);
+});
+
+test('gen 4 offer: none when every slot card already has its slot type; the gen 2 offer for a layout without slots', () => {
   assert.equal(newDefaultsOfferGen(slotLayout(), slotType), null);
   assert.equal(newDefaultsOfferGen({ version: 1, tabs: [] }, slotType), null);
   // A card whose slot no longer exists counts as not current.
-  assert.equal(newDefaultsOfferGen(L(W({ slot: 'gone.card' })), slotType), 3);
+  assert.equal(newDefaultsOfferGen(L(W({ slot: 'gone.card' })), slotType), 4);
   // Older layouts (gen 1, imported, or with no record) keep the full "new tabs" offer.
   assert.equal(offerFor({ sig: SIG, features: [] }, SIG, L(W({ topic: 'Robot/Battery' }))), 2);
   assert.equal(offerFor(null, SIG, L(W({ topic: 'Robot/Battery' }))), 2);
   // A layout without slot cards that was already offered the slot tabs (and kept its own) is not asked again.
   assert.equal(offerFor({ sig: SIG, features: [], offeredRev: 2 }, SIG, L(W({ topic: 'Robot/Battery' }))), null);
   assert.equal(newDefaultsOfferGen(L(W({ topic: 'Robot/Battery' })), slotType, 2), null);
-  // A slot layout still gets the gen 3 offer after the gen 2 one.
-  assert.equal(newDefaultsOfferGen(gen2Layout(), slotType, 2), 3);
+  // A slot layout still gets the gen 4 offer after the gen 2 one.
+  assert.equal(newDefaultsOfferGen(gen2Layout(), slotType, 2), 4);
 });
 
-test('gen 3 offer: a layout exactly as it came from the robot or a file gets none until it is edited (B11)', () => {
+test('gen 4 offer: a layout exactly as it came from the robot or a file gets none until it is edited (B11)', () => {
   for (const origin of ['robot', 'file']) {
     const rec = { sig: null, features: [], origin, originSig: SIG };
     assert.equal(offerFor(rec, SIG, gen2Layout()), null, origin);
     assert.equal(offerFor(rec, SIG, L(W({ topic: 'Robot/Battery' }))), null, origin);
     // Not marked as offered, so the first load after an edit offers it.
-    assert.equal(offerFor(rec, EDITED, gen2Layout()), 3, origin);
+    assert.equal(offerFor(rec, EDITED, gen2Layout()), 4, origin);
   }
 });
 
-test('gen 3 offer: declining (Keep my tabs) changes no tab, and the offer never comes back', () => {
-  const layout = gen2Layout();
+test('gen 4 offer: declining (Keep my tabs) changes no tab, and the offer never comes back', () => {
+  const layout = gen3Layout();
   const before = JSON.stringify(layout);
-  const rec = markOffered({ sig: SIG, features: [], gen: 2, offeredRev: 2 });
+  const rec = markOffered({ sig: SIG, features: [], gen: 3, offeredRev: 2 });
   assert.equal(offerFor(rec, SIG, layout), null);
   assert.equal(layoutRevAction(rec, SIG), 'none', 'not redrawn either');
   assert.equal(JSON.stringify(layout), before);
@@ -276,7 +310,7 @@ test('gen 3 offer: declining (Keep my tabs) changes no tab, and the offer never 
   assert.match(tsx, /<button type="button" className="btn" onClick=\{onClose\}>\s*Keep my tabs/, 'Keep my tabs only closes the dialog');
   // The page asks newDefaultsOfferGen with today's slot types, after the generation and robot or file checks.
   assert.match(tsx, /if \(loadedUntouched\(rec, sig\)\) return;[\s\S]{0,600}const gen = newDefaultsOfferGen\(l\.layout, \(slot\) => slotDef\(slot\)\?\.type, rec\?\.offeredRev\);\s*if \(gen === null\) return;/);
-  assert.match(tsx, /gen === 3\s*\? "Kinetic's default tabs now have one Battery card/);
+  assert.match(tsx, /gen === 4\s*\? "Kinetic's default tabs have a new arrangement/);
 });
 
 test('freeLayoutName: the base name, else the first free number (names compare without case)', () => {
@@ -285,4 +319,56 @@ test('freeLayoutName: the base name, else the first free number (names compare w
   assert.equal(freeLayoutName('Kinetic defaults', ['Kinetic defaults']), 'Kinetic defaults 2');
   assert.equal(freeLayoutName('Kinetic defaults', ['kinetic DEFAULTS', 'Kinetic defaults 2']), 'Kinetic defaults 3');
   assert.equal(freeLayoutName('Kinetic defaults', new Set(['Kinetic defaults ', 'Kinetic defaults 3'])), 'Kinetic defaults 2');
+});
+
+// ------------------------------------------------------------------------------------------------ the faint grid (user 2026-12-18)
+
+test('Show grid: the user\'s own choice always wins; automatic shows it only while a blank layout is set up and unlocked', () => {
+  const setup = { sig: null, features: [], settingUp: true };
+  const plain = { sig: null, features: [] };
+  for (const rec of [null, plain, setup]) {
+    for (const locked of [false, true]) {
+      assert.equal(gridShown(true, rec, locked), true, 'on stays on');
+      assert.equal(gridShown(false, rec, locked), false, 'off stays off');
+    }
+  }
+  // Automatic (never chosen): hidden for the default tabs, a layout from the robot or a file, and any other layout...
+  assert.equal(gridShown(undefined, null, false), false);
+  assert.equal(gridShown(undefined, plain, false), false);
+  assert.equal(gridShown(undefined, { sig: 'S', features: [], gen: G }, false), false, 'the default tabs');
+  assert.equal(gridShown(undefined, { sig: null, features: [], origin: 'robot', originSig: SIG }, false), false, 'from the robot');
+  // ...shown while a layout set up from blank is unlocked, and hidden once it is locked.
+  assert.equal(gridShown(undefined, setup, false), true);
+  assert.equal(gridShown(undefined, setup, true), false);
+});
+
+test('Show grid: settingUp is kept by parse and merge, and cleared by naming it with undefined', () => {
+  assert.equal(parseLayoutAutoRecord('{"sig":null,"features":[],"settingUp":true}').settingUp, true);
+  assert.equal('settingUp' in parseLayoutAutoRecord('{"sig":null,"features":[],"settingUp":"yes"}'), false, 'only true');
+  assert.equal('settingUp' in parseLayoutAutoRecord('{"sig":null,"features":[]}'), false);
+  const on = mergeLayoutAutoRecord({ sig: 'S', features: ['a'], gen: G, offeredRev: 2 }, { settingUp: true });
+  assert.deepEqual(on, { sig: 'S', features: ['a'], gen: G, offeredRev: 2, settingUp: true });
+  assert.equal(mergeLayoutAutoRecord(on, { features: ['b'] }).settingUp, true, 'a patch that leaves it out keeps it');
+  assert.equal(markOffered(on).settingUp, true, 'and so does the offer');
+  const off = mergeLayoutAutoRecord(on, { settingUp: undefined });
+  assert.equal('settingUp' in off, false);
+  assert.deepEqual(off, { sig: 'S', features: ['a'], gen: G, offeredRev: 2 });
+});
+
+test('Show grid: a blank layout starts setup, the first lock ends it, and the defaults or a loaded layout never have it', () => {
+  const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+  const store = src('dashboard/layoutStore.ts');
+  assert.match(store, /if \(get\(\)\.layout\.tabs\.some\(\(t\) => t\.widgets\.length\)\) markSettingUp\(\);\s*commit\(/, 'Clear layout…');
+  assert.match(store, /if \(!get\(\)\.layout\.tabs\.length\) markSettingUp\(\);/, 'the first tab of a layout with no tabs');
+  assert.match(store, /if \(locked && rec\?\.settingUp\) patchLayoutAutoRecord\(name, \{ settingUp: undefined \}\);/, 'the first lock');
+  assert.match(store, /return \[gridShown\(choice, rec, locked\), setChoice\];/);
+  const dl = src('dashboard/defaultLayout.ts');
+  assert.match(dl, /originSig: undefined,\s*settingUp: undefined,\s*\}\);/, 'the default tabs');
+  assert.match(dl, /originSig: layoutSignature\(stored\?\.layout \?\? l\.layout\), settingUp: undefined \}\);/, 'from the robot or a file');
+  // The stored setting: unset is automatic (the old default true was never written, so a stored value is a choice).
+  const settings = src('dashboard/layoutSettings.ts');
+  assert.match(settings, /useAppSetting<boolean \| undefined>\(SHOW_GRID_KEY, undefined\);\s*return \[raw === true \|\| raw === false \? raw : undefined, setRaw\];/);
+  // The menu item keeps its words, and its check is what is shown; the lines still brighten while cards are arranged.
+  assert.match(src('dashboard/dashMenus.tsx'), /\{ label: 'Show grid', text: 'Show grid', checked: c\.showGrid, onSelect: \(\) => c\.setShowGrid\(!c\.showGrid\) \}/);
+  assert.match(src('dashboard/dashboard.css'), /\.grid-wrap\.show-grid \.grid-lines,\s*\.grid-wrap\.is-arranging \.grid-lines,/);
 });

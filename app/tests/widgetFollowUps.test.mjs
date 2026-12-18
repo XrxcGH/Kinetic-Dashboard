@@ -9,7 +9,7 @@
 //                  label as its accessible name and tooltip, so 3 x 2 default cards reach Show me how
 //   Readouts       the rows' scroll box keeps at least two rows (48 px); a fixed footer that would squeeze it more
 //                  scrolls with the rows
-//   Grid           with the side panel open, cards past the visible columns are shown inside them (reflowIntoCols)
+//   Grid           Fit to window off, with the side panel open, cards past the visible columns are shown inside them (reflowIntoCols)
 //                  without touching the saved layout; an edit there saves only what moved (settleOver)
 //   Shot table     the speed header may break after its slash, and the live strip spreads its wrapped lines
 // The modules are .tsx, so this bundles them with esbuild into a fresh OS temp folder; nothing is written inside the
@@ -495,9 +495,9 @@ test('Grid reflow and settle: any drop or move on free shown cells leaves a save
   }
 });
 
-test('Grid: the reflow is for the side panel only, and an edit saves only the card that moved', () => {
+test('Grid: the reflow is for the side panel with Fit to window off only, and an edit saves only the card that moved', () => {
   const tsx = read('src/dashboard/Grid.tsx');
-  assert.match(tsx, /view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
+  assert.match(tsx, /!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
   assert.match(tsx, /const panel = readLS\(SIDE_PANEL_VISIBLE_KEY\) === '1';/);
   assert.match(tsx, /else if \(!sameRect\(item, o\)\) applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
   assert.match(tsx, /if \(!reflowed\?\.size\) applyPositions\(tab\.id, l\);/, 'without a reflow, the grid saves as before');

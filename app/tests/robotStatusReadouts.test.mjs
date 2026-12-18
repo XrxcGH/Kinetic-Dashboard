@@ -331,8 +331,8 @@ test('readItems and bindsByRow tolerate older and hand-edited configs', () => {
   ]);
   assert.deepEqual(M.readItems({}), []);
   const b = M.bindsByRow(M.readoutsDefaults());
-  assert.deepEqual([...b.keys()], [0, 1, 2, 3, 4, 5]);
-  assert.equal(b.get(4).bind, 'gamePiece');
+  assert.deepEqual([...b.keys()], [0, 1, 2, 3, 4]);
+  assert.equal(b.get(3).bind, 'gamePiece');
 });
 
 test('readItems keeps a row look of beside or under and drops anything else (older rows have none: beside)', () => {
@@ -355,12 +355,12 @@ test('readItems keeps a row look of beside or under and drops anything else (old
 test('the Setup readouts resolve on a simulator-shaped robot: heading by name, position from the main pose', () => {
   const eff = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM });
   const items = eff.config.items;
-  assert.equal(items[0].topic, 'Robot/Status');
-  assert.equal(items[1].topic, 'Drive/HeadingDeg');
-  assert.equal(items[2].topic, 'Field/Robot');
+  // No Status row (Robot status shows it).
+  assert.equal(items[0].topic, 'Drive/HeadingDeg');
+  assert.equal(items[1].topic, 'Field/Robot');
+  assert.equal(items[2].topic, '');
   assert.equal(items[3].topic, '');
-  assert.equal(items[4].topic, '');
-  assert.equal(items[5].topic, 'Limelight/valid');
+  assert.equal(items[4].topic, 'Limelight/valid');
   assert.equal(eff.state, 'resolved');
 });
 
@@ -526,12 +526,13 @@ test('render Robot status: the Dashboard data row and next step read the real co
   assert.doesNotMatch(render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }), /Dashboard data/);
 });
 
-test('render Readouts: values, the status glyph, and unresolved rows folded into the footer', () => {
+test('render Readouts: values, the yes glyph, and unresolved rows folded into the footer', () => {
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM }).config;
   const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 }, true);
   assert.match(html, /<dl class="rdout-rows"/);
-  assert.match(html, /Ready to run/);
-  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Ready to run<\/span>/);
+  // No Status row: Robot status shows it.
+  assert.doesNotMatch(html, /Ready to run/);
+  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Yes<\/span>/);
   // Nothing truncates (§6.4): the value wraps, the units join its last number, and a position breaks only between x
   // and y (non-breaking spaces everywhere else).
   assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
@@ -620,7 +621,7 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   const empty = render(READOUTS(), M.readoutsDefaults(), connected({ topics: {}, values: {} }), SIZE_4x4);
   assert.match(empty, /No readouts yet/);
   // The hint lists the rows with the Oxford comma.
-  assert.match(empty, /these rows yet: Status, Heading, Position, Tags seen, Game piece, and Target in view\./);
+  assert.match(empty, /these rows yet: Heading, Position, Tags seen, Game piece, and Target in view\./);
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
   // A topic the user chose that the robot does not publish: a warning word with its glyph.

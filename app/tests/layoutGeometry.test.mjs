@@ -3,9 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FIT_MIN_SCALE,
+  FIT_MIN_EXTENTS,
   findFreeSpot,
+  fitExtents,
   fitLayout,
+  fitOffset,
   fitScale,
   fitToMinSizes,
   isFree,
@@ -180,26 +182,68 @@ test('layoutExtents: the widest and the tallest tab, counted separately', () => 
   assert.deepEqual(layoutExtents({ version: 1, tabs: [] }), { cols: 0, rows: 0 });
 });
 
-test('fitScale: a layout that fits is never enlarged', () => {
-  // 20 x 11 cells of 64 px with a 10 px gap: 1290 x 714 px
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1290, h: 714 }, 64, 10), 1, 'exactly the view');
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 1000 }, 64, 10), 1, 'a larger view');
-  assert.equal(fitScale({ cols: 0, rows: 0 }, { w: 800, h: 600 }, 64, 10), 1, 'an empty layout');
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 0, h: 0 }, 64, 10), 1, 'a grid not measured yet');
+// The default tabs' design grid: 24 x 13 cells of 64 px with a 10 px gap, 1546 x 842 px (plans/default-tabs-2).
+const DESIGN = { cols: 24, rows: 13 };
+
+test('fitScale: scales up to fill a larger area, bound by the tighter side (user 2026-12-18)', () => {
+  // 1920 x 1080: the dashboard area is 1674 x 899 (1920 - 224 nav - 20 padding - 2 border; 1080 - 181 chrome)
+  assert.equal(fitScale(DESIGN, { w: 1674, h: 899 }, 64, 10), 1.067, 'height bound: 899 / 842');
+  // 2560 x 1440: 2314 x 1259
+  assert.equal(fitScale(DESIGN, { w: 2314, h: 1259 }, 64, 10), 1.495);
+  assert.equal(fitScale(DESIGN, { w: 1546, h: 842 }, 64, 10), 1, 'exactly the design size');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 1000 }, 64, 10), 1.4, 'a smaller layout fills a larger view: 1000 / 714');
 });
 
-test('fitScale: shrinks to the tighter side, rounded down to a thousandth', () => {
-  // 1366 x 768 laptop, grid about 1100 x 590: height is the tighter side (590 / 714 = 0.8263...)
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1100, h: 590 }, 64, 10), 0.826);
+test('fitScale: scales down to fit, rounded down to a thousandth, so the scaled layout fits', () => {
+  // 1366 x 768: 1120 x 587, height bound (587 / 842 = 0.6971...)
+  assert.equal(fitScale(DESIGN, { w: 1120, h: 587 }, 64, 10), 0.697);
   // width the tighter side: 1000 / 1290 = 0.7751...
   assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1000, h: 700 }, 64, 10), 0.775);
-  const s = fitScale({ cols: 20, rows: 11 }, { w: 1100, h: 590 }, 64, 10);
-  assert.ok((20 * 64 + 10) * s <= 1100 && (11 * 64 + 10) * s <= 590, 'the scaled layout fits the view');
+  const s = fitScale(DESIGN, { w: 1120, h: 587 }, 64, 10);
+  assert.ok((24 * 64 + 10) * s <= 1120 && (13 * 64 + 10) * s <= 587, 'the scaled layout fits the view');
 });
 
-test('fitScale: never below the floor (the grid scrolls there)', () => {
-  assert.equal(FIT_MIN_SCALE, 0.75);
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10), FIT_MIN_SCALE);
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10, 0.5), 0.5, 'a lower floor: 0.496 is raised to it');
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 900, h: 700 }, 64, 10, 0.5), 0.697, 'above a lower floor: the fitting scale');
+test('fitScale: opening the side panel narrows the area, so the whole layout gets smaller', () => {
+  const closed = fitScale(DESIGN, { w: 1674, h: 899 }, 64, 10);
+  // the side panel (304 px and its 10 px gap) beside the grid: 1360 px wide, now bound by the width
+  const open = fitScale(DESIGN, { w: 1360, h: 899 }, 64, 10);
+  assert.equal(open, 0.879);
+  assert.ok(open < closed);
+});
+
+test('fitScale: no floor, so a small window never scrolls', () => {
+  // 1024 x 640 (short window chrome 173, nav rail 64): 938 x 467, well under the 1.9.1 floor of 0.75
+  assert.equal(fitScale(DESIGN, { w: 938, h: 467 }, 64, 10), 0.554);
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10), 0.496);
+  assert.equal(fitScale(DESIGN, { w: 1, h: 1 }, 64, 10), 0.001, 'a tiny view still gives a real scale');
+  assert.equal(fitScale({ cols: 0, rows: 0 }, { w: 800, h: 600 }, 64, 10), 1, 'an empty layout');
+  assert.equal(fitScale(DESIGN, { w: 0, h: 0 }, 64, 10), 1, 'a grid not measured yet');
+});
+
+test('fitExtents: a layout smaller than FIT_MIN_EXTENTS counts as that size (one card is not blown up)', () => {
+  assert.deepEqual(FIT_MIN_EXTENTS, { cols: 12, rows: 7 });
+  assert.deepEqual(fitExtents({ cols: 0, rows: 0 }, 64), { cols: 12, rows: 7 });
+  assert.deepEqual(fitExtents({ cols: 3, rows: 2 }, 64), { cols: 12, rows: 7 });
+  assert.deepEqual(fitExtents(DESIGN, 64), DESIGN, 'the default tabs are larger');
+  assert.deepEqual(fitExtents({ cols: 30, rows: 4 }, 64), { cols: 30, rows: 7 }, 'each side on its own');
+  // in cells of another grid size: 12 x 7 cells of 64 px are 16 x 10 cells of 48 px (rounded up)
+  assert.deepEqual(fitExtents({ cols: 0, rows: 0 }, 48), { cols: 16, rows: 10 });
+  assert.equal(fitScale(fitExtents({ cols: 3, rows: 2 }, 64), { w: 1674, h: 899 }, 64, 10), 1.962, 'one small card: 899 / 458, not 899 / 138');
+});
+
+test('fitOffset: the scaled layout is centered in the view', () => {
+  const view = { w: 1674, h: 899 };
+  const s = fitScale(DESIGN, view, 64, 10);
+  const o = fitOffset(DESIGN, view, 64, 10, s);
+  // the spare room splits evenly: left + layout + right is the view
+  assert.ok(Math.abs((2 * o.x + 1546) * s - view.w) < 0.01, `width ${(2 * o.x + 1546) * s}`);
+  assert.ok(o.y >= 0 && o.y < 1, 'the bound side has (almost) no spare room');
+  // the side panel open: bound by the width, the spare room is above and below
+  const open = { w: 1360, h: 899 };
+  const so = fitScale(DESIGN, open, 64, 10);
+  const oo = fitOffset(DESIGN, open, 64, 10, so);
+  assert.ok(oo.x < 1);
+  assert.ok(Math.abs((2 * oo.y + 842) * so - open.h) < 0.01);
+  assert.deepEqual(fitOffset(DESIGN, { w: 0, h: 0 }, 64, 10, 1), { x: 0, y: 0 });
+  assert.deepEqual(fitOffset(DESIGN, { w: 500, h: 300 }, 64, 10, 1), { x: 0, y: 0 }, 'never negative');
 });

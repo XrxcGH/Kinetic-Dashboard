@@ -20,7 +20,7 @@ import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
-import { palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
+import { fitScaleOf, palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
@@ -451,6 +451,11 @@ export function FieldView({
   const sizeRef = useRef({ width: 0, height: 0 });
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  /** Screen px per CSS px of the drawing at `el`: the UI zoom times the Dashboard's Fit to window scale (read now: it
+   * changes without a resize). */
+  const screenZoom = (el: Element | null) => zoomRef.current * fitScaleOf(el);
+  /** The screen zoom the canvas was last drawn at, so a new Fit to window scale redraws it sharp. */
+  const drawnZoomRef = useRef(0);
   const projectRef = useRef(fp.project);
   projectRef.current = fp.project;
 
@@ -490,9 +495,11 @@ export function FieldView({
     const canvas = canvasRef.current;
     const { width: w, height: h } = sizeRef.current;
     if (!canvas || w < 4 || h < 4) return;
-    // Backing store at full screen resolution; the context draws in CSS px (the zoom folded into its transform).
-    const z = zoomRef.current;
-    const ctx = prepCanvas(canvas, w * z, h * z);
+    // Backing store at full screen resolution; the context draws in CSS px (the zoom folded into its transform, so the
+    // backing store takes the device pixel ratio alone: the Fit to window scale is in z already).
+    const z = screenZoom(canvas);
+    drawnZoomRef.current = z;
+    const ctx = prepCanvas(canvas, w * z, h * z, window.devicePixelRatio || 1);
     if (!ctx) return;
     if (z !== 1) ctx.scale(z, z);
     const c = cfgRef.current;
@@ -1220,11 +1227,11 @@ export function FieldView({
     const el = boxRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const z = zoomRef.current;
+    const z = screenZoom(el);
     const width = r.width / z;
     const height = r.height / z;
     const s = sizeRef.current;
-    if (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5) return;
+    if (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5 && Math.abs(drawnZoomRef.current - z) < 0.001) return;
     sizeRef.current = { width, height };
     if (drawFrame()) markDirty();
   };
@@ -1236,7 +1243,14 @@ export function FieldView({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => fitRef.current());
     ro.observe(el);
-    return () => ro.disconnect();
+    // A new Fit to window scale is a transform (no resize): redraw at the new screen resolution.
+    const grid = el.closest('.grid-wrap');
+    const mo = grid && typeof MutationObserver !== 'undefined' ? new MutationObserver(() => fitRef.current()) : null;
+    if (grid) mo?.observe(grid, { attributes: true, attributeFilter: ['data-fit-scale'] });
+    return () => {
+      ro.disconnect();
+      mo?.disconnect();
+    };
   }, []);
 
   // Redraw on data, config, and trail changes (a new size is drawn by fitCanvas).  Only this widget's own topics count: the store's values
@@ -1402,7 +1416,7 @@ export function FieldView({
     const el = canvasRef.current;
     if (!v || !el) return null;
     const r = el.getBoundingClientRect();
-    const z = zoomRef.current; // screen px -> the drawing's CSS px
+    const z = screenZoom(el); // screen px -> the drawing's CSS px
     return toField(v, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
   }
 
