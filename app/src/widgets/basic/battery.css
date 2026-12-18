@@ -1,0 +1,20 @@
+/* The Battery card's bar (graphs.tsx Battery): the voltage view's track, fill, limit notches, and scale (basic.css
+   .bw-bar-*), placed under the volts.  The fill takes the card's status color, so amber and red never stand alone: the
+   word or glyph in the head says Low or Replace. */
+.bw-battery-bar {
+  flex: none;
+  min-width: 0;
+}
+.bw-battery-bar > .bw-bar-track {
+  margin-top: 0;
+}
+.bw-battery-bar > .bw-ticks {
+  display: block;
+  margin-top: 3px;
+}
+.bw-battery.warn .bw-battery-bar .bw-bar-fill {
+  background: var(--warn);
+}
+.bw-battery.err .bw-battery-bar .bw-bar-fill {
+  background: var(--stop);
+}

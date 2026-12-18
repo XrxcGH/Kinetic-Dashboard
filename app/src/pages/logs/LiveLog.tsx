@@ -134,15 +134,16 @@ export function LiveLog() {
         <div className="spacer" />
         {paused && (
           <span className="log-paused-banner" role="status">
-            <Icon name="pause" size={12} /> Paused
+            <Icon name="pause" size={12} /> Frozen
           </span>
         )}
+        {/* Freeze, not Pause (as on the Graph card): next to live robot data "Pause" reads like pausing the robot. */}
         <button
           className={`btn small ${paused ? 'go' : ''}`}
           onClick={() => setPaused(!paused)}
           title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
         >
-          <Icon name={paused ? 'play' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause'}
+          {paused ? 'Unfreeze' : 'Freeze'}
         </button>
         <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
           <Icon name="download" size={14} /> Export

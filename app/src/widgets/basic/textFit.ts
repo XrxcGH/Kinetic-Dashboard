@@ -1,5 +1,6 @@
-// Fitting text into a widget: a quick width estimate, the font size for one line, real measurements with the app's
-// faces (cached until a web font loads), and the best font size for text that may wrap.  Re-exported by common.tsx.
+// Fitting text into a widget: a quick width estimate, the font size for one line (snapped to the display steps), real
+// measurements with the app's faces (cached until a web font loads), and the best font size for text that may wrap.
+// Re-exported by common.tsx.
 import { useSyncExternalStore } from 'react';
 import { cssVar } from '../../lib/theme';
 
@@ -16,9 +17,30 @@ export function emWidth(text: string, mono = false): number {
   return w;
 }
 
-/** Font size (px) for a line that is `em` wide (in em) inside w x h; `line` is the line height as a multiple. */
+/**
+ * Display sizes (px) for big live numbers.  A size fitted to the card snaps down to the largest step that fits, so
+ * similar cards show the same size instead of a slightly different one each.
+ */
+export const DISPLAY_STEPS = [18, 24, 32, 44, 60, 80] as const;
+
+/**
+ * `px` snapped down to the largest display step at or under it.  Under the smallest step the size stays as it is (it
+ * is body-sized text already), and over the largest it keeps fitting (a Large text card on a big card keeps growing).
+ */
+export function displayStep(px: number): number {
+  const top = DISPLAY_STEPS[DISPLAY_STEPS.length - 1];
+  if (!(px >= DISPLAY_STEPS[0]) || px > top) return px;
+  let step: number = DISPLAY_STEPS[0];
+  for (const s of DISPLAY_STEPS) if (s <= px) step = s;
+  return step;
+}
+
+/**
+ * Font size (px) for a line that is `em` wide (in em) inside w x h; `line` is the line height as a multiple.  The size
+ * snaps down to a display step (displayStep), so it never grows past what fits.
+ */
 export function fitSize(w: number, h: number, em: number, min = 11, max = 160, line = 1.2): number {
-  return Math.max(min, Math.min(max, (w * 0.96) / Math.max(em, 0.5), h / line));
+  return displayStep(Math.max(min, Math.min(max, (w * 0.96) / Math.max(em, 0.5), h / line)));
 }
 
 // ------------------------------------------------------------------------------------------------ measuring text

@@ -144,3 +144,39 @@ export function fitLayout(layout: DashboardLayout): { layout: DashboardLayout; g
   });
   return { layout: grown ? { ...layout, tabs } : layout, grown, moved };
 }
+
+// ------------------------------------------------------------------------------------------------ fit to window
+
+/**
+ * The smallest scale Fit to window uses (app setting 'fitToWindow').  At 0.75 a 12 px label draws at 9 px; a layout
+ * that needs less than this is drawn at this scale and scrolls, as it does without the setting.
+ */
+export const FIT_MIN_SCALE = 0.75;
+
+/**
+ * The cells a layout spans: the widest and the tallest of its tabs (columns and rows are counted separately, so one
+ * wide tab and one tall tab both count).  An empty layout spans 0 x 0.
+ */
+export function layoutExtents(layout: DashboardLayout): { cols: number; rows: number } {
+  let cols = 0;
+  let rows = 0;
+  for (const t of layout.tabs) {
+    for (const w of t.widgets) {
+      cols = Math.max(cols, w.x + w.w);
+      rows = Math.max(rows, w.y + w.h);
+    }
+  }
+  return { cols, rows };
+}
+
+/**
+ * The scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px:
+ * 1 when it fits already (a layout is never enlarged), else the larger of the fitting scale and `min` (below that
+ * the grid scrolls).  Rounded down to a thousandth, so a resize by a fraction of a pixel does not change it.
+ */
+export function fitScale(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number, min: number = FIT_MIN_SCALE): number {
+  if (extents.cols <= 0 || extents.rows <= 0 || view.w <= 0 || view.h <= 0 || cell <= 0) return 1;
+  const s = Math.min(view.w / (extents.cols * cell + gap), view.h / (extents.rows * cell + gap));
+  if (!(s < 1)) return 1;
+  return Math.max(min, Math.floor(s * 1000) / 1000);
+}

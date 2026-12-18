@@ -1,7 +1,10 @@
-// Dashboard tab strip (the purple bar on top of the canvas): pill tabs with a mode tag and a close button.
-// Select with a click or the arrow keys, rename with a double-click or F2, reorder by dragging (or Alt+arrow), and
-// right-click for the mode (automatic tab switching), duplicate, export, and delete.  When the tabs do not fit, the
-// close buttons are left out; if they still do not fit, the strip fades at the hidden side and shows scroll arrows.
+// Dashboard tab strip (the purple bar on top of the canvas): pill tabs with a mode tag (left out when the name already
+// says the mode, tabChip.ts) and a menu button.  Select with a click or the arrow keys, rename with a double-click or F2,
+// reorder by dragging (or Alt+arrow), and open the tab's menu (its button, a right-click, or the menu key) for the mode
+// (automatic tab switching), duplicate, export, and Delete tab (with its confirmation).  While the layout is locked the
+// strip has no editing controls: no menu buttons, no + button, and no renaming, reordering, or deleting; the menu keeps
+// the mode and export.  When the tabs do not fit, the menu buttons are left out; if they still do not fit, the strip
+// fades at the hidden side and shows scroll arrows.
 // The page's tools (Auto tabs, Lock, Saved, and the side-panel toggle) sit at the right end, outside the tab list, in
 // a "Dashboard tools" group that gives way by levels (useFitLevel) instead of clipping (TITLEBAR-SPEC section 4.3).
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -11,6 +14,7 @@ import {
   addTab,
   deleteTab,
   duplicateTab,
+  ensureUnlocked,
   exportTabJson,
   moveTab,
   renameTab,
@@ -28,13 +32,12 @@ import { IS_MAC, shortcutLabel } from '../lib/platform';
 import { plural } from '../lib/text';
 import { saveTextFile } from '../lib/files';
 import { useFitLevel } from '../shell/useFitLevel';
+import { MODE_TAG, showModeChip } from './tabChip';
 
-/** Short tag shown inside a tab that follows the robot. */
-const MODE_TAG: Record<TabMode, string> = { none: '', auto: 'Auto', teleop: 'TeleOp', testing: 'Test', disabled: 'Setup' };
 /** The words read for a tab's mode (the tag is short; the name says when the tab opens). */
 const MODE_SPOKEN: Record<TabMode, string> = { none: '', auto: 'Autonomous', teleop: 'TeleOp', testing: 'Testing', disabled: 'Setup, when no OpMode runs' };
-/** Width a tab's close button takes (button plus gap); compact tabs leave it out. */
-const CLOSE_W = 30;
+/** Width a tab's menu button takes (button plus gap); compact tabs and a locked layout leave it out. */
+const MENU_W = 30;
 
 /** Id of the grid panel that every dashboard tab controls (DashboardPage renders it). */
 export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
@@ -59,8 +62,9 @@ function toolsContentWidth(el: HTMLElement | null): number {
   return el.scrollWidth - free;
 }
 
-/** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout). */
+/** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout).  Not while locked. */
 export async function promptNewTab() {
+  if (!ensureUnlocked('add a tab')) return;
   const name = await askText({
     title: 'New tab',
     label: 'Tab name',
@@ -74,11 +78,13 @@ export async function promptNewTab() {
 export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?: string } = {}) {
   const tabs = useLayout((s) => s.layout.tabs);
   const activeId = useLayout((s) => s.activeTabId);
+  // Locked: no editing controls on the strip (no menu buttons, no + button) and no renaming, reordering, or deleting.
+  const locked = useLayout((s) => s.locked);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; tab: DashboardTab } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIdx, setDropIdx] = useState<number | null>(null);
-  // When the tabs do not fit: close buttons are left out (compact), and the strip fades and shows scroll arrows.
+  // When the tabs do not fit: menu buttons are left out (compact), and the strip fades and shows scroll arrows.
   const [fit, setFit] = useState({ compact: false, canLeft: false, canRight: false });
   const stripRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -87,6 +93,11 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
   const lefts = useRef(new Map<string, number>());
 
   const pick = (id: string) => selectTab(id, true, currentOpModeKey());
+
+  // Locking the layout ends a rename in progress (its name is not applied).
+  useEffect(() => {
+    if (locked) setRenaming(null);
+  }, [locked]);
 
   // Measure whether the tabs fit, on every size change of the strip, the list, or a tab, and on scroll.
   useEffect(() => {
@@ -100,9 +111,9 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
         const overflow = list.scrollWidth > list.clientWidth + 1;
         let compact = cur.compact;
         if (!compact && overflow) compact = true;
-        // Leave compact mode only when the full tabs (with their close buttons) would fit beside the + button and the
-        // tools as they are now.
-        else if (compact && !overflow && strip.clientWidth - 60 - toolsContentWidth(toolsRef.current) >= list.scrollWidth + tabs.length * CLOSE_W) compact = false;
+        // Leave compact mode only when the full tabs (with their menu buttons, none while locked) would fit beside the +
+        // button and the tools as they are now.
+        else if (compact && !overflow && strip.clientWidth - 60 - toolsContentWidth(toolsRef.current) >= list.scrollWidth + tabs.length * (locked ? 0 : MENU_W)) compact = false;
         const canLeft = list.scrollLeft > 1;
         const canRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
         return cur.compact === compact && cur.canLeft === canLeft && cur.canRight === canRight ? cur : { compact, canLeft, canRight };
@@ -122,7 +133,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
       list.removeEventListener('scroll', schedule);
       cancelAnimationFrame(raf);
     };
-  }, [tabs, fit.compact]);
+  }, [tabs, fit.compact, locked]);
 
   const scrollTabs = (dir: number) => {
     const el = listRef.current;
@@ -177,12 +188,18 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
 
   const menuItems = (t: DashboardTab): MenuEntry[] => {
     const idx = tabs.findIndex((x) => x.id === t.id);
+    // While locked, the menu keeps what does not rearrange the tabs: the mode and export.
+    const edits: MenuEntry[] = locked
+      ? []
+      : [
+          { label: 'Rename', icon: <DashIcon name="rename" />, shortcut: 'F2', onSelect: () => setRenaming(t.id) },
+          { label: 'Duplicate', icon: <DashIcon name="duplicate" />, onSelect: () => duplicateTab(t.id) },
+          { label: 'Move left', icon: <DashIcon name="moveLeft" />, shortcut: 'Alt+←', disabled: idx <= 0, onSelect: () => moveTab(t.id, idx - 1) },
+          { label: 'Move right', icon: <DashIcon name="moveRight" />, shortcut: 'Alt+→', disabled: idx >= tabs.length - 1, onSelect: () => moveTab(t.id, idx + 1) },
+        ];
     return [
       { kind: 'title', label: t.name },
-      { label: 'Rename', icon: <DashIcon name="rename" />, shortcut: 'F2', onSelect: () => setRenaming(t.id) },
-      { label: 'Duplicate', icon: <DashIcon name="duplicate" />, onSelect: () => duplicateTab(t.id) },
-      { label: 'Move left', icon: <DashIcon name="moveLeft" />, shortcut: 'Alt+←', disabled: idx <= 0, onSelect: () => moveTab(t.id, idx - 1) },
-      { label: 'Move right', icon: <DashIcon name="moveRight" />, shortcut: 'Alt+→', disabled: idx >= tabs.length - 1, onSelect: () => moveTab(t.id, idx + 1) },
+      ...edits,
       { kind: 'title', label: 'Open this tab automatically' },
       ...TAB_MODES.map((m) => ({
         label: m.label,
@@ -193,7 +210,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
       })),
       { kind: 'sep' },
       { label: 'Export tab as JSON…', icon: <DashIcon name="export" />, onSelect: () => void exportTab(t) },
-      { label: 'Delete tab…', icon: <DashIcon name="trash" />, shortcut: 'Delete', danger: true, onSelect: () => void remove(t) },
+      ...(locked ? [] : [{ label: 'Delete tab…', icon: <DashIcon name="trash" />, shortcut: 'Delete', danger: true, onSelect: () => void remove(t) }]),
     ];
   };
 
@@ -209,6 +226,8 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
     if (e.target !== e.currentTarget) return;
     let next = -1;
+    // Locked: the keys still pick a tab and open its menu; nothing renames, moves, or deletes one.
+    if (locked && (e.altKey || e.key === 'F2' || e.key === 'Delete' || (IS_MAC && e.key === 'Backspace'))) return;
     if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       // Alt+arrow moves the tab itself.
       e.preventDefault();
@@ -278,6 +297,8 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
           const mode = t.mode ?? 'none';
           const modeInfo = TAB_MODES.find((m) => m.mode === mode);
           const dropClass = dropIdx === i && dragId && dragId !== t.id ? (i > dragFrom ? 'drop-after' : 'drop-before') : '';
+          const chip = showModeChip(t.name, mode);
+          const menuButton = !locked && !fit.compact && renaming !== t.id;
           return (
             <div
               key={t.id}
@@ -286,17 +307,20 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
               role="tab"
               aria-selected={active}
               aria-controls={DASH_GRID_PANEL_ID}
-              // The name and mode only (the close button is a mouse shortcut for Delete, middle-click, and the menu).
+              // The name and mode only (the menu button is a mouse shortcut for the menu key and a right-click).
               aria-label={renaming === t.id ? undefined : `${t.name}${mode !== 'none' ? `, opens automatically for ${MODE_SPOKEN[mode]}` : ''}`}
-              aria-keyshortcuts="F2 Delete Alt+ArrowLeft Alt+ArrowRight"
+              aria-keyshortcuts={locked ? undefined : 'F2 Delete Alt+ArrowLeft Alt+ArrowRight'}
               tabIndex={active ? 0 : -1}
               className={`dash-tab ${active ? 'active' : ''} ${dragId === t.id ? 'dragging' : ''} ${dropClass}`}
+              // With no menu button at its end, the tab's padding is even on both sides (12 px after a chip, as compact
+              // tabs have).
+              style={!menuButton ? { paddingRight: chip ? 12 : 14 } : undefined}
               onClick={() => pick(t.id)}
-              onDoubleClick={() => setRenaming(t.id)}
+              onDoubleClick={() => !locked && setRenaming(t.id)}
               onKeyDown={(e) => renaming !== t.id && onKeyDown(e, i)}
               onAuxClick={(e) => {
-                // Middle click closes, like browser tabs.
-                if (e.button === 1) {
+                // Middle click closes, like browser tabs (not while the layout is locked).
+                if (e.button === 1 && !locked) {
                   e.preventDefault();
                   void remove(t);
                 }
@@ -305,7 +329,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
                 e.preventDefault();
                 setMenu({ x: e.clientX, y: e.clientY, tab: t });
               }}
-              draggable={renaming !== t.id}
+              draggable={!locked && renaming !== t.id}
               onDragStart={(e) => {
                 setDragId(t.id);
                 e.dataTransfer.setData('text/plain', t.name);
@@ -332,7 +356,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
               title={
                 renaming === t.id
                   ? undefined
-                  : `${t.name}${mode !== 'none' && modeInfo ? `\n${modeInfo.hint}` : ''}\nDouble-click to rename, drag to reorder, right-click for options${i < 9 ? `. Key ${i + 1} opens it.` : '.'}`
+                  : `${t.name}${mode !== 'none' && modeInfo ? `\n${modeInfo.hint}` : ''}\n${locked ? 'Right-click for options' : 'Double-click to rename, drag to reorder, right-click for options'}${i < 9 ? `. Key ${i + 1} opens it.` : '.'}`
               }
             >
               {renaming === t.id ? (
@@ -363,25 +387,28 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
                   <span className="truncate">{t.name}</span>
                 </span>
               )}
-              {mode !== 'none' && (
+              {chip && (
                 <span className="dash-tab-mode" aria-hidden>
                   {MODE_TAG[mode]}
                 </span>
               )}
-              {renaming !== t.id && !fit.compact && (
+              {menuButton && (
+                // The tab's menu (Delete tab is in it, with its confirmation): a small round button (dashboard.css
+                // .dash-tab-menu: shown on hover, focus, and the active tab).
                 <button
-                  className="dash-tab-close"
+                  className="dash-tab-menu"
                   tabIndex={-1}
                   aria-hidden
-                  aria-label={`Delete the tab ${t.name}`}
-                  title="Delete this tab"
+                  aria-label={`Options for the tab ${t.name}`}
+                  title="Tab options"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void remove(t);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenu({ x: r.left, y: r.bottom + 4, tab: t });
                   }}
                   onDoubleClick={(e) => e.stopPropagation()}
                 >
-                  <DashIcon name="close" size={12} />
+                  <DashIcon name="caret" size={12} />
                 </button>
               )}
             </div>
@@ -393,9 +420,11 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
           <DashIcon name="moveRight" size={14} />
         </button>
       )}
-      <button className="dash-tab-add" onClick={() => void promptNewTab()} aria-label="Add a tab" title="Add a tab">
-        <DashIcon name="plus" size={16} />
-      </button>
+      {!locked && (
+        <button className="dash-tab-add" onClick={() => void promptNewTab()} aria-label="Add a tab" title="Add a tab">
+          <DashIcon name="plus" size={16} />
+        </button>
+      )}
       {tools != null && (
         <div className="dash-strip-tools" role="group" aria-label="Dashboard tools" data-level={toolsLevel} ref={toolsRef}>
           <DashToolsLevel.Provider value={toolsLevel}>{tools}</DashToolsLevel.Provider>

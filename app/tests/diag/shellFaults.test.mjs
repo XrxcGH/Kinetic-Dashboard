@@ -287,7 +287,7 @@ test('a replay never toasts a hub warning or latches a trip (a recording is not 
 
 test('the fault chip: a button that opens the Hubs card, shortened last, full text in title and label', () => {
   const src = read('src/shell/StatusBar.tsx');
-  assert.match(src, /const LV_SHORT_FAULT = 7;/);
+  assert.match(src, /const LV_SHORT_FAULT = 4;/);
   assert.match(src, /useFitLevel\(barRef, LV_SHORT_FAULT, fitKey\)/);
   assert.match(src, /const fitKey = \[[^\]]*fault\?\.text[^\]]*\]/, 'the fit starts over when the chip text changes');
   assert.match(src, /<button type="button" className="statusbar-item statusbar-fault" onClick=\{\(\) => navigate\('hardware', \{ focus: 'hubs' \}\)\} title=\{fault\.tip\} aria-label=\{fault\.label\}>/);

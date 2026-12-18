@@ -44,7 +44,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 1. Turn the robot on and wait for the Control Hub's Wi-Fi.
 2. Join the robot's Wi-Fi network on the laptop (the same network the Driver Station uses).
-3. Open Kinetic. It connects to `192.168.43.1` by itself, on port 5810 (or 5812, which the robot uses when 5810 is taken or NextFTC needs it); the dot in the connection bar (the row under Kinetic's title bar) turns **green**, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)** with the latency in ms.
+3. Open Kinetic. It connects to `192.168.43.1` by itself, on port 5810 (or 5812, which the robot uses when 5810 is taken or NextFTC needs it); the dot in the connection bar (the row under Kinetic's title bar) turns **green** with the latency in ms beside the robot's name, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)**.
 
 | Robot controller | Address |
 |---|---|
@@ -64,9 +64,9 @@ From top to bottom, the window has:
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
 | **Side menu** (left) | The pages below. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
-| **Connection bar** | The robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the mode button (it switches between Ink, the dark mode, and Paper, the light mode). |
+| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the mode button (it switches between Ink, the dark mode, and Paper, the light mode). |
 | **Page** | The page you opened. |
-| **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version, on every page. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
+| **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), an update chip when a new version is ready, and the app version, on every page. The connection bar above shows the robot, its OpMode, the latency, and the battery, so the status bar does not repeat them. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
 
 | Page | What it is for |
 |---|---|

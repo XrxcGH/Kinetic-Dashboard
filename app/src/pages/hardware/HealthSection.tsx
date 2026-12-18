@@ -2,7 +2,9 @@
 // "Live hub readings" switch, the Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
 // voltage gap between hubs, one row per hub, and Motor current), the Link and power card (the laptop link and the
 // robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
-// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  The empty slot
+// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
+// Hubs card's switch turns on hub readings only (1 Hz); the page's Live readings (top right) turns on every device at
+// its rate.  The empty slot
 // data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS } from '@shared/protocol';
@@ -22,6 +24,7 @@ import { Icon } from '../../components/icons';
 import { PanelCard } from '../../components/panelKit';
 import { ExternalLink, GM0_BULK_URL, HubLedHelpButton } from '../../components/diag/HubLedHelp';
 import { useHubSampling } from '../../components/diag/useHubSampling';
+import { useHwMonitor } from '../../robot/hw';
 import { bulkOffHubs, hubTopicNames, valuesOf, versionParts } from '../../components/diag/diagSample';
 import { listText } from '../../lib/text';
 import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidget';
@@ -89,6 +92,7 @@ function HubWarnings() {
 function HubsCard() {
   const ref = useRef<HTMLDivElement>(null);
   const { live, setLive } = useHubSampling(ref, 'hubsCard');
+  const monitorOn = useHwMonitor((s) => s.enabled);
   const status = useRobot((s) => s.status);
   const source = useRobot((s) => s.source);
   const host = useRobot((s) => s.host);
@@ -150,7 +154,7 @@ function HubsCard() {
               </span>
             </div>
           )}
-          {connected && !live && diag && rows.length > 0 && (
+          {connected && !live && !monitorOn && diag && rows.length > 0 && (
             <div className="sp-note">
               <span aria-hidden>ⓘ</span>
               <span>Turn on Live hub readings to see each hub's voltage, current, and temperature.</span>
