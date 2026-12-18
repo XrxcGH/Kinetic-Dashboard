@@ -50,6 +50,15 @@ import java.util.Map;
  *
  * <p>Never throws. Thread-safe. Competition mode reads the same files (matches need the measurements) and sends nothing
  * to the app; its log line goes only to the robot log.
+ *
+ * <p>{@link #parse(String)} reads {@code robot3d.json} text with no robot, storage folder, or APK asset, so a desktop
+ * (JVM) test can check the CAD-measured offsets:
+ *
+ * <pre>
+ *   KineticRobot.Parsed robot = KineticRobot.parse(new String(Files.readAllBytes(path), "UTF-8"));
+ *   assertTrue(robot.error(), robot.ok());
+ *   assertEquals(6.5, robot.poi("Camera").xIn, 1e-9);
+ * </pre>
  */
 public final class KineticRobot {
     /** The file name of the robot model sidecar. */
@@ -72,15 +81,19 @@ public final class KineticRobot {
     /** Limelight 3A field of view (the app's camera preset): the default for a bad camera value. */
     private static final double DEFAULT_HFOV = 54.5, DEFAULT_VFOV = 42;
 
+    /** Why a text was refused (internal codes; {@link Parsed#error()} gives the sentence). */
+    private static final int OK = 0, ERR_NO_TEXT = 1, ERR_TOO_LONG = 2, ERR_JSON = 3, ERR_NOT_OBJECT = 4,
+            ERR_FORMAT = 5, ERR_VERSION = 6, ERR_INTERNAL = 7;
+
     private static final Object LOCK = new Object();
-    private static final Data EMPTY = new Data(new Poi[0]);
+    private static final Parsed EMPTY = new Parsed(new Poi[0], OK, null, 0, 0, null);
     /**
      * No storage folder and no asset provider yet (Kinetic has not started): no POIs, and not kept, so a call made before
      * Kinetic starts does not hide the file for the rest of the run.
      */
-    private static final Data NO_SOURCES = new Data(new Poi[0]);
+    private static final Parsed NO_SOURCES = new Parsed(new Poi[0], OK, null, 0, 0, null);
     /** The parsed file; null until the first call (and while there are no sources). */
-    private static volatile Data data;
+    private static volatile Parsed data;
 
     // test sources (package-private hooks): when set, they replace the core's storage folder, assets, and APK time
     private static volatile boolean testSources;
@@ -141,18 +154,112 @@ public final class KineticRobot {
         }
     }
 
-    /** One parsed file: the POIs in file order and a lookup by exact name (the first POI with a name wins). */
-    private static final class Data {
-        final Poi[] pois;
-        final List<Poi> list;
-        final Map<String, Poi> byName;
+    /**
+     * One parsed {@code robot3d.json} text (from {@link #parse(String)}): the POIs in file order, or why the text could
+     * not be used. Immutable; lookups allocate nothing.
+     */
+    public static final class Parsed {
+        private final Poi[] pois;
+        private final List<Poi> list;
+        private final Map<String, Poi> byName;
+        private final int code;
+        private final String detail;
+        private final int major;
+        private final String error;
+        private final int problemCount;
+        private final String firstProblem;
 
-        Data(Poi[] pois) {
+        Parsed(Poi[] pois, int code, String detail, int major, int problemCount, String firstProblem) {
             this.pois = pois;
             this.list = Collections.unmodifiableList(Arrays.asList(pois));
             Map<String, Poi> m = new HashMap<String, Poi>();
             for (Poi p : pois) if (!m.containsKey(p.name)) m.put(p.name, p);
             this.byName = m;
+            this.code = code;
+            this.detail = detail;
+            this.major = major;
+            this.error = errorText(code, detail, major);
+            this.problemCount = problemCount;
+            this.firstProblem = firstProblem;
+        }
+
+        /**
+         * True when the text is a robot3d file this library reads. It may still have bad values, which took their
+         * defaults ({@link #problemCount()}).
+         */
+        public boolean ok() {
+            return code == OK;
+        }
+
+        /**
+         * Why the text could not be used (no text, not JSON, not a JSON object, not a robot3d file, or another format
+         * version), as one sentence; null when {@link #ok()}. A refused text has no POIs.
+         */
+        public String error() {
+            return error;
+        }
+
+        /** How many bad values took their defaults (or were left out, for a list entry that is not a POI). */
+        public int problemCount() {
+            return problemCount;
+        }
+
+        /** The first bad value, for example {@code pois[0].xIn: expected a number}; null when there were none. */
+        public String firstProblem() {
+            return firstProblem;
+        }
+
+        /** Every POI, in file order (an unmodifiable list, empty when the text was refused). */
+        public List<Poi> pois() {
+            return list;
+        }
+
+        /**
+         * The POI with this name, or null when there is none. Same rules as {@link KineticRobot#poi(String)}: the name
+         * matches exactly first, then ignoring case and spaces at either end, then as the POI's id.
+         */
+        public Poi poi(String name) {
+            if (name == null) return null;
+            Poi p = byName.get(name);
+            if (p != null) return p;
+            Poi[] all = pois;
+            for (int i = 0; i < all.length; i++) {
+                if (sameName(all[i].name, name)) return all[i];
+            }
+            for (int i = 0; i < all.length; i++) {
+                if (all[i].id.equals(name)) return all[i];
+            }
+            return null;
+        }
+
+        @Override
+        public String toString() {
+            if (!ok()) return "Parsed(refused: " + error + ")";
+            return "Parsed(" + pois.length + (pois.length == 1 ? " POI" : " POIs")
+                    + (problemCount > 0 ? ", " + problemCount + (problemCount == 1 ? " bad value" : " bad values")
+                    + ", first " + firstProblem : "") + ")";
+        }
+
+        private static String errorText(int code, String detail, int major) {
+            switch (code) {
+                case OK:
+                    return null;
+                case ERR_NO_TEXT:
+                    return "There is no text (null).";
+                case ERR_TOO_LONG:
+                    return "The text is longer than " + MAX_BYTES + " characters.";
+                case ERR_JSON:
+                    return "The text is not valid JSON (" + detail + ").";
+                case ERR_NOT_OBJECT:
+                    return "The text is not a JSON object.";
+                case ERR_FORMAT:
+                    return "The text's format is not \"" + FORMAT + "\".";
+                case ERR_VERSION:
+                    return "The text is format version " + major + ", and this Kinetic library reads version "
+                            + FORMAT_MAJOR + "." + (major > FORMAT_MAJOR ? " Update the Kinetic library." : "");
+                default:
+                    return "Kinetic could not read the text (" + detail + ").";
+            }
         }
     }
 
@@ -165,17 +272,7 @@ public final class KineticRobot {
     public static Poi poi(String name) {
         try {
             if (name == null) return null;
-            Data d = data();
-            Poi p = d.byName.get(name);
-            if (p != null) return p;
-            Poi[] all = d.pois;
-            for (int i = 0; i < all.length; i++) {
-                if (sameName(all[i].name, name)) return all[i];
-            }
-            for (int i = 0; i < all.length; i++) {
-                if (all[i].id.equals(name)) return all[i];
-            }
-            return null;
+            return data().poi(name);
         } catch (Throwable t) {
             Kinetic.failOnce("KineticRobot.poi", name, t);
             return null;
@@ -196,11 +293,26 @@ public final class KineticRobot {
     public static void reload() {
         try {
             synchronized (LOCK) {
-                Data loaded = load();
+                Parsed loaded = load();
                 data = loaded == NO_SOURCES ? null : loaded;
             }
         } catch (Throwable t) {
             Kinetic.failOnce("KineticRobot.reload", "", t);
+        }
+    }
+
+    /**
+     * Parses {@code robot3d.json} text with no robot, storage folder, or APK asset (for desktop JVM tests and tools).
+     * Same rules as the robot's own read: a refused text (null, not JSON, not an object, not format
+     * {@code kinetic.robot3d/1}, or longer than the size limit) has no POIs and an {@link Parsed#error()}; bad values
+     * take their defaults and are counted in {@link Parsed#problemCount()}; unknown keys are ignored; a leading byte
+     * order mark is skipped. Never throws, logs nothing, and does not change what {@link #poi(String)} returns.
+     */
+    public static Parsed parse(String json) {
+        try {
+            return parseText(json);
+        } catch (Throwable t) {
+            return new Parsed(new Poi[0], ERR_INTERNAL, String.valueOf(t), 0, 0, null);
         }
     }
 
@@ -230,19 +342,19 @@ public final class KineticRobot {
 
     // ------------------------------------------------------------------------------------------------ loading
 
-    private static Data data() {
-        Data d = data;
+    private static Parsed data() {
+        Parsed d = data;
         if (d != null) return d;
         synchronized (LOCK) {
             if (data != null) return data;
-            Data loaded = load();
+            Parsed loaded = load();
             if (loaded != NO_SOURCES) data = loaded;
             return loaded;
         }
     }
 
     /** Reads and parses the effective copy. Never throws; logs at most one line. */
-    private static Data load() {
+    private static Parsed load() {
         File storage;
         AssetProvider assets;
         long apkTime;
@@ -331,32 +443,54 @@ public final class KineticRobot {
      * (not JSON, not an object, a missing or different format) give no POIs; bad values take their defaults. Logs one
      * line when anything was refused or replaced.
      */
-    private static Data parse(byte[] bytes, String where) {
-        String text = new String(bytes, UTF8);
+    private static Parsed parse(byte[] bytes, String where) {
+        Parsed p = parseText(new String(bytes, UTF8));
+        switch (p.code) {
+            case OK:
+                if (p.problemCount > 0) {
+                    log("Kinetic read " + where + " with " + p.problemCount
+                            + (p.problemCount == 1 ? " bad value" : " bad values") + " (defaults used), first "
+                            + p.firstProblem + ".");
+                }
+                break;
+            case ERR_JSON:
+                log("Kinetic could not use " + where + ": it is not valid JSON (" + p.detail + ").");
+                break;
+            case ERR_NOT_OBJECT:
+                log("Kinetic could not use " + where + ": it is not a JSON object.");
+                break;
+            case ERR_FORMAT:
+                log("Kinetic could not use " + where + ": its format is not \"" + FORMAT + "\".");
+                break;
+            case ERR_VERSION:
+                log("Kinetic could not use " + where + ": it is format version " + p.major + ", and this Kinetic"
+                        + " library reads version " + FORMAT_MAJOR + "."
+                        + (p.major > FORMAT_MAJOR ? " Update the Kinetic library." : ""));
+                break;
+            default:
+                log("Kinetic could not use " + where + ": " + p.error);
+                break;
+        }
+        return p;
+    }
+
+    /** The shared parser: never logs. Throws only on a bug (the public {@link #parse(String)} catches it). */
+    private static Parsed parseText(String text) {
+        if (text == null) return new Parsed(new Poi[0], ERR_NO_TEXT, null, 0, 0, null);
+        if (text.length() > MAX_BYTES) return new Parsed(new Poi[0], ERR_TOO_LONG, null, 0, 0, null);
         if (text.length() > 0 && text.charAt(0) == (char) 0xFEFF) text = text.substring(1);
         Object root;
         try {
             root = Json.parse(text);
         } catch (RuntimeException e) {
-            log("Kinetic could not use " + where + ": it is not valid JSON (" + e.getMessage() + ").");
-            return EMPTY;
+            return new Parsed(new Poi[0], ERR_JSON, e.getMessage(), 0, 0, null);
         }
-        if (!(root instanceof Map)) {
-            log("Kinetic could not use " + where + ": it is not a JSON object.");
-            return EMPTY;
-        }
+        if (!(root instanceof Map)) return new Parsed(new Poi[0], ERR_NOT_OBJECT, null, 0, 0, null);
         Map<?, ?> o = (Map<?, ?>) root;
         Object fmt = o.get("format");
         int major = formatMajor(fmt);
-        if (major < 0) {
-            log("Kinetic could not use " + where + ": its format is not \"" + FORMAT + "\".");
-            return EMPTY;
-        }
-        if (major != FORMAT_MAJOR) {
-            log("Kinetic could not use " + where + ": it is format version " + major + ", and this Kinetic library reads"
-                    + " version " + FORMAT_MAJOR + "." + (major > FORMAT_MAJOR ? " Update the Kinetic library." : ""));
-            return EMPTY;
-        }
+        if (major < 0) return new Parsed(new Poi[0], ERR_FORMAT, null, 0, 0, null);
+        if (major != FORMAT_MAJOR) return new Parsed(new Poi[0], ERR_VERSION, null, major, 0, null);
         Problems pr = new Problems();
         List<Poi> out = new ArrayList<Poi>();
         Object list = o.get("pois");
@@ -373,11 +507,7 @@ public final class KineticRobot {
                 }
             }
         }
-        if (pr.count > 0) {
-            log("Kinetic read " + where + " with " + pr.count + (pr.count == 1 ? " bad value" : " bad values")
-                    + " (defaults used), first " + pr.first + ".");
-        }
-        return new Data(out.toArray(new Poi[0]));
+        return new Parsed(out.toArray(new Poi[0]), OK, null, 0, pr.count, pr.first);
     }
 
     /** The major of a "kinetic.robot3d/N" format string, or -1 when it is missing or not that form. */

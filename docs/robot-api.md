@@ -1436,6 +1436,7 @@ The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too, so 
 | `Kinetic.camera("Arena cam", "http://10.0.0.20:8080/stream.mjpg")` | Adds a camera that already serves an MJPEG stream at an HTTP address, proxied at `/camera/arena-cam`. See [Cameras](#cameras). |
 | `Kinetic.removeCamera("Arena cam")` | Removes a camera added with `camera`; `false` if there was none with that name. |
 | `Kinetic.limelightHost` | The Limelight's address on the hub's USB network (default `172.29.0.1`). See [Cameras](#cameras). |
+| `KineticRobot.parse(json)` | Reads `robot3d.json` text with no robot, for a desktop test of the 3D Field page's points of interest: `ok()`, `error()`, `pois()`, `poi(name)`, and `problemCount()`. Never throws. |
 
 ## Cameras
 
