@@ -12,11 +12,12 @@ import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
 import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSettings';
-import { blankLayout, gridShown, newLayoutRecord } from './layoutRev';
+import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
   clearPending,
   deleteLayout,
+  listLayouts,
   parseLayoutJson,
   patchLayoutAutoRecord,
   readLayout,
@@ -92,7 +93,7 @@ export function getVisibleSize(): { cols: number; rows: number; measured: boolea
 
 export interface LayoutState {
   layout: DashboardLayout;
-  /** Name of the layout file being edited ('default' unless the user loaded another one). */
+  /** Name of the layout file being edited (DEFAULT_LAYOUT_NAME unless the user loaded another one). */
   name: string;
   loaded: boolean;
   activeTabId: string;
@@ -120,7 +121,7 @@ const initialLocked = peekAppSetting(LAYOUT_LOCKED_KEY) === true;
 
 export const useLayout = create<LayoutState>(() => ({
   layout: { version: 1, tabs: [] },
-  name: readLS(LS_CURRENT) || 'default',
+  name: readLS(LS_CURRENT) || DEFAULT_LAYOUT_NAME,
   loaded: false,
   activeTabId: readLS(ACTIVE_TAB_KEY) || '',
   locked: initialLocked,
@@ -197,6 +198,7 @@ let loadPromise: Promise<void> | null = null;
 export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<void> {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
+    if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
     const name = get().name;
     const raw = await readLayout(name);
     if (!raw || !raw.tabs.length) {
@@ -262,14 +264,40 @@ export async function saveLayoutAs(name: string): Promise<void> {
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
   const layout = oldName === get().name ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
-  await writeLayout(newName, layout);
   // The generated-layout record follows the layout (deleteLayout removes the old one).
   const auto = readLayoutAutoRecord(oldName);
+  if (oldName.toLowerCase() === newName.toLowerCase()) {
+    // A change of case only: on Windows and macOS both names are the same file, so writing first and then deleting
+    // the old name would delete the layout.  Delete first; the layout is in memory.
+    await deleteLayout(oldName);
+    await writeLayout(newName, layout);
+  } else {
+    await writeLayout(newName, layout);
+    await deleteLayout(oldName);
+  }
   if (auto) writeLayoutAutoRecord(newName, auto);
-  await deleteLayout(oldName);
   if (get().name === oldName) {
     writeLS(LS_CURRENT, newName);
     set({ name: newName });
+  }
+}
+
+/**
+ * Earlier versions named the first-start layout "default".  It becomes DEFAULT_LAYOUT_NAME once, before it loads,
+ * unless a separate layout already has that name (then nothing changes).
+ */
+async function renameOldDefault(): Promise<void> {
+  try {
+    const names = (await listLayouts()).map((e) => e.name);
+    if (names.includes(DEFAULT_LAYOUT_NAME) && names.includes(OLD_DEFAULT_LAYOUT_NAME)) return;
+    if (names.includes(OLD_DEFAULT_LAYOUT_NAME) || (await readLayout(OLD_DEFAULT_LAYOUT_NAME))) {
+      await renameLayout(OLD_DEFAULT_LAYOUT_NAME, DEFAULT_LAYOUT_NAME);
+    } else {
+      writeLS(LS_CURRENT, DEFAULT_LAYOUT_NAME);
+      set({ name: DEFAULT_LAYOUT_NAME });
+    }
+  } catch {
+    /* keep the old name; the layout still loads */
   }
 }
 
