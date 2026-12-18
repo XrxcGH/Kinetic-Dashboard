@@ -24,7 +24,7 @@ export function isLocalHost(host: string): boolean {
 
 /** The robot store fields the chips read. */
 export interface LinkLike {
-  status: 'disconnected' | 'connecting' | 'connected';
+  status: 'disconnected' | 'connecting' | 'reconnecting' | 'connected';
   source: 'live' | 'replay';
   host: string;
   lastError?: string | null;
@@ -37,7 +37,7 @@ export interface LinkLike {
 export function robotChip(s: LinkLike): ChipState {
   const robot = s.source === 'live' && !isLocalHost(s.host);
   if (robot && s.status === 'connected') return { tone: 'on', word: 'Connected' };
-  if (robot && s.status === 'connecting') return { tone: 'busy', word: 'Connecting' };
+  if (robot && (s.status === 'connecting' || s.status === 'reconnecting')) return { tone: 'busy', word: 'Connecting' };
   if (robot && s.lastError) return { tone: 'off', word: 'Not found' };
   return { tone: 'off', word: 'Not connected' };
 }
@@ -46,7 +46,7 @@ export function robotChip(s: LinkLike): ChipState {
 export function simChip(s: LinkLike, found: boolean | null): ChipState {
   const local = s.source === 'live' && isLocalHost(s.host);
   if (local && s.status === 'connected') return { tone: 'on', word: 'Connected' };
-  if (local && s.status === 'connecting') return { tone: 'busy', word: 'Connecting' };
+  if (local && (s.status === 'connecting' || s.status === 'reconnecting')) return { tone: 'busy', word: 'Connecting' };
   if (found) return { tone: 'found', word: 'Found' };
   return { tone: 'off', word: found === null ? 'Looking' : 'Not found' };
 }
