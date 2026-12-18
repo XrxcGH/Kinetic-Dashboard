@@ -123,6 +123,12 @@ public final class DemoConstants {
         public static double FEED_SECONDS_PER_SHOT = 0.5;
     }
 
+    /**
+     * The demo robot's camera mount (robot frame: forward, left, up in inches; yaw and pitch up in degrees). The one
+     * source for it: the simulator's Limelight looks from here, and {@code app/scripts/make-demo-robot.mjs} reads these
+     * values to place the demo 3D robot's Camera point of interest and camera block (rerun it after changing a default;
+     * {@code app/tests/robot3d/demo.test.mjs} checks they match). A value tuned live moves only the simulator's camera.
+     */
     public static final class Vision {
         private Vision() {
         }

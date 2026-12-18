@@ -2,8 +2,9 @@
 // demo-robot.glb and demo-robot3d.json, with their copies in tests/fixtures/robot3d/.
 // Checks: the GLB parses through shared/cad/formats/gltf.ts and the sidecar through shared/robot3d.ts with no errors,
 // the parts match, the triangle count is inside the Medium budget, every POI sits inside the model's bounding box, the
-// GLB is under 200 KB (and git reads it as binary), and the generator is deterministic and up to date: run into a temp
-// folder, it writes the same bytes as the checked-in files.
+// GLB is under 200 KB (and git reads it as binary), the Camera POI is the simulator's demo camera mount
+// (DemoConstants.Vision), and the generator is deterministic and up to date: run into a temp folder, it writes the same
+// bytes as the checked-in files.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,5 +178,14 @@ test('the POIs are Camera (Limelight 3A), Intake, Shooter exit, and Center of ma
     resolution: LIMELIGHT_3A.resolution,
     preset: LIMELIGHT_3A.id,
   });
-  assert.ok(camera.xIn > 0, 'the camera is on the front half');
+  // one camera mount: the Camera POI is the simulator's demo camera (DemoConstants.Vision), read from the Java source
+  const java = fs.readFileSync(path.join(APP, '..', 'robot', 'sim', 'src', 'com', 'kinetic', 'sim', 'DemoConstants.java'), 'utf8');
+  const v = java.slice(java.indexOf('public static final class Vision'));
+  const javaNum = (name) => Number(new RegExp(`\\b${name} = (-?[\\d.]+);`).exec(v)?.[1]);
+  const rolled = /\bCAMERA_RESULTS_ROLLED_180 = (true|false);/.exec(v)?.[1];
+  assert.deepEqual(
+    [camera.xIn, camera.yIn, camera.zIn, camera.yawDeg, camera.pitchDeg, camera.rollDeg],
+    [javaNum('CAMERA_FORWARD_IN'), javaNum('CAMERA_LEFT_IN'), javaNum('CAMERA_HEIGHT_IN'), javaNum('CAMERA_YAW_DEG'), javaNum('CAMERA_PITCH_UP_DEG'), rolled === 'true' ? 180 : 0],
+    'the Camera POI is DemoConstants.Vision (rerun scripts/make-demo-robot.mjs after changing it)',
+  );
 });
