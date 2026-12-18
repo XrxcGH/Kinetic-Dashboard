@@ -82,3 +82,31 @@ export function autoCompareTopic(topics: TopicMap): string | undefined {
   const vision = resolveRoleTopic(topics, 'visionPose');
   return vision && vision !== mainPoseTopic(topics) ? vision : undefined;
 }
+
+// --- r3-posesrc --- (QB-G46, G47): the pose source of the 3D view. The rank above stays the default; the 3D page's
+// pose source control (pages/field3d/PoseSourceControl.tsx) may set a chooser for the main robot and the ghost drawn
+// with the robot model (Automatic: G47's Field/Truth and Field/Robot; or a pose topic the user picked). Only the 3D
+// view reads it (field/3d/poseObjects.ts poseTopicsOf); the Field widget, the Odometry view, and the cards keep
+// mainPoseTopic.
+
+/** The 3D view's main pose and the second pose drawn as a dimmed copy of the robot (absent: none). */
+export interface PoseSource3d {
+  main?: string;
+  ghost?: string;
+}
+
+let source3d: ((topics: TopicMap) => PoseSource3d) | null = null;
+
+/** Sets (or clears, with null) the 3D view's pose source chooser. */
+export function setPoseSource3d(choose: ((topics: TopicMap) => PoseSource3d) | null): void {
+  source3d = choose;
+}
+
+/** The 3D view's pose source: the chooser's main (else the ranked main pose) and its ghost (never the main). */
+export function poseSource3d(topics: TopicMap): PoseSource3d {
+  const chosen = source3d?.(topics) ?? {};
+  const main = chosen.main && topics[chosen.main] ? chosen.main : mainPoseTopic(topics);
+  const ghost = chosen.ghost && chosen.ghost !== main && topics[chosen.ghost] ? chosen.ghost : undefined;
+  return ghost ? { main, ghost } : { main };
+}
+// --- end r3-posesrc ---

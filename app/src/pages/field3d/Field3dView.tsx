@@ -68,6 +68,7 @@ import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import { useObjectsInScene } from './ObjectsPanel';
 import { useComponentsInScene } from './ComponentsPanel';
 import ViewToolbar from './ViewToolbar';
+import PoseSourceControl from './PoseSourceControl';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Words (sentence case, American English; the copy lint reads them)
@@ -1194,6 +1195,7 @@ export default function Field3dView() {
                 </p>
               ))}
             </div>
+            <PoseSourceControl scene={scene} viewRef={viewRef} />
           </>
         )}
         <div className="f3-view" ref={viewRef} hidden={!!failure} data-f3-view>
