@@ -17,6 +17,10 @@
 //   Labels layer switch hides them too.
 // - UI audit states (only while the audit runs): an empty list, a robot, a ghost, and a trajectory over the demo robot,
 //   the help open, and Clear all's confirmation.
+// - 8 S27 (field/3d/extraObjects.ts, imported here so its drawers are registered): the binding passes the drawers'
+//   context (the robot model's camera points, the field's tags, the season's elements, the piece settings, and the
+//   pose history) as `input.extra`; a game-pieces object takes its element's color when added and has Game piece and
+//   Diameter fields in its editor; two more audit states show those kinds and the piece editor.
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Object3D } from 'three';
@@ -25,12 +29,22 @@ import { Icon, type IconName } from '../../components/icons';
 import { askConfirm } from '../../components/Modal';
 import { TOPIC_MIME, getDragPayload, onDragPayloadChange } from '../../dashboard/dragState';
 import { placedKey, viewProjection, type PlacedLabel } from '../../field/3d/labels';
-import { DEFAULT_ROBOT_SHAPE, ObjectList, layoutObjectLabels, robotShapeOf, type ObjectSceneInput, type RobotShape } from '../../field/3d/objectObjects';
+import { DEFAULT_ROBOT_SHAPE, ObjectList, layoutObjectLabels, robotShapeOf, type RobotShape } from '../../field/3d/objectObjects';
 import {
   OBJECT_LABEL_THEMES, OBJECT_PALETTE, objectColorProblem, objectLabelInk, objectLabelInks, useObjectStore, type ObjectEntry, type ObjectTheme,
 } from '../../field/3d/objectStore';
 import { OBJECT_ICONS, OBJECT_ICON_LABEL, OBJECT_TYPE_LIST, fittingTopics, firstFittingType, objectType, type ObjectIconName } from '../../field/3d/objectTypes';
+import { cameraPoints, elementColor, extraObjectContext, pieceDiameterProblem, pieceRefFromTopic, resolvePieceModel, usePieceSettings, type ExtraObjectContext, type ExtraSceneInput, type PieceElement } from '../../field/3d/extraObjects';
+import { fieldCheckTags, layoutCheckTags, mergeCheckTags } from '../../field/3d/cameraCheck';
+import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
+import { usePoiStore } from '../../field/3d/poiStore';
 import { Placer, readableInk } from '../../field/fieldView';
+import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets';
+import { TEAM_TAGS_KEY, defaultTagLayoutId, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
+import { useFieldAppDefaults } from '../../lib/appSettings';
+import { activeSeason, useActiveSeason } from '../../lib/season';
+import { readJSON } from '../../lib/storage';
+import { getTrail, trackPose } from '../../robot/poseTrail';
 import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useRobot } from '../../robot/store';
@@ -44,7 +58,7 @@ const ICON_CHECK: readonly IconName[] = OBJECT_ICONS;
 void ICON_CHECK;
 
 export const OBJECTS_TEXT = {
-  intro: 'Draw robots, ghosts, trajectories, and component sets from robot values, on top of the layers.',
+  intro: 'Draw robots, game pieces, shot paths, vision lines, and more from robot values, on top of the layers.',
   empty: 'No objects yet. Choose a type and a topic under Add object, or drop a topic here.',
   dropHere: 'Drop the topic here to add it.',
   helpName: 'Help: the kinds of objects and the data each one needs',
@@ -58,6 +72,7 @@ export const OBJECTS_TEXT = {
   clearMessage: 'This takes every object off the list and out of the 3D view. Topics on the robot do not change.',
   colorHint: 'The label text is the color, darkened or lightened until it reads at 4.5:1 or better.',
   mainRobot: 'The main robot pose',
+  pieceOther: 'Other (no season piece)',
 } as const;
 
 const THEME_NAME: Record<ObjectTheme, string> = { light: 'Light theme', dark: 'Dark theme' };
@@ -68,6 +83,19 @@ const typeLabel = (id: string) => objectType(id)?.label ?? id;
 /** The row's second line: the type, the topic, and "hidden" for a hidden object. */
 function rowDetail(e: ObjectEntry): string {
   return `${typeLabel(e.type)}, ${e.topic}${e.visible ? '' : ', hidden'}`;
+}
+
+/** The season pack's elements as piece objects read them (none without a pack). */
+function elementsOf(pack: { elements?: readonly { id: string; label: string; diameterIn?: number; colorName: string }[] } | null | undefined): PieceElement[] {
+  return (pack?.elements ?? []).map((e) => ({ id: e.id, label: e.label, diameterIn: e.diameterIn, colorName: e.colorName }));
+}
+
+/** A new object's color: a game-pieces object whose topic names a season element takes the element's color. */
+function defaultObjectColor(type: string, topic: string): string | undefined {
+  if (objectType(type)?.draw !== 'pieces') return undefined;
+  const elements = elementsOf(activeSeason().pack);
+  const ref = pieceRefFromTopic(topic, elements);
+  return elementColor(elements.find((e) => e.id === ref.elementId), ref.alliance) ?? undefined;
 }
 
 export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
@@ -98,7 +126,7 @@ export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
   const started = ctx.layers.length > 0;
   useEffect(() => {
     if (!started || !canvasAuditOn()) return;
-    return addObjectAuditStates({
+    const hooks: ObjectAuditHooks = {
       showDemo: () => showDemoRobot(() => ctxRef.current.robot),
       allLayers() {
         for (const r of ctxRef.current.layers) if (!r.on) ctxRef.current.setLayer(r.id, true);
@@ -109,14 +137,24 @@ export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
         const el = part === 'help' ? rootRef.current?.querySelector('[data-obj-help]') : rootRef.current;
         el?.scrollIntoView({ block: 'nearest' });
       },
+    };
+    const offObjects = addObjectAuditStates(hooks);
+    const offExtra = addExtraObjectAuditStates({
+      ...hooks,
+      openEditor: (objectId) => setEditing(objectId),
+      scrollToEditor: () => rootRef.current?.querySelector('[data-obj-editor]')?.scrollIntoView({ block: 'nearest' }),
     });
+    return () => {
+      offObjects();
+      offExtra();
+    };
   }, [started]);
 
   const say = (text: string) => setStatus(text);
 
   const add = (type: string, topic: string) => {
     const st = useRobot.getState();
-    const r = useObjectStore.getState().add({ type, topic, info: st.topics[topic], value: st.values[topic] });
+    const r = useObjectStore.getState().add({ type, topic, info: st.topics[topic], value: st.values[topic], color: defaultObjectColor(type, topic) });
     say(r.ok ? OBJECTS_TEXT.added(r.entry.label) : r.reason);
   };
 
@@ -143,6 +181,7 @@ export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
   const clearAll = async () => {
     const ok = await askConfirm({ title: OBJECTS_TEXT.clearTitle, message: OBJECTS_TEXT.clearMessage, okLabel: 'Clear all', danger: true, focusCancel: true });
     if (!ok) return;
+    for (const o of useObjectStore.getState().objects) usePieceSettings.getState().forget(o.id);
     useObjectStore.getState().clear();
     setEditing(null);
     say(OBJECTS_TEXT.cleared);
@@ -280,6 +319,7 @@ export default function ObjectsPanel({ ctx }: { ctx: Field3dPanelContext }) {
                   title="Delete"
                   onClick={() => {
                     useObjectStore.getState().remove(e.id);
+                    usePieceSettings.getState().forget(e.id);
                     if (editing === e.id) setEditing(null);
                     say(OBJECTS_TEXT.deleted(e.label));
                   }}
@@ -467,6 +507,7 @@ function ObjectEditor({ entry, others, id }: { entry: ObjectEntry; others: reado
           </select>
         </div>
       </div>
+      {def?.draw === 'pieces' && <PieceFields entry={entry} id={id} />}
       {def?.needsRobot && (
         <div className="obj-field">
           <label htmlFor={`${id}-robot`}>Moves with</label>
@@ -481,6 +522,74 @@ function ObjectEditor({ entry, others, id }: { entry: ObjectEntry; others: reado
         </div>
       )}
     </div>
+  );
+}
+
+/** A game-pieces object's fields (8 S27): its season piece (the color follows) and its diameter. */
+function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
+  const season = useActiveSeason();
+  const elements = useMemo(() => elementsOf(season.pack), [season.pack]);
+  const byId = usePieceSettings((s) => s.byId);
+  const model = resolvePieceModel(entry, extraObjectContext({ elements, pieceSettings: byId }));
+  const [text, setText] = useState(String(model.diameterIn));
+  const [problem, setProblem] = useState('');
+  useEffect(() => setText(String(model.diameterIn)), [model.diameterIn]);
+  const settings = usePieceSettings.getState;
+  const pick = (value: string) => {
+    const element = elements.find((e) => e.id === value) ?? null;
+    settings().set(entry.id, entry.topic, { elementId: element ? element.id : null, diameterIn: null });
+    const color = elementColor(element, model.alliance);
+    if (color) useObjectStore.getState().patch(entry.id, { color });
+    setProblem('');
+  };
+  return (
+    <>
+      {elements.length > 0 && (
+        <div className="obj-field">
+          <label htmlFor={`${id}-piece`}>Game piece</label>
+          <select id={`${id}-piece`} className="select small" value={model.element?.id ?? ''} onChange={(e) => pick(e.currentTarget.value)} data-obj-piece>
+            {elements.map((el) => (
+              <option key={el.id} value={el.id}>
+                {el.label}
+              </option>
+            ))}
+            <option value="">{OBJECTS_TEXT.pieceOther}</option>
+          </select>
+        </div>
+      )}
+      <div className="obj-field">
+        <label htmlFor={`${id}-diameter`}>Diameter (in)</label>
+        <input
+          id={`${id}-diameter`}
+          className="input small"
+          type="text"
+          inputMode="decimal"
+          value={text}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-diameter-problem` : undefined}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            setText(v);
+            const m = pieceDiameterProblem(v);
+            setProblem(m);
+            if (!m) settings().set(entry.id, entry.topic, { diameterIn: Number(v) });
+          }}
+          onBlur={() => {
+            setText(String(model.diameterIn));
+            setProblem('');
+          }}
+          data-obj-diameter
+        />
+        {problem && (
+          <p id={`${id}-diameter-problem`} className="obj-problem">
+            <Icon name="alert" size={14} />
+            <span>{problem}</span>
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -535,7 +644,8 @@ class ObjectSceneBinding {
   private robotRoot: Object3D | null | undefined = undefined;
   private shape: RobotShape = DEFAULT_ROBOT_SHAPE;
   private dirty = true;
-  private last: { values: unknown; topics: unknown; frame: unknown; S: number; entries: unknown; main: unknown } | null = null;
+  private last: { values: unknown; topics: unknown; frame: unknown; S: number; entries: unknown; main: unknown; extra: unknown } | null = null;
+  private extra: ExtraObjectContext | undefined;
   private labelsKey = 'stale';
   private bg = '';
   private ink = '';
@@ -571,6 +681,13 @@ class ObjectSceneBinding {
     this.scene.invalidate();
   }
 
+  /** The context of 8 S27's drawers (camera points, tags, elements, piece settings, and pose history). */
+  setExtra(extra: ExtraObjectContext) {
+    if (extra === this.extra) return;
+    this.extra = extra;
+    this.poke();
+  }
+
   /** The theme changed: new label colors and font. */
   restyle() {
     const P = palette();
@@ -594,10 +711,11 @@ class ObjectSceneBinding {
     const main = this.scene.binding.mainPose();
     const entries = useObjectStore.getState().objects;
     const l = this.last;
-    if (this.dirty || !l || l.values !== pose.values || l.topics !== pose.topics || l.frame !== pose.frame || l.S !== pose.S || l.entries !== entries || l.main !== main) {
+    const extra = this.extra;
+    if (this.dirty || !l || l.values !== pose.values || l.topics !== pose.topics || l.frame !== pose.frame || l.S !== pose.S || l.entries !== entries || l.main !== main || l.extra !== extra) {
       this.dirty = false;
-      this.last = { values: pose.values, topics: pose.topics, frame: pose.frame, S: pose.S, entries, main };
-      const input: ObjectSceneInput = { topics: pose.topics, values: pose.values, S: pose.S, frame: pose.frame ?? 'pedro', main };
+      this.last = { values: pose.values, topics: pose.topics, frame: pose.frame, S: pose.S, entries, main, extra };
+      const input: ExtraSceneInput = { topics: pose.topics, values: pose.values, S: pose.S, frame: pose.frame ?? 'pedro', main, extra };
       this.list.sync(entries, input, this.shape);
     }
     this.drawLabels();
@@ -674,10 +792,17 @@ class ObjectSceneBinding {
 export function useObjectsInScene(scene: Field3dScene | null, viewRef: RefObject<HTMLDivElement | null>): void {
   const styleVersion = useStyleVersion();
   const bound = useRef<ObjectSceneBinding | null>(null);
+  const extra = useExtraObjectContext();
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
+  useEffect(() => {
+    bound.current?.setExtra(extra);
+  }, [extra]);
   useEffect(() => {
     const host = viewRef.current;
     if (!scene || !host) return;
     const b = new ObjectSceneBinding(scene, host);
+    b.setExtra(extraRef.current);
     bound.current = b;
     return () => {
       b.dispose();
@@ -690,6 +815,39 @@ export function useObjectsInScene(scene: Field3dScene | null, viewRef: RefObject
     seen.current = styleVersion;
     bound.current?.restyle();
   }, [styleVersion]);
+}
+
+/** A heatmap's pose history: the trail of robot/poseTrail.ts (a topic without kind 'pose' is tracked from now on). */
+function trailOf(topic: string) {
+  trackPose(topic);
+  return getTrail(topic);
+}
+
+/**
+ * The context 8 S27's drawers read (field/3d/extraObjects.ts): the robot model's camera points, the field's tags (the
+ * Camera check's list: the tag layout with the team's measured tags, then the 3D field model's), the season's
+ * elements, the piece settings, and the pose history.
+ */
+function useExtraObjectContext(): ExtraObjectContext {
+  const pois = usePoiStore((s) => s.pois);
+  const [defaults] = useFieldAppDefaults();
+  const season = useActiveSeason();
+  const pieceSettings = usePieceSettings((s) => s.byId);
+  const presetId = defaults.preset ?? DEFAULT_FIELD_PRESET;
+  const layoutId = defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(presetId)?.tagLayout);
+  const tags = useMemo(() => {
+    const field = fieldScene3d(presetId, 'pedro');
+    const layout = tagLayout(layoutId);
+    const team = readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layoutId);
+    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, team), field.size) : [];
+    return mergeCheckTags(fromLayout, fieldCheckTags(field.primitives.filter((p): p is Tag3d => p.kind === 'tag')));
+  }, [presetId, layoutId]);
+  const elements = useMemo(() => elementsOf(season.pack), [season.pack]);
+  const cameras = useMemo(() => cameraPoints(pois), [pois]);
+  return useMemo(
+    () => extraObjectContext({ cameras, tags: tags.map((t) => ({ id: t.id, center: t.center })), tagSizeIn: tags[0]?.sizeIn, elements, pieceSettings, trail: trailOf }),
+    [cameras, tags, elements, pieceSettings],
+  );
 }
 
 // ------------------------------------------------------------------------------------------------ UI audit states
@@ -768,5 +926,76 @@ function addObjectAuditStates(h: ObjectAuditHooks): () => void {
     gone = true;
     off?.();
     closeClearConfirm();
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ UI audit states (8 S27)
+
+/** The 8 S27 state names, in order (after the S26 ones). */
+export const EXTRA_OBJECT_AUDIT_STATES = ['Objects: game pieces, 3D trajectory, and more', 'Objects: game piece settings'] as const;
+
+interface ExtraObjectAuditHooks extends ObjectAuditHooks {
+  openEditor(objectId: string | null): void;
+  scrollToEditor(): void;
+}
+
+/** One object of each 8 S27 kind, on the robot's topics where one fits by name, else made-up names (the season's first piece). */
+export function auditExtraObjectList(topics: Parameters<typeof fittingTopics>[1], elements: readonly PieceElement[]): ObjectEntry[] {
+  const names = Object.keys(topics).sort();
+  const named = (re: RegExp, fallback: string) => names.find((n) => re.test(n)) ?? fallback;
+  const pieceId = elements[0]?.id ?? 'piece';
+  const pieces = named(/(^|\/)Pieces\//i, `Field/Pieces/${pieceId}`);
+  const pose = fittingTopics('robot', topics, {})[0] ?? 'Field/Robot';
+  const row = (n: number, type: string, topic: string, label: string, icon: ObjectIconName): ObjectEntry => ({
+    id: `obj-${n}`,
+    type,
+    topic,
+    label,
+    color: type === 'gamePieces' ? defaultObjectColor(type, topic) ?? OBJECT_PALETTE[6].hex : OBJECT_PALETTE[(n - 1) % OBJECT_PALETTE.length].hex,
+    icon,
+    visible: true,
+    robotId: null,
+  });
+  return [
+    row(1, 'gamePieces', pieces, 'Pieces', 'record'),
+    row(2, 'trajectory3d', named(/(^|\/)Shots\//i, 'Field/Shots/Shot'), 'Shot path', 'rocket'),
+    row(3, 'visionTargets', named(/\/tags$/i, 'Camera/tags'), 'Camera lines', 'camera'),
+    row(4, 'aprilTags', 'Field/Tags', 'Moving tags', 'grid'),
+    row(5, 'heatmap', pose, 'Where it drove', 'chart'),
+    row(6, 'axes', pose, 'Robot axes', 'globe'),
+  ];
+}
+
+/** Registers the 8 S27 states (a no-op outside the audit), after the S26 ones. Returns the unregister. */
+function addExtraObjectAuditStates(h: ExtraObjectAuditHooks): () => void {
+  const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  const prepare = async (editor: boolean) => {
+    closeClearConfirm();
+    await h.showDemo();
+    h.allLayers();
+    h.openEditor(null);
+    useObjectStore.getState().replace(auditExtraObjectList(useRobot.getState().topics, elementsOf(activeSeason().pack)));
+    document.querySelector<HTMLButtonElement>('[data-f3-reset]')?.click();
+    h.setHelp(false);
+    await frames();
+    if (editor) {
+      h.openEditor('obj-1');
+      await frames();
+      h.scrollToEditor();
+    } else h.scrollTo('panel');
+    await frames();
+  };
+  const states: Field3dAuditState[] = [
+    { name: EXTRA_OBJECT_AUDIT_STATES[0], enter: () => prepare(false) },
+    { name: EXTRA_OBJECT_AUDIT_STATES[1], enter: () => prepare(true) },
+  ];
+  let off: (() => void) | null = null;
+  let gone = false;
+  queueMicrotask(() => {
+    if (!gone) off = addField3dAuditStates('s27-objects', states);
+  });
+  return () => {
+    gone = true;
+    off?.();
   };
 }
