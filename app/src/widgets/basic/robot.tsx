@@ -14,7 +14,10 @@ import { isIdleOpMode } from '../../robot/opMode';
 import { notify, notifyError } from '../../components/toast';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
-import { armPracticeClock, useFollowActive, usePracticeClockView } from '../../practice/clockStore';
+import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
+import { flowFace } from '../../practice/matchFlow';
+import { PICK_UP_LINE } from '../../practice/soundCues';
+import '../../practice/matchRuntime';
 import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 
 // ------------------------------------------------------------------------------------------------ match timer
@@ -162,20 +165,36 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
  * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
- * no special case).  While it is on screen, an Autonomous OpMode start on the robot starts the match (Follow the robot),
- * unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows the season.
+ * no special case).  It shares the Practice page's flow: Setup, the 3-2-1 after Ready ("3", "2", "1", "Go"), and the
+ * match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
+ * (practice/matchRuntime.ts).  With Follow the robot on (off by default), an Autonomous OpMode start on the robot starts
+ * the match, unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows
+ * the season.
  */
 function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
   const timing = useSeasonTiming();
   const view = usePracticeClockView(timing);
   const follow = useFollowActive();
+  const flow = usePracticeClock((st) => st.flow);
   useEffect(() => armPracticeClock(), []);
+  const face = flowFace(flow, practiceClockNow());
+  const caption = practiceCaption();
+  // The spoken lines are written in the pill (cues are already in the status text).
+  const spokenLine = caption && (caption === PICK_UP_LINE || /^(\d|Go)$/.test(caption)) ? caption : null;
   const running = view.status === 'running';
   const ended = view.status === 'ended';
   const last = running && view.phase !== 'transition' && view.displayS <= 10;
-  const cls = ended ? 'over' : last ? 'last' : view.endgame ? 'endgame' : view.handsOff ? 'init' : running ? 'running' : 'idle';
-  const phase = view.status === 'ready' ? (follow ? 'Ready · Follows the robot' : 'Ready') : view.statusText;
-  const glyph = ended ? '■' : view.handsOff ? '◐' : running ? '●' : '○';
+  const cls = face ? (flow.phase === 'setup' ? 'idle' : 'init') : ended ? 'over' : last ? 'last' : view.endgame ? 'endgame' : view.handsOff ? 'init' : running ? 'running' : 'idle';
+  const phase = face
+    ? face.label
+    : view.status === 'ready'
+      ? follow
+        ? 'Ready · Follows the robot'
+        : 'Ready'
+      : spokenLine && running
+        ? `${view.phaseLabel} · ${spokenLine}`
+        : view.statusText;
+  const glyph = face ? (flow.phase === 'setup' ? '○' : '◐') : ended ? '■' : view.handsOff ? '◐' : running ? '●' : '○';
   const shown = Math.max(0, Math.ceil(view.displayS - 1e-6));
   const m = Math.floor(shown / 60);
   const s = shown % 60;
@@ -184,10 +203,10 @@ function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
       cls={cls}
       phase={phase}
       glyph={glyph}
-      text={view.clockText}
-      left={view.status === 'ready' ? 1 : clamp(1 - view.progress, 0, 1)}
+      text={face?.digits ?? view.clockText}
+      left={view.status === 'ready' || face ? 1 : clamp(1 - view.progress, 0, 1)}
       bar
-      label={`Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
+      label={face?.digits ? `Practice match countdown, ${face.digits}` : `Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
       width={width}
       height={height}
     />
@@ -213,7 +232,7 @@ const ROBOT_MODE_HINT = 'The countdown starts when an OpMode starts; the stopwat
 const MODE_HINTS: Record<TimerCfg['mode'], string> = {
   robot: ROBOT_MODE_HINT,
   stopwatch: ROBOT_MODE_HINT,
-  practice: 'The whole practice match. It starts when an Autonomous OpMode starts, unless competition mode is on.',
+  practice: 'The whole practice match. Start it on the Practice Match page with Set up match and Ready, or turn on Follow the robot there to start it with the robot’s Autonomous START.',
 };
 
 /** "AUTO <n> s, Transition <n> s, and TELEOP <n> s" from the season timing (the period labels and lengths). */

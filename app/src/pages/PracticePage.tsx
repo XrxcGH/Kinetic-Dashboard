@@ -1,7 +1,7 @@
 // Practice Match (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): a solo practice match with the season rules, for any team
 // and any season (everything comes from the active season pack in Settings > Project > Season rules).
 //
-//   Header      The clock (practice/ClockPanel), Start or Abort, Solo or Two robots, the alliance, the pack's
+//   Header      The clock (practice/ClockPanel: Setup, Ready and the 3-2-1, Abort, and the sounds), Solo or Two robots, the alliance, the pack's
 //               `matchSetup` pickers, the robot link chip ("Following the robot" / "Manual"), Follow the robot, and
 //               "Record this match".
 //   Scoring     practice/Scorer: end of AUTO (the snapshot), during the match, at the end (the Review), and fouls.
@@ -22,11 +22,12 @@
 //               at-rest counts when the match ends (never during it).  Labeled "simulated, demo model".
 //
 // One column in a narrow page area, two columns when it is wide (a container query in practice.css).  With no pack: a
-// plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Follow the robot, the recording, and
-// robot events are off; the manual clock, scoring, and the practice log still work, because they use no radio.
+// plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Kinetic sends nothing to the robot and
+// reads nothing from it (Follow the robot, the STOPs of practice/matchRuntime.ts, the recording, and robot events are
+// off); the clock, its sounds, scoring, and the practice log still work, because they use no radio.
 //
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticPractice moves the clock to any period
-// (jumpPracticeClock, no marks or tones), opens the full window, and shows a sample practice log and robot events
+// (jumpPracticeClock, no marks or sounds), opens Setup, opens the full window, and shows a sample practice log and robot events
 // (never saved), so scripts/ui-audit/audit.mjs visitPractice can capture AUTO, the transition, TELEOP, the Review,
 // Full window, and the practice log; `simSample` shows a sample Sim match snapshot and Review prefill (never applied).
 import { useEffect, useMemo } from 'react';
@@ -46,12 +47,14 @@ import { Callout } from '../components/pageKit';
 import { Seg } from '../components/pickers';
 import { assessList, sourceLine } from '@shared/season';
 import {
+  abortPracticeMatch,
   armPracticeClock,
   jumpPracticeClock,
   onPracticeClockEvent,
   resetPracticeClock,
   setFollowRobot,
   setPracticeAlliance,
+  setupPracticeMatch,
   useFollowActive,
   usePracticeClock,
   usePracticeClockView,
@@ -98,6 +101,8 @@ import '../practice/practice.css';
 type PracticeAuditHook = {
   periods(): { id: string; kind: string; seconds: number }[];
   jump(periodId: string, remainingS: number): boolean;
+  /** Opens (true) or closes (false) Setup with its checklist. */
+  setup(on: boolean): boolean;
   full(on: boolean): void;
   /** A sample practice log and robot events (never saved or applied), for the layout checks; false with no season rules. */
   sample(on: boolean): boolean;
@@ -136,6 +141,11 @@ if (canvasAuditOn()) {
   (globalThis as typeof globalThis & { __kineticPractice?: PracticeAuditHook }).__kineticPractice = {
     periods: () => getSeasonTiming().periods.map((p) => ({ id: p.id, kind: p.kind, seconds: p.seconds })),
     jump: (periodId, remainingS) => jumpPracticeClock(periodId, remainingS),
+    setup: (on) => {
+      if (on) return setupPracticeMatch();
+      if (usePracticeClock.getState().flow.phase !== 'idle') abortPracticeMatch();
+      return true;
+    },
     full: (on) => setFullWindow(on),
     sample: showSample,
     simSample: showSimSample,
@@ -264,7 +274,7 @@ function LinkChip({ competition, connected, follow, robotStarted, opMode }: { co
   }
   const following = !competition && follow && connected;
   return (
-    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An Autonomous OpMode start on the robot starts the match' : 'Start the match with the Start button'}>
+    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An Autonomous OpMode start on the robot starts the match' : 'The match starts on Go, at the end of the 3-2-1'}>
       <Icon name={following ? 'robot' : 'clock'} size={13} /> {following ? 'Following the robot' : 'Manual'}
     </span>
   );
@@ -394,7 +404,7 @@ export default function PracticePage() {
 
   const compNote = competition && (
     <Callout kind="warn" className="pm-callout">
-      Competition mode is on (R704 and R904): Follow the robot, recording, and robot events are off. The manual clock, scoring, and the practice log still work, because they use no radio.
+      Competition mode is on (R704 and R904): Kinetic sends nothing to the robot and reads nothing from it, so Follow the robot, the STOPs at the end of AUTO and at 0:00, recording, and robot events are off. The clock, its sounds, scoring, and the practice log still work, because they use no radio.
     </Callout>
   );
 
@@ -467,7 +477,7 @@ export default function PracticePage() {
               disabled={competition}
               onChange={setFollowRobot}
               label={competition ? 'Follow the robot (Off: competition mode)' : 'Follow the robot'}
-              title="Start the match when an Autonomous OpMode starts on the robot"
+              title="Off by default: the clock starts on Go. On: the clock starts when an Autonomous OpMode starts on the robot."
             />
             <Switch
               checked={record && !competition}

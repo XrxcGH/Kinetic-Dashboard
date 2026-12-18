@@ -21,7 +21,7 @@ With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 
 
 | Part | What it holds |
 |---|---|
-| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Start match** or **Abort match**, and the **Tones** switch with its volume. |
+| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Set up match**, **Ready**, and **Abort**, the words of each sound, and the **Sounds** switch with its volume and **Sound files**. |
 | **Match setup** | **Robots** (**Solo: our robot** or **Two robots**), **Alliance** (**Red** or **Blue**), any per-match choices the season has, the robot link chip, **Follow the robot**, and **Record this match**. |
 | **Scoring** | Groups built from the season rules: **AUTO**, **TELEOP**, **At the end** (the **Review** after the match), and **Fouls**. |
 | **Side panels** | **Robot events**, the **Totals**, **Ranking points**, the reserve counter and **Tip assist** when the season has them, **Events** with **Undo** and notes, and **Save and export**. |
@@ -34,16 +34,33 @@ The page is one column in a narrow window and two columns in a wide one.
 
 ## Start the match
 
-There are two ways to start, and both run the same clock.
+A practice match starts the way a match on the field does: setup with no clock, a 3-2-1, and AUTO on "Go". The drivers press INIT and START on the Driver Station themselves, at the cues, as they would on the field. Kinetic never presses them.
 
-| Start | How it works |
+### Setup
+
+Click **Set up match**. Setup has no clock: it lasts until you press **Ready**, and a short checklist reminds you what the field expects.
+
+| Item | How it gets ticked |
 |---|---|
-| **Manual** | Click **Start match**. No robot is needed, so it works offline and in competition mode. |
-| **Follow the robot** | On by default. While the Practice Match page (or a Dashboard [Match timer](widgets.md#robot) in practice mode) is on screen, an Autonomous OpMode that starts running on the connected robot starts the match. Only an OpMode that has just started counts: connecting to a robot that is already running never starts a match. |
+| **Robot placed** | By you, once the robot is in its starting spot. |
+| **Auto OpMode chosen and INIT pressed** | By itself, while the connected robot reports an Autonomous OpMode in INIT (the hint names it). You can also tick it yourself, for example without a robot or in competition mode. |
+| **Drivers behind the line** | By you. Hands stay off the controllers until TELEOP. |
+
+The checklist is a reminder: **Ready** works with items unticked.
+
+### The countdown
+
+**Ready** gets the focus when Setup opens, so **Enter** or **Space** presses it. Ready plays a spoken 3-2-1, with each number written on the clock. The match clock starts on **Go**, and AUTO begins. The drivers press START on the Driver Station on "Go".
+
+**Abort** works in every phase. In Setup and during the countdown it stops at once. During the match, **Abort match** asks first, then ends the match early; what you scored stays on the page. There is no pause, because the field never pauses.
+
+### Follow the robot
+
+**Follow the robot** is off by default. Turned on, the robot's Autonomous START starts the clock instead of "Go", as in earlier versions of Kinetic. The 3-2-1 still plays after Ready as the signal to press START, and the clock then says **Go: waiting for the robot's START**. Follow the robot works while the Practice Match page (or a Dashboard [Match timer](widgets.md#robot) in practice mode) is on screen. Only an OpMode that has just started counts: connecting to a robot that is already running never starts a match. **Sim match** turns Follow the robot on, because the simulator's Autonomous START starts a sim match.
 
 The chip next to the switches says **Following the robot**, **Manual**, or **Started by** and the OpMode's name.
 
-After the start, the clock is in charge, like the field timer: the robot cannot pause or shift it. When the TeleOp OpMode starts late (or early), the event list and the recording get a mark such as "TeleOp OpMode started 1.4 s after TELEOP began". There is no pause, because the field never pauses. **Abort match** ends the match early after a confirmation; what you scored stays on the page.
+After the start, the clock is in charge, like the field timer: the robot cannot pause or shift it. How early or late each START was goes in the event list and the recording; see [What Kinetic stops and logs](#what-kinetic-stops-and-logs).
 
 Starting a match starts a fresh score sheet and clears the notes. The one exception is the first match after Kinetic starts: scores you entered before it are kept for it. The setup choices carry over from match to match.
 
@@ -55,7 +72,59 @@ The digits count the way the field shows them: from 2:30 to 2:00 through AUTO, 0
 
 The line under the bar names the next cue, for example "Next: FLOWER ownership unlocked at 1:00 left in TELEOP".
 
-**Tones** are off by default. Turned on, Kinetic plays short tones of its own (no FIRST audio) at the start, the end of AUTO, the start of TELEOP, each timer cue, and the end. The volume slider sets how loud they are, and your computer's volume and mute apply. The clock never relies on sound: the phase and the cue are always written on screen.
+Every duration and cue comes from the season rules: the periods give AUTO, the transition, and TELEOP, and the timer cues give the endgame and any other cue. In BIOBUZZ the endgame is the final 0:20 (the **Final 20 seconds** cue); 1:00 left is when FLOWER scoring unlocks, not the endgame.
+
+## Sounds
+
+**Sounds** are on by default for practice matches. Kinetic plays sounds of its own that sound like the field's, at the same moments. No FIRST audio is shipped or used.
+
+| Moment | Kinetic's sound |
+|---|---|
+| After **Ready** | A spoken 3-2-1, then "Go". |
+| AUTO starts | A charge. |
+| AUTO ends | A buzzer. |
+| In the transition | The spoken line "Drivers, pick up your controllers", then a spoken "3, 2, 1" before TELEOP. |
+| TELEOP starts | Bells. |
+| The season's endgame cue | A whistle. Other timer cues play the tone the season rules name. |
+| 0:00 | A buzzer. |
+
+With the season **None** there is no transition, so the clock runs from AUTO straight into TELEOP: the bells play, and there is no "Drivers, pick up your controllers" and no 3-2-1 before TELEOP.
+
+- **Spoken lines** use your computer's own speech voice, which works offline. On a computer with no voice installed, Kinetic plays a short beep for each number and a two-note tone for the "Drivers" line instead.
+- **Volume** sets how loud the sounds are, and **Sounds** off mutes them all. Your computer's volume and mute apply too.
+- **On screen**: the clock never relies on sound. Every moment is also written under the digits ("3", "Drivers, pick up your controllers", "Final 20 seconds", and so on), and the phase and the cue are always in the phase pill.
+- **Your first click**: computers only let an app start sound after a click or a key press, so Kinetic gets its sound ready on your first click while the Practice Match page or a Match timer in practice mode is on screen (or on **Set up match**).
+
+### Use your own sounds
+
+**Sound files** lists each moment with **Play** and **Use my own sound**. Pick a sound file (MP3, WAV, OGG, M4A, AAC, FLAC, or WebM, up to 5 MB), and Kinetic copies it into its own data folder on this laptop and plays it at that moment instead of its own sound. A file for the 3-2-1 plays once, on "3", in place of the spoken numbers. **Use Kinetic's sound** goes back and moves the copy to the trash. Your own sounds are saved per laptop, and they work in the desktop app only; in a browser, Kinetic's sounds play.
+
+**Upgrading from Tones.** The **Tones** switch of earlier versions was off by default. Sounds are now on by default for practice matches on every laptop, also where Tones was off; the volume you set for Tones is kept. Turn **Sounds** off to mute them.
+
+## What Kinetic stops and logs
+
+Like the field, Kinetic leaves INIT and START to the drivers, who press them on the Driver Station. It sends only STOP, through the same path as the **STOP** in the connection bar, and only to a connected robot:
+
+| When | What Kinetic does |
+|---|---|
+| AUTO ends | Sends STOP when an Autonomous OpMode is still running, as the Driver Station's 30-second timer does. |
+| 0:00 | Sends STOP to the OpMode that is running. |
+| **Abort match** | Sends nothing. Use the connection bar's STOP or the Driver Station. |
+
+The Driver Station stays the emergency stop. Kinetic never sends INIT or START.
+
+During the match, Kinetic adds marks to the **Events** list (source **Kinetic**) and to the match's recording:
+
+| Mark | Example |
+|---|---|
+| An early or late Autonomous START, with the offset in seconds | "Autonomous OpMode started 0.6 s after AUTO began", or "0.4 s before AUTO began" when START came before "Go". With Follow the robot, against "Go": "Autonomous OpMode started 0.5 s after Go". |
+| An early or late TeleOp START | "TeleOp OpMode started 0.4 s before TELEOP began". |
+| Each STOP Kinetic sent | "Kinetic sent STOP: Left Auto was still running when AUTO ended". |
+| An OpMode running during the transition (hands off) | "Drive was running during the transition (hands off)". |
+| Movement during the transition (hands off) | "The robot moved 3.2 in during the transition (hands off)", from the robot's main pose: more than 1 in or 5° counts. |
+| An OpMode still running after 0:00 | "Drive was still running 2 s after 0:00". |
+
+The transition checks start 1 second into the transition, so an Autonomous OpMode that Kinetic just stopped has time to report it. Undo never takes these marks back; **Clear** removes them with the rest of the events.
 
 ## Set up the match
 
@@ -65,6 +134,7 @@ The line under the bar names the next cue, for example "Next: FLOWER ownership u
 | **Alliance** | **Red** or **Blue**: which pieces are yours (for example red or blue NECTAR) and who owns a FLOWER. |
 | Per-match choices | Seasons with a random choice before START (a pattern to match, for example) show a picker for it. BIOBUZZ has none. |
 | **Record this match** | On by default. With a connected robot, the match start opens a recording named after the match (`practice-` and the date and time), and the end closes it. See [Logs & Recordings](logs-replay.md#marks-and-match-phases). |
+| **Follow the robot** | Off by default: the clock starts on "Go". On: the robot's Autonomous START starts it. See [Follow the robot](#follow-the-robot). |
 
 ## Score the match
 
@@ -156,13 +226,13 @@ The starter checklist that Test Day writes has a **Practice match** step. In an 
 
 ## Keyboard
 
-Every control can be reached with **Tab**. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
+Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the 3-2-1. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
 
 ## Practice only
 
 Kinetic is a practice, test-day, and pit tool. During matches, the FTC rules allow only the Driver Station on the robot's network (see [Match rules](controllers.md#match-rules)), so keep the laptop off the robot's Wi-Fi and follow the event's Wi-Fi rules in the venue.
 
-With **competition mode** on in the app (**Settings > Network**), the page reads nothing from the robot: **Follow the robot**, **Record this match**, and robot events are off, and a note says so. The manual clock, scoring, and the practice log still work, because they use no radio. See [At competitions](getting-started.md#at-competitions).
+With **competition mode** on in the app (**Settings > Network**), Kinetic sends nothing to the robot and reads nothing from it: **Follow the robot**, the STOPs at the end of AUTO and at 0:00, the START and hands-off marks, **Record this match**, and robot events are off, and a note says so. Tick the checklist's INIT item yourself. The clock, its sounds, scoring, and the practice log still work, because they use no radio. See [At competitions](getting-started.md#at-competitions).
 
 ## Rules and links
 

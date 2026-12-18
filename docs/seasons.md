@@ -198,7 +198,7 @@ When a Kinetic update ships a newer copy of the pack, choose it again and remove
 
 ## Add a season
 
-Start from the shipped pack (**Export pack…**) or the example above, give it the new season's id, name, years, dates, and source, and fill in each block from the new manual. Set `fieldPreset` only to a field Kinetic knows; a season without one still times and scores matches, and its zone ids are only checked for their form (with a note that they cannot be placed on a field). Import it and run a practice match with **Start match** to check the clock, the scorer, and the totals.
+Start from the shipped pack (**Export pack…**) or the example above, give it the new season's id, name, years, dates, and source, and fill in each block from the new manual. Set `fieldPreset` only to a field Kinetic knows; a season without one still times and scores matches, and its zone ids are only checked for their form (with a note that they cannot be placed on a field). Import it and run a practice match (**Set up match**, then **Ready**) to check the clock, its sounds, the scorer, and the totals.
 
 ## Numbers only, never the manual's text
 
