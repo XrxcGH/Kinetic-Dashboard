@@ -11,6 +11,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Hardware** page: a new **Robot check** card tests the IMU sign and drift, switches, distance sensors, and color sensors by hand while the **Kinetic Device Tester** runs. It only reads sensors and moves nothing. **Save to Test Day** adds the report to the checklist's Robot check step. It is marked as not yet hub-tested.
 - Robot library: the Device Tester takes `hwSet` `watch` to read up to 4 sensors at most 10 times a second, published as `Tester/Sensor/<name>/<field>`. The simulator has a synthetic IMU, touch sensor, and distance sensor for it.
 - Docs: the **Hardware** guide explains the match-safe over-current check: your own code can read a motor's over-current flag, which should cost no extra hub command with `AUTO` or `MANUAL` bulk caching (not yet hub-tested). The amps read still costs its own hub command in every mode.
+- Robot library: **One-person drive tests** follow the solo rules on the robot: the team's output cap (`Kinetic.tuning.maxPower`, 0.6 by default) caps every power, a stall or a frozen localizer stops the run, the robot stops past 18 in or 90° from its start, X, B, or BACK on either gamepad stops it, and after a result A keeps it, X runs it again, and B or BACK discards it.
 
 ## 1.9.2
 
