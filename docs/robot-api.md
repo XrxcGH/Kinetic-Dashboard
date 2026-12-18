@@ -739,7 +739,7 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 
 | Call | On the laptop |
 |---|---|
-| `Kinetic.status("Ready to shoot")` | One line of robot status in the status bar (topic `Robot/Status`, role `status`). |
+| `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) and as a row of the **Readouts** card on the default **Setup** tab (topic `Robot/Status`, role `status`). |
 | `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
 | `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
@@ -1046,8 +1046,8 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
 | `commandEvent` (`COMMAND_EVENT`) | text, the latest event (`start Name`) | `KineticFtcLib.commandScheduler` → `Commands/Event` | Any text widget; no widget looks for this role yet |
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, Test Day, battery widgets |
-| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
-| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | **Robot status** card (**Robot says**), **Readouts** on Setup |
+| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | The mark and color of the status line on the **Robot status** card and **Readouts** on Setup (✓ for `ok`, ! for `warn`, ✕ for `error`; `info` is plain text) |
 | `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | `Robot/LoopMs`, sent by the library (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)) | The default tabs' **Loop time** gauge and the **Robot status** card |
 | `gamePiece` (`GAME_PIECE`) | boolean, true while the robot holds a game piece | your own topic (a touch, distance, color, or beam-break sensor) | The default tabs' **Game piece** card |
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
@@ -1490,7 +1490,7 @@ The widget's settings show what it found under **Data source** (for example "Aut
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
 | **Battery** (with no topic chosen), the default tabs' **Battery** cards, and the connection bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
-| **Robot status**, **Readouts** on Setup, and the status bar | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
+| **Robot status** and **Readouts** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
 | **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels is a two-sided drive, which the card names but does not draw. |

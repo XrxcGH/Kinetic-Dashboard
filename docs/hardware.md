@@ -10,9 +10,10 @@ Robot health needs a Kinetic robot library with robot health (the one that ships
 
 One row per REV hub (the Control Hub's built-in hub and each Expansion Hub) in the active configuration. The top line names the configuration and the SDK and Robot Controller app versions.
 
+While the card is on screen, Kinetic reads each hub's voltage, current, and temperature once a second. These hub readings follow **Settings > Network > Robot health > Read hub health automatically** (on by default), for every Hubs card and **Hub health** widget; the card has no switch of its own. With the setting off, the hubs show readings only while [Live readings](#live-readings) (top right of the page) is on. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode.
+
 | Part | What it does |
 |---|---|
-| **Live hub readings** | Reads each hub's voltage, current, and temperature once a second while the card is on screen. It follows **Settings > Network > Robot health > Read hub health automatically** until you flip it; your choice then lasts until you quit Kinetic and applies to every Hubs card and **Hub health** widget. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode. |
 | **Open Robot Controller console** | Opens the Robot Controller console (`http://<robot>:8080`) in your browser. Shown only while Kinetic is connected to a real robot over Wi-Fi. |
 | **Hub LED codes** | What each hub LED pattern means, and the hub's electrical limits (see [Hub LED codes and limits](#hub-led-codes-and-limits)). |
 | **Faults** | Latched faults (see [Faults and the status bar](#faults-and-the-status-bar)), each with its time and **Clear**, plus **Clear all**. |
@@ -57,7 +58,7 @@ The hubs share one battery, so their inputs should be close. When two hubs are m
 
 One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Warn above** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
 
-Motor current comes from the hardware monitor's per-device readings at 5 Hz or slower (see [Live readings](#live-readings)). Without them the card says so, with **Turn on at 2 Hz** (or **Set 5 Hz** when the monitor runs faster).
+Motor current comes from [Live readings](#live-readings) at 5 Hz or slower. Without them the card says so: turn on **Live readings** (top right of the page) and choose 5 Hz or slower in its rate menu.
 
 ### Link and power card
 
@@ -132,7 +133,7 @@ While a recording runs, each new fault and each lost and restored laptop link is
 
 Without bulk caching, each motor or encoder read is its own hub command. With it, one command reads the whole hub. gm0 recommends `AUTO` on every hub; see [gm0: bulk reads](https://gm0.org/en/latest/docs/software/tutorials/bulk-reads.html). When a hub reads **OFF** while an OpMode is in INIT or running, the Hubs card says so with that link. Before INIT the SDK leaves every hub OFF, which is normal: the OpMode sets the mode it uses. With `MANUAL`, your code clears the cache on each hub once per loop.
 
-Motor current and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live hub readings** and the hardware monitor off while you measure loop time.
+Motor current and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live readings** off, and turn off **Settings > Network > Robot health > Read hub health automatically**, while you measure loop time.
 
 ## Configured devices
 
@@ -151,7 +152,9 @@ A name that is off by one letter or one capital is the most common reason a robo
 
 ## Live readings
 
-Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs. With the monitor on, the robot also reads each hub's input voltage and current, at most twice a second.
+**Live readings** (the switch at the top right of the page, also on the **Hub health** widget and the **Hardware monitor** widget) turns on Kinetic's hardware monitor. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second.
+
+The Hubs card's and the **Hub health** widget's once-a-second hub readings do not need it: they follow **Settings > Network > Robot health > Read hub health automatically** (see [Hubs card](#hubs-card)).
 
 ## Device Tester
 

@@ -218,7 +218,7 @@ A brownout is a short drop in battery voltage, usually when motors pull hard, th
 
 1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on the hardware monitor at 5 Hz or slower).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on **Live readings** at the top right of the Hardware page, at 5 Hz or slower).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 

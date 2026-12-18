@@ -4,7 +4,7 @@ The **Logs & Recordings** page has three tabs: **Kinetic log**, **Robot log**, a
 
 ## Kinetic log
 
-Messages from the robot as they happen: Kinetic's own messages, `telemetry.log()` lines, OpMode starts and stops, and notifications. Filter by level (debug, info, warn, error) and source, search, pause, clear, and export to a text file. Each new hub warning from the FTC SDK is written here too, with Kinetic's suggested fix (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)).
+Messages from the robot as they happen: Kinetic's own messages, `telemetry.log()` lines, OpMode starts and stops, and notifications. Filter by level (debug, info, warn, error) and source, search, **Freeze** the list (it reads **Frozen**; **Unfreeze** shows new messages again), clear, and export to a text file. Each new hub warning from the FTC SDK is written here too, with Kinetic's suggested fix (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)).
 
 ## Robot log
 

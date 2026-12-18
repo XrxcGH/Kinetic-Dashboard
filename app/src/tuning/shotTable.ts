@@ -279,7 +279,7 @@ export function useShotTable(raw: ShotTableConfig) {
     try {
       const r = await useRobot.getState().tuneSave([field.id]);
       if (!r.ok) throw new Error(r.error || 'refused');
-      notify('Saved on the robot. It is used at every robot start until you revert it.', 'ok');
+      notify('Kept on the robot. It is used at every robot start until you revert it on the Tunables page.', 'ok');
     } catch (e) {
       notify(`Save failed: ${errorText(e)}`, 'err');
     }
