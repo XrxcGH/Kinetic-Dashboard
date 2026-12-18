@@ -575,6 +575,8 @@
   border-radius: var(--radius, 12px);
   transition-duration: 140ms;
   z-index: 1;
+  /* Never catches the mouseup, so a plain click on a card's title still selects it. */
+  pointer-events: none;
 }
 .grid-rgl > .react-grid-item.react-draggable-dragging,
 .grid-rgl > .react-grid-item.resizing {
