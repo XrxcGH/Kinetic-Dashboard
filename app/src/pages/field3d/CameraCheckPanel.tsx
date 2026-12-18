@@ -15,6 +15,7 @@ import {
   CAMERA_CHECK_TEXT, cameraAtPose, cameraCheck, cameraGroupFor, cameraPois, fieldCheckTags, layoutCheckTags, mergeCheckTags, predictVisibleTags, readMeasured,
   type CameraCheckRow, type CheckPose, type CheckTag, type Measured,
 } from '../../field/3d/cameraCheck';
+import { cameraPoiNow } from '../../field/3d/components';
 import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { poseTopicsOf, readPose, topicFrame } from '../../field/3d/poseObjects';
 import { usePoiStore } from '../../field/3d/poiStore';
@@ -27,6 +28,7 @@ import { readJSON } from '../../lib/storage';
 import { listText } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
+import { activeComponents } from './ComponentsPanel';
 import type { Field3dPanelContext } from './panels';
 import './cameraCheck.css';
 
@@ -139,7 +141,8 @@ export default function CameraCheckPanel({ ctx }: { ctx: Field3dPanelContext }) 
 
   const pois = audit ? audit.pois : livePois;
   const cams = cameraPois(pois);
-  const poi = cams.find((p) => p.id === pickedId) ?? cams[0] ?? null;
+  // where the robot has the camera now: its reported cameraPose, else on the component it rides on (K12-25, QB-G5)
+  const poi = cameraPoiNow(cams.find((p) => p.id === pickedId) ?? cams[0] ?? null, activeComponents(), audit ? null : useRobot.getState());
   const poiName = poi?.name ?? '';
   const live = useMemo(() => {
     void tick; // read the store again on every tick
