@@ -2268,7 +2268,7 @@ async function visitFlywheelId(page, combo, p) {
 }
 
 /**
- * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
+ * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then Setup, AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
  * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
@@ -2284,6 +2284,16 @@ async function visitPractice(page, combo, p) {
   try {
     // Seconds left in each period for its capture: mid-AUTO, mid-transition, and TELEOP after a cue (BIOBUZZ unlocks
     // FLOWERS at 1:00 left, so the stack buttons are enabled there).
+    // Setup (the checklist before Ready); nothing is sent to the robot, and it is closed again before the jumps.
+    if (await page.evaluate(() => typeof window.__kineticPractice.setup === 'function')) {
+      await step(combo, p, 'Setup', async () => {
+        if (!(await page.evaluate(() => window.__kineticPractice.setup(true)))) throw new Error('Setup did not open');
+        await page.waitForSelector('.pm-setup-list', { timeout: 3000 });
+        await settle(page, 300);
+        await capture(page, combo, p, 'Setup');
+        await page.evaluate(() => window.__kineticPractice.setup(false));
+      });
+    }
     const shots = [
       ['AUTO', 'auto', 12],
       ['Transition', 'transition', 4],

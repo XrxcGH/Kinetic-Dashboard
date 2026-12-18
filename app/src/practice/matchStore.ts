@@ -12,6 +12,9 @@
 //              match, PRACTICE-MATCH-SPEC 4.12: the simulator's autonomous START starts the clock, its counts score the
 //              match, and its pose at the end of AUTO sets LEAVE and AUTO PARK; practice/simMatch.ts and the Practice
 //              page).  A start clears the sim match id, its end-of-AUTO snapshot, and its Review prefill.
+//   Clock      The clock's own marks (an early or late Autonomous or TeleOp START, a STOP Kinetic sent, movement or a
+//   marks      running OpMode in the transition, an OpMode still running after 0:00) are kept in `clockMarks` for the
+//              event list, apart from the sheet: they are facts about the match, so Undo never takes them back.
 //   Shot log   The scorer is attached at load (`attachPracticeScorer`): a shot result that feeds an achievement (Into
 //              CELL feeds HIVE TIP) counts toward the tip assist, and "+1 <achievement>" adds a counter event at the
 //              shot's match time.
@@ -20,6 +23,7 @@ import type { EventTier } from '@shared/season';
 import { useRobot } from '../robot/store';
 import { startRecording, stopRecording, useRecorder } from '../robot/recorder';
 import { activeSeason, getSeasonTiming } from '../lib/season';
+import { periodAt, type ClockEvent, type ClockState } from './clock';
 import { attachPracticeScorer, onPracticeClockEvent, practiceClockView, usePracticeClock } from './clockStore';
 import {
   applyChange,
@@ -66,6 +70,31 @@ export interface PracticeMatchStore {
   simSnapshot: SimAutoSnapshot | null;
   /** The at-rest counts the simulator's gauges filled when the sim match ended (empty before the end). */
   simPrefill: SimPrefill[];
+  /** The clock's own marks of this match, in time order (the event list shows them with the changes). */
+  clockMarks: ClockMarkEntry[];
+}
+
+/** One clock mark in the event list. */
+export interface ClockMarkEntry {
+  id: string;
+  /** Match time in s (null before the start, such as an early Autonomous START). */
+  matchS: number | null;
+  /** The period label, or null before the start. */
+  period: string | null;
+  /** What happened, for example "Autonomous OpMode started 0.6 s after AUTO began". */
+  what: string;
+  /** "STOP sent" for Kinetic's STOPs, else "Mark". */
+  change: string;
+}
+
+/** The clock mark of an event for the event list, or null (phases, cues, the start, and the end are not listed). */
+export function clockMarkEntry(ev: ClockEvent, state: Pick<ClockState, 'startLt' | 'timing'>, n: number): ClockMarkEntry | null {
+  if (ev.type !== 'autoOpMode' && ev.type !== 'teleopOpMode' && ev.type !== 'note') return null;
+  const raw = state.startLt == null ? null : (ev.lt - state.startLt) / 1000;
+  const matchS = raw == null || raw < 0 ? null : Math.min(raw, state.timing.totalS);
+  const label = matchS == null ? null : (periodAt(state.timing, matchS)?.label ?? null);
+  const stop = ev.type === 'note' && (ev.code === 'stopAuto' || ev.code === 'stopEnd');
+  return { id: `clock-${n}`, matchS, period: label, what: ev.label, change: stop ? 'STOP sent' : 'Mark' };
 }
 
 export const usePracticeMatch = create<PracticeMatchStore>(() => ({
@@ -85,6 +114,7 @@ export const usePracticeMatch = create<PracticeMatchStore>(() => ({
   simMatchId: null,
   simSnapshot: null,
   simPrefill: [],
+  clockMarks: [],
 }));
 
 /** The clock as the scorer sees it now: status and match time (null before the start). */
@@ -115,7 +145,7 @@ export function undoMatchChange(): boolean {
 
 /** Clears the sheet, its undo history, the snapshots, the notes, and the shot links (after the page's confirmation). */
 export function clearMatchSheet(): void {
-  usePracticeMatch.setState({ doc: emptyDoc(), feeds: {}, autoConfirmed: false, reviewed: false, notes: '', simSnapshot: null, simPrefill: [] });
+  usePracticeMatch.setState({ doc: emptyDoc(), feeds: {}, autoConfirmed: false, reviewed: false, notes: '', simSnapshot: null, simPrefill: [], clockMarks: [] });
 }
 
 export function setMatchMode(mode: MatchMode): void {
@@ -181,12 +211,19 @@ export function canRecordMatch(): boolean {
 
 // ------------------------------------------------------------------------------------------------ the clock's events
 
-onPracticeClockEvent((ev) => {
+let markSeq = 0;
+
+onPracticeClockEvent((ev, state) => {
+  const mark = clockMarkEntry(ev, state, ++markSeq);
+  if (mark) {
+    usePracticeMatch.setState((s) => ({ clockMarks: [...s.clockMarks, mark] }));
+    return;
+  }
   if (ev.type === 'start') {
     const s = usePracticeMatch.getState();
     // A sheet filled in before any match started belongs to this match; an older match's sheet is replaced.
     const keep = s.matchId == null && !sheetIsEmpty(s.doc.sheet);
-    const sim = { simMatchId: null, simSnapshot: null, simPrefill: [] };
+    const sim = { simMatchId: null, simSnapshot: null, simPrefill: [], clockMarks: [] };
     usePracticeMatch.setState(
       keep ? { matchId: ev.matchId, ...sim } : { matchId: ev.matchId, doc: emptyDoc(), feeds: {}, autoConfirmed: false, reviewed: false, notes: '', ...sim },
     );
