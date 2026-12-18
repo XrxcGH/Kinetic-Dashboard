@@ -118,3 +118,76 @@
     transition: none;
   }
 }
+/* QB-G45: the omit pattern (label, field, hint) */
+.of-omit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.of-omit label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.of-omit .input {
+  width: 100%;
+}
+.of-omit .hint {
+  overflow-wrap: anywhere;
+}
+/* QB-G43: the Field components section, set off by a rule (no box inside the card) */
+.of-comp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.of-comp-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.of-comp .hint {
+  overflow-wrap: anywhere;
+}
+.of-comp-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-comp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 28px;
+  padding: 4px 0;
+  font-size: 13px;
+  min-width: 0;
+}
+.of-comp-row + .of-comp-row {
+  border-top: 1px solid var(--border);
+}
+.of-comp-name {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.of-comp-value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.of-comp-value[data-quiet] {
+  color: var(--text-2);
+  font-family: var(--font-ui);
+}
