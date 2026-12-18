@@ -1173,7 +1173,9 @@ function __kineticAuditClips() {
                 ink = union(rs);
               } else ink = inkOf(x.r);
               if (!ink) return null;
-              const C = painted ? contentBox(x.r) : !placed && fillsParent(x.r) ? R(x.r) : bc;
+              // A list's left padding holds its markers, so its text is judged inside its content box (a wrapped
+              // numbered list would otherwise read as centered: 18 px indent on the left, wrap slack on the right).
+              const C = painted || x.r.matches('ol, ul') ? contentBox(x.r) : !placed && fillsParent(x.r) ? R(x.r) : bc;
               const lg = (ink.left - C.left) / Z;
               const rg = (C.right - ink.right) / Z;
               const w = (C.right - C.left) / Z;

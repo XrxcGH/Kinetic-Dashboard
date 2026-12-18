@@ -279,8 +279,9 @@ Commands that carry `req` get a `result` message with the same number (`ok`, and
 | `servoMin`, `servoMax` | servo | 0 to 1 | The servo's range for this run (minimum below maximum); later positions outside it are clamped. |
 | `pwmLow`, `pwmHigh` | servo | 500 to 2,500 µs | The servo's PWM range (the SDK default is 600 to 2,400 µs); put back when the OpMode stops. |
 | `pwmEnable` | servo | 1 or 0 | Turns the servo's PWM on, or off (the servo goes limp, a safe state). |
+| `watch` | an IMU, distance sensor, touch sensor, digital channel, or color sensor | 1 or 0 | Starts or keeps reading the sensor (1), or stops (0). Reads only; nothing moves. See [Sensor watch](#sensor-watch). |
 
-A sign check or pair nudge runs only while nothing else moves; its result topic is empty while it runs and stays empty when it was interrupted (by `stop`, a fault, a `power` or `velocity` command to one of its motors, a nonzero one to any other device, competition mode, or the OpMode stopping). While a fault is latched, nonzero `power` and `velocity`, `signCheck`, `pairNudge`, `pwmLow`, `pwmHigh`, and `pwmEnable` 1 are refused with the fault's message; `stop`, `currentLimit`, `clearFault`, `position`, `servoMin`, `servoMax`, and `pwmEnable` 0 never are. The tester also publishes `Tester/Fault` (the fault's message, or empty), `Tester/<motor>/peakA` and `meanA` (A), and `Tester/MinV` (V).
+A sign check or pair nudge runs only while nothing else moves; its result topic is empty while it runs and stays empty when it was interrupted (by `stop`, a fault, a `power` or `velocity` command to one of its motors, a nonzero one to any other device, competition mode, or the OpMode stopping). While a fault is latched, nonzero `power` and `velocity`, `signCheck`, `pairNudge`, `pwmLow`, `pwmHigh`, and `pwmEnable` 1 are refused with the fault's message; `stop`, `currentLimit`, `clearFault`, `position`, `servoMin`, `servoMax`, `watch`, and `pwmEnable` 0 never are. The tester also publishes `Tester/Fault` (the fault's message, or empty), `Tester/<motor>/peakA` and `meanA` (A), and `Tester/MinV` (V).
 
 ## Tuning tests
 
@@ -395,7 +396,7 @@ With `--physics-flywheel` the demo robot also has a hood servo named `hood` (a d
 With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware](hardware.md#robot-health)):
 
 - `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower.
-- `hwSet` (Device Tester only) takes `prop` `currentLimit` and `clearFault` too (see [Device Tester commands](#device-tester-commands)).
+- `hwSet` (Device Tester only) takes `prop` `currentLimit`, `clearFault`, and `watch` too (see [Device Tester commands](#device-tester-commands) and [Sensor watch](#sensor-watch)).
 - The robot sends these topics (`DIAG_TOPICS` and `hubTopic` in `protocol.ts`). None is sent in competition mode.
 
 | Topic | Meaning |
@@ -411,6 +412,7 @@ With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware]
 | `Tester/Fault` | Text, empty when none: the Device Tester's latched guard trip. |
 | `Tester/MinV` | V: the lowest hub input while the Device Tester drove a device. |
 | `Tester/<motor>/peakA`, `Tester/<motor>/meanA` | A: the peak and average current of a motor's last hold. |
+| `Tester/Sensor/<name>/<field>` | A watched sensor's reading: number or boolean, per field. Only while the Device Tester watches the sensor. See [Sensor watch](#sensor-watch). |
 
 Each hub reading carries `meta.group` = the hub's name.
 
@@ -426,8 +428,31 @@ Each hub reading carries `meta.group` = the hub's name.
 | `stop` | Not used | Not used | Stops every motor and continuous servo. |
 | `currentLimit` | Ignored | 0, or 0.1 to 15 (A) | With `hello.features.diag`: sets the guard's current limit for this run, and the current alert of every motor already run. 0 turns the current and current-alert checks off; brownout and hub checks stay on. |
 | `clearFault` | Ignored | Not used | With `hello.features.diag`: clears the latched trip and enables every motor the guard disabled. |
+| `watch` | An IMU, distance sensor, touch sensor, digital channel, or color sensor | 1 or 0 | Starts or keeps reading the sensor (1), or stops reading it (0). See [Sensor watch](#sensor-watch). |
 
-Any other `prop` is refused as unknown (`watch` too, for now). While a trip is latched, `power` and `velocity` other than 0 are refused with the trip's message; `position` and 0 still work. The guard's rules and its `Tester/*` topics are in [Current limit and faults](hardware.md#current-limit-and-faults): `Tester/Fault` holds the latched trip's `message` (empty when none, and again after the OpMode stops), the same text as a `TestFault` `message`.
+Any other `prop` is refused as unknown. While a trip is latched, `power` and `velocity` other than 0 are refused with the trip's message; `position` and 0 still work. The guard's rules and its `Tester/*` topics are in [Current limit and faults](hardware.md#current-limit-and-faults): `Tester/Fault` holds the latched trip's `message` (empty when none, and again after the OpMode stops), the same text as a `TestFault` `message`.
+
+### Sensor watch
+
+`watch` is what the Hardware page's [Robot check](hardware.md#robot-check) uses. The robot reads a sensor of the active configuration on the Device Tester's own OpMode thread and publishes it as topics. It never moves a motor or a servo, and a latched trip does not stop it. `name` is the configured name of an IMU, a distance sensor, a touch sensor, a digital channel, or a normalized color sensor.
+
+- `value` 1 starts the watch, and resending it keeps it. The app resends it every 500 ms (`TESTER_WATCH_RESEND_MS`). A watch ends 2 s after the last resend (`TESTER_WATCH_TTL_MS`), when the app sends `value` 0, when the OpMode stops, and when competition mode turns on.
+- At most 4 sensors are watched at once (`TESTER_WATCH_MAX`). A fifth is refused, and the reply names the sensors being watched.
+- The robot reads each watched sensor at most 10 times a second.
+- A command with `req` gets a `result`: `ok` with `data.msg` of `Watching <name> (<fields>)` or `Stopped watching <name>`, or an `error` sentence. A resend replies `Watching <name>` with no field list, and `value` 0 on a sensor that is not watched replies `<name> was not being watched` (as `ok`). The robot refuses a `value` other than 1 or 0, a name that is not in the active configuration, and a device the Robot check does not read.
+- The Device Tester's telemetry on the Driver Station lists the watched sensors on a **Watching** line.
+
+The fields (`TesterSensorField`, with `testerSensorTopic(name, field)` building the topic):
+
+| Topic | Sensor | Value |
+|---|---|---|
+| `Tester/Sensor/<name>/yaw` | IMU | Yaw, in degrees. |
+| `Tester/Sensor/<name>/angularVelocity` | IMU | Yaw rate, in degrees per second. |
+| `Tester/Sensor/<name>/distance` | Distance sensor | Distance, in mm. |
+| `Tester/Sensor/<name>/state` | Touch sensor or digital channel | Boolean: pressed, or the channel reads high. |
+| `Tester/Sensor/<name>/red`, `green`, `blue`, `alpha` | Color sensor | Normalized 0 to 1, no unit. |
+
+The robot reads each sensor with the SDK's own methods, found by name, like the hub readings. A field the SDK on the robot does not have is never published; the robot logs `Robot Check: <name>: <field>: Not reported by this SDK` once for that watch, and the app shows the reading as empty. A read that fails is logged once the same way (`could not be read`). The simulator answers `watch` for its own IMU, touch sensor, and distance sensor with the same limits, so the Robot check works without a robot.
 
 ## Recording files
 

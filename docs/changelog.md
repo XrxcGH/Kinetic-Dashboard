@@ -2,6 +2,17 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.3
+
+- **Test Day**: a step can name Kinetic checks, and with a robot connected it shows what Kinetic found: the battery at rest, the SDK and RC app versions, the Robot Controller name, the configuration, device names, hub status, firmware, voltages, hub warnings, bulk reads, faults, and the Robot check. **Accept** marks the step and saves the evidence as a capture, and **Accept all suggestions** does it for every step that is not done yet. Nothing is marked without a click. **Read now** reads the hubs for 3 seconds when hub readings are off.
+- **Test Day**: a new starter, **Create a pre-match self-check**, writes `docs/PRE_MATCH_SELF_CHECK.md` with Kinetic's checks, the Driver Station steps, the robot steps, and a last step with an **Open competition mode** button. The starter buttons share one **Starter checklists** group.
+- **Hardware** page: the **Hubs** card warns about hub firmware older than 1.8.2 or different between hubs, and compares the SDK, the RC app, and the hub firmware with the season pack's minimum versions when the pack names any. **Update with REV Hardware Client 2** shows the steps and starts REV Hardware Client 2, or opens REV's download page when it is not installed. The **Hub health** widget and the Setup step of **Drive Tuning** show the same firmware note and button.
+- **Hardware** page: a new **Wiring hints** card suggests port changes from the configuration: dead-wheel encoders on motor port 1 or 2, servos sharing a power pair, devices on I2C bus 0 with the IMU, a color and a distance sensor on one bus, and two devices on one port. It is marked as not yet hub-tested.
+- **Hardware** page: a new **Robot check** card tests the IMU sign and drift, switches, distance sensors, and color sensors by hand while the **Kinetic Device Tester** runs. It only reads sensors and moves nothing. **Save to Test Day** adds the report to the checklist's Robot check step. It is marked as not yet hub-tested.
+- Robot library: the Device Tester takes `hwSet` `watch` to read up to 4 sensors at most 10 times a second, published as `Tester/Sensor/<name>/<field>`. The simulator has a synthetic IMU, touch sensor, and distance sensor for it.
+- Docs: the **Hardware** guide explains the match-safe over-current check: your own code can read a motor's over-current flag, which should cost no extra hub command with `AUTO` or `MANUAL` bulk caching (not yet hub-tested). The amps read still costs its own hub command in every mode.
+- Robot library: **One-person drive tests** follow the solo rules on the robot: the team's output cap (`Kinetic.tuning.maxPower`, 0.6 by default) caps every power, a stall or a frozen localizer stops the run, the robot stops past 18 in or 90° from its start, X, B, or BACK on either gamepad stops it, and after a result A keeps it, X runs it again, and B or BACK discards it.
+
 ## 1.9.2
 
 - **Fit to window** now scales every layout, the default tabs included, up or down to fill the dashboard, centered, with no scrolling and no smallest size. Cards never move to fit: opening the side panel makes the whole layout smaller. Turn it off in **Settings > Appearance** for the grid at its own size, which scrolls.

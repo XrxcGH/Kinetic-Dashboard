@@ -1,10 +1,23 @@
 // Pure helpers behind the Robot health cards (DIAGNOSTICS-SPEC §4.2) and the fault watcher (robot/diagWatch.ts): the
 // topics a hub table reads, which readings are new since the last look (the fault detector must see each reading
-// once), the Loop card's numbers, the bulk-read summary, the versions line, and the per-hub firmware notes.  Pure (only
-// .ts-suffixed runtime imports), so node tests can load it.
+// once), the Loop card's numbers, the bulk-read summary, the versions line, the per-hub firmware notes, and the version
+// warnings (§4.9: hub firmware below the SDK's floor or different between hubs, and the season pack's minVersions rows
+// with its source).  Pure (only .ts-suffixed runtime imports), so node tests can load it.
 import { DIAG_TOPICS, hubTopic, type DeviceInfo, type HelloMsg, type HubTopicProp } from '../../../shared/protocol.ts';
+import { sourceLine, type SeasonPack } from '../../../shared/season.ts';
 import { HUB_FIRMWARE_FLOOR } from '../../robot/powerLimits.ts';
-import { compareFirmware, hubDevices, hubRows, oneDecimal, type HealthSample, type HubFirmwareStatus, type HubRow, type TopicValues } from '../../robot/hubs.ts';
+import {
+  compareFirmware,
+  hubDevices,
+  hubFirmwareStatus,
+  hubRows,
+  oneDecimal,
+  parseFirmware,
+  type HealthSample,
+  type HubFirmwareStatus,
+  type HubRow,
+  type TopicValues,
+} from '../../robot/hubs.ts';
 import { listText } from '../../lib/text.ts';
 
 /** Every hub reading, in the order the tables use them. */
@@ -218,3 +231,142 @@ export function bulkOffHubs(rows: readonly HubRow[], opModeActive: boolean): str
   if (!bulkModeActive(opModeActive)) return [];
   return rows.filter((r) => r.bulkMode === 'OFF').map((r) => r.name);
 }
+
+// ------------------------------------------------------------------------------------------------ version warnings (§4.9)
+
+/** One version line: an icon and words (never color alone). */
+export interface VersionNote {
+  tone: 'ok' | 'warn' | 'unknown';
+  icon: string;
+  text: string;
+}
+
+const OK_ICON = '✓';
+const WARN_ICON = '!';
+const UNKNOWN_ICON = '?';
+
+/** "Expansion Hub 2 (1.8.0)" for each hub, in hub order. */
+function hubsWithVersions(hubs: HubFirmwareStatus['hubs']): string[] {
+  return hubs.map((h) => (h.version ? `${h.name} (${h.version.text})` : h.name));
+}
+
+/**
+ * The hub firmware warnings for the Hubs card and the Hub health widget, in this order: hubs older than the SDK's own
+ * warning floor (1.8.2), then hubs on different versions.  Both show when both are true (an old hub next to a current
+ * one).  [] when the firmware is fine or not reported.
+ */
+export function firmwareWarnings(status: HubFirmwareStatus): VersionNote[] {
+  const out: VersionNote[] = [];
+  const old = status.hubs.filter((h) => h.belowFloor);
+  if (old.length) out.push({ tone: 'warn', icon: WARN_ICON, text: `Firmware older than ${HUB_FIRMWARE_FLOOR} on ${listText(hubsWithVersions(old))}` });
+  if (status.mismatch) {
+    out.push({ tone: 'warn', icon: WARN_ICON, text: `The hubs run different firmware: ${listText(hubsWithVersions(status.hubs.filter((h) => h.version)))}` });
+  }
+  return out;
+}
+
+/** The numbers of a version ("10.1", "v9.2 (build 3)" -> [10, 1], [9, 2]); null without one (as testday/autoChecks.ts). */
+function versionNumbers(text: string | null | undefined): number[] | null {
+  const m = /\d+(?:\.\d+)*/.exec(text ?? '');
+  return m ? m[0].split('.').map(Number) : null;
+}
+
+/** Negative when a is older than b, 0 when equal (missing parts count as 0), positive when newer; null when either has no version. */
+function compareVersions(a: string | null | undefined, b: string | null | undefined): number | null {
+  const x = versionNumbers(a);
+  const y = versionNumbers(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** One season-minimum row of the Hubs card header. */
+export interface PackMinimumRow extends VersionNote {
+  id: 'sdk' | 'rcApp' | 'hubFirmware';
+}
+
+/** The season pack's minimum versions, compared with what the robot reported. */
+export interface PackMinimums {
+  rows: PackMinimumRow[];
+  /** The rule that requires them (the pack's minVersions.rule), or null. */
+  rule: string | null;
+  /** The pack's source line ("Rules from Competition Manual TU11 (checked 2026-12-02)"), or null without a source. */
+  source: string | null;
+  /** The SDK or the RC app is below its minimum (the fix is a new SDK in the team's project). */
+  sdkBelow: boolean;
+  /** A hub's firmware is below the minimum (the fix is REV Hardware Client 2). */
+  firmwareBelow: boolean;
+}
+
+/**
+ * The season minimum rows (§4.9, PRACTICE-MATCH-SPEC §4.1 minVersions): one row for each of the SDK, the RC app, and
+ * the hub firmware that the loaded pack names, each at or above (pass), below (warning), or not comparable (unknown).
+ * null when no pack is loaded, the pack has no minVersions, or it names no version: Kinetic has no built-in season
+ * minimum (the only built-in floor is the hub firmware's 1.8.2, firmwareWarnings).
+ */
+export function packMinimums(
+  pack: Pick<SeasonPack, 'minVersions' | 'source'> | null | undefined,
+  robot: { sdk?: string; rcApp?: string } | null | undefined,
+  devices: readonly DeviceInfo[] | null | undefined,
+): PackMinimums | null {
+  const min = pack?.minVersions;
+  if (!min || !(min.sdk || min.rcApp || min.hubFirmware)) return null;
+  const rows: PackMinimumRow[] = [];
+  let sdkBelow = false;
+  let firmwareBelow = false;
+  const appRow = (id: 'sdk' | 'rcApp', label: string, have: string | undefined, need: string) => {
+    const v = have?.trim() || null;
+    if (!v) return rows.push({ id, tone: 'unknown', icon: UNKNOWN_ICON, text: `${label} not reported (season minimum ${need})` });
+    const d = compareVersions(v, need);
+    if (d == null) return rows.push({ id, tone: 'unknown', icon: UNKNOWN_ICON, text: `${label} ${v}: cannot compare with the season minimum (${need})` });
+    if (d < 0) {
+      sdkBelow = true;
+      return rows.push({ id, tone: 'warn', icon: WARN_ICON, text: `${label} ${v}: below the season minimum (${need})` });
+    }
+    return rows.push({ id, tone: 'ok', icon: OK_ICON, text: `${label} ${v}: at or above the season minimum (${need})` });
+  };
+  if (min.sdk) appRow('sdk', 'SDK', robot?.sdk, min.sdk);
+  if (min.rcApp) appRow('rcApp', 'RC app', robot?.rcApp, min.rcApp);
+  if (min.hubFirmware) {
+    const id = 'hubFirmware';
+    const need = parseFirmware(min.hubFirmware);
+    const hubs = hubFirmwareStatus(devices).hubs;
+    const below = need ? hubs.filter((h) => h.version && compareFirmware(h.version, need) < 0) : [];
+    const unread = hubs.filter((h) => !h.version);
+    if (!need) rows.push({ id, tone: 'unknown', icon: UNKNOWN_ICON, text: `Hub firmware: cannot read the season minimum (${min.hubFirmware})` });
+    else if (below.length) {
+      firmwareBelow = true;
+      rows.push({ id, tone: 'warn', icon: WARN_ICON, text: `Hub firmware below the season minimum (${need.text}) on ${listText(hubsWithVersions(below))}` });
+    } else if (!hubs.length) rows.push({ id, tone: 'unknown', icon: UNKNOWN_ICON, text: `Hub firmware not reported (season minimum ${need.text})` });
+    else if (unread.length) {
+      rows.push({ id, tone: 'unknown', icon: UNKNOWN_ICON, text: `Hub firmware not reported by ${listText(unread.map((h) => h.name))} (season minimum ${need.text})` });
+    } else rows.push({ id, tone: 'ok', icon: OK_ICON, text: `Hub firmware at or above the season minimum (${need.text}) on every hub` });
+  }
+  return {
+    rows,
+    rule: min.rule?.trim() || null,
+    source: pack?.source ? sourceLine(pack as SeasonPack) : null,
+    sdkBelow,
+    firmwareBelow,
+  };
+}
+
+/** "Season minimums from rule R710. Rules from Competition Manual TU11 (checked 2026-12-02)" (the parts the pack has). */
+export function packMinimumSource(m: Pick<PackMinimums, 'rule' | 'source'>): string {
+  const parts = [m.rule ? `Season minimums from rule ${m.rule}` : 'Season minimums from the season pack'];
+  if (m.source) parts.push(m.source);
+  return parts.join('. ');
+}
+
+/** The badge class and word for each version line tone (an icon and a word, never color alone). */
+export const VERSION_BADGE: Readonly<Record<VersionNote['tone'], { cls: string; word: string }>> = Object.freeze({
+  ok: { cls: 'ok', word: 'Pass' },
+  warn: { cls: 'warn', word: 'Below' },
+  unknown: { cls: 'info', word: 'Unknown' },
+});
+
+/** The FTC SDK's releases (the "Update the SDK in your project" link; Kinetic does not edit Gradle files here). */
+export const FTC_SDK_RELEASES_URL = 'https://github.com/FIRST-Tech-Challenge/FtcRobotController/releases';

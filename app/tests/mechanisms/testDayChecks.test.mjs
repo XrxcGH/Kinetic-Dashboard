@@ -28,7 +28,7 @@ const MECHS = [
 ];
 
 test('the starters: the test day one and the mechanism bring-up one, each with its own docs file', () => {
-  assert.deepEqual(STARTERS.map((s) => s.id), ['testday', 'mechanisms']);
+  assert.deepEqual(STARTERS.map((s) => s.id), ['testday', 'mechanisms', 'selfCheck']);
   assert.equal(starterFile('testday'), 'TEST_DAY.md');
   assert.equal(starterFile('mechanisms'), 'MECHANISM_BRING_UP.md');
   assert.equal(STARTERS[1].label, 'Mechanism bring-up');
