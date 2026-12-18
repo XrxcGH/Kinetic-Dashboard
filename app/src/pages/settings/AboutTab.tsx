@@ -44,7 +44,7 @@ export function AboutTab() {
             {hello ? (
               <>
                 <strong>{hello.robot.name}</strong>
-                {hello.robot.sim ? ' · simulator' : ''}
+                {hello.robot.sim ? ' · Simulator' : ''}
                 {hello.robot.sdk ? ` · SDK ${hello.robot.sdk}` : ''}
                 {hello.robot.device ? ` · ${hello.robot.device}` : ''}
               </>

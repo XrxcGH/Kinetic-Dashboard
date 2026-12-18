@@ -717,7 +717,7 @@ function Workbench({ root }: { root: string }) {
         </button>
         {/* The name stays "Auto save"; aria-pressed carries the state (the on / off word is only for sighted users). */}
         <button type="button" className={`ed-status-item ${autoSave ? 'on' : ''}`} aria-pressed={autoSave} aria-label="Auto save" onClick={() => setAutoSave(!autoSave)} title="Save each file a second after you stop typing">
-          Auto save <span aria-hidden="true">{autoSave ? 'on' : 'off'}</span>
+          Auto save <span aria-hidden="true">{autoSave ? 'On' : 'Off'}</span>
         </button>
         <span className="ed-status-item static ed-font" role="group" aria-label="Editor text size">
           <button type="button" onClick={() => setFontSize(Math.max(10, fontSize - 1))} aria-label="Smaller text" title="Smaller text">

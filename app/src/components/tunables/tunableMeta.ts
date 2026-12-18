@@ -55,7 +55,7 @@ export function rangeIgnored(f: MetaField): boolean {
 }
 
 /**
- * The declared range as words: "0 to 2 in, step 0.05", "at least 0 in", "at most 2 in", "step 0.25".  Units follow
+ * The declared range as words: "0 to 2 in, step 0.05", "At least 0 in", "At most 2 in", "Step 0.25".  Units follow
  * the bounds when `withUnits` is true (default).  '' when the field declares no range.
  */
 export function rangeText(f: MetaField, withUnits = true): string {
@@ -66,7 +66,8 @@ export function rangeText(f: MetaField, withUnits = true): string {
   else if (r.min !== undefined) bounds = `at least ${num(r.min)}${u}`;
   else if (r.max !== undefined) bounds = `at most ${num(r.max)}${u}`;
   const step = r.step !== undefined ? `step ${num(r.step)}` : '';
-  return [bounds, step].filter(Boolean).join(', ');
+  const text = [bounds, step].filter(Boolean).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Why a typed number is refused before it is sent ("Must be between 0 and 2 in."), or null when it is in range. */

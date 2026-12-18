@@ -170,7 +170,7 @@ test('color: the values change (both readings kept), or it fails at the end', ()
   });
   const changed = RC.colorVerdict(samples([[0.12, 0.05, 0.03], [0.12, 0.05, 0.03], [0.02, 0.02, 0.02]]), true);
   assert.equal(changed.status, 'pass');
-  assert.equal(changed.detail, 'first red 0.120, green 0.050, blue 0.030; then red 0.020, green 0.020, blue 0.020');
+  assert.equal(changed.detail, 'First red 0.120, green 0.050, blue 0.030; then red 0.020, green 0.020, blue 0.020');
   assert.equal(RC.colorVerdict(samples([[0.12, 0.05, 0.03], [0.02, 0.02, 0.02]]), false).status, 'waiting', 'it ends on Done');
   assert.equal(RC.colorVerdict(samples([[0.12, 0.05, 0.03], [0.121, 0.051, 0.03]]), true).status, 'fail', 'noise is no change');
   assert.equal(RC.colorVerdict({}, true).status, 'warn', 'no reading: try again');

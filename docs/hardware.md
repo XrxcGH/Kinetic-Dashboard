@@ -28,7 +28,7 @@ The hub table:
 | Column | What it shows |
 |---|---|
 | **Hub** | The configured name; whether it is the parent hub (the one the Robot Controller talks to) or a child on RS485; its address; and, for an Expansion Hub, how many blue blinks its LED gives (**LED: 2 blue blinks** for address 2). A hub that stopped responding gets an **LED codes** button. |
-| **Input** | The battery voltage at the hub, the lowest input since the last OpMode INIT (**min 11.8 V since INIT**), and a verdict (below). |
+| **Input** | The battery voltage at the hub, the lowest input since the last OpMode INIT (**Min 11.8 V since INIT**), and a verdict (below). |
 | **5 V rail** | The hub's 5 V auxiliary output. |
 | **Current** | The hub's total current, with the GPIO and I2C bus currents under it. Point at the column title for the hub's limits. |
 | **Temp.** | The hub's temperature. |

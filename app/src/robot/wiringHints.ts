@@ -22,7 +22,7 @@ export interface WiringLink {
 
 /** ftc-docs' Hub tips tech tip: encoder ports 0 and 3 count in hardware, 1 and 2 in software. */
 export const HUB_TIPS_LINK: WiringLink = {
-  label: 'ftc-docs: Hub tips',
+  label: 'FTC Docs: Hub tips',
   url: 'https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-hub-tips/tech-tip-hub-tips.html',
 };
 /** REV's Control Hub basics: the port limits (servo ports share 2 A per pair). */
@@ -37,7 +37,7 @@ export const REV_I2C_LINK: WiringLink = {
 };
 
 /** The card's note until DIAG T10 confirms the connection format on a hub. */
-export const WIRING_NOT_HUB_TESTED = "Not yet hub-tested: these rules come from REV's documentation and ftc-docs.";
+export const WIRING_NOT_HUB_TESTED = "Not yet hub-tested: these rules come from REV's documentation and FTC Docs.";
 
 // ------------------------------------------------------------------------------------------------ results
 

@@ -1257,7 +1257,7 @@ export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProp
   return (
     <div className="form-grid">
       <Row label="Table tunable" hint="A double[][] of {distance_in, speed_tps} rows.">
-        <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(automatic: SHOT_TABLE)" />
+        <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(Automatic: SHOT_TABLE)" />
       </Row>
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} />
       <Row label="Range topic" hint={byRole}>

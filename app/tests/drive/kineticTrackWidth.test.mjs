@@ -53,7 +53,7 @@ test('RAMP_ANGULAR for the Kinetic follower writes the track width Kinetic turns
     assert.ok(v, `${file}: a trackWidthIn value`);
     assert.equal(v.value, tw);
     assert.equal(v.units, 'in');
-    assert.match(v.inches, /^turn radius /);
+    assert.match(v.inches, /^Turn radius /);
     assert.equal(a.scatter.slopeLabel, 'Turn radius');
     assert.equal(a.scatter.yLabel, 'Wheel speed (in/s)');
     assert.ok(a.produces.includes('trackWidth'));

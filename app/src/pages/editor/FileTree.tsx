@@ -305,7 +305,7 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
                 </span>
                 <span className="ed-tree-name">{r.name}</span>
                 {isDirty && (
-                  <span className="ed-dirty-dot" aria-label="unsaved changes" title="Unsaved changes">
+                  <span className="ed-dirty-dot" aria-label="Unsaved changes" title="Unsaved changes">
                     ●
                   </span>
                 )}

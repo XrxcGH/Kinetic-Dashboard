@@ -213,7 +213,7 @@ function DashTools(p: {
                 )}
                 {autoLabel && (
                   <span className="dash-tool-label" aria-hidden>
-                    Auto tabs{p.autoPaused ? <span className="dash-auto-paused"> · paused</span> : null}
+                    Auto tabs{p.autoPaused ? <span className="dash-auto-paused"> · Paused</span> : null}
                   </span>
                 )}
               </>

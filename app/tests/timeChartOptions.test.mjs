@@ -294,7 +294,7 @@ test('right axis: its own scale and labels on the right, the title up the edge, 
   const plain = draw({ series: [series[0]] });
   const frame = (l) => l.filter((c) => c[0] === 'arcTo' || c[0] === 'moveTo');
   assert.notDeepEqual(frame(log), frame(plain), 'the plot is narrower with a right axis');
-  const rightLabels = labels.filter((c) => c[2] > 300 && c[2] < 400 && c[1] !== 'now' && !/ s$/.test(c[1]));
+  const rightLabels = labels.filter((c) => c[2] > 300 && c[2] < 400 && c[1] !== 'Now' && !/ s$/.test(c[1]));
   assert.ok(rightLabels.length >= 3, 'labels on the right');
   assert.ok(rightLabels.some((c) => Number(c[1]) < 0), 'the right scale reaches the negative volts');
   // the title's middle is 6 px in from the 3 px edge and its 11 px glyphs reach about 6 px either side: the labels end

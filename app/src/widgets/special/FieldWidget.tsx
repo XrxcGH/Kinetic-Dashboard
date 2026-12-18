@@ -805,7 +805,7 @@ export function FieldView({
             l: rs.l,
             center,
             ghost: true,
-            label: c.showLabels ? 'start' : undefined,
+            label: c.showLabels ? 'Start' : undefined,
             labelBelow: true,
             placer,
             labelPrio: 50,

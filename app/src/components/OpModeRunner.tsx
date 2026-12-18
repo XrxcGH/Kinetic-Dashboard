@@ -1,7 +1,7 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
 // the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
 // one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
-// queues when it ends), the runner says "then TeleOp: <name>" (INTEROP-SPEC §6.4).
+// queues when it ends), the runner says "Then TeleOp: <name>" (INTEROP-SPEC §6.4).
 //
 // One person (SOLO-TESTING-SPEC §4.9): where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
 // "Start in 5 s" under More sends START after a countdown (useCountdown: ticks, and any key, a click, blur, a hidden
@@ -50,7 +50,7 @@ export function autoTransitionOf(info: Pick<OpModeInfo, 'flavor' | 'autoTransiti
   return t || null;
 }
 
-/** "then TeleOp: <name>" under an Autonomous that queues a TeleOp, in words with an arrow icon; nothing otherwise. */
+/** "Then TeleOp: <name>" under an Autonomous that queues a TeleOp, in words with an arrow icon; nothing otherwise. */
 export function AutoTransitionLine({ info, id }: { info: Pick<OpModeInfo, 'flavor' | 'autoTransition'> | null | undefined; id?: string }) {
   const next = autoTransitionOf(info);
   if (!next) return null;
@@ -64,7 +64,7 @@ export function AutoTransitionLine({ info, id }: { info: Pick<OpModeInfo, 'flavo
       <span style={{ display: 'inline-flex', flex: 'none' }}>
         <LineIcon d={LINE_ICONS.chevron} size={12} className="sp-auto-transition-ic" />
       </span>
-      <span>then TeleOp: {next}</span>
+      <span>Then TeleOp: {next}</span>
     </span>
   );
 }

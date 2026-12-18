@@ -165,7 +165,7 @@ When the match ends, **At the end** becomes **Review**: enter what is at rest no
 
 **Totals** shows the total points (an estimate): points without fouls plus fouls credited to us, split into AUTO, TELEOP, and **Fouls credited to us**, with **Fouls we gave away** apart. Screen readers hear one summary at most every 2 seconds.
 
-**Ranking points** has a bar with numbers for each ranking point that has a target, such as SWARM ("12 of 16") or POLLINATOR 1 ("3 of 4"). A met one shows ✓ and the word **met**. **Event** picks the targets: **Default**, **Regional**, or **Championship**; a target the manual has not announced yet shows **TBA**. In **Solo**, a ranking point that adds both robots' points says **Partner robot not counted**. WIN and TIE need an opponent, so a solo practice match does not count them.
+**Ranking points** has a bar with numbers for each ranking point that has a target, such as SWARM ("12 of 16") or POLLINATOR 1 ("3 of 4"). A met one shows ✓ and the word **Met**. **Event** picks the targets: **Default**, **Regional**, or **Championship**; a target the manual has not announced yet shows **TBA**. In **Solo**, a ranking point that adds both robots' points says **Partner robot not counted**. WIN and TIE need an opponent, so a solo practice match does not count them.
 
 ### Reserve and tip assist
 

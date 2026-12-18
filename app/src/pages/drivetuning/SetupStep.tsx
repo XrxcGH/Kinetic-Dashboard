@@ -350,7 +350,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                         <td className="mono">
                           {valueText(codeValues[t.id])} {t.units && codeValues[t.id] !== undefined ? <span className="dt-units">{t.units}</span> : null}
                         </td>
-                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'not found' : '—')}</td>
+                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'Not found' : '—')}</td>
                         <td>{APPLIES_SHORT[t.applies]}</td>
                       </tr>
                     ))}

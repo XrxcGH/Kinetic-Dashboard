@@ -66,11 +66,11 @@ test('the Tunables page shows the badge and the note on every field row', () => 
   assert.match(editor, /export function TunableSourceNote/);
 });
 
-test('the OpMode runner says "then TeleOp: <name>" under an Autonomous with an autoTransition', () => {
+test('the OpMode runner says "Then TeleOp: <name>" under an Autonomous with an autoTransition', () => {
   const runner = read('components/OpModeRunner.tsx');
   assert.match(runner, /export function autoTransitionOf/);
   assert.match(runner, /info\.flavor !== 'AUTONOMOUS'/, 'only an Autonomous');
-  assert.match(runner, /then TeleOp: \{next\}/);
+  assert.match(runner, /Then TeleOp: \{next\}/);
   assert.match(runner, /<AutoTransitionLine info=\{selInfo\} id=\{transitionId\} \/>/, 'under the chosen Autonomous');
   assert.match(runner, /aria-describedby=\{selTransition \? transitionId : undefined\}/, 'the select is described by it');
 });

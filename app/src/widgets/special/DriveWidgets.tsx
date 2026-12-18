@@ -336,7 +336,7 @@ export function MecanumView({
           <div className="sp-warn err" role="alert">
             <span aria-hidden>✕</span>
             <span>
-              {flagged.map((w) => `${WHEEL_NAMES[w]} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
+              {flagged.map((w, i) => `${i ? WHEEL_NAMES[w] : WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
             </span>
           </div>
         ) : a.maxAbs > 0.15 ? (
@@ -492,10 +492,10 @@ export function OdometryView({
         </button>
       </div>
       <div className="sp-stats sp-pose">
-        <Stat label="x (in)" big>
+        <Stat label="X (in)" big>
           {fx(x)}
         </Stat>
-        <Stat label="y (in)" big>
+        <Stat label="Y (in)" big>
           {fx(y)}
         </Stat>
         <Stat label="Heading" big>
@@ -507,11 +507,11 @@ export function OdometryView({
           {fx(moved)}
           {unit('in')}
         </Stat>
-        <Stat label="dx">
+        <Stat label="ΔX">
           {fx(dx)}
           {unit('in')}
         </Stat>
-        <Stat label="dy">
+        <Stat label="ΔY">
           {fx(dy)}
           {unit('in')}
         </Stat>
@@ -569,7 +569,7 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   type: 'odometry',
   name: 'Odometry',
   category: 'Robot',
-  description: 'x, y, and heading with distance moved since Zero here, path length, and speed (push 48 in, read about 48).',
+  description: 'X, Y, and heading with distance moved since Zero here, path length, and speed (push 48 in, read about 48).',
   defaultSize: { w: 5, h: 6 },
   minSize: { w: 3, h: 3 },
   icon: '📍',
@@ -694,6 +694,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
 
   const turnText =
     omegaDegS === undefined ? '' : Math.abs(omegaDegS) < 1 ? 'not turning' : `turning ${Math.abs(omegaDegS).toFixed(0)}°/s ${omegaDegS > 0 ? 'left' : 'right'}`;
+  const turnLine = turnText.charAt(0).toUpperCase() + turnText.slice(1);
   const lineH = turnText ? 20 : 0;
   return (
     <div className="sp-col sp-fill" style={{ gap: 0, alignItems: 'center' }}>
@@ -711,8 +712,8 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
         focusable
       />
       {turnText && (
-        <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 12.5, maxWidth: '100%', flex: 'none' }} title={turnText} aria-hidden>
-          {turnText}
+        <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 12.5, maxWidth: '100%', flex: 'none' }} title={turnLine} aria-hidden>
+          {turnLine}
         </div>
       )}
     </div>

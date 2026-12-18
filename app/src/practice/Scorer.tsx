@@ -25,6 +25,7 @@ import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
 import { shortcutLabel } from '../lib/platform';
 import {
+  cap,
   counterInPeriod,
   elementRefs,
   elementText,
@@ -368,7 +369,7 @@ function StackItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
                 {[...st].reverse().map((ref, k) => (
                   <li key={`${k}-${ref}`} className={`pm-piece ${ref.includes(':') ? ref.split(':')[1] : 'neutral'}`}>
                     <span className="pm-swatch" aria-hidden />
-                    {elementText(c.pack, ref)}
+                    {cap(elementText(c.pack, ref))}
                     {k === 0 && <span className="sr-only"> (top)</span>}
                   </li>
                 ))}

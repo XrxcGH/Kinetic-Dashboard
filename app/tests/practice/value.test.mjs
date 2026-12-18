@@ -286,9 +286,9 @@ test('sensitivity edges: 100% make rate, a 1 s cycle, the possession limit, and 
 });
 
 test('expected-points wording', () => {
-  assert.equal(aboutText(6.3), 'about +6 points per match');
-  assert.equal(aboutText(1.2), 'about +1 point per match');
-  assert.equal(aboutText(0.3), 'less than 1 point per match');
-  assert.equal(aboutText(0), 'no change');
+  assert.equal(aboutText(6.3), 'About +6 points per match');
+  assert.equal(aboutText(1.2), 'About +1 point per match');
+  assert.equal(aboutText(0.3), 'Less than 1 point per match');
+  assert.equal(aboutText(0), 'No change');
   assert.equal(aboutText(null), 'Not available');
 });

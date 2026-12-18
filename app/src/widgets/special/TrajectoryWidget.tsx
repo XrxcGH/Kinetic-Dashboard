@@ -441,7 +441,7 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
         </div>
       </Row>
       <Row label="Shot table">
-        <TunablePicker value={config.tableId} onChange={(v) => setConfig({ tableId: v })} accept={(f) => f.type === 'double[][]'} autoLabel="(automatic: SHOT_TABLE)" />
+        <TunablePicker value={config.tableId} onChange={(v) => setConfig({ tableId: v })} accept={(f) => f.type === 'double[][]'} autoLabel="(Automatic: SHOT_TABLE)" />
       </Row>
       <Row label="Rows">
         <label className="checkbox">

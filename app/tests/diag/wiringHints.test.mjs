@@ -379,7 +379,7 @@ const devicesMsg = (devices) => ({ t: 'devices', devices, configName: 'Test robo
 test('the card: not connected, waiting for the configuration, and always the hub-tested note', () => {
   const off = html({ status: 'disconnected', devices: null });
   assert.match(off, /Wiring hints/);
-  assert.match(off, /Not yet hub-tested: these rules come from REV&#x27;s documentation and ftc-docs\./);
+  assert.match(off, /Not yet hub-tested: these rules come from REV&#x27;s documentation and FTC Docs\./);
   assert.match(off, /Not connected|Competition mode is on/);
   const waiting = html({ status: 'connected', devices: null });
   assert.match(waiting, /The robot has not listed its active configuration yet\./);
@@ -401,7 +401,7 @@ test('the card: the empty state, a hint with its icon, word, devices, and page, 
   assert.match(hinted, /<span aria-hidden="true">ⓘ<\/span> Suggestion/);
   assert.match(hinted, /Dead-wheel encoder on motor port 1/);
   assert.match(hinted, /Devices: <span class="mono">b<\/span>/);
-  assert.match(hinted, /ftc-docs: Hub tips/);
+  assert.match(hinted, /FTC Docs: Hub tips/);
   assert.match(hinted, /1 suggestion for the active configuration/);
   assert.doesNotMatch(hinted, /Not checked/);
 });

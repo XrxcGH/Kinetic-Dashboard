@@ -450,7 +450,7 @@ export function GamepadPanel() {
                 return (
                   <span key={n} className={`ds-pad-slot ${inj ? 'on' : ''}`}>
                     <span className={`dot ${inj ? 'ok' : 'off'}`} />
-                    <strong>gamepad{n}</strong> {inj ? 'virtual' : 'idle'}
+                    <strong>gamepad{n}</strong> {inj ? 'Virtual' : 'Idle'}
                   </span>
                 );
               })}

@@ -306,7 +306,7 @@ export function Browser({ id }: { id?: string }) {
           const fk = `${tab}:${g.folder ?? ''}`;
           const isFolded = g.folder !== null && folded.includes(fk) && !query;
           return (
-            <section key={fk} className="ab-group" aria-label={g.folder ?? `${kindPlural} without a folder`}>
+            <section key={fk} className="ab-group" aria-label={g.folder ?? `${tab === 'path' ? 'Paths' : 'Autos'} without a folder`}>
               {g.folder !== null && (
                 <div className="ab-folder">
                   <button type="button" className="ab-folder-btn" aria-expanded={!isFolded} onClick={() => toggleFolder(fk)}>
@@ -387,7 +387,7 @@ export function Browser({ id }: { id?: string }) {
         })}
 
         {robotOnly.length > 0 && !query && (
-          <section className="ab-group ab-group-robot" aria-label={`${kindPlural} only on the robot`}>
+          <section className="ab-group ab-group-robot" aria-label={`${tab === 'path' ? 'Paths' : 'Autos'} only on the robot`}>
             <div className="ab-group-title">
               <AbIcon name="robot" />
               Only on the robot

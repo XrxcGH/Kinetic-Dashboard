@@ -66,9 +66,9 @@ test('rangeText: bounds with units, step, one-sided bounds, none', () => {
   assert.equal(rangeText(field({ declared: true, min: 0, max: 2, step: 0.05 })), '0 to 2, step 0.05');
   assert.equal(rangeText(field({ declared: true, min: 6, max: 18, step: 0.25, units: 'in' })), '6 to 18 in, step 0.25');
   assert.equal(rangeText(field({ declared: true, min: 6, max: 18, step: 0.25, units: 'in' }), false), '6 to 18, step 0.25');
-  assert.equal(rangeText(field({ declared: true, min: 0, units: 'in' })), 'at least 0 in');
-  assert.equal(rangeText(field({ declared: true, max: 0.3 + 0.6 })), 'at most 0.9');
-  assert.equal(rangeText(field({ declared: true, step: 0.5 })), 'step 0.5');
+  assert.equal(rangeText(field({ declared: true, min: 0, units: 'in' })), 'At least 0 in');
+  assert.equal(rangeText(field({ declared: true, max: 0.3 + 0.6 })), 'At most 0.9');
+  assert.equal(rangeText(field({ declared: true, step: 0.5 })), 'Step 0.5');
   assert.equal(rangeText(field({ declared: false, min: 0, max: 2 })), '');
   assert.equal(rangeText(field()), '');
 });

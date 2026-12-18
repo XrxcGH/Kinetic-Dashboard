@@ -287,7 +287,7 @@ export function LimelightReadout({
         )}
       </div>
       <div className="sp-aim">
-        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${tx.toFixed(1)} degrees${aimed ? ', aimed' : ''}` : 'no value'}>
+        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${tx.toFixed(1)} degrees${aimed ? ', aimed' : ''}` : 'No value'}>
           <div className="band" style={{ left: `${50 - bandPct}%`, width: `${bandPct * 2}%` }} />
           <div className="center" />
           <div className={`marker ${!valid ? 'off' : aimed ? 'ok' : ''}`} style={{ left: `${markerPct}%` }} />

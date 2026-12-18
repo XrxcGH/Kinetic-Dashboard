@@ -305,7 +305,7 @@ export default function TestDayPage() {
         st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : 'OpMode: none',
         Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
-      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(no telemetry: connect to the robot and run the OpMode)'])].join('\n');
+      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(No telemetry: connect to the robot and run the OpMode)'])].join('\n');
       setSession((s) => {
         if (!s) return s;
         const r = s.results[id];
@@ -743,19 +743,19 @@ export default function TestDayPage() {
             </label>
             <span className="td-keys" aria-label="Keyboard shortcuts">
               <span>
-                <span className="kbd">P</span> pass
+                <span className="kbd">P</span> Pass
               </span>
               <span>
-                <span className="kbd">F</span> fail
+                <span className="kbd">F</span> Fail
               </span>
               <span>
-                <span className="kbd">S</span> skip
+                <span className="kbd">S</span> Skip
               </span>
               <span>
-                <span className="kbd">U</span> undo
+                <span className="kbd">U</span> Undo
               </span>
               <span>
-                <span className="kbd">J</span> <span className="kbd">K</span> next, previous
+                <span className="kbd">J</span> <span className="kbd">K</span> Next, previous
               </span>
             </span>
           </div>

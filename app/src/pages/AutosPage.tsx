@@ -77,10 +77,10 @@ function PoseCheck() {
         {main}
       </span>
       <div className="sp-stats sp-pose">
-        <Stat label="x (in)" big>
+        <Stat label="X (in)" big>
           {fx(pose?.[0])}
         </Stat>
-        <Stat label="y (in)" big>
+        <Stat label="Y (in)" big>
           {fx(pose?.[1])}
         </Stat>
         <Stat label="Heading" big>
