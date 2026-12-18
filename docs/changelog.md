@@ -2,6 +2,17 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.0
+
+- **Drive Tuning**, **Mechanisms**, and the Test Day **Mechanism checks** card start tests with one click, so one person can run them. A countdown comes before any test that moves (3 s, or 10 s for a hands-on test). A run view shows the test while it runs, and any key, a click, **STOP**, or gamepad **X** stops it. **Practice stop** asks you to try stopping once per app session. When the robot refuses a test, the card says **Not started** and gives the reason. **Run options** on each test card set the countdown and the optional gamepad remote (**LB** and **RB** start a test). See "Starting and stopping a test" in the Tuning guide.
+- **Vision** and **Shooter** tools for one person: timed starts with a countdown, key or click stops, and a compact **Shot session** table that marks each shot Made or Missed.
+- **Measure automatically** (Mechanisms, Tune step): one-click starts with a countdown, a pause before it arms, the reason when the robot refuses a run, and one **STOP**.
+- Robot link: Kinetic stays in a steady reconnecting state while it tries to reach the robot, and shows a **Connecting to the robot** screen with a loading animation instead of flicker. **STOP** is reachable from every run view.
+- New Kinetic logo: the app icon, title bar, About, README, and loading states, with a connecting animation.
+- **Vision** page: the **Fusion** card shows how odometry and camera readings combine for each pose estimator, the **Tools** card adds an **Accuracy test** and a **Tag map** editor, and a **Color tuner** helps with color-threshold vision code. The **Field** widget can draw the fused pose trace. Recordings can include camera video (**Record camera video**, off by default). Robot library: `KineticPoseEstimator` fuses odometry and vision, and the tunable editor handles fixed-length arrays and OpenCV `Scalar` and `Rect` values.
+- **Drive Tuning**: the Pedro Pathing 3 heading kP uses Pedro's current heading constant (it was about 2.3 times too high).
+- Robot library: a test guard (`KineticTestGuard`) for tuning tests. Tests are capped at output 0.6 by default, and `Kinetic.tuning.maxPower` sets your own cap. **Max speed** is exempt from the default cap but not from a cap you set. Competition mode refuses tests. The robot-side guard is not yet tested on a Control Hub.
+
 ## 1.8.3
 
 - **Field** widget: the robot's size from `Kinetic.setRobotSize` or `Kinetic.setRobotExtents` is known before the robot code sends any pose, for example in an OpMode that sends a pose only after the camera sees a tag, and is used for any pose topic that carries no size of its own (also in the **Shooter** page's **Shot session**). Robot library: the size is also published on its own as `Kinetic/RobotSize` (role `robotSize`), only when it changes and not in competition mode. A pose topic's size still wins.

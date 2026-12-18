@@ -60,6 +60,7 @@ import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
 import { readLS, writeLS } from '../lib/storage';
+import { KineticLoader } from '../components/brand/KineticMark';
 import '../dashboard/dashboard.css';
 
 /**
@@ -467,7 +468,7 @@ export default function DashboardPage() {
     return (
       <div className="dash">
         <div className="dash-loading" role="status">
-          <span className="spinner lg" />
+          <KineticLoader size={32} />
           <div>Loading the dashboard layout…</div>
         </div>
       </div>

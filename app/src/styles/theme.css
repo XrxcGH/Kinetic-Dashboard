@@ -31,7 +31,9 @@
               .menu > .menu-title / .menu-item(.focus, .danger) / .menu-sep (use <PopupMenu/>),
               .toast-stack > .toast (use notify() from components/toast.tsx)
      states   .empty (friendly empty state: optional .empty-icon, .empty-title, .empty-hint, .empty-actions),
-              .nodata (muted "no data" centered in its box), .skeleton (shimmer placeholder), .spinner (.lg)
+              .nodata (muted "no data" centered in its box), .skeleton (shimmer placeholder), .spinner (the
+              small Kinetic loader for buttons and inline spots; .lg is its 24 px size for large buttons only;
+              waiting, empty, and loading states use <KineticLoader/> from components/brand/KineticMark.tsx)
 
    MOTION (durations come from tokens that collapse under prefers-reduced-motion; see the end of this file)
      enter    .fade-in, .slide-up (fade + 8 px rise), .slide-down, .pop-in (fade + scale), .page-anim (page entrance)
@@ -39,8 +41,8 @@
      state    .pulse (soft breathing opacity), .flash (brief accent highlight; change the element's key to replay),
               .shake (error nudge), .btn.busy, .skeleton, <span className="spinner" />
      Buttons, inputs, tabs, nav items, menu items, switches, modals, menus, and toasts already animate.
-     Animate only transform, opacity, color, and box-shadow.  Never CSS-animate things that update at 50 Hz
-     (graphs, canvases, live numbers).  .dot.ok pulses (live).
+     Animate only transform, opacity, color, and box-shadow (and clip-path for the small loader's draw-in).  Never
+     CSS-animate things that update at 50 Hz (graphs, canvases, live numbers).  .dot.ok pulses (live).
 
    ACCESSIBILITY RULES (WCAG AA)
      contrast  Text colors (--text, --text-2, --muted, --accent, --go, --stop, --warn, --info) reach 4.5:1 on
@@ -996,13 +998,14 @@ body {
 }
 .btn.busy::before {
   content: '';
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex: none;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: kf-spin 0.7s linear infinite;
+  /* The small Kinetic loader (.spinner below). */
+  background-color: currentColor;
+  -webkit-mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  animation: kf-mark-draw 1.8s var(--ease, ease-out) infinite;
 }
 .btn:focus-visible {
   outline: none;
@@ -1946,22 +1949,28 @@ input[type='range']:focus-visible {
   transform: translateX(-100%);
   animation: kf-shimmer 1.4s var(--ease-in-out) infinite;
 }
+/* The small Kinetic loader (14 to 20 px; buttons and inline "working" spots): the mark's trace draws in from its
+   start dot, holds, dims, and draws in again; the dot always shows.  The mask is the Kinetic mark
+   (components/brand/markGeometry.ts: MARK_PATH, the dot, and MARK_JOINS_PATH; tests/brand/markSites.test.mjs keeps
+   this copy equal to it).  Larger loaders are <KineticLoader/>, which also swings and settles.  Reduced motion: the
+   still mark at 45%. */
+:root {
+  --kinetic-mark-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='14 47 237 166'%3E%3Cpath d='M 44 183 C 68 183 74.3 64 134 64 C 163.5 64 171.5 93 201 93 H 234' fill='none' stroke='%23000' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='44' cy='183' r='28'/%3E%3Cpath d='M 72 182.67 A 40 40 0 0 1 75.05 166.86 L 61.19 161.12 L 44 183 Z M 40.65 155.2 A 12 12 0 0 0 50.43 147.57 L 64.44 152.92 L 44 183 Z'/%3E%3C/svg%3E");
+}
 .spinner {
   display: inline-block;
   width: 14px;
   height: 14px;
   flex: none;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  opacity: 0.85;
   vertical-align: -2px;
-  animation: kf-spin 0.7s linear infinite;
+  background-color: currentColor;
+  -webkit-mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  animation: kf-mark-draw 1.8s var(--ease, ease-out) infinite;
 }
 .spinner.lg {
   width: 24px;
   height: 24px;
-  border-width: 3px;
 }
 
 /* ====================================================================================================
@@ -2096,9 +2105,26 @@ input[type='range']:focus-visible {
     transform: translateX(4px);
   }
 }
-@keyframes kf-spin {
-  to {
-    transform: rotate(360deg);
+/* The small loader: draw the trace in from the dot (left to right, as the trace runs), hold, dim, again.  The wipe
+   starts at 74% from the right, just past the dot and its joins (x 75 of the mask's 14..251), so the dot never
+   wipes, and the mark dims to 35% rather than vanishing, so the dot never blinks out. */
+@keyframes kf-mark-draw {
+  0% {
+    clip-path: inset(0 74% 0 0);
+    opacity: 0.35;
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    clip-path: inset(0 0 0 0);
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 0.35;
   }
 }
 @keyframes kf-shimmer {
@@ -2184,7 +2210,7 @@ input[type='range']:focus-visible {
 
 /* Reduced motion.  The duration tokens already collapse (brand.css); this also stops animations and transitions
    that use fixed times in any stylesheet.  It is the one place that needs !important: an accessibility override
-   must win over every later rule.  Spinners keep turning (slowly) because they mean "working". */
+   must win over every later rule.  The small loader stops drawing: the still mark at 45% says "working". */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2197,8 +2223,9 @@ input[type='range']:focus-visible {
   }
   .spinner,
   .btn.busy::before {
-    animation-duration: 1.4s !important;
-    animation-iteration-count: infinite !important;
+    animation: none !important;
+    clip-path: none;
+    opacity: 0.45;
   }
   .skeleton::after {
     display: none;

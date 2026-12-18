@@ -18,7 +18,7 @@ export interface CompetitionState {
   robot: CompetitionMsg | null;
   /** The current host announced competition mode before (COMPETITION_HOSTS_KEY). */
   remembered: boolean;
-  status: 'disconnected' | 'connecting' | 'connected';
+  status: 'disconnected' | 'connecting' | 'reconnecting' | 'connected';
   source: 'live' | 'replay';
   /** The robot address, for the simulator's wording (optional). */
   host?: string;

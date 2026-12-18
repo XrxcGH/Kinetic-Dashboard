@@ -499,7 +499,7 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           + Add
         </button>
       ) : (
-        <span className="tn-array-empty tn-fixed-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} title="The robot keeps this array at its length: edit the values, not how many there are.">
+        <span className="tn-array-empty tn-fixed-note" title="The robot keeps this array at its length: edit the values, not how many there are.">
           <LineIcon d={LINE_ICONS.info} size={12} className="tn-ic" /> {note}
         </span>
       )}

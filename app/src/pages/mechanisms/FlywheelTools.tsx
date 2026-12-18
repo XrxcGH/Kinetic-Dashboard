@@ -1,8 +1,8 @@
 // Flywheel tools in the Tune step (MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5; plan item 10 S26, T31 app part):
-//   BURST (on blocks or into a net, with the mentor's power setting): the results card (time to the at-speed band, time
+//   BURST (on blocks or into a net, at the power limit you type; start low): the results card (time to the at-speed band, time
 //     to the first shot, each ball's dip and recovery, the mean and worst dip, shots per second, the first-shot
 //     overshoot, and the suggested at-speed band as the line to paste), Counted versus fed for the burst, and the dip
-//     auto-calibration (threshold, refractory time, and spin-up ignore window, labeled as Kinetic design values), which
+//     auto-calibration (threshold, time between shots, and the spin-up ignore time, labeled as Kinetic design values), which
 //     goes into the team's own @KineticTunable fields through Write to code (tuning/writeCode.tsx: a preview of each
 //     line, then the write, which keeps a backup of each file).
 //   Counted versus fed: the robot's check (CHECKS with only countedVsFed) after a BURST.
@@ -11,6 +11,9 @@
 //   MAX SPEED and the "F from max speed" card: FIRST Global's hub PIDF starting values in hub units, labeled "Hub PIDF
 //     starting point (hub units, not Kinetic volts gains)", with the battery volts and the notes the spec asks for.
 // The math is tuning/burst.ts (pure).  Every result line is an icon plus words (TestCard's Verdict).
+// One person (SOLO-TESTING-SPEC §4.4.4, §4.4.5): a Burst fed by hand is a Walk-up run (a longer countdown, then "feed
+// ball 1 of 3 now", one blip and "1 of 3" per counted piece); only the shot speed and the number of game pieces show,
+// the rest is under More; a run above the test power cap asks "Allow full power: start" once per app session.
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticFlywheelTools.load(runs) shows sample runs in the
 // cards (never sent to the robot), so scripts/ui-audit/audit.mjs visitFlywheelTools can capture the results parts.
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -46,6 +49,7 @@ import {
 import { TEST_POWER_CAP, defaultStepPair, readChecks, readSetpointSteps, testParams } from '../../mechanisms/mechanismStore';
 import { CheckList } from './CheckStep';
 import { TestCard, Verdict, cardKey, useCardRun, useMechCards, type CardRun, type MechStepProps } from './TestCard';
+import { useRunBusy } from '../../tuning/runSettings';
 
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
 const secs = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '—' : `${fmt(x, 3)} s`);
@@ -66,6 +70,17 @@ export function defaultShotSpeed(k: MechStepProps['kinetic']): number {
 }
 
 type FeederKind = 'motor' | 'servo' | 'hand';
+
+/** A run that may start only once the person confirmed it is on blocks or aimed into a net (TestCard's ctx). */
+const blocksParam = (ctx: { onBlocks: boolean }) => (ctx.onBlocks ? { onBlocks: true } : {});
+
+/** The Burst run view's key number: the pieces counted so far of the ones to feed ("2 of 3"). */
+export function burstKeyNumber(live: Record<string, number>, inputs: Record<string, number>): string | null {
+  const counted = live.counted;
+  const balls = inputs.balls;
+  if (typeof counted !== 'number' || !Number.isFinite(counted) || !(balls > 0)) return null;
+  return `${Math.round(counted)} of ${Math.round(balls)}`;
+}
 
 /** BURST's feeder param: a motor or a servo by name, or none (fed by hand when the progress line says so). */
 export function feederParam(kind: FeederKind, name: string | null | undefined, pulseS: number): Record<string, unknown> {
@@ -134,8 +149,9 @@ export function FlywheelTools(p: MechStepProps) {
   const noDevices = !k.motors.length ? 'Add the motors in Devices first.' : !tpu ? 'Type the encoder ticks per wheel turn first.' : null;
   const noGains = !(k.gains.kV > 0) && !(k.gains.kP > 0) ? 'Find kV first (the ramp above), so the wheel can hold a speed.' : null;
   const noFeeder = feeder !== 'hand' && !k.feed ? 'Name the feed device in Devices first, or feed by hand.' : null;
-  const capInput = { key: 'capPct', label: 'Power cap (a mentor sets it)', unit: '%', default: Math.round(TEST_POWER_CAP * 100), min: 10, max: 100, step: 5 };
-  const blocks = onBlocks ? { onBlocks: true } : {};
+  const capInput = { key: 'capPct', label: 'Power limit (start low)', unit: '%', default: Math.round(TEST_POWER_CAP * 100), min: 10, max: 100, step: 5 };
+  const runBusy = useRunBusy();
+  const byHand = feeder === 'hand';
 
   return (
     <section className="mx-char" aria-labelledby={`${id}-title`} data-mech-flytools>
@@ -146,8 +162,8 @@ export function FlywheelTools(p: MechStepProps) {
         <p className="mx-note">
           <span>
             Shoot a burst of game pieces and see how far the wheel dips and how fast it recovers, check that your shot counter counted every piece, watch the wheel move between speeds, and
-            find the hub&rsquo;s PIDF starting point from its top speed. BURST and MAX SPEED spin the wheel fast: put the robot on blocks or aim the wheel into a net, and have a mentor set
-            the power cap.
+            find the hub&rsquo;s PIDF starting point from its top speed. BURST and MAX SPEED spin the wheel fast: put the robot on blocks or aim the wheel into a net, and start with a
+            low power limit.
           </span>
         </p>
       </div>
@@ -164,19 +180,22 @@ export function FlywheelTools(p: MechStepProps) {
         what="The wheel spins up to the shot speed, then the feeder pushes each game piece through it."
         howFar="Until the last piece is shot and the wheel is back at speed, then it coasts down."
         cap={null}
-        capText="The power cap you type below (a mentor sets it)"
+        capText="The power limit you type below"
         onBlocks={onBlocks}
-        startLabel="Hold to run the burst"
+        startLabel="Run the burst"
         blockedReason={noDevices ?? noGains ?? noFeeder}
         inputs={[
           { key: 'setpoint', label: 'Shot speed', unit: units, default: shot, min: 0.01, max: 1e6 },
           { key: 'balls', label: 'Game pieces', default: 3, min: 1, max: 20, step: 1 },
-          { key: 'intervalS', label: 'Time between feeds', unit: 's', default: 1, min: 0.3, max: 5, step: 0.1 },
-          { key: 'bandPct', label: 'At-speed band', unit: '±%', default: 5, min: 1, max: 30, step: 0.5 },
-          { key: 'pulseS', label: 'Feeder push', unit: 's', default: 0.25, min: 0.05, max: 2, step: 0.05 },
-          capInput,
+          { key: 'intervalS', label: 'Time between feeds', unit: 's', default: 1, min: 0.3, max: 5, step: 0.1, more: true },
+          { key: 'bandPct', label: 'At-speed band', unit: '±%', default: 5, min: 1, max: 30, step: 0.5, more: true },
+          { key: 'pulseS', label: 'Feeder push', unit: 's', default: 0.25, min: 0.05, max: 2, step: 0.05, more: true },
+          { ...capInput, more: true },
         ]}
-        params={(v) =>
+        instruction={byHand ? 'Walk to the robot. Feed each game piece from behind the hopper when it says to. Keep fingers clear of the wheel.' : undefined}
+        keyNumber={burstKeyNumber}
+        pieceCue="counted"
+        params={(v, ctx) =>
           testParams(
             name,
             k,
@@ -186,20 +205,24 @@ export function FlywheelTools(p: MechStepProps) {
               intervalS: v.intervalS,
               bandFrac: v.bandPct / 100,
               feeder: feederParam(feeder, k.feed, v.pulseS),
-              ...blocks,
+              ...blocksParam(ctx),
             },
             v.capPct / 100,
           )
         }
         setup={
           <p className="mx-note">
-            <span>Load the game pieces, keep hands clear of the wheel and the feeder, and aim into a net.</span>
+            <span>
+              {byHand
+                ? 'Aim into a net. Feed from behind the hopper. Keep fingers clear of the wheel.'
+                : 'Load the game pieces, keep hands clear of the wheel and the feeder, and aim into a net.'}
+            </span>
           </p>
         }
         result={(run) => <BurstResults run={run} />}
         done={!!burstRun?.ok && !!readBurst(burstRun.values)}
       >
-        <fieldset className="mx-inline-choice">
+        <fieldset className="mx-inline-choice" disabled={runBusy}>
           <legend>Feeder</legend>
           <label className="mx-check">
             <input type="radio" name={`${id}-feed`} checked={feeder === 'motor'} onChange={() => setFeeder('motor')} />
@@ -230,7 +253,7 @@ export function FlywheelTools(p: MechStepProps) {
         cap={null}
         capText="No power: nothing moves"
         onBlocks={onBlocks}
-        startLabel="Hold to check"
+        startLabel="Check the count"
         blockedReason={noDevices ?? (burstRun?.ok ? null : 'Run the burst first: this check compares its feeds with your shot count.')}
         params={() => testParams(name, k, { checks: ['countedVsFed'] })}
         result={(run) => <CheckList lines={readChecks(run.values).lines} />}
@@ -249,7 +272,7 @@ export function FlywheelTools(p: MechStepProps) {
         howFar="Up to the top speed you type, for about 20 seconds, then it coasts down."
         cap={TEST_POWER_CAP}
         onBlocks={onBlocks}
-        startLabel="Hold to exercise"
+        startLabel="Exercise"
         blockedReason={noDevices ?? noGains}
         inputs={[
           { key: 'setpoint', label: 'Top speed', unit: units, default: shot, min: 0.01, max: 1e6 },
@@ -277,7 +300,7 @@ export function FlywheelTools(p: MechStepProps) {
         howFar="Up to the faster speed."
         cap={TEST_POWER_CAP}
         onBlocks={onBlocks}
-        startLabel="Hold to switch between them"
+        startLabel="Switch between them"
         blockedReason={noDevices ?? noGains}
         inputs={[
           { key: 'a', label: 'Near shot speed', unit: units, default: Number((shot * 0.75).toPrecision(3)), min: 0.01, max: 1e6 },
@@ -301,12 +324,12 @@ export function FlywheelTools(p: MechStepProps) {
         what="The wheel at the power you type until its speed is steady, then it coasts down."
         howFar="A few seconds at that power (at most 5 s)."
         cap={null}
-        capText="The power you type below (a mentor sets it)"
+        capText="The power you type below"
         onBlocks={onBlocks}
-        startLabel="Hold to find max speed"
+        startLabel="Find max speed"
         blockedReason={noDevices}
-        inputs={[{ ...capInput, label: 'Power (a mentor sets it)', default: 100 }, { key: 'durationS', label: 'At most', unit: 's', default: 3, min: 0.5, max: 5, step: 0.5 }]}
-        params={(v) => testParams(name, k, { power: Math.min(v.capPct / 100, k.limits?.maxPower ?? 1), durationS: v.durationS, ...blocks }, v.capPct / 100)}
+        inputs={[{ ...capInput, label: 'Power (start low)', default: 100 }, { key: 'durationS', label: 'At most', unit: 's', default: 3, min: 0.5, max: 5, step: 0.5 }]}
+        params={(v, ctx) => testParams(name, k, { power: Math.min(v.capPct / 100, k.limits?.maxPower ?? 1), durationS: v.durationS, ...blocksParam(ctx) }, v.capPct / 100)}
         setup={
           <p className="mx-note">
             <span>Keep hands and game pieces clear of the wheel, and aim it into a net.</span>
@@ -385,7 +408,7 @@ function BurstResults({ run }: { run: CardRun }) {
           </Verdict>
           {b.firstShotOvershootPct != null && b.firstShotOvershootPct > 2 * b.bandFrac * 100 && (
             <Verdict level="warn">
-              The first shot left over speed. Feed only once the wheel is in the band (holding the button through spin-up over-speeds the first piece), or add kP.
+              The first shot left over speed. Feed only once the wheel is in the band (feeding during spin-up over-speeds the first piece), or add kP.
             </Verdict>
           )}
         </ul>
@@ -484,8 +507,8 @@ function BandCard({ burst: b }: { burst: BurstResult }) {
 
 const SETTINGS: { key: DipSetting; label: string }[] = [
   { key: 'threshold', label: 'Dip threshold' },
-  { key: 'refractory', label: 'Refractory time' },
-  { key: 'ignore', label: 'Spin-up ignore window' },
+  { key: 'refractory', label: 'Time between shots' },
+  { key: 'ignore', label: 'Ignore shots while it spins up' },
 ];
 
 const NUMERIC = new Set(['double', 'float', 'int', 'long', 'short']);
@@ -551,7 +574,7 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
       </h4>
       <p className="mx-note">
         <span>
-          {`Kinetic design values, not sourced: the threshold is about half the median dip (${fmt(cal.medianDipPct)}% from ${cal.dipsUsed} of ${cal.fed} feeds), the refractory time is about 0.7 × the time between feeds (${fmt(cal.feedIntervalS)} s), and the spin-up ignore window is 1.5 × the time to the band, ending before the first feed. Check them against your own counter.`}
+          {`Kinetic design values, not sourced: the threshold is about half the median dip (${fmt(cal.medianDipPct)}% from ${cal.dipsUsed} of ${cal.fed} feeds), the time between shots is about 0.7 × the time between feeds (${fmt(cal.feedIntervalS)} s), and shots are ignored while it spins up for 1.5 × the time to the band, ending before the first feed. Check them against your own counter.`}
         </span>
       </p>
       <dl className="mx-facts" data-ft-dipcal-values>
@@ -563,11 +586,11 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
           </dd>
         </div>
         <div>
-          <dt>Refractory time</dt>
+          <dt>Time between shots</dt>
           <dd className="mono">{secs(cal.refractoryS)}</dd>
         </div>
         <div>
-          <dt>Spin-up ignore window</dt>
+          <dt>Ignore shots while it spins up</dt>
           <dd className="mono">{secs(cal.ignoreS)}</dd>
         </div>
       </dl>
@@ -590,7 +613,7 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
       {fields.length === 0 ? (
         <p className="mx-note">
           <span>
-            Your @KineticTunable number fields show here once the robot sends them. Mark your shot counter&rsquo;s threshold, refractory time, and ignore window @KineticTunable, deploy, and
+            Your @KineticTunable number fields show here once the robot sends them. Mark your shot counter&rsquo;s threshold, time between shots, and spin-up ignore time @KineticTunable, deploy, and
             connect.
           </span>
         </p>
@@ -656,7 +679,7 @@ function MovesTable({ run, units, caption }: { run: CardRun; units: string; capt
   if (!steps.length) {
     return (
       <p className="mx-note">
-        <span>No moves were timed. Run it again and hold the button to the end.</span>
+        <span>No moves were timed. Run it again and let it run to the end.</span>
       </p>
     );
   }
@@ -754,7 +777,7 @@ function HubPidfCard({ run }: { run: CardRun }) {
       </dl>
       <ul className="mx-verdicts">
         {partPower && (
-          <Verdict level="warn">{`Measured at ${Math.round((m.power ?? 0) * 100)}% power, so F comes out too high. A mentor can set 100% power for the real starting point.`}</Verdict>
+          <Verdict level="warn">{`Measured at ${Math.round((m.power ?? 0) * 100)}% power, so F comes out too high. Run it again at 100% power for the real starting point.`}</Verdict>
         )}
         {!m.reachedSteady && <Verdict level="warn">The speed was still rising when the time ran out: run it again for longer.</Verdict>}
         <Verdict level="info">

@@ -65,6 +65,9 @@ import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
 import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
+import { setFreeToMoveHandler } from './mechanisms/TestCard';
+import { useGamepadRemote, useRemoteStatus } from '../tuning/useGamepadRemote';
+import { useStopOnLeave } from '../tuning/useStopOnLeave';
 import { removalNotice, unsavedApplied } from '../mechanisms/ownership';
 import './mechanisms/mechanisms.css';
 
@@ -106,6 +109,10 @@ export const useMechPage = create<MechPageState>(() => ({
   createdHere: [],
   onBlocks: {},
 }));
+
+// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move" (SOLO-TESTING-SPEC
+// §2.11); the tick lives here, so Test Day's mechanism checks share it.
+setFreeToMoveHandler((name) => useMechPage.setState((s) => ({ onBlocks: { ...s.onBlocks, [name]: true } })));
 
 const nowIso = () => new Date().toISOString();
 const projectMechanisms = (p: KProject = useAutoBuilder.getState().project): KMechanism[] => p.robot?.mechanisms ?? [];
@@ -543,6 +550,8 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const battery = batteryNote(connected ? volts : undefined);
   const position = kinetic ? isPositionType(kinetic.type) : false;
   const limits = kinetic?.limits ?? null;
+  // The gamepad remote's chip lives here, on the status column, never on a test card.
+  const remote = useRemoteStatus();
 
   return (
     <aside className="mx-side" aria-labelledby={titleId}>
@@ -565,6 +574,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
                   : `${MECHANISM_TUNING_OPMODE} is not in INIT.`}
           </SafetyCheck>
           {connected && <SafetyCheck level={battery.level}>{battery.text}</SafetyCheck>}
+          {remote.chip && <SafetyCheck level={remote.ready ? 'ok' : 'unknown'}>{remote.chip}</SafetyCheck>}
         </ul>
         {connected && op.listed && !op.ready && !op.other && !competition && (
           <button
@@ -713,6 +723,10 @@ export default function MechanismsPage() {
   const page = useMechPage((s) => s);
   const live = useLiveDevices();
   useRestoreProject();
+  // One person (SOLO-TESTING-SPEC §2.7, §4.4.9): the gamepad remote (one lease for the page), and leaving the page stops
+  // a running mechanism test.
+  useGamepadRemote();
+  useStopOnLeave('mechanism');
   const { mech, draft, step } = page;
   const entry = draft ? null : findEntry(mech, mech.selected);
   const kinetic = entry?.kinetic ? toV2(entry.kinetic) : null;

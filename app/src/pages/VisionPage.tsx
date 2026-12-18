@@ -1,9 +1,11 @@
 // The Vision page (VISION-TOOLS-SPEC §4.5; item 7c plan S13): an optional page, listed when the robot has a camera or
 // vision topics (pages/vision/visionSources.ts).  Its cards are panelKit panels in one column below 1280 px and two
 // above (vision.css).  The card list is the CARDS array: each later card adds one import and one line there.  The
-// Tools card lists pages/vision/tools.ts and hides while that list is empty.  With no card for this robot, the page
-// shows its state panel (not connected, or no camera or vision) with the Tools card below it, since the tools work
-// offline (visionPageLayout in pages/vision/fusionTopics.ts, amendment W14-b).
+// Tools card lists pages/vision/tools.ts and hides while that list is empty.  It sits at the top of the page, across
+// both columns, so the tools a person runs alone (Accuracy test, Color tuner) are in the first screen
+// (SOLO-TESTING-SPEC §4.7).  With no card for this robot, the page shows its state panel (not connected, or no camera
+// or vision) under the Tools card, since the tools work offline (visionPageLayout in pages/vision/fusionTopics.ts,
+// amendment W14-b).
 import type { ComponentType } from 'react';
 import { Empty, PanelCard } from '../components/panelKit';
 import { Icon } from '../components/icons';
@@ -86,6 +88,11 @@ export default function VisionPage() {
         <span className="page-sub">Cameras, Limelight pipelines, detections, and vision health, for robots that have them.</span>
       </div>
 
+      {layout.tools && (
+        <div className="vp-tools-top">
+          <ToolsCard />
+        </div>
+      )}
       {layout.state && (
         <section className="panel sp-panel slide-up" aria-label="Vision">
           {layout.state === 'notConnected' ? (
@@ -97,18 +104,13 @@ export default function VisionPage() {
           )}
         </section>
       )}
-      {layout.grid && (
+      {layout.grid && cards.length > 0 && (
         <div className="vp-grid">
           {cards.map(({ id, Component, wide }) => (
             <div key={id} className={`vp-cell ${wide ? 'vp-wide' : ''}`}>
               <Component />
             </div>
           ))}
-          {layout.tools && (
-            <div className="vp-cell">
-              <ToolsCard />
-            </div>
-          )}
         </div>
       )}
     </div>

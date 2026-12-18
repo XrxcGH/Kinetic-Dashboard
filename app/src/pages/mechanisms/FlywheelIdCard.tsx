@@ -3,7 +3,7 @@
 //   Speed-up (first-order ID): from a finished STEP (the panel's quick step) or MAX_SPEED run of this flywheel, whichever
 //     card ran it: K, τ, kV = 1/K, and kA = τ/K (tuning/characterize/flywheelId.ts over firstOrder.ts), the guards' refusals
 //     in words, and a kP starting card labeled heuristic (kP = τ·α²/K for a chosen speed-up α).
-//   Spin-down (coast-down): a hold-to-run COAST card (spin up, cut the power with FLOAT, record the spin-down), then the
+//   Spin-down (coast-down): a one-click COAST card (spin up, cut the power with FLOAT, record the spin-down), then the
 //     through-origin fit d = a·v + b·v² (quadOrigin.ts) and the readout: time to half and to a tenth of the cut speed, the
 //     turns on the way, and the measured times beside them.
 // Every verdict is an icon plus words (TestCard's Verdict); the gain buttons write the same KineticGains as the other Tune
@@ -29,6 +29,7 @@ import {
   type FlyFirstOrder,
 } from '../../tuning/characterize/flywheelId';
 import { TestCard, Verdict, cardKey, useCardRun, useMechCards, type CardRun, type MechStepProps } from './TestCard';
+import { useRunSettings } from '../../tuning/runSettings';
 
 /** The card id of the COAST test (cardKey(mechanism, FLY_COAST_CARD)). */
 export const FLY_COAST_CARD = 'flyCoast';
@@ -159,6 +160,7 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
   const coastRun = useCardRun(coastKey);
   const units = k.units;
   const label = MECHANISM_TYPE_LABELS[k.type].toLowerCase();
+  const { requireHold } = useRunSettings();
 
   const { sources, pick } = useMemo(() => firstOrderSources(runs, name, k), [runs, name, k]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -331,7 +333,7 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
         howFar={`Up to ${capPct}% of full power, then no power until it stops or the coast time ends.`}
         cap={TEST_POWER_CAP}
         onBlocks={p.onBlocks}
-        startLabel="Hold to spin up and coast"
+        startLabel="Spin up and coast"
         blockedReason={p.blockedReason}
         inputs={[
           { key: 'volts', label: 'Spin-up volts', unit: 'V', default: 4, min: 1, max: 12, step: 0.1 },
@@ -341,7 +343,11 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
         params={(v) => testParams(name, k, { volts: v.volts, spinUpS: v.spinUpS, coastS: v.coastS, direction: 1 })}
         setup={
           <p className="mx-note">
-            <span>Keep hands and game pieces clear of the wheel. Keep holding the button while it coasts.</span>
+            <span>
+              {requireHold
+                ? 'Keep hands and game pieces clear of the wheel. Keep holding the button while it coasts.'
+                : 'Keep hands and game pieces clear of the wheel until it reads Done.'}
+            </span>
           </p>
         }
         result={() => (

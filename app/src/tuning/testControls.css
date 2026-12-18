@@ -144,6 +144,132 @@
   overflow-wrap: anywhere;
 }
 
+/* Run options (RunOptions.tsx): a disclosure that opens in place, so nothing floats or clips.  Its button sits in the
+   row beside Start and STOP; the open panel takes a line of its own below them, so the row's buttons keep their height. */
+.tc-opts-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  white-space: normal;
+}
+/* A card that hides its idle STOP (hideIdleStop): Run options and STOP take turns in one slot beside Start, in the same
+   box, so STOP showing up for a run moves nothing, on Start's line or wrapped under it. */
+.tc-row-slot > .btn.tc-opts-btn {
+  align-self: stretch;
+  min-width: 120px;
+  min-height: 44px;
+}
+.tc-opts-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  min-width: 0;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+}
+.tc-opts-panel > * {
+  max-width: 420px;
+}
+.tc-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tc-opt > input[type='checkbox'] {
+  flex: none;
+  margin-top: 2px;
+}
+.tc-opt > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tc-opt-select {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.tc-opt-hint {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.tc-opts-reset {
+  align-self: flex-start;
+}
+
+/* Prompts before a first start: Practice stop and the Driver Hub confirmation. */
+.tc-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--text);
+  min-width: 0;
+}
+.tc-prompt-text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tc-prompt-text .tc-ic {
+  margin-top: 2px;
+  color: var(--info);
+}
+.tc-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Practice stop (PracticeStop.tsx). */
+.ps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ps p {
+  margin: 0;
+}
+.ps-intro {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ps-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ps-start {
+  min-height: 44px;
+  white-space: normal;
+}
+.ps-result {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------------------------------------------ scatter fit */
 .sf {
   display: flex;

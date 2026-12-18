@@ -20,6 +20,7 @@ import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 import { AutoTransitionLine } from '../components/OpModeRunner';
+import { KineticLoader } from '../components/brand/KineticMark';
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -548,7 +549,8 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
         ) : opModes.length === 0 ? (
           <div className="empty ds-empty">
             <span className="empty-icon">
-              <span className="spinner lg" />
+              {/* It picks up from the connecting loader, so it shows at once instead of blanking the tile. */}
+              <KineticLoader size={26} delayMs={0} />
             </span>
             <div className="empty-title">Waiting for the OpMode list</div>
             <div className="empty-hint">The robot has not sent its OpModes yet.</div>
@@ -693,6 +695,8 @@ function TelemetryPanel() {
             className="ds-empty"
             iconNode={<Icon d={IC.plug} size={26} />}
             what="telemetry"
+            // The OpMode list beside it shows the page's one loader while connecting.
+            loader={false}
             hint={`Telemetry shows up here while an OpMode runs. Connect from the top bar; the robot's code needs the ${PRODUCT} robot library.`}
           />
         ) : items.length === 0 ? (

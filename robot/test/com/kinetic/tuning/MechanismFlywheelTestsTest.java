@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -39,6 +40,13 @@ public class MechanismFlywheelTestsTest {
         io = new FakeFlywheelIO(1);
         tests = new MechanismTests(io);
         Kinetic.competitionMode(false);
+        // these tests use mentor caps above the Kinetic default output cap (0.6): a team that set maxPower(1.0)
+        Kinetic.tuning.maxPower(1.0);
+    }
+
+    @After
+    public void tearDown() {
+        TuneLimits.setTeamMax(Double.NaN);
     }
 
     // ------------------------------------------------------------------------------------------------ params
@@ -386,6 +394,15 @@ public class MechanismFlywheelTestsTest {
         assertEquals(3.0, num(p.result().get("fed")), 0);
         assertEquals(0.0, num(p.result().get("counted")), 0);
         assertEnded();
+    }
+
+    @Test
+    public void theTeamOutputCapAlsoLimitsTheFeederMotor() throws Exception {
+        Kinetic.tuning.maxPower(0.5);
+        TestProcedure p = start("BURST", burst("Shooter", Json.obj("kind", "motor", "name", "feed", "power", 0.7)));
+        run(p, 3000);
+        assertTrue(io.maxFeederPower > 0);
+        assertEquals(0.5, io.maxFeederPower, 1e-9);
     }
 
     @Test

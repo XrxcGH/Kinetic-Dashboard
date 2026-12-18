@@ -47,7 +47,12 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.8.3";
+    public static final String VERSION = "1.9.0";
+    /**
+     * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
+     * {@code SoloRunFeature}).
+     */
+    public static final int SOLO_RUN_VERSION = 1;
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";
@@ -180,6 +185,8 @@ public final class KineticCore {
     private volatile WsClient testClient;
     private volatile String lastTestKind;
     private volatile String tuningAdvertised = "";
+    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold (SOLO-TESTING-SPEC §5 Phase C). */
+    private volatile boolean soloRequireHold;
 
     // hello
     private volatile String robotName = "Robot Controller";
@@ -1257,6 +1264,7 @@ public final class KineticCore {
         features.put("diag", hardwareMonitor instanceof HubMonitor);
         features.put("logsFull", true);
         features.put("tuning", tuningKinds());
+        features.put("soloRun", Json.obj("version", SOLO_RUN_VERSION, "requireHold", soloRequireHold));
         SimHandler sh = simHandler;
         if (sh != null) {
             features.put("simFaults", safeBool(sh, true));
@@ -2761,6 +2769,25 @@ public final class KineticCore {
         }
     }
 
+    /**
+     * Sets {@code hello.features.soloRun.requireHold} (robot code's {@code Kinetic.tuning.requireHold}): the app uses the
+     * hold-to-run control for every powered test, and the tuning runner refuses a powered test started any other way.
+     * Connected apps get a fresh hello when it changes.
+     */
+    public void setSoloRequireHold(boolean on) {
+        if (soloRequireHold == on) return;
+        soloRequireHold = on;
+        refreshTuningFeatures();
+    }
+
+    /**
+     * {@code hello.features.soloRun.requireHold}: false unless robot code called
+     * {@code Kinetic.tuning.requireHold(true)}.
+     */
+    public boolean soloRequireHold() {
+        return soloRequireHold;
+    }
+
     /** {@code hello.features.tuning}: the kinds whose handler accepts commands right now, drive first. */
     List<String> tuningKinds() {
         List<String> out = new ArrayList<String>();
@@ -2777,11 +2804,12 @@ public final class KineticCore {
 
     /**
      * Sends a fresh hello (with the initial-sync state, so the app's lists stay whole) to every synced client when
-     * {@code hello.features.tuning} or the simulator features changed since the last advertisement.
+     * {@code hello.features.tuning}, the simulator features, or {@code hello.features.soloRun} changed since the last
+     * advertisement.
      */
     private void refreshTuningFeatures() {
         SimHandler sh = simHandler;
-        String sig = joinList(tuningKinds()) + (sh == null ? "" : "|sim");
+        String sig = joinList(tuningKinds()) + (sh == null ? "" : "|sim") + (soloRequireHold ? "|hold" : "");
         if (sig.equals(tuningAdvertised)) return;
         tuningAdvertised = sig;
         if (!running) return;

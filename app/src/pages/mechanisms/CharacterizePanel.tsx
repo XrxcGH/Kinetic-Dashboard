@@ -2,8 +2,14 @@
 // of a lift, arm, turret, or flywheel.
 //   Order and gating (§4.4.1): the quasistatic ramp forward and reverse (one RAMP test, which ramps forward, coasts, and
 //     ramps in reverse), then the dynamic step forward and the dynamic step in reverse (STEP, direction +1 and -1).  Each
-//     is a hold-to-run TestCard (letting go, Esc, or STOP ends it; the robot keeps it inside the soft limits), each runs
-//     once per run and is refused until Reset, and each waits for the one before it.
+//     is a TestCard (one click and a countdown; any key, a click, Esc, or STOP ends it; the robot keeps it inside the soft
+//     limits), each runs once per run and is refused until Reset, and each waits for the one before it.
+//   One Start runs all three (SOLO-TESTING-SPEC §2.2, §4.4.3): a run sequence (tuning/runSequence.ts) opens each card
+//     and starts it through the card's startRef (the same path as a click), with a countdown before each; the next run
+//     starts only after the one before ended DONE, and any other end, any cancel input, or leaving cancels the rest.
+//     An arm rests at its lower soft limit after the quick step up, so for an arm the sequence pauses before run 3 with
+//     "Raise the arm, then press Continue."; Continue starts run 3 with its countdown, and STOP or Esc ends the sequence
+//     (useRunSequence listens for them during the pause, so this panel keeps no key handler of its own).
 //   Fit (§4.4.2, §4.4.3): the finished runs' samples go through tuning/characterize (preprocess.ts, mechanismFit.ts,
 //     diagnostics.ts, from 10 S22, used unchanged); the scatter is tuning/ScatterFit.tsx, so a box over points and E or I
 //     (while the plot has focus) excludes or includes them, and the fit reruns on every change.
@@ -14,7 +20,7 @@
 //     (tuning/characterize/sysidExport.ts, plan item 10 S25).
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticCharacterize.load(runs) shows sample runs in the panel
 // (never sent to the robot), so scripts/ui-audit/audit.mjs visitCharacterize can capture the results part.
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
 import catalogJson from '@shared/motorCatalog.json';
 import { notify } from '../../components/toast';
@@ -45,7 +51,11 @@ import { mechanismClassName } from '../../mechanisms/codegen';
 import { TEST_POWER_CAP, readHoldProbe, testParams } from '../../mechanisms/mechanismStore';
 import { sysidNameSets, sysidScale, sysidWpilibNamesOn, sysidWpilog, sysidFileName } from '../../tuning/characterize/sysidExport';
 import { FlywheelIdCard } from './FlywheelIdCard';
-import { TestCard, Verdict, cardKey, clearCardRun, useCardRun, useMechCards, type CardRun, type MechStepProps } from './TestCard';
+import { TestCard, Verdict, cardKey, clearCardRun, confirmFreeToMove, useCardRun, useMechCards, useMechTestGate, type CardRun, type MechStepProps } from './TestCard';
+import { useRunSequence, type StartFn } from '../../tuning/runSequence';
+import { practicedThisSession, useRunBusy, useRunSettings } from '../../tuning/runSettings';
+import { PracticeStop } from '../../tuning/PracticeStop';
+import { PRACTICE_PASS_LINGER_MS } from '../../tuning/TestControls';
 
 const CATALOG = parseMotorCatalog(catalogJson);
 
@@ -59,6 +69,22 @@ export const CHAR_CARDS = [
 ] as const satisfies readonly { id: string; test: 'RAMP' | 'STEP'; parts: readonly CharPart[] }[];
 
 export type CharCardId = (typeof CHAR_CARDS)[number]['id'];
+
+/** Why a run of "Start all three" did not start: the box was unticked after its click (the card's gate text). */
+const FREE_TO_MOVE_FIRST = 'Check "Robot on blocks / mechanism free to move" in the Safety card first.';
+
+/** The pause line before an arm's quick step down (it fell back to its lower soft limit after the quick step up). */
+export const ARM_RAISE_LINE = 'Raise the arm, then press Continue.';
+
+/** The line to pause on before each of the three runs: only an arm with gravity pauses, and only before run 3. */
+export function charPauses(type: KineticMechanism['type'], gravity: MechGains['gravity']): [null, null, string | null] {
+  return [null, null, type === 'arm' && gravity !== 'NONE' ? ARM_RAISE_LINE : null];
+}
+
+/** The three runs' Start labels (the plain verbs of SOLO-TESTING-SPEC §6), for an up/down pair such as up and down. */
+export function charRunLabels(up: string, down: string): [string, string, string] {
+  return ['Slow ramp', `Quick step ${up}`, `Quick step ${down}`];
+}
 
 /** The four parts the panel lists (the coasts after them are fitted too, but are not tests of their own). */
 export const TEST_PARTS = CHAR_PARTS.filter((p) => !isCoast(p));
@@ -373,6 +399,91 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
   const position = isPositionType(k.type);
   const spinning = k.type === 'flywheel';
   const [up, down] = k.type === 'lift' || k.type === 'arm' ? ['up', 'down'] : ['forward', 'in reverse'];
+  const runLabels = charRunLabels(up, down);
+  const { requireHold } = useRunSettings();
+  const runBusy = useRunBusy();
+  const open = useMechCards((s) => s.open);
+  // The cards' own gate (connected, the OpMode in INIT, the battery); "free to move" is the button's own words below.
+  const gateAll = useMechTestGate(true, true);
+  // "Free to move: start all three" ticks the box at its click; until the page shows it ticked, the runs may start.
+  const ticked = useRef(false);
+  useEffect(() => {
+    if (p.onBlocks) ticked.current = false;
+  }, [p.onBlocks]);
+  const freeOk = () => p.onBlocks || ticked.current;
+  // Before the session's Practice stop, "Start all three" shows the drill here (as a card's Start does in its card); once
+  // it passes, its "You are ready" stays a moment, then focus goes back to the button.
+  const [drill, setDrill] = useState(false);
+  const allBtn = useRef<HTMLButtonElement>(null);
+  const drillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (drillTimer.current) clearTimeout(drillTimer.current);
+  }, []);
+  const onDrillPass = () => {
+    if (drillTimer.current) clearTimeout(drillTimer.current);
+    drillTimer.current = setTimeout(() => {
+      drillTimer.current = null;
+      setDrill(false);
+      allBtn.current?.focus();
+    }, PRACTICE_PASS_LINGER_MS);
+  };
+
+  // One Start runs all three: each step opens its card, then starts it through the card's own start (startRef) once the
+  // card's controls are mounted.  The cards' onEnded tell the sequence how each run ended.
+  const cardStarts = useMemo<MutableRefObject<StartFn | null>[]>(() => CHAR_CARDS.map(() => ({ current: null })), []);
+  const stepStarts = useMemo<MutableRefObject<StartFn | null>[]>(() => CHAR_CARDS.map(() => ({ current: null })), []);
+  const pending = useRef<{ i: number; minCountdownS: number } | null>(null);
+  const pauses = charPauses(k.type, k.gains.gravity);
+  const seq = useRunSequence(stepStarts.map((startRef, i) => ({ startRef, label: runLabels[i], pause: pauses[i] })));
+  stepStarts.forEach((ref, i) => {
+    ref.current = (source, o) => {
+      // never a silent "free to move": a box unticked during the sequence stops it (each click shows those words)
+      if (!freeOk()) return FREE_TO_MOVE_FIRST;
+      const fn = cardStarts[i].current;
+      if (fn && useMechCards.getState().open === keys[i]) return fn(source, o);
+      pending.current = { i, minCountdownS: o?.minCountdownS ?? 0 };
+      useMechCards.setState({ open: keys[i] });
+      return null;
+    };
+  });
+  // A sequence that ended forgets the start it was waiting for.
+  useEffect(() => {
+    if (seq.state !== 'running') pending.current = null;
+  }, [seq.state]);
+  // Children's effects run first, so the opened card's controls have set their start by now.  The start waits one task:
+  // in the commit that mounts the card's controls, React's development double effect unmounts and remounts them right
+  // after this effect, and that would drop a countdown started here (the run view then froze at "Starting in 3").
+  const seqNow = useRef(seq);
+  seqNow.current = seq;
+  useEffect(() => {
+    const w = pending.current;
+    if (!w || seq.state !== 'running' || seq.index !== w.i) return;
+    if (!cardStarts[w.i].current || open !== keys[w.i]) return;
+    const t = setTimeout(() => {
+      const s = seqNow.current;
+      const fn = cardStarts[w.i].current;
+      if (pending.current !== w || s.state !== 'running' || s.index !== w.i || !fn || useMechCards.getState().open !== keys[w.i]) return;
+      pending.current = null;
+      const why = freeOk() ? fn('laptop', { minCountdownS: w.minCountdownS }) : FREE_TO_MOVE_FIRST;
+      if (why) s.cancel(why);
+    }, 0);
+    return () => clearTimeout(t);
+  });
+
+  // The pause before an arm's run 3 (STOP or Esc then ends the sequence, in useRunSequence): Continue takes focus once
+  // run 2's run view has closed (the view gives focus back to where it was when it closes).  Continue hides while any run
+  // is going and is disabled while the page is blocked (the note then says why), so a press never ends the sequence.
+  const continueBtn = useRef<HTMLButtonElement>(null);
+  const paused = seq.state === 'running' && seq.paused;
+  useEffect(() => {
+    if (!paused) return;
+    const timer = setInterval(() => {
+      if (document.querySelector('[data-run-overlay]') || !continueBtn.current || continueBtn.current.disabled) return;
+      continueBtn.current.focus();
+      clearInterval(timer);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [paused]);
 
   useEffect(() => {
     auditMechanism = name;
@@ -426,6 +537,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
   };
 
   const reset = () => {
+    seq.cancel();
     for (const key of keys) clearCardRun(key);
     setExcluded(new Set());
     // Reset leaves with the runs: keep the keyboard in the panel instead of dropping it to the page.
@@ -497,9 +609,69 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         </h3>
         <p className="mx-note">
           <span>
-            {`Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. Hold the button through each run; letting go stops the ${label}. Each runs once; Reset runs them again.`}
+            {requireHold
+              ? `Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. Hold the button through each run; letting go stops the ${label}. Each runs once; Reset runs them again.`
+              : `Three short runs measure ${listText(gains)} together: a slow ramp each way, then a quick step ${up} and a quick step ${down}. One Start runs all three, with a short countdown before each. Each runs once; Reset runs them again.`}
           </span>
         </p>
+        {!requireHold && (
+          <div className="mx-char-run">
+            <button
+              ref={allBtn}
+              type="button"
+              className="btn go mx-char-all"
+              disabled={!!p.blockedReason || !!gateAll || runs.length > 0 || running || runBusy || seq.state === 'running'}
+              aria-describedby={`${id}-run-why`}
+              onClick={() => {
+                if (!practicedThisSession()) {
+                  setDrill(true);
+                  return;
+                }
+                if (!p.onBlocks) {
+                  ticked.current = true;
+                  confirmFreeToMove(name);
+                }
+                seq.start();
+              }}
+              data-mech-char-all
+            >
+              <Icon name="play" size={18} /> {p.onBlocks ? 'Start all three' : 'Free to move: start all three'}
+            </button>
+            <p id={`${id}-run-why`} className="mx-note" role="status">
+              <span>
+                {paused && (p.blockedReason || gateAll)
+                  ? p.blockedReason || gateAll
+                  : seq.state !== 'idle' && seq.message
+                    ? seq.message
+                    : p.blockedReason
+                      ? p.blockedReason
+                      : gateAll
+                        ? gateAll
+                        : runs.length > 0
+                          ? 'Reset first to run all three again.'
+                          : 'About 30 seconds.'}
+              </span>
+            </p>
+            {paused && !runBusy && (
+              <button
+                ref={continueBtn}
+                type="button"
+                className="btn go small fade-in"
+                disabled={!!p.blockedReason || !!gateAll}
+                aria-describedby={`${id}-run-why`}
+                onClick={() => seq.resume()}
+                data-mech-char-continue
+              >
+                <Icon name="play" size={14} /> Continue
+              </button>
+            )}
+            {drill && (
+              <div className="tc-prompt" role="group" aria-label="Practice stop">
+                <PracticeStop compact onPass={onDrillPass} />
+              </div>
+            )}
+          </div>
+        )}
         <ul className="mx-char-parts" aria-label="Parts measured">
           {TEST_PARTS.map((part) => {
             const s = status[part];
@@ -516,7 +688,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         </ul>
         {runs.length > 0 && (
           <div className="mx-actions">
-            <button type="button" className="btn small" disabled={running} onClick={reset} aria-describedby={`${id}-reset`} data-mech-char-reset>
+            <button type="button" className="btn small" disabled={running || runBusy || seq.state === 'running'} onClick={reset} aria-describedby={`${id}-reset`} data-mech-char-reset>
               <Icon name="refresh" size={14} /> Reset
             </button>
             <span id={`${id}-reset`} className="mx-field-range">
@@ -539,7 +711,10 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         howFar={position ? `Until it nears a soft limit or reaches ${capPct}% of full power, each way.` : `Up to ${capPct}% of full power, each way.`}
         cap={TEST_POWER_CAP}
         onBlocks={p.onBlocks}
-        startLabel="Hold to ramp"
+        startLabel={runLabels[0]}
+        holdStartLabel="Hold to ramp"
+        startRef={cardStarts[0]}
+        onEnded={(e, why) => seq.ended(0, e, why)}
         blockedReason={cardBlock(0, qs)}
         inputs={[{ key: 'voltsPerS', label: 'Ramp rate', unit: 'V/s', default: 1, min: 0.25, max: 4, step: 0.05 }]}
         params={(v) => testParams(name, k, { voltsPerS: v.voltsPerS, reverse: true })}
@@ -560,7 +735,10 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         howFar={stepHowFar}
         cap={TEST_POWER_CAP}
         onBlocks={p.onBlocks}
-        startLabel={`Hold to step ${up}`}
+        startLabel={runLabels[1]}
+        holdStartLabel={`Hold to step ${up}`}
+        startRef={cardStarts[1]}
+        onEnded={(e, why) => seq.ended(1, e, why)}
         blockedReason={cardBlock(1, dynF)}
         inputs={stepInputs}
         params={(v) => testParams(name, k, { volts: v.volts, durationS: v.durationS, direction: 1 })}
@@ -580,7 +758,10 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
         howFar={stepHowFar}
         cap={TEST_POWER_CAP}
         onBlocks={p.onBlocks}
-        startLabel={`Hold to step ${down}`}
+        startLabel={runLabels[2]}
+        holdStartLabel={`Hold to step ${down}`}
+        startRef={cardStarts[2]}
+        onEnded={(e, why) => seq.ended(2, e, why)}
         blockedReason={cardBlock(2, dynR)}
         inputs={stepInputs}
         params={(v) => testParams(name, k, { volts: v.volts, durationS: v.durationS, direction: -1 })}
