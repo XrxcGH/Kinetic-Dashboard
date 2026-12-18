@@ -8,6 +8,7 @@ import com.kinetic.core.PowerGuard;
 import com.kinetic.core.TestHandler;
 import com.kinetic.tuning.KineticTestRunner;
 import com.kinetic.tuning.TargetAccess;
+import com.kinetic.tuning.TuneLimits;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -87,7 +88,11 @@ public class KineticDriveTuning extends LinearOpMode {
         }
     }
 
-    /** One Driver Station line: what the robot is doing, or why it refuses. */
+    /**
+     * The Driver Station lines: what the robot is doing, or why it refuses, and under it the output cap every test runs
+     * within ("Output cap 0.8", or "Output cap 0.6 (Kinetic default)" when the team's code sets no
+     * {@code Kinetic.tuning.maxPower}; SOLO-TESTING-SPEC §5 Phase C). Competition mode shows only its own line.
+     */
     private void showLine(boolean off, KineticTestRunner runner, FtcDriveIO io) {
         long now = System.currentTimeMillis();
         if (now - lastTelemetry < TELEMETRY_MS) return;
@@ -107,9 +112,12 @@ public class KineticDriveTuning extends LinearOpMode {
                         + io.summary() + ").";
             }
         }
-        if (line.equals(lastLine)) return;
-        lastLine = line;
+        String cap = off ? null : TuneLimits.outputCapLine();
+        String shown = cap == null ? line : line + "\n" + cap;
+        if (shown.equals(lastLine)) return;
+        lastLine = shown;
         telemetry.addLine(line);
+        if (cap != null) telemetry.addLine(cap);
         telemetry.update();
     }
 
