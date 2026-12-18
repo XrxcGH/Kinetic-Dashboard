@@ -1,5 +1,6 @@
 package com.kinetic.tuning;
 
+import com.kinetic.KineticTestGuard;
 import com.kinetic.core.GamepadSnapshot;
 import com.kinetic.core.Json;
 
@@ -12,8 +13,10 @@ import java.util.Map;
  * Setup and localizer tests (DRIVE-TUNING-SPEC §3.2, §3.3, §3.5): IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL,
  * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD (Phase 3). Each streams its readings; the app does
  * the math (axis and sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the
- * motors at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result then
- * keeps everything measured so far (with {@code stopped: true}). Package-private.
+ * motors at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result
+ * then keeps everything measured so far (with {@code stopped: true}). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5 Phase C) a
+ * push ends by the push end rule instead ({@link PushRule}), DIRECTIONS skips the stall and frozen-localizer rules
+ * (on blocks the wheels spin in the air), and LOCALIZATION takes its marks from a person's A. Package-private.
  */
 final class DriveSetupTests {
     private DriveSetupTests() {
@@ -23,6 +26,52 @@ final class DriveSetupTests {
     static final double STILL_S = 1.5;
     /** A spin counts when the heading changed by more than this (RR's OTOS tuner rule). */
     static final double SPIN_ACCEPT_RAD = Math.toRadians(175);
+
+    /**
+     * The push end rule of a solo run (SOLO-TESTING-SPEC §5 Phase C), for PUSH_FORWARD, PUSH_LATERAL, and the OTOS push
+     * modes: once the robot has moved, a person's A ("I'm at the mark") ends the push, or holding still for 2 s at 90% of
+     * the tape or more, or for 10 s anywhere else. The D-pad adjusts the tape (up and down, 0.5 in a press, from 0.5 in
+     * to twice the lane) when the robot did not stop exactly on it. Result: {@code tapeIn} and {@code endReason}
+     * ("mark", "still", "timeCap", or "stopped"). No allocation per loop.
+     */
+    static final class PushRule {
+        double tapeIn;
+        String endReason;
+
+        void begin(DriveTests.Proc p) {
+            tapeIn = p.distanceIn;
+        }
+
+        int step(DriveTests.Proc p) {
+            if (p.pressedNow(KineticTestGuard.DPAD_UP)) tapeIn = Math.min(tapeIn + DriveTests.Proc.TAPE_STEP_IN, 2 * p.distanceIn);
+            if (p.pressedNow(KineticTestGuard.DPAD_DOWN)) {
+                tapeIn = Math.max(tapeIn - DriveTests.Proc.TAPE_STEP_IN, DriveTests.Proc.TAPE_STEP_IN);
+            }
+            if (!p.moved) return TestProcedure.RUNNING;
+            if (p.pressedNow(KineticTestGuard.A)) {
+                endReason = "mark";
+                return TestProcedure.DONE;
+            }
+            boolean near = p.hasPose && Math.hypot(p.pose[0] - p.start[0], p.pose[1] - p.start[1])
+                    >= DriveTests.Proc.PUSH_NEAR_SHARE * tapeIn;
+            if (p.stillFor() >= (near ? DriveTests.Proc.PUSH_NEAR_STILL_S : DriveTests.Proc.PUSH_FAR_STILL_S)) {
+                endReason = "still";
+                return TestProcedure.DONE;
+            }
+            return TestProcedure.RUNNING;
+        }
+
+        /** The phase words; "waiting for a push" and "hold still" keep the app's push and still views. */
+        String phase(DriveTests.Proc p) {
+            String tape = Math.abs(tapeIn - p.distanceIn) > 1e-9 ? " (tape " + TuneLimits.oneDecimal(tapeIn) + " in)" : "";
+            return (p.moved ? "pushed: press A at the mark, or hold still to finish" : "waiting for a push") + tape;
+        }
+
+        void addResult(DriveTests.Proc p, Map<String, Object> r) {
+            r.put("tapeIn", tapeIn);
+            r.put("endReason", endReason != null ? endReason : p.stopped ? "stopped" : "timeCap");
+        }
+    }
 
     // ------------------------------------------------------------------------------------------------ IMU
 
@@ -128,6 +177,7 @@ final class DriveSetupTests {
         @Override double defaultTimeoutS() { return 20; }
         @Override double defaultDistanceIn() { return 24; }
         @Override double defaultHeadingLimitRad() { return 2 * Math.PI; }
+        @Override boolean motionExempt() { return true; }
 
         @Override
         void parse() {
@@ -245,12 +295,14 @@ final class DriveSetupTests {
      * PUSH_FORWARD and PUSH_LATERAL, and the OTOS push modes: motors FLOAT at zero power while the student pushes the
      * robot (forward, or LEFT for lateral); ends 1.5 s after the robot stops moving, at STOP, or at the time cap (60 s;
      * done when it moved, else a fault). {@code rawLocalizer: true} sets the localizer's offsets to zero and scalars to
-     * 1.0 for the measurement (Pinpoint custom pods). Result: wheel and pod deltas and the robot-frame pose delta.
+     * 1.0 for the measurement (Pinpoint custom pods). Result: wheel and pod deltas and the robot-frame pose delta. A solo
+     * run ends by the {@link PushRule} instead of {@code stillS}.
      */
     static final class Push extends DriveTests.Proc {
         final boolean lateral;
         boolean raw;
         double stillS;
+        final PushRule rule = new PushRule();
 
         Push(DriveTests owner, String kind, boolean lateral) {
             super(owner, kind);
@@ -279,15 +331,18 @@ final class DriveSetupTests {
         @Override
         void begin() {
             setBrake(false); // a push always coasts, whatever zeroPower says
+            rule.begin(this);
         }
 
         @Override
         String phaseName() {
+            if (solo) return rule.phase(this);
             return moved ? "pushed: hold still to finish" : "waiting for a push";
         }
 
         @Override
         int tick() {
+            if (solo) return rule.step(this);
             return moved && stillFor() >= stillS ? DONE : RUNNING;
         }
 
@@ -309,6 +364,7 @@ final class DriveSetupTests {
             r.put("moved", moved);
             r.put("lateral", lateral);
             r.put("rawLocalizer", raw);
+            if (solo) rule.addResult(this, r);
         }
     }
 
@@ -406,6 +462,7 @@ final class DriveSetupTests {
         boolean hand, angular;
         double turns, power, stillS, imuTurned, lastImuT;
         boolean imuSeen;
+        final PushRule rule = new PushRule();
 
         Otos(DriveTests owner) {
             super(owner, "OTOS");
@@ -451,11 +508,12 @@ final class DriveSetupTests {
             if (angular) fenceFrom(FENCE_RADIAL);
             enter(MOVE);
             lastImuT = t;
+            rule.begin(this);
         }
 
         @Override
         String phaseName() {
-            if (!angular) return moved ? "pushed: hold still to finish" : "waiting for a push";
+            if (!angular) return solo ? rule.phase(this) : moved ? "pushed: hold still to finish" : "waiting for a push";
             String count = "turned " + Math.round(Math.abs(turned) / (2 * Math.PI) * 10) / 10.0 + " of "
                     + DriveTests.round(turns) + " turns";
             return hand ? count + ": press STOP after the last one" : count;
@@ -469,7 +527,7 @@ final class DriveSetupTests {
             }
             lastImuT = t;
             double goal = turns * 2 * Math.PI;
-            if (!angular) return moved && stillFor() >= stillS ? DONE : RUNNING;
+            if (!angular) return solo ? rule.step(this) : moved && stillFor() >= stillS ? DONE : RUNNING;
             if (hand) return RUNNING; // ends on STOP or at the time cap
             if (phase == MOVE) {
                 if (Math.abs(turned) >= goal) {
@@ -505,6 +563,7 @@ final class DriveSetupTests {
             r.put("dh", turned);
             r.put("distanceIn", Math.hypot(pose[0] - start[0], pose[1] - start[1]));
             r.put("moved", moved);
+            if (solo && !angular) rule.addResult(this, r);
         }
     }
 
@@ -606,7 +665,8 @@ final class DriveSetupTests {
     /**
      * LOCALIZATION: the student drives with gamepad1 (left stick moves, right stick x turns; robot-centric, at the
      * power cap, 0.5 by default) while the app shows the pose. Gamepad1 A records a "return to mark" pose. Runs until
-     * STOP or the time cap (300 s); a STOP is its normal end. No geofence unless {@code limits.distanceIn} is given.
+     * STOP or the time cap (300 s); a STOP is its normal end. No geofence unless {@code limits.distanceIn} is given. In a
+     * solo run a mark takes a person's A (on either gamepad; a Kinetic virtual gamepad's A does not mark).
      */
     static final class Localization extends DriveTests.Proc {
         final List<Object> marks = new ArrayList<Object>();
@@ -642,15 +702,20 @@ final class DriveSetupTests {
 
         @Override
         int tick() {
+            if (solo && pressedNow(KineticTestGuard.A)) mark();
             if (!readPad()) return RUNNING; // no data this loop: motors stay at zero
             padDrive();
-            boolean a = padButton(GamepadSnapshot.BIT_A);
-            if (a && !lastA) {
-                marks.add(Json.obj("t", t, "x", pose[0], "y", pose[1], "h", pose[2]));
-                trial = marks.size();
+            if (!solo) {
+                boolean a = padButton(GamepadSnapshot.BIT_A);
+                if (a && !lastA) mark();
+                lastA = a;
             }
-            lastA = a;
             return RUNNING;
+        }
+
+        private void mark() {
+            marks.add(Json.obj("t", t, "x", pose[0], "y", pose[1], "h", pose[2]));
+            trial = marks.size();
         }
 
         @Override

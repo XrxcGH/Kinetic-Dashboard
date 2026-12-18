@@ -46,14 +46,15 @@ function hwSetProps() {
 }
 
 test('protocol.ts, the Device Tester, and KineticCore list the same hwSet props', () => {
-  const union = hwSetProps().filter((p) => p !== 'watch'); // watch: DIAGNOSTICS T24, refused until it lands
+  const union = hwSetProps();
   const testerProps = propList(concat(/static final String PROPS = ([\s\S]*?);/.exec(tester)[1]));
   const coreText = concat(/"hwSet needs prop: ([\s\S]*?)\);/.exec(core)[0].replace(/\);$/, ''));
   assert.ok(coreText.startsWith('hwSet needs prop: '), coreText);
   const coreProps = propList(coreText.slice('hwSet needs prop: '.length));
-  assert.deepEqual(testerProps, union);
-  assert.deepEqual(coreProps, union);
-  for (const p of ['signCheck', 'pairNudge', 'servoMin', 'servoMax', 'pwmLow', 'pwmHigh', 'pwmEnable']) {
+  const sorted = (a) => [...a].sort();
+  assert.deepEqual(sorted(testerProps), sorted(union));
+  assert.deepEqual(sorted(coreProps), sorted(union));
+  for (const p of ['signCheck', 'pairNudge', 'servoMin', 'servoMax', 'pwmLow', 'pwmHigh', 'pwmEnable', 'watch']) {
     assert.ok(union.includes(p), `HwSetCmd.prop has ${p}`);
     assert.match(tester, new RegExp(`"${p}"`), `the tester handles ${p}`);
   }

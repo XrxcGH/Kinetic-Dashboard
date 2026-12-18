@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
 import { isElectron, native, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
+import { openRevClient, revClientFrom, RHC2_DOWNLOAD } from '../lib/revClient';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, robotUrl, useRobot, type RobotStore } from '../robot/store';
@@ -569,9 +570,6 @@ function Viewer() {
   );
 }
 
-/** REV's download page for REV Hardware Client 2 (shown when no client is installed). */
-const RHC2_DOWNLOAD = 'https://rhc2.revrobotics.com/download/download.html';
-
 function ToolsSection({ libs }: { libs: Set<Lib> }) {
   const [dir] = useProjectDir();
   const [tools, setTools] = useState<ToolsInfo | null>(null);
@@ -589,15 +587,17 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
     native.project.info(dir).then((i) => setRemote(i.git?.remote ?? null), () => setRemote(null));
   }, [dir]);
   const gh = githubPage(remote);
-  // RHC2 or the legacy client when installed; otherwise a link to REV's download page (Kinetic never bundles it).
-  const revName = tools?.revHardwareClientGeneration === 2 ? 'REV Hardware Client 2' : 'REV Hardware Client (legacy)';
-  const revMissing = !isElectron || (detected && !tools?.revHardwareClient);
+  // RHC2 or the legacy client when installed; otherwise a link to REV's download page (Kinetic never bundles it).  The
+  // launch and the download page go through lib/revClient.ts, the one REV Hardware Client launcher in the app.
+  const rev = revClientFrom(tools);
+  const revName = rev?.name ?? 'REV Hardware Client';
+  const revMissing = !isElectron || (detected && !rev);
   const launch = async (what: 'studio' | 'code' | 'rev') => {
     try {
       if (what === 'rev') {
-        const r = await native.tools.openRevHardwareClient();
-        if (!r.ok) throw new Error(r.stderr);
-        notify(`Starting ${revName}…`, 'ok');
+        const r = await openRevClient(native.tools, openPage, rev);
+        if (r.kind === 'failed') throw new Error(r.message);
+        if (r.kind === 'launched') notify(`Starting ${r.name}…`, 'ok');
         return;
       }
       const r = what === 'studio' ? await native.tools.openInAndroidStudio(dir) : await native.tools.openInVSCode(dir);
