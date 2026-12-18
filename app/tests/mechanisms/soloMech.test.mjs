@@ -313,8 +313,8 @@ test('Calibrate: the sweep opens the band view, and each Mark has a "Mark in 5 s
   assert.match(cal, /test="SWEEP"\s+stopEnds\s+liveEdit/);
   assert.equal((cal.match(/<MarkLater /g) ?? []).length, 3, 'zero, the far end, and horizontal');
   assert.doesNotMatch(cal, /key === 'm'|key === 'M'/);
-  // MarkLater lives in TestCard, so CalibrateStep's header stays as on main (item/practice2 edits it)
-  assert.match(cal, /^import \{ useEffect, useId, useState, type ReactNode \} from 'react';$/m);
+  // MarkLater lives in TestCard, so CalibrateStep imports no countdown hook of its own
+  assert.doesNotMatch(cal, /useCountdown/);
   const card = read('src/pages/mechanisms/TestCard.tsx');
   assert.match(card, /export function MarkLater\(/);
   assert.match(card, /const cd = useCountdown\(\);/);
