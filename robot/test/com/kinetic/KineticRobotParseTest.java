@@ -314,9 +314,10 @@ public class KineticRobotParseTest {
         assertEquals(4, p.pois().size());
         KineticRobot.Poi cam = p.poi("Camera");
         assertEquals(KineticRobot.Poi.CAMERA, cam.type);
-        assertEquals(7.421, cam.xIn, EPS);
-        assertEquals(5.84, cam.zIn, EPS);
-        assertEquals(15, cam.pitchDeg, EPS);
+        // The demo camera mount comes from the simulator's DemoConstants.Vision (KineticRobotTest checks that link).
+        assertEquals(-4, cam.xIn, EPS);
+        assertEquals(12, cam.zIn, EPS);
+        assertEquals(30, cam.pitchDeg, EPS);
         assertEquals(54.5, cam.hfovDeg, EPS);
         assertEquals(42, cam.vfovDeg, EPS);
         assertEquals(KineticRobot.Poi.INTAKE, p.poi("Intake").type);
