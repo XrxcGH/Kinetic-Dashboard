@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.3
 
 - **Test Day**: a step can name Kinetic checks, and with a robot connected it shows what Kinetic found: the battery at rest, the SDK and RC app versions, the Robot Controller name, the configuration, device names, hub status, firmware, voltages, hub warnings, bulk reads, faults, and the Robot check. **Accept** marks the step and saves the evidence as a capture, and **Accept all suggestions** does it for every step that is not done yet. Nothing is marked without a click. **Read now** reads the hubs for 3 seconds when hub readings are off.
 - **Test Day**: a new starter, **Create a pre-match self-check**, writes `docs/PRE_MATCH_SELF_CHECK.md` with Kinetic's checks, the Driver Station steps, the robot steps, and a last step with an **Open competition mode** button. The starter buttons share one **Starter checklists** group.
