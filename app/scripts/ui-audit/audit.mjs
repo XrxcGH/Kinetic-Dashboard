@@ -4267,11 +4267,11 @@ async function visitShotTable(page, combo, p) {
     await step(combo, p, 'Shot table: hardware setup', async () => {
       await fitTo('Off');
       const ok = await page.evaluate(() => {
-        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Setup');
+        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Hardware');
         b?.click();
         return !!b;
       });
-      if (!ok) throw new Error('The shot table has no Setup button');
+      if (!ok) throw new Error('The shot table has no Hardware button');
       await page.waitForSelector('[data-shot-setup]', { timeout: 3000 });
       await settle(page, 250);
       await capture(page, combo, p, 'Shot table: hardware setup', { shotAlways: true });
