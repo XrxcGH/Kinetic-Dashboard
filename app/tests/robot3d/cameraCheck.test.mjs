@@ -1,6 +1,6 @@
 // Item 8 S20 (Camera check): field/3d/cameraCheck.ts against the shared fixture tests/fixtures/camera/predicted-txty.json
 // (the simulator's tx/ty convention, C5), the plan's acceptance (with a camera point set to the simulator's camera
-// constants, predicted and published ty agree within 0.5 degrees at the red start pose), frustum culling, the rolled-180
+// constants, predicted and published tx and ty agree within 0.5 degrees at the red start pose), frustum culling, the rolled-180
 // sign, the role-first topic lookup, the reasons when nothing can be compared, and the hint wording. Plus the wiring:
 // the one panels.ts line, the gated audit states, and the panel's own stylesheet. Synthetic topics and values only.
 // Run: npm test
@@ -33,8 +33,9 @@ const SIM_CAMERA_HEIGHT_IN = 12.0;
 const SIM_CAMERA_YAW_DEG = 180.0;
 const SIM_CAMERA_PITCH_UP_DEG = 30.0;
 const SIM_CAMERA_RESULTS_ROLLED_180 = true;
-// The red start pose and the red sticker center the sim's Limelight block aims at, from robot/sim/src/com/kinetic/sim/
-// KineticSim.java (RED_START_X, RED_START_Y, RED_START_H; RED_TAG_X, RED_TAG_Y, TAG_Z), pedro inches and radians.
+// The red start pose and the red sticker center (the sim places the cell's tags along it, as the 3D field does), from
+// robot/sim/src/com/kinetic/sim/KineticSim.java (RED_START_X, RED_START_Y, RED_START_H; RED_TAG_X, RED_TAG_Y, TAG_Z),
+// pedro inches and radians.
 const SIM_RED_START_X = 57.924;
 const SIM_RED_START_Y = 9.0;
 const SIM_RED_START_H = -Math.PI / 2;
@@ -58,19 +59,30 @@ const SIM_POI = cameraPoi({
 });
 const RED_START = { x: SIM_RED_START_X, y: SIM_RED_START_Y, headingRad: SIM_RED_START_H, frame: 'pedro' };
 
-/** A line-for-line port of KineticSim's Limelight block (no noise): the tx and ty the sim publishes. */
-function simPublished(pose) {
+/** The sim camera's lens position (pedro inches) and field yaw (radians) at a robot pose, from the mount constants. */
+function simCamera(pose) {
   const camCos = Math.cos(pose.headingRad), camSin = Math.sin(pose.headingRad);
-  const camX = pose.x + SIM_CAMERA_FORWARD_IN * camCos - SIM_CAMERA_LEFT_IN * camSin;
-  const camY = pose.y + SIM_CAMERA_FORWARD_IN * camSin + SIM_CAMERA_LEFT_IN * camCos;
-  const camH = pose.headingRad + SIM_CAMERA_YAW_DEG * D;
-  const flat = Math.max(1e-6, Math.hypot(SIM_RED_TAG_X - camX, SIM_RED_TAG_Y - camY));
-  const bearing = Math.atan2(SIM_RED_TAG_Y - camY, SIM_RED_TAG_X - camX);
+  return {
+    x: pose.x + SIM_CAMERA_FORWARD_IN * camCos - SIM_CAMERA_LEFT_IN * camSin,
+    y: pose.y + SIM_CAMERA_FORWARD_IN * camSin + SIM_CAMERA_LEFT_IN * camCos,
+    z: SIM_CAMERA_HEIGHT_IN,
+    h: pose.headingRad + SIM_CAMERA_YAW_DEG * D,
+  };
+}
+
+/**
+ * A port of the angles the sim's Limelight reports for a target (SimCamera.observe's limelightTxDeg and limelightTyDeg,
+ * no noise): the sim reports them for the nearest tag in view. The target defaults to the red sticker center.
+ */
+function simPublished(pose, target = [SIM_RED_TAG_X, SIM_RED_TAG_Y, SIM_TAG_Z]) {
+  const { x: camX, y: camY, h: camH } = simCamera(pose);
+  const flat = Math.max(1e-6, Math.hypot(target[0] - camX, target[1] - camY));
+  const bearing = Math.atan2(target[1] - camY, target[0] - camX);
   let w = (bearing - camH) % (2 * Math.PI);
   if (w > Math.PI) w -= 2 * Math.PI;
   if (w < -Math.PI) w += 2 * Math.PI;
   let tx = -w / D;
-  let ty = Math.atan2(SIM_TAG_Z - SIM_CAMERA_HEIGHT_IN, flat) / D - SIM_CAMERA_PITCH_UP_DEG;
+  let ty = Math.atan2(target[2] - SIM_CAMERA_HEIGHT_IN, flat) / D - SIM_CAMERA_PITCH_UP_DEG;
   if (SIM_CAMERA_RESULTS_ROLLED_180) {
     tx = -tx;
     ty = -ty;
@@ -101,9 +113,14 @@ test('the copied simulator constants match DemoConstants.java and KineticSim.jav
   const sim = readRepo('robot/sim/src/com/kinetic/sim/KineticSim.java');
   assert.match(sim, new RegExp(`RED_TAG_X = ${SIM_RED_TAG_X}, RED_TAG_Y = ${SIM_RED_TAG_Y},.*TAG_Z = ${SIM_TAG_Z};`));
   assert.match(sim, new RegExp(`RED_START_X = ${SIM_RED_START_X}, RED_START_Y = ${SIM_RED_START_Y.toFixed(1)}, RED_START_H = -Math\\.PI / 2;`));
-  // the roll convention the check follows: rolled 180, both angles are negated (so the POI carries roll 180)
-  assert.match(sim, /if \(Vision\.CAMERA_RESULTS_ROLLED_180\) \{\n\s+tx = -tx;\n\s+ty = -ty;\n\s+\}/);
-  assert.match(sim, /double ty = Math\.toDegrees\(Math\.atan2\(TAG_Z - Vision\.CAMERA_HEIGHT_IN, flat\)\) - Vision\.CAMERA_PITCH_UP_DEG;/);
+  // the sim's camera takes the mount constants, the rolled flag included, and the Limelight block reports its angles
+  assert.match(sim, /setPose\(camX, camY, Vision\.CAMERA_HEIGHT_IN, camH, Math\.toRadians\(Vision\.CAMERA_PITCH_UP_DEG\),\s+Vision\.CAMERA_RESULTS_ROLLED_180\);/);
+  assert.match(sim, /llTx = seen \? primary\.limelightTxDeg \+/);
+  // the roll convention the check follows (SimCamera): rolled 180, both angles are negated (so the POI carries roll 180)
+  const cam = readRepo('robot/sim/src/com/kinetic/sim/SimCamera.java');
+  assert.match(cam, /if \(rolled\) \{\n\s+llTx = -llTx;\n\s+llTy = -llTy;\n\s+\}/);
+  assert.match(cam, /double llTx = -Math\.toDegrees\(wrapRad\(o\.fieldBearingRad - yawRad\)\);/);
+  assert.match(cam, /double llTy = Math\.toDegrees\(Math\.atan2\(dz, Math\.max\(1e-6, Math\.hypot\(dx, dy\)\)\)\) - Math\.toDegrees\(pitchRad\);/);
 });
 
 // ------------------------------------------------------------------------------------------------ the shared fixture
@@ -136,21 +153,29 @@ test('the same pose in the FTC frame gives the same camera (the robot pose is co
 
 // ------------------------------------------------------------------------------------------------ acceptance
 
-test('acceptance: with the camera point at the sim constants, predicted and published ty agree within 0.5 degrees at the red start pose', () => {
-  const pub = simPublished(RED_START);
+test('acceptance: with the camera point at the sim constants, predicted and published tx and ty agree within 0.5 degrees at the red start pose', () => {
+  // the sim reports the red cell's tags nearest first, with the angles of the nearest (its tags are the 3D field's)
+  const c = simCamera(RED_START);
+  const red = FIELD_TAGS.filter((t) => t.id >= 34 && t.id <= 37)
+    .map((t) => ({ t, d: Math.hypot(t.center[0] - c.x, t.center[1] - c.y, t.center[2] - c.z) }))
+    .sort((a, b) => a.d - b.d);
+  const primary = red[0].t;
+  const pub = simPublished(RED_START, primary.center);
   const r = cameraCheck({
     poi: SIM_POI, pose: RED_START, fieldSizeIn: FIELD, tags: FIELD_TAGS,
-    // the sim's tag list at the red start (the red audience cell) and the first id as the tag the angles belong to
-    measured: measured({ txDeg: pub.tx, tyDeg: pub.ty, tagIds: [34, 35, 36, 37], primaryId: 34, valid: true }),
+    measured: measured({ txDeg: pub.tx, tyDeg: pub.ty, tagIds: red.map((x) => x.t.id), primaryId: primary.id, valid: true }),
   });
   assert.equal(r.reason, null, r.message);
-  assert.equal(r.matchedId, 34);
+  assert.equal(r.matchedId, primary.id);
   const row = r.rows.find((x) => x.matched);
+  assert.ok(Math.abs(row.diff.txDeg) < 0.5, `tx difference ${row.diff.txDeg}`);
   assert.ok(Math.abs(row.diff.tyDeg) < 0.5, `ty difference ${row.diff.tyDeg}`);
+  assert.equal(row.flagTx, false);
   assert.equal(row.flagTy, false);
-  // the sim aims its angles at the sticker center, which this camera point predicts to within the fixture tolerance
-  const center = predictTxTy(cameraAtPose(SIM_POI, RED_START, FIELD), [SIM_RED_TAG_X, SIM_RED_TAG_Y, SIM_TAG_Z]);
-  assert.ok(Math.abs(center.tyDeg - pub.ty) < 0.01 && Math.abs(center.txDeg - pub.tx) < 0.01);
+  // the old sim aimed at the sticker center but reported tag 34: about 8 degrees of tx away from where tag 34 is
+  const center = simPublished(RED_START);
+  const tag34 = predictTxTy(cameraAtPose(SIM_POI, RED_START, FIELD), FIELD_TAGS.find((t) => t.id === 34).center);
+  assert.ok(Math.abs(tag34.txDeg - center.tx) > 7, `tag 34 is ${tag34.txDeg - center.tx} degrees of tx from the sticker center`);
   // every tag of the cell is in view; the far cell's tags (the other red cell) too
   for (const id of [34, 35, 36, 37]) assert.ok(r.rows.some((x) => x.id === id && x.predicted), `tag ${id}`);
 });

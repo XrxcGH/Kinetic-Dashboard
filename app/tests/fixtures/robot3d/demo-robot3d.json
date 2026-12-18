@@ -32,8 +32,8 @@
   },
   "quality": {
     "preset": "medium",
-    "triangles": 1020,
-    "originalTriangles": 1020
+    "triangles": 1044,
+    "originalTriangles": 1044
   },
   "parts": [
     {
@@ -67,7 +67,7 @@
     {
       "name": "Camera",
       "color": "#30343a",
-      "triangles": 12,
+      "triangles": 36,
       "hidden": false,
       "noSimplify": false
     },
@@ -100,12 +100,12 @@
       "type": "camera",
       "color": "#2f80ed",
       "label": "",
-      "xIn": 7.421,
+      "xIn": -4,
       "yIn": 0,
-      "zIn": 5.84,
-      "yawDeg": 0,
-      "pitchDeg": 15,
-      "rollDeg": 0,
+      "zIn": 12,
+      "yawDeg": 180,
+      "pitchDeg": 30,
+      "rollDeg": 180,
       "visible": true,
       "notes": "",
       "camera": {

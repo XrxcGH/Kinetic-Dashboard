@@ -21,6 +21,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -433,27 +435,50 @@ public class KineticRobotTest {
     @Test
     public void theDemoSidecarParsesTheSameWay() throws IOException {
         File demo = null;
+        File root = null;
         File dir = fixtureDir();
         for (int up = 0; up < 6 && dir != null && demo == null; up++) {
             File f = new File(dir, "app/src/assets/robot3d/demo-robot3d.json");
-            if (f.isFile()) demo = f;
+            if (f.isFile()) {
+                demo = f;
+                root = dir;
+            }
             dir = dir.getParentFile();
         }
         Assume.assumeTrue("app/src/assets/robot3d/demo-robot3d.json not found", demo != null);
+        // the demo camera's one source is the simulator's DemoConstants.Vision (make-demo-robot.mjs reads it the same way)
+        File constants = new File(root, "robot/sim/src/com/kinetic/sim/DemoConstants.java");
+        assertTrue(constants + " not found", constants.isFile());
+        String vision = new String(Files.readAllBytes(constants.toPath()), UTF8);
+        int at = vision.indexOf("public static final class Vision");
+        assertTrue("DemoConstants.java has no class Vision", at >= 0);
+        vision = vision.substring(at);
         KineticRobot.useSources(null, assets(Files.readAllBytes(demo.toPath())), 0);
         List<KineticRobot.Poi> all = KineticRobot.pois();
         assertEquals(4, all.size());
         KineticRobot.Poi cam = KineticRobot.poi("Camera");
         assertEquals(KineticRobot.Poi.CAMERA, cam.type);
-        assertEquals(7.421, cam.xIn, EPS);
-        assertEquals(5.84, cam.zIn, EPS);
-        assertEquals(15, cam.pitchDeg, EPS);
+        assertEquals(visionValue(vision, "CAMERA_FORWARD_IN"), cam.xIn, EPS);
+        assertEquals(visionValue(vision, "CAMERA_LEFT_IN"), cam.yIn, EPS);
+        assertEquals(visionValue(vision, "CAMERA_HEIGHT_IN"), cam.zIn, EPS);
+        assertEquals(visionValue(vision, "CAMERA_YAW_DEG"), cam.yawDeg, EPS);
+        assertEquals(visionValue(vision, "CAMERA_PITCH_UP_DEG"), cam.pitchDeg, EPS);
+        Matcher rolled = Pattern.compile("\\bCAMERA_RESULTS_ROLLED_180 = (true|false);").matcher(vision);
+        assertTrue("DemoConstants.Vision has no CAMERA_RESULTS_ROLLED_180", rolled.find());
+        assertEquals("true".equals(rolled.group(1)) ? 180 : 0, cam.rollDeg, EPS);
         assertEquals(54.5, cam.hfovDeg, EPS);
         assertEquals(42, cam.vfovDeg, EPS);
         assertEquals(KineticRobot.Poi.INTAKE, KineticRobot.poi("Intake").type);
         assertEquals(25, KineticRobot.poi("Shooter exit").pitchDeg, EPS);
         assertEquals(-0.75, KineticRobot.poi("Center of mass").xIn, EPS);
         assertTrue(robotLogs().isEmpty());
+    }
+
+    /** A numeric default from DemoConstants.Vision's source text ("NAME = value;"); fails when it is missing. */
+    private static double visionValue(String vision, String name) {
+        Matcher m = Pattern.compile("\\b" + name + " = (-?[\\d.]+);").matcher(vision);
+        assertTrue("DemoConstants.Vision has no " + name, m.find());
+        return Double.parseDouble(m.group(1));
     }
 
     // ------------------------------------------------------------------------------------------------ cost
