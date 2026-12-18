@@ -1,0 +1,117 @@
+/* 3D view pose source (r3-posesrc, PoseSourceControl.tsx and PoseLegend.tsx): the Main pose button and the Main/Ghost
+   legend in a row above the view (never over the picture), and the G47 note under the view's notes. Theme tokens only, so both modes and
+   custom theme colors follow. The legend's words carry the meaning; the swatches only repeat the look. */
+.f3-pose-overlay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.f3-pose-btn,
+.f3-legend {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm, 28px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-1);
+}
+.f3-pose-btn {
+  gap: 6px;
+  padding: 0 9px 0 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.f3-pose-btn:hover:not(:disabled) {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+.f3-pose-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.f3-pose-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.f3-pose-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.f3-pose-key,
+.f3-legend-key {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.f3-pose-btn svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.f3-legend {
+  gap: 12px;
+  padding: 0 11px;
+}
+.f3-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.f3-legend-word {
+  font-weight: 600;
+}
+.f3-legend-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+.f3-legend-swatch.main {
+  background: var(--text);
+  border: 1.5px solid var(--text);
+}
+.f3-legend-swatch.ghost {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+  border: 1.5px dashed var(--text-2);
+}
+
+/* the G47 note: a plain note line like the view's own, with a dismiss button */
+.f3-bind-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.f3-bind-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.f3-bind-note-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.f3-bind-note-text p {
+  margin: 0;
+}
+.f3-bind-note-text p + p {
+  margin-top: 2px;
+}
+.f3-bind-note-close {
+  flex: none;
+  margin: -4px -4px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f3-pose-btn {
+    transition: none;
+  }
+}
