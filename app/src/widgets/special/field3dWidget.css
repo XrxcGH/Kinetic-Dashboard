@@ -76,7 +76,7 @@
   padding: 0 6px;
   border: 1px solid;
   border-radius: var(--radius-sm);
-  font: 600 12px/1 var(--font-ui, system-ui, sans-serif);
+  font: 600 var(--t-label, 11px)/1 var(--font-ui, system-ui, sans-serif);
   white-space: nowrap;
 }
 .f3w-labels .f3-label[hidden] {
@@ -109,7 +109,7 @@
   border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--t-label, 11px);
   line-height: 1.35;
   pointer-events: auto;
 }
@@ -145,7 +145,7 @@
   padding: 2px 6px;
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--t-body, 13px);
   cursor: pointer;
 }
 .f3w-layer:hover {
