@@ -107,9 +107,9 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
-| **Show grid** | Draws the faint grid lines behind the widgets. |
+| **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the widgets. **Automatic** shows them while you build a new layout, until you first lock it. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
-| **Fit to window** | On (the default): a layout from the robot or a file that is larger than the window is drawn smaller so it fits (shrink only). The default tabs fit by themselves. See [Fit to window](dashboard.md#fit-to-window). |
+| **Fit to window** | On (the default): every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
 | **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 

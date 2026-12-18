@@ -5,8 +5,9 @@
      .dash               (the page's menus, layout name, and Add widget are in the app's title bar)
        .dash-body
          .dash-canvas    rounded container: .dash-strip (purple tab strip) on top of .dash-grid-area (the grid)
-           .dash-strip   .dash-tabs (role tablist), the + button, then .dash-strip-tools (Auto tabs, Lock, Saved,
-                         and the side-panel toggle; they give way by TabBar's fit level, data-level 0 to 3)
+           .dash-strip   .dash-tabs (role tablist), the + button, then .dash-strip-tools (the selected cards' actions
+                         while a selection exists, Auto tabs, Lock, Saved, and the side-panel toggle; they give way by
+                         TabBar's fit level, data-level 0 to 3)
          .side-panel     Topics and Widgets tabs (hideable, resizable)
    Cards
      .wf                 widget card: .wf-title (purple bar, drag handle) + .wf-body (padded) > .wf-content
@@ -500,6 +501,12 @@
   /* The vertical scrollbar's room is always kept, so the column count does not change when it comes and goes. */
   scrollbar-gutter: stable;
 }
+/* Fit to window: the layout is scaled to the area, so nothing scrolls (clip: focus never scrolls it either) and no
+   scrollbar room is kept. */
+.grid-scroll.is-fit {
+  overflow: clip;
+  scrollbar-gutter: auto;
+}
 .grid-wrap {
   position: relative;
   min-width: 100%;
@@ -508,8 +515,7 @@
   --cell: 64px;
   --gap: 10px;
 }
-/* Room under the last row only while the selection bar floats there, or while arranging (to drop below it). */
-.grid-wrap.has-selection,
+/* Room under the last row while arranging (to drop below it). */
 .grid-wrap.is-arranging {
   padding-bottom: 72px;
 }
@@ -866,42 +872,37 @@
   margin: var(--space-4, 16px) 0 0;
 }
 
-/* Floating bar for the selected cards */
+/* The selected cards' actions, docked in the tab strip's tools while a selection exists, so they never cover a card
+   (user 2026-12-18).  On the strip, so the --tabstrip-tool-* tokens; one outlined group of borderless strip buttons. */
 .dash-selection {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  z-index: 40;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: calc(100% - 24px);
-  padding: 5px 6px 5px 14px;
-  transform: translateX(-50%);
-  background: var(--panel);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius, 12px);
-  box-shadow: var(--shadow-3);
+  margin-right: var(--space-1, 4px);
+  padding: 1px 1px 1px 10px;
+  border: 1px solid var(--tabstrip-tool-line);
+  border-radius: var(--radius-sm, 8px);
   animation: kf-dash-selection-in var(--dur, 180ms) var(--ease) both;
 }
 .dash-selection-count {
-  margin-right: 8px;
-  color: var(--accent);
-  font-size: 13px;
+  margin-right: 4px;
+  color: var(--tabstrip-tool-text);
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
-.dash-selection-remove:hover {
-  color: var(--stop);
+.dash-selection .dash-stool {
+  min-height: calc(var(--control-h-sm, 28px) - 4px);
+  border-color: transparent;
 }
 @keyframes kf-dash-selection-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translateY(-3px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
 }
 

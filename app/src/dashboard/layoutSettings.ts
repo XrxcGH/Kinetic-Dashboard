@@ -8,13 +8,18 @@ import { readLS, TOPIC_TREE_OPEN_KEY, UI_SCALE_KEY, writeLS } from '../lib/stora
 
 /** number: grid pitch in px, one of GRID_SIZES (default 64). */
 export const GRID_SIZE_KEY = 'gridSize';
-/** boolean: draw the faint grid on the canvas (default true). */
+/**
+ * boolean: the user's own View > Show grid choice for the faint grid on the canvas, kept for good once made.  Unset
+ * (everyone who never chose; the old default true was never written, so a stored value is always a choice) is
+ * automatic: the grid shows only while a layout is set up from blank (layoutRev.gridShown, user 2026-12-18).
+ * Settings > Appearance > Automatic removes it again.
+ */
 export const SHOW_GRID_KEY = 'showGrid';
 /**
- * boolean: a layout from the robot or a file that is larger than the grid on screen is drawn smaller, text included,
- * so it fits without scrolling (default true).  Never larger, never below FIT_MIN_SCALE (layoutGeometry.ts), and never
- * the default tabs, which are drawn for the window already (layoutRev.fitToWindowApplies).  Only the view changes:
- * the saved layout keeps its cells.
+ * boolean: every layout (the default tabs, and layouts from the robot or a file) is drawn at one scale, text included,
+ * that fills the dashboard area without scrolling: larger or smaller, centered, with no floor (layoutGeometry.fitScale;
+ * user 2026-12-18).  Off: the grid at its own size, which scrolls.  Only the view changes: the saved layout keeps its
+ * cells.
  */
 export const FIT_TO_WINDOW_KEY = 'fitToWindow';
 /** boolean: lock the layout, so widgets cannot be moved or resized (default false). */
@@ -63,10 +68,14 @@ export function useGridSizeSetting(): [GridSize, (px: number) => void] {
   return [useGridSize(), setGridSize];
 }
 
-/** React hook: [showGrid, setShowGrid] (the faint grid on the dashboard canvas). */
-export function useShowGrid(): [boolean, (on: boolean) => void] {
-  const [raw, setRaw] = useAppSetting<boolean>(SHOW_GRID_KEY, true);
-  return [raw !== false, setRaw];
+/**
+ * React hook: [choice, setShowGrid] for the faint grid: the user's own choice (true or false), or undefined while there
+ * is none (automatic).  Setting undefined removes the stored choice (Settings > Appearance > Automatic).  What is
+ * shown: layoutStore.useShowGrid.
+ */
+export function useShowGridChoice(): [boolean | undefined, (on: boolean | undefined) => void] {
+  const [raw, setRaw] = useAppSetting<boolean | undefined>(SHOW_GRID_KEY, undefined);
+  return [raw === true || raw === false ? raw : undefined, setRaw];
 }
 
 /** React hook: [fitToWindow, setFitToWindow] (see FIT_TO_WINDOW_KEY). */

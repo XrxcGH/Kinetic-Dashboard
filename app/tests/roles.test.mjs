@@ -408,8 +408,8 @@ test('any team: robot features of the Pedro + launcher robot, before and after t
 
 test('any team: the default tabs find the Pedro + launcher robot by role', () => {
   const r = PEDRO_LAUNCHER;
-  // Battery on every tab: the library's own Robot/Battery, by role.
-  for (const slot of ['setup.battery', 'auto.battery', 'teleop.battery', 'testing.battery']) {
+  // Battery on Setup and TeleOp: the library's own Robot/Battery, by role.
+  for (const slot of ['setup.battery', 'teleop.battery']) {
     const e = slotOn(slot, r);
     assert.equal(e.state, 'resolved', slot);
     assert.equal(e.config.topic, 'Robot/Battery', slot);
@@ -425,8 +425,8 @@ test('any team: the default tabs find the Pedro + launcher robot by role', () =>
   }
   // Speed: the adapter's field-relative chassis speeds.
   assert.equal(slotOn('auto.speed', r).config.topic, 'Robot/Velocity');
-  // Position: the main pose.
-  assert.equal(slotOn('auto.readouts', r).config.items[0].topic, 'Field/Robot');
+  // Position: the main pose (the Setup Readouts row).
+  assert.equal(slotOn('setup.readouts', r).config.items[1].topic, 'Field/Robot');
   // What the robot does not send stays unresolved: no game piece, no camera, no loop time, no mechanism yet.
   for (const slot of ['auto.gamePiece', 'auto.vision', 'teleop.gamePiece', 'teleop.vision', 'setup.loopTime', 'testing.graph']) {
     assert.equal(slotOn(slot, r).state, 'unresolved', slot);
@@ -532,7 +532,7 @@ test('any team: roles only, no older names (battery, PID tuner with Mechanism Ar
   assert.equal(leaves.latency, 'Cam/latencyMs');
   // The default tabs: the target box and the readouts row, and the target-vs-actual graph on the arm.
   assert.equal(slotOn('auto.vision', ROLES_ONLY).config.topic, 'Cam/seen');
-  assert.equal(slotOn('setup.readouts', ROLES_ONLY).config.items[5].topic, 'Cam/seen');
+  assert.equal(slotOn('setup.readouts', ROLES_ONLY).config.items[4].topic, 'Cam/seen');
   assert.deepEqual(slotOn('testing.graph', ROLES_ONLY).config.series.map((s) => s.topic), ['Arm/Goal', 'Arm/Pos']);
   // Features and coverage.
   const f = topicFeatures(t, 0);
@@ -729,11 +729,11 @@ test('any team: the Tuning tab gets the Flywheel tuner for a launcher found by r
 test('any team: the Readouts card shows the Pedro heading and position by role, and lists what is not sent', async () => {
   const M = await loadAnyTeamBundle();
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: PEDRO_LAUNCHER.topics }).config;
-  assert.deepEqual(cfg.items.map((i) => i.topic), ['', 'Robot/HeadingDeg', 'Field/Robot', '', '', '']);
+  assert.deepEqual(cfg.items.map((i) => i.topic), ['Robot/HeadingDeg', 'Field/Robot', '', '', '']);
   const html = renderCard(M, 'readouts', cfg, pedroConnected(), { width: 222, height: 186 });
   assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
   assert.match(html, /<span class="rdout-text">x\u00a072\.5, y\u00a036\.0<\/span><span class="rdout-units">\u00a0in<\/span>/);
-  assert.match(html, /Not sent: Status, Tags seen, Game piece, Target in view/);
+  assert.match(html, /Not sent: Tags seen, Game piece, Target in view/);
   assert.doesNotMatch(html, /Limelight|Shooter\//);
 });
 

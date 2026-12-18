@@ -548,8 +548,11 @@ export function TimeChart({
       raf = requestAnimationFrame(draw);
       const p = props.current;
       const { width, height } = size.current;
-      // Resize the backing store only when it really changes (assigning canvas.width clears it).
-      const dpr = window.devicePixelRatio || 1;
+      // Resize the backing store only when it really changes (assigning canvas.width clears it).  It has a pixel for every
+      // screen pixel: the device pixel ratio times the Dashboard's Fit to window scale (as lib/canvas fitScaleOf, read
+      // here, not imported, so this file keeps its few imports), read every frame, since a new scale is no resize.
+      const fit = Number((canvas.closest?.('[data-fit-scale]') as HTMLElement | null | undefined)?.dataset.fitScale);
+      const dpr = (window.devicePixelRatio || 1) * (Number.isFinite(fit) && fit > 0 ? fit : 1);
       const backW = Math.max(1, Math.round(width * dpr));
       const backH = Math.max(1, Math.round(height * dpr));
       if (canvas.width !== backW || canvas.height !== backH) {

@@ -9,7 +9,7 @@ import { parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
 import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../tuning/trajectory';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { Icon, Stat } from '../../components/panelKit';
@@ -131,6 +131,8 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const [plotRef, plotSize] = useElementSize<HTMLDivElement>();
   const plotSizeRef = useRef(plotSize);
   plotSizeRef.current = plotSize;
+  // A new Fit to window scale redraws the plot at it (prepCanvas), so it stays sharp at every scale.
+  const plotFit = useFitScale(plotRef);
 
   const markDirty = useCanvasLoop(() => {
     const c = canvasRef.current;
@@ -277,7 +279,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     const title = ctx.measureText('Distance from the ball exit (in)').width <= plotW ? 'Distance from the ball exit (in)' : 'Distance (in)';
     ctx.fillText(title, L + plotW / 2, h - 3);
   });
-  useEffect(markDirty, [model, d, v, vNeed, rows, config.showRows, plotSize.width, plotSize.height, markDirty]);
+  useEffect(markDirty, [model, d, v, vNeed, rows, config.showRows, plotSize.width, plotSize.height, plotFit, markDirty]);
 
   function calibrate() {
     if (!Number.isFinite(meanEff)) {
