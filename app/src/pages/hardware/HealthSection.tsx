@@ -1,10 +1,10 @@
 // Robot health, the top of the Hardware page (DIAGNOSTICS-SPEC §4.2): the Hubs card (configuration and versions, the
-// Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
+// "Live hub readings" switch, the Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
 // voltage gap between hubs, one row per hub, and Motor current), the Link and power card (the laptop link and the
 // robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
-// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  The page has one Live
-// readings control, at the top right (C8); the Hubs card reads its hubs once a second on its own while it is on screen
-// (Settings > Network > Robot health), so it has no switch of its own.  The empty slot
+// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
+// Hubs card's switch turns on hub readings only (1 Hz); the page's Live readings (top right) turns on every device at
+// its rate.  The empty slot
 // data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS } from '@shared/protocol';
@@ -19,6 +19,7 @@ import { useNav } from '../../lib/nav';
 import { scrollBehavior } from '../../lib/a11y';
 import { openExternal } from '../../lib/ipc';
 import { notify } from '../../components/toast';
+import { Switch } from '../../components/Switch';
 import { Icon } from '../../components/icons';
 import { PanelCard } from '../../components/panelKit';
 import { ExternalLink, GM0_BULK_URL, HubLedHelpButton } from '../../components/diag/HubLedHelp';
@@ -90,7 +91,7 @@ function HubWarnings() {
 
 function HubsCard() {
   const ref = useRef<HTMLDivElement>(null);
-  const { live } = useHubSampling(ref, 'hubsCard');
+  const { live, setLive } = useHubSampling(ref, 'hubsCard');
   const monitorOn = useHwMonitor((s) => s.enabled);
   const status = useRobot((s) => s.status);
   const source = useRobot((s) => s.source);
@@ -117,6 +118,13 @@ function HubsCard() {
           <div className="diag-head">
             <span className="hint diag-head-meta">{parts.length ? parts.join(' · ') : 'The configuration and versions show when the robot is connected.'}</span>
             <div className="diag-head-tools">
+              <Switch
+                checked={live}
+                onChange={setLive}
+                disabled={!connected || !diag}
+                label="Live hub readings"
+                title="Read the hubs once a second while this card is on screen (about three hub commands per hub each second)"
+              />
               {realRobot && (
                 <button type="button" className="btn small" onClick={() => openExternal(robotUrl(RC_CONSOLE_PORT), (e) => notify(String(e), 'err'))}>
                   <Icon name="external" size={14} /> Open Robot Controller console
@@ -149,7 +157,7 @@ function HubsCard() {
           {connected && !live && !monitorOn && diag && rows.length > 0 && (
             <div className="sp-note">
               <span aria-hidden>ⓘ</span>
-              <span>Turn on live readings (top right) to see each hub's voltage, current, and temperature.</span>
+              <span>Turn on Live hub readings to see each hub's voltage, current, and temperature.</span>
             </div>
           )}
           <MotorCurrentTable title="Motor current" />

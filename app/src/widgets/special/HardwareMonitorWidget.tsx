@@ -32,7 +32,7 @@ export const LIVE_READINGS_COST = "Adds to the robot's loop time";
 /**
  * The one Live readings control (C8): a switch with its rate beside it (enabled only while on) and the cost in one
  * short line.  The switch is the user's request for every device's readings (scope 'all', robot/hw.ts), the same
- * request as before; the Robot health cards' hub-only readings stay automatic (Settings > Network > Robot health).
+ * request as before; the Robot health cards' own Live hub readings switch asks for hub readings only (C8).
  * Disabled while no robot is connected live: a replay or competition mode (no robot connection) sends nothing.
  */
 export function HwMonitorSwitch({ small, cost = true }: { /** Compact controls for a widget card. */ small?: boolean; /** Show the cost line. */ cost?: boolean }) {
@@ -42,7 +42,7 @@ export function HwMonitorSwitch({ small, cost = true }: { /** Compact controls f
   return (
     <div className="row hw-live" style={{ gap: small ? '6px 10px' : '6px 12px', minWidth: 0, flexWrap: 'wrap' }}>
       <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
-        <Switch checked={enabled} disabled={off} onChange={(v) => set(v)} label="Live readings" title={connected ? undefined : 'Connect to the robot to turn on live readings'} />
+        <Switch checked={enabled} disabled={off} onChange={(v) => set(v)} label="Live readings" title={connected ? 'Read every device at the chosen rate' : 'Connect to the robot to turn on live readings'} />
         <select
           className="select small"
           value={hz}

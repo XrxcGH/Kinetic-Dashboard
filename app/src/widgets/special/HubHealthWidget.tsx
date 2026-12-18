@@ -2,7 +2,7 @@
 // temperature, bulk read mode, firmware, and how it is connected (HubTable), and the Motor current bars
 // (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
 // input, current, temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
-// (components/diag/useHubSampling.ts); the widget's one control is Live readings with its rate (HwMonitorSwitch, C8).
+// (components/diag/useHubSampling.ts); the widget's one control is Live hub readings, hub readings only (C8).
 // Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
@@ -21,8 +21,8 @@ import { Row } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
 import { WidgetState } from '../basic/common';
 import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
+import { Switch } from '../../components/Switch';
 import { useHubSampling } from '../../components/diag/useHubSampling';
-import { HwMonitorSwitch } from './HardwareMonitorWidget';
 import { hubLinkText } from '../../robot/deviceLinks';
 import {
   BULK_SET_BY_OPMODE,
@@ -352,7 +352,7 @@ const MOTOR_CURRENT_MAX_HZ = 5;
 /**
  * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
- * Live readings run at 5 Hz or slower; otherwise one line says so (the Live readings control is the only switch, C8).
+ * the Hardware page's Live readings run at 5 Hz or slower; otherwise one line says so.
  */
 export function MotorCurrentTable({ title }: { /** A heading over the bars or the hint (the Hubs card). */ title?: string }) {
   const live = useRobotLive();
@@ -385,7 +385,7 @@ export function MotorCurrentTable({ title }: { /** A heading over the bars or th
         <span>
           {fast
             ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
-            : `Turn on Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
+            : `Turn on the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
         </span>
       </div>
     );
@@ -444,13 +444,13 @@ export const HUB_HEALTH_DEFAULTS: HubHealthConfig = { showMotors: false };
 function HubHealthWidget({ config: raw }: WidgetProps<HubHealthConfig>) {
   const config = { ...HUB_HEALTH_DEFAULTS, ...raw };
   const ref = useRef<HTMLDivElement>(null);
-  useHubSampling(ref, 'hubHealthWidget');
+  const { live, setLive } = useHubSampling(ref, 'hubHealthWidget');
   const robotLive = useRobotLive();
   return (
     <div ref={ref} className={`sp-col sp-fill diag-widget ${robotLive ? '' : 'ws-host'}`}>
       {robotLive && (
         <div className="diag-widget-bar">
-          <HwMonitorSwitch small />
+          <Switch checked={live} onChange={setLive} label="Live hub readings" title="Read the hubs once a second while this is on screen" />
         </div>
       )}
       <div className="sp-grow diag-widget-body">

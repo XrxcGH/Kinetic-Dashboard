@@ -84,7 +84,7 @@ One Wi-Fi adapter joins one network at a time, so the laptop's built-in Wi-Fi ca
 
 | Setting | What it does |
 |---|---|
-| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. The cards have no switch of their own for these readings; with this setting off, the hubs show readings only while **Live readings** (top right of the **Hardware** page, or on the **Hub health** widget) is on. |
+| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. Each card's **Live hub readings** switch starts from this setting and can turn the hub readings on or off until you close Kinetic. With them off, the hubs show readings only while **Live readings** (top right of the **Hardware** page) is on. |
 | **Warn above (A)** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
 | **Device Tester current limit (A)** | The Device Tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A), and sets each motor's current alert on its hub to it while the tester runs. The **Current limit** field on the tester starts here; a value typed there lasts until you leave the **Hardware** page. Below 2 A is only for checking the guard on a free-spinning motor. See [Current limit and faults](hardware.md#current-limit-and-faults). |
 

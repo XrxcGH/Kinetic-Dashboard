@@ -2,7 +2,7 @@
 // widgets/special/ShotTableWidget.tsx bundled with esbuild into a fresh OS temp folder and run in node.  The widget's
 // own helpers (the shot log read, the distance bins and their statuses against the hit-rate threshold, the setup and
 // row extras, and promoting a bin into the rows), then the editor and the bins table rendered with react-dom/server
-// (the Shots column, the stale tag as icon plus words, the fit switch, the battery-spread warning, the Columns button,
+// (the Shots column, the stale tag as icon plus words, the fit switch, the battery-spread warning, the Hardware button,
 // and the Promote button with its keyboard name), and text checks of the Shooter & Vision mount and the UI audit's
 // visit.  Every shot and setup here is synthetic.
 // Run: npm test
@@ -345,7 +345,7 @@ function seedRobot() {
   M.useShotDrafts.getState().reset(TABLE_ID, field.value);
 }
 
-test('the editor: the Shots column (icon-free counts with a spoken name), the stale tag as icon plus words, Columns, the three verbs, the fit, and the battery warning', () => {
+test('the editor: the Shots column (icon-free counts with a spoken name), the stale tag as icon plus words, Hardware, the three verbs, the fit, and the battery warning', () => {
   seedRobot();
   // the store still holds the audit's extras for this table (the setup test wrote another table)
   M.useShotMeta.setState({ tables: { ...M.useShotMeta.getState().tables, ...M.normalizeMeta(META) } });
@@ -358,7 +358,7 @@ test('the editor: the Shots column (icon-free counts with a spoken name), the st
   assert.match(html, /title="[^"]*Captured with a different wheel\. Check this row again\."/, 'the stale reason in the tooltip');
   assert.match(html, /<span class="sp-sr-only">Captured with a different wheel\. Check this row again\.<\/span>/, 'and spoken');
   assert.match(html, /Battery 11\.9 V\./);
-  assert.match(html, /> Columns<\/button>/);
+  assert.match(html, /> Hardware<\/button>/);
   assert.doesNotMatch(html, /> Setup<\/button>/);
   assert.ok(html.indexOf('> Try (live)</button>') < html.indexOf('> Keep on robot</button>') && html.indexOf('> Keep on robot</button>') < html.indexOf('> Write to code</button>'), 'the three verbs, left to right');
   assert.ok(html.indexOf('> Try (live)</button>') > 0);

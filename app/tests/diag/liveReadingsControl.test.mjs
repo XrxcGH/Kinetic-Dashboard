@@ -1,8 +1,8 @@
-// C8 (1.9.1): one Live readings control on Health.  The Hubs card's "Live hub readings" switch, the motor current's
-// "Turn on at 2 Hz" button, and the separate Rate label became one switch with its rate beside it (enabled only while
-// on) and the cost in one short line.  What is sent to the robot stays the same: the switch is the user's scope 'all'
-// request (robot/hw.ts set), the health cards' hub-only request stays automatic, and neither is made in competition
-// mode or during a replay.  Checked in the source, like the other health wiring tests.
+// C8 (1.9.1): one switch per place.  The Hardware page's Live readings is one switch with its rate beside it (enabled
+// only while on) and the cost in one short line; it asks for every device (scope 'all', robot/hw.ts set).  The Hubs
+// card and the Hub health widget each have one Live hub readings switch, hub readings only at 1 Hz, with no rate (user,
+// 2026-12-17).  The motor current's "Turn on at 2 Hz" button stays gone.  Neither request is made in competition mode or
+// during a replay.  Checked in the source, like the other health wiring tests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -45,35 +45,38 @@ test('the control sends the same requests as before and nothing without a live r
   assert.match(ctl, /\[1, 2, 5, 10, 20\]\.map/);
 });
 
-test('Health has no other live readings controls: no Live hub readings switch, no Turn on at 2 Hz', () => {
+test('the health cards: one Live hub readings switch each, hub readings only, no rate and no Turn on at 2 Hz', () => {
   for (const rel of [WIDGET, HEALTH]) {
     const src = read(rel);
-    assert.ok(!src.includes('Live hub readings'), `${rel}: no Live hub readings switch`);
+    assert.equal((src.match(/<Switch\b/g) ?? []).length, 1, `${rel}: one switch`);
+    assert.match(src, /label="Live hub readings"/, `${rel}: the switch says it covers the hubs`);
+    assert.match(src, /onChange=\{setLive\}/, `${rel}: the switch is the hub-only choice`);
+    assert.ok(!src.includes('HwMonitorSwitch'), `${rel}: no every-device switch or rate menu`);
+    assert.ok(!/<select\b/.test(src), `${rel}: no rate menu`);
     assert.ok(!src.includes('Turn on at 2 Hz'), `${rel}: no Turn on at 2 Hz`);
-    assert.ok(!/<Switch\b/.test(src), `${rel}: no switch of its own`);
-    assert.ok(!/bus time|loop time/i.test(src.replace(/^\s*(\/\/|\*).*$/gm, '')), `${rel}: the cost is said once, by the control`);
+    assert.ok(!/bus time|loop time/i.test(src.replace(/^\s*(\/\/|\*).*$/gm, '')), `${rel}: the cost is said once, by the Hardware page control`);
   }
   const motor = fnBody(read(WIDGET), 'MotorCurrentTable');
   assert.ok(!/\.set\(/.test(motor), 'the motor current sends nothing itself');
   assert.ok(!/<button\b/.test(motor), 'no button in the motor current hint');
+  assert.match(motor, /Turn on the Hardware page's Live readings at/);
 });
 
-test('the Hub health card and the Hardware page show the one control', () => {
-  assert.match(read(WIDGET), /<div className="diag-widget-bar">\s*<HwMonitorSwitch small \/>/);
-  assert.match(read(WIDGET), /import \{ HwMonitorSwitch \} from '\.\/HardwareMonitorWidget';/);
+test('the every-device control is on the Hardware page once, not on the Hubs card', () => {
   assert.equal((read(PAGE).match(/<HwMonitorSwitch\b/g) ?? []).length, 1, 'once on the Hardware page (top right)');
-  assert.ok(!read(HEALTH).includes('HwMonitorSwitch'), 'not repeated on the Hubs card');
+  assert.match(fnBody(read(MONITOR), 'HwMonitorSwitch'), /'Read every device at the chosen rate'/);
 });
 
-test('the health cards still ask for hub readings on their own, never in competition mode or a replay', () => {
+test('the health cards ask for hub readings only at 1 Hz, never in competition mode or a replay', () => {
   const hook = read('components/diag/useHubSampling.ts');
-  assert.match(hook, /const live = useDiagSettings\(\)\.autoHubSampling;/);
+  assert.match(hook, /const auto = useDiagSettings\(\)\.autoHubSampling;/, 'the switch starts from the setting');
+  assert.match(hook, /return \{ live: override \?\? auto, setLive \};/);
   assert.match(hook, /competitionLocal \|\| s\.source === 'replay'/);
   assert.match(hook, /request\(id, \{ scope: 'hubs', hz: HUB_SAMPLING_HZ \}\)/);
   assert.match(hook, /export const HUB_SAMPLING_HZ = 1;/);
   assert.match(read(HEALTH), /useHubSampling\(ref, 'hubsCard'\)/);
   assert.match(read(WIDGET), /useHubSampling\(ref, 'hubHealthWidget'\)/);
-  // with hub readings off in Settings and live readings off, the Hubs card points at the one control
+  // with hub readings and live readings both off, the Hubs card points at its own switch
   assert.match(read(HEALTH), /connected && !live && !monitorOn && diag && rows\.length > 0/);
-  assert.match(read(HEALTH), /Turn on live readings \(top right\) to see each hub's voltage, current, and temperature\./);
+  assert.match(read(HEALTH), /Turn on Live hub readings to see each hub's voltage, current, and temperature\./);
 });

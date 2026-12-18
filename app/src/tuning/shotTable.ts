@@ -281,7 +281,7 @@ export function useShotTable(raw: ShotTableConfig) {
       if (!r.ok) throw new Error(r.error || 'refused');
       notify('Kept on the robot. It is used at every robot start until you revert it on the Tunables page.', 'ok');
     } catch (e) {
-      notify(`Save failed: ${errorText(e)}`, 'err');
+      notify(`Keep failed: ${errorText(e)}`, 'err');
     }
   }
 

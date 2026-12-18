@@ -1,5 +1,6 @@
 // 1.9.1 wave 2, small wording fixes from the visual audit (section "Controls that are easy to misread"):
-//   C2   Zero here asks to confirm (the app's confirm dialog, one sentence saying what moves; Escape cancels)
+//   C2   Zero here asks to confirm only when it would replace a reference point (the app's confirm dialog, one
+//        sentence saying what moves; Escape cancels); the first one is set with no dialog (user, 2026-12-17)
 //   C3   one name, Zero here, for the Field card's tool and the Odometry card's button (the same action)
 //   C6   the graph's Pause is Freeze (Unfreeze to go back), and so is the Live log's
 //   C7   the paused Auto tabs chip has a Resume button that turns automatic switching back on at once
@@ -36,11 +37,12 @@ test('C2: the Zero here confirm is one sentence that says only the reference poi
   assert.match(m, /the robot's pose does not change\.$/);
 });
 
-test('C2: the Field card asks before it moves its reference, then reads the pose of that moment', () => {
+test('C2: the Field card asks only before it replaces its reference, then reads the pose of that moment', () => {
   const tsx = read('src/widgets/special/FieldWidget.tsx');
   const fn = slice(tsx, '  async function zeroHere() {', '\n  }\n');
-  const ask = fn.indexOf('await askConfirm(ZERO_HERE_CONFIRM)');
-  assert.ok(ask > 0, 'asks with the shared confirm');
+  const ask = fn.indexOf('if (config.reference && !(await askConfirm(ZERO_HERE_CONFIRM))) return;');
+  assert.ok(ask > 0, 'asks with the shared confirm only when a reference point exists');
+  assert.equal((fn.match(/askConfirm\(/g) ?? []).length, 1, 'no other dialog: the first Zero here sets it at once');
   assert.ok(fn.indexOf('const pose = posed();') > ask, 'the pose is read after OK');
   assert.ok(fn.indexOf('setConfig({ reference:') > ask);
   assert.match(tsx, /label: 'Zero here',/);
@@ -55,8 +57,9 @@ test('C2, C3: the Odometry card says Zero here, asks the same question, and keep
   assert.match(tsx, /<Icon name="crosshair" size=\{14\} \/> Zero here\n/);
   assert.match(tsx, /Press Zero here, push the robot along the tape, then read Moved\./);
   const fn = slice(tsx, '  const zeroHere = async () => {', '\n  };\n');
-  const ask = fn.indexOf('await askConfirm(ZERO_HERE_CONFIRM)');
-  assert.ok(ask > 0);
+  const ask = fn.indexOf('if (ref && !(await askConfirm(ZERO_HERE_CONFIRM))) return;');
+  assert.ok(ask > 0, 'asks only when it would replace the reference point');
+  assert.equal((fn.match(/askConfirm\(/g) ?? []).length, 1, 'no other dialog: the first Zero here sets it at once');
   assert.ok(fn.indexOf('useRobot.getState().values[topic]') > ask, 'the pose is read after OK');
   // The saved field keeps its name and shape, so saved Odometry cards are unchanged.
   assert.match(fn, /setConfig\(\{ reference: \{ x: now\[0\], y: now\[1\], h: now\[2\] \?\? 0, travel: getTravel\(topic\) \} \}\);/);

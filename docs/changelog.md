@@ -16,12 +16,12 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - The status bar no longer repeats the robot name, OpMode, latency, and battery; the connection bar shows them.
 - Shorter hints on empty cards.
 - One set of words for where a value goes, in the same order everywhere: **Try (live)**, **Keep on robot**, and **Write to code**. They replace **Send live**, **Save on robot**, and **Save to robot** on the **Shot table**, the tuners, the **Shooter** page, and the **Tunables** page. Only the words changed.
-- **PID tuner** and **Flywheel tuner**: **Remember** is now **Add to tried sets**. **Shot table**: **Setup** is now **Columns**.
-- **Field** and **Odometry** cards: one name, **Zero here**, for setting the reference point (the Odometry card said **Reset here**), and it asks first. It never changes the robot's pose.
+- **PID tuner** and **Flywheel tuner**: **Remember** is now **Add to tried sets**. **Shot table**: **Setup** is now **Hardware**.
+- **Field** and **Odometry** cards: one name, **Zero here**, for setting the reference point (the Odometry card said **Reset here**), and it asks first when it would replace a reference point. It never changes the robot's pose.
 - **Graph** card and **Live log**: **Pause** is now **Freeze**, and **Unfreeze** goes back to live. The robot keeps running.
 - **Dashboard**: while **Auto tabs** is paused, **Resume** beside it turns automatic tabs back on at once.
 - **OpMode control** card: on a narrow card the state keeps its word instead of a bare round mark. **Chooser group**: the round mark beside each chooser is gone; the choice it shows is always the robot's.
-- **Hardware** page and **Hub health** card: one **Live readings** switch with its rate menu and its cost (**Adds to the robot's loop time**). The Hubs card's **Live hub readings** switch and the **Turn on at 2 Hz** and **Set 5 Hz** buttons are gone; the once-a-second hub readings follow **Settings > Network > Robot health > Read hub health automatically**.
+- **Hardware** page: one **Live readings** switch for every device, with its rate menu and its cost (**Adds to the robot's loop time**). The **Hubs** card and the **Hub health** widget keep one switch, **Live hub readings**, for the hubs only. The **Turn on at 2 Hz** and **Set 5 Hz** buttons are gone.
 
 ## 1.9.0
 

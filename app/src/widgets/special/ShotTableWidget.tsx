@@ -562,7 +562,7 @@ export function ShotTableEditor({
             onClick={() => setSetupOpen(true)}
             title={meta?.setup ? `Hardware setup: ${setupText(meta.setup)}` : 'Name the compression, wheel, and hood the rows are captured on'}
           >
-            <Icon name="sliders" size={14} /> Columns
+            <Icon name="sliders" size={14} /> Hardware
           </button>
         </div>
 

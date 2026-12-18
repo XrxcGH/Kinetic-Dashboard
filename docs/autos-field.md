@@ -156,9 +156,9 @@ Screen readers hear the pose source and the route too. After the robot's positio
 
 ## Check odometry
 
-1. Click **Zero here** on the odometry readout, then **Zero here** again in the question. Only the readout's reference point moves; the robot's pose does not change.
+1. Click **Zero here** on the odometry readout. Only the readout's reference point moves; the robot's pose does not change.
 2. Push the robot a known distance along a tape, for example 48 in forward.
-3. Read **Moved** (the straight-line distance from the reference point). It should match the tape within about 1.5 in (the widget's tolerance). For a second leg, press **Zero here** again first.
+3. Read **Moved** (the straight-line distance from the reference point). It should match the tape within about 1.5 in (the widget's tolerance). For a second leg, press **Zero here** again first, then **Zero here** in the question.
 
 After an autonomous path test, the readout shows how far the robot ended from where it started. Watch the pose source while you push: when the camera sees tags, the robot turns green (tag fix); when it loses them, it turns amber and the uncertainty ring starts to grow.
 

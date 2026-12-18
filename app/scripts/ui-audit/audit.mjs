@@ -2948,7 +2948,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           if (sw && !sw.checked) sw.click();
         }, monitorSwitch);
         await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '5');
+        await page.select('select[aria-label="Live readings rate"]', '5');
         await idle();
         const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
         await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
@@ -2973,7 +2973,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         const sw = 'main.page .page-header [role="switch"]';
         const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, sw);
         await idle();
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '10');
+        await page.select('select[aria-label="Live readings rate"]', '10');
         await idle();
         await page.evaluate((s) => {
           const el = document.querySelector(s);

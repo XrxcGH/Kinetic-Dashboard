@@ -16,8 +16,9 @@ export interface ToolSpec {
 }
 
 /**
- * The confirm before Zero here (the Field card's tool and the Odometry card's button, one name for one action): it
- * moves only the app's reference point, never the robot's pose, and the sentence says so.  Escape cancels.
+ * The confirm before Zero here replaces a reference point (the Field card's tool and the Odometry card's button, one
+ * name for one action; the first Zero here sets it with no dialog): it moves only the app's reference point, never the
+ * robot's pose, and the sentence says so.  Escape cancels.
  */
 export const ZERO_HERE_CONFIRM = {
   title: 'Zero here?',

@@ -373,9 +373,9 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
       // gain topics live in the robot code: only tunables can be saved on the robot
       const r = await useRobot.getState().tuneSave(gainIds.filter(isTunableGain));
       if (!r.ok) throw new Error(r.error || 'refused');
-      notify('Gains saved on the robot.', 'ok');
+      notify('Gains kept on the robot.', 'ok');
     } catch (e) {
-      notify(`Save failed: ${e instanceof Error ? e.message : e}`, 'err');
+      notify(`Keep failed: ${e instanceof Error ? e.message : e}`, 'err');
     }
   }
 

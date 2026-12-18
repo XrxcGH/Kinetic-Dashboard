@@ -1447,8 +1447,9 @@ export function FieldView({
       return p && p.length >= 2 ? p : null;
     };
     if (!posed()) return;
-    // Asks first (Escape cancels), then reads the pose of the moment OK is pressed.
-    if (!(await askConfirm(ZERO_HERE_CONFIRM))) return;
+    // Asks first (Escape cancels) only when it would replace a reference point, then reads the pose of the moment OK
+    // is pressed; the first one is set at once.
+    if (config.reference && !(await askConfirm(ZERO_HERE_CONFIRM))) return;
     const st = useRobot.getState();
     const pose = posed();
     if (!pose) return;

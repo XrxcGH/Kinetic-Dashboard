@@ -470,11 +470,11 @@ export function OdometryView({
   const traveled = ref ? travel - ref.travel : travel;
   const checking = !!ref && moved != null && config.expectedIn > 0;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
-  // Zero here (the Field card's name for the same action): asks first (Escape cancels), then reads the pose of the
-  // moment OK is pressed.
+  // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
+  // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
   const zeroHere = async () => {
     if (x == null || y == null) return;
-    if (!(await askConfirm(ZERO_HERE_CONFIRM))) return;
+    if (ref && !(await askConfirm(ZERO_HERE_CONFIRM))) return;
     const now = numArray(useRobot.getState().values[topic]);
     if (!now || now.length < 2) return;
     setConfig({ reference: { x: now[0], y: now[1], h: now[2] ?? 0, travel: getTravel(topic) } });

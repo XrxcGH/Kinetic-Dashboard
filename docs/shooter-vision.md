@@ -32,7 +32,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
-| Name the setup | **Columns** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
+| Name the setup | **Hardware** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
 | See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
 | Add a row from the log | **Shot log by distance** (below) turns a distance that scores into a row. See [Promote a distance](#promote-a-distance). |
 
@@ -40,7 +40,7 @@ The table warns when its rows were captured at very different battery voltages (
 
 ### Rows from an older setup
 
-**Columns** (a button on the shot table) opens **Hardware setup**, which names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
+**Hardware** (a button on the shot table) opens **Hardware setup**, which names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
 
 ### Fit
 

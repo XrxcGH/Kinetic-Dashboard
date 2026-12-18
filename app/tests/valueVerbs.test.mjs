@@ -2,7 +2,7 @@
 // order everywhere, left to right: Try (live), Keep on robot, Write to code.  Send live, Save on robot (on these
 // cards), and Save to robot are gone; Record row stays where it records a table row, and Revert stays where it undoes.
 // The tuners' Remember (a note in the card's own history, not a place for the value) reads Add to tried sets.  The Shot
-// table's Setup button reads Columns.  Only the words change: what each button sends or saves is the same.
+// table's Setup button reads Hardware.  Only the words change: what each button sends or saves is the same.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,10 +20,10 @@ function inOrder(src, labels, what) {
 
 const OLD = /Send live|Save on robot|Save to robot/;
 
-test('Shot table card: Record row, then Try (live), Keep on robot, and Write to code; Revert undoes the draft; Columns', () => {
+test('Shot table card: Record row, then Try (live), Keep on robot, and Write to code; Revert undoes the draft; Hardware', () => {
   const src = read('src/widgets/special/ShotTableWidget.tsx');
   const bar = src.slice(src.indexOf('<div className="sp-toolbar">'), src.indexOf('<ShotLive config='));
-  inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Revert', '/> Columns'], 'Shot table toolbar');
+  inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Revert', '/> Hardware'], 'Shot table toolbar');
   assert.doesNotMatch(src, OLD);
   assert.doesNotMatch(bar, /\/> Setup\b/);
   // the same actions behind the new words
@@ -64,14 +64,14 @@ test('the shot table store keeps its record topic and says what a send did in th
   assert.match(src, /\(live, not kept on the robot yet\)/);
 });
 
-test('the guides use the three verbs and Columns', () => {
+test('the guides use the three verbs and Hardware', () => {
   for (const f of ['docs/shooter-vision.md', 'docs/tuning.md', 'docs/widgets.md', 'docs/vision.md']) {
     const md = readRepo(f);
     assert.doesNotMatch(md, /\*\*(Send live|Save on robot|Save to robot|Remember)\*\*/, f);
   }
   const sv = readRepo('docs/shooter-vision.md');
   inOrder(sv, ['**Try (live)**', '**Keep on robot**', '**Write to code**'], 'shooter-vision.md table');
-  assert.match(sv, /\*\*Columns\*\* \(a button on the shot table\)/);
+  assert.match(sv, /\*\*Hardware\*\* \(a button on the shot table\)/);
   const tu = readRepo('docs/tuning.md');
   assert.match(tu, /the same three steps everywhere, left to right: \*\*Try \(live\)\*\*, \*\*Keep on robot\*\*, and \*\*Write to code\*\*\./);
   assert.match(tu, /\*\*Add to tried sets\*\* adds the current gains/);
