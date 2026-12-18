@@ -14,6 +14,7 @@ import { checkExpectedNames } from '../../robot/nameCheck.ts';
 import { normalizeTeamNumber, type TeamIdentity } from '../../lib/teamIdentity.ts';
 import { listText, plural } from '../../lib/text.ts';
 import { bulkSummary } from '../../components/diag/diagSample.ts';
+import { robotCheckSuggestion, type RobotCheckReport } from '../../robot/robotCheck.ts';
 
 /** Every check id, in the §4.8 table's order. */
 export const AUTO_CHECK_IDS = [
@@ -92,6 +93,8 @@ export interface CheckInput {
   hubWarnings?: unknown;
   /** The faults latched this session (robot/diagFaults.ts). */
   faults?: readonly DiagFault[] | null;
+  /** The session's last Robot check report (robot/robotCheck.ts getRobotCheckReport); null or missing when none ran. */
+  robotCheck?: RobotCheckReport | null;
 }
 
 const unknown = (text: string): CheckResult => ({ verdict: 'unknown', text, evidence: '' });
@@ -296,6 +299,11 @@ function noFaults(input: CheckInput): CheckResult {
   return { verdict: 'warn', text: plural(faults.length, 'fault'), evidence: `Faults this session: ${named.join('; ')}` };
 }
 
+function robotCheck(input: CheckInput): CheckResult {
+  // the Hardware page's Robot check card (§4.11) keeps the session's last report; none ran yet: nothing to suggest
+  return robotCheckSuggestion(input.robotCheck) ?? unknown('Not run this session');
+}
+
 const EVALUATORS: Readonly<Record<AutoCheckId, (input: CheckInput) => CheckResult>> = {
   'battery-rest': batteryRest,
   versions,
@@ -308,8 +316,7 @@ const EVALUATORS: Readonly<Record<AutoCheckId, (input: CheckInput) => CheckResul
   'hub-warnings': hubWarnings,
   'bulk-caching': bulkCaching,
   'no-faults': noFaults,
-  // The Robot Check (§4.11) is the Hardware page card of item 11 S20; until then it has never run this session.
-  'robot-check': () => unknown('Not run this session'),
+  'robot-check': robotCheck,
 };
 
 /** The suggestion for one check id (an id Kinetic does not know is unknown, and the page flags it). */

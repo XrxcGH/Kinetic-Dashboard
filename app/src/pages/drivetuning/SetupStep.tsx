@@ -7,7 +7,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DriveLocalizerKind, HubFacing } from '@shared/protocol';
 import { isElectron } from '../../lib/ipc';
 import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
-import { hubFirmwareStatus } from '../../robot/hubs';
+import { hubFirmwareStatus, type HubFirmwareStatus } from '../../robot/hubs';
+import { Rhc2Handoff } from '../../components/diag/Rhc2Handoff';
+import { firmwareWarnings } from '../../components/diag/diagSample';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { PathText } from '../../components/pageKit';
 import { errorText, listText, plural } from '../../lib/text';
@@ -491,6 +493,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
       )}
 
       <SafetyCard gate={gate} batteryV={batteryV} firmware={firmware} checked={safetyChecked} onCheck={(v) => drivePage.update({ safetyChecked: v, ...(v ? {} : { setupDone: false }) }, testActive)} />
+      {firmware && <FirmwareHandoff firmware={firmware} />}
 
       <div className="dt-actions dt-actions-end">
         {!canContinue && (
@@ -585,5 +588,29 @@ function FollowerCard({
       )}
       {gateText && <p className="dt-small-note">{gateText}</p>}
     </section>
+  );
+}
+
+/**
+ * The hub firmware line beside the safety card, with the "Update with REV Hardware Client 2" hand-off (DIAGNOSTICS-SPEC
+ * §4.9).  A drive library may run its own firmware check (Road Runner's MecanumDrive does) whose floor is not known to
+ * be 1.8.2, so a pass says "no known-old firmware", never that the library's own check passes.
+ */
+function FirmwareHandoff({ firmware }: { firmware: HubFirmwareStatus }) {
+  const warnings = firmwareWarnings(firmware);
+  const version = firmware.hubs[0]?.version?.text;
+  const [icon, text] = warnings.length
+    ? [LINE_ICONS.warn, `${warnings.map((w) => w.text).join('. ')}.`]
+    : firmware.worst === 'ok' && version
+      ? [LINE_ICONS.check, `No known-old hub firmware (every hub runs ${version}).`]
+      : [LINE_ICONS.info, 'Hub firmware not reported yet.'];
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', minWidth: 0 }} data-firmware-handoff>
+      <span className={`dt-inline-note ${warnings.length ? 'dt-note-warn' : ''}`}>
+        <LineIcon className="dt-ic" d={icon} size={14} />
+        <span>{text}</span>
+      </span>
+      <Rhc2Handoff small />
+    </div>
   );
 }

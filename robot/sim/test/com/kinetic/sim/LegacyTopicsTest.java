@@ -110,7 +110,10 @@ public class LegacyTopicsTest {
             {"Sim/Fault/hubWarning", "boolean"},
             {"Sim/Fault/oldFirmware", "boolean"},
             {"Sim/Fault/overCurrent", "boolean"},
-            {"Sim/Loop delay ms", "double"}};
+            {"Sim/Loop delay ms", "double"},
+            // DIAGNOSTICS-SPEC §5 (11 S19): the Robot Check's sim sensor inputs
+            {"Sim/Sensor/distance mm", "double"},
+            {"Sim/Sensor/touch", "boolean"}};
 
     /**
      * What the mechanisms profile adds to the demo's topics with its TeleOp running (plan item 7a S2): the Lift and Arm

@@ -88,6 +88,42 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   }
 }
 
+/** The first line of the capture Accept saves (DIAGNOSTICS-SPEC §4.8). */
+export const SUGGESTION_CAPTURE_TITLE = 'Kinetic suggestion';
+
+/** The capture Accept saves: "Kinetic suggestion: Pass" (or Fail), then the checks' evidence lines. */
+export function suggestionCaptureText(status: 'pass' | 'fail', evidence: string): string {
+  const head = `${SUGGESTION_CAPTURE_TITLE}: ${status === 'pass' ? 'Pass' : 'Fail'}`;
+  return evidence.trim() ? `${head}\n${evidence.trim()}` : head;
+}
+
+/**
+ * Accepts a Test Day suggestion (DIAGNOSTICS-SPEC §4.8; only ever after a click, Q6): sets the step's status in the
+ * saved session (with its done time) and adds the evidence through appendCapture, under the title "Kinetic
+ * suggestion".  `file` and `title` are appendCapture's.  Returns false when the browser storage could not be written
+ * (the page then keeps the result in its open session only).
+ */
+export function acceptSuggestion(
+  file: string,
+  itemId: string,
+  status: 'pass' | 'fail',
+  evidence: string,
+  at: string = new Date().toISOString(),
+  title = '',
+): boolean {
+  if (!appendCapture(file, itemId, suggestionCaptureText(status, evidence), at, title)) return false;
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY + file) || 'null') as Session | null;
+    const r = s?.results?.[itemId];
+    if (!s || !r) return false;
+    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at } };
+    localStorage.setItem(KEY + file, JSON.stringify(s));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function clearSession(file: string) {
   try {
     localStorage.removeItem(KEY + file);
