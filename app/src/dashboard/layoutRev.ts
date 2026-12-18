@@ -38,9 +38,10 @@ export interface LayoutAutoRecord {
    */
   originSig?: string;
   /**
-   * true while the user sets the layout up from blank (Clear layout…, or a first tab in a layout with no tabs) and has
-   * not locked it since: with no Show grid choice of their own, the faint grid shows until then (gridShown).  The
-   * first Lock layout clears it for good, and so do the default tabs and a layout from the robot or a file.
+   * true while the user sets the layout up from blank (File > New layout…, Clear layout…, or a first tab in a layout
+   * with no tabs) and has not locked it since: with no Show grid choice of their own, the faint grid shows until then
+   * (gridShown).  The first Lock layout clears it for good, and so do the default tabs and a layout from the robot or a
+   * file.
    */
   settingUp?: boolean;
 }
@@ -133,6 +134,55 @@ export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, 
 export function gridShown(choice: boolean | undefined, rec: LayoutAutoRecord | null | undefined, locked: boolean): boolean {
   if (choice === true || choice === false) return choice;
   return rec?.settingUp === true && !locked;
+}
+
+/**
+ * The Show grid choices in Settings > Appearance (user 2026-12-18): Automatic (no stored choice, so gridShown decides),
+ * On, and Off.  View > Show grid only sets On or Off.
+ */
+export type ShowGridMode = 'auto' | 'on' | 'off';
+export const SHOW_GRID_MODES: readonly ShowGridMode[] = ['auto', 'on', 'off'];
+export const SHOW_GRID_MODE_LABELS: Record<ShowGridMode, string> = { auto: 'Automatic', on: 'On', off: 'Off' };
+
+/** The Settings choice for a stored Show grid choice (none is Automatic). */
+export function showGridMode(choice: boolean | undefined): ShowGridMode {
+  return choice === true ? 'on' : choice === false ? 'off' : 'auto';
+}
+
+/** The stored Show grid choice for a Settings choice: undefined for Automatic (the stored choice is removed). */
+export function showGridChoice(mode: ShowGridMode): boolean | undefined {
+  return mode === 'on' ? true : mode === 'off' ? false : undefined;
+}
+
+/** The name File > New layout… suggests ("New layout 2" and so on when it is taken; freeLayoutName). */
+export const NEW_LAYOUT_NAME = 'New layout';
+/** The name of the one tab a new layout starts with (the name the New tab dialog suggests for a first tab). */
+export const FIRST_TAB_NAME = 'Tab 1';
+
+/** A blank layout (File > New layout…): one empty tab, with the id `tabId`. */
+export function blankLayout(tabId: string): DashboardLayout {
+  return { version: 1, tabs: [{ id: tabId, name: FIRST_TAB_NAME, widgets: [] }] };
+}
+
+/**
+ * The record of a new blank layout: set up from blank (so the faint grid shows on Automatic until its first lock), the
+ * user's own layout (never redrawn, and no "New default tabs" offer), and `features` already known (no "Cards for this
+ * robot" note for them; Edit > Cards for this robot… still offers them).
+ */
+export function newLayoutRecord(features: readonly string[] = [], gen: number = DEFAULT_LAYOUT_GEN): LayoutAutoRecord {
+  return { sig: null, features: features.slice(), gen, offeredRev: gen, settingUp: true };
+}
+
+/**
+ * Why `name` cannot be a new layout's name, or null when it can: it needs some text, none of the characters a file name
+ * cannot have, and a name no layout in `taken` has (names compare without case or outer spaces).
+ */
+export function layoutNameProblem(name: string, taken: Iterable<string> = []): string | null {
+  const n = name.trim();
+  if (!n) return 'Type a name.';
+  if (/[\\/:*?"<>|]/.test(n)) return 'Do not use \\ / : * ? " < > or |.';
+  for (const t of taken) if (t.trim().toLowerCase() === n.toLowerCase()) return 'A layout has this name already.';
+  return null;
 }
 
 /**

@@ -12,7 +12,7 @@ import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
 import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSettings';
-import { gridShown } from './layoutRev';
+import { blankLayout, gridShown, newLayoutRecord } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
   clearPending,
@@ -219,7 +219,8 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   return loadPromise;
 }
 
-export async function switchLayout(name: string): Promise<boolean> {
+/** Opens the layout `name` (saving the current one first), with a fresh undo history.  `note`: the toast it shows. */
+export async function switchLayout(name: string, note = `Loaded layout "${name}".`): Promise<boolean> {
   if (get().dirty) await saveNow(true);
   const raw = await readLayout(name);
   if (!raw) {
@@ -231,8 +232,24 @@ export async function switchLayout(name: string): Promise<boolean> {
   writeLS(LS_CURRENT, name);
   set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 });
   if (fit.grown) scheduleSave();
-  notify(`Loaded layout "${name}".`, 'ok');
+  notify(note, 'ok');
   noteGrown(fit.grown, fit.moved, true);
+  return true;
+}
+
+/**
+ * File > New layout…: stores a blank layout named `name` (one empty tab, FIRST_TAB_NAME) and opens it unlocked, set up
+ * from blank, so with Show grid on Automatic the faint grid shows until its first lock (layoutRev.newLayoutRecord).
+ * Like every layout switch, the current layout is saved first and stays in Settings > Layouts, and the new one starts
+ * a fresh undo history.  Its record keeps the robot features the current layout knows, as Clear layout… does, so no
+ * "Cards for this robot" note comes for them.  `name` must be free (layoutRev.layoutNameProblem).
+ */
+export async function newLayout(name: string): Promise<boolean> {
+  if (get().dirty) await saveNow(true);
+  await writeLayout(name, blankLayout(uid('tab')));
+  writeLayoutAutoRecord(name, newLayoutRecord(readLayoutAutoRecord(get().name)?.features));
+  if (!(await switchLayout(name, `Started the new layout "${name}".`))) return false;
+  setLocked(false);
   return true;
 }
 

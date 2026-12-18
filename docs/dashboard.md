@@ -19,7 +19,7 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 
 | Menu | Dashboard items |
 |---|---|
-| **File** | **Open from a file…** (Ctrl+O), **Save now** (Ctrl+S), **Save a copy as a file…** (Ctrl+Shift+S), **Download from robot…** (Ctrl+D), **Upload to robot**, **Import tabs from a file…**, **Open the default tabs as a new layout**, and **Reset to the default layout…** |
+| **File** | **New layout…** (Ctrl+N), **Open from a file…** (Ctrl+O), **Save now** (Ctrl+S), **Save a copy as a file…** (Ctrl+Shift+S), **Download from robot…** (Ctrl+D), **Upload to robot**, **Import tabs from a file…**, **Open the default tabs as a new layout**, and **Reset to the default layout…** |
 | **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** |
 | **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Fit to window**, **Grid size**, and **Auto tabs** |
 | **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Widget reference**, and **Show the getting-started tip** |
@@ -151,7 +151,7 @@ A **List layout** (in the **Layout** category of the Widgets tab) is a card that
 
 ### The grid
 
-**View > Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place widgets more precisely. Widgets keep their cell positions when you change it. **View > Show grid** turns the faint grid lines on or off, and Kinetic keeps your choice. Until you choose, the lines show only while you build a new layout (after **Clear layout…**, or the first tab of a layout with no tabs), up to the first time you lock it. They always brighten while you drag a card. Both are also in **Settings > Appearance**.
+**View > Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place widgets more precisely. Widgets keep their cell positions when you change it. **View > Show grid** turns the faint grid lines on or off, and Kinetic keeps your choice. On **Automatic** (the default, and the choice in **Settings > Appearance** that goes back to it), the lines show only while you build a new layout (**File > New layout…**, **Clear layout…**, or the first tab of a layout with no tabs), up to the first time you lock it. They always brighten while you drag a card. Both are also in **Settings > Appearance**.
 
 ## The side panel
 
@@ -181,6 +181,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 | Action | Where |
 |---|---|
+| Start a blank layout (one empty tab, unlocked; your layout stays in **Settings > Layouts**) | **File > New layout…** (Ctrl+N) |
 | Save now | **File > Save now** (Ctrl+S) |
 | Save a copy as a JSON file (to share or commit) | **File > Save a copy as a file…** (Ctrl+Shift+S) |
 | Open a layout JSON file from this laptop (replaces your tabs; Ctrl+Z undoes it) | **File > Open from a file…** (Ctrl+O) |
@@ -216,5 +217,6 @@ Press **?** on the Dashboard for the full list (it is also in **Settings > Short
 | **Ctrl+C** / **Ctrl+V** | Copy / paste the selected widgets (any tab) |
 | **Delete** | Remove the selected widgets |
 | **Ctrl+S** / **Ctrl+Shift+S** | Save the layout now / save a copy as a JSON file |
+| **Ctrl+N** | Start a new, blank layout |
 | **Ctrl+O** / **Ctrl+D** | Open a layout file / download the layout stored on the robot |
 | **Esc** | Clear the selection |

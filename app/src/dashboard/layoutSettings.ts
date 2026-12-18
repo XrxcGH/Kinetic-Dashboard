@@ -12,6 +12,7 @@ export const GRID_SIZE_KEY = 'gridSize';
  * boolean: the user's own View > Show grid choice for the faint grid on the canvas, kept for good once made.  Unset
  * (everyone who never chose; the old default true was never written, so a stored value is always a choice) is
  * automatic: the grid shows only while a layout is set up from blank (layoutRev.gridShown, user 2026-12-18).
+ * Settings > Appearance > Automatic removes it again.
  */
 export const SHOW_GRID_KEY = 'showGrid';
 /**
@@ -69,9 +70,10 @@ export function useGridSizeSetting(): [GridSize, (px: number) => void] {
 
 /**
  * React hook: [choice, setShowGrid] for the faint grid: the user's own choice (true or false), or undefined while there
- * is none (automatic).  What is shown: layoutStore.useShowGrid.
+ * is none (automatic).  Setting undefined removes the stored choice (Settings > Appearance > Automatic).  What is
+ * shown: layoutStore.useShowGrid.
  */
-export function useShowGridChoice(): [boolean | undefined, (on: boolean) => void] {
+export function useShowGridChoice(): [boolean | undefined, (on: boolean | undefined) => void] {
   const [raw, setRaw] = useAppSetting<boolean | undefined>(SHOW_GRID_KEY, undefined);
   return [raw === true || raw === false ? raw : undefined, setRaw];
 }

@@ -7,15 +7,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_LAYOUT_GEN,
+  FIRST_TAB_NAME,
+  NEW_LAYOUT_NAME,
+  SHOW_GRID_MODES,
+  SHOW_GRID_MODE_LABELS,
+  blankLayout,
   freeLayoutName,
   gridShown,
   layoutHasSlots,
+  layoutNameProblem,
   layoutRevAction,
   loadedUntouched,
   markOffered,
   mergeLayoutAutoRecord,
   newDefaultsOfferGen,
+  newLayoutRecord,
   parseLayoutAutoRecord,
+  showGridChoice,
+  showGridMode,
 } from '../src/dashboard/layoutRev.ts';
 import { DEFAULT_TAB_DEFS, slotDef } from '../src/dashboard/defaultTabDefs.ts';
 import { readFileSync } from 'node:fs';
@@ -371,4 +380,94 @@ test('Show grid: a blank layout starts setup, the first lock ends it, and the de
   // The menu item keeps its words, and its check is what is shown; the lines still brighten while cards are arranged.
   assert.match(src('dashboard/dashMenus.tsx'), /\{ label: 'Show grid', text: 'Show grid', checked: c\.showGrid, onSelect: \(\) => c\.setShowGrid\(!c\.showGrid\) \}/);
   assert.match(src('dashboard/dashboard.css'), /\.grid-wrap\.show-grid \.grid-lines,\s*\.grid-wrap\.is-arranging \.grid-lines,/);
+});
+
+test('Show grid in Settings: Automatic, On, and Off; Automatic removes the stored choice, so gridShown decides', () => {
+  assert.deepEqual([...SHOW_GRID_MODES], ['auto', 'on', 'off']);
+  assert.deepEqual(SHOW_GRID_MODES.map((m) => SHOW_GRID_MODE_LABELS[m]), ['Automatic', 'On', 'Off']);
+  assert.equal(showGridMode(undefined), 'auto');
+  assert.equal(showGridMode(true), 'on');
+  assert.equal(showGridMode(false), 'off');
+  for (const m of SHOW_GRID_MODES) assert.equal(showGridMode(showGridChoice(m)), m, `${m} round-trips`);
+  assert.equal(showGridChoice('auto'), undefined);
+  // Automatic: the rules apply again (shown only while a layout set up from blank is unlocked).
+  const setup = { sig: null, features: [], settingUp: true };
+  assert.equal(gridShown(showGridChoice('auto'), setup, false), true);
+  assert.equal(gridShown(showGridChoice('auto'), setup, true), false);
+  assert.equal(gridShown(showGridChoice('auto'), null, false), false);
+  assert.equal(gridShown(showGridChoice('on'), null, true), true);
+  assert.equal(gridShown(showGridChoice('off'), setup, false), false);
+});
+
+test('Show grid in Settings: a three-way choice that writes the stored choice; the View menu stays a check', () => {
+  const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+  const tab = src('pages/settings/AppearanceTab.tsx');
+  assert.doesNotMatch(tab, /<Toggle name="Show grid"/);
+  assert.match(tab, /const setGridMode = \(m: ShowGridMode\) => setGridChoice\(showGridChoice\(m\)\);/);
+  assert.match(tab, /role="radiogroup" aria-labelledby="set-show-grid-label" onKeyDown=\{\(e\) => rovingKeyDown\(e, SHOW_GRID_MODES, gridMode, setGridMode\)\}/);
+  assert.match(tab, /\{SHOW_GRID_MODE_LABELS\[m\]\}/);
+  // The hook that ends the automatic grid on the first lock still runs in Settings.
+  assert.match(tab, /^\s*useShowGrid\(\);$/m);
+  // The setter takes undefined (Automatic), which removes the key from the settings file.
+  assert.match(src('dashboard/layoutSettings.ts'), /useShowGridChoice\(\): \[boolean \| undefined, \(on: boolean \| undefined\) => void\]/);
+});
+
+// ------------------------------------------------------------------------------------------------ File > New layout… (user 2026-12-18)
+
+test('New layout: one empty tab named like a first tab', () => {
+  assert.equal(NEW_LAYOUT_NAME, 'New layout');
+  assert.equal(FIRST_TAB_NAME, 'Tab 1');
+  assert.deepEqual(blankLayout('tab-x'), { version: 1, tabs: [{ id: 'tab-x', name: 'Tab 1', widgets: [] }] });
+  assert.notEqual(blankLayout('a').tabs, blankLayout('a').tabs, 'a fresh layout each time');
+  // The New tab dialog suggests the same name for the first tab of a layout with no tabs.
+  assert.match(readFileSync(new URL('../src/dashboard/TabBar.tsx', import.meta.url), 'utf8'), /initial: `Tab \$\{useLayout\.getState\(\)\.layout\.tabs\.length \+ 1\}`/);
+});
+
+test('New layout: its record is set up from blank, the user\'s own, and survives a round trip', () => {
+  const rec = newLayoutRecord(['drive', 'imu']);
+  assert.deepEqual(rec, { sig: null, features: ['drive', 'imu'], gen: G, offeredRev: G, settingUp: true });
+  assert.deepEqual(newLayoutRecord(), { sig: null, features: [], gen: G, offeredRev: G, settingUp: true });
+  const feats = ['a'];
+  newLayoutRecord(feats).features.push('b');
+  assert.deepEqual(feats, ['a'], 'the features are copied');
+  // Set up from blank: the grid shows on Automatic until the first lock.
+  assert.equal(gridShown(undefined, rec, false), true);
+  assert.equal(gridShown(undefined, rec, true), false);
+  // Never redrawn, and no "New default tabs" offer, whatever it becomes.
+  assert.equal(layoutRevAction(rec, '[["Tab 1","none",[]]]'), 'user');
+  assert.equal(newDefaultsOfferGen(blankLayout('t'), () => undefined, rec.offeredRev), null);
+  assert.equal(loadedUntouched(rec, SIG), false);
+  assert.deepEqual(parseLayoutAutoRecord(JSON.stringify(rec)), rec);
+});
+
+test('New layout: the name must be free, without file-name characters', () => {
+  assert.equal(layoutNameProblem('Practice', ['default']), null);
+  assert.equal(layoutNameProblem('  ', []), 'Type a name.');
+  assert.equal(layoutNameProblem('a/b', []), 'Do not use \\ / : * ? " < > or |.');
+  assert.equal(layoutNameProblem(' new LAYOUT ', ['New layout']), 'A layout has this name already.');
+  assert.equal(freeLayoutName(NEW_LAYOUT_NAME, ['default', 'New layout']), 'New layout 2');
+});
+
+test('New layout: File menu and Ctrl+N; stored, recorded, opened unlocked, with a fresh undo history', () => {
+  const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+  const menus = src('dashboard/dashMenus.tsx');
+  const file = menus.slice(menus.indexOf("id: 'file'"), menus.indexOf("id: 'edit'"));
+  assert.match(file, /^\s*items: \(\) => \[\s*\{ label: 'New layout…', icon: <DashIcon name="plus" \/>, shortcut: 'Ctrl\+N',[^\n]*onSelect: \(\) => void promptNewLayout\(\) \},/m, 'first in File');
+  assert.match(src('dashboard/useDashShortcuts.ts'), /mod === 'newLayout'\) \{\s*e\.preventDefault\(\);\s*void promptNewLayout\(\);/);
+  const files = src('dashboard/layoutFiles.ts');
+  const prompt = files.slice(files.indexOf('export async function promptNewLayout'), files.indexOf('export async function exportLayoutFile'));
+  assert.match(prompt, /initial: freeLayoutName\(NEW_LAYOUT_NAME, taken\),/);
+  assert.match(prompt, /validate: \(v\) => layoutNameProblem\(v, taken\),/);
+  assert.match(prompt, /taken\.push\(useLayout\.getState\(\)\.name\);/, 'the open layout counts as taken');
+  const store = src('dashboard/layoutStore.ts');
+  const fn = store.slice(store.indexOf('export async function newLayout'), store.indexOf('export async function saveLayoutAs'));
+  const order = ['if (get().dirty) await saveNow(true);', 'await writeLayout(name, blankLayout(uid(\'tab\')));', 'writeLayoutAutoRecord(name, newLayoutRecord(', 'await switchLayout(name,', 'setLocked(false);'];
+  let at = -1;
+  for (const step of order) {
+    const i = fn.indexOf(step);
+    assert.ok(i > at, step);
+    at = i;
+  }
+  // switchLayout starts a fresh undo history, as every layout switch does.
+  assert.match(store, /set\(\{ name, layout, activeTabId: layout\.tabs\[0\]\?\.id \?\? '', undoStack: fit\.grown \? \[raw\] : \[\], redoStack: \[\],/);
 });

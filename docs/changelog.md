@@ -5,7 +5,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 ## Unreleased
 
 - **Fit to window** now scales every layout, the default tabs included, up or down to fill the dashboard, centered, with no scrolling and no smallest size. Cards never move to fit: opening the side panel makes the whole layout smaller. Turn it off in **Settings > Appearance** for the grid at its own size, which scrolls.
-- **Show grid** is off unless you turn it on, except while you build a new layout (after **Clear layout…**), where the faint grid shows until you first lock it. Your own choice in **View > Show grid** or **Settings > Appearance** always wins and is kept.
+- **Show grid** is off unless you turn it on, except while you build a new layout (**File > New layout…** or **Clear layout…**), where the faint grid shows until you first lock it. Your own choice in **View > Show grid** or **Settings > Appearance** always wins and is kept; **Settings > Appearance > Automatic** goes back to the default.
+- **File > New layout…** (Ctrl+N) starts a blank layout with one empty tab, under a name you choose. Your current layout is saved and stays in **Settings > Layouts**.
 - **Charts** (Graph, Trajectory, and Shot table) stay sharp at every **Fit to window** scale.
 - **Selected cards**: **Duplicate**, **Copy**, and **Remove** now sit at the right end of the tab strip instead of floating over the bottom row of cards.
 - **Default tabs**: redrawn on one grid for a 1920 × 1080 screen, with fewer, larger cards (36 instead of 42) that keep their place from tab to tab. **Autonomous** and **TeleOp** have no OpMode card (the connection bar shows the OpMode and **Stop**), **Readouts** has no Status row (**Robot status** shows it), **Testing** shows at most two mechanism graphs, and **Tuning** uses one arrangement for every robot. A layout of the older default tabs gets a one-time **New default tabs** note.
