@@ -4,7 +4,21 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { cssVar, seriesColors } from './theme';
 import { clamp } from './num';
 
-/** Measures an element with ResizeObserver (content box, CSS pixels). */
+/**
+ * The Dashboard's Fit to window scale around `el` (the `data-fit-scale` of the scaled grid, Grid.tsx), or 1 outside a
+ * scaled grid.  A transform, so ResizeObserver does not see it change: divide it out of a measured size, and read it
+ * again at pointer time.
+ */
+export function fitScaleOf(el: Element | null | undefined): number {
+  const v = Number((el?.closest('[data-fit-scale]') as HTMLElement | null | undefined)?.dataset.fitScale);
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
+/**
+ * Measures an element with ResizeObserver (screen px of the bounding box, which differ from CSS px only under the CSS
+ * zoom fallback of the UI scale).  The Dashboard's Fit to window scale is divided out, so the size does not depend on
+ * it (it changes without a resize) and a card lays itself out for the room it really has.
+ */
 export function useElementSize<T extends HTMLElement = HTMLDivElement>(): [RefObject<T>, { width: number; height: number }] {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -13,7 +27,10 @@ export function useElementSize<T extends HTMLElement = HTMLDivElement>(): [RefOb
     if (!el) return;
     const update = () => {
       const r = el.getBoundingClientRect();
-      setSize((s) => (Math.abs(s.width - r.width) < 0.5 && Math.abs(s.height - r.height) < 0.5 ? s : { width: r.width, height: r.height }));
+      const k = fitScaleOf(el);
+      const width = r.width / k;
+      const height = r.height / k;
+      setSize((s) => (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5 ? s : { width, height }));
     };
     update();
     const ro = new ResizeObserver(update);
@@ -23,9 +40,42 @@ export function useElementSize<T extends HTMLElement = HTMLDivElement>(): [RefOb
   return [ref, size];
 }
 
-/** Sizes a canvas for the device pixel ratio and returns a context scaled to CSS pixels. */
-export function prepCanvas(canvas: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D | null {
-  const dpr = window.devicePixelRatio || 1;
+/**
+ * React hook: the Dashboard's Fit to window scale around the element of `ref` (fitScaleOf), followed as it changes.  A
+ * new scale is a transform, so no resize reports it: a canvas sized with useElementSize keys its redraw on this, so its
+ * backing store (prepCanvas) follows the scale and stays sharp.  1 outside the Dashboard grid.
+ */
+export function useFitScale(ref: RefObject<Element>): number {
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setScale(fitScaleOf(el));
+    update();
+    // Grid.tsx sets data-fit-scale on the grid's wrap (and removes it at scale 1).
+    const grid = el.closest('.grid-wrap');
+    if (!grid || typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(update);
+    mo.observe(grid, { attributes: true, attributeFilter: ['data-fit-scale'] });
+    return () => mo.disconnect();
+  }, [ref]);
+  return scale;
+}
+
+/**
+ * Backing store px per CSS px for a canvas: the device pixel ratio times the Dashboard's Fit to window scale around it
+ * (fitScaleOf), so a scaled card's drawing has a pixel for every screen pixel at any scale.
+ */
+export function canvasPixelRatio(canvas: Element | null | undefined): number {
+  return ((typeof window !== 'undefined' && window.devicePixelRatio) || 1) * fitScaleOf(canvas);
+}
+
+/**
+ * Sizes a canvas of `w` x `h` CSS px for `ratio` backing store px per CSS px (by default canvasPixelRatio: the device
+ * pixel ratio times the Fit to window scale) and returns a context scaled to CSS pixels.
+ */
+export function prepCanvas(canvas: HTMLCanvasElement, w: number, h: number, ratio = canvasPixelRatio(canvas)): CanvasRenderingContext2D | null {
+  const dpr = ratio;
   const bw = Math.max(1, Math.round(w * dpr));
   const bh = Math.max(1, Math.round(h * dpr));
   if (canvas.width !== bw || canvas.height !== bh) {

@@ -20,7 +20,15 @@
     "mechanisms": [
       { "name": "shooter", "xIn": -6, "yIn": 0, "headingDeg": 180 },
       { "name": "intake", "xIn": 8.75, "yIn": 0, "headingDeg": 0 }
-    ]
+    ],
+    "envelope": {
+      "longAxis": "length",
+      "heightIn": 15,
+      "extensions": [
+        { "name": "Lift", "side": "up", "mechanicalMaxIn": 28 },
+        { "name": "Arm", "side": "front", "mechanicalMaxIn": 6 }
+      ]
+    }
   },
   "holonomic": true,
   "defaultConstraints": {

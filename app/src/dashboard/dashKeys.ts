@@ -17,6 +17,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: '1 … 9', what: 'Switch to dashboard tab 1 to 9' },
   { keys: 'Ctrl+Z', what: 'Undo the last layout change' },
   { keys: 'Ctrl+Y / Ctrl+Shift+Z', what: 'Redo the last undone layout change' },
+  { keys: 'Ctrl+N', what: 'Start a new, blank layout' },
   { keys: 'Ctrl+S', what: 'Save the layout now (it also saves by itself)' },
   { keys: 'Ctrl+Shift+S', what: 'Save a copy of the layout as a JSON file' },
   { keys: 'Ctrl+O', what: 'Open a layout JSON file from this laptop' },
@@ -39,7 +40,7 @@ export const SHORTCUTS: ShortcutRow[] = [
 ];
 
 /** The Dashboard's modifier shortcuts (the Ctrl rows of SHORTCUTS). */
-export type DashModAction = 'undo' | 'redo' | 'saveCopy' | 'save' | 'open' | 'loadRobot' | 'copy' | 'paste' | 'selectAll';
+export type DashModAction = 'undo' | 'redo' | 'newLayout' | 'saveCopy' | 'save' | 'open' | 'loadRobot' | 'copy' | 'paste' | 'selectAll';
 
 /** The parts of a KeyboardEvent dashModAction reads. */
 export interface DashKey {
@@ -52,8 +53,8 @@ export interface DashKey {
 
 /**
  * Which modifier shortcut a key press is, or null: the shortcut modifier (Ctrl on Windows, Command on macOS) with
- * Z (undo), Y or Shift+Z (redo), Shift+S (save a copy), S (save), O (open), D (download from the robot), C (copy),
- * V (paste), or A (select all).  The page still decides whether it applies (a selection to copy, an unlocked layout).
+ * Z (undo), Y or Shift+Z (redo), N (new layout), Shift+S (save a copy), S (save), O (open), D (download from the
+ * robot), C (copy), V (paste), or A (select all).  The page still decides whether it applies (a selection to copy, an unlocked layout).
  * Windows: Ctrl, with or without Alt, as before (the Windows key, which Windows keeps for its own shortcuts, no longer
  * counts).  macOS: Command; Control alone is never a shortcut there, so Control+A, Control+E, and the other text keys
  * keep their macOS meaning.
@@ -63,6 +64,7 @@ export function dashModAction(e: DashKey, mac: boolean = IS_MAC): DashModAction 
   const k = e.key.toLowerCase();
   if (k === 'z' && !e.shiftKey) return 'undo';
   if (k === 'y' || k === 'z') return 'redo';
+  if (k === 'n' && !e.shiftKey) return 'newLayout';
   if (k === 's') return e.shiftKey ? 'saveCopy' : 'save';
   if (k === 'o') return 'open';
   if (k === 'd') return 'loadRobot';

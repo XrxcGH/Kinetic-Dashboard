@@ -3,7 +3,8 @@
 // name, an info toast offers the new tabs, and its dialog lets the user open them as a new layout, reset to them, or
 // keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.  A layout
 // from the robot or a file is not offered until the user edits it (layoutRev.loadedUntouched).  A layout of the slot
-// tabs (generation 2) gets its own short copy: generation 3 brings the one Battery card (layoutRev.newDefaultsOfferGen).
+// tabs (generations 2 and 3) gets its own short copy: generation 4 brings one grid that scales to fit
+// (layoutRev.newDefaultsOfferGen).
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Modal } from '../components/Modal';
@@ -22,8 +23,8 @@ export const DEFAULTS_LAYOUT_NAME = 'Kinetic defaults';
 /** How long after the layout loads (or another layout opens) the offer waits, so it does not land on the first paint. */
 const OFFER_DELAY_MS = 1500;
 
-/** Which offer the toast and the dialog make: the slot tabs (2) or the one Battery card (3); see newDefaultsOfferGen. */
-type OfferGen = 2 | 3;
+/** Which offer the toast and the dialog make: the slot tabs (2) or the scaled grid (4); see newDefaultsOfferGen. */
+type OfferGen = 2 | 4;
 
 /**
  * Whether the dialog is open, and for which offer.  Kept outside the page: the toast stays until it is closed, so
@@ -47,7 +48,7 @@ export async function openDefaultsAsNewLayout(): Promise<boolean> {
     const taken = (await listLayouts()).map((e) => e.name);
     taken.push(useLayout.getState().name);
     const name = freeLayoutName(DEFAULTS_LAYOUT_NAME, taken);
-    // Recorded as the untouched default of that name, so it follows the window and the robot like a first start.
+    // Recorded as the untouched default of that name, so it follows the robot like a first start.
     const layout = makeDefaultLayout(undefined, { name });
     await storeLayout(name, layout);
     return await switchLayout(name);
@@ -87,8 +88,8 @@ export function NewDefaultsOffer({ onReset }: { onReset(): Promise<void> }) {
       const gen = newDefaultsOfferGen(l.layout, (slot) => slotDef(slot)?.type, rec?.offeredRev);
       if (gen === null) return;
       notify(
-        gen === 3
-          ? "Kinetic's default tabs now have one Battery card: the volts on a bar with a scale, and a trend when the card is tall enough. Your tabs stay as they are."
+        gen === 4
+          ? "Kinetic's default tabs have a new arrangement: fewer, larger cards on one grid that scales to fit the window. Your tabs stay as they are."
           : "Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs that find your robot's data by themselves. Your tabs stay as they are.",
         'info',
         { title: 'New default tabs', action: { label: 'See them…', onClick: () => showDialog(gen) } },
@@ -158,10 +159,10 @@ export function NewDefaultsDialog({ gen = 2, onClose, onReset }: { gen?: OfferGe
         </>
       }
     >
-      {gen === 3 ? (
+      {gen === 4 ? (
         <p>
-          Kinetic's default tabs now have one Battery card on every tab, TeleOp included: the volts on a bar with a scale, and the last 5
-          minutes as a trend when the card is tall enough.
+          Kinetic's default tabs have a new arrangement: fewer, larger cards that keep their place from tab to tab, on one grid that scales
+          to fit the window without scrolling.
         </p>
       ) : (
         <p>

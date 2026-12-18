@@ -1,8 +1,9 @@
-// Practice clock store tests (7b S5, PRACTICE-MATCH-SPEC §4.6 and §4.9): the runtime clock writes its phase and cue
-// marks through addMark at their own times and into the `practice-clock` live mark source, Follow the robot starts a
-// match from an AUTONOMOUS OpMode only while armed, on the live robot, and with competition mode off (manual start
-// still works then), a late TELEOP OpMode becomes a mark, abort ends the match, and the shot log's match link gives the
-// match id, match time, and period.
+// Practice clock store tests (7b S5, PRACTICE-MATCH-SPEC §4.6 and §4.9; the practice-real plan): the runtime clock
+// writes its phase and cue marks through addMark at their own times and into the `practice-clock` live mark source,
+// Follow the robot (off by default) starts a match from an AUTONOMOUS OpMode only while armed, on the live robot, and
+// with competition mode off (manual start still works then), a late TELEOP OpMode becomes a mark, abort ends the match,
+// Setup and Ready start the clock on "Go" with an early Autonomous START marked, Setup's INIT item ticks from the robot,
+// Kinetic's own marks land in the recording, and the shot log's match link gives the match id, match time, and period.
 //
 // clockStore.ts is bundled with esbuild into an OS temp folder with stand-ins for the robot store, the recorder, the
 // season store, and app settings (the clock, the tones, and robot/events.ts are the real ones). Nothing is written
@@ -137,8 +138,10 @@ test('a manual start writes the start and phase marks at their own times, live a
   assert.equal(M.practiceClockView(biobuzz).statusText, 'Match aborted');
 });
 
-test('Follow the robot: only while armed, only on the live robot, never in competition mode', () => {
+test('Follow the robot: off by default; only while armed, only on the live robot, never in competition mode', () => {
   M.resetPracticeClock();
+  assert.equal(M.usePracticeClock.getState().follow, false, 'off by default: the countdown starts the clock');
+  M.setFollowRobot(true);
   robot().setState({ opModes: [{ name: 'Left auto', group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
   t = 5000;
   run('Left auto');
@@ -226,4 +229,92 @@ test('the scorer attaches and detaches; alliance and the audit jump', () => {
   assert.equal(M.jumpPracticeClock('nope', 3), false);
   M.resetPracticeClock();
   assert.equal(M.usePracticeClock.getState().clock.status, 'ready');
+});
+
+test('Setup, Ready, and the 3-2-1: the clock starts on Go; an early Autonomous START is marked; Abort in every phase', () => {
+  M.resetPracticeClock();
+  M.setFollowRobot(false);
+  robot().setState({ opModes: [{ name: 'Left auto', group: '', flavor: 'AUTONOMOUS' }], status: 'connected', source: 'live', competitionLocal: false });
+  const disarm = M.armPracticeClock();
+  t = 1000;
+  assert.equal(M.readyPracticeMatch(), false, 'Ready only from Setup');
+  assert.equal(M.setupPracticeMatch(), true);
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'setup');
+  // The robot reports the Autonomous OpMode in INIT: Setup's item ticks by itself.
+  robot().setState({ opModeState: { t: 'opmodeState', name: 'Left auto', state: 'INIT', ts: 0 } });
+  assert.equal(M.usePracticeClock.getState().flow.robotInit, 'Left auto');
+  M.setPracticeCheck('placed', true);
+  assert.equal(M.usePracticeClock.getState().flow.checks.placed, true);
+  // Abort in Setup: back to idle, nothing marked.
+  globalThis.__marks = [];
+  M.abortPracticeMatch();
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'idle');
+  assert.deepEqual(globalThis.__marks, []);
+
+  M.setupPracticeMatch();
+  t = 2000;
+  assert.equal(M.readyPracticeMatch(), true);
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'countdown');
+  // START pressed 0.4 s before Go (Go at 5000): kept, not a start.
+  globalThis.__robotNow = 0;
+  t = 4600;
+  run('Left auto', 0);
+  assert.equal(M.usePracticeClock.getState().clock.status, 'ready');
+  t = 4999;
+  M.tickPracticeClock();
+  assert.equal(M.usePracticeClock.getState().clock.status, 'ready');
+  t = 5050;
+  M.tickPracticeClock();
+  const clock = M.usePracticeClock.getState().clock;
+  assert.equal(clock.status, 'running');
+  assert.equal(clock.startLt, 5000, 'the clock starts at Go, not at the tick');
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'idle');
+  assert.ok(globalThis.__marks.some((m) => m.label === 'Autonomous OpMode started 0.4 s before AUTO began' && m.lt === 4600));
+
+  // Kinetic's own marks go to the recording too.
+  M.notePracticeMatch('stopAuto', 'Kinetic sent STOP: Left auto was still running when AUTO ended', { opMode: 'Left auto' }, 35_050);
+  assert.equal(globalThis.__marks.at(-1).label, 'Kinetic sent STOP: Left auto was still running when AUTO ended');
+  assert.equal(globalThis.__marks.at(-2).label, 'Transition', 'after the phase it belongs to');
+
+  M.abortPracticeMatch();
+  assert.equal(M.usePracticeClock.getState().clock.status, 'ended');
+  stop();
+
+  // The countdown can be aborted too, and competition mode does not tick Setup from the robot.
+  M.setupPracticeMatch();
+  M.readyPracticeMatch();
+  M.abortPracticeMatch();
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'idle');
+  robot().setState({ competitionLocal: true, opModeState: { t: 'opmodeState', name: 'Left auto', state: 'INIT', ts: 1 } });
+  assert.equal(M.usePracticeClock.getState().flow.robotInit, null);
+  robot().setState({ competitionLocal: false, status: undefined });
+  stop();
+  disarm();
+  M.resetPracticeClock();
+});
+
+test('Follow the robot after a countdown: the robot START starts the clock, marked against Go', () => {
+  M.resetPracticeClock();
+  M.setFollowRobot(true);
+  robot().setState({ opModes: [{ name: 'Left auto', group: '', flavor: 'AUTONOMOUS' }] });
+  const disarm = M.armPracticeClock();
+  t = 10_000;
+  M.setupPracticeMatch();
+  M.readyPracticeMatch();
+  t = 13_000;
+  M.tickPracticeClock();
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'waiting');
+  assert.equal(M.usePracticeClock.getState().clock.status, 'ready', 'Go waits for the robot');
+  globalThis.__robotNow = 0;
+  t = 13_700;
+  run('Left auto', 0);
+  const clock = M.usePracticeClock.getState().clock;
+  assert.equal(clock.status, 'running');
+  assert.equal(clock.source, 'robot');
+  assert.equal(M.usePracticeClock.getState().flow.phase, 'idle');
+  assert.ok(globalThis.__marks.some((m) => m.label === 'Autonomous OpMode started 0.7 s after Go'));
+  M.abortPracticeMatch();
+  stop();
+  disarm();
+  M.resetPracticeClock();
 });

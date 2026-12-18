@@ -3,7 +3,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { activeTab, copyWidgets, redo, saveNow, selectTab, setLocked, setSelection, undo, useLayout } from './layoutStore';
 import { currentOpModeKey } from './robotEvents';
-import { exportLayoutFile, openLayoutFile } from './layoutFiles';
+import { exportLayoutFile, openLayoutFile, promptNewLayout } from './layoutFiles';
 import type { SidePanelTab } from './SidePanel';
 import { notify } from '../components/toast';
 import { dashModAction } from './dashKeys';
@@ -48,6 +48,9 @@ export function useDashShortcuts(live: MutableRefObject<DashShortcutActions>) {
       } else if (mod === 'redo') {
         e.preventDefault();
         redo();
+      } else if (mod === 'newLayout') {
+        e.preventDefault();
+        void promptNewLayout();
       } else if (mod === 'saveCopy') {
         e.preventDefault();
         void exportLayoutFile();

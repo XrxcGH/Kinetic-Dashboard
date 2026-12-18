@@ -1637,6 +1637,10 @@ input[type='range'].bw-range:disabled {
   line-height: 1;
   white-space: nowrap;
 }
+/* Room for descenders: the label truncates, so line-height 1 trims the bottom of letters like p. */
+.bw-timer-phase > .truncate {
+  line-height: 1.35;
+}
 .bw-timer-phase.small {
   height: 18px;
   padding: 0 8px;

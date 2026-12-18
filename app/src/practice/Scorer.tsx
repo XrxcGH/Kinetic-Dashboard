@@ -10,6 +10,11 @@
 //                    with AUTO and TELEOP corrections for the live counters.
 //   Fouls            Fouls we committed (MINOR, MAJOR, an optional rule) and, with Two robots, fouls credited to us.
 //
+// Sim match (PRACTICE-MATCH-SPEC 4.12, item 10 plan S53; practice/simMatch.ts): the AUTO group says LEAVE and AUTO PARK
+// come from the simulator's pose when AUTO ends (then what the judge found), the simulator's tip counter is labeled
+// "simulated, demo model (tip counts: F, then N)", and the Review shows each at-rest count a simulator gauge filled at
+// the end (a gauge is never applied while the match runs).
+//
 // Every control is a native button, switch, select, or spinbutton with a label: reachable by Tab, never color alone.
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Achievement, AllianceId, ScoringPeriod, SeasonPack } from '@shared/season';
@@ -40,6 +45,23 @@ import {
   type ScorerItem,
 } from './match';
 import { applyMatchChange, confirmAutoSnapshot, finishReview } from './matchStore';
+import { simLabel, snapshotText, type SimAutoSnapshot, type SimPrefill } from './simMatch';
+
+/** What a Sim match shows in the scorer (the Practice page passes it only while a Sim match applies). */
+export interface SimScorer {
+  /** The achievement the simulator's tip counter counts, or null. */
+  tipAchievement: string | null;
+  /** "simulated, demo model (tip counts: 5, then 10)". */
+  tipLabel: string;
+  /** LEAVE and AUTO PARK from the simulator's pose when AUTO ended, or null before then. */
+  snapshot: SimAutoSnapshot | null;
+  /** The labels of what the pose sets at the end of AUTO (simMatch.ts `poseJudgedLabels`). */
+  poseLabels: readonly string[];
+  /** The achievements the simulator's gauges count (simMatch.ts `gaugeAchievements`): what fills in at the end. */
+  gauges: readonly string[];
+  /** The at-rest counts the simulator's gauges filled at the end (empty before the end). */
+  prefill: readonly SimPrefill[];
+}
 
 // ------------------------------------------------------------------------------------------------ counter
 
@@ -109,6 +131,8 @@ interface RowCtx {
   alliance: AllianceId;
   /** The end-of-AUTO values are frozen. */
   frozen: boolean;
+  /** Sim match, or null. */
+  sim: SimScorer | null;
 }
 
 function ItemHead({ a, points, extra }: { a: Achievement; points?: ReactNode; extra?: ReactNode }) {
@@ -278,6 +302,11 @@ function LiveCounterItem({ item, c, review }: { item: ScorerItem; c: RowCtx; rev
           </span>
         </div>
       )}
+      {c.sim && c.sim.tipAchievement === a.id && (
+        <p className="pm-item-note" data-practice-sim-tips>
+          <Icon name="robot" size={13} /> {`Counted by the simulator: ${c.sim.tipLabel}.`}
+        </p>
+      )}
       {locked && !notStarted && <LockLine pack={c.pack} a={a} offer={c.clock.status === 'running'} />}
     </div>
   );
@@ -290,6 +319,7 @@ function AtRestItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
   const s = c.result.byAchievement[a.id];
   const pts = s ? s[period].points : 0;
   const sides = a.sides === 'both' ? 'Either alliance’s pieces count.' : null;
+  const filled = c.sim?.prefill.find((p) => p.achievement === a.id && p.period === period);
   return (
     <div className="pm-item">
       <ItemHead a={a} points={`${pts} ${pts === 1 ? 'point' : 'points'}`} extra={<span className="pm-item-sub">{pointsWords(c.pack, a)}</span>} />
@@ -297,6 +327,11 @@ function AtRestItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
         <Counter label={`${a.label} at rest`} value={n} valueText={`${n}, ${pts} points`} onStep={(d) => applyMatchChange({ kind: 'set', achievement: a.id, period, value: n + d })} />
         {sides && <span className="pm-item-sub">{sides}</span>}
       </div>
+      {filled && (
+        <p className="pm-item-note" data-practice-sim-prefill>
+          <Icon name="robot" size={13} /> {`Filled in from the simulator at the end: ${filled.value} (${simLabel({ first: null, then: null })}). Correct it if it is wrong.`}
+        </p>
+      )}
     </div>
   );
 }
@@ -443,6 +478,7 @@ export function Scorer({
   alliance,
   autoConfirmed,
   reviewed,
+  sim = null,
 }: {
   pack: SeasonPack;
   sheet: MatchSheet;
@@ -452,9 +488,11 @@ export function Scorer({
   alliance: AllianceId;
   autoConfirmed: boolean;
   reviewed: boolean;
+  /** Sim match (practice/simMatch.ts), or null for a match you score. */
+  sim?: SimScorer | null;
 }) {
   const groups = scorerGroups(pack);
-  const c: RowCtx = { pack, sheet, result, clock, mode, alliance, frozen: autoConfirmed };
+  const c: RowCtx = { pack, sheet, result, clock, mode, alliance, frozen: autoConfirmed, sim };
   const autoPeriods = seasonTiming(pack).periods.filter((p) => p.kind === 'auto');
   const autoEnd = autoPeriods.length ? autoPeriods[autoPeriods.length - 1].endS : 0;
   const autoOver = clock.status === 'ended' || (clock.matchS != null && clock.matchS >= autoEnd);
@@ -494,6 +532,16 @@ export function Scorer({
               ? `AUTO is over. Check ${listWords(autoNames)} as the robot stopped, then confirm to freeze them.`
               : `Set ${listWords(autoNames)} as they are when AUTO ends.`}
           </p>
+          {sim && (
+            <p className="pm-item-note" data-practice-sim-snapshot>
+              <Icon name="robot" size={13} />{' '}
+              {sim.snapshot
+                ? snapshotText(sim.snapshot)
+                : sim.poseLabels.length
+                  ? `Sim match: ${listWords(sim.poseLabels)} ${sim.poseLabels.length === 1 ? 'is' : 'are'} set from the simulator's pose when AUTO ends.`
+                  : `Sim match: these rules have nothing to judge from the robot pose. Set ${listWords(autoNames)} by hand.`}
+            </p>
+          )}
           <div className="pm-items">
             {groups.endOfAuto.map((i) => (
               <ItemFor key={`${i.achievement.id}-${i.period}`} item={i} c={c} />
@@ -546,6 +594,11 @@ export function Scorer({
           ))}
           {ended && liveCounters.map((i) => <ItemFor key={`review-${i.achievement.id}`} item={i} c={c} review />)}
           {groups.atEnd.length === 0 && !ended && <p className="pm-item-note">These rules have nothing to enter at the end.</p>}
+          {sim && !ended && groups.atEnd.some((i) => sim.gauges.includes(i.achievement.id)) && (
+            <p className="pm-item-note">
+              <Icon name="robot" size={13} /> Sim match: the simulator&rsquo;s counts of what is at rest fill in here when the match ends, never during it.
+            </p>
+          )}
         </div>
       </div>
 

@@ -12,7 +12,7 @@ import type { DashboardLayout, WidgetInstance } from './types.ts';
  * whose cards find their data by role (DEFAULT-TABS-SPEC).  Raise it only when the generated tabs change in a way an
  * existing user should be offered; never lower it.
  */
-export const DEFAULT_LAYOUT_GEN = 3; // 3: one Battery card (bar, scale, and trend) on every default tab (1.9.1).
+export const DEFAULT_LAYOUT_GEN = 4; // 3: one Battery card on every default tab (1.9.1).  4: one 24 x 13 grid, scaled to fit.
 
 /** Per layout name: what the default layout generator made (saved as kinetic.layoutAuto.<name>). */
 export interface LayoutAutoRecord {
@@ -37,6 +37,13 @@ export interface LayoutAutoRecord {
    * user has not edited the layout, and the setup prompts stay away from it (loadedUntouched).
    */
   originSig?: string;
+  /**
+   * true while the user sets the layout up from blank (File > New layout…, Clear layout…, or a first tab in a layout
+   * with no tabs) and has not locked it since: with no Show grid choice of their own, the faint grid shows until then
+   * (gridShown).  The first Lock layout clears it for good, and so do the default tabs and a layout from the robot or a
+   * file.
+   */
+  settingUp?: boolean;
 }
 
 export type LayoutOrigin = 'robot' | 'file';
@@ -45,7 +52,8 @@ const finite = (v: unknown): number | undefined => (typeof v === 'number' && Num
 
 /**
  * Parses a stored record (the raw JSON text, or null when there is none).  It keeps `sig`, `features`, a finite `gen`
- * and `offeredRev`, an `origin` of 'robot' or 'file', and a string `originSig`; anything else is dropped.  Unreadable
+ * and `offeredRev`, an `origin` of 'robot' or 'file', a string `originSig`, and `settingUp` when it is true; anything
+ * else is dropped.  Unreadable
  * text, or JSON that is not an object, is no record.
  */
 export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAutoRecord | null {
@@ -68,12 +76,13 @@ export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAut
   if (offeredRev !== undefined) rec.offeredRev = offeredRev;
   if (r.origin === 'robot' || r.origin === 'file') rec.origin = r.origin;
   if (typeof r.originSig === 'string') rec.originSig = r.originSig;
+  if (r.settingUp === true) rec.settingUp = true;
   return rec;
 }
 
 /**
  * What the app may do with a layout, from its record and its current signature (DEFAULT-TABS-SPEC §8):
- * - 'follow': the untouched current default.  It may be drawn again for the window and for the robot's features.
+ * - 'follow': the untouched current default.  It may be drawn again for the robot's features.
  * - 'user': the user's layout (a current-generation layout they changed, or one from a newer app version).  Only the
  *   per-feature "Cards for this robot" offer.
  * - 'offer': a layout from an older generation, or with no record (imported, downloaded, or from the robot), that was
@@ -92,8 +101,9 @@ export function layoutRevAction(rec: LayoutAutoRecord | null | undefined, curren
 
 /**
  * `patch` applied over a record, keeping every field it does not name (the generation and the offer shown), so writing
- * the features never loses them.  No record is { sig: null, features: [] }.  `origin` and `originSig` are cleared by
- * naming them with undefined ({ origin: undefined, originSig: undefined }); a patch that leaves them out keeps them.
+ * the features never loses them.  No record is { sig: null, features: [] }.  `origin`, `originSig`, and `settingUp` are
+ * cleared by naming them with undefined ({ origin: undefined, originSig: undefined }); a patch that leaves them out
+ * keeps them.
  */
 export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, patch: Partial<LayoutAutoRecord>): LayoutAutoRecord {
   const out: LayoutAutoRecord = { ...(rec ?? { sig: null, features: [] }) };
@@ -109,7 +119,70 @@ export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, 
     if (patch.originSig !== undefined) out.originSig = patch.originSig;
     else delete out.originSig;
   }
+  if ('settingUp' in patch) {
+    if (patch.settingUp) out.settingUp = true;
+    else delete out.settingUp;
+  }
   return out;
+}
+
+/**
+ * Whether the faint grid shows (View > Show grid; user 2026-12-18).  The user's own choice (`choice` true or false)
+ * always wins.  With none (automatic, the default), it shows only while the layout on screen is being set up from
+ * blank (`settingUp`) and is not locked; the first Lock layout ends that for good (the caller clears `settingUp`).
+ */
+export function gridShown(choice: boolean | undefined, rec: LayoutAutoRecord | null | undefined, locked: boolean): boolean {
+  if (choice === true || choice === false) return choice;
+  return rec?.settingUp === true && !locked;
+}
+
+/**
+ * The Show grid choices in Settings > Appearance (user 2026-12-18): Automatic (no stored choice, so gridShown decides),
+ * On, and Off.  View > Show grid only sets On or Off.
+ */
+export type ShowGridMode = 'auto' | 'on' | 'off';
+export const SHOW_GRID_MODES: readonly ShowGridMode[] = ['auto', 'on', 'off'];
+export const SHOW_GRID_MODE_LABELS: Record<ShowGridMode, string> = { auto: 'Automatic', on: 'On', off: 'Off' };
+
+/** The Settings choice for a stored Show grid choice (none is Automatic). */
+export function showGridMode(choice: boolean | undefined): ShowGridMode {
+  return choice === true ? 'on' : choice === false ? 'off' : 'auto';
+}
+
+/** The stored Show grid choice for a Settings choice: undefined for Automatic (the stored choice is removed). */
+export function showGridChoice(mode: ShowGridMode): boolean | undefined {
+  return mode === 'on' ? true : mode === 'off' ? false : undefined;
+}
+
+/** The name File > New layout… suggests ("New layout 2" and so on when it is taken; freeLayoutName). */
+export const NEW_LAYOUT_NAME = 'New layout';
+/** The name of the one tab a new layout starts with (the name the New tab dialog suggests for a first tab). */
+export const FIRST_TAB_NAME = 'Tab 1';
+
+/** A blank layout (File > New layout…): one empty tab, with the id `tabId`. */
+export function blankLayout(tabId: string): DashboardLayout {
+  return { version: 1, tabs: [{ id: tabId, name: FIRST_TAB_NAME, widgets: [] }] };
+}
+
+/**
+ * The record of a new blank layout: set up from blank (so the faint grid shows on Automatic until its first lock), the
+ * user's own layout (never redrawn, and no "New default tabs" offer), and `features` already known (no "Cards for this
+ * robot" note for them; Edit > Cards for this robot… still offers them).
+ */
+export function newLayoutRecord(features: readonly string[] = [], gen: number = DEFAULT_LAYOUT_GEN): LayoutAutoRecord {
+  return { sig: null, features: features.slice(), gen, offeredRev: gen, settingUp: true };
+}
+
+/**
+ * Why `name` cannot be a new layout's name, or null when it can: it needs some text, none of the characters a file name
+ * cannot have, and a name no layout in `taken` has (names compare without case or outer spaces).
+ */
+export function layoutNameProblem(name: string, taken: Iterable<string> = []): string | null {
+  const n = name.trim();
+  if (!n) return 'Type a name.';
+  if (/[\\/:*?"<>|]/.test(n)) return 'Do not use \\ / : * ? " < > or |.';
+  for (const t of taken) if (t.trim().toLowerCase() === n.toLowerCase()) return 'A layout has this name already.';
+  return null;
 }
 
 /**
@@ -119,18 +192,6 @@ export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, 
  */
 export function loadedUntouched(rec: LayoutAutoRecord | null | undefined, currentSig: string): boolean {
   return !!rec?.origin && rec.originSig === currentSig;
-}
-
-/**
- * Whether Fit to window (the 'fitToWindow' app setting) may scale this layout: one from the robot or a file (an
- * origin, also after the user edits it, so its scale does not jump), or one with no record of the generator (stored
- * before origins were recorded: imported, downloaded, or from the robot).  Never the default tabs the generator drew
- * (a record with a signature or a generation), untouched or edited: they are drawn for the window, and the Tuning tab
- * is taller than the window on purpose, which would shrink every tab.
- */
-export function fitToWindowApplies(rec: LayoutAutoRecord | null | undefined): boolean {
-  if (!rec || rec.origin) return true;
-  return rec.sig === null && rec.gen === undefined;
 }
 
 /** The record with the offer of generation `gen` marked as shown (a layout with no record gets an empty one). */
@@ -157,12 +218,13 @@ export function layoutHasSlots(layout: DashboardLayout): boolean {
  * layout is not exactly as it came from the robot or a file (loadedUntouched):
  * - 2: the layout has no cards of the slot tabs (made before them, imported, or from the robot): offer the slot tabs,
  *   unless that offer was already shown (`offeredRev` 2 or more: the user saw the slot tabs and kept their own).
- * - 3: it has slot cards, and one of them is not the type its slot has today (`slotType`, from defaultTabDefs.ts
- *   slotDef): a layout of the generation 2 tabs, offered the one Battery card that generation 3 brings.
+ * - 4: it has slot cards, and one of them is not a slot of today's tabs or not the type its slot has today
+ *   (`slotType`, from defaultTabDefs.ts slotDef): a layout of the generation 2 or 3 tabs, offered the generation 4
+ *   tabs (one 24 x 13 grid that scales to fit the window, with fewer, larger cards).
  * - null: no offer: an empty layout (it has its own "Use the default layout" button), or one whose slot cards all
  *   match today's slots already (a copy of the current defaults saved under another name, for example).
  */
-export function newDefaultsOfferGen(layout: DashboardLayout, slotType: (slot: string) => string | undefined, offeredRev = 0): 2 | 3 | null {
+export function newDefaultsOfferGen(layout: DashboardLayout, slotType: (slot: string) => string | undefined, offeredRev = 0): 2 | 4 | null {
   if (!layout.tabs.length) return null;
   if (!layoutHasSlots(layout)) return offeredRev >= 2 ? null : 2;
   let current = true;
@@ -172,7 +234,7 @@ export function newDefaultsOfferGen(layout: DashboardLayout, slotType: (slot: st
     (w.children ?? []).forEach(check);
   };
   layout.tabs.forEach((t) => t.widgets.forEach(check));
-  return current ? null : 3;
+  return current ? null : 4;
 }
 
 /** The layout name for "Open as a new layout": `base`, else `base 2`, `base 3`, ... (names compare without case). */

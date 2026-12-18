@@ -139,7 +139,7 @@ While it records, Kinetic writes marks into the recording as things happen, and 
 
 | Kind | Written when |
 |---|---|
-| **Practice match** | A [practice match](practice-match.md) starts (by hand, or from an Autonomous OpMode, as in "Practice match started by the Autonomous OpMode"), enters AUTO, the transition, or TELEOP, sees a TeleOp OpMode start ("TeleOp OpMode started 1.4 s after TELEOP began"), ends (**Match ended**), or is stopped early (**Match aborted**). |
+| **Practice match** | A [practice match](practice-match.md) starts (by hand, or from an Autonomous OpMode, as in "Practice match started by the Autonomous OpMode"), enters AUTO, the transition, or TELEOP, sees an Autonomous or TeleOp OpMode start early or late ("TeleOp OpMode started 1.4 s after TELEOP began"), gets one of Kinetic's own marks (a STOP it sent, an OpMode running or the robot moving in the transition, an OpMode still running after 0:00), ends (**Match ended**), or is stopped early (**Match aborted**). |
 | **Cue** | A timer cue of the season rules, such as the endgame, with the time left. |
 | **Shot** | A shot is logged on the [Shooter & Vision](shooter-vision.md#shot-session) page. |
 | **Robot mark** | Your robot code calls `Kinetic.mark("label")` (see [Marks](robot-api.md#marks)). |

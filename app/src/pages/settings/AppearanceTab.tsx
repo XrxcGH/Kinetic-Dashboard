@@ -12,7 +12,8 @@ import { askConfirm } from '../../components/Modal';
 import { flushAppSettings, useAppSetting } from '../../lib/appSettings';
 import { useAppInfo } from '../../lib/hooks';
 import { UI_SCALES, setUiScale, useUiScale } from '../../lib/uiScale';
-import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useFitToWindow, useGridSizeSetting, useShowGrid } from '../../dashboard/layoutStore';
+import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useFitToWindow, useGridSizeSetting, useShowGrid, useShowGridChoice } from '../../dashboard/layoutStore';
+import { SHOW_GRID_MODES, SHOW_GRID_MODE_LABELS, showGridChoice, showGridMode, type ShowGridMode } from '../../dashboard/layoutRev';
 import { TEXT_SEND_BUTTON_KEY, useTextSendButton } from '../../dashboard/widgetEnv';
 import { stopRecording, useRecorder } from '../../robot/recorder';
 import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../editor/unsavedGuard';
@@ -453,7 +454,11 @@ function ShapeCard() {
 
 function DashboardCard() {
   // The same hooks the Dashboard uses, so both read one normalized value and use one vocabulary (GRID_SIZE_LABELS).
-  const [showGrid, setShowGrid] = useShowGrid();
+  // useShowGrid also ends the automatic grid when the layout is first locked here; the row sets the stored choice.
+  useShowGrid();
+  const [gridChoice, setGridChoice] = useShowGridChoice();
+  const gridMode = showGridMode(gridChoice);
+  const setGridMode = (m: ShowGridMode) => setGridChoice(showGridChoice(m));
   const [grid, setGrid] = useGridSizeSetting();
   const [fit, setFit] = useFitToWindow();
   const [lockedRaw, setLocked] = useAppSetting<boolean>(LAYOUT_LOCKED_KEY, false);
@@ -462,8 +467,14 @@ function DashboardCard() {
   return (
     <Card id="grid" title="Dashboard" sub="The grid that widgets snap to, and text inputs." icon={IC.grid}>
       <div className="settings-rows">
-        <Row label="Show grid" hint="Draw the faint grid lines behind the widgets.">
-          <Toggle name="Show grid" checked={showGrid} onChange={setShowGrid} />
+        <Row label="Show grid" hint="The faint grid lines behind the widgets. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
+          <div className="seg settings-seg" role="radiogroup" aria-labelledby="set-show-grid-label" onKeyDown={(e) => rovingKeyDown(e, SHOW_GRID_MODES, gridMode, setGridMode)}>
+            {SHOW_GRID_MODES.map((m, i) => (
+              <button key={m} role="radio" aria-checked={gridMode === m} tabIndex={rovingTabIndex(SHOW_GRID_MODES, gridMode, i)} className={gridMode === m ? 'active' : ''} onClick={() => setGridMode(m)}>
+                {SHOW_GRID_MODE_LABELS[m]}
+              </button>
+            ))}
+          </div>
         </Row>
         <Row
           label="Grid size"
@@ -491,7 +502,7 @@ function DashboardCard() {
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
         </Row>
-        <Row label="Fit to window" hint="A layout from the robot or a file that is larger than the window is drawn smaller so it fits. The default tabs fit by themselves.">
+        <Row label="Fit to window" hint="Every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
