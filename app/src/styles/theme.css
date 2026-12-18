@@ -167,7 +167,9 @@ body {
   align-items: center;
   gap: 10px;
   flex: none;
-  padding: 10px 12px;
+  /* The item height follows the window height so every page fits without scrolling the menu: 40 px tall from about
+     1060 px down to 26 px; the short-window rules below take the rest. */
+  padding: clamp(3px, calc((100vh - 680px) / 38), 10px) 12px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -253,7 +255,7 @@ body {
   z-index: 89;
   background: var(--overlay);
 }
-@media (max-height: 760px) {
+@media (max-height: 860px) {
   .nav {
     padding-top: var(--space-2);
   }
@@ -261,16 +263,32 @@ body {
     padding-top: var(--space-1);
     padding-bottom: var(--space-2);
   }
-  .nav-item {
-    padding-top: 7px;
-    padding-bottom: 7px;
-  }
   .nav-section {
     margin-bottom: 2px;
   }
   .nav-section-title {
     height: 22px;
     padding-top: 4px;
+  }
+}
+/* Short windows: section names become the thin dividers the rail shows, and items keep a 24 px target. */
+@media (max-height: 740px) {
+  .nav-section-title {
+    height: 9px;
+    padding-top: 0;
+    color: transparent;
+  }
+  .nav-section-title::after {
+    opacity: 1;
+  }
+}
+@media (max-height: 680px) {
+  .nav-item {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .nav-section {
+    gap: 1px;
   }
 }
 
