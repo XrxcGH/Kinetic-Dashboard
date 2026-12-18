@@ -2,21 +2,40 @@
 // problems (missing paths, unknown named commands, paths at the same time), marker problems, trajectory errors, and
 // the AUTO limit (the season's AUTO period from lib/season.ts).  Each row is a button that moves the preview (and the
 // selection) to the problem.
+//
+// Autos also get the "Rules" group (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51), from math/score.ts autoRuleRows
+// through useAutoEstimate.ts: holding more pieces than the season allows, a preload other than the season's, crossing to
+// the opponent's side during AUTO, the start pose, the start box, and an auto longer than AUTO.  That last row replaces
+// the Timing group's row for autos, so the same problem is never listed twice (paths keep their Timing row).  The robot's
+// expansion check (S55) adds its rows there too, and selecting one opens Project settings at Extensions.  Rows say
+// "risk of", never "legal".
+//
+// Autos also check their mechanism goals (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38): mechanisms/goals.ts reads each
+// named command's mechanismGoal against the robot's mechanisms and times it against the AUTO time left, and its rows
+// join the Commands group (ids that start with "goal:"), each selecting the step that runs the command.
 import { useMemo } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
 import { autoIssues, autoTimeline, pathIssues, pathTrajectory, type CollisionIssue } from '../derived';
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
-import { secondsLabel, useSeasonTiming } from '../../lib/season';
+import { autoRulesRows } from '../useAutoEstimate';
+import { goalRows, goalUses } from '../../mechanisms/goals';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
+import { secondsLabel, useActiveSeason, useSeasonTiming } from '../../lib/season';
+import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
 import { formatSeconds, samePath } from './logic';
 
+/** The motor catalog the goal estimates read (parsed once). */
+const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
+
 export interface IssueRow {
   id: string;
   level: 'error' | 'warning';
-  group: 'collision' | 'command' | 'timing' | 'path';
+  group: 'collision' | 'command' | 'rules' | 'timing' | 'path';
   message: string;
   where?: string;
   focus: { timeS?: number; alliance?: AllianceColor | null; select?: Selection };
@@ -28,6 +47,7 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
   const project = useAutoBuilder((s) => s.project);
   const registered = useRegisteredCommands();
   const { autoS } = useSeasonTiming();
+  const { pack } = useActiveSeason();
   return useMemo(() => {
     const rows: IssueRow[] = [];
     if (!key || !files[key]) return { rows, checkedCommands: !!registered.names };
@@ -52,7 +72,8 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     const auto = files[key].doc as KAuto;
     const paths = allPaths({ files } as never);
     const tl = autoTimeline(auto, paths, project, null);
-    const tlOther = project.allianceFlip !== 'none' ? autoTimeline(auto, paths, project, project.defaultAlliance === 'red' ? 'blue' : 'red') : tl;
+    const tlOtherAlliance: AllianceColor = project.defaultAlliance === 'red' ? 'blue' : 'red';
+    const tlOther = project.allianceFlip !== 'none' ? autoTimeline(auto, paths, project, tlOtherAlliance) : tl;
     const { collisions } = autoIssues(auto, paths, project, null);
     collisions.forEach((c, i) => {
       const t = c.alliance === project.defaultAlliance ? tl : tlOther;
@@ -72,16 +93,26 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     cmd.forEach((c, i) =>
       rows.push({ id: `k${i}`, level: c.level, group: 'command', message: c.message, where: `Step ${c.node.map((n) => n + 1).join('.')}`, focus: { select: { kind: 'command', node: c.node } } }),
     );
-    if (tl.totalS > autoS)
-      rows.push({ id: 'time', level: 'warning', group: 'timing', message: `The auto takes ${formatSeconds(tl.totalS)}, longer than the ${secondsLabel(autoS)} AUTO period`, focus: { timeS: autoS } });
+    // The Rules group: the auto's timelines for the drawn alliance and (when the project flips) the other one, the
+    // active season pack, and the same AUTO period as the Timing row it replaces ("auto longer than AUTO").
+    const timelineFor = (a: AllianceColor | null) => (a === null || a === project.defaultAlliance ? tl : a === tlOtherAlliance ? tlOther : autoTimeline(auto, paths, project, a));
+    rows.push(...autoRulesRows({ pack, project, auto, timelineFor, alliance: null }));
+    // S55: the envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
+    // issue, are already in the Rules group above, so the same problem is never listed twice; a click opens Project
+    // settings at Extensions, see focus below).
+    // S38: the goal rows, after the Rules rows (the panel lists them in the Commands group): a goal the mechanism
+    // cannot reach (soft limits, servo range, or top speed), one it cannot reach in the AUTO time left, or one that
+    // names a mechanism, preset, or units the robot does not have.
+    rows.push(...goalRows({ namedCommands: project.namedCommands, mechanisms: project.robot.mechanisms, uses: goalUses(tl), autoS, catalog: MOTOR_CATALOG }));
     return { rows, checkedCommands: !!registered.names };
-  }, [key, files, project, registered, autoS]);
+  }, [key, files, project, registered, autoS, pack]);
 }
 
 const GROUP_TITLE: Record<IssueRow['group'], string> = {
   path: 'Path',
   collision: 'No-go areas and walls',
   command: 'Commands',
+  rules: 'Rules',
   timing: 'Timing',
 };
 
@@ -91,7 +122,14 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
   const setView = useAutoBuilder((s) => s.setView);
   const select = useAutoBuilder((s) => s.select);
   const isAuto = !!key && parseFileKey(key).kind === 'auto';
+  const setDialog = useAutoBuilder((s) => s.setDialog);
   const focus = (r: IssueRow) => {
+    // S55: an envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
+    if (r.id.startsWith('rules:envelope')) {
+      navigate('autobuilder', { projectSettings: 'extensions' });
+      setDialog({ kind: 'project', tab: 'controller' });
+      return;
+    }
     if (r.focus.alliance !== undefined) setView({ alliance: r.focus.alliance });
     if (r.focus.timeS !== undefined) setPreview({ playing: false, timeS: r.focus.timeS });
     if (r.focus.select) select(r.focus.select);
@@ -108,11 +146,11 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
           . Select one to show it.
         </p>
       )}
-      {(['path', 'collision', 'command', 'timing'] as const).map((g) => {
+      {(['path', 'collision', 'command', 'rules', 'timing'] as const).map((g) => {
         const list = rows.filter((r) => r.group === g);
         if (!list.length) return null;
         return (
-          <div key={g} className="ab-issue-group">
+          <div key={g} className="ab-issue-group" data-group={g}>
             <h4 className="ab-sub">{GROUP_TITLE[g]}</h4>
             <ul className="ab-issue-list">
               {list.map((r) => (

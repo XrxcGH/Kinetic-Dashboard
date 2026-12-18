@@ -2,6 +2,13 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Practice Match** runs like a match on the field. **Set up match** opens an untimed Setup with a short checklist (robot placed, Auto OpMode chosen and INIT pressed, which ticks by itself when the robot reports INIT, and drivers behind the line). **Ready** plays a spoken 3-2-1, and the clock starts on "Go". **Abort** works in every phase. **Follow the robot** is now off by default; turned on, the robot's Autonomous START starts the clock, as before.
+- **Practice Match**: Kinetic leaves INIT and START to the drivers and sends only STOP, through the connection bar's STOP: to an Autonomous OpMode still running when AUTO ends, and to the OpMode running at 0:00. The event list and the recording mark early or late Autonomous and TeleOp STARTs (with the offset in seconds), an OpMode running or the robot moving during the transition, and an OpMode still running after 0:00. Competition mode sends nothing and reads nothing; the clock and its sounds still work.
+- **Practice Match**: **Sounds** replace the tones and are on by default for practice matches, also on a laptop where Tones was off (its volume is kept). Kinetic's own sounds play at the field's moments (a charge, buzzers, bells, a whistle at the season's endgame cue, and spoken "Drivers, pick up your controllers" and 3-2-1 lines in your computer's offline voice, with tones when no voice is installed), every one also written on screen. **Sound files** lets you use your own file for any moment (desktop app; copied into Kinetic's data folder on this laptop). All timing comes from the season rules; with **None** there is no transition and no "Drivers" line.
+- **Match timer** widget in practice mode shows the same Setup, 3-2-1, and spoken lines as the Practice Match page.
+
 ## 1.9.1
 
 - **Dashboard**: locking the layout now gives a clean driving view. Cards hide their gear, **⋯**, **×**, and **Found automatically** icon; the tab strip hides its menu buttons and **+**, and tabs cannot be renamed, moved, or deleted; setup buttons such as **Choose topic**, **Show me how**, and **What's missing?** hide; empty cards show only their icon and title. Values and the buttons that act on the robot stay. Right-click a card for its menu.

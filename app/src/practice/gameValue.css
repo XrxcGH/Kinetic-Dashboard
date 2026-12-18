@@ -1,0 +1,212 @@
+/* Game value card (practice/GameValueCard.tsx; PRACTICE-MATCH-SPEC 4.13).  Theme tokens only, so Ink and Paper both
+   follow; every state has an icon and words, never color alone; everything wraps instead of clipping, down to a narrow
+   side column (the Practice page) and up to 4K.  Nothing here animates.
+   Rhythm: the layout audit reads the rows of the whole card as one list, so every gap between groups stays in 8-12 px
+   (the gap after a heading, a label, or a hint belongs to what it labels). */
+
+.gv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.gv-body p {
+  margin: 0;
+}
+.gv-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.gv-note .kicon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--info);
+}
+.gv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.gv-h {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.gv-p {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+/* key / value rows: the key above its value when the column is narrow */
+.gv-kv {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+  min-width: 0;
+}
+.gv-kv dt {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.gv-kv dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 420px) {
+  .gv-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .gv-kv dd + dt {
+    margin-top: 6px;
+  }
+}
+.gv-card .sp-panel-body {
+  container-type: inline-size;
+}
+.gv-bins {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.gv-bins li {
+  line-height: 1.45;
+}
+.gv-big {
+  font-size: 20px;
+  font-weight: 700;
+}
+.gv-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.gv-flag .kicon {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* inputs: as many columns as fit, one in a narrow column */
+.gv-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 12px 16px;
+  min-width: 0;
+}
+.gv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.gv-field-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.gv-field .select {
+  min-width: 0;
+  max-width: 100%;
+}
+.gv-num {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.gv-num .input {
+  width: 112px;
+  flex: none;
+}
+.gv-num .hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gv-field-hint {
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.gv-link {
+  vertical-align: baseline;
+}
+
+/* what to set */
+.gv-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gv-needs li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.gv-needs .kicon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+/* sensitivity table */
+.gv-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.gv-table th,
+.gv-table td {
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.gv-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.gv-table tbody th {
+  font-weight: 400;
+}
+.gv-table tr:last-child th,
+.gv-table tr:last-child td {
+  border-bottom: none;
+}
+.gv-row-label {
+  display: block;
+  font-weight: 600;
+}
+.gv-table .hint {
+  display: block;
+}
+.gv-state {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.gv-state .kicon {
+  flex: none;
+  margin-top: 2px;
+}

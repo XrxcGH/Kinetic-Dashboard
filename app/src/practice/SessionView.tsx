@@ -215,7 +215,7 @@ export function currentRecord(pack: SeasonPack, params: Record<string, number | 
     matchSetup: m.matchSetup,
     params,
     notes: m.notes,
-    opModes: sameClock ? [clock.autoOpMode, clock.teleopOpMode?.name] : [],
+    opModes: sameClock ? [clock.autoOpMode ?? clock.autoStart?.name, clock.teleopOpMode?.name] : [],
     recording,
     shots: Object.keys(m.feeds),
     final: !sameClock || clock.status === 'ended',

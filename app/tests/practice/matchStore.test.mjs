@@ -71,7 +71,7 @@ before(async () => {
     entry,
     [
       `export * from ${JSON.stringify(path.join(APP, 'src/practice/matchStore.ts'))};`,
-      `export { usePracticeClock, startPracticeMatch, abortPracticeMatch, resetPracticeClock, setPracticeClockNow, tickPracticeClock } from ${JSON.stringify(path.join(APP, 'src/practice/clockStore.ts'))};`,
+      `export { usePracticeClock, startPracticeMatch, abortPracticeMatch, resetPracticeClock, setPracticeClockNow, tickPracticeClock, notePracticeMatch } from ${JSON.stringify(path.join(APP, 'src/practice/clockStore.ts'))};`,
       `export { useRobot } from ${JSON.stringify(path.join(APP, 'src/robot/store.ts'))};`,
       `export { scoreSheet } from ${JSON.stringify(path.join(APP, 'src/practice/match.ts'))};`,
     ].join('\n'),
@@ -179,4 +179,33 @@ test('the shot log feeds the tip assist and "+1" lands at the shot time', () => 
   assert.equal(s.doc.sheet.log.at(-1).source, 'shot');
   assert.equal(M.undoMatchChange(), true);
   assert.equal(total(), 0);
+});
+
+test("the clock's own marks go to the event list with their period, apart from Undo; a new match or Clear empties them", () => {
+  M.resetPracticeClock();
+  M.clearMatchSheet();
+  t = 1000;
+  M.startPracticeMatch();
+  // 31 s into the match (BIOBUZZ: the transition).
+  M.notePracticeMatch('transitionMove', 'The robot moved 3.2 in during the transition (hands off)', { inches: 3.2 }, 32_000);
+  M.notePracticeMatch('stopAuto', 'Kinetic sent STOP: Left auto was still running when AUTO ended', { opMode: 'Left auto' }, 31_100);
+  const marks = M.usePracticeMatch.getState().clockMarks;
+  assert.deepEqual(
+    marks.map((m) => [m.matchS, m.period, m.change]),
+    [
+      [31, 'Transition', 'Mark'],
+      [30.1, 'Transition', 'STOP sent'],
+    ],
+  );
+  assert.equal(M.usePracticeMatch.getState().doc.history.length, 0, 'marks are not undoable changes');
+  M.abortPracticeMatch();
+  t = 200_000;
+  M.startPracticeMatch();
+  assert.deepEqual(M.usePracticeMatch.getState().clockMarks, [], 'a new match starts with none');
+  M.notePracticeMatch('afterEnd', 'x', undefined, 201_000);
+  assert.equal(M.usePracticeMatch.getState().clockMarks.length, 1);
+  M.clearMatchSheet();
+  assert.deepEqual(M.usePracticeMatch.getState().clockMarks, []);
+  M.abortPracticeMatch();
+  M.resetPracticeClock();
 });

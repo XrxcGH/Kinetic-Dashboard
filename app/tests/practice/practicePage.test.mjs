@@ -1,7 +1,7 @@
 // Practice Match page wiring (7b S6), as text checks (no TSX imports): the nav entry right after Test Day in Robot, its
 // stopwatch icon, the UI audit's visitPractice (Ready, AUTO, transition, TELEOP, Review, Full window) and its call, the
-// audit-only clock hook, the footer words, the shot log's scorer link, and the tones switch that creates the audio
-// only from a click.
+// audit-only clock hook (with Setup), the footer words, the shot log's scorer link, the sounds switch and the Setup and
+// Ready buttons that create the audio only from a click, and the STOP-only robot path.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,9 +62,28 @@ test('the page says it is an estimate and names the rules it used', () => {
   assert.match(page, /Competition mode is on \(R704 and R904\)/);
 });
 
-test('the shot log reaches the scorer, and the tones switch prepares audio from the click', () => {
+test('the shot log reaches the scorer, and the sounds switch, Set up match, and Ready prepare audio from the click', () => {
   assert.match(read('src/pages/ShooterPage.tsx'), /import \{ connectMatchScorer \} from '\.\.\/practice\/matchStore';\n[^]*\nconnectMatchScorer\(\);/);
   const clock = read('src/practice/ClockPanel.tsx');
-  assert.match(clock, /const toggleTones = \(on: boolean\) => \{\s*if \(on\) prepareTones\(true\);\s*void setToneSettings\(\{ on \}\);/);
-  assert.match(clock, /const start = \(\) => \{[^]*prepareTones\(true\);[^]*startPracticeMatch\(\);/);
+  assert.match(clock, /const toggleSounds = \(on: boolean\) => \{\s*if \(on\) prepareSounds\(true\);\s*void setSoundSettings\(\{ on \}\);/);
+  assert.match(clock, /const setUp = \(\) => \{[^]*prepareSounds\(\);\s*setupPracticeMatch\(\);/);
+  assert.match(clock, /const ready = \(\) => \{\s*prepareSounds\(\);\s*readyPracticeMatch\(\);/);
+  assert.match(clock, /onClick=\{ready\} autoFocus/, 'Ready takes the focus, so the keyboard reaches it at once');
+  // Everything that shows the practice clock loads the run-time watch (sounds from a gesture, STOPs, and marks).
+  assert.match(clock, /^import '\.\/matchRuntime';$/m);
+  assert.match(read('src/widgets/basic/robot.tsx'), /^import '\.\.\/\.\.\/practice\/matchRuntime';$/m);
+});
+
+test('the STOPs go through the connection bar STOP path; Kinetic never sends INIT or START', () => {
+  const runtime = read('src/practice/matchRuntime.ts');
+  assert.match(runtime, /import \{ sendStop \} from '\.\.\/robot\/stopOpMode';/);
+  assert.match(read('src/shell/ConnectionBar.tsx'), /await sendStop\(\);/);
+  for (const f of ['src/practice/matchRuntime.ts', 'src/practice/clockStore.ts', 'src/practice/enforcement.ts', 'src/practice/ClockPanel.tsx']) {
+    assert.doesNotMatch(read(f), /opMode\(\s*'(init|start)'/, `${f} never sends INIT or START`);
+  }
+});
+
+test('the audit captures Setup through the audit-only hook', () => {
+  assert.ok(read('scripts/ui-audit/audit.mjs').includes("step(combo, p, 'Setup'"));
+  assert.match(read('src/pages/PracticePage.tsx'), /setup: \(on\) => \{/);
 });

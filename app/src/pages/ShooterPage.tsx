@@ -31,6 +31,7 @@ import { usePersistentConfig, usePersistentState } from '../lib/storage';
 import { useShooterSources } from './shooter/shooterSources';
 import { connectMatchScorer } from '../practice/matchStore';
 import { connectRobotEvents, HeldReadout } from '../practice/RobotEventChips';
+import { GameValueCard } from '../practice/GameValueCard';
 import '../components/panelKit.css';
 import '../practice/practice.css';
 
@@ -368,6 +369,8 @@ export default function ShooterPage() {
                 <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
               </Panel>
             )}
+
+            {showTable && <GameValueCard pack={seasonPack} className="sp-span-all" />}
 
             {showFlywheel && (
               <Panel icon="chart" title="Flywheel tuner" settings={FlywheelSettings} config={tuner} setConfig={setTuner}>

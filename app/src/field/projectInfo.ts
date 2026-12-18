@@ -63,6 +63,18 @@ export interface FieldProject {
   trackingOffset?: { xIn: number; yIn: number };
   /** The robot's mechanism points (frame center; x forward, y left). */
   mechanisms?: FieldMechanism[];
+  /**
+   * The expansion check of the project's robot (PRACTICE-MATCH-SPEC §4.14; item 10 plan S55): practice/legality.ts
+   * envelopeCheck's status, its words ("risk of", never "legal"), the same in a few words, and how far the extensions
+   * reach past the bumpers on each side (in), for the Field widget's extension outline.  Left out when the project has
+   * no envelope.
+   */
+  envelope?: {
+    status: 'inside' | 'risk' | 'unknown' | 'none';
+    text: string;
+    shortText: string;
+    sides: { front: number; back: number; left: number; right: number };
+  };
 }
 
 export interface FieldProjectState {
