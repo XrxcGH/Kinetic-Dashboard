@@ -31,6 +31,9 @@ public final class WsClient {
     private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<Object>();
     private final AtomicBoolean closed = new AtomicBoolean();
     volatile boolean synced; // set by the broadcaster once the initial state was queued
+    final long connectedMs = System.currentTimeMillis();
+    int connLog; // 0 = not logged yet, 1 = "Dashboard connected" logged, 2 = closed (guarded by the core's connLogLock)
+    long logFloor; // the last log line the initial sync replayed (broadcaster thread only)
     volatile long lastReceiveMs = System.currentTimeMillis();
     volatile long dropped;
 
