@@ -1,6 +1,7 @@
 package com.kinetic.tuning;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticTestGuard;
 import com.kinetic.auto.KineticHolonomicController;
 import com.kinetic.auto.KineticMecanum;
 import com.kinetic.auto.KineticProject;
@@ -8,6 +9,7 @@ import com.kinetic.auto.KineticTrajectory;
 import com.kinetic.core.GamepadSnapshot;
 import com.kinetic.core.Json;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,18 @@ import java.util.Map;
  */
 final class DriveFollowTests {
     private DriveFollowTests() {
+    }
+
+    /**
+     * VALIDATE's path name ("Line", "Hold", and so on): {@code params.run} when it is a string, as the app sends it. In
+     * a solo run {@code params.run} is the run descriptor ({@code TestRunParams}: attend, countdownS, loopS), so the path
+     * name comes from {@code params.path} there. Provisional: protocol.ts gives both the same key, and the contract
+     * owner settles the name (lane solo-c2a open question).
+     */
+    static String pathName(Map<String, Object> params) {
+        Object r = params == null ? null : params.get("run");
+        if (r instanceof String) return (String) r;
+        return DriveTests.str(params, "path", null);
     }
 
     /** {@code params.project} (kinetic.project.json) or the defaults; throws with the project parser's message. */
@@ -196,8 +210,9 @@ final class DriveFollowTests {
      * with {@code inPerTick}, kV and kA are per tick as RR keeps them). {@code livePrefix} reads kV, kA, and kStatic
      * every loop through {@code Kinetic.number(livePrefix + "kV", ...)} so sliders apply live. Gamepad1 Y pauses and
      * hands gamepad1 driving to the student to re-center (cap, geofence, and STOP stay active); B resumes with a new
-     * outbound pass. Columns {@code pass, rv, ra, mv}: reference and measured forward velocity. Result: RMS velocity
-     * error per pass.
+     * outbound pass. In a solo run (SOLO-TESTING-SPEC §5 Phase C) a person's Y (either gamepad) pauses and a person's
+     * A resumes, since B stops the run there. Columns {@code pass, rv, ra, mv}: reference and measured forward velocity.
+     * Result: RMS velocity error per pass.
      */
     static final class FfCheck extends DriveTests.Proc {
         static final int RUN = 0, REST = 1, REPOSITION = 2;
@@ -261,7 +276,7 @@ final class DriveFollowTests {
 
         @Override
         String phaseName() {
-            if (phase == REPOSITION) return "repositioning: press B to resume";
+            if (phase == REPOSITION) return solo ? "repositioning: press A to resume" : "repositioning: press B to resume";
             return "pass " + (pass + 1) + (sign > 0 ? ", out" : ", back");
         }
 
@@ -288,18 +303,17 @@ final class DriveFollowTests {
             double mv = speed(0);
             extra[0] = pass;
             extra[3] = mv;
-            boolean y = readPad() && padButton(GamepadSnapshot.BIT_Y);
+            boolean y = solo ? pressedNow(KineticTestGuard.Y) : readPad() && padButton(GamepadSnapshot.BIT_Y);
             if (phase == REPOSITION) {
-                if (readPad()) {
-                    if (padButton(GamepadSnapshot.BIT_B)) {
-                        sign = 1;
-                        enter(RUN);
-                        passStart = t;
-                        err.reset();
-                        return RUNNING;
-                    }
-                    padDrive();
+                boolean pad = readPad();
+                if (solo ? pressedNow(KineticTestGuard.A) : pad && padButton(GamepadSnapshot.BIT_B)) {
+                    sign = 1;
+                    enter(RUN);
+                    passStart = t;
+                    err.reset();
+                    return RUNNING;
                 }
+                if (pad) padDrive();
                 return RUNNING;
             }
             if (y && !lastY) {
@@ -552,7 +566,7 @@ final class DriveFollowTests {
         @Override
         void parse() {
             parseFollower();
-            run = DriveTests.str(params, "run", null);
+            run = pathName(params);
             settleS = DriveTests.num(params, "settleS", 1);
             boolean given = params.containsKey("distanceIn") || DriveTests.obj(params, "limits").containsKey("distanceIn");
             profile = new Profile();
@@ -714,6 +728,30 @@ final class DriveFollowTests {
             return d != null && d.isActive();
         }
 
+        @Override
+        public double guardPower() {
+            DriveTests.Proc d = delegate;
+            return d == null ? 0 : d.guardPower();
+        }
+
+        @Override
+        public double guardSpeed() {
+            DriveTests.Proc d = delegate;
+            return d == null ? Double.NaN : d.guardSpeed();
+        }
+
+        @Override
+        public double guardTurnRate() {
+            DriveTests.Proc d = delegate;
+            return d == null ? Double.NaN : d.guardTurnRate();
+        }
+
+        @Override
+        public boolean guardStallAfterMotion() {
+            DriveTests.Proc d = delegate;
+            return d != null && d.guardStallAfterMotion();
+        }
+
         /** The procedure that runs (null before the start). For tests. */
         DriveTests.Proc delegate() {
             return delegate;
@@ -732,6 +770,11 @@ final class DriveFollowTests {
      * planned end (start frame: forward in, left in, heading deg) and the cross-track offset from its path (in, left
      * positive). Every Road Runner and Pedro member used is listed on {@link FollowerBridge.TeamPaths}; none is yet tested
      * on a robot (H3).
+     *
+     * <p>In a solo run (SOLO-TESTING-SPEC §5 Phase C) the power limit (the output cap, or 0.5 for Confirm Hold) is held
+     * on the follower through its {@code setMaxPower(double)} and {@code getMaxPowerScaling()} (restored at the end); a
+     * follower without them ends the run on its first loop with a sentence that says why. Outside a solo run a power
+     * cap below 1 is refused, as before.
      */
     abstract static class TeamRun extends DriveTests.Proc {
         static final int MOVE = 0, PAUSE = 1;
@@ -747,6 +790,11 @@ final class DriveFollowTests {
         final Stat crossStat = new Stat(), headingStat = new Stat();
         double overshoot, moveS, settleS, endEx, endEy, endEh;
         boolean inBand;
+        // the solo power limit held on the follower
+        private Method capSet;
+        private Object capFollower;
+        private double capOld = Double.NaN;
+        private boolean capHeld, capWasHeld;
 
         TeamRun(DriveTests owner, String kind, String library) {
             super(owner, kind);
@@ -759,7 +807,7 @@ final class DriveFollowTests {
         @Override String[] extraColumns() { return COLS; }
 
         void parseTeam() {
-            if (powerCap < 1) {
+            if (!solo && powerCap < 1) {
                 throw new IllegalArgumentException("The team's follower drives the motors itself, so Kinetic cannot hold "
                         + "a power cap below 1 on it: set limits.powerCap to 1.");
             }
@@ -783,7 +831,55 @@ final class DriveFollowTests {
             }
             String[] err = new String[1];
             paths = FollowerBridge.TeamPaths.bind(library, f, legs, DriveTests.obj(params, "pedro"), err);
-            if (paths == null) pending = err[0];
+            if (paths == null) {
+                pending = err[0];
+                return;
+            }
+            holdCap(f);
+        }
+
+        /**
+         * Solo runs: holds {@link #powerCap} on the follower through {@code setMaxPower(min(current, cap))}, or sets
+         * {@link #pending} to the sentence that says why it cannot (at the start, once; reflection only).
+         */
+        void holdCap(Object f) {
+            if (!solo || !(powerCap < 1)) return;
+            Class<?> fc = f.getClass();
+            Method get = null;
+            try {
+                capSet = fc.getMethod("setMaxPower", double.class);
+                get = fc.getMethod("getMaxPowerScaling");
+            } catch (Throwable e) {
+                capSet = null;
+            }
+            String cap = TuneLimits.capText(powerCap);
+            String lacks = fc.getSimpleName() + " has no public setMaxPower(double) and getMaxPowerScaling(), so Kinetic "
+                    + "cannot hold ";
+            boolean outputCap = powerCap >= TuneLimits.teamMax() - 1e-9;
+            String cannot = outputCap
+                    ? lacks + "the output cap (" + cap + ") on it. To run it through your follower, raise the cap with "
+                            + "Kinetic.tuning.maxPower(1.0) in your robot code."
+                    : lacks + "a power limit of " + cap + " on it: run it without the limit.";
+            if (capSet == null || get == null) {
+                pending = cannot;
+                return;
+            }
+            try {
+                Object old = get.invoke(f);
+                double o = old instanceof Number ? ((Number) old).doubleValue() : Double.NaN;
+                if (!DriveTests.finite(o)) {
+                    pending = fc.getSimpleName() + ".getMaxPowerScaling gave no number, so Kinetic cannot hold a power "
+                            + "limit of " + cap + " on it.";
+                    return;
+                }
+                capSet.invoke(f, Math.min(o, powerCap));
+                capOld = o;
+                capFollower = f;
+                capHeld = true;
+                capWasHeld = true;
+            } catch (Throwable e) {
+                pending = fc.getSimpleName() + ".setMaxPower failed: " + e;
+            }
         }
 
         /** Hands leg k to the follower and resets the leg's numbers; false with {@link #pending} set on a failure. */
@@ -887,6 +983,14 @@ final class DriveFollowTests {
         @Override
         void onEnd() {
             if (paths != null) paths.stop();
+            if (capHeld) {
+                capHeld = false;
+                try {
+                    capSet.invoke(capFollower, capOld);
+                } catch (Throwable ignored) {
+                    // onEnd never throws; the follower is rebuilt before its next use
+                }
+            }
         }
 
         @Override
@@ -898,6 +1002,7 @@ final class DriveFollowTests {
         void addTeamResult(Map<String, Object> r) {
             r.put("follower", library);
             r.put("followerClass", paths == null ? null : paths.followerName);
+            if (capWasHeld) r.put("maxPowerCapped", powerCap < capOld);
         }
     }
 
@@ -928,10 +1033,16 @@ final class DriveFollowTests {
 
         @Override double defaultTimeoutS() { return 60; }
 
+        /** Confirm Hold: the person pushes the robot while the follower holds it (the hands-on fence and limit). */
+        @Override
+        boolean handsOn() {
+            return "Hold".equals(pathName(params));
+        }
+
         @Override
         void parse() {
             parseTeam();
-            run = DriveTests.str(params, "run", null);
+            run = pathName(params);
             boolean given = params.containsKey("distanceIn") || DriveTests.obj(params, "limits").containsKey("distanceIn");
             size = given ? distanceIn : FollowerBridge.defaultSize(run);
             pauseS = DriveTests.num(params, "pauseS", 0.5);
