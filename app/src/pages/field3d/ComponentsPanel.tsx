@@ -33,7 +33,7 @@ import {
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol';
 import {
   ComponentRig, ComponentSmoother, clampComponentValue, componentModelValue, componentPlan, componentReversed, componentUnitText, parentChoices, poseComponents,
-  withReversed, type ComponentPlan, type ComponentValue, type RigNode,
+  setRobotValuesReader, withReversed, type ComponentPlan, type ComponentValue, type RigNode,
 } from '../../field/3d/components';
 import { useModelStore } from '../../field/3d/modelStore';
 import { canvasAuditOn } from '../../lib/canvasAudit';
@@ -58,6 +58,8 @@ export const COMPONENTS_TEXT = {
   smoothHint: 'Eases the parts between live values. A replay always shows each recorded value as it is.',
   notBound: 'No robot value yet',
   noValue: 'No value',
+  atMin: 'At its lowest value',
+  atMax: 'At its highest value',
   turns: (topic: string) => `Turns with ${topic}`,
   slides: (topic: string) => `Slides with ${topic}`,
   ridesOn: (name: string) => `on ${name}`,
@@ -101,6 +103,9 @@ const MECHANISM_ROLES = ['position', 'measured'];
 /** How often the list reads the robot store (ms). */
 const READ_MS = 250;
 const SMOOTH_KEY = 'kinetic.field3d.smoothLive';
+
+// the 3D view's target ghosts and the cameraPose role read the robot values (live or replayed) through this reader
+setRobotValuesReader(() => useRobot.getState());
 
 const DEMO = parseRobot3d(demoSidecar).value;
 const DEMO_COMPONENTS: Component[] = DEMO?.components ?? [];
@@ -394,6 +399,11 @@ function Row({ c, now, testing, onOpen }: { c: Component; now: ComponentValue; t
         <span className="cmp-row-text">
           <span className="cmp-row-name">{c.name}</span>
           <span className="cmp-row-detail">{rowDetail(c)}</span>
+          {now.atLimit && (
+            <span className="cmp-row-detail" data-cmp-limit={now.atLimit}>
+              {now.atLimit === 'min' ? COMPONENTS_TEXT.atMin : COMPONENTS_TEXT.atMax}
+            </span>
+          )}
         </span>
         <span className="cmp-row-value" data-cmp-value={c.name}>
           {testing && <span className="cmp-row-test">{COMPONENTS_TEXT.test} </span>}

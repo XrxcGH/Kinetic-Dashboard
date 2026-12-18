@@ -4,6 +4,11 @@
 // - Views (`views.ts`): Orbit field, Orbit robot, Top, Alliance station (pick an alliance and station, or Auto), Follow
 //   (chase), and Robot camera (a camera POI on the robot, or a field-relative override pose for a turret camera). Set FOV,
 //   saved views (capture and apply the versioned `SavedView`), and reset.
+// - Robot camera on a moving mount (K12-25, QB-G5 3D part, r3-comp2): the override comes from the `cameraOverride`
+//   option, else from the optional `cameraPose` role (the camera's pose relative to the robot, components.ts
+//   `readCameraPose`) placed at the robot pose (`cameraOverrideFromRobot`). Without either, a camera POI that rides on a
+//   component (`Poi.component`) moves with it: its pose comes from what the component rig applied last in the host's
+//   scene (components.ts `componentPosesIn`).
 // - Pointer: drag turns around the field (or the robot), right-drag, middle-drag, or Shift+drag pans, the wheel zooms, and
 //   two fingers pinch to zoom and slide to pan. Any manual move in Top, Alliance station, or Robot camera turns the view
 //   into Orbit field from where the camera is.
@@ -25,6 +30,8 @@
 import type { PerspectiveCamera } from 'three';
 import type { Poi } from '../../../shared/robot3d.ts';
 import { prefersReducedMotion } from '../../lib/a11y.ts';
+import { componentPosesIn, poiWithMatrix, reportedCameraPose, robotValuesNow, type RobotCameraPose, type SceneNodeLike } from './components.ts';
+import { subscribeViewCone } from './poiObjects.ts';
 import {
   clampFov, clampOrbit, clonePose, cameraKeyOf, defaultFollow, defaultOrbit, defaultOrbitRobot, driverStationPose,
   fixedCameraPose, followPose, keyMoveOrbit, keyMoveRobotOrbit, makeSavedView, orbitFromEye, orbitFromPose, orbitOfSaved,
@@ -53,6 +60,14 @@ export interface CameraControlsOptions {
   pois?: () => readonly Poi[] | null;
   /** A field-relative camera pose (a turret camera), or null; it wins over the POI while given. */
   cameraOverride?: () => CameraOverrideInput | null;
+  /**
+   * The camera's pose relative to the robot (the `cameraPose` role), or null; with a robot pose it becomes the override
+   * when `cameraOverride` gives none. Default: the role's value for the camera POI in use (components.ts
+   * `reportedCameraPose` on `robotValuesNow`).
+   */
+  cameraPose?: (poi: Poi | null) => RobotCameraPose | null;
+  /** The scene whose component rig moves a camera POI on a component (default: the host's `scene`, a FieldRenderer's). */
+  scene?: SceneNodeLike | null;
   /** The alliance an Alliance station view set to Auto uses (default red). */
   alliance?: () => Alliance;
   /** Whether to skip animations (default: the system's prefers-reduced-motion, read at each change). */
@@ -118,6 +133,7 @@ export class CameraControls {
 
   private readonly removers: (() => void)[] = [];
   private unsubFrame: (() => void) | null = null;
+  private unsubViewCone: (() => void) | null = null;
   private setTabIndex = false;
   private prevTouchAction: string | null = null;
   private lastStateKey = '';
@@ -152,6 +168,8 @@ export class CameraControls {
     this.listen('keyup', this.onKeyUp as EventListener);
     this.listen('blur', this.onBlur);
     this.unsubFrame = this.host.onFrame((_dt, now) => this.update(now));
+    // the View cone switch (poiObjects.ts) shows or hides objects of the scene: draw again
+    this.unsubViewCone = subscribeViewCone(() => this.host.invalidate());
 
     this.applyPose(this.pose);
     this.emit();
@@ -320,6 +338,8 @@ export class CameraControls {
     for (const r of this.removers.splice(0)) r();
     this.unsubFrame?.();
     this.unsubFrame = null;
+    this.unsubViewCone?.();
+    this.unsubViewCone = null;
     if (this.setTabIndex) this.element.removeAttribute('tabindex');
     if (this.prevTouchAction !== null && this.element.style) this.element.style.touchAction = this.prevTouchAction;
   }
@@ -341,17 +361,36 @@ export class CameraControls {
 
   private override(): CameraOverrideInput | null {
     try {
-      return this.opts.cameraOverride?.() ?? null;
+      const given = this.opts.cameraOverride?.() ?? null;
+      if (given) return given;
+      const robot = this.robot();
+      if (!robot) return null;
+      const poi = this.pickedPoi();
+      const pose = this.opts.cameraPose ? this.opts.cameraPose(poi) : reportedCameraPose(robotValuesNow(), poi?.name ?? '');
+      return pose ? cameraOverrideFromRobot(robot, pose) : null;
     } catch {
       return null;
     }
   }
 
-  private cameraPoi(): Poi | null {
+  private pickedPoi(): Poi | null {
     try {
       return pickCameraPoi(this.opts.pois?.() ?? null, this.poiId);
     } catch {
       return null;
+    }
+  }
+
+  /** The camera POI in use, where its component holds it now when it rides on one. */
+  private cameraPoi(): Poi | null {
+    const poi = this.pickedPoi();
+    if (!poi?.component) return poi;
+    try {
+      const scene = this.opts.scene !== undefined ? this.opts.scene : ((this.host as { scene?: SceneNodeLike }).scene ?? null);
+      const m = componentPosesIn(scene)?.get(poi.component)?.matrix;
+      return m ? poiWithMatrix(poi, m) : poi;
+    } catch {
+      return poi;
     }
   }
 
@@ -579,6 +618,28 @@ export class CameraControls {
     this.held.clear();
     this.fast = false;
     this.keyClock = 0;
+  };
+}
+
+/**
+ * The field-relative camera pose of a camera at `cam` (robot frame, inches and degrees) on a robot at `robot`: the same
+ * frame as the robot pose, the yaw turned by the robot heading (counterclockwise), pitch and roll as given (the robot
+ * stands flat).
+ */
+export function cameraOverrideFromRobot(robot: RobotPoseInput, cam: RobotCameraPose): CameraOverrideInput {
+  const h = robot.pose.heading;
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  return {
+    frame: robot.frame,
+    pose: {
+      x: robot.pose.x + c * cam.xIn - s * cam.yIn,
+      y: robot.pose.y + s * cam.xIn + c * cam.yIn,
+      z: (robot.pose.z ?? 0) + cam.zIn,
+      yawDeg: (h * 180) / Math.PI + cam.yawDeg,
+      pitchDeg: cam.pitchDeg,
+      rollDeg: cam.rollDeg,
+    },
   };
 }
 

@@ -4,7 +4,17 @@
 // button, select, or range input with a visible label, so Tab reaches each and screen readers name it; the pressed
 // view says so in words (aria-pressed) and with its fill and ring, never by color alone. The canvas keys (W, A, S, D,
 // and the rest) act only while the 3D canvas has the focus (`cameraControls.ts`).
-import { useId, useState } from 'react';
+//
+// View cone (user request 2026-12-15, r3-comp2): a switch, off by default and kept per project, that draws each camera
+// point's whole view cone out to its range and outlines the AprilTags the camera reports now (`field/3d/poiObjects.ts`),
+// so a team can check where the robot and its cameras are.
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { Switch } from '../../components/Switch';
+import { VIEW_CONE_KEY, getViewCone, setViewCone, subscribeViewCone, viewConeSaved, withViewConeSaved } from '../../field/3d/poiObjects';
+import { useProjectDir } from '../../lib/appSettings';
+import { canvasAuditOn } from '../../lib/canvasAudit';
+import { readJSON, writeJSON } from '../../lib/storage';
+import { addComp2AuditStates } from './comp2Audit';
 import {
   ALLIANCE_CHOICE_LABEL, FOV_MAX_DEG, FOV_MIN_DEG, SAVED_VIEW_NAME_MAX, SAVED_VIEWS_MAX, STATION_LABEL, STATION_NUMBERS, VIEW_PRESETS,
   type DriverStationChoice, type SavedView, type StationNumber, type ViewKind,
@@ -25,6 +35,18 @@ export interface ViewToolbarProps {
   onDelete(name: string): void;
 }
 
+/** The View cone switch for the project open (kept on this computer per project folder; off by default). */
+function useViewCone(): [boolean, (on: boolean) => void] {
+  const [dir] = useProjectDir();
+  const on = useSyncExternalStore(subscribeViewCone, getViewCone);
+  useEffect(() => setViewCone(viewConeSaved(readJSON<unknown>(VIEW_CONE_KEY, null), dir)), [dir]);
+  const set = (next: boolean) => {
+    writeJSON(VIEW_CONE_KEY, withViewConeSaved(readJSON<unknown>(VIEW_CONE_KEY, null), dir, next));
+    setViewCone(next);
+  };
+  return [on, set];
+}
+
 /** The next free "View n" name for a new saved view. */
 export function nextViewName(saved: readonly Pick<SavedView, 'name'>[]): string {
   const names = new Set(saved.map((v) => v.name));
@@ -35,7 +57,10 @@ export default function ViewToolbar({ state, saved, onView, onStation, onFov, on
   const id = useId();
   const [naming, setNaming] = useState<string | null>(null);
   const [picked, setPicked] = useState('');
+  const [viewCone, setViewConeOn] = useViewCone();
   const off = !state;
+  // the View cone and limit tint audit states (a no-op outside the audit), once the view has started
+  useEffect(() => (off || !canvasAuditOn() ? undefined : addComp2AuditStates()), [off]);
   const kind = state?.kind ?? 'orbitField';
   const station = state?.station ?? { alliance: 'auto', station: 1 };
   const fov = Math.round(state?.userFovDeg ?? 50);
@@ -116,6 +141,7 @@ export default function ViewToolbar({ state, saved, onView, onStation, onFov, on
             {fov}°
           </output>
         </label>
+        <Switch checked={viewCone} onChange={setViewConeOn} label="View cone" title="Shows each camera’s view out to its range and outlines the AprilTags it reports" />
         {naming === null ? (
           <>
             <label className="f3-field" htmlFor={`${id}-saved`}>

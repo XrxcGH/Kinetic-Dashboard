@@ -155,6 +155,12 @@ export interface Poi extends Extra {
   direction?: Vec3;
   /** Field of view and resolution, for camera POIs. */
   camera?: PoiCamera;
+  /**
+   * The articulated component this point rides on, by its `name` (a camera on a turret turns with the turret).
+   * Absent = it rides on the robot. The offsets above are where the point sits with that component at its zero. A name
+   * no component has is listed by `parseRobot3d` and left out.
+   */
+  component?: string;
   visible: boolean;
   notes: string;
 }
@@ -498,7 +504,7 @@ const ROBOT_KEYS = ['format', 'name', 'model', 'alignment', 'quality', 'parts', 
 const ALIGNMENT_KEYS = ['matrix', 'units', 'upAxis', 'forward', 'floorOffsetIn'] as const;
 const QUALITY_KEYS = ['preset', 'triangles', 'originalTriangles'] as const;
 const PART_KEYS = ['name', 'color', 'triangles', 'hidden', 'noSimplify'] as const;
-const POI_KEYS = ['id', 'name', 'type', 'color', 'label', 'xIn', 'yIn', 'zIn', 'yawDeg', 'pitchDeg', 'rollDeg', 'direction', 'camera', 'visible', 'notes'] as const;
+const POI_KEYS = ['id', 'name', 'type', 'color', 'label', 'xIn', 'yIn', 'zIn', 'yawDeg', 'pitchDeg', 'rollDeg', 'direction', 'camera', 'component', 'visible', 'notes'] as const;
 const CAMERA_KEYS = ['hfovDeg', 'vfovDeg', 'resolution', 'preset'] as const;
 const COMPONENT_KEYS = ['name', 'parts', 'kind', 'pivotIn', 'axis', 'topic', 'scale', 'offset', 'units', 'parent', 'min', 'max'] as const;
 
@@ -610,6 +616,11 @@ function readPoi(r: Reader, o: Obj, path: string, i: number): Poi {
   }
   const cam = r.obj(o, 'camera', path);
   if (cam) poi.camera = readCamera(r, cam, at(path, 'camera'));
+  // absent when the file has none, so an older file reads (and writes) exactly as before
+  if (o.component !== undefined) {
+    const component = r.str(o, 'component', path, '').trim();
+    if (component) poi.component = component;
+  }
   return poi;
 }
 
@@ -753,7 +764,8 @@ function readList<T>(r: Reader, list: unknown[], path: string, what: string, rea
  * path; missing optional values take their defaults silently; unknown keys are kept at every level; a list entry that
  * is not an object is dropped and listed; a repeated POI id is renamed (`camera-2`) and listed, so ids stay unique; and
  * so is a repeated component name (`Arm 2`), while a component parent that no component has, or that makes a loop, is
- * left out and listed (a file with no parents reads exactly as before).
+ * left out and listed (a file with no parents reads exactly as before), and so is a POI's `component` that no component
+ * has.
  */
 export function parseRobot3d(raw: unknown): Robot3dParse {
   const r = new Reader();
@@ -792,8 +804,10 @@ export function parseRobot3d(raw: unknown): Robot3dParse {
   const poiList = r.arr(data, 'pois', '');
   const taken = new Set(poiList.flatMap((o, i) => (isObj(o) ? [poiIdOf(o, i)] : [])));
   const kept = new Set<string>();
+  const poiPaths = new Map<Poi, string>();
   const pois = readList(r, poiList, 'pois', 'a POI', (o, p, i) => {
     const poi = readPoi(r, o, p, i);
+    poiPaths.set(poi, p);
     if (kept.has(poi.id)) {
       const renamed = uniquePoiId([...taken].map((id) => ({ id })), poi.id);
       r.err(at(p, 'id'), `The id "${poi.id}" is used by another POI. This one was renamed "${renamed}".`);
@@ -810,6 +824,13 @@ export function parseRobot3d(raw: unknown): Robot3dParse {
     return c;
   });
   checkComponents(r, components, componentPaths);
+  // a POI that rides on a component no component is named after rides on the robot
+  const componentNames = new Set(components.map((c) => c.name));
+  pois.forEach((poi) => {
+    if (poi.component === undefined || componentNames.has(poi.component)) return;
+    r.err(at(poiPaths.get(poi) ?? '', 'component'), `No component is named "${poi.component}". The point rides on the robot.`);
+    delete poi.component;
+  });
 
   const value: Robot3d = { ...extras(data, ROBOT_KEYS), format: ROBOT3D_FORMAT, name, model, alignment, quality, parts, pois, components };
   return { value, errors: r.errors };
