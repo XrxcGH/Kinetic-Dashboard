@@ -5,9 +5,11 @@
 // The typed travel gives ticks per unit; two sweeps must agree within 3%; soft limits are proposed 3% inside each end.
 // Servo positions find the servo's safe range with the range finder (components/ServoRangeFinder.tsx, 7a A5) through the
 // Device Tester, which the step asks to INIT; its named positions are the setpoints.  A flywheel or roller needs no
-// calibration.  The expansion-check link (PRACTICE T16) stays hidden until that check exists.  A live view of the
-// mechanism (the Mechanism view card's drawing, item 10 S32) shows it move, with its target and this setup's soft limits.
-import { useEffect, useId, useState, type ReactNode } from 'react';
+// calibration.  A live view of the mechanism (the Mechanism view card's drawing, item 10 S32) shows it move, with its
+// target and this setup's soft limits.  When an extension of the project's robot.envelope names the mechanism, one line
+// shows its reach and the expansion check (item 10 S55: practice/legality.ts envelopeCheck, the one R105 function; this
+// step runs no comparison of its own) with a link to Project settings > Extensions in the Auto Builder.
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -38,6 +40,11 @@ import {
   type CalibrationMarks,
 } from '../../mechanisms/mechanismStore';
 import { MechanismViewPanel } from '../../widgets/special/MechanismViewWidget';
+import { useAutoBuilder } from '../../autobuilder/store';
+import { robotEnvelope } from '../../autobuilder/model';
+import { envelopeBoxFor, envelopeCheck, type EnvelopeReach, type EnvelopeResult } from '../../practice/legality';
+import { useActiveSeason } from '../../lib/season';
+import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
 import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
 
@@ -272,6 +279,8 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
         </section>
       )}
 
+      <EnvelopeLine name={name} />
+
       <fieldset className="mx-card mx-modes">
         <legend className="mx-card-title">How it moves</legend>
         <label className="mx-check">
@@ -480,6 +489,56 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
 }
 
 const round3 = (x: number) => Number(x.toPrecision(3));
+
+// ------------------------------------------------------------------------------------------------ expansion check (S55)
+
+/** "2.5" (one decimal at most). */
+const inch1 = (v: number) => String(Math.round(v * 10) / 10);
+
+/** One extension's reach in words: "Arm reaches 6.5 in past the front bumper (hard stops)". */
+function reachWords(r: EnvelopeReach): string {
+  if (r.reachIn === null) return `${r.name}: reach not known`;
+  const where = r.side === 'up' ? 'from the floor' : `past the ${r.side} bumper`;
+  const from = r.source === 'software' ? 'software stop only' : 'hard stops';
+  return `${r.name} reaches ${inch1(r.reachIn)} in ${where} (${from})`;
+}
+
+/**
+ * The expansion line of the mechanism being calibrated: each extension that names it, with its reach, then the check's
+ * words ("risk of", never "legal").  null when no extension names it.
+ */
+function envelopeLineText(result: EnvelopeResult, mechanism: string): string | null {
+  const mine = result.reaches.filter((r) => r.mechanism === mechanism);
+  if (!mine.length) return null;
+  return `${mine.map(reachWords).join('; ')}. ${result.text}.`;
+}
+
+/** Opens the Auto Builder's Project settings at Extensions (the dialog reads the nav param and scrolls there). */
+function openExtensions() {
+  useAutoBuilder.getState().setDialog({ kind: 'project', tab: 'controller' });
+  navigate('autobuilder', { projectSettings: 'extensions' });
+}
+
+/** The project's expansion check for this mechanism, in one line with a link to the Extensions section. */
+function EnvelopeLine({ name }: { name: string }) {
+  const robot = useAutoBuilder((s) => s.project.robot);
+  const { pack } = useActiveSeason();
+  const result = useMemo(() => envelopeCheck(robotEnvelope(robot), robot, robot.mechanisms, envelopeBoxFor(pack)), [robot, pack]);
+  const text = envelopeLineText(result, name);
+  if (!text) return null;
+  const risk = result.status === 'risk';
+  return (
+    <p className={`mx-callout${risk ? ' mx-callout-warn' : result.status === 'inside' ? ' mx-callout-ok' : ''}`} data-mech-envelope={result.status}>
+      <Icon name={risk ? 'alert' : result.status === 'inside' ? 'check' : 'info'} size={16} />
+      <span>
+        <strong>Expansion check:</strong> {text}{' '}
+        <button type="button" className="btn ghost small" onClick={openExtensions}>
+          Set up extensions
+        </button>
+      </span>
+    </p>
+  );
+}
 
 function SoftLimits({ name, kinetic: k, issues, dispatch }: Pick<MechStepProps, 'name' | 'kinetic' | 'issues' | 'dispatch'>) {
   const id = useId();

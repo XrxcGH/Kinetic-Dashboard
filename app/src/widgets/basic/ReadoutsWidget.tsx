@@ -52,11 +52,10 @@ export interface ReadoutsConfig {
 const FORMATS: readonly ReadoutFormat[] = ['number', 'bool', 'text', 'pose'];
 const LOOKS: readonly ReadoutLook[] = ['beside', 'under'];
 
-/** The Setup tab's rows (§6.4), each with an optional bind: the gallery card starts the same way. */
+/** The Setup tab's rows (§6.4; no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
 export function readoutsDefaults(): ReadoutsConfig {
   return {
     items: [
-      { label: 'Status', topic: '', format: 'text' },
       { label: 'Heading', topic: '', format: 'number', units: 'deg', precision: 1 },
       { label: 'Position', topic: '', format: 'pose' },
       { label: 'Tags seen', topic: '', format: 'number', precision: 0 },
@@ -64,12 +63,11 @@ export function readoutsDefaults(): ReadoutsConfig {
       { label: 'Target in view', topic: '', format: 'bool', trueText: 'Yes', falseText: 'No' },
     ],
     roles: [
-      { key: 'items.0.topic', bind: 'status', role: 'status', optional: true },
-      { key: 'items.1.topic', bind: 'heading', optional: true },
-      { key: 'items.2.topic', bind: 'position', optional: true },
-      { key: 'items.3.topic', bind: 'tagCount', optional: true },
-      { key: 'items.4.topic', bind: 'gamePiece', optional: true },
-      { key: 'items.5.topic', bind: 'vision', optional: true },
+      { key: 'items.0.topic', bind: 'heading', optional: true },
+      { key: 'items.1.topic', bind: 'position', optional: true },
+      { key: 'items.2.topic', bind: 'tagCount', optional: true },
+      { key: 'items.3.topic', bind: 'gamePiece', optional: true },
+      { key: 'items.4.topic', bind: 'vision', optional: true },
     ],
   };
 }

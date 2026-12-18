@@ -1,52 +1,46 @@
-// The generated default layout (Setup, Autonomous, TeleOp, Testing, Tuning) drawn for the grid on screen, the robot
-// features that add cards to it, keeping it fitted to the view while it is untouched, and adding cards when the robot
-// sends more.  widgetFactory re-exports everything here.
+// The generated default layout (Setup, Autonomous, TeleOp, Testing, Tuning), the robot features that add cards to it,
+// and adding cards when the robot sends more.  widgetFactory re-exports everything here.
 //
-// Generation 2 (DEFAULT-TABS-SPEC): Setup, Autonomous, TeleOp, and Testing are data (defaultTabDefs.ts) packed for the
-// canvas by packTab() (layoutPack.ts); their cards find their data by role, so they are the same for every robot.
-// Only Tuning is still feature-driven.  Which layouts may be redrawn is decided by layoutRevAction() (layoutRev.ts):
-// only the untouched current default, never a layout the user changed or one an older generation drew.
+// Default tabs 2 (user 2026-12-18; plans/default-tabs-2): every tab is a fixed arrangement on one 24 x 13 grid of
+// 64 px cells (defaultTabDefs.ts DEFAULT_GRID), designed for the dashboard area of a 1920 x 1080 window.  Fit to window
+// scales the whole layout to any window (Grid.tsx, layoutGeometry.fitScale), so the tabs are never redrawn for the
+// window.  Setup, Autonomous, TeleOp, and Testing are data (defaultTabDefs.ts); their cards find their data by role,
+// so they are the same for every robot.  Only Tuning is feature-driven, in one fixed arrangement.  Which layouts may be
+// redrawn for the robot is decided by layoutRevAction() (layoutRev.ts): only the untouched current default, never a
+// layout the user changed or one an older generation drew.
 //
-// Item 7a A2b (MECHANISM-TOOLS-SPEC §4.6.1): the Testing tab also gets a graph (the mechanismResponse preset,
-// graphPresets.ts) for each mechanism group after the first, under the slot cards: the "Target vs. actual" card shows
-// the first group.  The groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the
-// layout is the same for the same record, and adaptLayoutToRobot() adds a group's graph when the robot sends it.
+// Item 7a A2b (MECHANISM-TOOLS-SPEC §4.6.1): when the robot has a second mechanism group, the Testing tab's graph area
+// holds two graphs: "Target vs. actual" (the first group) on top, and that group's graph (the mechanismResponse
+// preset, graphPresets.ts) under it.  More groups get no graph on the tab (the Mechanisms page shows every group).  The
+// groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the layout is the same for
+// the same record, and adaptLayoutToRobot() adds the graph when the robot sends the group.
 import { roleGroups, type TopicInfo } from '@shared/protocol';
 import { useRobot, type RobotStore } from '../robot/store';
 import { widgetDef } from './registry';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import {
-  GAP,
-  SIDE_PANEL_DEFAULT,
-  SIDE_PANEL_VISIBLE_KEY,
-  SIDE_PANEL_WIDTH_KEY,
-  clampPanelWidth,
   closeSidePanelForLoadedLayout,
   commit,
   findFreeSpot,
   fitToMinSizes,
   getGridSize,
   getVisibleCols,
-  getVisibleSize,
-  isFree,
+  layoutExtents,
   minCellsOf,
   patchLayoutAutoRecord,
   readLayoutAutoRecord,
-  sidePanelStartsOpen,
   uid,
   useLayout,
 } from './layoutStore';
 import { makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
 import { leafName } from '../lib/format';
-import { NAV_COLLAPSED_KEY, readLS } from '../lib/storage';
 import { listText } from '../lib/text';
-import { cssZoomFactor } from '../lib/uiScale';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { resolveRoles, type RoleBind } from './roleBind';
-import { packTab, type TabDef } from './layoutPack';
-import { CARD_MIN, DEFAULT_TAB_DEFS } from './defaultTabDefs';
+import { placeTab, type TabDef } from './layoutPack';
+import { CARD_MIN, DEFAULT_GRID, DEFAULT_TAB_DEFS, TESTING_GRAPH_AREA } from './defaultTabDefs';
 import { presetCard, presetKeyLine, responseGroups } from '../widgets/basic/graphPresets';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, type LayoutOrigin } from './layoutRev';
 import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
@@ -124,11 +118,6 @@ interface Spec {
   slot?: string;
   /** Role binds (saved as `config.roles`): the bound keys stay empty and the card finds its data by role. */
   roles?: RoleBind[];
-  /**
-   * Placed after the tab's other cards, under all of them (the Testing tab's mechanism graphs): the other cards are
-   * arranged exactly as without it, at every grid size.
-   */
-  after?: boolean;
 }
 
 function build(spec: Spec): WidgetInstance {
@@ -170,22 +159,16 @@ function withSlot(inst: WidgetInstance, spec: Spec) {
   if (spec.roles?.length) inst.config = { ...inst.config, roles: spec.roles.map((r) => ({ ...r })) };
 }
 
-/** The space the default layout is drawn for, in 64 px units, and the factor to the real grid. */
+/** The factor from the 64 px design grid to the real grid. */
 interface Canvas {
-  /** Columns in 64 px units (11 to 20; 11 is a 1024 x 640 window at 125 % UI scale). */
-  W: number;
-  /** Rows in 64 px units (7 to 11). */
-  H: number;
   /** 64 / grid size: cells of the real grid per 64 px unit. */
   f: number;
-  /** Real columns available (for widgets that had to move to a free spot). */
-  cols: number;
 }
 
 /**
- * The app chrome above and below the Dashboard grid, in CSS px: what canvasFor() takes from the window height before
- * the grid has been on screen.  Each value names the CSS that sets it; change them together.  Item 5's golden layout
- * generator imports these, so a chrome change moves the goldens with it.
+ * The app chrome above and below the Dashboard grid, in CSS px: what the default tabs' design area leaves out of a
+ * 1920 x 1080 window (1080 - dashChromeHeight(false) = 899 px tall; plans/default-tabs-2).  Each value names the CSS
+ * that sets it; change them together (tests/dashChrome.test.mjs).
  */
 export const DASH_CHROME = {
   /** The app's title bar: --titlebar-h (brand.css; the title bar writes the measured height, 42.2 px at 90 %). */
@@ -209,23 +192,6 @@ export const DASH_CHROME = {
 } as const;
 
 /**
- * The title bar's height on this page (CSS px): the measured --titlebar-offset the title bar writes on <html> (its
- * height, or 0 while it is hidden in full screen), else --titlebar-h, else DASH_CHROME.titlebar.
- */
-function titlebarHeight(): number {
-  try {
-    const cs = getComputedStyle(document.documentElement);
-    for (const name of ['--titlebar-offset', '--titlebar-h']) {
-      const v = parseFloat(cs.getPropertyValue(name));
-      if (Number.isFinite(v) && v >= 0) return v;
-    }
-  } catch {
-    /* no document (tests): the default */
-  }
-  return DASH_CHROME.titlebar;
-}
-
-/**
  * The height (CSS px) of everything in the window that is not the Dashboard grid: the title bar and its rule, the
  * connection bar, and the status bar, and the Dashboard's tab strip, padding, and border.  `short` is the
  * max-height 700 px media query.
@@ -242,54 +208,9 @@ export function dashChromeHeight(short: boolean, titlebar: number = DASH_CHROME.
   );
 }
 
-function readNumber(key: string, fallback: number): number {
-  const v = parseFloat(readLS(key) ?? '');
-  return Number.isFinite(v) ? v : fallback;
-}
-
-/**
- * How much grid the user can see.  Once a Grid has been on screen its measured size is used; on the very first
- * start (the layout is generated before the Dashboard page exists) the window size gives a close estimate.
- */
+/** The design grid (64 px units) mapped onto the grid size the user chose. */
 function canvasFor(): Canvas {
-  const cell = getGridSize();
-  const seen = getVisibleSize();
-  let cols = seen.cols;
-  let rows = seen.rows;
-  if (!seen.measured) {
-    // With page zoom (desktop app) innerWidth is already in zoomed CSS px; a plain browser uses CSS zoom instead.
-    const zoom = cssZoomFactor();
-    const vw = window.innerWidth / zoom;
-    const vh = window.innerHeight / zoom;
-    const navCollapsed = vw < 1200 || readLS(NAV_COLLAPSED_KEY) === '1';
-    // The same answer the Dashboard page uses for the panel (on the first start it opens only in a wide window).
-    const panelOpen = sidePanelStartsOpen();
-    const panelW = clampPanelWidth(readNumber(SIDE_PANEL_WIDTH_KEY, SIDE_PANEL_DEFAULT));
-    // At 860 px and below the panel sits under the grid (44% of the height) instead of beside it.
-    const stacked = vw <= 860;
-    const panelSide = panelOpen && !stacked ? panelW + 10 : 0;
-    // Left navigation, the dashboard body's side padding (20), the canvas border (2), the grid's scrollbar gutter (12).
-    cols = Math.floor((vw - (navCollapsed ? 64 : 224) - panelSide - 20 - 2 - 12 - GAP) / cell);
-    // The title bar, connection bar, and status bar, and the Dashboard's tab strip, padding, and border (DASH_CHROME;
-    // the strip and padding are shorter in windows up to 700 px tall).
-    // The media query sees the window's own height (in a browser, before the CSS zoom).
-    let h = vh - dashChromeHeight(window.innerHeight <= DASH_CHROME.shortMaxHeight, titlebarHeight()) - GAP;
-    if (panelOpen && stacked) h *= 0.56;
-    rows = Math.floor(h / cell);
-  }
-  const units = (n: number) => Math.floor((n * cell) / 64);
-  // The tabs fill W x H whole units, so a strip of grid can stay empty by design (W5 E1 L8): what is left of the last
-  // cell (the Grid counts whole cells the same way, floor((size - GAP) / cell)), and on a tall screen every row past
-  // H = 11 (DEFAULT-TABS-SPEC §3.1 clamps H to 7-11; its 20 x 11 reference canvas is 1920 x 1080).  At 1600 x 1000
-  // with the side panel open the grid is 15 x 12 cells of 64 px and the tabs fill 15 x 11: 58 px of a 16th column is
-  // left (80 px with the gap and the scrollbar gutter), and the 12th row is unused (115 px with the 41 px remainder and
-  // the gap).
-  return {
-    W: Math.min(20, Math.max(11, units(cols))),
-    H: Math.min(11, Math.max(7, units(rows))),
-    f: 64 / cell,
-    cols: Math.max(cols, 4),
-  };
+  return { f: 64 / getGridSize() };
 }
 
 /** A spec (written in 64 px units) as a widget on the real grid; edges are mapped so neighbors still share edges. */
@@ -302,56 +223,13 @@ function placeSpec(spec: Spec, cv: Canvas): WidgetInstance {
   return { ...build({ ...spec, x, y, w, h }), x, y, w, h };
 }
 
-function tab(name: string, mode: TabMode, allSpecs: Spec[], cv: Canvas): DashboardTab {
-  const specs = allSpecs.filter((s) => !s.after);
-  const placed = specs.map((spec) => placeSpec(spec, cv));
-  // A slot smaller than its widget's minimum grows in place; only the widgets in its way move, so the arrangement
-  // (and the order of the cards) is the same at every grid size.
-  const grownToMin = fitToMinSizes(placed).widgets;
-  // A tab may be taller than the grid on screen, never wider.  The narrowest arrangement is 11 columns (a 1024 x 640
-  // window at 125 % UI scale); a smaller grid (the 1000 px minimum window at 125 %, or 150 % UI scale) keeps it: a
-  // card that reaches past the last column gets narrower when it can (down to 3 columns, or its minimum width when that
-  // is larger: the narrowest card whose title shows in full), and the others move to the first free cells that fit, in
-  // reading order.  The same safety net catches anything that still overlaps.
-  const cols = cv.cols;
-  const widgets: WidgetInstance[] = [];
-  const spill: WidgetInstance[] = [];
-  for (const inst of grownToMin) {
-    const room = cols - inst.x;
-    const narrowest = Math.max(Math.round(3 * cv.f), minCellsOf(inst.type).w);
-    const fitted = inst.x + inst.w > cols && room >= narrowest ? { ...inst, w: room } : inst;
-    (fitted.x + fitted.w <= cols && isFree(widgets, fitted) ? widgets : spill).push(fitted);
-  }
-  spill.sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const inst of spill) {
-    const w = Math.max(minCellsOf(inst.type).w, Math.min(inst.w, cols));
-    widgets.push({ ...inst, w, ...findFreeSpot(widgets, w, inst.h, cols) });
-  }
-  placeAfter(widgets, allSpecs.filter((s) => s.after), cv);
+function tab(name: string, mode: TabMode, specs: Spec[], cv: Canvas): DashboardTab {
+  // Every card keeps its cells: Fit to window scales the tab to the window, so nothing moves for a small grid.  Only a
+  // grid size whose cells round a card below its widget's minimum grows it in place (the widgets in its way move).
+  const widgets = fitToMinSizes(specs.map((spec) => placeSpec(spec, cv))).widgets;
   const t: DashboardTab = { id: uid('tab'), name, widgets };
   if (mode !== 'none') t.mode = mode;
   return t;
-}
-
-/**
- * Adds the `after` cards under every card of the tab, in their own arrangement when it fits the grid's columns, else
- * one per row across the grid (never narrower than the card's minimum).
- */
-function placeAfter(widgets: WidgetInstance[], specs: Spec[], cv: Canvas) {
-  if (!specs.length) return;
-  const extra = specs.map((spec) => placeSpec(spec, cv));
-  const bottom = widgets.reduce((m, w) => Math.max(m, w.y + w.h), 0);
-  const top = extra.reduce((m, w) => Math.min(m, w.y), Infinity);
-  if (extra.every((w) => w.x + w.w <= cv.cols)) {
-    for (const w of extra) widgets.push({ ...w, y: w.y - top + bottom });
-    return;
-  }
-  let y = bottom;
-  for (const w of extra) {
-    const width = Math.max(minCellsOf(w.type).w, Math.min(cv.cols, Math.max(w.w, Math.round(MECH_GRAPH_MIN_W * cv.f))));
-    widgets.push({ ...w, x: 0, y, w: width });
-    y += w.h;
-  }
 }
 
 // ------------------------------------------------------------------------------------------------ robot features
@@ -415,47 +293,40 @@ interface DefaultTab {
 /** The At speed card's bind: the first mechanism group with an at-target topic (DEFAULT-TABS-SPEC §4.5). */
 const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', role: 'atTarget', group: '$first' }];
 
-/** A mechanism group's Testing graph: at least 6 units wide (a right-axis graph narrower than that drops its axis
- *  labels), 4 tall. */
-const MECH_GRAPH_MIN_W = 6;
-const MECH_GRAPH_H = 4;
-
 /**
- * The Testing tab's graph per mechanism group after the first (MECHANISM-TOOLS-SPEC §4.6.1), under the slot cards
- * (from row `top`): two side by side when the canvas is at least 12 units wide, else one per row across it.  Each is
- * the mechanismResponse preset bound by role to its group (graphPresets.presetCard), so it finds the group's setpoint,
- * goal, measured, and applied volts on any robot; it counts as shown when the layout already shows the group's
- * measured topic.
+ * The Testing tab's graph area with mechanism groups after the first (MECHANISM-TOOLS-SPEC §4.6.1): with none,
+ * "Target vs. actual" fills it; with one or more, "Target vs. actual" takes its top half and the first of those groups
+ * (sorted) its bottom half, as the mechanismResponse preset bound by role to the group (graphPresets.presetCard), so it
+ * finds the group's setpoint, goal, measured, and applied volts on any robot.  The tab holds at most these two graphs
+ * (user 2026-12-18): the Mechanisms page shows every group.  The graph counts as shown when the layout already shows
+ * the group's measured topic.
  */
-function mechanismGraphSpecs(f: FeatureSet, top: number, W: number): Spec[] {
-  const perRow = W >= 2 * MECH_GRAPH_MIN_W ? 2 : 1;
-  const colW = Math.floor(W / perRow);
+function testingSpecs(specs: Spec[], f: FeatureSet): Spec[] {
+  const group = featureGroups(f)[0];
+  if (group === undefined) return specs;
+  const A = TESTING_GRAPH_AREA;
+  const top = Math.floor(A.h / 2);
   const topics = useRobot.getState().topics;
-  return featureGroups(f).map((group, i) => {
-    const col = i % perRow;
-    const x = col * colW;
-    const w = col === perRow - 1 ? W - x : colW;
-    const { config, roles } = presetCard('mechanismResponse', group);
-    const shown = resolveRoles({ topics }, roles).get(presetKeyLine('mechanismResponse'))?.value;
-    return {
-      type: 'graph',
-      title: `${group}: target vs. actual`,
-      x,
-      y: top + Math.floor(i / perRow) * MECH_GRAPH_H,
-      w,
-      h: MECH_GRAPH_H,
-      config: config as unknown as Record<string, unknown>,
-      roles,
-      feature: mechanismFeature(group),
-      covers: typeof shown === 'string' && shown ? [shown] : [],
-      after: true,
-    };
-  });
+  const { config, roles } = presetCard('mechanismResponse', group);
+  const shown = resolveRoles({ topics }, roles).get(presetKeyLine('mechanismResponse'))?.value;
+  const extra: Spec = {
+    type: 'graph',
+    title: `${group}: target vs. actual`,
+    x: A.x,
+    y: A.y + top,
+    w: A.w,
+    h: A.h - top,
+    config: config as unknown as Record<string, unknown>,
+    roles,
+    feature: mechanismFeature(group),
+    covers: typeof shown === 'string' && shown ? [shown] : [],
+  };
+  return [...specs.map((s) => (s.slot === 'testing.graph' ? { ...s, h: top } : s)), extra];
 }
 
-/** A packed default tab (defaultTabDefs.ts) as specs in 64 px units: every card keeps its slot and role binds. */
-function packedSpecs(def: TabDef, W: number, H: number): Spec[] {
-  return packTab(def, W, H).map((p) => ({
+/** A default tab (defaultTabDefs.ts) as specs in 64 px units: every card keeps its slot and role binds. */
+function slotSpecs(def: TabDef): Spec[] {
+  return placeTab(def).map((p) => ({
     type: p.type,
     title: p.title,
     x: p.x,
@@ -469,13 +340,12 @@ function packedSpecs(def: TabDef, W: number, H: number): Spec[] {
 }
 
 /**
- * The tabs of the default layout, in 64 px units.  Setup, Autonomous, TeleOp, and Testing are the packed slot tabs
- * (DEFAULT-TABS-SPEC §4): the same for every robot, since each card finds its data by role and says what it needs
- * when the robot does not send it.  Tuning is feature-driven (§4.5): with no features it is the PID tuner, telemetry,
- * and a graph; a flywheel, a shooter's at-speed topic, a Limelight, and a shot table add their cards.
+ * The tabs of the default layout, in 64 px units on the 24 x 13 design grid.  Setup, Autonomous, TeleOp, and Testing
+ * are the fixed slot tabs (defaultTabDefs.ts): the same for every robot, since each card finds its data by role and
+ * says what it needs when the robot does not send it.  Tuning is feature-driven (§4.5): with no features it is the PID
+ * tuner, a graph, and telemetry; a flywheel, a shooter's at-speed topic, a Limelight, and a shot table add their cards.
  */
-function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
-  const { W } = cv;
+function defaultTabs(f: FeatureSet): DefaultTab[] {
   const has = (k: RobotFeature) => f.has(k);
 
   // A card factory: (x, y, w, h) in 64 px units makes a spec of this type and title, with `extra` (settings, role
@@ -502,66 +372,35 @@ function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
   // Unbound: the tuner asks for a setpoint and a measurement topic (an arm, a lift, a drive, or a flywheel).
   const pidTuner = card('pidTuner', 'PID tuner');
 
-  // ---- Tuning
-  // The tuners and the shot table each need about 9 columns to show their two halves side by side, so this tab is
-  // taller than the window on a small laptop.  The generic tab is the PID tuner (any setpoint and measurement),
-  // telemetry, and a graph; a robot with a flywheel gets the flywheel tuner instead of the PID tuner.
-  const uSide = W - 9;
-  let tuning: Spec[];
-  if (uSide < 3) {
-    // Too narrow for a 3-column side column (11 columns: a small window at 125 % UI scale): the same cards go under
-    // the tuner, one per row, across the grid.
-    const full = has('flywheel') && has('shotTable') && has('limelight') && has('atSpeed');
-    const graphToo = !full && (!(has('atSpeed') && has('limelight')) || !has('shotTable'));
-    const rows: [(x: number, y: number, w: number, h: number) => Spec, number][] = [[has('flywheel') ? flywheelTuner : pidTuner, 7]];
-    if (has('atSpeed')) rows.push([atSpeed, 2]);
-    if (has('limelight')) rows.push([limelight, 5]);
-    if (has('shotTable')) rows.push([shotTable, 7]);
-    rows.push([telemetry, 5]);
-    if (graphToo) rows.push([graph, 4]);
-    let y = 0;
-    tuning = rows.map(([make, h]) => {
-      const spec = make(0, y, W, h);
-      y += h;
-      return spec;
-    });
-  } else if (has('flywheel') && has('shotTable') && has('limelight') && has('atSpeed')) {
-    tuning =
-      W >= 18
-        ? [
-            flywheelTuner(0, 0, 9, 6),
-            limelight(0, 6, 5, 5),
-            atSpeed(5, 6, 4, 2),
-            telemetry(5, 8, 4, 3),
-            shotTable(9, 0, uSide, 11),
-          ]
-        : [flywheelTuner(0, 0, 9, 7), atSpeed(9, 0, uSide, 2), limelight(9, 2, uSide, 5), shotTable(0, 7, 9, 7), telemetry(9, 7, uSide, 7)];
-  } else {
-    tuning = [(has('flywheel') ? flywheelTuner : pidTuner)(0, 0, 9, 7)];
-    // Beside the tuner: at speed, the Limelight, and telemetry in what is left of its 7 rows.
-    let y = 0;
-    if (has('atSpeed')) {
-      tuning.push(atSpeed(9, y, uSide, 2));
-      y += 2;
-    }
-    if (has('limelight')) {
-      tuning.push(limelight(9, y, uSide, 5));
-      y += 5;
-    }
-    const teleBeside = 7 - y >= 2;
-    if (teleBeside) tuning.push(telemetry(9, y, uSide, 7 - y));
-    if (has('shotTable')) tuning.push(shotTable(0, 7, 9, 7), (teleBeside ? graph : telemetry)(9, 7, uSide, 7));
-    else if (teleBeside) tuning.push(graph(0, 7, W, 4));
-    else tuning.push(graph(0, 7, 9, 4), telemetry(9, 7, uSide, 4));
+  // ---- Tuning: one fixed arrangement on the design grid for every feature combination (a taller tab would shrink
+  // every tab, since Fit to window uses one scale per layout).  The tuner across the top left (17 x 7, so its graph and
+  // controls sit side by side), the shot table or a graph under it, and a right column of At speed, the Limelight,
+  // and telemetry for the rows left.  The generic tab is the PID tuner (any setpoint and measurement), a graph, and
+  // telemetry; a robot with a flywheel gets the flywheel tuner instead of the PID tuner.
+  const COLS = DEFAULT_GRID.cols;
+  const ROWS = DEFAULT_GRID.rows;
+  const side = 7;
+  const main = COLS - side;
+  const tunerH = 7;
+  const tuning: Spec[] = [
+    (has('flywheel') ? flywheelTuner : pidTuner)(0, 0, main, tunerH),
+    (has('shotTable') ? shotTable : graph)(0, tunerH, main, ROWS - tunerH),
+  ];
+  let y = 0;
+  if (has('atSpeed')) {
+    tuning.push(atSpeed(main, y, side, 2));
+    y += 2;
   }
+  if (has('limelight')) {
+    tuning.push(limelight(main, y, side, 6));
+    y += 6;
+  }
+  tuning.push(telemetry(main, y, side, ROWS - y));
 
   return [
     ...DEFAULT_TAB_DEFS.map((def): DefaultTab => {
-      const specs = packedSpecs(def, cv.W, cv.H);
-      if (def.mode !== 'testing') return { name: def.name, mode: def.mode, specs };
-      // Item 5's Testing cards stay as they are; the mechanism graphs go under them.
-      const top = specs.reduce((m, s) => Math.max(m, s.y + s.h), 0);
-      return { name: def.name, mode: def.mode, specs: [...specs, ...mechanismGraphSpecs(f, top, W)] };
+      const specs = slotSpecs(def);
+      return { name: def.name, mode: def.mode, specs: def.mode === 'testing' ? testingSpecs(specs, f) : specs };
     }),
     { name: 'Tuning', mode: 'none', specs: tuning },
   ];
@@ -585,7 +424,7 @@ function checkCardMin() {
 
 function buildDefaultLayout(f: FeatureSet, cv: Canvas): DashboardLayout {
   checkCardMin();
-  return { version: 1, tabs: defaultTabs(f, cv).map((t) => tab(t.name, t.mode, t.specs, cv)) };
+  return { version: 1, tabs: defaultTabs(f).map((t) => tab(t.name, t.mode, t.specs, cv)) };
 }
 
 /**
@@ -595,11 +434,10 @@ function buildDefaultLayout(f: FeatureSet, cv: Canvas): DashboardLayout {
  * sends now) adds the Tuning cards for a flywheel, a shooter's at-speed topic, a Limelight, and a shot table; cards for
  * features the robot sends later are added by adaptLayoutToRobot().
  *
- * It is drawn for the grid the user can see: on the first start the side panel opens only in a window at least
- * 1600 px wide, so a 1024 x 640 window gets about 14 x 7 cells (11 x 7 at 125 % UI scale), a 1366 x 768 laptop
- * 17 x 8, and a 1920 x 1080 screen 20 x 11 (beside the panel).  Every tab fits that grid without sideways scrolling
- * (cards that do not fit go below the fold, never a required one; Tuning is taller on purpose), and
- * fitDefaultLayoutToView() draws it again while it is untouched if the grid on screen gets narrower or wider.
+ * Every tab fills the 24 x 13 design grid (DEFAULT_GRID, 64 px cells) exactly, the same for every window: Fit to window
+ * scales the whole layout to the dashboard area (1.07 at 1920 x 1080, 0.70 on a 1366 x 768 laptop), so nothing is
+ * redrawn when the window or the side panel changes size.  Another grid size maps the cells (a 48 px grid draws each
+ * 64 px cell as 1.33 cells).
  *
  * The result is remembered as the generated layout (generation DEFAULT_LAYOUT_GEN) of `opts.name`, by default the
  * current layout name, so it counts as untouched until the user changes it.  The rest of that record (the offer it
@@ -609,13 +447,15 @@ export function makeDefaultLayout(features?: Iterable<LayoutFeature>, opts: { na
   const r = useRobot.getState();
   const f = new Set<LayoutFeature>(features ?? (r.source === 'live' ? detectRobotFeatures(r) : []));
   const layout = buildDefaultLayout(f, canvasFor());
-  // The defaults are not from the robot or a file (Reset to the default layout on a downloaded layout clears that).
+  // The defaults are not from the robot or a file (Reset to the default layout on a downloaded layout clears that), and
+  // not a layout set up from blank.
   patchLayoutAutoRecord(opts.name ?? useLayout.getState().name, {
     sig: layoutSignature(layout),
     features: Array.from(f),
     gen: DEFAULT_LAYOUT_GEN,
     origin: undefined,
     originSig: undefined,
+    settingUp: undefined,
   });
   return layout;
 }
@@ -628,7 +468,7 @@ export function makeDefaultLayout(features?: Iterable<LayoutFeature>, opts: { na
  */
 export function noteLayoutFrom(origin: LayoutOrigin, stored?: { name: string; layout: DashboardLayout }) {
   const l = useLayout.getState();
-  patchLayoutAutoRecord(stored?.name ?? l.name, { origin, originSig: layoutSignature(stored?.layout ?? l.layout) });
+  patchLayoutAutoRecord(stored?.name ?? l.name, { origin, originSig: layoutSignature(stored?.layout ?? l.layout), settingUp: undefined });
   if (!stored) closeSidePanelForLoadedLayout();
 }
 
@@ -636,24 +476,6 @@ export function noteLayoutFrom(origin: LayoutOrigin, stored?: { name: string; la
 export function currentLayoutLoadedUntouched(): boolean {
   const l = useLayout.getState();
   return loadedUntouched(readLayoutAutoRecord(l.name), layoutSignature(l.layout));
-}
-
-/**
- * The side panel is open.  It is opened for a moment (to drag a topic in, or add a widget), so opening and closing it
- * does not draw the default again (the cards would shuffle back and forth); while it is open beside the grid the grid
- * scrolls if the window is too small for both.
- */
-function sidePanelOpen(): boolean {
-  try {
-    return localStorage.getItem(SIDE_PANEL_VISIBLE_KEY) === '1';
-  } catch {
-    return false; // storage blocked: the panel state is unknown, so the grid on screen counts
-  }
-}
-
-/** Columns a layout spans: the widest tab (a tab can be taller than the window, never wider). */
-function layoutCols(layout: DashboardLayout): number {
-  return layout.tabs.reduce((m, t) => t.widgets.reduce((n, w) => Math.max(n, w.x + w.w), m), 0);
 }
 
 /** Where the cards are: type, title, and cell rectangle per tab (ids and settings left out). */
@@ -682,49 +504,6 @@ function keepIdentities(prev: DashboardLayout, next: DashboardLayout): Dashboard
       return { ...t, id: old.id, widgets };
     }),
   };
-}
-
-/**
- * Keeps the generated default layout drawn for the grid on screen.  The default is drawn for the grid the user can
- * see when it is made; while it is untouched it follows that grid: a smaller window or a larger UI scale (or a
- * first-start estimate that was a little off) draws it again narrower, so it never scrolls sideways, and a larger
- * window draws it again wider.  Opening the side panel does not count (see sidePanelOpen).  Only the untouched
- * current default follows (layoutRevAction 'follow'): a layout the user changed or locked, or one an older generation
- * of the generator drew, is never touched.  Not an undo step: the user did not change it.
- */
-export function fitDefaultLayoutToView() {
-  const l = useLayout.getState();
-  if (!l.loaded || !l.layout.tabs.length || l.locked) return;
-  const seen = getVisibleSize();
-  if (!seen.measured || sidePanelOpen()) return;
-  const rec = readLayoutAutoRecord(l.name);
-  if (!rec || layoutRevAction(rec, layoutSignature(l.layout)) !== 'follow') return;
-  const drawn = buildDefaultLayout(layoutFeatures(rec.features), canvasFor());
-  if (layoutShape(drawn) === layoutShape(l.layout)) return;
-  const width = layoutCols(l.layout);
-  // Only the width counts: a tab may be taller than the grid, never wider.  A change of height alone (a window made
-  // taller, the replay bar or a horizontal scrollbar coming and going) leaves the cards where they are.
-  if (layoutCols(drawn) === width && width <= seen.cols) return;
-  // Never trade a layout that fits for one that does not.
-  if (layoutCols(drawn) > seen.cols && layoutCols(drawn) >= width) return;
-  const next = keepIdentities(l.layout, drawn);
-  commit(() => next, { undo: false });
-  patchLayoutAutoRecord(l.name, { sig: layoutSignature(next) });
-}
-
-let fitTimer: number | null = null;
-
-/** Runs fitDefaultLayoutToView() once the grid's size settles (a window resize reports many sizes). */
-export function scheduleDefaultLayoutFit(delayMs = 250) {
-  if (fitTimer != null) window.clearTimeout(fitTimer);
-  fitTimer = window.setTimeout(() => {
-    fitTimer = null;
-    try {
-      fitDefaultLayoutToView();
-    } catch {
-      /* fitting the default is a convenience; never let it break the grid */
-    }
-  }, delayMs);
 }
 
 // ------------------------------------------------------------------------------------------------ adapting to the robot
@@ -783,7 +562,9 @@ function missingCards(layout: DashboardLayout, fresh: FeatureSet, all: FeatureSe
   const { topics, types } = layoutContents(layout);
   const out: Addition[] = [];
   const placed = new Map<string, WidgetInstance[]>();
-  for (const dt of defaultTabs(all, cv)) {
+  // New cards go in free cells within the layout's own width (it is scaled to the window), else below it.
+  const cols = Math.max(getVisibleCols(), layoutExtents(layout).cols);
+  for (const dt of defaultTabs(all)) {
     let tabIndex = dt.mode !== 'none' ? layout.tabs.findIndex((t) => t.mode === dt.mode) : -1;
     if (tabIndex < 0) tabIndex = layout.tabs.findIndex((t) => t.name.trim().toLowerCase() === dt.name.toLowerCase());
     const key = tabIndex >= 0 ? `#${tabIndex}` : dt.name;
@@ -797,7 +578,7 @@ function missingCards(layout: DashboardLayout, fresh: FeatureSet, all: FeatureSe
       const min = minCellsOf(inst.type);
       inst.w = Math.max(inst.w, min.w);
       inst.h = Math.max(inst.h, min.h);
-      const spot = findFreeSpot(others, inst.w, inst.h, getVisibleCols());
+      const spot = findFreeSpot(others, inst.w, inst.h, cols);
       const widget = { ...inst, ...spot };
       placed.set(key, [...others, widget]);
       out.push({ tabIndex, tabName: dt.name, mode: dt.mode, widget, feature: spec.feature });
@@ -871,7 +652,7 @@ export function adaptLayoutToRobot() {
     commit(() => next);
     patchLayoutAutoRecord(l.name, { sig: layoutSignature(next), features });
     // Named by the features that brought cards (a camera or choosers alone add none: the slot tabs show them already).
-    const owning = new Set(defaultTabs(all, cv).flatMap((t) => t.specs.map((sp) => sp.feature)));
+    const owning = new Set(defaultTabs(all).flatMap((t) => t.specs.map((sp) => sp.feature)));
     const nouns = listText(featureNouns(Array.from(fresh).filter((x) => owning.has(x))));
     notify(shortcutLabel(`The dashboard now has cards for this robot's ${nouns}. Ctrl+Z undoes it.`), 'ok', { title: 'Cards added', timeoutMs: 8000 });
     return;

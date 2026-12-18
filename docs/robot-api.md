@@ -739,7 +739,7 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 
 | Call | On the laptop |
 |---|---|
-| `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) and as a row of the **Readouts** card on the default **Setup** tab (topic `Robot/Status`, role `status`). |
+| `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) (topic `Robot/Status`, role `status`). |
 | `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
 | `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
@@ -1490,7 +1490,7 @@ The widget's settings show what it found under **Data source** (for example "Aut
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
 | **Battery** (with no topic chosen), the default tabs' **Battery** cards, and the connection bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
-| **Robot status** and **Readouts** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
+| **Robot status** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
 | **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels is a two-sided drive, which the card names but does not draw. |
@@ -1522,19 +1522,19 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 | Data | Cards | Role | Usual name | Last resort |
 |---|---|---|---|---|
-| [Battery](#default-tabs-battery) | Battery (every tab) | `batteryVolts` | `Robot/Battery` | |
+| [Battery](#default-tabs-battery) | Battery (Setup and TeleOp) | `batteryVolts` | `Robot/Battery` | |
 | [Loop time](#default-tabs-loop-time) | Loop time, Robot status | `loopTime` | `Robot/LoopMs` | |
-| [Status](#default-tabs-status) | Robot status, Readouts | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
+| [Status](#default-tabs-status) | Robot status | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
 | [Heading](#default-tabs-heading) | Heading, Readouts | `heading` | `Drive/HeadingDeg` | A number named `heading` or `yaw`; the main pose |
 | [Speed](#default-tabs-speed) | Speed | `chassisSpeeds` | | The main pose |
 | [Game piece](#default-tabs-game-piece) | Game piece, Readouts | `gamePiece` | | A boolean named like "has sample" or "beam break" |
-| [Vision](#default-tabs-vision) | Target in view, Readouts, Position | `visionValid`, `tagCount` | `Limelight/valid`, `Limelight/tagCount` | |
-| [Position](#default-tabs-position) | Position, Readouts, Field | (the main pose) | `Field/Robot` | |
+| [Vision](#default-tabs-vision) | Target in view, Readouts | `visionValid`, `tagCount` | `Limelight/valid`, `Limelight/tagCount` | |
+| [Position](#default-tabs-position) | Readouts, Field | (the main pose) | `Field/Robot` | |
 | [Mechanisms](#default-tabs-mechanisms) | Mechanisms, Target vs. actual | `measured`, `setpoint`, `atTarget` | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` | |
 
 ### Default tabs: battery
 
-Every default tab has the same **Battery** card: the volts over a bar with a scale, plus a trend when the card is tall enough. The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
+The default **Setup** and **TeleOp** tabs have a **Battery** card (the connection bar shows the volts on every tab): the volts over a bar with a scale, plus a trend when the card is tall enough. The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
 
 ```java
 Kinetic.battery(voltageSensor.getVoltage());
@@ -1609,7 +1609,7 @@ Without the roles, the cards take `Limelight/valid` and `Limelight/tagCount`. Se
 
 ### Default tabs: position
 
-Where the robot thinks it is. The Field and Position cards read the [main pose](#how-widgets-find-your-data), so they never disagree:
+Where the robot thinks it is. The Field cards and the Position row of **Readouts** read the [main pose](#how-widgets-find-your-data), so they never disagree:
 
 ```java
 Kinetic.odometry("Drive").pose(x, y, heading).send();

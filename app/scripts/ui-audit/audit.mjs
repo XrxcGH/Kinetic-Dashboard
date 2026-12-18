@@ -1241,6 +1241,144 @@ async function visitAutoBuilder(page, combo, p) {
   });
 }
 
+// --- p2-lint ---
+/**
+ * The AUTO estimate of the Auto Builder (item 10 plan S51, PRACTICE-MATCH-SPEC §4.11), in the deep combos after
+ * visitAutoBuilder added the example autos: the example named commands get pieces and a score in Project settings >
+ * Controller and commands ("intake" takes in 5 pieces, more than the season allows, and "score" scores the season's
+ * first counted achievement), the "Two cycle" example auto opens (the held-count line with a step above the limit,
+ * and the "Estimated AUTO" chip), the chip's popover opens, and the Issues panel's Rules group shows.  The commands are
+ * put back afterward.  With no season pack the chip's empty state is captured instead and the Rules group is skipped.
+ */
+async function visitAutoEstimate(page, combo, p) {
+  const openCommands = async () => {
+    await closeDialogs(page);
+    const ok = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar button[aria-label="Project settings"]');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('Project settings button not found in the Auto Builder toolbar');
+    await page.waitForSelector('[aria-modal="true"] .ab-ps-tabs [role="tab"]', { timeout: 3000 });
+    const tab = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('[aria-modal="true"] .ab-ps-tabs [role="tab"]')].find((x) => /^controller and commands/i.test(x.textContent.trim()));
+      t?.click();
+      return !!t;
+    });
+    if (!tab) throw new Error('"Controller and commands" tab not found in Project settings');
+    await page.waitForSelector('[aria-modal="true"] .ab-named-list', { timeout: 3000 });
+  };
+  /** Sets a field of a named command's editor by its label: a select (by value) or a text field. */
+  const setNamed = async (name, label, value) => {
+    const res = await page.evaluate(
+      (n, l, v) => {
+        const item = [...document.querySelectorAll('[aria-modal="true"] .ab-named-list li.ab-mech')].find((li) => li.querySelector('.ab-named-name')?.textContent.trim() === n);
+        if (!item) return `command "${n}" not listed`;
+        const lab = [...item.querySelectorAll('label')].find((x) => x.textContent.trim() === l);
+        const el = lab && document.getElementById(lab.htmlFor);
+        if (!el) return `field "${l}" of "${n}" not found`;
+        if (el.tagName === 'SELECT') {
+          if (v && ![...el.options].some((o) => o.value === v)) v = [...el.options].find((o) => o.value && !/not in the season/.test(o.textContent))?.value ?? v;
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v);
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('blur', { bubbles: true }));
+        }
+        return '';
+      },
+      name,
+      label,
+      value,
+    );
+    if (res) throw new Error(`Project settings: ${res}`);
+    await sleep(150);
+  };
+  const narrow = () => page.evaluate(() => !!document.querySelector('.ab-page.ab-narrow'));
+  const openAuto = async (name) => {
+    if (!(await page.evaluate(() => !!document.querySelector('.ab-page .ab-col-browser')))) {
+      await page.evaluate(() => document.querySelector('.ab-toolbar button[aria-label="File list"]')?.click());
+      await page.waitForSelector('.ab-page .ab-col-browser', { timeout: 3000 });
+    }
+    const tab = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('#ab-browser [role="tab"]')].find((x) => /^autos/i.test(x.textContent.trim()));
+      t?.click();
+      return !!t;
+    });
+    if (!tab) throw new Error('Autos tab not found in the Auto Builder file list');
+    await sleep(150);
+    const picked = await page.evaluate((n) => {
+      const b = [...document.querySelectorAll('#ab-browser li.ab-row > button.ab-row-main')].find((x) => x.textContent.trim().startsWith(n));
+      b?.click();
+      return !!b;
+    }, name);
+    if (!picked) throw new Error(`Auto "${name}" not found in the Auto Builder file list`);
+    await sleep(200);
+    if ((await narrow()) && (await page.evaluate(() => !!document.querySelector('.ab-page .ab-col-browser')))) {
+      await page.keyboard.press('Escape');
+      await sleep(150);
+    }
+  };
+
+  let edited = false;
+  const ok = await step(combo, p, 'AUTO estimate', async () => {
+    await openCommands();
+    // set before the first edit, so a step that fails halfway still puts the commands back
+    edited = true;
+    await setNamed('intake', 'Takes in', 'count');
+    await setNamed('intake', 'Pieces in', '5');
+    await setNamed('score', 'Scores', 'hiveTip');
+    await closeDialogs(page);
+    await openAuto('Two cycle');
+    await page.waitForSelector('.ab-timeline .ab-est-chip', { timeout: 5000 });
+    await settle(page);
+    await capture(page, combo, p, 'AUTO estimate', { shotAlways: true });
+  });
+  if (ok) {
+    await step(combo, p, 'AUTO estimate popover', async () => {
+      await page.evaluate(() => document.querySelector('.ab-timeline .ab-est-chip')?.click());
+      await page.waitForFunction(() => {
+        const pop = document.querySelector('.ab-est-pop');
+        return !!pop && getComputedStyle(pop).visibility !== 'hidden';
+      }, { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'AUTO estimate popover', { shotAlways: true });
+      await page.keyboard.press('Escape');
+      await sleep(150);
+      if (await page.evaluate(() => !!document.querySelector('.ab-est-pop'))) throw new Error('Escape did not close the AUTO estimate popover');
+    });
+    await step(combo, p, 'Rules rows', async () => {
+      const hasPack = await page.evaluate(() => !document.querySelector('.ab-timeline .ab-est-chip.ab-est-empty'));
+      if (!hasPack) return; // no season pack: no Rules rows to show beyond the AUTO length
+      // Scroll the inspector only (scrollIntoView would also scroll the page frame, which hides the toolbar).
+      const found = await page.evaluate(() => {
+        const g = document.querySelector('.ab-col-inspector .ab-issue-group[data-group="rules"]');
+        if (!g) return false;
+        for (let e = g.parentElement; e && !e.classList.contains('ab-page'); e = e.parentElement) {
+          const s = getComputedStyle(e).overflowY;
+          if ((s === 'auto' || s === 'scroll') && e.scrollHeight > e.clientHeight) {
+            e.scrollTop += g.getBoundingClientRect().top - e.getBoundingClientRect().top - 8;
+            break;
+          }
+        }
+        return true;
+      });
+      if (!found) throw new Error('The Rules group is not in the Issues panel of the "Two cycle" auto');
+      await settle(page, 300);
+      await capture(page, combo, p, 'Rules rows', { shotAlways: true });
+    });
+  }
+  await step(combo, p, 'AUTO estimate: commands put back', async () => {
+    if (!edited) return;
+    await openCommands();
+    await setNamed('intake', 'Takes in', 'none');
+    await setNamed('score', 'Scores', '');
+    await closeDialogs(page);
+  });
+}
+// --- end p2-lint ---
+
 // ------------------------------------------------------------------------------------------------ Controllers and PNG export
 // The PNG export entry points of the Autos & Field page and the Dashboard Field widget (CONTROLLERS-SPEC section 8.1).
 // They land in a parallel lane; until they exist, those steps are skipped cleanly (main() adds a note).
@@ -2130,7 +2268,7 @@ async function visitFlywheelId(page, combo, p) {
 }
 
 /**
- * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
+ * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then Setup, AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
  * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
@@ -2146,6 +2284,16 @@ async function visitPractice(page, combo, p) {
   try {
     // Seconds left in each period for its capture: mid-AUTO, mid-transition, and TELEOP after a cue (BIOBUZZ unlocks
     // FLOWERS at 1:00 left, so the stack buttons are enabled there).
+    // Setup (the checklist before Ready); nothing is sent to the robot, and it is closed again before the jumps.
+    if (await page.evaluate(() => typeof window.__kineticPractice.setup === 'function')) {
+      await step(combo, p, 'Setup', async () => {
+        if (!(await page.evaluate(() => window.__kineticPractice.setup(true)))) throw new Error('Setup did not open');
+        await page.waitForSelector('.pm-setup-list', { timeout: 3000 });
+        await settle(page, 300);
+        await capture(page, combo, p, 'Setup');
+        await page.evaluate(() => window.__kineticPractice.setup(false));
+      });
+    }
     const shots = [
       ['AUTO', 'auto', 12],
       ['Transition', 'transition', 4],
@@ -3232,6 +3380,9 @@ async function visitPage(page, combo, p, holder) {
     return;
   }
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
+  // --- p2-lint ---
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoEstimate(page, combo, p);
+  // --- end p2-lint ---
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
@@ -4116,11 +4267,11 @@ async function visitShotTable(page, combo, p) {
     await step(combo, p, 'Shot table: hardware setup', async () => {
       await fitTo('Off');
       const ok = await page.evaluate(() => {
-        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Setup');
+        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Hardware');
         b?.click();
         return !!b;
       });
-      if (!ok) throw new Error('The shot table has no Setup button');
+      if (!ok) throw new Error('The shot table has no Hardware button');
       await page.waitForSelector('[data-shot-setup]', { timeout: 3000 });
       await settle(page, 250);
       await capture(page, combo, p, 'Shot table: hardware setup', { shotAlways: true });

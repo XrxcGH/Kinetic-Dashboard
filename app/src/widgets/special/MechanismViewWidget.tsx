@@ -388,8 +388,11 @@ function Cell({
   const dragging = useRef<{ last: number; group: string } | null>(null);
   const sendDrag = (e: ReactPointerEvent<HTMLDivElement>, done: boolean) => {
     if (!drag || !dragging.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const value = dragValue(drag, e.clientX - rect.left, e.clientY - rect.top);
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    // Screen px to the drawing's CSS px (the UI zoom and the Dashboard's Fit to window scale).
+    const k = el.offsetWidth > 0 && rect.width > 0 ? rect.width / el.offsetWidth : 1;
+    const value = dragValue(drag, (e.clientX - rect.left) / k, (e.clientY - rect.top) / k);
     const now = performance.now();
     if (!done && now - dragging.current.last < 50) return;
     dragging.current.last = now;

@@ -148,10 +148,11 @@ export function fitLayout(layout: DashboardLayout): { layout: DashboardLayout; g
 // ------------------------------------------------------------------------------------------------ fit to window
 
 /**
- * The smallest scale Fit to window uses (app setting 'fitToWindow').  At 0.75 a 12 px label draws at 9 px; a layout
- * that needs less than this is drawn at this scale and scrolls, as it does without the setting.
+ * The smallest layout Fit to window (app setting 'fitToWindow') scales for, in 64 px units: half the default tabs'
+ * 24 x 13 design grid (defaultTabDefs DEFAULT_GRID), rounded up.  A smaller layout (the first card of a new layout,
+ * say) is drawn as if it were this size, centered, so one small card is not blown up to fill the window.
  */
-export const FIT_MIN_SCALE = 0.75;
+export const FIT_MIN_EXTENTS = { cols: 12, rows: 7 } as const;
 
 /**
  * The cells a layout spans: the widest and the tallest of its tabs (columns and rows are counted separately, so one
@@ -169,14 +170,32 @@ export function layoutExtents(layout: DashboardLayout): { cols: number; rows: nu
   return { cols, rows };
 }
 
+/** `extents` (cells of `cell` px) raised to at least FIT_MIN_EXTENTS: what Fit to window scales for. */
+export function fitExtents(extents: { cols: number; rows: number }, cell: number): { cols: number; rows: number } {
+  const units = (n: number) => (cell > 0 ? Math.ceil((n * 64) / cell) : n);
+  return { cols: Math.max(extents.cols, units(FIT_MIN_EXTENTS.cols)), rows: Math.max(extents.rows, units(FIT_MIN_EXTENTS.rows)) };
+}
+
 /**
- * The scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px:
- * 1 when it fits already (a layout is never enlarged), else the larger of the fitting scale and `min` (below that
- * the grid scrolls).  Rounded down to a thousandth, so a resize by a fraction of a pixel does not change it.
+ * The one scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px
+ * (user 2026-12-18): min(view width / layout width, view height / layout height), smaller to fit and larger to fill,
+ * with no floor (nothing scrolls).  Rounded down to a thousandth, so a resize by a fraction of a pixel does not change
+ * it.  1 for an empty layout or a view not measured yet.
  */
-export function fitScale(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number, min: number = FIT_MIN_SCALE): number {
+export function fitScale(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number): number {
   if (extents.cols <= 0 || extents.rows <= 0 || view.w <= 0 || view.h <= 0 || cell <= 0) return 1;
   const s = Math.min(view.w / (extents.cols * cell + gap), view.h / (extents.rows * cell + gap));
-  if (!(s < 1)) return 1;
-  return Math.max(min, Math.floor(s * 1000) / 1000);
+  return Math.max(0.001, Math.floor(s * 1000) / 1000);
+}
+
+/**
+ * Where the scaled layout starts so it is centered in the view: the spare room before it, in layout px (before the
+ * scale), split evenly on both sides.  The side the scale is bound by has (almost) no spare room.
+ */
+export function fitOffset(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number, scale: number): { x: number; y: number } {
+  if (!(scale > 0) || view.w <= 0 || view.h <= 0) return { x: 0, y: 0 };
+  return {
+    x: Math.max(0, (view.w / scale - (extents.cols * cell + gap)) / 2),
+    y: Math.max(0, (view.h / scale - (extents.rows * cell + gap)) / 2),
+  };
 }
