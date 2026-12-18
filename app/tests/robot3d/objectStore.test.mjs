@@ -315,7 +315,7 @@ test('the page: one panels.ts line last, one r3-objects block in Field3dView.tsx
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import ObjectsPanel from '\.\/ObjectsPanel';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'components', title: 'Components', icon: 'branch', component: ComponentsPanel },");
+  assert.equal(entries.at(-1), "  { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },");
   const view = read('src/pages/field3d/Field3dView.tsx');
   assert.equal((view.match(/\/\/ --- r3-objects ---/g) || []).length, 1, 'one marked block');
   const block = view.slice(view.indexOf('// --- r3-objects ---'), view.indexOf('// --- end r3-objects ---'));

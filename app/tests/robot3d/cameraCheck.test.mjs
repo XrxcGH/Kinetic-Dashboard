@@ -381,7 +381,7 @@ test('the panel: one panels.ts line last, gated audit states with made-up values
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import CameraCheckPanel from '\.\/CameraCheckPanel';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'components', title: 'Components', icon: 'branch', component: ComponentsPanel },");
+  assert.equal(entries.at(-1), "  { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },");
   assert.equal(entries.filter((e) => e.includes('CameraCheckPanel')).length, 1);
   const icons = read('src/components/icons.tsx');
   assert.match(icons, /^ {2}camera: \(/m, 'the icon exists');
