@@ -2989,7 +2989,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           if (sw && !sw.checked) sw.click();
         }, monitorSwitch);
         await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '5');
+        await page.select('select[aria-label="Live readings rate"]', '5');
         await idle();
         const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
         await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
@@ -3014,7 +3014,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         const sw = 'main.page .page-header [role="switch"]';
         const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, sw);
         await idle();
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '10');
+        await page.select('select[aria-label="Live readings rate"]', '10');
         await idle();
         await page.evaluate((s) => {
           const el = document.querySelector(s);
@@ -3167,7 +3167,18 @@ async function visitFaultChip(page, combo, p) {
         await page.setViewport({ ...size, width });
         await settle(page, 60);
       }
-      if (!(await short())) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+      if (!(await short())) {
+        // Since 1.9.1 the status bar holds less (the connection bar has the robot, OpMode, latency, and battery), so the
+        // full chip may fit even at the narrowest window. That is fine as long as nothing in the bar is cut off.
+        const fits = await page.evaluate((s) => {
+          const chip = document.querySelector(s);
+          const bar = chip?.closest('.statusbar') || chip?.parentElement;
+          return !!chip && !!bar && chip.scrollWidth <= chip.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1;
+        }, FAULT_CHIP);
+        if (!fits) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+        runNotes.add(`The full fault chip fits the status bar even at ${width} px wide (${combo.label}).`);
+        return;
+      }
       await settle(page, 200);
       const chip = await captureStatusBar(page, combo, p, 'Status bar: fault chip, shortened to Fault', { chipOnly: true });
       if (chip?.text !== 'Fault') throw new Error(`The shortened fault chip says "${chip?.text}"`);

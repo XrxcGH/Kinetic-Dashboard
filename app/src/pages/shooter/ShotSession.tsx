@@ -644,7 +644,7 @@ export function ShotSession({
     setLastId(shot.id);
     addMark(shotMark(shot, shots.length + 1));
     if (shot.matchId) match?.onShot?.(shot);
-    notify(`Shot recorded: ${r.d.toFixed(1)} in at ${r.v.toFixed(0)} ticks/s. ${r.replaced ? 'Replaced the nearest table row.' : 'Added a table row.'} Send live when ready.`, 'ok');
+    notify(`Shot recorded: ${r.d.toFixed(1)} in at ${r.v.toFixed(0)} ticks/s. ${r.replaced ? 'Replaced the nearest table row.' : 'Added a table row.'} Press Try (live) when ready.`, 'ok');
   }
 
   // Opt-in launch rows: a rise of the robot's launch count adds one pending row per launch (never a result).
@@ -761,7 +761,7 @@ export function ShotSession({
     const next = idx >= 0 ? rows.map((r, i) => (i === idx ? { d: tapedIn, v: r.v } : r)) : [...rows, { d: tapedIn, v: targetTps }];
     const sorted = sortRows(next);
     table.setRows(sorted, sorted.findIndex((r) => r.d === tapedIn));
-    notify(`Table row now uses the taped ${tapedIn} in (speed kept). Send live when ready.`, 'ok');
+    notify(`Table row now uses the taped ${tapedIn} in (speed kept). Press Try (live) when ready.`, 'ok');
   }
 
   async function exportAs(kind: 'md' | 'csv') {
@@ -923,7 +923,7 @@ export function ShotSession({
           <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>
           <li>Find the lowest speed that scores, then press Record shot. The row starts with the current distance as Taped.</li>
           <li>Press Made or Missed (M or N).</li>
-          <li>Press Next distance and repeat, then Send live, Save on robot, and Write to code.</li>
+          <li>Press Next distance and repeat, then Try (live), Keep on robot, and Write to code.</li>
         </ol>
       </details>
       {shots.length === 0 ? (

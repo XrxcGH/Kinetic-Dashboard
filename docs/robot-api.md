@@ -739,7 +739,7 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 
 | Call | On the laptop |
 |---|---|
-| `Kinetic.status("Ready to shoot")` | One line of robot status in the status bar (topic `Robot/Status`, role `status`). |
+| `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) and as a row of the **Readouts** card on the default **Setup** tab (topic `Robot/Status`, role `status`). |
 | `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
 | `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
@@ -787,7 +787,7 @@ The library sends these by itself:
 | `HW/<hub>/auxV`, `/gpioA`, `/i2cA`, `/tempC`, `/notResponding`, `/bulkMode` | V, A, A, °C | The 5 V rail, the GPIO and I2C bus currents, the temperature, whether the SDK says the hub stopped responding, and its bulk caching mode. Sent every fourth hub reading. |
 | `HW/<analog>/voltage` | V | Each analog input's voltage (for example a feedback servo's wire), at most 5 times a second while the hardware monitor reads every device. |
 
-`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs, which the **Hardware** page and the **Hub health** widget turn on while they need it. In competition mode, none of these is sent and nothing reads the hubs.
+`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs: **Live readings** on the **Hardware** page turns it on for every device, and **Live hub readings** on the Hubs card and the **Hub health** widget turns it on for the hubs only (it starts from **Settings > Network > Robot health > Read hub health automatically**). In competition mode, none of these is sent and nothing reads the hubs.
 
 ## Adapters for libraries you already use
 
@@ -1045,9 +1045,9 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
 | `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
 | `commandEvent` (`COMMAND_EVENT`) | text, the latest event (`start Name`) | `KineticFtcLib.commandScheduler` → `Commands/Event` | Any text widget; no widget looks for this role yet |
-| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
-| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
-| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, Test Day, battery widgets |
+| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | **Robot status** card (**Robot says**), **Readouts** on Setup |
+| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | The mark and color of the status line on the **Robot status** card and **Readouts** on Setup (✓ for `ok`, ! for `warn`, ✕ for `error`; `info` is plain text) |
 | `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | `Robot/LoopMs`, sent by the library (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)) | The default tabs' **Loop time** gauge and the **Robot status** card |
 | `gamePiece` (`GAME_PIECE`) | boolean, true while the robot holds a game piece | your own topic (a touch, distance, color, or beam-break sensor) | The default tabs' **Game piece** card |
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
@@ -1489,8 +1489,8 @@ The widget's settings show what it found under **Data source** (for example "Aut
 
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
-| **Battery** (with no topic chosen), the default tabs' battery cards, the connection bar, and the status bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
-| **Robot status**, **Readouts** on Setup, and the status bar | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
+| **Battery** (with no topic chosen), the default tabs' **Battery** cards, and the connection bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
+| **Robot status** and **Readouts** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
 | **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels is a two-sided drive, which the card names but does not draw. |
@@ -1522,7 +1522,7 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 | Data | Cards | Role | Usual name | Last resort |
 |---|---|---|---|---|
-| [Battery](#default-tabs-battery) | Battery (Setup, Autonomous, and Testing), the battery gauge (TeleOp) | `batteryVolts` | `Robot/Battery` | |
+| [Battery](#default-tabs-battery) | Battery (every tab) | `batteryVolts` | `Robot/Battery` | |
 | [Loop time](#default-tabs-loop-time) | Loop time, Robot status | `loopTime` | `Robot/LoopMs` | |
 | [Status](#default-tabs-status) | Robot status, Readouts | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
 | [Heading](#default-tabs-heading) | Heading, Readouts | `heading` | `Drive/HeadingDeg` | A number named `heading` or `yaw`; the main pose |
@@ -1534,7 +1534,7 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 ### Default tabs: battery
 
-The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
+Every default tab has the same **Battery** card: the volts over a bar with a scale, plus a trend when the card is tall enough. The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
 
 ```java
 Kinetic.battery(voltageSensor.getVoltage());

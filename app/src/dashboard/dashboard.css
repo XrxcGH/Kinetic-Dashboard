@@ -428,7 +428,7 @@
   background: var(--tabstrip-bg, #4e356e);
   color: var(--tab-text, #e9e0f7);
 }
-.dash-tab-close {
+.dash-tab-menu {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -443,15 +443,15 @@
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.dash-tab:hover .dash-tab-close,
-.dash-tab:focus-visible .dash-tab-close,
-.dash-tab-close:focus-visible {
+.dash-tab:hover .dash-tab-menu,
+.dash-tab:focus-visible .dash-tab-menu,
+.dash-tab-menu:focus-visible {
   opacity: 0.85;
 }
-.dash-tab.active .dash-tab-close {
+.dash-tab.active .dash-tab-menu {
   opacity: 0.6;
 }
-.dash-tab .dash-tab-close:hover {
+.dash-tab .dash-tab-menu:hover {
   opacity: 1;
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
@@ -475,18 +475,18 @@
 .dash-tab-add:active {
   transform: scale(0.92);
 }
-/* The ring of the + button is the strip's ring color; a close button takes its tab's text color, so it also reads on
-   the light pill of the active tab. */
+/* The ring of the + button is the strip's ring color; a tab's menu button takes its tab's text color, so it also reads
+   on the light pill of the active tab. */
 .dash-tab-add:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--tabstrip-tool-ring, #e9e0f7);
 }
-.dash-tab-close:focus-visible {
+.dash-tab-menu:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px currentColor;
 }
 @media (hover: none) {
-  .dash-tab-close {
+  .dash-tab-menu {
     opacity: 0.7;
   }
 }
@@ -964,25 +964,30 @@
   }
 }
 
-/* Title bar: status at the left, the title centered, actions at the right. */
+/* Title bar: status at the left, the title centered on the card, actions over the title's end.  The start side (a
+   list's pill, the "Found automatically" marker) has a hidden copy at the end (.wf-title-mirror), so the title track is
+   always centered on the card, whatever the width; the buttons float over the title's end instead of taking room. */
 .wf-title {
+  /* The bar's color, for the fade behind the buttons. */
+  --wf-bar: var(--card-head-bg, #6b4a94);
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   flex: none;
   height: var(--card-head-h, 36px);
   padding: 0 8px;
-  background: var(--card-head-bg, #6b4a94);
+  background: var(--wf-bar);
   color: var(--card-head-text, #fbf8ff);
-  font: 600 13.5px/1.2 var(--font-ui);
+  font: 600 var(--t-title, 13.5px)/1.2 var(--font-ui);
   user-select: none;
   transition: background-color var(--dur-fast) var(--ease);
 }
 .wf:hover > .wf-title,
 .wf:focus-within > .wf-title,
 .wf.selected > .wf-title {
-  background: var(--card-head-bg-active, #7d5aa8);
+  --wf-bar: var(--card-head-bg-active, #7d5aa8);
 }
 .wf-title.wf-drag,
 .wf-title.wf-dragout {
@@ -995,20 +1000,61 @@
 .wf-title-side {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 4px;
   min-width: 0;
 }
-.wf-actions {
-  justify-content: flex-end;
+/* The start side's hidden copy at the end: the same width on both sides of the title. */
+.wf-title-mirror {
+  visibility: hidden;
 }
-/* "Found automatically" marker before the settings button (WidgetFrame guessed roles). */
+/* The buttons sit over the end of the title, with a short fade from the bar's color behind them.  Unlocked, they show
+   on hover, keyboard focus, or selection (always on a touch screen).  Locked, never: a locked layout shows values and
+   the buttons that act on the robot.  Right-click, a long press, Shift+F10, or the ContextMenu key still open the
+   card's menu (with Settings), and Enter opens its settings.  Hidden with visibility, so they keep their size. */
+.wf-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 0 8px 0 16px;
+  /* The bar's color over what a see-through bar sits on (a nested card's panel), each fading in over 14 px. */
+  background:
+    linear-gradient(to right, transparent, var(--wf-bar) 14px),
+    linear-gradient(to right, transparent, var(--wf-bar-under, transparent) 14px);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
+}
+.wf.editing:hover > .wf-title .wf-actions,
+.wf.editing:focus-visible > .wf-title .wf-actions,
+.wf.editing.selected > .wf-title .wf-actions,
+.wf.editing > .wf-title:focus-within .wf-actions {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease), visibility 0s;
+}
+@media (hover: none) {
+  .wf.editing > .wf-title .wf-actions {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+/* Renaming: the field keeps the whole title track. */
+.wf.editing > .wf-title.wf-renaming .wf-actions {
+  visibility: hidden;
+  opacity: 0;
+}
+/* "Found automatically" marker at the start of the bar while the layout is unlocked (WidgetFrame guessed roles). */
 .wf-found {
   display: inline-grid;
   flex: none;
   place-items: center;
   width: 16px;
   height: 16px;
-  margin-right: 4px;
 }
 /* A long title wraps to a second line in the same 36 px bar (two lines of 13.5 px at 1.15 are 31 px); past two lines it
    ends in an ellipsis, with the full title in its tooltip. */
@@ -1050,7 +1096,7 @@
   background: transparent;
   box-shadow: inset 0 0 0 1px currentColor;
   color: var(--card-head-text, #fbf8ff);
-  font-size: 11px;
+  font-size: var(--t-label, 11px);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -1067,15 +1113,9 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
-  opacity: 0;
+  opacity: 0.9;
   transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
-}
-.wf:hover > .wf-title .wf-btn,
-.wf:focus-visible > .wf-title .wf-btn,
-.wf.selected > .wf-title .wf-btn,
-.wf-title:focus-within .wf-btn {
-  opacity: 0.9;
 }
 .wf-title .wf-btn:hover {
   opacity: 1;
@@ -1094,11 +1134,6 @@
   outline: none;
   box-shadow: var(--focus-ring-head, inset 0 0 0 2px var(--card-head-text, #fbf8ff));
 }
-@media (hover: none) {
-  .wf-btn {
-    opacity: 0.9;
-  }
-}
 /* Narrow cards: keep room for the title, and never let the title bar get wider than the card. */
 @container (max-width: 250px) {
   .wf-pill:not(.wf-pill-quiet) .wf-pill-text {
@@ -1113,16 +1148,15 @@
     display: none;
   }
 }
-/* 2-wide cards (and 3-wide at the smallest grid size): the title starts at the left and takes all the room left;
-   the "more" button gives way (right-click, Shift+F10, or the ContextMenu key open the same menu). */
+/* 2-wide cards (and 3-wide at the smallest grid size): the title is still centered; the "more" button gives way
+   (right-click, Shift+F10, or the ContextMenu key open the same menu), so the buttons cover less of the title. */
 @container (max-width: 170px) {
   .wf-title {
-    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 4px;
     padding: 0 6px;
   }
-  .wf-name {
-    text-align: left;
+  .wf-actions {
+    padding-right: 6px;
   }
   .wf-btn {
     width: 24px;
@@ -1133,32 +1167,6 @@
   }
   .wf-pill:not(.wf-pill-quiet) {
     padding: 0 2px;
-  }
-}
-/* 1-wide cards: the title has the whole bar; the remove button floats over its end on hover, focus, or selection. */
-@container (max-width: 110px) {
-  .wf-title {
-    position: relative;
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .wf-actions {
-    position: absolute;
-    top: 0;
-    right: 4px;
-    height: 100%;
-    visibility: hidden;
-  }
-  .wf:hover > .wf-title .wf-actions,
-  .wf:focus-within > .wf-title .wf-actions,
-  .wf.selected > .wf-title .wf-actions {
-    visibility: visible;
-  }
-}
-@media (hover: none) {
-  @container (max-width: 110px) {
-    .wf-actions {
-      visibility: visible;
-    }
   }
 }
 
@@ -1222,7 +1230,7 @@
   border: 1px solid currentColor;
   border-radius: var(--radius-pill, 999px);
   background: var(--panel);
-  font-size: 12px;
+  font-size: var(--t-body, 13px);
   font-weight: 600;
   box-shadow: var(--shadow-2);
   pointer-events: none;
@@ -1245,7 +1253,7 @@
   padding: 4px;
   overflow: hidden;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--t-body, 13px);
   line-height: 1.4;
   color: var(--muted);
 }
@@ -1274,12 +1282,13 @@
   box-shadow: var(--focus-ring);
 }
 .wf.wf-nested > .wf-title {
+  --wf-bar: var(--accent-soft);
+  --wf-bar-under: var(--panel-2);
   height: 28px;
-  background: var(--accent-soft);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--t-body, 13px);
 }
-/* A nested widget's 28 px bar holds one line of its 12.5 px title (two lines at 1.15 would be 29 px, past the bar): a
+/* A nested widget's 28 px bar holds one line of its 13 px title (two lines at 1.15 would be 30 px, past the bar): a
    long title ends in an ellipsis on one line, with the full title in its tooltip and aria-label. */
 .wf.wf-nested > .wf-title .wf-name {
   display: block;
@@ -1292,7 +1301,7 @@
 .wf.wf-nested:hover > .wf-title,
 .wf.wf-nested:focus-within > .wf-title,
 .wf.wf-nested.selected > .wf-title {
-  background: var(--accent-soft);
+  --wf-bar: var(--accent-soft);
 }
 .wf.wf-nested > .wf-title .wf-btn {
   width: 24px;
@@ -1329,7 +1338,7 @@
   gap: 6px;
   padding: 10px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--t-body, 13px);
   color: var(--muted);
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius-md, 10px);

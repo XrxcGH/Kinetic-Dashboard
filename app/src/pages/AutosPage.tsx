@@ -218,7 +218,7 @@ export default function AutosPage() {
           </PanelCard>
           <PanelCard icon="route" title="Odometry distance check">
             <div className="sp-col" style={{ gap: 12 }}>
-              <div className="hint">Reset here, push the robot along the tape (for example 48 in forward, then 48 in left), and read Moved.</div>
+              <div className="hint">Zero here, push the robot along the tape (for example 48 in forward, then 48 in left), and read Moved.</div>
               <OdometryView config={odo} setConfig={setOdo} inline />
             </div>
           </PanelCard>

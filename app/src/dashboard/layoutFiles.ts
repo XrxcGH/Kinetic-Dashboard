@@ -2,6 +2,7 @@
 // on the robot (GET /api/layout, {t:'layoutPut'}).
 import type { DashboardLayout } from './types';
 import { exportLayoutJson, parseLayoutJson, replaceLayout, useLayout, validateLayout } from './layoutStore';
+import { noteLayoutFrom } from './widgetFactory';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
@@ -32,6 +33,8 @@ export async function openLayoutFile() {
     });
     if (ok) {
       replaceLayout(layout);
+      // The side panel closes, and the setup prompts wait until the layout is edited.
+      noteLayoutFrom('file');
       notify('Layout opened.', 'ok');
     }
   } catch (e) {

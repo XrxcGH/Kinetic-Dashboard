@@ -110,22 +110,28 @@ const LEGACY = [
   { series: [], windowSec: 10 },
 ];
 
+/**
+ * The on-graph Pause button became Freeze in 1.9.1 (C6: a word, not the ❚❚ glyph, so it does not read like pausing the
+ * robot): the base comparison sets that one button aside and checks everything else is unchanged.
+ */
+const withoutFreeze = (html) => html.replace(/<button type="button" class="btn ghost small (?:icon )?bw-pause [^"]*"[^>]*>[^<]*<\/button>/g, '<button bw-pause/>');
+
 test('saved Graph cards without the new fields render the same markup as the base commit', (t) => {
   if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
   for (const config of LEGACY) {
     for (const size of [{ width: 400, height: 300 }, { width: 1000, height: 640 }, { width: 200, height: 70 }]) {
-      assert.equal(render(config, M, size), render(config, BASE, size), `${JSON.stringify(config)} at ${size.width} x ${size.height}`);
+      assert.equal(withoutFreeze(render(config, M, size)), withoutFreeze(render(config, BASE, size)), `${JSON.stringify(config)} at ${size.width} x ${size.height}`);
     }
   }
   assert.deepEqual(M.graph.defaultConfig(), BASE.graph.defaultConfig());
   assert.deepEqual(M.graph.defaultConfig({ name: 'Arm/Measured', type: 'double' }), BASE.graph.defaultConfig({ name: 'Arm/Measured', type: 'double' }));
 });
 
-test('a saved Graph config keeps the on-graph pause button, and the new fields at their defaults change nothing', () => {
+test('a saved Graph config keeps the on-graph Freeze button, and the new fields at their defaults change nothing', () => {
   const legacy = LEGACY[1];
   const html = render(legacy);
-  assert.match(html, /class="btn ghost small icon bw-pause "/, 'the on-graph pause button');
-  assert.match(html, /aria-label="Pause the graph"/);
+  assert.match(html, /<button type="button" class="btn ghost small bw-pause "[^>]*>Freeze<\/button>/, 'the on-graph Freeze button, a word');
+  assert.doesNotMatch(html, /Pause the graph|❚❚|aria-pressed/, 'no Pause, and the word is the state');
   assert.match(html, /<canvas class="bw-chart" role="img" aria-label="Graph of Arm, Target over the last 5 seconds"/);
   assert.doesNotMatch(html, /bw-legend-axis|bw-swatch dashed/);
   const defaults = { ...legacy, zeroLine: undefined, rightLabel: undefined, series: legacy.series.map((s) => ({ ...s, dashed: false, stepped: false, axis: 'left' })) };
@@ -134,7 +140,7 @@ test('a saved Graph config keeps the on-graph pause button, and the new fields a
   assert.deepEqual(M.graph.defaultConfig({ name: 'Arm/Measured', type: 'double' }), { series: [{ topic: 'Arm/Measured' }], windowSec: 10, showLegend: true });
 });
 
-test('the options reach the chart and the legend: dashed swatch, "R" for the right axis, the pause button stays', () => {
+test('the options reach the chart and the legend: dashed swatch, "R" for the right axis, the Freeze button stays', () => {
   const html = render({
     series: [
       { topic: 'Arm/Setpoint', label: 'Setpoint', dashed: true, stepped: true },
@@ -153,7 +159,7 @@ test('the options reach the chart and the legend: dashed swatch, "R" for the rig
   assert.match(html, /title="Volts: Arm\/AppliedVolts, right axis"/);
   assert.match(html, /title="Setpoint: Arm\/Setpoint"/);
   assert.equal((html.match(/data-audit-allow-truncate/g) ?? []).length, 3, 'every chip that shows its name (the S2W9 legend wrap)');
-  assert.match(html, /aria-label="Pause the graph"/);
+  assert.match(html, />Freeze<\/button>/);
   // with every line on the right there is one axis (on the left): no "R"
   const allRight = render({ series: [{ topic: 'Arm/Measured', axis: 'right' }, { topic: 'Arm/Setpoint', axis: 'right' }], windowSec: 5 });
   assert.doesNotMatch(allRight, /bw-legend-axis/);

@@ -12,7 +12,7 @@ import { askConfirm } from '../../components/Modal';
 import { flushAppSettings, useAppSetting } from '../../lib/appSettings';
 import { useAppInfo } from '../../lib/hooks';
 import { UI_SCALES, setUiScale, useUiScale } from '../../lib/uiScale';
-import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useGridSizeSetting, useShowGrid } from '../../dashboard/layoutStore';
+import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useFitToWindow, useGridSizeSetting, useShowGrid } from '../../dashboard/layoutStore';
 import { TEXT_SEND_BUTTON_KEY, useTextSendButton } from '../../dashboard/widgetEnv';
 import { stopRecording, useRecorder } from '../../robot/recorder';
 import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../editor/unsavedGuard';
@@ -455,6 +455,7 @@ function DashboardCard() {
   // The same hooks the Dashboard uses, so both read one normalized value and use one vocabulary (GRID_SIZE_LABELS).
   const [showGrid, setShowGrid] = useShowGrid();
   const [grid, setGrid] = useGridSizeSetting();
+  const [fit, setFit] = useFitToWindow();
   const [lockedRaw, setLocked] = useAppSetting<boolean>(LAYOUT_LOCKED_KEY, false);
   const [sendButton, setSendButton] = useTextSendButton();
   const locked = lockedRaw === true;
@@ -489,6 +490,9 @@ function DashboardCard() {
             </div>
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
+        </Row>
+        <Row label="Fit to window" hint="A layout from the robot or a file that is larger than the window is drawn smaller so it fits. The default tabs fit by themselves.">
+          <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
           <Toggle name="Lock layout" checked={locked} onChange={setLocked} />

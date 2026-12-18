@@ -506,7 +506,7 @@ export function ShotTableEditor({
             {field.name}
           </span>
           {draft?.dirty ? (
-            <span className="badge warn" title="The rows here differ from the robot's. Send live to try them.">
+            <span className="badge warn" title="The rows here differ from the robot's. Try (live) sends them to the robot.">
               ● Draft, not sent
             </span>
           ) : (
@@ -532,17 +532,17 @@ export function ShotTableEditor({
               if (!r) return;
               // the row's battery volts and the current setup stay in the app (the robot's table is distance and speed)
               useShotMeta.getState().tagRows(st.id, [{ d: r.d, batteryV: batteryNow() }]);
-              notify(`${r.replaced ? 'Replaced' : 'Added'} row {${r.d.toFixed(1)}, ${r.v.toFixed(0)}}. Send live to use it.`, 'ok');
+              notify(`${r.replaced ? 'Replaced' : 'Added'} row {${r.d.toFixed(1)}, ${r.v.toFixed(0)}}. Press Try (live) to use it.`, 'ok');
             }}
             title={`Take the current range (${config.rangeTopic}) and target speed (${config.targetTopic}) as a row`}
           >
             <Icon name="record" size={13} /> Record row
           </button>
           <button className={`btn small go ${busy === 'send' ? 'busy' : ''}`} disabled={!draft?.dirty || !!busy || st.hasErrors || field.readOnly} onClick={() => run('send')} title="Send these rows to the robot now (live)">
-            <Icon name="send" size={14} /> Send live
+            <Icon name="send" size={14} /> Try (live)
           </button>
           <button className={`btn small ${busy === 'save' ? 'busy' : ''}`} disabled={!!busy || field.readOnly} onClick={() => run('save')} title="Keep these rows on the robot across restarts">
-            <Icon name="save" size={14} /> Save on robot
+            <Icon name="save" size={14} /> Keep on robot
           </button>
           <button
             className={`btn small ${wc.busy ? 'busy' : ''}`}
@@ -562,7 +562,7 @@ export function ShotTableEditor({
             onClick={() => setSetupOpen(true)}
             title={meta?.setup ? `Hardware setup: ${setupText(meta.setup)}` : 'Name the compression, wheel, and hood the rows are captured on'}
           >
-            <Icon name="sliders" size={14} /> Setup
+            <Icon name="sliders" size={14} /> Hardware
           </button>
         </div>
 
@@ -828,7 +828,7 @@ const BIN_STATUS: Record<BinStatus, { icon: string; text: string; tone: 'ok' | '
 /**
  * The shot log's distance bins for the shot table, each with its shots since the setup changed, make rate, speed, and
  * status, and "Promote" for a bin that reaches the hit-rate threshold (it adds the row to the draft, or replaces the
- * nearest row; Send live then uses it).  Shown on the Shooter & Vision page under the shot table.
+ * nearest row; Try (live) then uses it).  Shown on the Shooter & Vision page under the shot table.
  */
 export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }) {
   const st = useShotTable(useGroupTopics(raw));
@@ -871,7 +871,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
     const res = recordRow(st.sorted, b.d, b.v, st.config.replaceWithin);
     st.setRows(res.rows, res.index);
     useShotMeta.getState().tagRows(st.id, [{ d: res.rows[res.index].d, batteryV: b.batteryV }]);
-    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${b.d.toFixed(1)}, ${b.v.toFixed(0)}} from ${b.label}. Send live to use it.`, 'ok');
+    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${b.d.toFixed(1)}, ${b.v.toFixed(0)}} from ${b.label}. Press Try (live) to use it.`, 'ok');
   };
   return (
     <div className="col" style={{ gap: 10, minWidth: 0 }} data-shot-bins>
@@ -1295,7 +1295,7 @@ export const shotTableWidget: WidgetDefinition<ShotTableWidgetConfig> = {
   type: 'shotTable',
   name: 'Shot table',
   category: 'Tuning',
-  description: 'Edit the distance-to-speed shot table, record rows from live values, chart it, send it live, save it, and write it to code.',
+  description: 'Edit the distance-to-speed shot table, record rows from live values, chart it, try it live, keep it on the robot, and write it to code.',
   defaultSize: { w: 9, h: 7 },
   minSize: { w: 4, h: 4 },
   icon: '📋',

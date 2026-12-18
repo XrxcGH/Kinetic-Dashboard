@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { DashboardLayout } from './types';
 import { mergeLayout, type MergeMode } from './layoutStore';
 import { fetchRobotLayout } from './layoutFiles';
+import { noteLayoutFrom } from './widgetFactory';
 import { Modal } from '../components/Modal';
 import { shortcutLabel } from '../lib/platform';
 import { SHORTCUTS } from './dashKeys';
@@ -105,6 +106,8 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
             onClick={() => {
               if (!layout) return;
               mergeLayout(layout, mode);
+              // Every mode counts: the side panel closes, and the setup prompts wait until the layout is edited.
+              noteLayoutFrom('robot');
               notify(shortcutLabel('Robot layout downloaded. Ctrl+Z undoes it.'), 'ok');
               onClose();
             }}
