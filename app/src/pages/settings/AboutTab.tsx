@@ -7,6 +7,7 @@ import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
 import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { KineticMark } from '../../components/brand/KineticMark';
 
 export function AboutTab() {
   const hello = useRobot((s) => s.hello);
@@ -18,7 +19,7 @@ export function AboutTab() {
       <Card id="about" title="About Kinetic" icon={IC.info} wide>
         <div className="settings-about">
           <div className="settings-about-mark" aria-hidden="true">
-            ◢◤
+            <KineticMark tight />
           </div>
           <div className="settings-about-text">
             <div className="settings-about-name">Kinetic</div>

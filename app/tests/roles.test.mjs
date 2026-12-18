@@ -842,7 +842,7 @@ test('API-DESIGN §7: no tune or set is queued while disconnected or resent afte
     first.drop();
     await assert.rejects(tune, /Disconnected/);
     await assert.rejects(set, /Disconnected/);
-    assert.equal(st().status, 'disconnected');
+    assert.equal(st().status, 'reconnecting');
 
     // The reconnect sends no edit; neither does a robot restart (a fresh hello on the same link).
     st().connect();

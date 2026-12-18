@@ -46,7 +46,7 @@ import { envelopeBoxFor, envelopeCheck, type EnvelopeReach, type EnvelopeResult 
 import { useActiveSeason } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
-import { NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
+import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
 
 // ------------------------------------------------------------------------------------------------ marks (per mechanism)
 
@@ -178,16 +178,25 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
         {current.from && <span className="mx-marks-from"> (from {current.from})</span>}
       </p>
       <div className="mx-actions">
-        <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('zero')} data-mech-mark="zero">
-          Mark zero
-        </button>
-        <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('top')} data-mech-mark="top">
-          {markFar}
-        </button>
-        {arm && (
-          <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('horizontal')} data-mech-mark="horizontal">
-            Mark horizontal
+        <span className="mx-mark-pair">
+          <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('zero')} data-mech-mark="zero">
+            Mark zero
           </button>
+          <MarkLater label="Mark zero" which="zero" disabled={current.ticks == null} onMark={() => mark('zero')} />
+        </span>
+        <span className="mx-mark-pair">
+          <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('top')} data-mech-mark="top">
+            {markFar}
+          </button>
+          <MarkLater label={markFar} which="top" disabled={current.ticks == null} onMark={() => mark('top')} />
+        </span>
+        {arm && (
+          <span className="mx-mark-pair">
+            <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('horizontal')} data-mech-mark="horizontal">
+              Mark horizontal
+            </button>
+            <MarkLater label="Mark horizontal" which="horizontal" disabled={current.ticks == null} onMark={() => mark('horizontal')} />
+          </span>
         )}
       </div>
       <dl className="mx-facts">
@@ -292,6 +301,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
           summary={`Kinetic reads the encoder while you move the ${label} from end stop to end stop.`}
           test="SWEEP"
           stopEnds
+          liveEdit
           mechanism={name}
           kinetic={k}
           powered={false}

@@ -958,6 +958,14 @@ public final class MechanismTests {
             return TuneLimits.MAX_POWER_CAP;
         }
 
+        /**
+         * True for a test the Kinetic default output cap does not apply to (only a cap the team's code sets does):
+         * {@link MaxSpeed}, which spins a flywheel or roller in place (user decision 2026-12-14).
+         */
+        boolean exemptFromDefaultCap() {
+            return false;
+        }
+
         /** Time cap (s) when {@code limits.timeoutS} is absent. */
         double defaultTimeoutS() {
             return TuneLimits.DEFAULT_TIME_CAP_S;
@@ -1048,7 +1056,7 @@ public final class MechanismTests {
                 }
                 cfg = Config.parse(params);
                 checkType();
-                cap = Math.min(TuneLimits.powerCap(cfg.limits, defaultCap()), maxCap());
+                cap = Math.min(TuneLimits.powerCap(cfg.limits, defaultCap(), exemptFromDefaultCap()), maxCap());
                 if (powered() && cfg.positional() && needsSoftLimits() && !cfg.hasSoft) {
                     throw new IllegalArgumentException(kind + " moves the " + cfg.type + ": calibrate it first (mark "
                             + "Zero and Top), so the test has soft limits.");
@@ -1292,7 +1300,7 @@ public final class MechanismTests {
 
         /** Sends the feeder motor's power (BURST), when there is one. */
         void feeder(double p) {
-            if (feedCh >= 0) io.setPower(feedCh, finite(p) ? clamp(p, -1, 1) : 0);
+            if (feedCh >= 0) io.setPower(feedCh, TuneLimits.clampPower(p, 1.0)); // the team's output cap applies
         }
 
         /** Every output this test drives besides the motors is put in its safe state (BURST's feeder servo). */
@@ -1349,7 +1357,7 @@ public final class MechanismTests {
                     safeZero();
                     return false;
                 }
-                double o = TuneLimits.clampPower(c, cap);
+                double o = TuneLimits.clampPower(c, cap, exemptFromDefaultCap());
                 if (guardSoft && finite(pos)) {
                     if (o > 0 && finite(hi) && pos >= hi) o = 0;
                     if (o < 0 && finite(lo) && pos <= lo) o = 0;
@@ -3197,6 +3205,11 @@ public final class MechanismTests {
         }
 
         @Override
+        boolean exemptFromDefaultCap() {
+            return true;
+        }
+
+        @Override
         void parse() {
             requireMentorAndBlocks();
             parseDirection();
@@ -3206,8 +3219,9 @@ public final class MechanismTests {
             }
             spinPower = num(params, "power", cap);
             if (!(spinPower > 0) || spinPower > cap + 1e-9) {
+                boolean teamCap = TuneLimits.teamMaxSet() && cap >= TuneLimits.teamMax() - 1e-9;
                 throw new IllegalArgumentException("power must be above 0 and at most the power cap (" + fmt(cap, 2)
-                        + ").");
+                        + (teamCap ? ", this robot's output cap from Kinetic.tuning.maxPower" : "") + ").");
             }
         }
 

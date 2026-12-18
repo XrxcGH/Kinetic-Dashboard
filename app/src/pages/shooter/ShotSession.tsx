@@ -12,7 +12,14 @@
 //
 // Every part works without a season pack, a pose, a battery topic, or a launch count: those columns then stay empty.
 // The pure helpers below are exported for app/tests/practice/shotSession.test.mjs.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// One person (SOLO-TESTING-SPEC §4.8): a "Distances" list set once (for example 36, 48, and 60 in); each new row
+// pre-fills the current distance as its taped distance, and "Next distance" moves on.  The launch-count rows are on by
+// default when the robot publishes a launch count (the switch still turns them off).  Large Made and Missed buttons rate
+// the oldest shot with no result, and the M and N keys do the same when the cursor is not in a field.  That shot's row is
+// highlighted.  The guide starts closed for someone who never opened or closed it.  At 1024 px and narrower, the Dip,
+// Battery, and Pose columns hide (shotSession.css), so the table never scrolls sideways.
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { resolveRoleTopic, type TopicInfo } from '@shared/protocol';
 import { resultsFor, type AllianceId, type ResultVocab, type SeasonPack } from '@shared/season';
 import { useRobot, onRobotMessage } from '../../robot/store';
@@ -21,6 +28,8 @@ import { addMark } from '../../robot/recorder';
 import { rankPoseTopics } from '../../robot/poseRank';
 import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
+import { isTextTarget } from '../../lib/dom';
+import { scrollBehavior } from '../../lib/a11y';
 import { fileStamp, saveTextFile } from '../../lib/files';
 import { sortRows, useShotTable, type ShotTableConfig } from '../../tuning/shotTable';
 import { computeStepStats } from '../../tuning/stepResponse';
@@ -38,6 +47,7 @@ import { makeRates, rateText, resolveResult } from '../../practice/shotStats';
 import { diffRobotCounts, discoverRobotCounts, newRobotCountState, resetRobotCounts, type RobotCountTopic } from '../../practice/robotEvents';
 import { Empty, Icon } from '../../components/panelKit';
 import '../../components/panelKit.css';
+import './shotSession.css';
 
 /** A result word id from the active vocabulary (the pack's, else the generic one); '' = no result chosen yet. */
 export type ShotResult = string;
@@ -97,6 +107,15 @@ export const SHOT_SESSION_KEY = 'kinetic.shotSession';
 const AUTO_ROWS_KEY = 'kinetic.shotSession.autoRows';
 /** A single launch count jump never adds more rows than this. */
 export const MAX_ROWS_PER_LAUNCH = 6;
+/** The Distances list as typed ("36, 48, 60") and the one in use now (its index). */
+export const DISTANCES_KEY = 'kinetic.shotSession.distances';
+const DISTANCE_AT_KEY = 'kinetic.shotSession.distanceAt';
+/** The longest distance the list takes (in): about the diagonal of a field. */
+export const MAX_DISTANCE_IN = 250;
+/** Whether the "How to run a shot session" guide is open; someone who opened or closed it keeps that choice. */
+export const SHOT_GUIDE_KEY = 'kinetic.shotSession.guide';
+/** The guide's state for someone who never opened or closed it: closed. */
+export const SHOT_GUIDE_DEFAULT_OPEN = false;
 
 // ------------------------------------------------------------------------------------------------ pure helpers
 
@@ -444,6 +463,80 @@ export function launchRows(delta: number, base: Omit<SessionShot, 'id' | 'pendin
   return Array.from({ length: n }, (_, i) => ({ ...base, id: firstId + i, pending: true }));
 }
 
+// ------------------------------------------------------------------------------------------------ one person
+
+/** The Distances list: positive numbers in the order typed, without repeats; problems are plain sentences. */
+export function parseDistances(text: string): { values: number[]; problems: string[] } {
+  const values: number[] = [];
+  const problems: string[] = [];
+  for (const part of String(text ?? '').split(/[\s,;]+/).filter((p) => p !== '')) {
+    const n = Number(part);
+    if (!Number.isFinite(n)) problems.push(`"${part}" is not a number.`);
+    else if (n <= 0 || n > MAX_DISTANCE_IN) problems.push(`A distance must be more than 0 and at most ${MAX_DISTANCE_IN} in; ${part} is not.`);
+    else if (!values.includes(n)) values.push(n);
+  }
+  return { values, problems };
+}
+
+/** The index in use, kept inside the list (0 for an empty list). */
+export function distanceIndex(count: number, at: number): number {
+  if (count <= 0 || !Number.isFinite(at)) return 0;
+  return Math.min(count - 1, Math.max(0, Math.floor(at)));
+}
+
+/** "Next distance": the one after, and back to the first after the last. */
+export function nextDistanceIndex(count: number, at: number): number {
+  if (count <= 0) return 0;
+  return (distanceIndex(count, at) + 1) % count;
+}
+
+/** The distance a new row pre-fills as its taped distance, or null with no list. */
+export function currentDistance(values: readonly number[], at: number): number | null {
+  return values.length ? values[distanceIndex(values.length, at)] : null;
+}
+
+/** The shot Made and Missed rate: the oldest one with no result (a pending launch row included), or null. */
+export function rateTarget(shots: readonly SessionShot[]): SessionShot | null {
+  return shots.find((s) => !s.result) ?? null;
+}
+
+/**
+ * The scroll top that shows a row whole in a scrolled box, moving as little as it can (the "nearest" rule): unchanged when
+ * the row is already in view, else the row's edge meets the view's edge (its top when it is taller than the view).  Tops
+ * and bottoms are on one axis, such as the window's; the view excludes the sticky header.
+ */
+export function nearestScrollTop(scrollTop: number, view: { top: number; bottom: number }, row: { top: number; bottom: number }): number {
+  if (row.top < view.top) return scrollTop - (view.top - row.top);
+  if (row.bottom > view.bottom) return scrollTop + Math.min(row.bottom - view.bottom, row.top - view.top);
+  return scrollTop;
+}
+
+/**
+ * The result words Made and Missed choose: Made is the first word that scores; Missed is "miss" when the words have it,
+ * else the first word marked as an error, else the last word that does not score.
+ */
+export function madeMissedWords(results: readonly ResultVocab[]): { made: ResultVocab | null; missed: ResultVocab | null } {
+  const made = results.find((r) => r.hit) ?? null;
+  const misses = results.filter((r) => !r.hit);
+  const missed = misses.find((r) => r.id === 'miss') ?? misses.find((r) => r.tone === 'err') ?? misses[misses.length - 1] ?? null;
+  return { made, missed };
+}
+
+/** A result word in the Result menu: its symbol, then its word ("✓ Score"); the word alone is the option's name. */
+export function resultOptionText(r: Pick<ResultVocab, 'symbol' | 'label'>): string {
+  return r.symbol ? `${r.symbol} ${r.label}` : r.label;
+}
+
+/** The M (Made) and N (Missed) keys: no modifier, not a held key's repeat, and never while the cursor is in a field. */
+export function shotKeyAction(
+  e: { key: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; repeat?: boolean },
+  inField: boolean,
+): 'made' | 'missed' | null {
+  if (inField || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return null;
+  const k = e.key.toLowerCase();
+  return k === 'm' ? 'made' : k === 'n' ? 'missed' : null;
+}
+
 /** Last "dip on feed" (% of target) after the flywheel reached speed, from the recent history. */
 /** The at-speed band the dip is measured against: a fraction of the target, with a floor in the speed's units. */
 export type DipBand = { frac: number; floor: number };
@@ -492,22 +585,31 @@ export function ShotSession({
   const [stored, setStored] = usePersistentState<unknown>(SHOT_SESSION_KEY, []);
   const shots = useMemo(() => normalizeShots(stored), [stored]);
   const setShots = useCallback((fn: (list: SessionShot[]) => SessionShot[]) => setStored((prev: unknown) => fn(normalizeShots(prev))), [setStored]);
-  const [showGuide, setShowGuide] = usePersistentState<boolean>('kinetic.shotSession.guide', true);
-  const [autoRows, setAutoRows] = usePersistentState<boolean>(AUTO_ROWS_KEY, false);
+  const [showGuide, setShowGuide] = usePersistentState<boolean>(SHOT_GUIDE_KEY, SHOT_GUIDE_DEFAULT_OPEN);
+  // null = never chosen: on when the robot publishes a launch count (the switch stores the person's choice)
+  const [autoPref, setAutoRows] = usePersistentState<boolean | null>(AUTO_ROWS_KEY, null);
   const [lastId, setLastId] = useState(-1);
   const connected = useRobot((s) => s.status === 'connected');
   const [appDefaults] = useFieldAppDefaults();
   const fieldProject = useFieldProject((s) => s.project);
   const launchTopics = useLaunchTopicNames();
+  const autoRows = autoPref ?? launchTopics !== '';
   const results = resultsFor(pack);
+  const [distText, setDistText] = usePersistentState<string>(DISTANCES_KEY, '');
+  const [distAtRaw, setDistAt] = usePersistentState<number>(DISTANCE_AT_KEY, 0);
+  const dists = useMemo(() => parseDistances(distText), [distText]);
+  const distAt = distanceIndex(dists.values.length, distAtRaw);
+  const nowDist = currentDistance(dists.values, distAt);
+  const madeMissed = useMemo(() => madeMissedWords(results), [results]);
+  const distId = useId();
 
   useEffect(() => {
     requestFieldProject(); // the robot size and alliance of the Auto Builder project, when there is one
   }, []);
 
   // The latest props and settings for the robot message listener (attached once per switch change).
-  const live = useRef({ appDefaults, fieldProject, alliance, match, config: table.config, count: shots.length });
-  live.current = { appDefaults, fieldProject, alliance, match, config: table.config, count: shots.length };
+  const live = useRef({ appDefaults, fieldProject, alliance, match, config: table.config, count: shots.length, dist: nowDist });
+  live.current = { appDefaults, fieldProject, alliance, match, config: table.config, count: shots.length, dist: nowDist };
 
   const context = useCallback((): ShotContext => {
     const { appDefaults: app, fieldProject: fp, alliance: a } = live.current;
@@ -533,7 +635,7 @@ export function ShotSession({
       targetTps: r.v,
       actualTps: r.actual,
       dipPct: recentDip(table.config.targetTopic, table.config.actualTopic, dipBand),
-      tapedIn: null,
+      tapedIn: nowDist,
       result: '',
       note: '',
       ...contextFields(context(), m),
@@ -582,7 +684,7 @@ export function ShotSession({
       for (const line of d.logs) console.info(`[Kinetic] ${line}`);
       const delta = d.events.reduce((n, e) => n + e.delta, 0);
       if (!delta) return;
-      const { config, match: link, count } = live.current;
+      const { config, match: link, count, dist } = live.current;
       const values = useRobot.getState().values;
       const m = link?.current() ?? null;
       const now = Date.now();
@@ -596,7 +698,7 @@ export function ShotSession({
           rangeIn: range === null ? null : Math.round(range * 10) / 10,
           targetTps: target === null ? null : Math.round(target),
           ...(actual !== undefined ? { actualTps: actual } : {}),
-          tapedIn: null,
+          tapedIn: dist,
           result: '',
           note: '',
           ...contextFields(context(), m),
@@ -614,10 +716,36 @@ export function ShotSession({
   }, [autoRows, context, setShots]);
 
   function chooseResult(s: SessionShot, id: ShotResult) {
-    const next = applyResult(s, s.result === id ? '' : id, pack);
+    const next = applyResult(s, id, pack);
     update(s.id, { result: next.result, legal: next.legal, pending: next.pending });
     if (next.matchId) match?.onShot?.(next);
   }
+
+  /** Made or Missed: the oldest shot with no result gets the word; returns whether a shot was rated. */
+  function rate(kind: 'made' | 'missed'): boolean {
+    const target = rateTarget(shots);
+    const word = kind === 'made' ? madeMissed.made : madeMissed.missed;
+    if (!target || !word) return false;
+    const next = applyResult(target, word.id, pack);
+    update(target.id, { result: next.result, legal: next.legal, pending: next.pending });
+    setLastId(target.id);
+    if (next.matchId) match?.onShot?.(next);
+    return true;
+  }
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+
+  // M and N rate the next shot, unless the cursor is in a field, a dialog is open, or a test's run view shows.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // a dialog (aria-modal) or a test's run view owns the keys while it is open
+      if (e.defaultPrevented || document.querySelector('[aria-modal="true"], [data-run-overlay]')) return;
+      const action = shotKeyAction(e, isTextTarget(e.target));
+      if (action && rateRef.current(action)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   function credit(s: SessionShot, achievement: string) {
     match?.addAchievement?.(achievement, s);
@@ -648,6 +776,23 @@ export function ShotSession({
   const overall = useMemo(() => sessionRate(shots, pack), [shots, pack]);
   const anyMatch = shots.some((s) => s.matchId);
   const achievementLabel = (id: string) => pack?.achievements?.find((a) => a.id === id)?.label ?? id;
+  const target = rateTarget(shots);
+  const targetN = target ? shots.indexOf(target) + 1 : 0;
+  const { made, missed } = madeMissed;
+
+  // The next shot to rate stays in view: only the table box scrolls (never the page), smoothly unless motion is reduced.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const targetId = target?.id;
+  useEffect(() => {
+    const box = boxRef.current;
+    const row = box?.querySelector<HTMLElement>('tr.ss-row-next');
+    if (!box || !row) return;
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const top = b.top + box.clientTop + (box.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+    const next = nearestScrollTop(box.scrollTop, { top, bottom: b.top + box.clientTop + box.clientHeight }, r);
+    if (next !== box.scrollTop) box.scrollTo({ top: next, behavior: scrollBehavior() });
+  }, [targetId]);
 
   return (
     <div className="col" style={{ gap: 14, minHeight: 0, minWidth: 0 }}>
@@ -704,23 +849,91 @@ export function ShotSession({
           New session
         </button>
       </div>
+      <div className="sp-strip" role="group" aria-label="Distances">
+        <label className="row" style={{ gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+          <span className="label">Distances (in)</span>
+          <input
+            className="input small mono"
+            style={{ width: 200, maxWidth: '100%' }}
+            value={distText}
+            placeholder="36, 48, 60"
+            onChange={(e) => setDistText(e.target.value)}
+            aria-invalid={dists.problems.length ? true : undefined}
+            aria-describedby={dists.problems.length ? `${distId}-err` : `${distId}-hint`}
+            title="The distances you shoot from, set once. Each new row starts with the current one as its taped distance."
+          />
+        </label>
+        {nowDist != null && (
+          <span className="kv1" aria-live="polite">
+            Now <b>{nowDist} in</b> ({distAt + 1} of {dists.values.length})
+          </span>
+        )}
+        <button type="button" className="btn small" disabled={dists.values.length < 2} onClick={() => setDistAt(nextDistanceIndex(dists.values.length, distAt))}>
+          <Icon name="target" size={14} /> Next distance
+        </button>
+        {dists.problems.length > 0 ? (
+          <span id={`${distId}-err`} className="hint text-stop" style={{ overflowWrap: 'anywhere', marginLeft: 'auto' }}>
+            <span aria-hidden>✕ </span>
+            {dists.problems[0]}
+          </span>
+        ) : (
+          <span id={`${distId}-hint`} className="hint" style={{ overflowWrap: 'anywhere', marginLeft: 'auto' }}>
+            {nowDist != null ? 'New rows start with this taped distance.' : 'Optional: type the distances you shoot from, such as 36, 48, and 60.'}
+          </span>
+        )}
+      </div>
+      {/* Large Made and Missed, readable from across the room; they rate the highlighted row (M and N work outside a field).
+          With nothing to rate they are off by aria-disabled (rate() does nothing), so a focused button keeps the focus. */}
+      {made && shots.length > 0 && (
+        <div className="ss-rate" role="group" aria-label="Rate the next shot">
+          <button
+            type="button"
+            className="btn ss-rate-btn"
+            aria-disabled={!target || undefined}
+            onClick={() => rate('made')}
+            aria-keyshortcuts="M"
+            title={target ? `Mark shot ${targetN} as ${made.label}` : 'Every shot has a result'}
+          >
+            <span className="ss-rate-sym text-go" aria-hidden>
+              {made.symbol}
+            </span>
+            Made (M)
+          </button>
+          {missed && (
+            <button
+              type="button"
+              className="btn ss-rate-btn"
+              aria-disabled={!target || undefined}
+              onClick={() => rate('missed')}
+              aria-keyshortcuts="N"
+              title={target ? `Mark shot ${targetN} as ${missed.label}` : 'Every shot has a result'}
+            >
+              <span className="ss-rate-sym text-stop" aria-hidden>
+                {missed.symbol}
+              </span>
+              Missed (N)
+            </button>
+          )}
+        </div>
+      )}
       <details className="sp-details" open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
         <summary>How to run a shot session</summary>
         <ol className="hint sp-details-body" style={{ margin: 0, paddingLeft: 30, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
           <li>Robot on the start place, 1 ball loaded, nobody behind the robot.</li>
           <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>
-          <li>Find the lowest speed that scores, then press Record shot.</li>
-          <li>Tape the distance from the ball exit to the middle of the opening; type it in Taped and mark the result.</li>
-          <li>Repeat at 2 or 3 other distances, then Send live, Save on robot, and Write to code.</li>
+          <li>Find the lowest speed that scores, then press Record shot. The row starts with the current distance as Taped.</li>
+          <li>Press Made or Missed (M or N).</li>
+          <li>Press Next distance and repeat, then Send live, Save on robot, and Write to code.</li>
         </ol>
       </details>
       {shots.length === 0 ? (
-        <Empty icon="🎯" title="No shots recorded yet" page>
+        // no top padding: the column's 14 px gap is the space above it, as it is above every other group
+        <Empty icon="🎯" title="No shots recorded yet" page style={{ paddingTop: 0 }}>
           {connected ? 'Spin up, find the speed that scores, and press Record shot.' : 'Connect to the robot, then press Record shot after a scoring shot.'}
         </Empty>
       ) : (
-        <div className="table-box" style={{ maxHeight: 380 }}>
-          <table className="table" aria-label="Shots recorded this session">
+        <div className="table-box" ref={boxRef} style={{ maxHeight: 380 }}>
+          <table className="table sp-dense-table ss-table" aria-label="Shots recorded this session">
             <thead>
               <tr>
                 <th>#</th>
@@ -728,9 +941,15 @@ export function ShotSession({
                 <th title="Distance measured with the tape (in)">Taped</th>
                 <th title="Taped minus robot range">Diff</th>
                 <th>Speed</th>
-                <th title="Last speed dip while feeding, after the flywheel reached speed">Dip</th>
-                <th title="Battery volts when the shot was recorded">Battery</th>
-                <th title="Robot position (in) and heading when the shot was recorded">Pose</th>
+                <th className="ss-col-wide" title="Last speed dip while feeding, after the flywheel reached speed">
+                  Dip
+                </th>
+                <th className="ss-col-wide" title="Battery volts when the shot was recorded">
+                  Battery
+                </th>
+                <th className="ss-col-wide" title="Robot position (in) and heading when the shot was recorded">
+                  Pose
+                </th>
                 {anyMatch && <th title="Practice match period and match time">Match</th>}
                 <th>Result</th>
                 <th title="Scored, scored but penalized (launched from outside the launch area), or the result">Status</th>
@@ -749,9 +968,11 @@ export function ShotSession({
                 const offerId = match?.addAchievement ? achievementOffer(s, ev) : null;
                 const statusCls = ev.status.kind === 'scored' ? 'badge ok' : ev.status.kind === 'penalized' ? 'badge warn' : ev.status.kind === 'notScored' ? 'badge err' : undefined;
                 return (
-                  <tr key={s.id} className={s.id === lastId ? 'sp-row-flash' : ''}>
+                  // The next shot to rate is highlighted (Made, Missed, M, and N rate it); a just-rated row flashes instead.
+                  <tr key={s.id} className={s.id === target?.id ? 'ss-row-next' : s.id === lastId ? 'sp-row-flash' : ''}>
                     <td className="mono muted" title={new Date(s.time).toLocaleTimeString()}>
                       {i + 1}
+                      {s.id === target?.id && <span className="sp-sr-only">, next to rate</span>}
                     </td>
                     <td className="mono">{fx(s.rangeIn, 1)}</td>
                     <td>
@@ -760,18 +981,18 @@ export function ShotSession({
                         value={s.tapedIn ?? NaN}
                         onChange={(v) => update(s.id, { tapedIn: v })}
                         step={0.1}
-                        width={84}
+                        width={72}
                         title="Taped distance (in)"
                       />
                     </td>
                     <td className={`mono ${diff != null && Math.abs(diff) > 0.5 ? 'text-warn' : ''}`}>{diff != null ? (diff > 0 ? '+' : '') + diff.toFixed(1) : '—'}</td>
                     <td className="mono">{fx(s.targetTps, 0)}</td>
-                    <td className="mono">{s.dipPct != null ? `${s.dipPct.toFixed(1)}%` : '—'}</td>
-                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                    <td className="mono ss-col-wide">{s.dipPct != null ? `${s.dipPct.toFixed(1)}%` : '—'}</td>
+                    <td className="mono ss-col-wide" style={{ whiteSpace: 'nowrap' }}>
                       {s.batteryV != null ? `${s.batteryV.toFixed(1)} V` : '—'}
                     </td>
                     <td
-                      className="mono"
+                      className="mono ss-col-wide"
                       style={{ whiteSpace: 'nowrap' }}
                       title={s.pose ? `${s.frame === 'ftc' ? 'FTC' : 'Pedro'} frame${s.poseTopic ? `, from ${s.poseTopic}` : ''}` : 'No robot pose when the shot was recorded'}
                     >
@@ -783,23 +1004,24 @@ export function ShotSession({
                       </td>
                     )}
                     <td>
-                      {/* Toggle buttons (a second press clears the result), so not radios. Symbol and word, never color alone. */}
-                      <div className="seg" role="group" aria-label={`Result of shot ${i + 1}`} style={{ flexWrap: 'nowrap' }}>
+                      {/* A compact menu (symbol and word, never color alone): "No result" clears it, so a long session fits the card. */}
+                      <select className="select small" value={s.result} onChange={(e) => chooseResult(s, e.target.value as ShotResult)} aria-label={`Result of shot ${i + 1}`}>
+                        <option value="">No result</option>
                         {words.map((r) => (
-                          <button
-                            type="button"
+                          <option
                             key={r.id}
-                            className={s.result === r.id ? 'active' : ''}
-                            aria-pressed={s.result === r.id}
+                            value={r.id}
+                            aria-label={r.label}
                             title={r.feeds && !r.achievement ? `Counts toward ${achievementLabel(r.feeds)} only through the robot or the scorer` : undefined}
-                            onClick={() => chooseResult(s, r.id)}
                           >
-                            <span aria-hidden>{r.symbol}</span> {r.label}
-                          </button>
+                            {resultOptionText(r)}
+                          </option>
                         ))}
-                      </div>
+                        {/* a word from another season's list stays selected until a result here replaces it */}
+                        {s.result && !words.some((r) => r.id === s.result) && <option value={s.result}>{s.result}</option>}
+                      </select>
                     </td>
-                    <td style={{ minWidth: 160 }} title={ev.legality && ev.legality.reason !== 'noRule' ? ev.legality.text : undefined}>
+                    <td title={ev.legality && ev.legality.reason !== 'noRule' ? ev.legality.text : undefined}>
                       {ev.pendingText ? (
                         <span className="text-warn">{ev.pendingText}</span>
                       ) : ev.status.kind === 'none' ? (
@@ -828,7 +1050,7 @@ export function ShotSession({
                         </div>
                       )}
                     </td>
-                    <td style={{ minWidth: 140 }}>
+                    <td style={{ minWidth: 96 }}>
                       <input className="sp-cell-input" style={{ fontFamily: 'var(--font-ui)' }} value={s.note} onChange={(e) => update(s.id, { note: e.target.value })} placeholder="note" aria-label={`Note for shot ${i + 1}`} />
                     </td>
                     <td>

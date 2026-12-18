@@ -5,7 +5,7 @@
 // periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
-import { useRobot } from '../../robot/store';
+import { isConnecting, useRobot } from '../../robot/store';
 import { parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { DIAG_SETTING_DEFAULTS, MOTOR_WARN_AMPS_RANGE, setDiagSetting, TESTER_LIMIT_AMPS_RANGE, useAppSetting, useDiagSettings, useTeamIdentity } from '../../lib/appSettings';
@@ -263,7 +263,7 @@ function ConnectionCard() {
               <span className="badge ok" title={link?.kind === 'usb' ? `Connected ${usbLinkTip(link)}` : undefined}>
                 ✓ Connected{link?.kind === 'usb' ? ' over USB' : ''}
               </span>
-            ) : status === 'connecting' ? (
+            ) : isConnecting(status) ? (
               <span className="badge warn">
                 <span className="spinner" /> Connecting{link?.kind === 'usb' ? ' over USB' : ''}
               </span>

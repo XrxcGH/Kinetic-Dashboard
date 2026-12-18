@@ -65,7 +65,7 @@ export function ThemeCard() {
     commitThemeColors({ ...setting, preset: 'iris' });
     notify('Theme set back to Iris.', 'info', { action: { label: 'Undo', onClick: () => commitThemeColors(prev) } });
     // The button turns disabled: keep the keyboard focus in the card, on the Iris card (the first one).
-    document.querySelector<HTMLElement>('#settings-theme .tc-gallery [role="radio"]')?.focus();
+    document.querySelector<HTMLElement>('#settings-theme .thc-gallery [role="radio"]')?.focus();
   };
 
   const looks = useMemo(() => lookalikeNotes(mode, deriveTheme({ primary: saved.primary, accent: saved.accent }, mode).lookalike), [mode, saved.primary, saved.accent]);
@@ -78,12 +78,12 @@ export function ThemeCard() {
       sub="Purple (Iris) is the default. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
       icon={IC.drop}
     >
-      <div className="tc">
+      <div className="thc">
         <Gallery mode={mode} selected={selected} customSlot={setting} onSelect={select} />
         {looks.length > 0 && (
-          <div className="tc-note">
+          <div className="thc-note">
             <Icon d={IC.info} size={15} />
-            <span className="tc-note-text">
+            <span className="thc-note-text">
               {looks.map((s) => (
                 <span key={s}>{s}</span>
               ))}
@@ -92,7 +92,7 @@ export function ThemeCard() {
         )}
         {selected === 'custom' && <CustomSection setting={setting} />}
         <AdjustNotice setting={setting} />
-        <div className="tc-actions">
+        <div className="thc-actions">
           <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Iris, the Kinetic purple">
             <Icon d={IC.revert} size={15} />
             Revert to default
@@ -118,7 +118,7 @@ function Gallery({ mode, selected, customSlot, onSelect }: GalleryProps) {
   const vars = useMemo(() => THEME_PRESETS.map((p) => deriveTheme(p, mode).vars), [mode]);
   const customVars = deriveTheme(custom, mode).vars;
   return (
-    <div className="tc-gallery" role="radiogroup" aria-label="Theme presets" onKeyDown={(e) => rovingKeyDown(e, CARD_IDS, selected, onSelect)}>
+    <div className="thc-gallery" role="radiogroup" aria-label="Theme presets" onKeyDown={(e) => rovingKeyDown(e, CARD_IDS, selected, onSelect)}>
       {THEME_PRESETS.map((p, i) => (
         <ThemeTile
           key={p.id}
@@ -169,31 +169,31 @@ function ThemeTile({ id, index, selected, name, isDefault, custom, ariaLabel, va
       aria-checked={on}
       aria-label={ariaLabel}
       tabIndex={rovingTabIndex(CARD_IDS, selected, index)}
-      className={`tc-tile${on ? ' is-on' : ''}`}
+      className={`thc-tile${on ? ' is-on' : ''}`}
       onClick={() => onSelect(id)}
     >
-      <span className="tc-mini" aria-hidden="true" style={{ background: c('--bg'), borderColor: c('--border') }}>
-        <span className="tc-mini-head" style={{ background: c('--card-head-bg'), color: c('--card-head-text') }}>
+      <span className="thc-mini" aria-hidden="true" style={{ background: c('--bg'), borderColor: c('--border') }}>
+        <span className="thc-mini-head" style={{ background: c('--card-head-bg'), color: c('--card-head-text') }}>
           Aa
         </span>
-        <span className="tc-mini-strip" style={{ background: c('--tabstrip-bg') }}>
-          <span className="tc-mini-pill" style={{ background: c('--tab-active-bg') }} />
-          <span className="tc-mini-tab" style={{ background: c('--tab-text') }} />
+        <span className="thc-mini-strip" style={{ background: c('--tabstrip-bg') }}>
+          <span className="thc-mini-pill" style={{ background: c('--tab-active-bg') }} />
+          <span className="thc-mini-tab" style={{ background: c('--tab-text') }} />
         </span>
-        <span className="tc-mini-body" style={{ background: c('--panel') }}>
-          <span className="tc-mini-line" style={{ background: c('--accent') }} />
-          <span className="tc-mini-btn" style={{ background: c('--btn-primary-bg') }} />
+        <span className="thc-mini-body" style={{ background: c('--panel') }}>
+          <span className="thc-mini-line" style={{ background: c('--accent') }} />
+          <span className="thc-mini-btn" style={{ background: c('--btn-primary-bg') }} />
         </span>
       </span>
-      <span className="tc-name" aria-hidden="true">
-        {custom && <span className="tc-hue-dot" />}
-        <span className="tc-name-text">
+      <span className="thc-name" aria-hidden="true">
+        {custom && <span className="thc-hue-dot" />}
+        <span className="thc-name-text">
           {name}
-          {isDefault && <span className="tc-default"> (default)</span>}
+          {isDefault && <span className="thc-default"> (default)</span>}
         </span>
       </span>
       {on && (
-        <span className="tc-selected" aria-hidden="true">
+        <span className="thc-selected" aria-hidden="true">
           <Icon d={IC.check} size={12} />
           Selected
         </span>
@@ -232,19 +232,19 @@ function CustomSection({ setting }: { setting: ThemeColorsSetting }) {
   const setLinked = (on: boolean) => save(on ? { linkAccent: true, accent: slot.primary } : { linkAccent: false, accent: slot.primary });
 
   return (
-    <section className="tc-custom" aria-labelledby="tc-custom-title">
-      <div className="tc-custom-head">
-        <h3 className="tc-custom-title" id="tc-custom-title">
+    <section className="thc-custom" aria-labelledby="thc-custom-title">
+      <div className="thc-custom-head">
+        <h3 className="thc-custom-title" id="thc-custom-title">
           Custom colors
         </h3>
-        <label className="checkbox tc-link">
+        <label className="checkbox thc-link">
           <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} />
           Use the primary for the accent
         </label>
       </div>
-      <div className="tc-pickers">
+      <div className="thc-pickers">
         <ColorPicker
-          idBase="tc-primary"
+          idBase="thc-primary"
           label="Primary"
           hint="Title bars, the tab strip, and the window tint."
           value={slot.primary}
@@ -256,14 +256,14 @@ function CustomSection({ setting }: { setting: ThemeColorsSetting }) {
           )}
         />
         {linked ? (
-          <div className="tc-linked">
-            <h4 className="tc-linked-label">Accent</h4>
-            <p className="hint tc-linked-text">The accent follows the primary.</p>
+          <div className="thc-linked">
+            <h4 className="thc-linked-label">Accent</h4>
+            <p className="hint thc-linked-text">The accent follows the primary.</p>
             <SwatchPreview label="Accent contrast preview" items={swatchItems(previewSwatches(live), ACCENT_PARTS)} />
           </div>
         ) : (
           <ColorPicker
-            idBase="tc-accent"
+            idBase="thc-accent"
             label="Accent"
             hint="Links, focus rings, selections, and primary buttons."
             value={slot.accent}
@@ -294,11 +294,11 @@ function AdjustNotice({ setting }: { setting: ThemeColorsSetting }) {
     return adjustmentNotice(adjusted, input);
   }, [setting.preset, saved.primary, saved.accent, saved.isDefault]);
   return (
-    <div role="status" className="tc-status">
+    <div role="status" className="thc-status">
       {lines.length > 0 && (
-        <div className="tc-note tc-adjust">
+        <div className="thc-note thc-adjust">
           <Icon d={IC.info} size={15} />
-          <span className="tc-note-text">
+          <span className="thc-note-text">
             {lines.map((s) => (
               <span key={s}>{s}</span>
             ))}

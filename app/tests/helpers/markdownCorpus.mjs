@@ -44,8 +44,9 @@ function badUrl(el, name, value) {
     if (/^data:/i.test(v) && el.localName === 'a') return 'data: link';
     return '';
   }
-  // The renderer's own local image URL (kinetic-file://local/C:/...), only as an img src.
-  if (el.localName === 'img' && name === 'src' && /^kinetic-file:\/\/local\/[a-z]:\//i.test(v)) return '';
+  // The renderer's own local image URL, only as an img src: kinetic-file://local/C:/... on Windows, and
+  // kinetic-file://local/Users/... on macOS and Linux (localFileUrl drops the leading slash). Never //host.
+  if (el.localName === 'img' && name === 'src' && /^kinetic-file:\/\/local\/(?:[a-z]:\/|[^/\\])/i.test(v)) return '';
   return 'scheme ' + v.slice(0, 24);
 }
 

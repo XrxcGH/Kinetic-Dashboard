@@ -22,6 +22,8 @@ import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
 import { isTestActive, testSession } from '../../robot/testSession';
 import { TestControls } from '../../tuning/TestControls';
+import { useStopOnLeave } from '../../tuning/useStopOnLeave';
+import { useRunSettings } from '../../tuning/runSettings';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -168,6 +170,8 @@ export interface MechanismChecksProps {
 
 export function MechanismChecks({ steps, selected = null, defaultOpen, onEvidence, style }: MechanismChecksProps) {
   useRestoreProject();
+  // Leaving Test Day stops a running check (SOLO-TESTING-SPEC §4.5); Test Day has no gamepad remote.
+  useStopOnLeave('mechanism');
   const titleId = useId();
   const bodyId = useId();
   const listed = useRobot((s) => s.opModes.some((o) => o.name === MECHANISM_TUNING_OPMODE));
@@ -232,11 +236,15 @@ function ChecksBody({ entries, steps, selected, onEvidence }: { entries: Mechani
         <label className="mx-field mx-field-name" htmlFor={pickId}>
           <span>Mechanism</span>
           <select id={pickId} className="select small" value={entry.name} onChange={(e) => setChosen(e.target.value)} data-testday-checks-mechanism>
-            {entries.map((e) => (
-              <option key={e.name} value={e.name}>
-                {e.name} ({MECHANISM_TYPE_LABELS[toV2(e.kinetic!).type]})
-              </option>
-            ))}
+            {entries.map((e) => {
+              // "Flywheel (Flywheel)" reads as the name alone
+              const type = MECHANISM_TYPE_LABELS[toV2(e.kinetic!).type];
+              return (
+                <option key={e.name} value={e.name}>
+                  {e.name.toLowerCase() === type.toLowerCase() ? e.name : `${e.name} (${type})`}
+                </option>
+              );
+            })}
           </select>
         </label>
       )}
@@ -291,6 +299,7 @@ function MechanismCard({ entry, steps, selected, onEvidence }: { entry: Mechanis
   const key = cardKey(name, servo ? 'servoCheck' : 'checks');
   const run = useCardRun(key);
   const onBlocks = useMechPage((s) => !!s.onBlocks[name]);
+  const { requireHold } = useRunSettings();
   const position = isPositionType(k.type);
   const label = MECHANISM_TYPE_LABELS[k.type].toLowerCase();
 
@@ -354,13 +363,13 @@ function MechanismCard({ entry, steps, selected, onEvidence }: { entry: Mechanis
         howFar={servo ? 'It does not move.' : position ? 'Up to each soft limit, slowly; it stops inside them.' : 'About a second of spinning.'}
         cap={servo ? null : TEST_POWER_CAP}
         onBlocks={onBlocks}
-        startLabel={servo ? 'Run the check' : 'Hold to run the checks'}
+        startLabel={servo ? 'Run the check' : 'Run the checks'}
         blockedReason={blocked}
         params={() => (servo ? testParams(name, k, { checks: ['servo'] }) : testParams(name, k))}
         setup={
           servo ? undefined : (
             <p className="mx-note" style={{ margin: 0 }}>
-              <span>About 20 to 40 seconds. Keep holding; letting go stops it.</span>
+              <span>{requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds.'}</span>
             </p>
           )
         }

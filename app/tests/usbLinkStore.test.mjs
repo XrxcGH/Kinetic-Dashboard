@@ -231,7 +231,7 @@ test('USB cable with no device: says why, then connects after the cable is plugg
   assert.equal(M.useRobot.getState().connectOver, 'usb');
   fake.openError = 'No robot is plugged into this laptop by USB.';
   M.useRobot.getState().connect();
-  await until(() => M.useRobot.getState().status === 'disconnected');
+  await until(() => M.useRobot.getState().status === 'reconnecting');
   assert.equal(M.useRobot.getState().lastError, 'No robot is plugged into this laptop by USB.', "Electron's prefix is gone");
   assert.equal(sockets.length, 0);
   // the cable goes back in: the reconnect loop finds it

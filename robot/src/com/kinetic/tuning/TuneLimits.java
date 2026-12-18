@@ -7,8 +7,8 @@ import java.util.Map;
 /**
  * The limits every tuning test shares (MECHANISM-TOOLS-SPEC §8.2, DRIVE-TUNING-SPEC §9): the power cap, the time cap,
  * the battery block and warning, the NaN guard, and the geofence helpers (lane distance plus 24 in, 48 in of cross-drift,
- * and a heading-count limit for spins). Plain static helpers with no state and no allocation on the per-loop paths.
- * Internal: not a team API. Java 8, no lambdas.
+ * and a heading-count limit for spins). Plain static helpers with no allocation on the per-loop paths, and one piece of
+ * state: the team's output cap ({@code Kinetic.tuning.maxPower}). Internal: not a team API. Java 8, no lambdas.
  */
 public final class TuneLimits {
     /** A run is refused below this battery voltage (volts). */
@@ -32,8 +32,93 @@ public final class TuneLimits {
     public static final double OVERRUN_IN = 24;
     /** Cross-drift abort (upstream Pedro DRIFT). */
     public static final double CROSS_DRIFT_IN = 48;
+    /**
+     * The output cap of every library test when the team's code sets none ({@code Kinetic.tuning.maxPower};
+     * SOLO-TESTING-SPEC §5 Phase C, decision S3): per-test caps can only go lower. The flywheel and roller Max speed
+     * test is exempt ({@link #teamMax(boolean)}).
+     */
+    public static final double KINETIC_DEFAULT_MAX_POWER = 0.6;
+    /** The range {@code Kinetic.tuning.maxPower} accepts (decision S3); values outside it are clamped into it. */
+    public static final double TEAM_MAX_MIN = 0.1, TEAM_MAX_MAX = 1.0;
+
+    /** The team's output cap from {@code Kinetic.tuning.maxPower}, or NaN when the team's code set none. */
+    private static volatile double teamMax = Double.NaN;
 
     private TuneLimits() {
+    }
+
+    /**
+     * Sets the team's output cap ({@code Kinetic.tuning.maxPower}): clamped to {@link #TEAM_MAX_MIN} to
+     * {@link #TEAM_MAX_MAX}; NaN clears it (back to {@link #KINETIC_DEFAULT_MAX_POWER}). Returns the value stored.
+     */
+    public static double setTeamMax(double max) {
+        double v = Double.isNaN(max) ? Double.NaN : Math.max(TEAM_MAX_MIN, Math.min(TEAM_MAX_MAX, max));
+        teamMax = v;
+        return v;
+    }
+
+    /** True when the team's code set an output cap. */
+    public static boolean teamMaxSet() {
+        return !Double.isNaN(teamMax);
+    }
+
+    /**
+     * The output cap every test applies: the team's, or {@link #KINETIC_DEFAULT_MAX_POWER} when none is set (a test
+     * exempt from the default uses {@link #teamMax(boolean)}).
+     */
+    public static double teamMax() {
+        double t = teamMax;
+        return Double.isNaN(t) ? KINETIC_DEFAULT_MAX_POWER : t;
+    }
+
+    /**
+     * The output cap a test applies: the team's when its code set one; otherwise {@link #KINETIC_DEFAULT_MAX_POWER},
+     * or {@link #MAX_POWER_CAP} for a test exempt from the Kinetic default (flywheel and roller Max speed, which spins in
+     * place and needs full power to measure top speed; user decision 2026-12-14).
+     */
+    public static double teamMax(boolean exemptFromDefault) {
+        double t = teamMax;
+        if (!Double.isNaN(t)) return t;
+        return exemptFromDefault ? MAX_POWER_CAP : KINETIC_DEFAULT_MAX_POWER;
+    }
+
+    /**
+     * The tuning OpModes' INIT line: "Output cap 0.8", or "Output cap 0.6 (Kinetic default)" when the team's code set
+     * none.
+     */
+    public static String outputCapLine() {
+        double t = teamMax;
+        if (Double.isNaN(t)) return "Output cap " + capText(KINETIC_DEFAULT_MAX_POWER) + " (Kinetic default)";
+        return "Output cap " + capText(t);
+    }
+
+    /**
+     * The start note when {@code limits.powerCap} is above the team's output cap, which then governs: for example
+     * "Output cap 0.6 (Kinetic default): this test runs at 0.6, not 1.0." Null when the test's cap is absent or not
+     * above the team's. Built once at a test's start, never per loop.
+     */
+    public static String capNote(Map<String, Object> limits) {
+        return capNote(limits, false);
+    }
+
+    /** {@link #capNote(Map)} for a test that may be exempt from the Kinetic default ({@link #teamMax(boolean)}). */
+    public static String capNote(Map<String, Object> limits, boolean exemptFromDefault) {
+        double pc = number(limits, "powerCap", Double.NaN);
+        if (exemptFromDefault && !teamMaxSet() && finite(pc) && pc > KINETIC_DEFAULT_MAX_POWER + 1e-9) {
+            return "Output cap " + capText(KINETIC_DEFAULT_MAX_POWER)
+                    + " (Kinetic default) does not apply to Max speed: this test runs at up to "
+                    + capText(Math.min(pc, MAX_POWER_CAP)) + ".";
+        }
+        double t = teamMax(exemptFromDefault);
+        if (!finite(pc) || !(pc > t + 1e-9)) return null;
+        return outputCapLine() + ": this test runs at " + capText(t) + ", not " + capText(Math.min(pc, MAX_POWER_CAP))
+                + ".";
+    }
+
+    /** A cap as text: "0.6", "1.0", "0.75" (up to two decimals, at least one). */
+    static String capText(double v) {
+        String s = String.format(Locale.US, "%.2f", v);
+        return s.endsWith("0") ? s.substring(0, s.length() - 1) : s;
     }
 
     /** True for a number that is neither NaN nor infinite. */
@@ -42,21 +127,41 @@ public final class TuneLimits {
     }
 
     /**
-     * The power cap from {@code limits.powerCap}, or {@code def} when it is absent. Throws with a readable message when
-     * it is not above 0 or is above 1.
+     * The power cap from {@code limits.powerCap}, or {@code def} when it is absent, never above the team's output cap
+     * ({@link #teamMax()}): {@code min(cap, teamMax)}. Throws with a readable message when the given cap is not above 0
+     * or is above 1.
      */
     public static double powerCap(Map<String, Object> limits, double def) {
+        return powerCap(limits, def, false);
+    }
+
+    /**
+     * {@link #powerCap(Map, double)} with the Kinetic default skipped when {@code exemptFromDefault}
+     * ({@link #teamMax(boolean)}).
+     */
+    public static double powerCap(Map<String, Object> limits, double def, boolean exemptFromDefault) {
         double cap = number(limits, "powerCap", def);
         if (!(cap > 0) || cap > MAX_POWER_CAP) {
             throw new IllegalArgumentException("limits.powerCap must be above 0 and at most 1.");
         }
-        return cap;
+        return Math.min(cap, teamMax(exemptFromDefault));
     }
 
-    /** {@code power} clamped to {@code ±cap}; a non-finite power becomes 0 (never sent). */
+    /**
+     * {@code power} clamped to {@code ±min(cap, teamMax)} ({@link #teamMax()}); a non-finite power becomes 0 (never
+     * sent).
+     */
     public static double clampPower(double power, double cap) {
+        return clampPower(power, cap, false);
+    }
+
+    /**
+     * {@link #clampPower(double, double)} with the Kinetic default skipped when {@code exemptFromDefault}
+     * ({@link #teamMax(boolean)}).
+     */
+    public static double clampPower(double power, double cap, boolean exemptFromDefault) {
         if (!finite(power)) return 0;
-        double c = finite(cap) ? Math.min(Math.abs(cap), MAX_POWER_CAP) : 0;
+        double c = finite(cap) ? Math.min(Math.min(Math.abs(cap), MAX_POWER_CAP), teamMax(exemptFromDefault)) : 0;
         if (power > c) return c;
         if (power < -c) return -c;
         return power;
