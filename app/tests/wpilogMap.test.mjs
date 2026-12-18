@@ -275,7 +275,8 @@ test("an import keeps other tools' supported entries and skips the rest, with re
     [48, '/Gyro', 'float', [...f32]],
     [49, '/Ticks', 'int64', [...i64]],
     [50, '/Blob', 'raw', [1, 2]],
-    [51, '/Pose2d', 'struct:Pose2d', [1, 2]],
+    // a struct Kinetic does not decode (WPILib geometry structs are imported: tests/lib/wpilogStruct.test.mjs)
+    [51, '/Module', 'struct:SwerveModuleState', [1, 2]],
   ]) {
     const p = [0x00, ...u32(id), ...lenStr(name), ...lenStr(type), ...lenStr('')];
     extra.push(0x00, 0x00, p.length, 0, ...p, 0x00, id, payload.length, 80, ...payload);
@@ -287,7 +288,7 @@ test("an import keeps other tools' supported entries and skips the rest, with re
   assert.deepEqual(imp.skipped, [
     { name: '/', reason: 'it has no name' },
     { name: '/Blob', reason: 'Kinetic does not read type raw' },
-    { name: '/Pose2d', reason: 'Kinetic does not read type struct:Pose2d' },
+    { name: '/Module', reason: 'Kinetic does not read type struct:SwerveModuleState' },
   ]);
   const byName = Object.fromEntries(imp.topics.map((t) => [t.topic.name, t]));
   assert.deepEqual(byName['NT:/SmartDashboard/Speed'].samples, [{ us: 10, value: 2.5 }]);
