@@ -1,14 +1,17 @@
 // Tunables: try the robot's constants live, keep them on the robot, and write them back into the Java code.
 // Layout: page header with the actions (always visible; only the list scrolls), a filter bar, the group tree on the
 // left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a word
-// (Modified, Saved, Read-only), never with color alone.  @KineticTunable metadata adds a label (the Java name below
-// it), a description, units and range chips, and "Locked while running"; Snapshot shows the robot's paste-ready list
-// of tuned values; live Kinetic.pidf gains get their own group at the top.  Each field names its source in a badge
-// (Kinetic, FTC Dashboard @Config, or Panels @Configurable), and a field FTC Dashboard can change too says so.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+// (Modified, Saved; a lock with "Read-only" for screen readers), never with color alone.  @KineticTunable metadata
+// adds a label (the Java name below it), a description, units and range chips, and "Locked while running"; Snapshot
+// shows the robot's paste-ready list of tuned values; live Kinetic.pidf gains get their own group at the top.  A field
+// names its source in a badge
+// (Kinetic, FTC Dashboard @Config, or Panels @Configurable) when the page mixes sources or the field is not from
+// Kinetic, and a field FTC Dashboard can change too says so.  Read-only rows show their value as plain text; the group
+// header says why once.
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
-import type { TopicInfo, TunableField, TunableGroup } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+import { HTTP_ENDPOINTS, type TopicInfo, type TunableField, type TunableGroup } from '@shared/protocol';
+import { robotHttpUrl, useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
 import {
@@ -17,6 +20,8 @@ import {
   TunableSourceBadge,
   TunableSourceNote,
   formatTunableValue,
+  tunableArrayDepth,
+  tunableValuesEqual,
   useLiveTuningLocked,
   useTunableLock,
 } from '../components/tunables/TunableEditor';
@@ -26,9 +31,12 @@ import {
   rangeIgnored,
   rangeText,
   tunableSnapshot,
+  tunableSource,
   tunableTitle,
+  unitFromName,
   unitsOf,
 } from '../components/tunables/tunableMeta';
+import { NUMERIC_TYPES } from '../components/tunables/values';
 import { confirmRevertAll, revertableCount, revertField } from '../components/tunables/revertAll';
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
@@ -36,6 +44,7 @@ import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeM
 import { SnapshotModal } from './tunables/SnapshotModal';
 import {
   buildTree,
+  docExcerpt,
   fieldMatches,
   flattenTree,
   groupInSelection,
@@ -43,9 +52,13 @@ import {
   lookupDoc,
   markerClass,
   markerHint,
+  readOnlySummary,
+  shortValueText,
+  splitDocMarker,
   type FieldFilters,
   type TreeNode,
 } from './tunables/tree';
+import { robotFieldDocs } from './tunables/robotDocs';
 import { scrollBehavior } from '../lib/a11y';
 import { NotConnected } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
@@ -81,20 +94,69 @@ function softBreaks(text: string) {
 
 // ------------------------------------------------------------------------------------------------ row
 
-const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: TunableField; doc?: FieldDoc; connected: boolean }) {
+/** A field's help text: whole when short; a long one shows its start and a More button that opens the rest in place. */
+function DocText({ text, note, title }: { text: string; note: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const excerpt = docExcerpt(text);
+  return (
+    <div className="tn-doc" title={title}>
+      {note && <span className="tn-doc-note">({note}) </span>}
+      <span id={id}>{open || !excerpt ? text : excerpt}</span>
+      {excerpt && (
+        <>
+          {' '}
+          <button type="button" className="tn-doc-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+            {open ? 'Less' : 'More'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+const TunableRow = memo(function TunableRow({
+  field,
+  doc,
+  connected,
+  showSource,
+  sharedWith,
+  groupReason,
+}: {
+  field: TunableField;
+  doc?: FieldDoc;
+  connected: boolean;
+  /** The page has fields from more than one source, so every row names its source. */
+  showSource: boolean;
+  /** Title of the earlier row that shows the same doc (a comment shared by several fields), if any. */
+  sharedWith?: string;
+  /** The read-only reason the group header already states. */
+  groupReason: string;
+}) {
   const [busy, setBusy] = useState(false);
   const lockReason = useTunableLock(field);
   const isWide = /\[\]\[\]$/.test(field.type) || (/\[\]$/.test(field.type) && Array.isArray(field.value) && field.value.length > 4);
   const canRevert = connected && !field.readOnly && !lockReason && (field.modified || field.saved);
   const title = tunableTitle(field);
   const hasLabel = title !== field.name;
-  // The declared description first; the Javadoc from the project sources only when the robot code has none.
+  // The declared description first; the Javadoc from the project sources only when the robot code has none.  The
+  // marker badge already says TUNE / FIXED / VERIFY / ADD, so the doc text drops that word.
   const description = typeof field.description === 'string' ? field.description.trim() : '';
-  const help = description || doc?.doc || '';
+  const docText = !description && doc?.doc ? splitDocMarker(doc.doc, doc.marker) : null;
+  const help = description || docText?.text || '';
   const helpTitle = description ? description : doc?.doc ? `${doc.doc}\n\n${doc.file}:${doc.line}` : '';
   const units = unitsOf(field);
-  const range = rangeText(field, !units);
+  const nameUnit = unitFromName(field);
+  const ro = !!field.readOnly;
+  // The number editor and the read-only value print the units beside the value, so those rows need no units chip.
+  const unitsShown = NUMERIC_TYPES.has(field.type) || ro;
+  // A table whose columns have different units ("in, ticks/s") gets one range for all columns: no unit after it.
+  const mixedUnits = tunableArrayDepth(field.type) >= 2 && units.includes(',');
+  const rangeWords = rangeText(field, !mixedUnits && (unitsShown || !units));
+  const range =
+    mixedUnits && rangeWords && !rangeWords.startsWith('Step') ? `Values ${rangeWords.charAt(0).toLowerCase()}${rangeWords.slice(1)}` : rangeWords;
   const ignored = rangeIgnored(field);
+  const roReason = typeof field.readOnlyReason === 'string' ? field.readOnlyReason.trim() : '';
 
   const revert = async () => {
     setBusy(true);
@@ -106,11 +168,13 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
   };
 
   const defaultText = formatTunableValue(field.defaultValue);
+  const defaultShort = shortValueText(field.defaultValue, field.type);
+  const valueText = formatTunableValue(field.value);
+  const valueShort = shortValueText(field.value, field.type);
+  // A read-only row shows its value once: Default only when the value differs from it.
+  const showDefault = !ro || !tunableValuesEqual(field.value, field.defaultValue);
   return (
-    <div
-      className={`tn-row ${isWide ? 'wide' : ''} ${field.readOnly ? 'ro' : ''} ${field.modified && !field.readOnly ? 'modified' : ''}`}
-      data-tid={field.id}
-    >
+    <div className={`tn-row ${isWide ? 'wide' : ''} ${ro ? 'ro' : ''} ${field.modified && !ro ? 'modified' : ''}`} data-tid={field.id}>
       <div className="tn-name-cell">
         <div className="tn-name-line">
           <span className={`tn-name ${hasLabel ? 'tn-label' : 'mono'}`} title={field.id}>
@@ -128,16 +192,24 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
             {softBreaks(field.name)}
           </div>
         )}
-        {help && (
-          <div className="tn-doc" title={helpTitle}>
-            {help}
-          </div>
-        )}
+        {help &&
+          (sharedWith ? (
+            <div className="tn-doc tn-doc-shared" title={helpTitle}>
+              Shared note: see <span className="mono">{softBreaks(sharedWith)}</span>
+            </div>
+          ) : (
+            <DocText text={help} note={docText?.note ?? ''} title={helpTitle} />
+          ))}
         <div className="tn-meta-chips">
-          <TunableSourceBadge field={field} />
-          {units && (
+          {(showSource || tunableSource(field) !== 'kinetic') && <TunableSourceBadge field={field} />}
+          {units && !unitsShown && (
             <span className="chip tn-meta-chip" title="Units">
               {units}
+            </span>
+          )}
+          {nameUnit && (
+            <span className="chip tn-meta-chip tn-unit-guess" title="Unit from the name">
+              {nameUnit}
             </span>
           )}
           {range && (
@@ -157,35 +229,44 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
           )}
         </div>
         <TunableSourceNote field={field} />
-        {field.readOnly && field.readOnlyReason && (
-          <div className="tn-ro-reason" title={field.readOnlyReason}>
-            {field.readOnlyReason}
+        {ro && roReason && roReason !== groupReason && (
+          <div className="tn-ro-reason" title={roReason}>
+            {roReason}
           </div>
         )}
       </div>
       <div className="tn-edit-cell">
-        <TunableEditor field={field} />
-        {!field.readOnly && lockReason === LOCK_REASON.running && (
+        {ro ? (
+          <div className="tn-ro-value">
+            <span className="tn-ro-lock" title={roReason || 'This field cannot be tuned live.'}>
+              <Icon d={IC.lock} size={12} />
+              <span className="sr-only">Read-only{roReason ? ` (${roReason})` : ''}: </span>
+            </span>
+            <span className="mono" title={valueShort !== valueText ? valueText : undefined}>
+              {valueShort}
+              {units && <span className="tn-ro-units"> {units}</span>}
+            </span>
+          </div>
+        ) : (
+          <TunableEditor field={field} />
+        )}
+        {!ro && lockReason === LOCK_REASON.running && (
           <div className="tn-lock-note">
             <Icon d={IC.lock} size={12} /> {lockReason}
           </div>
         )}
       </div>
       <div className="tn-status-cell">
-        <div className="tn-default mono" title={`Compiled default: ${defaultText}`}>
-          <span className="tn-default-label">Default</span> {softBreaks(defaultText)}
-        </div>
+        {showDefault && (
+          <div className="tn-default mono" title={`Compiled default: ${defaultText}`}>
+            <span className="tn-default-label">Default</span> {softBreaks(defaultShort)}
+          </div>
+        )}
         <div className="tn-states">
-          {field.readOnly ? (
-            <span className="badge off tn-state" title={field.readOnlyReason || 'This field cannot be tuned live.'}>
-              <Icon d={IC.lock} size={12} /> Read-only
+          {field.modified && !ro && (
+            <span className="badge info tn-state" title="Differs from the value compiled into the code">
+              <Icon d={IC.pencil} size={12} /> Modified
             </span>
-          ) : (
-            field.modified && (
-              <span className="badge info tn-state" title="Differs from the value compiled into the code">
-                <Icon d={IC.pencil} size={12} /> Modified
-              </span>
-            )
           )}
           {field.saved && (
             <span className="badge ok tn-state" title="An override is saved on the robot and applied every time the robot starts.">
@@ -195,15 +276,16 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
         </div>
       </div>
       <div className="tn-actions">
-        {!field.readOnly && (
+        {!ro && (
+          // Icon only, and hidden (its track kept, so rows stay aligned) while there is nothing to revert.
           <button
-            className={`btn small ghost tn-revert ${busy ? 'busy' : ''}`}
+            className={`btn small ghost icon tn-revert ${field.modified || field.saved ? '' : 'idle'} ${busy ? 'busy' : ''}`}
             disabled={!canRevert || busy}
             onClick={revert}
-            title={lockReason ? `${lockReason}.` : 'Back to the compiled default (also forgets the value saved on the robot)'}
+            title={lockReason ? `${lockReason}.` : 'Revert: back to the compiled default (also forgets the value saved on the robot)'}
             aria-label={`Revert ${title}`}
           >
-            {!busy && <Icon d={IC.revert} size={13} />} Revert
+            {!busy && <Icon d={IC.revert} size={14} />}
           </button>
         )}
       </div>
@@ -220,6 +302,7 @@ const GroupSection = memo(function GroupSection({
   onToggle,
   docs,
   connected,
+  showSource,
 }: {
   group: TunableGroup;
   fields: TunableField[];
@@ -227,9 +310,27 @@ const GroupSection = memo(function GroupSection({
   onToggle(name: string): void;
   docs: Map<string, FieldDoc>;
   connected: boolean;
+  showSource: boolean;
 }) {
   const modified = fields.filter((f) => f.modified && !f.readOnly).length;
   const saved = fields.filter((f) => f.saved).length;
+  // The read-only reason is said once, in the header, instead of on every row.
+  const ro = useMemo(() => readOnlySummary(fields), [fields]);
+  const roLabel = ro.count === fields.length ? (fields.length > 1 ? 'All read-only' : 'Read-only') : `${ro.count} read-only`;
+  // One comment above several fields (javaSource copies it to each): in full on the first row, a pointer on the rest.
+  const rows = useMemo(() => {
+    const firstByDoc = new Map<string, string>();
+    return fields.map((f) => {
+      const doc = lookupDoc(docs, f);
+      let sharedWith: string | undefined;
+      const described = typeof f.description === 'string' && f.description.trim() !== '';
+      if (doc?.doc && !described) {
+        sharedWith = firstByDoc.get(doc.doc);
+        if (sharedWith === undefined) firstByDoc.set(doc.doc, tunableTitle(f));
+      }
+      return { field: f, doc, sharedWith };
+    });
+  }, [fields, docs]);
   const parts = group.name.split('.');
   const last = parts.pop();
   // The declared label replaces the class path; the class name stays in the tooltip.
@@ -252,6 +353,12 @@ const GroupSection = memo(function GroupSection({
           )}
         </span>
         <span className="tn-group-meta">
+          {ro.count > 0 && (
+            <span className="tn-group-ro" title={ro.reason || undefined}>
+              <Icon d={IC.lock} size={12} /> {roLabel}
+              {ro.short && <span className="tn-group-ro-why">: {ro.short}</span>}
+            </span>
+          )}
           {modified > 0 && (
             <span className="badge info">
               <Icon d={IC.pencil} size={12} /> {modified} modified
@@ -268,8 +375,31 @@ const GroupSection = memo(function GroupSection({
       {!collapsed && (
         <div className="tn-group-body">
           {description && <p className="tn-group-desc">{description}</p>}
-          {fields.map((f) => (
-            <TunableRow key={f.id} field={f} doc={lookupDoc(docs, f)} connected={connected} />
+          {ro.reason && (
+            <p className="tn-group-desc tn-group-ro-note">
+              <Icon d={IC.lock} size={12} />
+              <span>
+                {ro.short ? (
+                  <>
+                    <code className="mono">{ro.short}</code>
+                    {ro.reason.slice(ro.reason.indexOf(':'))}
+                  </>
+                ) : (
+                  ro.reason
+                )}
+              </span>
+            </p>
+          )}
+          {rows.map(({ field, doc, sharedWith }) => (
+            <TunableRow
+              key={field.id}
+              field={field}
+              doc={doc}
+              connected={connected}
+              showSource={showSource}
+              sharedWith={sharedWith}
+              groupReason={ro.reason}
+            />
           ))}
         </div>
       )}
@@ -451,6 +581,11 @@ function TreeView({
 
 // ------------------------------------------------------------------------------------------------ page
 
+/** A group whose fields are all read-only starts closed (its header says why); every other group starts open. */
+function startsCollapsed(g: TunableGroup | undefined): boolean {
+  return !!g && g.fields.length > 0 && g.fields.every((f) => f.readOnly);
+}
+
 export default function TunablesPage() {
   const groups = useRobot((s) => s.tunables);
   const status = useRobot((s) => s.status);
@@ -460,11 +595,14 @@ export default function TunablesPage() {
   const navParams = useNav((s) => s.params);
   const connected = status === 'connected';
   const [projectDir] = useProjectDir();
+  const robotHasSource = useRobot((s) => s.hello?.features.source === true && !!s.hello?.build && s.source !== 'replay');
+  const buildKey = useRobot((s) => `${s.host}:${s.port}|${s.hello?.build?.commit ?? s.hello?.build?.time ?? ''}`);
 
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<FieldFilters>({ modified: false, saved: false, readOnly: false });
   const [selection, setSelection] = useState<string | null>(null);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+  // Groups the user opened or closed: a group whose fields are all read-only starts closed, every other group open.
+  const [toggledGroups, setToggledGroups] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState<'save' | 'revert' | 'write' | null>(null);
   const [diff, setDiff] = useState<WriteToCodeState | null>(null);
   const [snapOpen, setSnapOpen] = useState(false);
@@ -477,6 +615,8 @@ export default function TunablesPage() {
   const modifiedFields = useMemo(() => allFields.filter((f) => f.modified && !f.readOnly), [allFields]);
   const savedCount = useMemo(() => allFields.filter((f) => f.saved).length, [allFields]);
   const roCount = useMemo(() => allFields.filter((f) => f.readOnly).length, [allFields]);
+  // The source badge only when the fields come from more than one source (a field not from Kinetic always shows it).
+  const showSource = useMemo(() => new Set(allFields.map((f) => tunableSource(f))).size > 1, [allFields]);
   const gainTopics = useMemo(() => liveGainTopics(topics), [topics]);
   // The robot's snapshot text and overrides count (tunablesInfo) arrive only with a full tunables list, so after a
   // live change they are stale.  The same text in the same format is rebuilt from the current fields instead.
@@ -488,19 +628,21 @@ export default function TunablesPage() {
     if (!snapshot) setSnapOpen(false);
   }, [snapshot]);
 
-  // Field Javadoc + markers from the project sources (desktop app with a project folder only; silent otherwise).
+  // Field Javadoc + markers: from the project sources in the desktop app with a project folder, else from the robot's
+  // source snapshot (/api/source.zip, read once per robot build).  Silent when neither has them.
   const classKey = useMemo(() => Array.from(new Set(groups.map((g) => g.className))).sort().join('|'), [groups]);
+  const fromProject = isElectron && !!projectDir;
   useEffect(() => {
-    if (!isElectron || !projectDir || !classKey) return;
+    if (!classKey) return;
+    if (!fromProject && !(connected && robotHasSource)) return;
     let alive = true;
-    native.source
-      .fieldDocs(projectDir, classKey.split('|'))
-      .then((d) => alive && setDocs(indexDocs(Array.isArray(d) ? d : [])))
-      .catch(() => alive && setDocs(new Map()));
+    const names = classKey.split('|');
+    const load = fromProject ? native.source.fieldDocs(projectDir, names) : robotFieldDocs(robotHttpUrl(HTTP_ENDPOINTS.sourceZip), buildKey, names);
+    load.then((d) => alive && setDocs(indexDocs(Array.isArray(d) ? d : []))).catch(() => alive && setDocs(new Map()));
     return () => {
       alive = false;
     };
-  }, [projectDir, classKey]);
+  }, [fromProject, projectDir, classKey, connected, robotHasSource, buildKey]);
 
   // Ctrl+F (Cmd+F on macOS) focuses the search box.
   useEffect(() => {
@@ -526,10 +668,12 @@ export default function TunablesPage() {
     setSearch('');
     setFilters({ modified: false, saved: false, readOnly: false });
     setSelection(null);
-    setCollapsedGroups((s) => {
-      if (!s.has(field.group)) return s;
+    const closedByDefault = startsCollapsed(groups.find((g) => g.name === field.group));
+    setToggledGroups((s) => {
+      if (s.has(field.group) === closedByDefault) return s;
       const n = new Set(s);
-      n.delete(field.group);
+      if (closedByDefault) n.add(field.group);
+      else n.delete(field.group);
       return n;
     });
     window.setTimeout(() => {
@@ -539,7 +683,7 @@ export default function TunablesPage() {
         restartAnimation(el, 'tn-focus');
       }
     }, 80);
-  }, [navParams, allFields]);
+  }, [navParams, allFields, groups]);
 
   const terms = useMemo(
     () =>
@@ -565,7 +709,7 @@ export default function TunablesPage() {
 
   const toggleGroup = useCallback(
     (name: string) =>
-      setCollapsedGroups((s) => {
+      setToggledGroups((s) => {
         const n = new Set(s);
         if (n.has(name)) n.delete(name);
         else n.add(name);
@@ -573,6 +717,11 @@ export default function TunablesPage() {
       }),
     [],
   );
+  // Picking a group in the tree opens it, also one whose fields are all read-only (closed by default).
+  useEffect(() => {
+    if (!selection || !startsCollapsed(useRobot.getState().tunables.find((g) => g.name === selection))) return;
+    setToggledGroups((s) => (s.has(selection) ? s : new Set(s).add(selection)));
+  }, [selection]);
 
   const clearFilters = () => {
     setSearch('');
@@ -676,7 +825,7 @@ export default function TunablesPage() {
         </button>
         <button
           className={`btn primary ${busy === 'write' ? 'busy' : ''}`}
-          disabled={busy != null || (!modifiedFields.length && isElectron)}
+          disabled={busy != null || !isElectron || !modifiedFields.length}
           onClick={() => void previewWrite()}
           title={
             isElectron
@@ -726,6 +875,8 @@ export default function TunablesPage() {
   }
 
   const projectName = projectDir ? projectDir.split(/[\\/]/).filter(Boolean).pop() : '';
+  // Doc search only when there are docs to search (robot descriptions, or Javadoc from the project or the robot).
+  const hasDocs = docs.size > 0 || allFields.some((f) => typeof f.description === 'string' && f.description.trim() !== '');
 
   return (
     <div className="tn-page page-anim">
@@ -750,14 +901,14 @@ export default function TunablesPage() {
           <input
             ref={searchRef}
             className="input tn-search"
-            placeholder="Search name, group, or doc"
+            placeholder={hasDocs ? 'Search name, group, or doc' : 'Search name or group'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') setSearch('');
             }}
             aria-label="Search tunables"
-            title={`Search name, group, type, or doc (${shortcutLabel('Ctrl+F')})`}
+            title={`${hasDocs ? 'Search name, group, type, or doc' : 'Search name, group, or type'} (${shortcutLabel('Ctrl+F')})`}
           />
           <span className="kbd tn-search-kbd" aria-hidden="true">
             {shortcutLabel('Ctrl+F')}
@@ -842,10 +993,11 @@ export default function TunablesPage() {
                   key={group.name}
                   group={group}
                   fields={fields}
-                  collapsed={collapsedGroups.has(group.name) && !filtering}
+                  collapsed={startsCollapsed(group) !== toggledGroups.has(group.name) && !filtering}
                   onToggle={toggleGroup}
                   docs={docs}
                   connected={connected}
+                  showSource={showSource}
                 />
               ))}
             </>

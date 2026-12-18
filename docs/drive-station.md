@@ -4,7 +4,7 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 
 ## Run an OpMode
 
-1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top.
+1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top. Your groups come first, then Kinetic's own group, then OpModes with no group (**Built-in** for the SDK's built-in tests). Numbers in names sort as numbers, so a group or OpMode named with a leading number (`0 Competition`, `00 Robot Check`) comes first, and the group heading leaves that number out.
 2. **INIT** (purple). The robot runs the OpMode's INIT code; its telemetry appears.
 3. **START** (green). For Autonomous OpModes a countdown of the AUTO period runs (30 seconds for BIOBUZZ and with **None**: the length comes from the [season rules](settings.md#season-rules)); TeleOp shows the time since START.
 4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red **STOP** button in the connection bar (or **Robot > Stop the OpMode**) works on every page.

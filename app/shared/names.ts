@@ -12,6 +12,8 @@ export const DEFAULT_TASK = ':TeamCode:assembleDebug';
 /** The debug APK inside an FTC project ('/'-separated; split it for an OS path). */
 export const APK_REL = 'TeamCode/build/outputs/apk/debug/TeamCode-debug.apk';
 export const WIFI_ADB = '192.168.43.1:5555';
+/** The desktop app's releases page (the updater's release notes and downloads, and the browser build's download link). */
+export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
 export const DEFAULT_COMMIT_MESSAGE = `Tuned values from ${PRODUCT}`;
 /** URL scheme the main process uses to serve local images (docs pictures). */
 export const LOCAL_FILE_SCHEME = `${LIB}-file`;

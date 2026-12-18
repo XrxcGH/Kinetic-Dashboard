@@ -44,6 +44,32 @@ export function unitsOf(f: Pick<TunableField, 'units'>): string {
   return typeof f.units === 'string' ? f.units.trim() : '';
 }
 
+/** Name endings that state a unit (checked in order, so IN_PER_SEC wins over SEC), for fields that send no units. */
+const NAME_UNITS: [RegExp, string][] = [
+  [/_(IN_PER_SEC|IN_S|IPS)$/, 'in/s'],
+  [/_(DEG_PER_SEC|DEG_S)$/, 'deg/s'],
+  [/_(RAD_PER_SEC|RAD_S)$/, 'rad/s'],
+  [/_(TICKS_PER_SEC|TPS)$/, 'ticks/s'],
+  [/_RPM$/, 'rpm'],
+  [/_(MS|MILLIS)$/, 'ms'],
+  [/_(SEC|SECS|SECONDS)$/, 's'],
+  [/_(IN|INCHES)$/, 'in'],
+  [/_(DEG|DEGREES)$/, 'deg'],
+  [/_(RAD|RADIANS)$/, 'rad'],
+  [/_MM$/, 'mm'],
+  [/_CM$/, 'cm'],
+];
+
+/**
+ * The unit an UPPER_SNAKE field name ends in (AIM_SPINUP_SEC -> "s", DRIVE_SPEED_IN_PER_SEC -> "in/s"), or '' when
+ * the field sends its own units or the name states none.  Only for numbers and lists of numbers.
+ */
+export function unitFromName(f: Pick<TunableField, 'name' | 'type' | 'units'>): string {
+  if (unitsOf(f) || !/^(double|float|int|long|short|byte)(\[\])*$/.test(f.type)) return '';
+  for (const [re, unit] of NAME_UNITS) if (re.test(f.name)) return unit;
+  return '';
+}
+
 /** true when the robot refuses a change to this field right now: `whileRunning = false` and an OpMode is running. */
 export function whileRunningBlocked(f: Pick<TunableField, 'whileRunning'>, opState: OpModeRunState | string | null | undefined): boolean {
   return f.whileRunning === false && opState === 'RUNNING';

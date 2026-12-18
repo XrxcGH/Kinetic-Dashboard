@@ -11,6 +11,7 @@ import { scrollBehavior } from '../../lib/a11y';
 import { useRouteProgress, useTopicNamesOfKind } from '../../robot/discover';
 import { fmt1, fmtCount, parseRoutePlan, planDurationSec, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from '../../field/routePlan';
 import { Empty, Icon } from '../../components/panelKit';
+import { useOpModeSeen } from '../../widgets/basic/common';
 import './routeSteps.css';
 
 // ------------------------------------------------------------------------------------------------ glyphs
@@ -201,6 +202,7 @@ export function RouteSteps({ topic }: { topic?: string }) {
   const plan = useMemo(() => parseRoutePlan(raw), [raw]);
   const current = useRouteProgress(name);
   const listRef = useRef<HTMLOListElement>(null);
+  const opModeSeen = useOpModeSeen();
 
   // Keep the current step in view inside the list (only the list scrolls, never the page).
   useEffect(() => {
@@ -215,11 +217,16 @@ export function RouteSteps({ topic }: { topic?: string }) {
     }
   }, [current, plan]);
 
+  // Before an OpMode runs, most robots publish no route yet: say so, and keep the setup help for after one has run.
   if (!name)
-    return (
-      <Empty icon={<Icon name="flag" size={22} />} title="No planned route yet" small>
+    return opModeSeen ? (
+      <Empty icon={<Icon name="flag" size={22} />} title="No planned route" small>
         The robot code publishes its autonomous plan with <code>Kinetic.route("Auto")</code>, and this list and the field
         show it. See the Robot API (docs/robot-api.md).
+      </Empty>
+    ) : (
+      <Empty icon={<Icon name="flag" size={22} />} title="No planned route yet" small>
+        Routes usually appear once an Autonomous OpMode is in INIT.
       </Empty>
     );
 

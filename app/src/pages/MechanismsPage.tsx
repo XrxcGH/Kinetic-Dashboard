@@ -303,7 +303,9 @@ function ProjectBar() {
         </p>
         <p className="mx-project-where" title={none ? undefined : locationLabel(location)}>
           {none
-            ? 'Mechanisms are kept in the Auto Builder project. Open your project folder to see the ones set up before.'
+            ? isElectron
+              ? "Mechanisms are kept in the Auto Builder project. Open your project folder, or the robot's copy, to see the ones set up before."
+              : 'Mechanisms are kept in the Auto Builder project. Open it from the robot to see the ones set up before.'
             : location.kind === 'project'
               ? locationLabel(location)
               : 'Saved with the autos on the robot.'}
@@ -315,7 +317,7 @@ function ProjectBar() {
             <Icon name="folder" size={14} /> Open project folder
           </button>
         )}
-        {none && !isElectron && connected && (
+        {none && connected && (
           <button type="button" className="btn small" onClick={() => void openRobot()} disabled={!!busy}>
             <Icon name="robot" size={14} /> Open from the robot
           </button>
@@ -467,6 +469,8 @@ function Rail({ steps, current }: { steps: RailStep[]; current: MechStepId }) {
 // ------------------------------------------------------------------------------------------------ cards
 
 function MechanismCards({ entries, selected, drafting }: { entries: MechanismEntry[]; selected: string | null; drafting: boolean }) {
+  // With no mechanisms yet, the empty state below has the New mechanism button: no second one up here until a draft starts.
+  if (!entries.length && !drafting) return null;
   return (
     <section className="mx-cards" aria-label="Mechanisms">
       <ul className="mx-card-list">
@@ -927,8 +931,21 @@ export default function MechanismsPage() {
               ? 'Choose a mechanism above to continue its setup, or start a new one.'
               : 'Start with the mechanism you want to tune first. Kinetic walks you through its devices, a hand calibration, a direction check, and tuning, then writes the code.'}
           </p>
+          {!mech.entries.length && (
+            <ol className="mx-steps" aria-label="The setup steps">
+              {STEP_ORDER.map((id, i) => (
+                <li key={id} className="mx-steps-item">
+                  <span className="mx-steps-num" aria-hidden>
+                    {i + 1}
+                  </span>
+                  {STEP_LABELS[id]}
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="mx-actions">
-            <button type="button" className="btn primary small" onClick={startDraft}>
+            {/* With no mechanisms there is no New mechanism card above, so this button carries its marker. */}
+            <button type="button" className="btn primary small" onClick={startDraft} data-mech-new={mech.entries.length ? undefined : ''}>
               <Icon name="plus" size={14} /> New mechanism
             </button>
             <button type="button" className="btn small" onClick={() => navigate('hardware')} title="Hardware: the robot's configured devices and the Device Tester">

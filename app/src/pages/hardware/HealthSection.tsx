@@ -232,7 +232,7 @@ function HubsCard() {
               <span>Turn on Live hub readings to see each hub's voltage, current, and temperature.</span>
             </div>
           )}
-          <MotorCurrentTable title="Motor current" />
+          <MotorCurrentTable title="Motor current" page />
         </div>
       </PanelCard>
     </div>

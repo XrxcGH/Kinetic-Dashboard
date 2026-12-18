@@ -17,6 +17,7 @@ import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
+import { opModeGroups } from '../lib/opModeOrder';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
@@ -196,14 +197,7 @@ export function OpModeRunner({
   const [stopAtZero, setStopAtZero] = usePersistentState<boolean>(storageKey + '.stopAtZero', true);
   const { busy, act } = useOpModeActions();
   const list = useMemo(() => opModes.filter((o) => !flavor || o.flavor === flavor), [opModes, flavor]);
-  const groups = useMemo(() => {
-    const m = new Map<string, OpModeInfo[]>();
-    for (const o of list) {
-      const g = o.group || '(no group)';
-      m.set(g, [...(m.get(g) ?? []), o]);
-    }
-    return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [list]);
+  const groups = useMemo(() => opModeGroups(list), [list]);
   const active = state && state.name && state.name !== '$Stop$Robot$' && state.state !== 'STOPPED' ? state : null;
   const running = active?.state === 'RUNNING';
   const elapsed = useStateElapsed(!!active);
@@ -508,9 +502,9 @@ export function OpModeRunner({
           style={{ width: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
         >
           <option value="">{list.length || !connected ? 'Choose an OpMode…' : 'No OpModes of this kind'}</option>
-          {groups.map(([g, items]) => (
-            <optgroup key={g} label={g}>
-              {items.map((o) => (
+          {groups.map((g) => (
+            <optgroup key={g.group || '_'} label={g.label}>
+              {g.items.map((o) => (
                 <option key={o.name} value={o.name}>
                   {o.name}
                 </option>

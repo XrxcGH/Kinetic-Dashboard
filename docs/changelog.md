@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- Robot library: the Kinetic log no longer shows the newest lines twice after a new connection. A connection is logged once it has lasted 2 s, and shorter ones are summed up in at most one line a minute. Gamepad and hardware monitor on/off lines are now debug. An empty build user or computer is left out. The Limelight and a camera added by URL accept `?fps=N` to limit one viewer's frame rate, and a robot camera on a dashboard card now asks for 10 frames per second.
+
 ## 1.9.3
 
 - **Test Day**: a step can name Kinetic checks, and with a robot connected it shows what Kinetic found: the battery at rest, the SDK and RC app versions, the Robot Controller name, the configuration, device names, hub status, firmware, voltages, hub warnings, bulk reads, faults, and the Robot check. **Accept** marks the step and saves the evidence as a capture, and **Accept all suggestions** does it for every step that is not done yet. Nothing is marked without a click. **Read now** reads the hubs for 3 seconds when hub readings are off.

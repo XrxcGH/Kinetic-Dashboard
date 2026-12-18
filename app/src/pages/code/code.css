@@ -4,6 +4,17 @@
    keyframes from here.  Motion uses the shared tokens and is switched off under prefers-reduced-motion. */
 
 /* ================================================================ Code & Deploy */
+/* The browser build's desktop-only placeholder (Code & Deploy, Code Editor, and Help): a centered panel, not a strip. */
+.cd-desktop-only {
+  max-width: 640px;
+  margin: var(--space-8, 32px) auto 0;
+}
+/* The project folder's own name is the part that matters: the folders in front give up all their room first, and the
+   name is cut only when it is wider than the whole well. */
+.cd-path .pg-path-tail {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 .cd-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));

@@ -33,6 +33,8 @@ export function CornerDiagram({ setup }: { setup: DriveSetup }) {
           <g key={c} className="dt-dg-wheel">
             <rect x={p.x - 14} y={p.y - 22} width="28" height="44" rx="5" />
             {!tank && <path d={c === 'fl' || c === 'br' ? `M${p.x - 10} ${p.y + 14} L${p.x + 10} ${p.y - 14}` : `M${p.x - 10} ${p.y - 14} L${p.x + 10} ${p.y + 14}`} className="dt-dg-roller" />}
+            {/* A plate behind the corner name, so the roller line does not strike through it. */}
+            {!tank && <rect x={p.x - 11} y={p.y - 7} width="22" height="15" rx="3" className="dt-dg-label-bg" />}
             <text x={p.x} y={p.y + 4} textAnchor="middle" className="dt-dg-text dt-dg-label">
               {(tank ? TANK_SHORT : SHORT)[c]}
             </text>

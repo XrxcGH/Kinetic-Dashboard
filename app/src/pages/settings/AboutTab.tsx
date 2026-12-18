@@ -54,7 +54,7 @@ export function AboutTab() {
           </span>
           <span>Code on the robot</span>
           <span className="mono settings-break">
-            {hello?.build?.commit ? `${buildLabel(hello.build)} · ${hello.build.time ?? ''}` : '—'}
+            {hello?.build?.commit ? [buildLabel(hello.build), hello.build.time].filter(Boolean).join(' · ') : '—'}
           </span>
           {info && (
             <>

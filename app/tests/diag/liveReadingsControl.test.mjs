@@ -60,6 +60,9 @@ test('the health cards: one Live hub readings switch each, hub readings only, no
   assert.ok(!/\.set\(/.test(motor), 'the motor current sends nothing itself');
   assert.ok(!/<button\b/.test(motor), 'no button in the motor current hint');
   assert.match(motor, /Turn on the Hardware page's Live readings at/);
+  // On the Hardware page itself the hint points to the control at the top of the page, not to "the Hardware page".
+  assert.match(motor, /Motor current needs Live readings at \$\{MOTOR_CURRENT_MAX_HZ\} Hz or slower\. Turn them on at the top of this page\./);
+  assert.match(read('pages/hardware/HealthSection.tsx'), /<MotorCurrentTable title="Motor current" page \/>/);
 });
 
 test('the every-device control is on the Hardware page once, not on the Hubs card', () => {

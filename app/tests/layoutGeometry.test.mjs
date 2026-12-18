@@ -203,9 +203,9 @@ test('fitScale: scales down to fit, rounded down to a thousandth, so the scaled 
   assert.ok((24 * 64 + 10) * s <= 1120 && (13 * 64 + 10) * s <= 587, 'the scaled layout fits the view');
 });
 
-test('fitScale: opening the side panel narrows the area, so the whole layout gets smaller', () => {
+test('fitScale: a narrower area is bound by the width, so the whole layout gets smaller', () => {
   const closed = fitScale(DESIGN, { w: 1674, h: 899 }, 64, 10);
-  // the side panel (304 px and its 10 px gap) beside the grid: 1360 px wide, now bound by the width
+  // 314 px narrower (the width of the side panel and its gap, when it sat beside the grid): 1360 px wide, bound by the width
   const open = fitScale(DESIGN, { w: 1360, h: 899 }, 64, 10);
   assert.equal(open, 0.879);
   assert.ok(open < closed);
@@ -238,7 +238,7 @@ test('fitOffset: the scaled layout is centered in the view', () => {
   // the spare room splits evenly: left + layout + right is the view
   assert.ok(Math.abs((2 * o.x + 1546) * s - view.w) < 0.01, `width ${(2 * o.x + 1546) * s}`);
   assert.ok(o.y >= 0 && o.y < 1, 'the bound side has (almost) no spare room');
-  // the side panel open: bound by the width, the spare room is above and below
+  // a narrower view: bound by the width, the spare room is above and below
   const open = { w: 1360, h: 899 };
   const so = fitScale(DESIGN, open, 64, 10);
   const oo = fitOffset(DESIGN, open, 64, 10, so);

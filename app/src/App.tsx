@@ -58,6 +58,27 @@ export default function App() {
   const navPages = useNavPages(page.id);
   const sections = Array.from(new Set(navPages.map((p) => p.section)));
 
+  // The menu fits most windows; in a short one (or at a large UI scale) it scrolls.  Then the open page's item scrolls
+  // into view, and the foot fades the items above it while more are below.
+  const navRef = useRef<HTMLElement>(null);
+  const [navMore, setNavMore] = useState(false);
+  useEffect(() => {
+    navRef.current?.querySelector('.nav-item.active')?.scrollIntoView({ block: 'nearest' });
+  }, [page.id]);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const update = () => setNavMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, [navPages.length]);
+
   // The window title (taskbar and Alt+Tab): "Dashboard · Match day — Kinetic"; the layout comes from the page's title
   // bar contribution (only the Dashboard has one).
   const layoutName = useTitleBar((s) => (s.pageId === page.id ? s.context : null));
@@ -73,6 +94,7 @@ export default function App() {
       <TitleBar pageId={page.id} pageLabel={page.label} />
       <div className={`app app-body ${collapsed ? 'nav-collapsed' : ''} ${overlay ? 'nav-overlay' : ''}`}>
         <nav
+          ref={navRef}
           className="nav"
           aria-label="Pages"
           // The overlay menu (narrow windows) closes with Escape and when the focus leaves it, so Tab never walks into
@@ -116,7 +138,7 @@ export default function App() {
                 ))}
             </div>
           ))}
-          <div className="nav-foot">
+          <div className={`nav-foot${navMore ? ' has-more' : ''}`}>
             <button
               ref={toggleRef}
               className="nav-collapse-btn"

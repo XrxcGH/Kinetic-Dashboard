@@ -14,9 +14,11 @@ import {
 } from '../controllers/bindingsModel.ts';
 import { findProfileByName, importProfile, parseProfileJson, profileJsonText } from '../controllers/bindingsIO.ts';
 import { profileActions, robotActions, type ActionSources } from '../controllers/actionSuggest.ts';
+import { robotLabeledOpModes } from '../controllers/importRobot.ts';
+import { opModeGroups } from '../lib/opModeOrder';
 import {
   checkProjectFile, chooseMapFor, deleteBindingWithUndo, deleteProfileRecorded, flushControls, loadProjectCopy, saveUserBinding, updateControls,
-  useActiveSelection, useControlsProjectDir, useControlsSettings, useControlsStore, useMergedView,
+  useActiveSelection, useControlsProjectDir, useControlsSettings, useControlsStore, useLastOpMode, useMergedView,
 } from '../controllers/bindingsStore';
 import { useProjectCommands } from '../controllers/projectCommands';
 import { setLaptopFamilyChooser, useLaptopPadList } from '../controllers/laptopInput';
@@ -71,11 +73,20 @@ export default function ControllersPage() {
   const settings = useControlsSettings();
   const { profile, map, robotName, activeOpMode } = useActiveSelection();
   const chosen = useControlsStore((s) => (profile ? !!s.chosenMap[profile.id] : false));
-  const { rows, robot, robotMaps } = useMergedView(map, activeOpMode);
+  // TeleOps in Driver Station order; with no OpMode running, the labels of the last one run (or the first labeled TeleOp)
+  const teleOps = useMemo(() => opModeGroups((opModes ?? []).filter((o) => o.flavor === 'TELEOP')).flatMap((g) => g.items.map((o) => o.name)), [opModes]);
+  const lastRun = useLastOpMode(robotName);
+  const [robotPick, setRobotPick] = useState<string | null>(null);
+  // a robot OpMode picked under Labels shows while no OpMode runs; a running OpMode (or a picked saved map) wins
+  const shownPick = chosen || activeOpMode ? null : robotPick;
+  const { rows, robot, robotMaps, fallback } = useMergedView(map, activeOpMode, { pick: shownPick, follow: !chosen && !shownPick, lastRun, teleOps });
+  const robotOpModes = useMemo(() => {
+    const labeled = robotLabeledOpModes(robotMaps);
+    return [...teleOps.filter((n) => labeled.includes(n)), ...labeled.filter((n) => !teleOps.includes(n))];
+  }, [robotMaps, teleOps]);
   const projectDir = useControlsProjectDir();
   const named = useProjectCommands();
   const suggestions: ActionSources = useMemo(() => ({ named, robot: robotActions(robotMaps), profile: profileActions(profile) }), [named, robotMaps, profile]);
-  const teleOps = useMemo(() => (opModes ?? []).filter((o) => o.flavor === 'TELEOP').map((o) => o.name), [opModes]);
 
   // ---------------------------------------------------------------- laptop pads
   const list = useLaptopPadList(source === 'laptop');
@@ -116,7 +127,7 @@ export default function ControllersPage() {
   const sheet = useRef<ControllerSheetData | null>(null);
   sheet.current = {
     mapName: map?.name ?? ALL_TELEOPS,
-    opMode: map?.opMode ?? activeOpMode,
+    opMode: (shownPick && map?.opMode !== shownPick ? shownPick : map?.opMode) ?? (activeOpMode || fallback?.opMode || null),
     robotName,
     pads: {
       1: { role: roles[1], family: families[1], bindings: rows.filter((r) => r.binding.pad === 1).map((r) => r.binding) },
@@ -165,7 +176,12 @@ export default function ControllersPage() {
   };
 
   const onChooseMap = (id: string | null) => {
+    setRobotPick(null);
     if (profile) chooseMapFor(profile.id, id);
+  };
+  const onPickRobot = (opMode: string) => {
+    if (profile) chooseMapFor(profile.id, null);
+    setRobotPick(opMode);
   };
   const onAddMap = (opMode: string) => {
     let ids: { profileId: string; mapId: string } | null = null;
@@ -177,7 +193,10 @@ export default function ControllersPage() {
       return { settings: r.settings };
     });
     const got = ids as { profileId: string; mapId: string } | null;
-    if (got) chooseMapFor(got.profileId, got.mapId);
+    if (got) {
+      setRobotPick(null);
+      chooseMapFor(got.profileId, got.mapId);
+    }
   };
 
   // ---------------------------------------------------------------- profile menu
@@ -320,6 +339,10 @@ export default function ControllersPage() {
         teleOps={teleOps}
         onChooseMap={onChooseMap}
         onAddMap={onAddMap}
+        robotOpModes={activeOpMode ? [] : robotOpModes}
+        robotPick={shownPick}
+        onPickRobot={onPickRobot}
+        fallback={fallback}
         announce={ui.announce}
         onAnnounce={(v) => setUi({ announce: v })}
       />

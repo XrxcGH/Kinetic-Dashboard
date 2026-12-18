@@ -11,7 +11,7 @@ import { openDoc } from '../../lib/nav';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../../components/icons';
 import { CardHead } from '../../components/pageKit';
-import { coexistState, type CoexistRow } from './coexist';
+import { coexistState, NOTHING, type CoexistRow } from './coexist';
 
 /** What /api/info said, for the hello it was read under. */
 interface InfoRead {
@@ -119,43 +119,50 @@ export function RunningAlongside() {
   );
 }
 
-/** The table; below the narrow breakpoint (integrations.css) each row stacks with its column names as labels. */
+/**
+ * The table; below the narrow breakpoint (integrations.css) each row stacks with its column names as labels.  When no
+ * row asks the team to change anything, the What to do column goes and one line under the table says so.
+ */
 function CoexistTable({ rows }: { rows: CoexistRow[] }) {
+  const advice = rows.some((r) => r.advice !== NOTHING);
   return (
-    <div className="ra-wrap">
-      <table className="table ra-table" aria-label={`Tools running alongside ${PRODUCT}`}>
-        <thead>
-          <tr>
-            <th scope="col">Tool</th>
-            <th scope="col">Ports</th>
-            <th scope="col">What {PRODUCT} does</th>
-            <th scope="col">What to do</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <th scope="row">
-                <span className="ra-name">{r.name}</span>
-                {r.found && <span className="ra-found">Found: {r.found}</span>}
-                {r.unknown && <span className="badge off ra-badge">Not known to this app</span>}
-              </th>
-              <td data-label="Ports" className="ra-ports">
-                {r.ports}
-              </td>
-              <td data-label={`What ${PRODUCT} does`}>
-                {r.kinetic}
-                {r.notes.map((n, i) => (
-                  <span key={i} className="ra-note" title="Reported by the robot">
-                    {n}
-                  </span>
-                ))}
-              </td>
-              <td data-label="What to do">{r.advice}</td>
+    <>
+      <div className="ra-wrap">
+        <table className={`table ra-table ${advice ? '' : 'no-advice'}`} aria-label={`Tools running alongside ${PRODUCT}`}>
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Ports</th>
+              <th scope="col">What {PRODUCT} does</th>
+              {advice && <th scope="col">What to do</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <th scope="row">
+                  <span className="ra-name">{r.name}</span>
+                  {r.found && <span className="ra-found">Found: {r.found}</span>}
+                  {r.unknown && <span className="badge off ra-badge">Not known to this app</span>}
+                </th>
+                <td data-label="Ports" className="ra-ports">
+                  {r.ports}
+                </td>
+                <td data-label={`What ${PRODUCT} does`}>
+                  {r.kinetic}
+                  {r.notes.map((n, i) => (
+                    <span key={i} className="ra-note" title="Reported by the robot">
+                      {n}
+                    </span>
+                  ))}
+                </td>
+                {advice && <td data-label="What to do">{r.advice}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!advice && <p className="wa-desc">Nothing to change: {PRODUCT} shares the robot with these.</p>}
+    </>
   );
 }

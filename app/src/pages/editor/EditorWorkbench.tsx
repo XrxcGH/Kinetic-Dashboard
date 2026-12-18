@@ -60,7 +60,7 @@ function NoProject({ setDir }: { setDir(d: string): void }) {
     <div className="fade-in ed-pad">
       <header className="page-header">
         <h1>Code Editor</h1>
-        <span className="page-sub">Edit, check, and build your robot code without Android Studio</span>
+        <span className="page-sub">Edit, check, and build your robot code without Android Studio.</span>
       </header>
       <div className="panel">
         <EmptyState icon="code" title="Open your project first">

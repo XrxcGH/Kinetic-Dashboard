@@ -108,6 +108,8 @@ body {
   border-right: 1px solid var(--border);
   overflow-x: hidden;
   overflow-y: auto;
+  /* An item scrolled into view clears the sticky foot (56 px) and its 20 px fade. */
+  scroll-padding-bottom: 76px;
   transition: width var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
 }
 .nav::-webkit-scrollbar {
@@ -301,6 +303,22 @@ body {
   margin-top: auto;
   padding: var(--space-2) 0 var(--space-4);
   background: var(--bg-2);
+}
+/* More items below (the menu scrolls, with no scrollbar): the items fade out above the foot. */
+.nav-foot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to top, var(--bg-2), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-foot.has-more::before {
+  opacity: 1;
 }
 .nav-collapse-btn {
   display: flex;

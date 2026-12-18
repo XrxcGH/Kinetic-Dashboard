@@ -21,8 +21,8 @@ With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 
 
 | Part | What it holds |
 |---|---|
-| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Set up match**, **Ready**, and **Abort**, the words of each sound, and the **Sounds** switch with its volume and **Sound files**. |
-| **Match setup** | **Robots** (**Solo: our robot** or **Two robots**), **Alliance** (**Red** or **Blue**), any per-match choices the season has, the robot link chip, **Follow the robot**, and **Record this match**. |
+| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Set up match**, **Ready**, and **Abort**, the words of each sound, and the **Sounds** switch with its volume and the **Sound files…** button. |
+| **Match setup** | **Robots** (**Solo: our robot** or **Two robots**), **Alliance** (**Red** or **Blue**), any per-match choices the season has, **Follow the robot**, **Record this match**, and the chip that says how the match starts. |
 | **Scoring** | Groups built from the season rules: **AUTO**, **TELEOP**, **At the end** (the **Review** after the match), and **Fouls**. |
 | **Side panels** | **Robot events**, the **Totals**, **Ranking points**, the reserve counter and **Tip assist** when the season has them, **Events** with **Undo** and notes, and **Save and export**. |
 | **Practice log** | The saved matches of a day, with averages, the best and worst match, and ranking point hit rates. |
@@ -58,7 +58,7 @@ The checklist is a reminder: **Ready** works with items unticked.
 
 **Follow the robot** is off by default. Turned on, the robot's Autonomous START starts the clock instead of "Go", as in earlier versions of Kinetic. The 3-2-1 still plays after Ready as the signal to press START, and the clock then says **Go: waiting for the robot's START**. Follow the robot works while the Practice Match page (or a Dashboard [Match timer](widgets.md#robot) in practice mode) is on screen. Only an OpMode that has just started counts: connecting to a robot that is already running never starts a match. **Sim match** turns Follow the robot on, because the simulator's Autonomous START starts a sim match.
 
-The chip next to the switches says **Following the robot**, **Manual**, or **Started by** and the OpMode's name.
+The chip after the switches says how the match starts: **Starts with the robot's AUTO**, **Starts on Go**, or **Started by** and the OpMode's name.
 
 After the start, the clock is in charge, like the field timer: the robot cannot pause or shift it. How early or late each START was goes in the event list and the recording; see [What Kinetic stops and logs](#what-kinetic-stops-and-logs).
 
@@ -97,7 +97,7 @@ With the season **None** there is no transition, so the clock runs from AUTO str
 
 ### Use your own sounds
 
-**Sound files** lists each moment with **Play** and **Use my own sound**. Pick a sound file (MP3, WAV, OGG, M4A, AAC, FLAC, or WebM, up to 5 MB), and Kinetic copies it into its own data folder on this laptop and plays it at that moment instead of its own sound. A file for the 3-2-1 plays once, on "3", in place of the spoken numbers. **Use Kinetic's sound** goes back and moves the copy to the trash. Your own sounds are saved per laptop, and they work in the desktop app only; in a browser, Kinetic's sounds play.
+**Sound files…** lists each moment with **Play** and **Use my own sound**. Pick a sound file (MP3, WAV, OGG, M4A, AAC, FLAC, or WebM, up to 5 MB), and Kinetic copies it into its own data folder on this laptop and plays it at that moment instead of its own sound. A file for the 3-2-1 plays once, on "3", in place of the spoken numbers. **Use Kinetic's sound** goes back and moves the copy to the trash. Your own sounds are saved per laptop, and they work in the desktop app only; in a browser, Kinetic's sounds play.
 
 **Upgrading from Tones.** The **Tones** switch of earlier versions was off by default. Sounds are now on by default for practice matches on every laptop, also where Tones was off; the volume you set for Tones is kept. Turn **Sounds** off to mute them.
 

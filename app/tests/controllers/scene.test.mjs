@@ -129,7 +129,14 @@ test('callout content: unbound, one binding, combos, axes, and "+N more"', () =>
   assert.equal(sides.indexOf('right'), sides.lastIndexOf('left') + 1);
   const unbound = s.prims.find((p) => p.k === 'rect' && p.control === 'b' && p.part === 'callout');
   assert.equal(unbound.fill, 'calloutBoxUnbound');
+  assert.equal(unbound.stroke, 'calloutStrokeUnbound');
   assert.ok(unbound.dash);
+  // the "Add action" placeholder is no larger than the control name, and lighter than a bound action
+  const action = (control) => s.prims.find((p) => p.k === 'text' && p.control === control && p.part === 'action');
+  const name = s.prims.find((p) => p.k === 'text' && p.control === 'b' && p.part === 'name');
+  assert.ok(action('b').size <= name.size);
+  assert.equal(action('b').weight, 400);
+  assert.equal(action('a').size, 18);
 });
 
 test('the export says "Not used" for unbound controls; touchpad bindings are off the diagram on Xbox', () => {

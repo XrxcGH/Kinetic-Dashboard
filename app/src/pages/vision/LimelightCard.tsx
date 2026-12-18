@@ -103,6 +103,9 @@ const STATE_TITLE: Partial<Record<LimelightFailure, string>> = {
 
 const fmt = (v: number | null | undefined, digits = 1, unit = '') => (v == null ? '–' : `${v.toFixed(digits)}${unit}`);
 
+/** A pipeline with no name of its own: no description, or the Limelight's default "Pipeline_Name". */
+const unnamedPipeline = (p: LimelightPipeline) => !p.desc.trim() || p.desc.trim() === 'Pipeline_Name';
+
 function storage(): Storage | null {
   try {
     return window.localStorage;
@@ -160,6 +163,8 @@ export default function LimelightCard() {
   }, [on, reachable, pipes, loadPipes]);
 
   const [busy, setBusy] = useState<'switch' | 'snapshot' | null>(null);
+  // Unnamed pipelines (no description, or the Limelight's default "Pipeline_Name") fold away behind one button.
+  const [showUnnamed, setShowUnnamed] = useState(false);
 
   // The pipeline guard (pipelineGuard.ts): the pipeline to restore, and the one Kinetic switched to.
   const active = status?.pipelineIndex ?? null;
@@ -288,6 +293,10 @@ export default function LimelightCard() {
     );
   } else {
     const activeIndex = status.pipelineIndex;
+    // Named pipelines and the active one show; the unnamed rest fold behind one button.
+    const pipeList = pipes?.ok ? pipes.data : [];
+    const folded = pipeList.filter((p) => p.index !== activeIndex && unnamedPipeline(p)).length;
+    const shownPipes = showUnnamed ? pipeList : pipeList.filter((p) => p.index === activeIndex || !unnamedPipeline(p));
     body = (
       <div className="vp-ll">
         <div className="vp-ll-block" data-ll="status">
@@ -296,7 +305,7 @@ export default function LimelightCard() {
               {fmt(status.temp, 1, ' °C')}
             </Stat>
             <Stat label="CPU" title="The Limelight’s CPU use">
-              {fmt(status.cpu, 0, ' %')}
+              {fmt(status.cpu, 0, '%')}
             </Stat>
             <Stat label="FPS" title="Frames the pipeline processes each second">
               {fmt(status.fps, 0)}
@@ -325,13 +334,13 @@ export default function LimelightCard() {
               <InlineState kind="error" title="No pipeline list" hint={pipes.message} />
             ) : (
               <ul className="vp-pipes">
-                {pipes.data.map((p) => {
+                {shownPipes.map((p) => {
                   const isActive = p.index === activeIndex;
                   return (
                     <li key={p.index} className={`vp-pipe ${isActive ? 'active' : ''}`}>
                       <span className="vp-pipe-index mono">{p.index}</span>
                       <span className="vp-pipe-text">
-                        <span className="vp-pipe-desc">{p.desc || `Pipeline ${p.index}`}</span>
+                        <span className="vp-pipe-desc">{unnamedPipeline(p) ? `Pipeline ${p.index}` : p.desc}</span>
                         <span className="hint">{pipelineTypeLabel(p.type)}</span>
                       </span>
                       {isActive ? (
@@ -354,6 +363,12 @@ export default function LimelightCard() {
                   );
                 })}
               </ul>
+            )}
+            {folded > 0 && (
+              <button type="button" className="btn small ghost vp-pipes-more" aria-expanded={showUnnamed} onClick={() => setShowUnnamed((v) => !v)}>
+                <Icon name="chevron" size={14} className="vp-pipes-chev" />
+                {showUnnamed ? 'Hide unnamed pipelines' : `Show ${folded} unnamed pipeline${folded === 1 ? '' : 's'}`}
+              </button>
             )}
           </section>
 

@@ -30,13 +30,13 @@ Kinetic is a practice, test-day, and pit tool. It must not be used during matche
 |---|---|
 | **Header** | **Export PNG** (the controller sheet, see [Export a controller sheet](#export-a-controller-sheet)) and the profile button with the profile's name (see [Profiles and maps](#profiles-and-maps)). |
 | **Source bar** | **Source**: **This laptop** or **Robot** (**Replay** while a recording plays). **Labels**: which map of labels is shown. The **Announce presses** switch. With the Robot source, a note under the bar says what the page reads and that Kinetic must not be used during matches. |
-| **Gamepad 1 · Driver** and **Gamepad 2 · Operator** | One card per gamepad: a status chip, the controller's name, **Last input**, the diagram, a line with the stick and trigger values, and **Pressed now** (for example "Pressed now: A, LB, and RT"). The card's buttons are **Controller type**, **Rename role** (for example "Shooter" instead of "Operator"), and **Test**. |
+| **Gamepad 1 · Driver** and **Gamepad 2 · Operator** | One card per gamepad: a status chip, the controller's name, **Last input**, the diagram, a line with the stick and trigger values, and **Pressed now** (for example "Pressed now: A, LB, and RT"). On a wide window, with one card per row, the values, **Pressed now**, and the tests sit beside the diagram. The card's buttons are **Controller type**, **Rename role** (for example "Shooter" instead of "Operator"), and **Test**. |
 | **Action labels** | A table per gamepad of every label, and the buttons to add, import, suggest, scan, and export labels (see [Label the buttons](#label-the-buttons)). |
 | **Controllers on this laptop** | With the **This laptop** source: every controller the laptop sees, and which one shows as gamepad 1 and gamepad 2 (**Show as gamepad 1**, **Show as gamepad 2**). |
 
 **The diagram** is drawn in Kinetic's own style, with no logos or brand colors. A pressed control fills with the primary button color, gets a ring around it, and its letter turns the other color, so you can tell it is pressed without seeing color. A trigger fills from the bottom with its value next to it, and a tick marks the halfway point, where it counts as pressed. A stick shows a dot where it points, a dashed ring at the deadzone, and a faint trail (turned off when your computer is set to reduce motion).
 
-Every control has a callout box with its name and its label. A control with no label reads **Add action**. On a narrow window the callouts would be too small to read, so the diagram shows numbered badges instead, with a numbered list of the labels under it.
+Every control has a callout box with its name and its label, joined to the control by a line that keeps clear of the other controls where it can (it bends around them when a straight line would cross one). A control with no label has a dashed box that reads **Add action**, in smaller text than a label. On a narrow window the callouts would be too small to read, so the diagram shows numbered badges instead, with a numbered list of the labels under it.
 
 **Keyboard.** The callouts of one diagram are one Tab stop: the arrow keys move between them, **Home** and **End** jump to the first and last, and **Enter** or **Space** opens the label editor. The compact list works the same way: it is one Tab stop, the arrow keys move between rows, and **Enter** or **Space** opens the label editor.
 
@@ -187,7 +187,9 @@ A **profile** is one set of labels, usually one per robot. A **map** is the labe
 
 Your first label creates a profile named after the robot (or **My robot**).
 
-**Labels** in the source bar picks the map. **The running OpMode** (the default) follows the OpMode on the robot: its own map when you made one, else **All TeleOps**, the map for every TeleOp without its own. You can also pick a map, or **Add map for \<OpMode\>** to give a TeleOp its own labels.
+**Labels** in the source bar picks the map. **The running OpMode** (the default) follows the OpMode on the robot: its own map when you made one, else **All TeleOps**, the map for every TeleOp without its own. You can also pick a map, pick an OpMode under **Labeled in the robot code** to see the labels your code declares for it (while no OpMode is running), or **Add map for \<OpMode\>** to give a TeleOp its own labels.
+
+When no OpMode is running and the robot code declares no map for every OpMode (`Kinetic.controls()`), the page shows the robot's labels for the last OpMode run on this robot (marked **(last run)**), or else for the first TeleOp it labels, in Driver Station order. A muted line beside **Labels** says how many OpModes the robot labels.
 
 Labels are saved on this laptop as you type, in the app settings, so they survive reinstalls and every Kinetic window sees them.
 

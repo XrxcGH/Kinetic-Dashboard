@@ -17,6 +17,7 @@ import {
   tunableRange,
   tunableSnapshot,
   tunableTitle,
+  unitFromName,
   unitsOf,
   valueWithUnits,
   whileRunningBlocked,
@@ -160,4 +161,19 @@ test('tunableSnapshot: the robot format, only fields that differ from the code',
   );
   assert.equal(tunableSnapshot([{ fields: [{ id: 'A.B', value: 1, defaultValue: 1, modified: false, saved: true }] }]), '');
   assert.equal(tunableSnapshot([]), '');
+});
+
+test('unitFromName: a unit suffix of an UPPER_SNAKE number field, only when the robot sends no units', () => {
+  const f = (name, extra = {}) => ({ name, type: 'double', ...extra });
+  assert.equal(unitFromName(f('AIM_SPINUP_SEC')), 's');
+  assert.equal(unitFromName(f('GARDEN_FRONT_GAP_IN')), 'in');
+  assert.equal(unitFromName(f('CRUISE_SPEED_IN_PER_SEC')), 'in/s');
+  assert.equal(unitFromName(f('TURN_RATE_DEG_S')), 'deg/s');
+  assert.equal(unitFromName(f('FLYWHEEL_TPS')), 'ticks/s');
+  assert.equal(unitFromName(f('SETTLE_MS', { type: 'int' })), 'ms');
+  assert.equal(unitFromName(f('ANGLES_DEG', { type: 'double[]' })), 'deg');
+  assert.equal(unitFromName(f('AIM_SPINUP_SEC', { units: 's' })), '', 'the robot sent units');
+  assert.equal(unitFromName(f('MODE_SEC', { type: 'String' })), '', 'not a number');
+  assert.equal(unitFromName(f('MAX_POWER')), '');
+  assert.equal(unitFromName(f('PIN')), '', 'IN without an underscore before it');
 });

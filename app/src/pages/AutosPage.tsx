@@ -52,6 +52,9 @@ function useFieldOverrides(): [FieldConfig, (patch: Partial<FieldConfig>) => voi
   return [{ ...FIELD_DEFAULTS, ...stored }, set];
 }
 
+/** The page header has Export PNG, so the field's own tool column leaves it out (a stable array: no re-render). */
+const OMIT_FIELD_TOOLS = ['export'] as const;
+
 function PoseCheck() {
   const poses = useTopicNamesOfKind('pose');
   const main = poses[0];
@@ -165,13 +168,15 @@ export default function AutosPage() {
   const sheet = useFieldSheetExport(field);
   const [odo, setOdo] = usePersistentConfig<OdometryConfig>('kinetic.autos.odometry', ODOMETRY_DEFAULTS);
   const telemetryOpMode = useRobot((s) => s.telemetry?.opMode);
+  // Wide windows give the Planned route a column of its own only when there is a route to show (autos.css).
+  const hasRoute = useTopicNamesOfKind('route').length > 0;
   return (
     <div className="sp-page" style={{ height: '100%' }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Autos &amp; Field</h1>
         <span className="page-sub">Pick a route, run the auto, and watch the robot on the field.</span>
       </div>
-      <div className="sp-autos rs-autos">
+      <div className={`sp-autos rs-autos ${hasRoute ? 'has-route' : ''}`}>
         <PanelCard
           icon="grid"
           title="Field"
@@ -187,7 +192,7 @@ export default function AutosPage() {
             </>
           }
         >
-          <FieldView config={field} setConfig={setField} />
+          <FieldView config={field} setConfig={setField} briefState omitTools={OMIT_FIELD_TOOLS} />
         </PanelCard>
         {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/panelKit.css). */}
         <PanelCard

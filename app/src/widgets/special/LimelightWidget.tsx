@@ -8,7 +8,7 @@
 import { Fragment, useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { CameraView, CAMERA_DEFAULTS } from './CameraWidget';
+import { CameraView, CAMERA_DEFAULTS, SMALL_VIEW_FPS } from './CameraWidget';
 import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from '../basic/common';
 import { NumberInput, Row } from '../../components/pickers';
 import { clamp, fx, num } from '../../lib/num';
@@ -236,7 +236,7 @@ export function LimelightReadout({
       <div className="sp-col sp-fill ws-host" style={{ gap: 8 }}>
         <VisionState kind={kind} prefix={p} compact onSettings={onSettings} />
         <div className="sp-grow" style={{ minHeight: 110 }}>
-          <CameraView config={camera} compact />
+          <CameraView config={camera} compact maxFps={SMALL_VIEW_FPS} />
         </div>
       </div>
     );
@@ -355,7 +355,7 @@ export function LimelightReadout({
       )}
       {config.showCamera && (
         <div className="sp-grow" style={{ minHeight: 110 }}>
-          <CameraView config={camera} compact />
+          <CameraView config={camera} compact maxFps={SMALL_VIEW_FPS} />
         </div>
       )}
     </div>
