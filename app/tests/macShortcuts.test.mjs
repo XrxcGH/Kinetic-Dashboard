@@ -35,6 +35,7 @@ test('Dashboard shortcut list: no Ctrl on a Mac, and every Ctrl row shows Comman
   assert.equal(byWhat('Redo'), '⌘Y / ⇧⌘Z');
   assert.equal(byWhat('Save a copy'), '⇧⌘S');
   assert.equal(byWhat('Download the layout'), '⌘D');
+  assert.equal(byWhat('Start a new'), '⌘N');
 });
 
 test('Dashboard shortcut list: every modifier row is a key dashModAction knows, on both systems', () => {
@@ -73,6 +74,8 @@ test('dashModAction: each key, with Shift where it matters', () => {
     assert.equal(a('s'), 'save');
     assert.equal(a('S', { shiftKey: true }), 'saveCopy');
     assert.equal(a('o'), 'open');
+    assert.equal(a('n'), 'newLayout');
+    assert.equal(a('N', { shiftKey: true }), null, 'Shift+N is not New layout');
     assert.equal(a('d'), 'loadRobot');
     assert.equal(a('c'), 'copy');
     assert.equal(a('v'), 'paste');

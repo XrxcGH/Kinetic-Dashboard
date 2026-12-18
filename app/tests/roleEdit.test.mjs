@@ -30,11 +30,11 @@ const STORE_DEF = { defaultConfig: () => ({ lines: 20 }) };
 test('pruneRoles drops only the binds whose key changed, and removes an empty roles', () => {
   const prev = slotConfig('setup.readouts');
   const next = structuredClone(prev);
-  next.items[1].topic = 'My/Heading';
+  next.items[0].topic = 'My/Heading';
   const out = pruneRoles(prev, next);
   assert.notEqual(out, next);
-  assert.deepEqual(out.roles.map((b) => b.key), ['items.0.topic', 'items.2.topic', 'items.3.topic', 'items.4.topic', 'items.5.topic']);
-  assert.equal(next.roles.length, 6, 'the input is not changed');
+  assert.deepEqual(out.roles.map((b) => b.key), ['items.1.topic', 'items.2.topic', 'items.3.topic', 'items.4.topic']);
+  assert.equal(next.roles.length, 5, 'the input is not changed');
 
   const battery = slotConfig('setup.battery');
   const chosen = pruneRoles(battery, { ...battery, topic: 'Hub/Volts' });

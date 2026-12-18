@@ -28,7 +28,7 @@ import java.util.Locale;
  *   become target velocities that the robot reaches under acceleration limits, so the controller has real lag to
  *   correct.</li>
  *   <li>Named commands that drive the sim's mechanisms: {@code spinUp} (flywheel to launch speed), {@code intake} (a
- *   command: the intake runs and pieces arrive until the robot holds {@link #CAPACITY}; it also ends when its path
+ *   command: the intake runs and pieces arrive until the robot holds {@link #capacity}; it also ends when its path
  *   marker or its deadline or race group ends, or when another command turns the intake off, and it leaves the intake
  *   off), {@code stopIntake} (intake off; older autos use it), and {@code score} (intake off, spins up, waits until at
  *   speed, feeds until the robot holds no pieces or {@link #SCORE_TIMEOUT_S} passes). Each one logs what it did
@@ -40,7 +40,7 @@ import java.util.Locale;
  */
 final class SimAuto {
     static final String OPMODE = "Kinetic Auto";
-    /** Pieces the robot can hold; it starts every auto with a full load (the preload). */
+    /** Pieces the robot can hold without a season pack; it then starts every auto with a full load (the preload). */
     static final int CAPACITY = 3;
     /** The score command gives up after this long (s). */
     static final double SCORE_TIMEOUT_S = 4.0;
@@ -59,11 +59,40 @@ final class SimAuto {
     boolean intakeOn;
     double held = CAPACITY; // pieces in the robot (fractional while the intake pulls one in)
 
+    // --season (plan item 10 S52): the pack's possession max and preload; CAPACITY for both without a pack
+    /** Pieces the robot can hold: the pack's possession max (G407 in BIOBUZZ), else {@link #CAPACITY}. */
+    int capacity = CAPACITY;
+    /** Pieces the robot starts every auto with: the pack's preload, else {@link #CAPACITY}. */
+    int preload = CAPACITY;
+    /** The pack's possession rule id ("G407"); null without a pack (then nothing is logged). */
+    String possessionRule;
+    /** The over-possession line was logged in this auto. */
+    boolean overLogged;
+
     private String placedKey;
     private String lastStatus;
 
     SimAuto(KineticSim sim) {
         this.sim = sim;
+    }
+
+    /** Takes the possession max and the preload from a season pack (null: {@link #CAPACITY} for both, as before). */
+    void useSeason(SeasonPack pack) {
+        capacity = capacityOf(pack);
+        preload = preloadOf(pack);
+        possessionRule = pack != null && pack.possessionMax > 0 ? pack.possessionRule : null;
+        held = preload;
+    }
+
+    /** The pack's possession max, or {@link #CAPACITY} without a pack or a possession check. */
+    static int capacityOf(SeasonPack pack) {
+        return pack != null && pack.possessionMax > 0 ? pack.possessionMax : CAPACITY;
+    }
+
+    /** The pack's preload (at most {@link #capacityOf}), or the capacity without a pack or a preload. */
+    static int preloadOf(SeasonPack pack) {
+        int cap = capacityOf(pack);
+        return pack != null && pack.preload >= 0 ? Math.min(pack.preload, cap) : cap;
     }
 
     // ------------------------------------------------------------------------------------------------ drivetrain
@@ -177,7 +206,7 @@ final class SimAuto {
             @Override
             public void run() {
                 intakeOn = false;
-                log(String.format(Locale.US, "stopIntake: intake off (holding %d of %d pieces)", pieces(), CAPACITY));
+                log(String.format(Locale.US, "stopIntake: intake off (holding %d of %d pieces)", pieces(), capacity));
             }
         });
         KineticNamedCommands.register("score", new KineticCommandFactory() {
@@ -193,7 +222,7 @@ final class SimAuto {
     }
 
     /**
-     * Runs the intake until the robot is full ({@link #CAPACITY} pieces), or until something ends it first: the end of
+     * Runs the intake until the robot is full ({@link #capacity} pieces), or until something ends it first: the end of
      * the path whose event marker started it, the deadline or race group it runs in, or another command that turns the
      * intake off ({@code score}, {@code stopIntake}, or a second intake that ended). The intake is off afterwards.
      */
@@ -201,7 +230,13 @@ final class SimAuto {
         @Override
         public void initialize() {
             intakeOn = true;
-            log(String.format(Locale.US, "intake: intake on (holding %d of %d pieces)", pieces(), CAPACITY));
+            log(String.format(Locale.US, "intake: intake on (holding %d of %d pieces)", pieces(), capacity));
+            if (possessionRule != null && pieces() >= capacity && !overLogged) {
+                // once per auto: one more piece would break the pack's possession limit
+                overLogged = true;
+                Kinetic.log("warn", "auto", String.format(Locale.US, "Intake would hold %d of %d pieces (risk of %s)",
+                        pieces() + 1, capacity, possessionRule));
+            }
         }
 
         @Override
@@ -212,14 +247,14 @@ final class SimAuto {
         @Override
         public boolean isFinished() {
             // also ends when another command turned the intake off, so a parallel group never waits on it forever
-            return !intakeOn || pieces() >= CAPACITY;
+            return !intakeOn || pieces() >= capacity;
         }
 
         @Override
         public void end(boolean interrupted) {
             intakeOn = false;
-            log(String.format(Locale.US, pieces() >= CAPACITY ? "intake: full, intake off (holding %d of %d pieces)"
-                    : "intake: intake off (holding %d of %d pieces)", pieces(), CAPACITY));
+            log(String.format(Locale.US, pieces() >= capacity ? "intake: full, intake off (holding %d of %d pieces)"
+                    : "intake: intake off (holding %d of %d pieces)", pieces(), capacity));
         }
     }
 
@@ -286,7 +321,8 @@ final class SimAuto {
         KineticNamedCommands.clear();
         registerCommands();
         spinLatched = scoring = feedRequest = intakeOn = false;
-        held = CAPACITY;
+        held = preload;
+        overLogged = false;
         drivetrain.halt();
         placedKey = null;
         lastStatus = null;
@@ -317,7 +353,7 @@ final class SimAuto {
     }
 
     void start() {
-        held = CAPACITY;
+        held = preload;
         KineticAuto.start();
         logStatus();
     }
@@ -325,10 +361,10 @@ final class SimAuto {
     /** OpMode loop(): runs the auto, then the mechanisms (pieces arrive while the intake runs). */
     void update(double dt) {
         KineticAuto.update();
-        if (intakeOn && held < CAPACITY) {
+        if (intakeOn && held < capacity) {
             int before = pieces();
-            held = Math.min(CAPACITY, held + dt / Math.max(0.05, DemoConstants.Auto.INTAKE_SEC_PER_PIECE));
-            if (pieces() > before) log(String.format(Locale.US, "intake: took a piece (holding %d of %d)", pieces(), CAPACITY));
+            held = Math.min(capacity, held + dt / Math.max(0.05, DemoConstants.Auto.INTAKE_SEC_PER_PIECE));
+            if (pieces() > before) log(String.format(Locale.US, "intake: took a piece (holding %d of %d)", pieces(), capacity));
         }
         logStatus();
     }

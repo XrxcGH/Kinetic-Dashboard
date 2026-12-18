@@ -1,14 +1,15 @@
 // The Practice Match page's event list (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): every change with its match time,
 // period, achievement, change, and source (you, the robot, the simulator, or the shot log), newest first; Undo for the
 // last change (also Ctrl+Z, Command+Z on macOS, ignored while a text field has focus); a notes field; and Clear (with a
-// confirmation).
+// confirmation).  The clock's own marks (START offsets, a STOP Kinetic sent, hands-off checks) are listed with the
+// changes, source "Kinetic"; Undo never takes them back.
 import { useId } from 'react';
 import { Icon } from '../components/icons';
 import { askConfirm } from '../components/Modal';
 import { shortcutLabel } from '../lib/platform';
 import { matchTimeText, undoLabel, type MatchDoc } from './match';
 import type { EventSource } from './score';
-import { clearMatchSheet, setMatchNotes, undoMatchChange } from './matchStore';
+import { clearMatchSheet, setMatchNotes, undoMatchChange, usePracticeMatch } from './matchStore';
 
 const SOURCE_LABEL: Record<EventSource, string> = { you: 'You', robot: 'Robot', simulator: 'Simulator', shot: 'Shot log' };
 
@@ -18,6 +19,7 @@ const SHOWN = 60;
 export function EventsList({ doc, notes }: { doc: MatchDoc; notes: string }) {
   const notesId = useId();
   const log = doc.sheet.log;
+  const clockMarks = usePracticeMatch((s) => s.clockMarks);
   const undo = undoLabel(doc);
   const clear = async () => {
     const ok = await askConfirm({
@@ -28,7 +30,12 @@ export function EventsList({ doc, notes }: { doc: MatchDoc; notes: string }) {
     });
     if (ok) clearMatchSheet();
   };
-  const rows = log.slice(-SHOWN).reverse();
+  // Changes and clock marks in match-time order (before the start first; a tie keeps the change first), newest on top.
+  const all = [
+    ...log.map((e, i) => ({ key: `log-${e.id}`, matchS: e.matchS, period: e.period, what: e.what, change: e.change, source: SOURCE_LABEL[e.source], order: i })),
+    ...clockMarks.map((m, i) => ({ key: m.id, matchS: m.matchS, period: m.period, what: m.what, change: m.change, source: 'Kinetic', order: log.length + i })),
+  ].sort((a, b) => (a.matchS ?? -1) - (b.matchS ?? -1) || a.order - b.order);
+  const rows = all.slice(-SHOWN).reverse();
   return (
     <section className="pm-events panel" aria-label="Events">
       <div className="pm-group-head">
@@ -36,7 +43,7 @@ export function EventsList({ doc, notes }: { doc: MatchDoc; notes: string }) {
         <button className="btn small" onClick={() => undoMatchChange()} disabled={!undo} title={undo ? `Undo: ${undo} (${shortcutLabel('Ctrl+Z')})` : 'Nothing to undo'}>
           <Icon name="undo" size={14} /> Undo
         </button>
-        <button className="btn small ghost" onClick={() => void clear()} disabled={!log.length && !notes}>
+        <button className="btn small ghost" onClick={() => void clear()} disabled={!log.length && !notes && !clockMarks.length}>
           Clear
         </button>
       </div>
@@ -56,19 +63,19 @@ export function EventsList({ doc, notes }: { doc: MatchDoc; notes: string }) {
             </thead>
             <tbody>
               {rows.map((e) => (
-                <tr key={e.id}>
+                <tr key={e.key}>
                   <td className="mono">{matchTimeText(e.matchS)}</td>
                   <td>{e.period ?? 'Before the start'}</td>
                   <td>{e.what}</td>
                   <td>{e.change}</td>
-                  <td>{SOURCE_LABEL[e.source]}</td>
+                  <td>{e.source}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {log.length > SHOWN && <p className="pm-item-note">{`Showing the newest ${SHOWN} of ${log.length} events.`}</p>}
+      {all.length > SHOWN && <p className="pm-item-note">{`Showing the newest ${SHOWN} of ${all.length} events.`}</p>}
       <label className="pm-notes-label" htmlFor={notesId}>
         Notes
       </label>

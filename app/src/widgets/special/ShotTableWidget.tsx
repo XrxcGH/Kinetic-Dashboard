@@ -23,7 +23,7 @@ import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { shortName, WidgetState } from '../basic/common';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
-import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
 import { listText } from '../../lib/text';
@@ -998,6 +998,8 @@ export function ShotChart({
   rowsRef.current = rows;
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  // A new Fit to window scale redraws the chart at it (prepCanvas), so it stays sharp at every scale.
+  const fitK = useFitScale(ref);
   const topicsRef = useRef({ rangeTopic, targetTopic, actualTopic });
   topicsRef.current = { rangeTopic, targetTopic, actualTopic };
   const fitRef = useRef(fit);
@@ -1209,7 +1211,7 @@ export function ShotChart({
       }),
     [markDirty],
   );
-  useEffect(markDirty, [rows, fit, size.width, size.height, markDirty]);
+  useEffect(markDirty, [rows, fit, size.width, size.height, fitK, markDirty]);
 
   useStyleVersion(); // re-render the legend after a theme or team-color change
   const P = palette();

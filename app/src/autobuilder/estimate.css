@@ -1,0 +1,218 @@
+/* The Auto Builder's AUTO estimate (item 10 plan S51): the "Estimated AUTO" chip and its popover (EstimateChip.tsx),
+   and the held-count strip of the Timeline (Timeline.tsx).  Tokens only (brand.css); both themes; states are an icon
+   plus words, never color alone; no motion, so nothing changes under prefers-reduced-motion. */
+
+/* ------------------------------------------------------------------------------------------ the chip */
+
+.ab-chip.ab-est-chip {
+  min-height: 24px;
+  max-width: min(380px, 36cqi);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.ab-chip.ab-est-chip.ab-est-empty {
+  color: var(--text-2);
+}
+@container abtl (max-width: 760px) {
+  .ab-chip.ab-est-chip {
+    max-width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------ the popover */
+
+.ab-est-pop {
+  position: fixed;
+  z-index: 150;
+  width: min(360px, calc(100vw - 12px));
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ab-est-pop:focus {
+  outline: none;
+}
+.ab-est-pop:focus-visible {
+  box-shadow: var(--shadow-3), var(--focus-ring);
+}
+.ab-est-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ab-est-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ab-est-total,
+.ab-est-empty-text {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.ab-est-total {
+  font-weight: 600;
+}
+.ab-est-empty-text {
+  color: var(--text-2);
+}
+.ab-est-sec {
+  margin-top: var(--space-3);
+}
+.ab-est-sec .ab-sub {
+  margin: 0 0 var(--space-1);
+}
+.ab-est-sec .hint {
+  margin: 0 0 var(--space-2);
+}
+.ab-est-parts,
+.ab-est-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-est-part {
+  display: grid;
+  grid-template-columns: 1em minmax(0, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.ab-est-part-icon {
+  font-weight: 700;
+  color: var(--text-2);
+}
+.ab-est-yes .ab-est-part-icon,
+.ab-est-count .ab-est-part-icon {
+  color: var(--accent);
+}
+.ab-est-part-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ab-est-part-text {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.ab-est-list li {
+  position: relative;
+  padding: 2px 0 2px 14px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.ab-est-list li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.75em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.ab-est-params {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* ------------------------------------------------------------------------------------------ the held-count strip */
+
+.ab-held {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ab-held-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: 0 8px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-2);
+}
+.ab-held-now {
+  font-variant-numeric: tabular-nums;
+}
+.ab-held-now b {
+  color: var(--text);
+}
+.ab-held-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* A short dashed sample of the limit line, before its words. */
+.ab-held-limit::before {
+  content: '';
+  width: 14px;
+  border-top: 1px dashed var(--text-2);
+}
+.ab-held-over-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+.ab-held-over-note .ab-icon {
+  color: var(--warn);
+}
+.ab-held-plot {
+  position: relative;
+  height: 20px;
+  margin: 0 8px;
+}
+.ab-held-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ab-held-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+.ab-held-line-over {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 3px;
+}
+.ab-held-max {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--text-2);
+  pointer-events: none;
+}
+.ab-held-now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--border-strong);
+  pointer-events: none;
+}
+/* The warning sign over a step above the limit (its words are in the strip's head). */
+.ab-held-mark {
+  position: absolute;
+  top: -2px;
+  display: inline-flex;
+  color: var(--warn);
+  transform: translateX(-50%);
+  pointer-events: none;
+}

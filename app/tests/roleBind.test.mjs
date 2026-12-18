@@ -257,12 +257,12 @@ test('(f) a key the user chose wins', () => {
 
   // A card with some keys chosen and the rest automatic is 'resolved', and only the automatic keys are listed.
   const mixed = slotConfig('setup.readouts');
-  mixed.items[0].topic = 'My/Status';
+  mixed.items[1].topic = 'My/Pose';
   const effMixed = effectiveConfig(mixed, s);
   assert.equal(effMixed.state, 'resolved');
-  assert.equal(effMixed.config.items[0].topic, 'My/Status');
-  assert.ok(!effMixed.resolved.has('items.0.topic'));
-  assert.equal(effMixed.config.items[1].topic, 'Nav/Yaw');
+  assert.equal(effMixed.config.items[1].topic, 'My/Pose');
+  assert.ok(!effMixed.resolved.has('items.1.topic'));
+  assert.equal(effMixed.config.items[0].topic, 'Nav/Yaw');
 
   // A config without binds is the user's, unchanged.
   assert.equal(effectiveConfig({ topic: 'A' }, s).state, 'user');
@@ -444,19 +444,20 @@ test('Robot status and Readouts fill every row they can, and list the rest as no
 
   const readouts = effectiveConfig(slotConfig('setup.readouts'), s);
   // Position is the pose the Field draws: the odometry pose (group Nav has a heading) before Field/Robot.
-  assert.deepEqual(readouts.config.items.map((i) => i.topic), ['Bot/Says', 'Nav/Yaw', 'Nav/Pose', 'Cam/tags', 'Claw/Holding', 'Cam/seen']);
-  assert.equal(readouts.resolved.get('items.2.topic').via, 'pose');
+  assert.deepEqual(readouts.config.items.map((i) => i.topic), ['Nav/Yaw', 'Nav/Pose', 'Cam/tags', 'Claw/Holding', 'Cam/seen']);
+  assert.equal(readouts.resolved.get('items.1.topic').via, 'pose');
   // The heading row read by role in radians gets the units on its own row, not on the card.
-  assert.equal(readouts.config.items[1].units, 'rad');
+  assert.equal(readouts.config.items[0].units, 'rad');
   assert.equal(readouts.config.units, undefined);
-  assert.equal(readouts.config.items[0].label, 'Status');
+  // No Status row: Robot status shows it.
+  assert.equal(readouts.config.items[0].label, 'Heading');
 
   // The legacy simulator has no loop time, game piece, or position: those rows are null, the card still resolves.
   const legacy = effectiveConfig(slotConfig('setup.readouts'), src(LEGACY));
   assert.equal(legacy.state, 'resolved');
-  assert.equal(legacy.resolved.get('items.2.topic'), null);
-  assert.equal(legacy.resolved.get('items.4.topic'), null);
-  assert.equal(legacy.config.items[4].topic, '');
+  assert.equal(legacy.resolved.get('items.1.topic'), null);
+  assert.equal(legacy.resolved.get('items.3.topic'), null);
+  assert.equal(legacy.config.items[3].topic, '');
 });
 
 test('the position needs a pose topic, and the speed reads chassisSpeeds before a pose', () => {

@@ -5,7 +5,7 @@
 //   canvas     the purple tab strip (tabs, then the tools: Auto tabs, Lock, Saved, and the side-panel toggle) on top
 //              of the widget grid
 //   side panel Topics and Widgets tabs (hideable, resizable)
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
 import { widgetDef } from '../dashboard/registry';
 import {
@@ -133,12 +133,44 @@ function showGettingStartedTip() {
 }
 
 /**
- * The tools at the right end of the tab strip: Auto tabs, Lock, the save state, and the side-panel toggle.  They give
- * way by the strip's fit level (TabBar, TITLEBAR-SPEC section 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes
- * the save state an icon, and 3 drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is
- * paused (a tab picked by hand during an OpMode) a Resume button beside it, at every level, turns it back on at once.
+ * The selected cards' actions (Duplicate, Copy, Remove, and clear), docked in the tab strip's tools while a selection
+ * exists, so they never cover a card at any Fit to window scale (user 2026-12-18).  From fit level 2 the three actions
+ * are icons, named by aria-label with the words they show at the other levels.
+ */
+function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void; onRemove(): void; onClear(): void }) {
+  const iconOnly = useDashToolsLevel() >= 2;
+  const cls = `dash-stool${iconOnly ? ' icon-only' : ''}`;
+  return (
+    <div className="dash-selection" role="group" aria-label="Selected widgets">
+      <span className="dash-selection-count">{p.count} selected</span>
+      <button type="button" className={cls} onClick={p.onDuplicate} aria-label={iconOnly ? 'Duplicate' : undefined} title="Duplicate the selected widgets">
+        <DashIcon name="duplicate" />
+        {!iconOnly && 'Duplicate'}
+      </button>
+      <button type="button" className={cls} onClick={p.onCopy} aria-label={iconOnly ? 'Copy' : undefined} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
+        <DashIcon name="copy" />
+        {!iconOnly && 'Copy'}
+      </button>
+      <button type="button" className={cls} onClick={p.onRemove} aria-label={iconOnly ? 'Remove' : undefined} title="Remove the selected widgets (Delete)">
+        <DashIcon name="trash" />
+        {!iconOnly && 'Remove'}
+      </button>
+      <button type="button" className="dash-stool icon-only" onClick={p.onClear} aria-label="Clear the selection" title="Clear the selection (Esc)">
+        <DashIcon name="close" size={14} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The tools at the right end of the tab strip: the selected cards' actions (while a selection exists), Auto tabs, Lock,
+ * the save state, and the side-panel toggle.  They give way by the strip's fit level (TabBar, TITLEBAR-SPEC section
+ * 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons, and 3
+ * drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is paused (a tab picked by hand
+ * during an OpMode) a Resume button beside it, at every level, turns it back on at once.
  */
 function DashTools(p: {
+  selection?: ReactNode;
   locked: boolean;
   dirty: boolean;
   autoSwitch: boolean;
@@ -162,6 +194,7 @@ function DashTools(p: {
   };
   return (
     <>
+      {p.selection}
       <span ref={autoRef} className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
         <Switch
           checked={p.autoSwitch}
@@ -404,8 +437,8 @@ export default function DashboardPage() {
 
   /**
    * Replaces the tabs with the default layout (one undo step).  makeDefaultLayout() remembers the result as the
-   * untouched current default, so it follows the window, and the Tuning cards for what the robot sends later are added
-   * by themselves (widgetFactory.adaptLayoutToRobot).
+   * untouched current default, so the Tuning cards for what the robot sends later are added by themselves
+   * (widgetFactory.adaptLayoutToRobot).
    */
   const applyDefaultLayout = () => replaceLayout(makeDefaultLayout());
 
@@ -520,6 +553,8 @@ export default function DashboardPage() {
         ? `On: the "${autoTarget.name}" tab opens for the current robot state.`
         : 'On: right-click a tab to choose when it opens (Autonomous, TeleOp, Testing, or Setup).';
   const autoPaused = !!pausedKey && autoSwitch;
+  // The selected cards' actions show in the tab strip while cards are selected (editing only).
+  const showSelection = !locked && selection.length > 0;
   // Resume (the paused chip): Auto tabs follows the robot again at once and opens the tab for the robot's state now, as
   // robotEvents does when the next OpMode starts or stops.
   const resumeAutoTabs = () => {
@@ -550,9 +585,20 @@ export default function DashboardPage() {
       <div className="dash-body">
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
-            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}`}
+            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
             tools={
               <DashTools
+                selection={
+                  showSelection && tab ? (
+                    <SelectionTools
+                      count={selection.length}
+                      onDuplicate={() => duplicateWidgets(tab.id, selection)}
+                      onCopy={() => copyWidgets(tab.id, selection)}
+                      onRemove={() => removeKeepingFocus(tab.id, selection)}
+                      onClear={() => setSelection([])}
+                    />
+                  ) : null
+                }
                 locked={locked}
                 dirty={dirty}
                 autoSwitch={autoSwitch}
@@ -577,25 +623,6 @@ export default function DashboardPage() {
                 onShowTopics={() => openPanel('topics', true)}
                 onWidgetCreated={onWidgetCreated}
               />
-              {!locked && selection.length > 0 && (
-                <div className="dash-selection" role="group" aria-label="Selected widgets">
-                  <span className="dash-selection-count">
-                    {selection.length} selected
-                  </span>
-                  <button className="btn small ghost" onClick={() => duplicateWidgets(tab.id, selection)} title="Duplicate the selected widgets">
-                    <DashIcon name="duplicate" /> Duplicate
-                  </button>
-                  <button className="btn small ghost" onClick={() => copyWidgets(tab.id, selection)} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
-                    <DashIcon name="copy" /> Copy
-                  </button>
-                  <button className="btn small ghost dash-selection-remove" onClick={() => removeKeepingFocus(tab.id, selection)} title="Remove the selected widgets (Delete)">
-                    <DashIcon name="trash" /> Remove
-                  </button>
-                  <button className="btn small ghost icon" onClick={() => setSelection([])} aria-label="Clear the selection" title="Clear the selection (Esc)">
-                    <DashIcon name="close" size={14} />
-                  </button>
-                </div>
-              )}
             </div>
           ) : (
             <div className="dash-grid-area">

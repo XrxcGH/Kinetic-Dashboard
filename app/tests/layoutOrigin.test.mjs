@@ -1,14 +1,14 @@
 // 1.9.1 B6, B7, and B11: a layout from the robot or a file.  The record remembers where the layout came from and how it
 // looked right after loading (src/dashboard/layoutRev.ts, run in node), so the setup prompts wait until the user edits
-// it; loading it closes the side panel; and the grid can draw a layout that is larger than the window smaller (Fit to
-// window).  The wiring is checked in the sources as text.
+// it; loading it closes the side panel; and the grid draws every layout at one scale that fills the window (Fit to
+// window, user 2026-12-18).  The wiring is checked in the sources as text.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_LAYOUT_GEN, fitToWindowApplies, layoutRevAction, loadedUntouched, markOffered, mergeLayoutAutoRecord, parseLayoutAutoRecord } from '../src/dashboard/layoutRev.ts';
+import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, markOffered, mergeLayoutAutoRecord, parseLayoutAutoRecord } from '../src/dashboard/layoutRev.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -63,15 +63,6 @@ test('an origin does not change what the generator may do with the layout', () =
   assert.equal(layoutRevAction(mergeLayoutAutoRecord({ sig: 'A', features: [], gen: 2 }, { origin: 'file', originSig: 'S' }), 'S'), 'offer');
 });
 
-test('Fit to window: a layout from the robot or a file, never the default tabs', () => {
-  assert.equal(fitToWindowApplies(null), true, 'no record: imported, downloaded, or from the robot before 1.9.1');
-  assert.equal(fitToWindowApplies({ sig: null, features: ['x'], offeredRev: 2 }), true, 'a record without a generator signature');
-  assert.equal(fitToWindowApplies({ sig: 'A', features: [], gen: 2, origin: 'robot', originSig: 'S' }), true, 'downloaded over the defaults');
-  assert.equal(fitToWindowApplies({ sig: 'A', features: [], gen: 2 }), false, 'the default tabs, untouched or edited');
-  assert.equal(fitToWindowApplies({ sig: 'A', features: [] }), false, 'the default tabs of generation 1');
-  assert.equal(fitToWindowApplies({ sig: null, features: [], gen: 2 }), false);
-});
-
 // ------------------------------------------------------------------------------------------------ the wiring
 
 test('B7 and B11: every robot and file load records the origin; the panel closes for the layout on screen', () => {
@@ -82,10 +73,9 @@ test('B7 and B11: every robot and file load records the origin; the panel closes
   const tab = read('src/pages/settings/LayoutsTab.tsx');
   assert.match(tab, /noteLayoutFrom\('file', \{ name: name\.trim\(\), layout: fitLayout\(layout\)\.layout \}\);/, 'Settings > Layouts: the stored layout');
   assert.match(tab, /if \(await switchLayout\(name\.trim\(\)\)\) noteLayoutFrom\('file'\);/, 'and again once it is on screen');
-  // Save as: the copy keeps the origin and the generation (a copy of the default tabs is not scaled), without the
-  // signature (it is never redrawn as the untouched defaults)
+  // Save as: the copy keeps the origin and the generation, without the signature (it is never redrawn as the
+  // untouched defaults)
   assert.match(tab, /writeLayoutAutoRecord\(name\.trim\(\), \{ \.\.\.from, features: from\.features\.slice\(\), sig: null \}\);\s*await saveLayoutAs\(name\.trim\(\)\);/);
-  assert.equal(fitToWindowApplies({ sig: null, features: [], gen: 2 }), false, 'a saved copy of the default tabs');
   const dl = read('src/dashboard/defaultLayout.ts');
   assert.match(dl, /if \(!stored\) closeSidePanelForLoadedLayout\(\);/);
   const settings = read('src/dashboard/layoutSettings.ts');
@@ -115,18 +105,59 @@ test('B6: Fit to window is an app setting, on by default, in Settings and the Vi
   assert.match(read('src/dashboard/dashMenus.tsx'), /label: 'Fit to window',[\s\S]{0,160}checked: c\.fitToWindow,/);
 });
 
-test('B6: the grid scales the whole layout from the robot or a file, and pointer math follows the scale', () => {
+test('Fit to window (user 2026-12-18): the grid scales every layout, centered, and pointer math follows the scale', () => {
   const grid = read('src/dashboard/Grid.tsx');
-  assert.match(grid, /const fits = useMemo\(\(\) => fitToWindowApplies\(readLayoutAutoRecord\(layoutName\)\), \[layoutName, wholeLayout\]\);/);
-  assert.match(grid, /const extents = useMemo\(\(\) => layoutExtents\(wholeLayout\), \[wholeLayout\]\);/, 'one scale for every tab');
-  assert.match(grid, /const scale = fitOn && fits && view\.w > 0 \? fitScale\(extents, view, cell, GAP\) : 1;/);
-  assert.match(grid, /transform: `scale\(\$\{scale\}\)`, transformOrigin: '0 0'/);
-  // the visible size for the default layout stays the unscaled grid
-  assert.match(grid, /setVisibleSize\(baseCols, fitRows\);/);
+  assert.doesNotMatch(grid, /fitToWindowApplies|readLayoutAutoRecord|scheduleDefaultLayoutFit/, 'every layout: the default tabs, and from the robot or a file');
+  assert.match(grid, /const usedExtents = useMemo\(\(\) => layoutExtents\(wholeLayout\), \[wholeLayout\]\);/, 'one scale for every tab');
+  assert.match(grid, /const extents = useMemo\(\(\) => fitExtents\(usedExtents, cell\), \[usedExtents, cell\]\);/);
+  assert.match(grid, /const scaled = fitOn && view\.w > 0 && view\.h > 0 && usedExtents\.cols > 0;\s*const scale = scaled \? fitScale\(extents, view, cell, GAP\) : 1;/, 'an empty layout is not scaled');
+  assert.match(grid, /const offset = scaled \? fitOffset\(extents, view, cell, GAP, scale\) : \{ x: 0, y: 0 \};/, 'centered');
+  assert.match(grid, /transform: `translate\(\$\{offset\.x \* scale\}px, \$\{offset\.y \* scale\}px\) scale\(\$\{scale\}\)`,\s*transformOrigin: '0 0'/);
+  // no rearranging while scaled: the side panel reflow is for Fit to window off only
+  assert.match(grid, /\(\) => \(!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null\)/);
+  // nothing scrolls while scaled
+  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}`\} ref=\{scrollRef\}>/);
+  assert.match(read('src/dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
+  // new cards go in the grid on screen at this scale
+  assert.match(grid, /setVisibleSize\(fitCols, fitRows\);/);
   // react-grid-layout's transformScale and the drop math measure the wrap on screen, transform included
   assert.match(grid, /const r = el\.getBoundingClientRect\(\)\.width \/ el\.offsetWidth;[\s\S]{0,120}\[view\.w, transformScale, ratio, gridWidth, scale\]\);/);
   assert.match(grid, /transformScale=\{ratio\}/);
   assert.match(grid, /return \{ r, k: el\.offsetWidth \? r\.width \/ el\.offsetWidth : 1 \};/);
   // the box around the wrap stays mounted, so the cards never mount again when the scale starts or ends
   assert.match(grid, /<div className="grid-fit" style=\{fitBox \?\? \{ display: 'contents' \}\}>/);
+});
+
+test('Fit to window: cards that measure or hit-test themselves divide the scale out (a transform: no resize when it changes)', () => {
+  const grid = read('src/dashboard/Grid.tsx');
+  assert.match(grid, /data-fit-scale=\{scaled \? scale : undefined\}/);
+  const canvas = read('src/lib/canvas.ts');
+  assert.match(canvas, /export function fitScaleOf\(el: Element \| null \| undefined\): number \{\s*const v = Number\(\(el\?\.closest\('\[data-fit-scale\]'\)/);
+  // useElementSize: the size a card lays itself out for does not depend on the scale
+  assert.match(canvas, /const k = fitScaleOf\(el\);\s*const width = r\.width \/ k;\s*const height = r\.height \/ k;/);
+  // the Field draws, measures, and hit-tests in its CSS px with the scale read at that moment, and redraws on a new scale
+  const field = read('src/widgets/special/FieldWidget.tsx');
+  assert.match(field, /const screenZoom = \(el: Element \| null\) => zoomRef\.current \* fitScaleOf\(el\);/);
+  assert.equal((field.match(/const z = screenZoom\(/g) ?? []).length, 3, 'drawFrame, fitCanvas, and fieldPoint');
+  assert.match(field, /attributeFilter: \['data-fit-scale'\]/);
+  // the Mechanism view's drag maps screen px to its drawing's CSS px
+  assert.match(read('src/widgets/special/MechanismViewWidget.tsx'), /const value = dragValue\(drag, \(e\.clientX - rect\.left\) \/ k, \(e\.clientY - rect\.top\) \/ k\);/);
+});
+
+test('Fit to window: canvases keep a backing pixel for every screen pixel at any scale, and redraw when it changes', () => {
+  const canvas = read('src/lib/canvas.ts');
+  assert.match(canvas, /return \(\(typeof window !== 'undefined' && window\.devicePixelRatio\) \|\| 1\) \* fitScaleOf\(canvas\);/, 'device pixels times the scale');
+  assert.match(canvas, /export function prepCanvas\(canvas: HTMLCanvasElement, w: number, h: number, ratio = canvasPixelRatio\(canvas\)\)/);
+  assert.match(canvas, /export function useFitScale\(ref: RefObject<Element>\): number \{[\s\S]{0,600}attributeFilter: \['data-fit-scale'\]/);
+  // The Trajectory and Shot table charts redraw on a new scale (CSS sizes unchanged: useElementSize divides it out)
+  const traj = read('src/widgets/special/TrajectoryWidget.tsx');
+  assert.match(traj, /const plotFit = useFitScale\(plotRef\);/);
+  assert.match(traj, /useEffect\(markDirty, \[[^\]]*plotSize\.width, plotSize\.height, plotFit, markDirty\]\);/);
+  const shot = read('src/widgets/special/ShotTableWidget.tsx');
+  assert.match(shot, /const fitK = useFitScale\(ref\);/);
+  assert.match(shot, /useEffect\(markDirty, \[rows, fit, size\.width, size\.height, fitK, markDirty\]\);/);
+  // The Field folds the scale into its own zoom, so its backing store takes the device pixel ratio alone
+  assert.match(read('src/widgets/special/FieldWidget.tsx'), /const ctx = prepCanvas\(canvas, w \* z, h \* z, window\.devicePixelRatio \|\| 1\);/);
+  // The Graph reads the scale every frame (a new backing size redraws it)
+  assert.match(read('src/widgets/basic/TimeChart.tsx'), /const dpr = \(window\.devicePixelRatio \|\| 1\) \* \(Number\.isFinite\(fit\) && fit > 0 \? fit : 1\);/);
 });
