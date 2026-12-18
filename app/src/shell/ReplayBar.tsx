@@ -13,10 +13,19 @@
 // (added to its own arrows, Page Up, Page Down, Home, and End): + and - zoom, 0 shows the whole recording, , and . pan,
 // [ and ] set the range's ends at the playhead, and Escape clears the range.  The math is in shell/replayRange.ts; the
 // window and range are published there for later steps (useReplayRange).  Nothing animates the zoom.
+// Phase jumps (G47): when the replay has phases, Auto, TeleOp, and Endgame buttons jump to the start of that phase (the
+// next one after the playhead, so a recording of several matches steps through them).  The phases come from
+// `useReplayPhaseMarks` (field/3d/phaseSource.ts: practice marks, a Match/Phase entry, or the OpMode runs with the
+// season timing).  On the 3D Field page the keys A, T, and E do the same, except while typing in a field or while the
+// 3D view has the focus (there A and E move the camera); other pages keep their own letter keys (the keyboard
+// gamepad, the Auto Builder's tools).
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useRobot, type ReplayInfo } from '../robot/store';
-import { clearReplayMarks, layoutMarkLabels, phaseAt, phaseBands, useReplayMarks, type PhaseBand } from '../robot/events';
+import { clearReplayMarks, layoutMarkLabels, phaseAt, phaseBands, useReplayPhaseMarks, type PhaseBand } from '../robot/events';
+import { JUMP_PHASES, nextJump, phaseJumps, phaseKeyOf, type JumpPhase } from '../field/3d/phaseSource';
+import { getSeasonTiming } from '../lib/season';
+import { useNav } from '../lib/nav';
 import { formatDuration } from '../lib/format';
 import { baseName } from '../lib/paths';
 import { Icon } from '../components/icons';
@@ -52,6 +61,14 @@ const POST_MATCH = 'Post-match';
 /** The follow toggle's two texts (both reserve their width, so the bar does not shift when it changes). */
 const FOLLOW_ON = 'Following playback';
 const FOLLOW_OFF = 'Follow playback';
+/** The phase jump buttons: their text, the phase name in their tooltip, and their key. */
+const JUMP_TEXT: Record<JumpPhase, { label: string; phase: string; key: string }> = {
+  auto: { label: 'Auto', phase: 'AUTO', key: 'A' },
+  teleop: { label: 'TeleOp', phase: 'TELEOP', key: 'T' },
+  endgame: { label: 'Endgame', phase: 'ENDGAME', key: 'E' },
+};
+/** Pages where A, T, and E jump to a phase (other pages use letter keys of their own). */
+const PHASE_KEY_PAGES: ReadonlySet<string> = new Set(['field3d']);
 /** Half the scrubber thumb plus its border: the time axis starts and ends this far inside the track (px). */
 const TRACK_INSET = 7;
 /** A Shift-drag shorter than this (px) is a Shift-click: it seeks instead of selecting. */
@@ -86,10 +103,12 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
   const st = useRobot.getState;
   const pos = drag ?? replay.positionMs;
   const atEnd = !replay.playing && replay.positionMs >= replay.durationMs - 1;
-  const marks = useReplayMarks();
+  const marks = useReplayPhaseMarks();
   const durationMs = replay.durationMs;
   const durationS = durationMs / 1000;
   const bands = useMemo(() => phaseBands(marks, durationS), [marks, durationS]);
+  const jumps = useMemo(() => phaseJumps(bands, getSeasonTiming()), [bands]);
+  const keysHere = PHASE_KEY_PAGES.has(useNav((s) => s.page));
   // Every text the phase chip can show: it keeps the width of the longest, so the scrubber never shifts during a replay.
   const phaseTexts = useMemo(() => (bands.length ? Array.from(new Set([PRE_MATCH, ...bands.map((b) => b.label), POST_MATCH])) : []), [bands]);
   const phaseText = bands.length ? (phaseAt(bands, pos / 1000)?.label ?? (pos / 1000 < bands[0].start ? PRE_MATCH : POST_MATCH)) : null;
@@ -166,6 +185,29 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [st]);
+
+  // A, T, and E jump to AUTO, TELEOP, and ENDGAME (see the file comment for where they act).
+  const jumpTo = useCallback(
+    (phase: JumpPhase) => {
+      const r = st().replay;
+      const t = nextJump(jumps[phase], (r?.positionMs ?? 0) / 1000);
+      if (t != null) st().replaySeek(Math.round(t * 1000));
+    },
+    [jumps, st],
+  );
+  useEffect(() => {
+    if (!keysHere || !bands.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      const phase = phaseKeyOf(e);
+      if (!phase || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.('.f3-canvas, [role="dialog"]'))) return;
+      e.preventDefault();
+      jumpTo(phase);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keysHere, bands.length, jumpTo]);
 
   const commit = () => {
     if (drag != null) {
@@ -389,6 +431,26 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
             ))}
           </span>
         </span>
+      )}
+      {bands.length > 0 && (
+        <div className="seg replay-jumps" role="group" aria-label="Jump to a match phase">
+          {JUMP_PHASES.map((p) => {
+            const j = JUMP_TEXT[p];
+            const none = !jumps[p].length;
+            return (
+              <button
+                key={p}
+                type="button"
+                disabled={none}
+                aria-keyshortcuts={keysHere && !none ? j.key : undefined}
+                title={none ? `This recording has no ${j.phase}` : `Jump to the start of ${j.phase}${keysHere ? ` (${j.key})` : ''}`}
+                onClick={() => jumpTo(p)}
+              >
+                {j.label}
+              </button>
+            );
+          })}
+        </div>
       )}
       <div className="replay-zoom" role="group" aria-label="Zoom">
         <button type="button" className="btn icon small" onClick={() => zoomStep(false)} disabled={!zoomed} title="Zoom out (-)" aria-label="Zoom out">

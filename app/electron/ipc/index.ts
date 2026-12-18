@@ -17,6 +17,7 @@ import { downloadRobotFile, downloadRobotLog, downloadSource, downloadSourceAsPr
 import { rrTuningHandlers } from './rrTuning';
 import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
+import { simRunHandlers } from './simRun';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
 import { templateHandlers } from './template';
@@ -46,6 +47,7 @@ const handlers: Record<Channel, Handler> = {
   ...rrTuningHandlers,
   ...cadHandlers,
   ...templateHandlers,
+  ...simRunHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,

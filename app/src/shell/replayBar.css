@@ -293,3 +293,13 @@
     display: none;
   }
 }
+
+/* Phase jumps (G47): Auto, TeleOp, and Endgame, beside the phase chip; a phase the recording lacks is disabled. */
+.replay-jumps {
+  flex: none;
+}
+.replay-jumps button {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  white-space: nowrap;
+}

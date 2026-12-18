@@ -536,6 +536,37 @@ export const CAMERA_KEY_ROWS: readonly { keys: string; what: string }[] = [
   { keys: 'Shift', what: 'Hold to move faster' },
 ];
 
+/**
+ * Keys 1 to 6 (G47, Queen Bee input F15) pick a view from anywhere on the 3D Field page, the 3D view included (digits
+ * are never camera keys), except while typing in a field: 1 the audience view (`reset`: the first Orbit field view,
+ * from the audience side), 2 and 3 the red and blue Alliance station, 4 Top, 5 Follow, 6 Robot camera. The page
+ * remembers the last one.
+ */
+export interface ViewPresetKey {
+  key: string;
+  view: 'reset' | Extract<ViewKind, 'driverStation' | 'top' | 'follow' | 'fixedCamera'>;
+  /** The Alliance station's alliance (keys 2 and 3). */
+  alliance?: Alliance;
+  /** What the key shows, for the help. */
+  label: string;
+}
+
+export const VIEW_PRESET_KEYS: readonly ViewPresetKey[] = [
+  { key: '1', view: 'reset', label: 'Audience: the default view from the audience side' },
+  { key: '2', view: 'driverStation', alliance: 'red', label: 'Red alliance station' },
+  { key: '3', view: 'driverStation', alliance: 'blue', label: 'Blue alliance station' },
+  { key: '4', view: 'top', label: 'Top' },
+  { key: '5', view: 'follow', label: 'Follow' },
+  { key: '6', view: 'fixedCamera', label: 'Robot camera' },
+];
+
+/** The view preset a key press picks: a plain 1 to 6 (top row or keypad; no modifier, not a repeat), else null. */
+export function viewPresetKeyOf(e: KeyLike & { shiftKey?: boolean; repeat?: boolean }): ViewPresetKey | null {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat) return null;
+  const digit = /^(Digit|Numpad)([1-6])$/.exec(e.code ?? '')?.[2] ?? (!e.code && e.key && /^[1-6]$/.test(e.key) ? e.key : null);
+  return digit ? (VIEW_PRESET_KEYS.find((p) => p.key === digit) ?? null) : null;
+}
+
 /** Keyboard rates: move speed (meters a second per meter of orbit distance, with limits), turn rate, zoom rate. */
 export const KEY_RATES = { movePerDistance: 0.8, moveMin: 0.5, moveMax: 6, lookRadPerSec: Math.PI / 2, zoomPerSec: 1.2, fast: 3 } as const;
 
