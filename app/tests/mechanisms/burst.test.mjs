@@ -378,7 +378,7 @@ function render(k, open = null, robot = {}) {
   }
 }
 
-test('the tools: five hold-to-run cards in order, with the burst blocked until it can run', () => {
+test('the tools: five one-click cards in order, with the burst blocked until it can run', () => {
   M.useMechCards.setState({ runs: {}, owner: null });
   const html = render(launcher());
   assert.match(html, /data-mech-flytools/);
@@ -391,8 +391,8 @@ test('the tools: five hold-to-run cards in order, with the burst blocked until i
   assert.match(html, /Two targets \(near and far shot\)/);
   assert.match(html, /Max speed \(hub PIDF starting point\)/);
   const open = render(launcher(), M.cardKey(NAME, 'ftBurst'));
-  assert.match(open, /Hold to run the burst/);
-  assert.match(open, /Power cap \(a mentor sets it\)/);
+  assert.match(open, /Run the burst/);
+  assert.match(open, /Power limit \(start low\)/);
   assert.match(open, /<legend>Feeder<\/legend>/);
   assert.match(open, /Motor \(feeder\)/);
   const noGains = render(launcher({ gains: { ...launcher().gains, kV: 0, kP: 0 } }), M.cardKey(NAME, 'ftExercise'));
@@ -401,7 +401,7 @@ test('the tools: five hold-to-run cards in order, with the burst blocked until i
   assert.match(counted, /Run the burst first/);
 });
 
-test('the params: BURST with the feeder, the band, the mentor cap, and onBlocks; the toggle alternates the two speeds', () => {
+test('the params: BURST with the feeder, the band, the power limit, and onBlocks; the toggle alternates the two speeds', () => {
   assert.deepEqual(M.feederParam('motor', 'feeder', 0.25), { kind: 'motor', name: 'feeder', power: 1, pulseS: 0.25 });
   assert.deepEqual(M.feederParam('servo', 'gate', 0.3), { kind: 'servo', name: 'gate', pulseS: 0.3 });
   assert.deepEqual(M.feederParam('motor', null, 0.25), { kind: 'hand' });
@@ -434,8 +434,8 @@ test('after a burst: the results card, Counted versus fed as icon plus words, th
   assert.match(html, /Shot detection \(dip calibration\)/);
   assert.match(html, /Kinetic design values, not sourced/);
   assert.match(html, /Dip threshold/);
-  assert.match(html, /Refractory time/);
-  assert.match(html, /Spin-up ignore window/);
+  assert.match(html, /Time between shots/);
+  assert.match(html, /Ignore shots while it spins up/);
   assert.match(html, /A shot counter with these values counts 3 of 3 fed on this burst\./);
   assert.match(html, /once the robot sends them/, 'no fields yet: how to get them');
   assert.doesNotMatch(html, /data-ft-write/);

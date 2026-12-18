@@ -385,6 +385,11 @@
   border-radius: var(--radius, 12px);
   border: 1px solid var(--border);
 }
+/* The Kinetic logo is its own rounded tile: no frame around it. */
+.doc-article img[src$='kinetic-icon.svg'] {
+  border: 0;
+  border-radius: 0;
+}
 .doc-article hr {
   border: none;
   border-top: 1px solid var(--border);

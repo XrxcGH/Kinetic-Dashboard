@@ -1,3 +1,5 @@
+<img src="assets/kinetic-icon.svg" width="64" height="64" alt="Kinetic logo">
+
 # Kinetic help
 
 Kinetic is a real-time dashboard for FTC robots, built for the shop. It runs on your laptop, connects to the robot over the robot's Wi-Fi, and replaces the small Driver Station screen with the whole laptop: live telemetry and graphs, tuning without redeploying, OpMode control, the robot's camera, the field with the robot on it, a test-day checklist, and code deploys. It works with any FTC robot: Limelight, shooter, and Pedro Pathing tools are optional extras for robots that have them.

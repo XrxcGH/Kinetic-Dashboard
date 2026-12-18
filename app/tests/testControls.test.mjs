@@ -284,7 +284,8 @@ test('the recorder skips testSamples and keeps testProgress and testResult', asy
 
 test('TestControls: STOP always present; hold-to-run label and hint; Esc named; never a Space shortcut', () => {
   connect();
-  const html = render(M.createElement(M.TestControls, { spec: SPEC, holdToRun: true }));
+  // The hold path is kind 'hold' (or "Require holding the button"); SOLO-TESTING-SPEC §3, §9.1.
+  const html = render(M.createElement(M.TestControls, { spec: SPEC, holdToRun: true, kind: 'hold' }));
   assert.match(html, /class="btn stop tc-stop"[^>]*aria-keyshortcuts="Escape"/);
   assert.match(html, />STOP</);
   assert.match(html, /Hold to run/);
@@ -296,6 +297,34 @@ test('TestControls: STOP always present; hold-to-run label and hint; Esc named; 
   assert.doesNotMatch(html, /aria-keyshortcuts="[^"]*Space/);
   const stopTag = html.match(/<button[^>]*tc-stop[^>]*>/)[0];
   assert.doesNotMatch(stopTag, /disabled/, 'STOP is never disabled');
+});
+
+test('TestControls click mode (SOLO-TESTING-SPEC §2): opted into with a kind; holdToRun alone keeps the hold path', () => {
+  connect();
+  // a caller written before click mode (holdToRun, no kind) keeps today's hold-to-run control and label until its page adopts a kind
+  const legacy = render(M.createElement(M.TestControls, { spec: SPEC, holdToRun: true, startLabel: 'Hold to ramp' }));
+  assert.match(legacy.match(/<button[^>]*tc-start[^>]*>.*?<\/button>/)[0], /tc-hold/);
+  assert.match(legacy, />Hold to ramp</);
+  assert.doesNotMatch(legacy, /Run options/);
+  // Stand-back: one click with a countdown
+  const html = render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', holdToRun: true }));
+  const start = html.match(/<button[^>]*tc-start[^>]*>.*?<\/button>/)[0];
+  assert.doesNotMatch(start, /tc-hold/, 'no hold-to-run control in click mode');
+  assert.match(start, />Start</);
+  assert.doesNotMatch(html, /Hold to run|letting go/);
+  // no page holds the gamepad remote here, so the hint does not name gamepad X
+  assert.match(html, /Starts after a short countdown\. Any key, a click, or STOP stops it\./);
+  assert.match(html, /Run options/);
+  assert.match(html, /class="btn stop tc-stop"[^>]*aria-keyshortcuts="Escape"/);
+  assert.doesNotMatch(html, /aria-keyshortcuts="[^"]*Space/);
+  // the generic hold label reads Start in click mode, "Hold to ramp" reads "Ramp", a card's own label is kept, and an
+  // acknowledgment names itself
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', startLabel: 'Hold to run' })), /tc-start[^>]*>.*?Start<\/button>/);
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', startLabel: 'Hold to ramp' })), /tc-start[^>]*>.*?Ramp<\/button>/);
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', startLabel: 'Slow ramp' })), />Slow ramp</);
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', ack: 'space' })), />Space is clear: start</);
+  // a hand test keeps "STOP or Esc"
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC })), /STOP or Esc stops the test\./);
 });
 
 test('TestControls: the running time ticks outside the live status; a stopped line keeps the status layout', async () => {

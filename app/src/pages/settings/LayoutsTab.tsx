@@ -9,8 +9,10 @@ import { shortcutLabel } from '../../lib/platform';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../../lib/storage';
 import {
   deleteLayout,
+  fitLayout,
   listLayouts,
   parseLayoutJson,
+  readLayoutAutoRecord,
   readNamedLayout,
   renameLayout,
   saveLayoutAs,
@@ -19,8 +21,10 @@ import {
   switchLayout,
   useLayout,
   validateLayout,
+  writeLayoutAutoRecord,
 } from '../../dashboard/layoutStore';
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
+import { noteLayoutFrom } from '../../dashboard/widgetFactory';
 import { Card, IC, Icon, Row, Toggle } from './blocks';
 
 export function LayoutsTab({ goDeveloper }: { goDeveloper(): void }) {
@@ -47,6 +51,11 @@ function LayoutsCard() {
   const saveAs = async () => {
     const name = await askText({ title: 'Save layout as', label: 'Layout name', initial: `${current} copy`, okLabel: 'Save', validate: validName });
     if (!name) return;
+    // The copy keeps where its layout came from (its origin, and the generation of default tabs it was drawn by), so
+    // Fit to window and the setup prompts treat it as they treat the original; without the signature, it is never
+    // redrawn as the untouched default tabs.
+    const from = readLayoutAutoRecord(current);
+    if (from && name.trim() !== current) writeLayoutAutoRecord(name.trim(), { ...from, features: from.features.slice(), sig: null });
     await saveLayoutAs(name.trim());
     reload();
   };
@@ -91,8 +100,12 @@ function LayoutsCard() {
       const name = await askText({ title: 'Add a layout from a file', label: 'Save it as', initial: base, okLabel: 'Add layout', validate: validName });
       if (!name) return;
       await storeLayout(name.trim(), layout);
+      // From a file: the setup prompts wait until it is edited (as it shows once opened: fitLayout, like switchLayout).
+      noteLayoutFrom('file', { name: name.trim(), layout: fitLayout(layout).layout });
       reload();
-      if (await askConfirm({ title: `Use "${name.trim()}" now?`, message: 'The dashboard switches to the layout you just added.', okLabel: 'Use it' })) await switchLayout(name.trim());
+      if (await askConfirm({ title: `Use "${name.trim()}" now?`, message: 'The dashboard switches to the layout you just added.', okLabel: 'Use it' })) {
+        if (await switchLayout(name.trim())) noteLayoutFrom('file');
+      }
     } catch (e) {
       notifyError('Could not add the layout', e);
     }

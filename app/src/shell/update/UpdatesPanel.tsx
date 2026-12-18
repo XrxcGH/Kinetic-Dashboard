@@ -65,7 +65,7 @@ export function UpdatesPanel() {
       <div>
         <div className={`update-status ${d.tone}`} role="status" aria-live="polite">
           <span className="update-status-icon" aria-hidden>
-            {st.kind === 'checking' ? <span className="spinner" style={{ width: 12, height: 12 }} /> : d.icon}
+            {st.kind === 'checking' ? <span className="spinner" /> : d.icon}
           </span>
           <span className="update-status-text">{status.supported ? d.text : status.unsupportedReason}</span>
         </div>

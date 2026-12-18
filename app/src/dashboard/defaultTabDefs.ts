@@ -46,10 +46,13 @@ export const BATTERY_LOW_V = 12;
 
 const bindTopic = (bind: SlotRoleBind['bind']): SlotRoleBind[] => [{ key: 'topic', bind }];
 
-/** A 4-13 V voltage bar that turns amber and then red as the battery runs down. */
+/**
+ * The Battery card: the volts with a Good, Low, or Replace word over a 4-13 V bar that turns amber and then red as the
+ * battery runs down, and the last 5 minutes as a trend when the card is tall enough (graphs.tsx BATTERY_TREND_MIN_H).
+ */
 const batteryBar = (slot: string, minH: number, prefH: number, priority: SlotDef['priority'], dropped: SlotDef['dropped']): SlotDef => ({
   slot,
-  type: 'voltage',
+  type: 'battery',
   title: 'Battery',
   config: { topic: '', min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN_V, errBelow: BATTERY_LOW_V },
   roles: bindTopic('battery'),
@@ -109,7 +112,10 @@ const fieldCard = (slot: string): SlotDef => ({
   slot,
   type: 'field',
   title: 'Field',
-  // The field finds the robot's main pose by itself (VISION V3), so it needs no binds.
+  // The field finds the robot's main pose by itself (VISION V3), so it needs no binds.  The default tabs keep the
+  // tools in run mode (1.9.1 audit B1); a new card from the gallery starts as While unlocked (NEW_FIELD_TOOLS).  The
+  // slot config is applied over the widget's defaultConfig (defaultLayout.ts build).
+  config: { tools: 'always' },
   minH: 4,
   prefH: 9,
   maxH: 'colW+1',
@@ -328,17 +334,8 @@ export const TELEOP_TAB: TabDef = {
       5,
       1,
       [
-        {
-          slot: 'teleop.battery',
-          type: 'gauge',
-          title: 'Battery',
-          config: { topic: '', min: 4, max: 13, units: 'V', precision: 2, scale: 'nice', warnBelow: BATTERY_WARN_V, errBelow: BATTERY_LOW_V },
-          roles: bindTopic('battery'),
-          minH: 3,
-          prefH: 4,
-          priority: 0,
-          dropped: 'below',
-        },
+        // The same Battery card as the other tabs; 3 rows or more, so it shows the trend under the bar.
+        batteryBar('teleop.battery', 3, 4, 0, 'below'),
         {
           slot: 'teleop.mechanisms',
           type: 'mechanisms',

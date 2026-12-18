@@ -29,10 +29,10 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current range and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live range and target speed. |
-| Try it live | **Send live**. Most code reads the table at INIT, so INIT again. |
-| Keep it | **Save on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
+| Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
+| Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
-| Name the setup | **Setup** takes the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
+| Name the setup | **Hardware** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
 | See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
 | Add a row from the log | **Shot log by distance** (below) turns a distance that scores into a row. See [Promote a distance](#promote-a-distance). |
 
@@ -40,7 +40,7 @@ The table warns when its rows were captured at very different battery voltages (
 
 ### Rows from an older setup
 
-**Setup** (a button on the shot table) names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
+**Hardware** (a button on the shot table) opens **Hardware setup**, which names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
 
 ### Fit
 
@@ -59,13 +59,15 @@ The table warns when its rows were captured at very different battery voltages (
 | **Stale** | Only shots from before the last setup change. |
 | **In the table** | The table already has that speed at that distance. |
 
-The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Send live** to use it, **Save on robot** to keep it, and **Write to code** to put it in your source.
+The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Try (live)** to use it, **Keep on robot** to keep it, and **Write to code** to put it in your source.
 
 ### Shot session
 
-The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note.
+The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note. **How to run a shot session** above the table opens the steps; it starts closed, and stays open or closed the way you leave it.
 
-The result buttons use the words of the [season rules](settings.md#season-rules): for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score**, **High**, **Low**, and **Miss**. Shots saved by older versions keep their words.
+To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. The large **Made (M)** and **Missed (N)** buttons, readable from across the room, rate the oldest shot with no result; its row is highlighted and scrolled into view in the table. The M and N keys do the same when the cursor is not in a field.
+
+Each row's **Result** menu lists the words of the [season rules](settings.md#season-rules) with their symbols: for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score** (✓), **High** (↑), **Low** (↓), and **Miss** (✕). Shots saved by older versions keep their words.
 
 Each row also keeps what the robot reported when the shot was recorded. A column stays empty when the robot does not send it.
 
@@ -77,11 +79,13 @@ Each row also keeps what the robot reported when the shot was recorded. A column
 | **Match** | While a [practice match](practice-match.md) runs: the period and the match time, such as **AUTO 0:12**. The column appears once a shot has one. |
 | **Status** | **Scored**; **Scored but penalized** or **Not scored: outside the launch area** (with the rule and the foul) for a hit launched from outside the season's launch area; or a miss's own word. |
 
+In a window 1024 px wide or narrower, the table hides **Dip**, **Battery**, and **Pose** so it fits without scrolling sideways. The Markdown and CSV exports keep them.
+
 **Launch areas.** When the season pack has a launch-area rule, Kinetic checks the robot's outline at the shot's pose against the rule's launch areas (for the alliance chosen on the Practice Match page), and says why when it cannot: **No launch-area rule**, **Not checked: no robot pose**, **Not checked: no robot size**, **Not checked: no alliance chosen**, or **Not checked: a launch area is not on this field**. The BIOBUZZ pack has no launch-area rule, so its shots are never penalized here.
 
 **During a practice match.** When a result counts toward a scoring achievement of the pack, the row offers **+1** with the achievement's name to count the shot on the [practice scorer](practice-match.md#score-the-match), and then says **Counted on the scorer**. A result that only feeds an estimate gets no button: BIOBUZZ **Into CELL** feeds the HIVE TIP estimate, and you count the tip itself on the scorer.
 
-**Add a row per launch** (shown when the robot sends a launch count, see [Game counts](robot-api.md#game-counts)) adds a row each time the count goes up, such as "Launch detected at 1:12, choose a result". You choose the result; Kinetic never fills it in.
+**Add a row per launch** (shown, and on by default, when the robot sends a launch count, see [Game counts](robot-api.md#game-counts)) adds a row each time the count goes up, such as "Launch detected at 1:12, choose a result". You choose the result; Kinetic never fills it in.
 
 **Make rate** in the toolbar is the shots that hit out of the shots with a result.
 

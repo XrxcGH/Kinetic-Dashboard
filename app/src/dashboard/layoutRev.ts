@@ -12,7 +12,7 @@ import type { DashboardLayout, WidgetInstance } from './types.ts';
  * whose cards find their data by role (DEFAULT-TABS-SPEC).  Raise it only when the generated tabs change in a way an
  * existing user should be offered; never lower it.
  */
-export const DEFAULT_LAYOUT_GEN = 2;
+export const DEFAULT_LAYOUT_GEN = 3; // 3: one Battery card (bar, scale, and trend) on every default tab (1.9.1).
 
 /** Per layout name: what the default layout generator made (saved as kinetic.layoutAuto.<name>). */
 export interface LayoutAutoRecord {
@@ -27,13 +27,26 @@ export interface LayoutAutoRecord {
   gen?: number;
   /** The highest generation already offered for this layout name (the "New default tabs" offer shows once). */
   offeredRev?: number;
+  /**
+   * Where the layout came from when it was last loaded: 'robot' (Download from robot, in any mode) or 'file' (File >
+   * Open, or a layout added in Settings > Layouts).  Absent for a layout made on this laptop.
+   */
+  origin?: LayoutOrigin;
+  /**
+   * The layout's signature (defaultLayout.layoutSignature) right after it was loaded.  While it still matches, the
+   * user has not edited the layout, and the setup prompts stay away from it (loadedUntouched).
+   */
+  originSig?: string;
 }
+
+export type LayoutOrigin = 'robot' | 'file';
 
 const finite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
 /**
- * Parses a stored record (the raw JSON text, or null when there is none).  It keeps `sig`, `features`, and a finite
- * `gen` and `offeredRev`; anything else is dropped.  Unreadable text, or JSON that is not an object, is no record.
+ * Parses a stored record (the raw JSON text, or null when there is none).  It keeps `sig`, `features`, a finite `gen`
+ * and `offeredRev`, an `origin` of 'robot' or 'file', and a string `originSig`; anything else is dropped.  Unreadable
+ * text, or JSON that is not an object, is no record.
  */
 export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAutoRecord | null {
   if (!raw) return null;
@@ -53,6 +66,8 @@ export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAut
   const offeredRev = finite(r.offeredRev);
   if (gen !== undefined) rec.gen = gen;
   if (offeredRev !== undefined) rec.offeredRev = offeredRev;
+  if (r.origin === 'robot' || r.origin === 'file') rec.origin = r.origin;
+  if (typeof r.originSig === 'string') rec.originSig = r.originSig;
   return rec;
 }
 
@@ -77,7 +92,8 @@ export function layoutRevAction(rec: LayoutAutoRecord | null | undefined, curren
 
 /**
  * `patch` applied over a record, keeping every field it does not name (the generation and the offer shown), so writing
- * the features never loses them.  No record is { sig: null, features: [] }.
+ * the features never loses them.  No record is { sig: null, features: [] }.  `origin` and `originSig` are cleared by
+ * naming them with undefined ({ origin: undefined, originSig: undefined }); a patch that leaves them out keeps them.
  */
 export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, patch: Partial<LayoutAutoRecord>): LayoutAutoRecord {
   const out: LayoutAutoRecord = { ...(rec ?? { sig: null, features: [] }) };
@@ -85,7 +101,36 @@ export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, 
   out.features = (patch.features ?? out.features).slice();
   if (patch.gen !== undefined) out.gen = patch.gen;
   if (patch.offeredRev !== undefined) out.offeredRev = patch.offeredRev;
+  if ('origin' in patch) {
+    if (patch.origin) out.origin = patch.origin;
+    else delete out.origin;
+  }
+  if ('originSig' in patch) {
+    if (patch.originSig !== undefined) out.originSig = patch.originSig;
+    else delete out.originSig;
+  }
   return out;
+}
+
+/**
+ * true while the layout is exactly as it came from the robot or a file: the record names an origin, and the layout's
+ * signature now (`currentSig`) is the one it had right after loading.  Such a layout is the team's own, so the setup
+ * prompts ("Cards for this robot", "New default tabs", and the Getting started tip) wait until the user edits it.
+ */
+export function loadedUntouched(rec: LayoutAutoRecord | null | undefined, currentSig: string): boolean {
+  return !!rec?.origin && rec.originSig === currentSig;
+}
+
+/**
+ * Whether Fit to window (the 'fitToWindow' app setting) may scale this layout: one from the robot or a file (an
+ * origin, also after the user edits it, so its scale does not jump), or one with no record of the generator (stored
+ * before origins were recorded: imported, downloaded, or from the robot).  Never the default tabs the generator drew
+ * (a record with a signature or a generation), untouched or edited: they are drawn for the window, and the Tuning tab
+ * is taller than the window on purpose, which would shrink every tab.
+ */
+export function fitToWindowApplies(rec: LayoutAutoRecord | null | undefined): boolean {
+  if (!rec || rec.origin) return true;
+  return rec.sig === null && rec.gen === undefined;
 }
 
 /** The record with the offer of generation `gen` marked as shown (a layout with no record gets an empty one). */
@@ -105,6 +150,29 @@ export function layoutHasSlots(layout: DashboardLayout): boolean {
     return (typeof slot === 'string' && slot !== '') || (w.children ?? []).some(has);
   };
   return layout.tabs.some((t) => t.widgets.some(has));
+}
+
+/**
+ * Which "New default tabs" offer a layout gets (DEFAULT-TABS-SPEC §8), once layoutRevAction says 'offer' and the
+ * layout is not exactly as it came from the robot or a file (loadedUntouched):
+ * - 2: the layout has no cards of the slot tabs (made before them, imported, or from the robot): offer the slot tabs,
+ *   unless that offer was already shown (`offeredRev` 2 or more: the user saw the slot tabs and kept their own).
+ * - 3: it has slot cards, and one of them is not the type its slot has today (`slotType`, from defaultTabDefs.ts
+ *   slotDef): a layout of the generation 2 tabs, offered the one Battery card that generation 3 brings.
+ * - null: no offer: an empty layout (it has its own "Use the default layout" button), or one whose slot cards all
+ *   match today's slots already (a copy of the current defaults saved under another name, for example).
+ */
+export function newDefaultsOfferGen(layout: DashboardLayout, slotType: (slot: string) => string | undefined, offeredRev = 0): 2 | 3 | null {
+  if (!layout.tabs.length) return null;
+  if (!layoutHasSlots(layout)) return offeredRev >= 2 ? null : 2;
+  let current = true;
+  const check = (w: WidgetInstance) => {
+    const slot = (w.config as { slot?: unknown } | undefined)?.slot;
+    if (typeof slot === 'string' && slot !== '' && slotType(slot) !== w.type) current = false;
+    (w.children ?? []).forEach(check);
+  };
+  layout.tabs.forEach((t) => t.widgets.forEach(check));
+  return current ? null : 3;
 }
 
 /** The layout name for "Open as a new layout": `base`, else `base 2`, `base 3`, ... (names compare without case). */

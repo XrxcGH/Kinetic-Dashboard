@@ -4,7 +4,7 @@ import type { BuildInfo } from '@shared/protocol';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
-import { robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
+import { isConnecting, robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
 import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
 import { dirName, joinPath } from '../../lib/paths';
@@ -207,10 +207,10 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="cd-actions">
-        <span className={`badge ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'off'}`}>
+        <span className={`badge ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`}>
           {status === 'connected'
             ? `✓ Connected to ${host}${overUsb ? ' over USB' : ''}`
-            : status === 'connecting'
+            : isConnecting(status)
               ? `… Connecting to ${host}${overUsb ? ' over USB' : ''}`
               : `✕ Not connected (${host})`}
         </span>

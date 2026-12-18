@@ -67,13 +67,8 @@
   display: block;
   flex: none;
   width: 24px;
-  height: 18px;
-}
-.tb-mark-a {
-  fill: var(--titlebar-mark);
-}
-.tb-mark-b {
-  fill: var(--titlebar-text);
+  height: 17px;
+  color: var(--titlebar-mark);
 }
 /* One no-drag rectangle around the menubar; 4 px of inline padding keeps the first and last focus rings clear. */
 .tb-menus {

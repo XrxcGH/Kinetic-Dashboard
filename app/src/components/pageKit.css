@@ -97,6 +97,18 @@
 .empty .empty-actions .btn {
   max-width: 100%;
 }
+/* Connecting and plain "Not connected" hold each other's words, hidden, in the same grid cell (components/notConnected.tsx),
+   so the taller wording sets the height and a centered state keeps its tile and title still when the case changes. */
+.empty .nc-held {
+  display: grid;
+}
+.empty .nc-held > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.empty .nc-ghost {
+  visibility: hidden;
+}
 
 /* ---------------------------------------------------------------- callout */
 .cd-callout {

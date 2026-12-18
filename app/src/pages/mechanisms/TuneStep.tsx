@@ -58,6 +58,7 @@ import {
 import { Issues } from './DevicesStep';
 import { CheckList } from './CheckStep';
 import { NumberField, TestCard, Verdict, cardKey, useCardRun, useMechTestGate, useOpenDefault, type CardRun, type MechStepProps } from './TestCard';
+import { useRunBusy } from '../../tuning/runSettings';
 import { CharacterizePanel } from './CharacterizePanel';
 import { FlywheelTools } from './FlywheelTools';
 
@@ -84,17 +85,42 @@ export function TuneStep(p: MechStepProps) {
         <p className="mx-body-hint">{recipe.summary}</p>
       </div>
       {form && (
-        <p className="mx-callout">
+        <div className="mx-callout">
           <Icon name="info" size={16} />
-          <span>
-            <strong>{form.label}:</strong> <span className="mono">{form.formula}</span>. {form.note}
-          </span>
-        </p>
+          <div className="mx-callout-body">
+            <p>
+              <strong>{FEEDFORWARD_ACTION}</strong> {FEEDFORWARD_WHERE}
+            </p>
+            <details className="mx-howto" data-mech-howto>
+              <summary>How it works</summary>
+              <p>
+                <strong>{form.label}:</strong> <span className="mono">{form.formula}</span>. {form.note}
+              </p>
+            </details>
+          </div>
+        </div>
       )}
       {body}
       <div className="mx-actions mx-actions-end">{p.footer}</div>
     </div>
   );
+}
+
+/** The Tune step's first line (SOLO-TESTING-SPEC §4.4.8): the action first; the formula is under "How it works". */
+export const FEEDFORWARD_ACTION = 'Find the feedforward: 3 short runs, about 30 s.';
+export const FEEDFORWARD_WHERE = 'They are under Measure automatically below.';
+
+/** Plain names before the symbol for the feedforward gains ("Holds against gravity (kG)"); the others keep the symbol. */
+const GAIN_PLAIN: Partial<Record<GainKey, string>> = {
+  kG: 'Holds against gravity',
+  kS: 'Gets it moving',
+  kV: 'Speed',
+  kA: 'Acceleration',
+};
+export function plainGainLabel(g: GainKey, type: KineticMechanism['type']): string {
+  const plain = GAIN_PLAIN[g];
+  // an arm's "kG (kCos)" reads "kG, kCos" inside the parentheses
+  return plain ? `${plain} (${gainLabel(g, type).replace(/ \((\w+)\)$/, ', $1')})` : gainLabel(g, type);
 }
 
 /** The recipe card's sentence for a card id (recipes.ts), so the cards say what the recipe says. */
@@ -183,7 +209,7 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
               key={g}
               source={{ kind: 'test', target: mechanismGainTarget(name, g, { min: 0 }), gain: gainLabel(g, k.type) }}
               quick="pid"
-              label={gainLabel(g, k.type)}
+              label={plainGainLabel(g, k.type)}
               units={gainUnits(g, k.units, k.type)}
               powerAt12V
               unsaved={session.applied[g] !== undefined}
@@ -197,7 +223,7 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
           <dl className="mx-facts">
             {gains.map((g) => (
               <div key={g}>
-                <dt>{gainLabel(g, k.type)}</dt>
+                <dt>{plainGainLabel(g, k.type)}</dt>
                 <dd className="mono">
                   {fmt(k.gains[g], 4)} {gainUnits(g, k.units, k.type)}
                 </dd>
@@ -357,7 +383,7 @@ function StepRunCard({ name, kinetic: k, onBlocks, title, summary, done }: Pick<
       howFar={position ? 'Between the two positions, inside the soft limits.' : 'Up to the two speeds.'}
       cap={TEST_POWER_CAP}
       onBlocks={onBlocks}
-      startLabel="Hold to step"
+      startLabel="Step"
       blockedReason={why}
       inputs={[
         { key: 'a', label: position ? 'First position' : 'First speed', unit: units, default: pair?.[0] ?? 0, min: range.min, max: range.max },
@@ -435,6 +461,7 @@ function SetpointsCard({
   };
   const runKey = cardKey(name, 'setpoint');
   const [pick, setPick] = useState(0);
+  const runBusy = useRunBusy();
   const chosen = list[Math.min(pick, list.length - 1)];
   const run = useCardRun(runKey);
   // A setpoint that reached its target counts as run this session (Save warns about the others).
@@ -501,7 +528,7 @@ function SetpointsCard({
           howFar={`To ${fmt(chosen.value, 4)} ${units}.`}
           cap={TEST_POWER_CAP}
           onBlocks={onBlocks}
-          startLabel={`Hold to run ${chosen.name || 'it'}`}
+          startLabel={`Run ${chosen.name || 'it'}`}
           blockedReason={!tpuOf(k) ? 'Calibrate first.' : isPositionType(k.type) && !k.limits ? 'Set the soft limits in Calibrate first.' : null}
           params={() => ({ ...testParams(name, k, { setpoints: [chosen.value], holdS: 1 }), setpointName: chosen.name })}
           liveGraph={<PresetResponseGraph name={name} kinetic={k} />}
@@ -509,7 +536,7 @@ function SetpointsCard({
         >
           <label className="mx-field">
             <span>Setpoint</span>
-            <select className="select small" value={Math.min(pick, list.length - 1)} onChange={(e) => setPick(Number(e.target.value))} data-mech-pick-setpoint>
+            <select className="select small" value={Math.min(pick, list.length - 1)} disabled={runBusy} onChange={(e) => setPick(Number(e.target.value))} data-mech-pick-setpoint>
               {list.map((s, i) => (
                 <option key={i} value={i}>
                   {s.name || `Setpoint ${i + 1}`} ({fmt(s.value, 4)})
@@ -533,6 +560,7 @@ function PositionTune(p: MechStepProps) {
   const noCal = !k.calibration || !tpuOf(k) ? `Calibrate first (the zero and ${k.type === 'turret' ? 'far end' : 'top'} marks, and the travel).` : !k.limits ? 'Set the soft limits in Calibrate first.' : null;
   const needsHorizontal = k.type === 'arm' && k.gains.gravity === 'COSINE' && k.calibration?.horizontalTicks == null ? 'Mark horizontal in Calibrate first.' : null;
   const [repeat, setRepeat] = useState(true);
+  const runBusy = useRunBusy();
   const [dir, setDir] = useState<1 | -1>(1);
   const probeRun = useCardRun(keys.probe);
   // The first card to do opens when the step opens; a finished run keeps its card open so its result stays in view.
@@ -564,7 +592,7 @@ function PositionTune(p: MechStepProps) {
             done={k.gains.source === 'holdProbe' || k.gains.kG > 0}
           >
             <label className="mx-check">
-              <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+              <input type="checkbox" checked={repeat} disabled={runBusy} onChange={(e) => setRepeat(e.target.checked)} />
               <span>Repeat at 25% and 75% of the travel (finds a spring or surgical tubing)</span>
             </label>
           </TestCard>
@@ -633,8 +661,10 @@ function PositionTune(p: MechStepProps) {
 
 function DirectionChoice({ dir, setDir, up, down }: { dir: 1 | -1; setDir(d: 1 | -1): void; up: string; down: string }) {
   const id = useId();
+  // a countdown or a run under way keeps the direction it started with (SOLO-TESTING-SPEC §2.4)
+  const busy = useRunBusy();
   return (
-    <fieldset className="mx-inline-choice">
+    <fieldset className="mx-inline-choice" disabled={busy}>
       <legend>Direction</legend>
       <label className="mx-check">
         <input type="radio" name={`${id}-dir`} checked={dir > 0} onChange={() => setDir(1)} />

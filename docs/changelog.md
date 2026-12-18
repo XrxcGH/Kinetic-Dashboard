@@ -2,6 +2,38 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.1
+
+- **Dashboard**: locking the layout now gives a clean driving view. Cards hide their gear, **⋯**, **×**, and **Found automatically** icon; the tab strip hides its menu buttons and **+**, and tabs cannot be renamed, moved, or deleted; setup buttons such as **Choose topic**, **Show me how**, and **What's missing?** hide; empty cards show only their icon and title. Values and the buttons that act on the robot stay. Right-click a card for its menu.
+- **Dashboard**: the **Edit** menu's **Paste widgets**, **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** are disabled while the layout is locked.
+- **Field** card: a **Tools** setting (**Always**, **While unlocked**, or **Off**), and **Text readout** and **Pose box** switches. The default tabs keep their tools; a new Field card shows them only while the layout is unlocked. The overlay layers are in the settings too.
+- **Battery**: one **Battery** card on every default tab, TeleOp included: the volts over a bar with a scale, plus the last 5 minutes as a trend when the card is tall enough. A layout of the older default tabs gets a one-time **New default tabs** note about it. The **Voltage view** stays in the gallery.
+- **Readouts**: each row has a **Look**, **Beside the label** or **Under the label** (centered, for a long status line). Words and yes or no values no longer use the fixed-width font.
+- **Fit to window** (**Settings > Appearance**, on by default): a layout from the robot or a file that is larger than the window is drawn smaller, text included, so it looks as designed. It never enlarges, and below three quarters of full size the grid scrolls.
+- **Dashboard**: card titles are centered, and the title-bar buttons appear over the end of the title on hover. Cards use three text sizes, and big numbers snap to a few sizes so similar cards match.
+- **Dashboard**: a tab's **×** became a menu button; **Delete tab…** is in the tab's menu. A tab's tag (such as TeleOp) is left out when the tab's name already says it.
+- **Dashboard**: opening a layout from the robot or a file closes the side panel. The **Cards for this robot** and **New default tabs** notes and the getting-started tip wait until you change such a layout, and **Edit > Cards for this robot…** asks for the robot's cards any time.
+- The status bar no longer repeats the robot name, OpMode, latency, and battery; the connection bar shows them.
+- Shorter hints on empty cards.
+- One set of words for where a value goes, in the same order everywhere: **Try (live)**, **Keep on robot**, and **Write to code**. They replace **Send live**, **Save on robot**, and **Save to robot** on the **Shot table**, the tuners, the **Shooter** page, and the **Tunables** page. Only the words changed.
+- **PID tuner** and **Flywheel tuner**: **Remember** is now **Add to tried sets**. **Shot table**: **Setup** is now **Hardware**.
+- **Field** and **Odometry** cards: one name, **Zero here**, for setting the reference point (the Odometry card said **Reset here**), and it asks first when it would replace a reference point. It never changes the robot's pose.
+- **Graph** card and **Live log**: **Pause** is now **Freeze**, and **Unfreeze** goes back to live. The robot keeps running.
+- **Dashboard**: while **Auto tabs** is paused, **Resume** beside it turns automatic tabs back on at once.
+- **OpMode control** card: on a narrow card the state keeps its word instead of a bare round mark. **Chooser group**: the round mark beside each chooser is gone; the choice it shows is always the robot's.
+- **Hardware** page: one **Live readings** switch for every device, with its rate menu and its cost (**Adds to the robot's loop time**). The **Hubs** card and the **Hub health** widget keep one switch, **Live hub readings**, for the hubs only. The **Turn on at 2 Hz** and **Set 5 Hz** buttons are gone.
+
+## 1.9.0
+
+- **Drive Tuning**, **Mechanisms**, and the Test Day **Mechanism checks** card start tests with one click, so one person can run them. A countdown comes before any test that moves (3 s, or 10 s for a hands-on test). A run view shows the test while it runs, and any key, a click, **STOP**, or gamepad **X** stops it. **Practice stop** asks you to try stopping once per app session. When the robot refuses a test, the card says **Not started** and gives the reason. **Run options** on each test card set the countdown and the optional gamepad remote (**LB** and **RB** start a test). See "Starting and stopping a test" in the Tuning guide.
+- **Vision** and **Shooter** tools for one person: timed starts with a countdown, key or click stops, and a compact **Shot session** table that marks each shot Made or Missed.
+- **Measure automatically** (Mechanisms, Tune step): one-click starts with a countdown, a pause before it arms, the reason when the robot refuses a run, and one **STOP**.
+- Robot link: Kinetic stays in a steady reconnecting state while it tries to reach the robot, and shows a **Connecting to the robot** screen with a loading animation instead of flicker. **STOP** is reachable from every run view.
+- New Kinetic logo: the app icon, title bar, About, README, and loading states, with a connecting animation.
+- **Vision** page: the **Fusion** card shows how odometry and camera readings combine for each pose estimator, the **Tools** card adds an **Accuracy test** and a **Tag map** editor, and a **Color tuner** helps with color-threshold vision code. The **Field** widget can draw the fused pose trace. Recordings can include camera video (**Record camera video**, off by default). Robot library: `KineticPoseEstimator` fuses odometry and vision, and the tunable editor handles fixed-length arrays and OpenCV `Scalar` and `Rect` values.
+- **Drive Tuning**: the Pedro Pathing 3 heading kP uses Pedro's current heading constant (it was about 2.3 times too high).
+- Robot library: a test guard (`KineticTestGuard`) for tuning tests. Tests are capped at output 0.6 by default, and `Kinetic.tuning.maxPower` sets your own cap. **Max speed** is exempt from the default cap but not from a cap you set. Competition mode refuses tests. The robot-side guard is not yet tested on a Control Hub.
+
 ## 1.8.3
 
 - **Field** widget: the robot's size from `Kinetic.setRobotSize` or `Kinetic.setRobotExtents` is known before the robot code sends any pose, for example in an OpMode that sends a pose only after the camera sees a tag, and is used for any pose topic that carries no size of its own (also in the **Shooter** page's **Shot session**). Robot library: the size is also published on its own as `Kinetic/RobotSize` (role `robotSize`), only when it changes and not in competition mode. A pose topic's size still wins.

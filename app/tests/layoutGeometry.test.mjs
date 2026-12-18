@@ -2,7 +2,18 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findFreeSpot, fitLayout, fitToMinSizes, isFree, layoutWidgetCount, minCellsOf, setMinSizeResolver } from '../src/dashboard/layoutGeometry.ts';
+import {
+  FIT_MIN_SCALE,
+  findFreeSpot,
+  fitLayout,
+  fitScale,
+  fitToMinSizes,
+  isFree,
+  layoutExtents,
+  layoutWidgetCount,
+  minCellsOf,
+  setMinSizeResolver,
+} from '../src/dashboard/layoutGeometry.ts';
 
 const w = (id, x, y, ww, h, type = 'value', extra = {}) => ({ id, type, title: id, x, y, w: ww, h, config: {}, ...extra });
 
@@ -152,4 +163,43 @@ test('layoutWidgetCount: top-level widgets plus list children, and tabs that hol
     ],
   };
   assert.deepEqual(layoutWidgetCount(layout), { widgets: 5, tabs: 2 }, 'a, L, c1, c2, and E on tabs A and C');
+});
+
+// ------------------------------------------------------------------------------------------------ fit to window (1.9.1 B6)
+
+test('layoutExtents: the widest and the tallest tab, counted separately', () => {
+  const layout = {
+    version: 1,
+    tabs: [
+      { id: 't1', name: 'Wide', widgets: [w('a', 0, 0, 4, 2), w('b', 16, 1, 4, 3)] },
+      { id: 't2', name: 'Tall', widgets: [w('c', 0, 9, 3, 4)] },
+      { id: 't3', name: 'Empty', widgets: [] },
+    ],
+  };
+  assert.deepEqual(layoutExtents(layout), { cols: 20, rows: 13 });
+  assert.deepEqual(layoutExtents({ version: 1, tabs: [] }), { cols: 0, rows: 0 });
+});
+
+test('fitScale: a layout that fits is never enlarged', () => {
+  // 20 x 11 cells of 64 px with a 10 px gap: 1290 x 714 px
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1290, h: 714 }, 64, 10), 1, 'exactly the view');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 1000 }, 64, 10), 1, 'a larger view');
+  assert.equal(fitScale({ cols: 0, rows: 0 }, { w: 800, h: 600 }, 64, 10), 1, 'an empty layout');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 0, h: 0 }, 64, 10), 1, 'a grid not measured yet');
+});
+
+test('fitScale: shrinks to the tighter side, rounded down to a thousandth', () => {
+  // 1366 x 768 laptop, grid about 1100 x 590: height is the tighter side (590 / 714 = 0.8263...)
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1100, h: 590 }, 64, 10), 0.826);
+  // width the tighter side: 1000 / 1290 = 0.7751...
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1000, h: 700 }, 64, 10), 0.775);
+  const s = fitScale({ cols: 20, rows: 11 }, { w: 1100, h: 590 }, 64, 10);
+  assert.ok((20 * 64 + 10) * s <= 1100 && (11 * 64 + 10) * s <= 590, 'the scaled layout fits the view');
+});
+
+test('fitScale: never below the floor (the grid scrolls there)', () => {
+  assert.equal(FIT_MIN_SCALE, 0.75);
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10), FIT_MIN_SCALE);
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10, 0.5), 0.5, 'a lower floor: 0.496 is raised to it');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 900, h: 700 }, 64, 10, 0.5), 0.697, 'above a lower floor: the fitting scale');
 });

@@ -77,6 +77,39 @@ export interface FieldConfig {
    * meta.group of topics with role fieldOverlay).  Absent or empty = every overlay shows.
    */
   hiddenOverlays?: string[];
+  /**
+   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'always' (the
+   * default, also for saved layouts without the key and the default tabs), 'unlocked' (only while the layout is
+   * unlocked; new cards from the gallery or the Topics panel, NEW_FIELD_TOOLS), or 'off'.  Every view toggle and the
+   * overlay layers are in the settings too, so 'off' loses only Measure, Marker, Zero here, Clear, and Export PNG.
+   */
+  tools?: FieldToolsMode;
+  /** The text readout under the field (poses, pose source, routes; only on large cards).  Absent = on. */
+  showReadout?: boolean;
+  /** The info box in a field corner (pose source, vision ghost, reference).  Absent = on. */
+  showPoseBox?: boolean;
+}
+
+// ------------------------------------------------------------------------------------------------ tools and readout
+
+/** When a Field card shows its tool chips (FieldConfig.tools). */
+export type FieldToolsMode = 'always' | 'unlocked' | 'off';
+
+/** The Tools setting of a new Field card added from the gallery or the Topics panel (saved layouts keep 'always'). */
+export const NEW_FIELD_TOOLS: FieldToolsMode = 'unlocked';
+
+/** A stored Tools setting, cleaned: anything but 'unlocked' or 'off' (absent, an old or a bad value) is 'always'. */
+export function fieldToolsMode(v: unknown): FieldToolsMode {
+  return v === 'unlocked' || v === 'off' ? v : 'always';
+}
+
+/**
+ * Whether a Field card shows its tools: always, only while the layout is unlocked, or never.  `locked` is false off
+ * the dashboard (the Autos page has no lock), so only 'off' hides them there.
+ */
+export function fieldToolsShown(v: unknown, locked: boolean): boolean {
+  const mode = fieldToolsMode(v);
+  return mode === 'always' || (mode === 'unlocked' && !locked);
 }
 
 // ------------------------------------------------------------------------------------------------ overlay layers
@@ -111,6 +144,24 @@ export function toggleOverlayLayer(hidden: readonly string[] | undefined, prefix
   const key = overlayLayerKey(prefix);
   const list = Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === 'string') : [];
   return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+/**
+ * The overlay layers the settings list: the ones the robot announces now (overlayLayerPrefixes), then any layer turned
+ * off in this card that is not announced now (by its key's prefix, lowercase), so it can always be turned back on.
+ */
+export function overlayLayerChoices(groups: readonly string[], hidden: readonly string[] | undefined): string[] {
+  const out = overlayLayerPrefixes(groups);
+  const seen = new Set(out.map(overlayLayerKey));
+  if (!Array.isArray(hidden)) return out;
+  for (const k of hidden) {
+    if (typeof k !== 'string' || !k.startsWith('overlay:') || seen.has(k)) continue;
+    const prefix = k.slice('overlay:'.length);
+    if (!prefix.trim()) continue;
+    seen.add(k);
+    out.push(prefix);
+  }
+  return out;
 }
 
 /** The overlay prefixes that get a toggle: blank ones dropped, one per layer key (the first spelling kept). */
@@ -317,6 +368,9 @@ export const FIELD_DEFAULTS: FieldConfig = {
   poseSource: 'auto',
   tagsTopic: '',
   showKeepOuts: false,
+  tools: 'always',
+  showReadout: true,
+  showPoseBox: true,
 };
 
 /** A field config with the app defaults filled in (the robot size stays an override; see robotSizeOf). */

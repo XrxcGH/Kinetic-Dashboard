@@ -23,6 +23,7 @@
   border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--text);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .dt-gate.dt-tone-ok {
   background: var(--go-soft);
@@ -75,6 +76,29 @@
   gap: var(--space-2);
   min-width: 0;
   margin-left: auto;
+}
+/* Ready: one line with no box (the title and the text run on, wrapping only in a narrow window). */
+.dt-gate.dt-gate-line {
+  align-items: center;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+.dt-gate-line .dt-gate-icon {
+  margin-top: 0;
+}
+.dt-gate-line .dt-gate-body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.dt-gate-line .dt-gate-title {
+  font-size: 14px;
+}
+.dt-gate-line .dt-gate-text {
+  color: var(--text-2);
 }
 
 /* ------------------------------------------------------------------------------------------------ layout */
@@ -274,11 +298,6 @@
     max-height: none;
   }
 }
-.dt-armed {
-  font-size: 13px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
 
 /* ------------------------------------------------------------------------------------------------ step parts */
 .dt-card {
@@ -454,9 +473,10 @@
   }
 }
 /*
- * Five-column tables (the result values, Apply's accepted values) stack in narrow boxes: the value's name across the
- * top, the three middle cells side by side with their column names over them, and the last cell across the bottom.
- * The header row stays for screen readers (visually hidden), so each cell keeps its column header.
+ * Five-column tables (Apply's accepted values) stack in narrow boxes: the value's name across the top, the three middle
+ * cells side by side with their column names over them, and the last cell across the bottom.  Four-column tables (the
+ * result values, .dt-table-4) put their three cells after the name on one row.  The header row stays for screen readers
+ * (visually hidden), so each cell keeps its column header.
  */
 @container (max-width: 520px) {
   .dt-table-stack thead {
@@ -496,6 +516,9 @@
   .dt-table-stack td:first-child,
   .dt-table-stack td:last-child {
     grid-column: 1 / -1;
+  }
+  .dt-table-stack.dt-table-4 td:last-child {
+    grid-column: auto;
   }
   .dt-table-stack .badge {
     max-width: 100%;
@@ -674,13 +697,8 @@ rect.dt-dg-loc {
   min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--warn);
   border-radius: var(--radius-sm, 8px);
-  background: var(--warn-soft);
-}
-.dt-space-ok {
-  border-left-color: var(--go);
-  background: var(--go-soft);
+  background: var(--bg-2);
 }
 .dt-space-head {
   display: flex;
@@ -865,6 +883,13 @@ rect.dt-dg-loc {
 .dt-test-what {
   font-size: 13.5px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dt-test-how {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .dt-variants {
@@ -1488,4 +1513,168 @@ rect.dt-dg-loc {
   margin: 0;
   font-size: 13.5px;
   font-weight: 650;
+}
+
+/* ------------------------------------------------------------------------------------------------ one person (SOLO-TESTING-SPEC §4.1) */
+/* The card's own Start block: the readiness line, the TestControls Start, and the walk-up refusal.  In a narrow window it
+   stays at the bottom of the view while the card scrolls, so Start is always one click away. */
+.dt-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+@media (max-width: 860px) {
+  .dt-start {
+    position: sticky;
+    bottom: var(--space-2);
+    z-index: 2;
+    box-shadow: var(--shadow-1);
+  }
+}
+.dt-cap-refusal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-cap-refusal > .dt-inline-note {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dt-tip {
+  overflow-wrap: anywhere;
+}
+/* The drawing the run view shows beside its countdown, sized like the view's other lines (read from about 3 m). */
+.dt-space-glance {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-space-glance .dt-space-drawing {
+  width: auto;
+  height: clamp(72px, 16vh, 160px);
+  max-width: 50%;
+}
+.dt-space-glance-line {
+  flex: 1 1 140px;
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(16px, 3vh, 24px);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+/* "More" and "Details": expert settings and the fit details, closed by default. */
+.dt-more,
+.dt-details {
+  min-width: 0;
+}
+.dt-more > summary,
+.dt-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dt-more > summary:focus-visible,
+.dt-details > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
+}
+.dt-more[open] > summary,
+.dt-details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+.dt-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dt-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.dt-detail-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The verdict line: one plain sentence with an icon; the icon and the words ("Good:", "Check it:") carry the tone, so
+   color is never the only signal. */
+.dt-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dt-verdict > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.dt-verdict > span {
+  min-width: 0;
+}
+.dt-verdict-ok > svg {
+  color: var(--go);
+}
+.dt-verdict-warn > svg {
+  color: var(--warn);
+}
+.dt-accepted {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-field-tape {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.dt-field > .dt-field-hint {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* The Pedro bridge's Continue countdown: easy to read at a glance. */
+.dt-bridge-countdown {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+/* The validation table's screen-reader caption is placed absolutely: keep it inside the table, or the whole window
+   scrolls (the same cause as .dt-table-stack above). */
+[data-validation-table] {
+  position: relative;
+}
+.dt-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }

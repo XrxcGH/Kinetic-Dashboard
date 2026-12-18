@@ -75,9 +75,13 @@ export interface TargetLog {
   backup?: string;
 }
 
-/** The test the safety column's start control runs (set by the Run and Confirm steps). */
+/**
+ * The test the Run or Confirm card shows (set by those steps; the card starts it from its own TestControls).  The run
+ * recorder reads it to keep the card's variant and analysis inputs with each run.
+ */
 export interface ArmedTest {
   spec: TestStartSpec;
+  /** The test is powered (a latched or hold-to-run run, not one moved by hand). */
   holdToRun: boolean;
   blockedReason: string | null;
   label: string;
@@ -86,6 +90,9 @@ export interface ArmedTest {
   /** Extra analysis inputs the card set (the tape-measure distance, typed gains). */
   inputs?: { typedDistanceIn?: number; typedGains?: Record<string, number> };
 }
+
+/** The accept state an automatic accept replaced (its Undo puts it back). */
+export type AcceptSnapshot = Pick<DrivePageState, 'acceptedValues' | 'accepted' | 'canon' | 'acceptedVariants' | 'resultKeys' | 'doneTests'>;
 
 export interface DrivePageState {
   step: DriveStepId;
@@ -119,6 +126,15 @@ export interface DrivePageState {
   /** Inch and volt values later tests reuse (analyze.ts TestAnalysis.canon). */
   canon: Record<string, number>;
   armed: ArmedTest | null;
+  /**
+   * The gamepad chord target (SOLO-TESTING-SPEC §2.7): the test (or `VALIDATE:<run>`) the person last picked or started
+   * at the laptop.  "Next" and step changes clear it, so a chord never starts a test the laptop only moved to.
+   */
+  chordKey: string | null;
+  /** Run ids whose automatic accept was decided (accepted or not), so a result shown again is never accepted by itself. */
+  autoHandled: number[];
+  /** Per run id: what its automatic accept replaced, for Undo. */
+  autoUndo: Record<number, AcceptSnapshot>;
   /**
    * The FEEDBACK refine the student started (item 10 S47; tuning/drive/feedbackSearch.ts): it starts from the best
    * trial up to run `startAfterId`; the gain history itself is the FEEDBACK runs above.  Null: not refining.
@@ -154,6 +170,9 @@ const initial: DrivePageState = {
   acceptedVariants: {},
   canon: {},
   armed: null,
+  chordKey: null,
+  autoHandled: [],
+  autoUndo: {},
   refine: null,
   targetLog: {},
   applyTime: null,
@@ -186,6 +205,8 @@ const PROFILE_WORK: Partial<DrivePageState> = {
   deployed: false,
   selectedTest: null,
   armed: null,
+  chordKey: null,
+  autoUndo: {},
   refine: null,
 };
 
@@ -194,7 +215,7 @@ export const drivePage = {
   goTo(step: DriveStepId, testActive: boolean): string | null {
     const s = useDrivePage.getState();
     const reason = stepLockReason(stepFacts(s, testActive), step);
-    if (!reason && step !== s.step) useDrivePage.setState({ step, armed: null });
+    if (!reason && step !== s.step) useDrivePage.setState({ step, armed: null, chordKey: null });
     return reason;
   },
   /** Sets progress facts, then moves back to a step that can still open (for example after a profile change). */
@@ -290,6 +311,60 @@ export const drivePage = {
     const acceptedValues = { ...s.acceptedValues };
     delete acceptedValues[key];
     drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length }, testActive);
+  },
+  /**
+   * Accepts a powered run's values by itself (D4), keeping what they replaced for Undo.  Decided once per run: a run whose
+   * automatic accept was already decided is left alone.  Returns whether it accepted.
+   */
+  autoAccept(runId: number, a: TestAnalysis, variant: string, required: readonly string[], testActive: boolean): boolean {
+    const s = useDrivePage.getState();
+    if (s.autoHandled.includes(runId)) return false;
+    const before: AcceptSnapshot = {
+      acceptedValues: s.acceptedValues,
+      accepted: s.accepted,
+      canon: s.canon,
+      acceptedVariants: s.acceptedVariants,
+      resultKeys: s.resultKeys,
+      doneTests: s.doneTests,
+    };
+    useDrivePage.setState({ autoHandled: [...s.autoHandled, runId].slice(-200), autoUndo: { ...s.autoUndo, [runId]: before } });
+    drivePage.accept(a, variant, required, testActive);
+    return true;
+  },
+  /** Marks a run's automatic accept as decided without accepting (a flagged or hand result). */
+  autoSkip(runId: number): void {
+    const s = useDrivePage.getState();
+    if (!s.autoHandled.includes(runId)) useDrivePage.setState({ autoHandled: [...s.autoHandled, runId].slice(-200) });
+  },
+  /**
+   * Undo of an automatic accept: only what that accept changed goes back (its values, canonical values, variant, and the
+   * results it completed); anything accepted since from other tests stays.
+   */
+  undoAutoAccept(runId: number, a: TestAnalysis, testActive: boolean): boolean {
+    const s = useDrivePage.getState();
+    const before = s.autoUndo[runId];
+    if (!before) return false;
+    const autoUndo = { ...s.autoUndo };
+    delete autoUndo[runId];
+    const acceptedValues = { ...s.acceptedValues };
+    for (const v of a.values) {
+      if (before.acceptedValues[v.key]) acceptedValues[v.key] = before.acceptedValues[v.key];
+      else delete acceptedValues[v.key];
+    }
+    const canon = { ...s.canon };
+    for (const k of Object.keys(a.canon)) {
+      if (k in before.canon) canon[k] = before.canon[k];
+      else delete canon[k];
+    }
+    const acceptedVariants = { ...s.acceptedVariants };
+    if (before.acceptedVariants[a.test]) acceptedVariants[a.test] = before.acceptedVariants[a.test];
+    else delete acceptedVariants[a.test];
+    const added = new Set(a.produces.filter((k) => !before.resultKeys.includes(k)));
+    const resultKeys = s.resultKeys.filter((k) => !added.has(k));
+    const doneTests = before.doneTests.includes(a.test) ? s.doneTests : s.doneTests.filter((t) => t !== a.test);
+    useDrivePage.setState({ autoUndo });
+    drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length, canon, acceptedVariants, resultKeys, doneTests }, testActive);
+    return true;
   },
   /** Records an apply, read, or write for one target; the first value seen before Kinetic changed it stays (Revert). */
   logTarget(id: string, patch: Partial<TargetLog>): void {

@@ -1,0 +1,57 @@
+/* Shot session (ShotSession.tsx): large Made and Missed buttons, the next shot to rate, and the narrow-width table. */
+
+/* Made and Missed: large enough to read and hit from across the room. */
+.ss-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.btn.ss-rate-btn {
+  min-height: 56px;
+  min-width: 176px;
+  padding: 0 24px;
+  gap: 12px;
+  font-size: 20px;
+}
+.ss-rate-sym {
+  font-size: 24px;
+  line-height: 1;
+}
+/* Off with nothing to rate (aria-disabled, so it keeps the focus): the look of a disabled button, with no hover lift. */
+.btn.ss-rate-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn.ss-rate-btn[aria-disabled='true']:hover,
+.btn.ss-rate-btn[aria-disabled='true']:active {
+  background: var(--panel-2);
+  border-color: var(--border-strong);
+  transform: none;
+  box-shadow: none;
+}
+.btn.ss-rate-btn[aria-disabled='true'] .ss-rate-sym {
+  color: inherit;
+}
+
+/* The next shot to rate: the same tint and left bar as the other highlighted rows. */
+.ss-row-next td {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.ss-row-next td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent, #b79ce0);
+}
+
+/* 1024 px and narrower: Dip, Battery, and Pose hide (they stay in the exports), so the table never scrolls sideways. */
+@media (max-width: 1024px) {
+  .ss-table .ss-col-wide {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-row-next td {
+    transition: none;
+  }
+}

@@ -277,12 +277,30 @@ test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/power
   assert.equal(BATTERY_WARN_V, BATTERY_WARN);
   assert.equal(BATTERY_LOW_V, BATTERY_LOW);
   for (const id of ['setup.battery', 'auto.battery', 'testing.battery', 'teleop.battery']) {
+    // One battery look (1.9.1 audit B9): every default tab has the Battery card (the bar, and the trend when tall).
+    assert.equal(slotDef(id).type, 'battery', id);
     const c = slotDef(id).config;
     assert.equal(c.warnBelow, BATTERY_WARN_V, id);
     assert.equal(c.errBelow, BATTERY_LOW_V, id);
     assert.equal(c.min, 4, id);
     assert.equal(c.max, 13, id);
   }
+});
+
+test('data: the default tabs\' Field cards keep their tools in run mode (1.9.1 audit B1: Always)', () => {
+  // A new Field card from the gallery starts as While unlocked (FieldWidget defaultConfig, NEW_FIELD_TOOLS); the slot
+  // config is applied over it when the default layout builds the card, so the default tabs keep Always.
+  for (const id of ['auto.field', 'teleop.field']) {
+    assert.equal(slotDef(id).type, 'field', id);
+    assert.equal(slotDef(id).config?.tools, 'always', id);
+  }
+  for (const def of DEFAULT_TAB_DEFS)
+    for (const p of packTab(def, 17, 8)) if (p.type === 'field') assert.equal(p.config?.tools, 'always', p.slot);
+  const dl = readFileSync(new URL('dashboard/defaultLayout.ts', SRC), 'utf8');
+  const build = dl.slice(dl.indexOf('function build(spec: Spec)'), dl.indexOf('function withSlot('));
+  assert.ok(build.indexOf('makeInstance(def, topic') > 0, 'build makes the card from its defaultConfig');
+  assert.ok(build.indexOf('if (spec.config) inst.config = { ...inst.config, ...spec.config };') > build.indexOf('makeInstance(def, topic'), 'then applies the slot config over it');
+  assert.match(dl, /\.\.\.\(p\.config \? \{ config: p\.config \} : \{\}\),/, 'packedSpecs passes the slot config on');
 });
 
 test('data: CARD_MIN equals the minSize of every widget definition that exists today', () => {

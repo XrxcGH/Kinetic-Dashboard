@@ -21,6 +21,7 @@ import {
   SIDE_PANEL_VISIBLE_KEY,
   SIDE_PANEL_WIDTH_KEY,
   clampPanelWidth,
+  closeSidePanelForLoadedLayout,
   commit,
   findFreeSpot,
   fitToMinSizes,
@@ -47,7 +48,7 @@ import { resolveRoles, type RoleBind } from './roleBind';
 import { packTab, type TabDef } from './layoutPack';
 import { CARD_MIN, DEFAULT_TAB_DEFS } from './defaultTabDefs';
 import { presetCard, presetKeyLine, responseGroups } from '../widgets/basic/graphPresets';
-import { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
+import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, type LayoutOrigin } from './layoutRev';
 import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
 
 export { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
@@ -608,8 +609,33 @@ export function makeDefaultLayout(features?: Iterable<LayoutFeature>, opts: { na
   const r = useRobot.getState();
   const f = new Set<LayoutFeature>(features ?? (r.source === 'live' ? detectRobotFeatures(r) : []));
   const layout = buildDefaultLayout(f, canvasFor());
-  patchLayoutAutoRecord(opts.name ?? useLayout.getState().name, { sig: layoutSignature(layout), features: Array.from(f), gen: DEFAULT_LAYOUT_GEN });
+  // The defaults are not from the robot or a file (Reset to the default layout on a downloaded layout clears that).
+  patchLayoutAutoRecord(opts.name ?? useLayout.getState().name, {
+    sig: layoutSignature(layout),
+    features: Array.from(f),
+    gen: DEFAULT_LAYOUT_GEN,
+    origin: undefined,
+    originSig: undefined,
+  });
   return layout;
+}
+
+/**
+ * The layout on screen just came from the robot or a file (call it right after the layout is applied): the record
+ * remembers the origin and the layout as loaded, so the setup prompts wait until the user edits it
+ * (layoutRev.loadedUntouched), and the side panel closes, so the cards get the whole width.  `stored` marks a layout
+ * that was only stored (`layout` as it will show once opened) and leaves the side panel alone.
+ */
+export function noteLayoutFrom(origin: LayoutOrigin, stored?: { name: string; layout: DashboardLayout }) {
+  const l = useLayout.getState();
+  patchLayoutAutoRecord(stored?.name ?? l.name, { origin, originSig: layoutSignature(stored?.layout ?? l.layout) });
+  if (!stored) closeSidePanelForLoadedLayout();
+}
+
+/** true while the layout on screen is exactly as it came from the robot or a file (layoutRev.loadedUntouched). */
+export function currentLayoutLoadedUntouched(): boolean {
+  const l = useLayout.getState();
+  return loadedUntouched(readLayoutAutoRecord(l.name), layoutSignature(l.layout));
 }
 
 /**
@@ -851,12 +877,25 @@ export function adaptLayoutToRobot() {
     return;
   }
 
+  // A layout exactly as it came from the robot or a file is the team's own: no offer until the user edits it.  The
+  // features are not recorded either, so the offer comes once the layout is edited (or from Edit > Cards for this
+  // robot… at any time).
+  if (loadedUntouched(rec, layoutSignature(l.layout))) return;
+
   // The user's own layout: offer the cards once, and change nothing until they accept.
   patchLayoutAutoRecord(l.name, { features });
-  const missing = missingCards(l.layout, fresh, all);
+  offerCards(l.layout, fresh, all);
+}
+
+/**
+ * The "Cards for this robot" note: the cards for `fresh` features that the layout lacks, with an Add button.  Returns
+ * false when there is no card to add (no note).
+ */
+function offerCards(layout: DashboardLayout, fresh: FeatureSet, all: FeatureSet): boolean {
+  const missing = missingCards(layout, fresh, all);
   const count = missing.length;
   const nouns = listText(featureNouns(missing.flatMap((a) => (a.feature ? [a.feature] : []))));
-  if (!count) return;
+  if (!count) return false;
   notify(`This robot sends data for its ${nouns}. Add ${count === 1 ? 'a card' : `${count} cards`} for ${count === 1 ? 'it' : 'them'} to free space on your tabs?`, 'info', {
     title: 'Cards for this robot',
     action: {
@@ -874,6 +913,26 @@ export function adaptLayoutToRobot() {
       },
     },
   });
+  return true;
+}
+
+/**
+ * Edit > Cards for this robot…: the same note as above for everything the connected robot sends that the layout has
+ * no card for, asked for by the user (so also for a layout from the robot or a file, and for features already
+ * offered once).
+ */
+export function offerCardsForRobot() {
+  const r = useRobot.getState();
+  const l = useLayout.getState();
+  if (!l.loaded) return;
+  if (r.source !== 'live' || r.status !== 'connected' || !r.topicsListed) {
+    notify('Connect to the robot first. Kinetic then looks for data your tabs have no card for.', 'info', { timeoutMs: 4000 });
+    return;
+  }
+  const found = detectRobotFeatures(r);
+  const rec = readLayoutAutoRecord(l.name);
+  const all = new Set<LayoutFeature>([...layoutFeatures(rec?.features ?? []), ...found]);
+  if (!found.size || !offerCards(l.layout, found, all)) notify('Your tabs already have cards for what this robot sends.', 'info', { timeoutMs: 3000 });
 }
 
 let adaptTimer: number | null = null;

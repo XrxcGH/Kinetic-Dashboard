@@ -13,7 +13,7 @@
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
-Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait.
+Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it.
 
 ## Kinetic does not connect over USB
 
@@ -218,7 +218,7 @@ A brownout is a short drop in battery voltage, usually when motors pull hard, th
 
 1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on the hardware monitor at 5 Hz or slower).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on **Live readings** at the top right of the Hardware page, at 5 Hz or slower).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 

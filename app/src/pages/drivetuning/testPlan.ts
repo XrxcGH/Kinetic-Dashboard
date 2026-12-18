@@ -55,9 +55,9 @@ export interface TestInfo {
   defaultDistanceIn?: number;
 }
 
-const POWERED = 'Hold the run button (or Enter) while the robot moves; letting go stops it.';
-const PUSH = 'Press Start, then push the robot straight by hand. It stops by itself when the robot has been still for a moment.';
-const TURN_HAND = 'Press Start, then turn the robot by hand, slowly, on the spot. It stops by itself once the robot is still.';
+export const POWERED = 'Press Start and stand back.';
+const PUSH = 'Press Start, then push the robot straight by hand to the end tape. It stops by itself when the robot has been still for a few seconds.';
+const TURN_HAND = 'Press Start, then turn the robot by hand, slowly, on the spot. It stops by itself once the robot has been still for a few seconds.';
 
 const ONE = (lengthIn: number, widthIn: number, text: string): TestSpace => ({ lengthIn, widthIn, text });
 const LEFT: TestVariant = { id: 'left', label: 'Left (strafe)', params: { direction: 'left' }, holonomic: true };
@@ -103,7 +103,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
   SPIN_OFFSETS: {
     test: 'SPIN_OFFSETS',
     what: "Spins the robot half a turn on the spot and solves where the localizer's tracking point sits from the center (the pod offsets).",
-    how: `${POWERED} Or turn it by hand, slowly, if you prefer.`,
+    how: 'Turn it by hand, slowly, on the spot. Or pick Powered spin and stand back.',
     fullPower: false,
     variants: [
       { id: 'powered', label: 'Powered spin', params: {} },
@@ -234,7 +234,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
   PIDF_LOOP: {
     test: 'PIDF_LOOP',
     what: "Turns off every loop in your Pedro Pathing 2.x follower but one and measures it: the translational and heading loops hold the robot still while you push or twist it, and the drive loop drives 40 in out and back.",
-    how: `${POWERED} For a hold loop, push the robot sideways (or twist it) and let go, a few times, then let go of the run button.`,
+    how: 'Press Start and walk to the robot during the countdown. When it starts holding, push it sideways (or twist it) and let go, a few times. It stops by itself after 45 seconds, or press X on the gamepad.',
     fullPower: false,
     variants: [
       { id: 'translational', label: 'Translational loop (hold and push)', params: { loop: 'translational' } },
@@ -276,7 +276,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
   LOCALIZATION: {
     test: 'LOCALIZATION',
     what: 'You drive the robot with gamepad 1 while the field view shows the pose. Press A each time the robot is back on a floor mark.',
-    how: 'Hold the run button while a teammate drives with gamepad 1; press STOP when you are done.',
+    how: 'Press LB and RB together on gamepad 1 (or press Start and walk over), then drive. Press A each time the robot is back on a floor mark, and X when you are done. It stops by itself after 2 minutes.',
     fullPower: false,
     variants: [{ id: 'default', label: 'Drive with gamepad 1', params: {} }],
     space: ONE(96, 96, 'The robot drives wherever the driver takes it, at half power.'),
@@ -393,7 +393,7 @@ export function spaceArea(test: DriveTestKind, variantId: string, distanceIn?: n
 /** The Space card's lines for an area: tiles and inches, what moves, and who stays out. */
 export function spaceLines(lengthIn: number, widthIn: number, what: string): string[] {
   const area = `${tilesFor(lengthIn)} by ${tilesFor(widthIn)} tiles (${lengthIn} by ${widthIn} in), front to back by side to side`;
-  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area, and keep a hand near STOP or Esc.'];
+  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area. STOP or Esc stops the robot.'];
 }
 
 /** The Space card's words: the area in tiles and inches, and what moves. */
@@ -423,6 +423,10 @@ export interface TestOptions {
   powerCap?: number;
   /** Trials (DECEL, HEADING_BRAKE). */
   trials?: number;
+  /** The solo time budget, seconds (soloPlan.ts: only the five budgeted tests; absent: the robot's own cap). */
+  timeoutS?: number;
+  /** Seconds still before a hand test ends (soloPlan.ts: hand tests; absent: the robot's 1.5 s). */
+  stillS?: number;
 }
 
 /** Values the spec needs from earlier results (canonical units: inches, volts). */
@@ -449,7 +453,9 @@ export function testParams(
   const p: Record<string, unknown> = { ...base, ...(variant?.params ?? {}), ...extra };
   const limits: Record<string, number> = {};
   if (opts.powerCap != null && Number.isFinite(opts.powerCap) && opts.powerCap > 0 && opts.powerCap <= 1) limits.powerCap = opts.powerCap;
+  if (opts.timeoutS != null && Number.isFinite(opts.timeoutS) && opts.timeoutS > 0 && opts.timeoutS <= 600) limits.timeoutS = opts.timeoutS;
   if (Object.keys(limits).length) p.limits = limits;
+  if (opts.stillS != null && Number.isFinite(opts.stillS) && opts.stillS > 0) p.stillS = opts.stillS;
   if (opts.distanceIn != null && Number.isFinite(opts.distanceIn) && opts.distanceIn > 0) p.distanceIn = opts.distanceIn;
   if (opts.trials != null && Number.isInteger(opts.trials) && opts.trials > 0) p.trials = opts.trials;
   const fin = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
