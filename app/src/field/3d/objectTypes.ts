@@ -14,8 +14,21 @@
 //
 // `checkObjectTopic` says in words why a topic does not fit ("Field/Auto is a route plan, and a robot needs a pose
 // topic: ..."), so the list refuses it with that reason. Registration point: `OBJECT_TYPE_LIST` below, one entry per
-// type; 8 S27 (vision target lines, dynamic AprilTags, game pieces, a heatmap, axes) appends its types there and its
-// drawers through `objectObjects.ts` `registerObjectDrawer`.
+// type. 8 S27 (and QB-G2, G44) appends six types there, so a saved list keeps them on load; their drawers, the pure
+// readers they draw from, and the functions G47's automatic binding calls are in `extraObjects.ts`, which registers the
+// drawers through `objectObjects.ts` `registerObjectDrawer` when it loads:
+// - Vision target lines read the ids of the AprilTags a camera sees (a number list, the `tagIds` role of a Kinetic
+//   vision group) and draw a line from the robot's camera point to each of the field's tags with that id.
+// - AprilTags read a tag-pose topic: eight numbers per tag, [id, x, y, z, qw, qx, qy, qz], inches and the FTC SDK tag
+//   quaternion (the Tag map's convention: x right, y down, z into the tag), in the topic's frame.
+// - Game pieces read three numbers per piece ([x, y, z], the piece's center in inches, QB-G2) or seven ([x, y, z, qw,
+//   qx, qy, qz], QB-G44), in the topic's frame. `pieceStride` says which: meta.stride (3 or 7) or a struct name in the
+//   topic's type or meta.struct (Pose3d is 7, Translation3d is 3) first; else the length (a multiple of only one of 3
+//   and 7 is that stride); a multiple of both (21, 42, …) is 7 only when every quaternion is a unit one, else 3.
+// - A heatmap reads a pose topic and shades the floor by where its poses have been (its history).
+// - Axes read a pose topic, or a 3D pose of seven numbers [x, y, z, qw, qx, qy, qz].
+// - A 3D trajectory reads three numbers per point ([x, y, z] in inches, the same shape as game pieces) and draws one
+//   tube through them (a shot's flight; an empty list draws nothing).
 //
 // Pure and node-importable: relative runtime imports with .ts, erasable TypeScript only.
 import type { TopicInfo } from '../../../shared/protocol.ts';
@@ -29,7 +42,7 @@ import type { FieldFrame, ScenePose } from './sceneFrame.ts';
 // ---------------------------------------------------------------------------------------------------------------
 
 /** The icons an object can show (names from components/icons; ObjectsPanel.tsx checks them against IconName). */
-export const OBJECT_ICONS = ['robot', 'box', 'route', 'grid', 'record', 'camera', 'rocket', 'globe', 'pencil', 'eye'] as const;
+export const OBJECT_ICONS = ['robot', 'box', 'route', 'grid', 'record', 'camera', 'rocket', 'globe', 'pencil', 'eye', 'chart'] as const;
 export type ObjectIconName = (typeof OBJECT_ICONS)[number];
 
 /** The words for each icon (the icon picker's options and screen readers). */
@@ -44,13 +57,14 @@ export const OBJECT_ICON_LABEL: Readonly<Record<ObjectIconName, string>> = {
   globe: 'Globe',
   pencil: 'Pencil',
   eye: 'Eye',
+  chart: 'Chart',
 };
 
 /** Whether a topic fits a type, and why not in words. */
 export type ObjectFit = { ok: true } | { ok: false; reason: string };
 
 /** How a type is drawn (`objectObjects.ts` has one drawer per name; 8 S27 registers more). */
-export type ObjectDrawKind = 'robot' | 'ghost' | 'trajectory' | 'components' | (string & {});
+export type ObjectDrawKind = 'robot' | 'ghost' | 'trajectory' | 'components' | 'visionLines' | 'aprilTags' | 'pieces' | 'heatmap' | 'axes' | 'arc' | (string & {});
 
 export interface ObjectTypeDef {
   id: string;
@@ -179,6 +193,47 @@ export function componentPoses(value: unknown): ComponentPose[] {
   return out;
 }
 
+/** Numbers per piece of a game-piece list: a position (QB-G2), or a position and a quaternion w, x, y, z (QB-G44). */
+export type PieceStride = 3 | 7;
+
+/** Numbers per tag of an AprilTags topic: the id, the position, and the SDK quaternion w, x, y, z. */
+export const TAG_POSE_STRIDE = 8;
+
+const UNIT_QUAT_TOLERANCE = 0.02;
+
+/** True when numbers 3 to 6 of every group of seven make a unit quaternion (w, x, y, z). */
+function unitQuaternions(v: readonly number[]): boolean {
+  if (v.length === 0) return false;
+  for (let i = 0; i + 7 <= v.length; i += 7) if (Math.abs(Math.hypot(v[i + 3], v[i + 4], v[i + 5], v[i + 6]) - 1) > UNIT_QUAT_TOLERANCE) return false;
+  return true;
+}
+
+/** The struct a topic says it carries (its type, or meta.struct), as 3 or 7 numbers per item, or null. */
+function structStride(info: TopicInfo | undefined): PieceStride | null {
+  const words = `${info?.type ?? ''} ${typeof info?.meta?.struct === 'string' ? info.meta.struct : ''}`;
+  if (/Pose3d/i.test(words)) return 7;
+  if (/Translation3d/i.test(words)) return 3;
+  return null;
+}
+
+/**
+ * Numbers per piece of a game-piece list (see the file comment): meta.stride, then a struct name, then the length; a
+ * length that is a multiple of neither is null (it does not fit).
+ */
+export function pieceStride(info: TopicInfo | undefined, value: unknown): PieceStride | null {
+  const meta = info?.meta?.stride;
+  if (meta === 3 || meta === 7) return meta;
+  const named = structStride(info);
+  if (named) return named;
+  if (!isNumArray(value)) return 3;
+  const by3 = value.length % 3 === 0;
+  const by7 = value.length % 7 === 0;
+  if (by3 && by7) return value.length > 0 && unitQuaternions(value) ? 7 : 3;
+  if (by7) return 7;
+  if (by3) return 3;
+  return null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The checks
 // ---------------------------------------------------------------------------------------------------------------
@@ -217,8 +272,61 @@ function checkComponents(name: string, info: TopicInfo | undefined, value: unkno
   return refuse(name, shape, value, 'a component set', COMPONENT_DATA);
 }
 
+const TAG_ID_DATA = 'the ids of the AprilTags a camera sees: a number list such as [12, 14]';
+const TAG_POSE_DATA = 'a number list with eight numbers per tag: the id, x, y, and z in inches, then the quaternion w, x, y, and z';
+const PIECE_DATA = 'a number list with three numbers per piece (x, y, and z in inches) or seven (x, y, z, then the quaternion w, x, y, and z)';
+const POINTS_DATA = 'a number list with three numbers per point: x, y, and z in inches';
+const AXES_DATA = 'a pose topic ([x, y, heading]) or a 3D pose of seven numbers (x, y, z, then the quaternion w, x, y, and z)';
+
+const isWhole = (v: unknown): boolean => (isNum(v) && Number.isInteger(v) && v >= 0) || (typeof v === 'string' && /^\s*\d+\s*$/.test(v));
+
+function checkTagIds(name: string, info: TopicInfo | undefined, value: unknown): ObjectFit {
+  const shape = topicShape(info, value);
+  const has = value !== undefined && value !== null;
+  if (!has && (shape === 'numbers' || info?.meta?.role === 'tagIds')) return { ok: true };
+  if (Array.isArray(value) && (shape === 'numbers' || shape === 'json') && value.every(isWhole)) return { ok: true };
+  return refuse(name, shape, value, 'vision target lines', TAG_ID_DATA);
+}
+
+/** Every tag of a tag-pose list has a whole id and a unit quaternion. */
+function tagPosesFit(v: readonly number[]): boolean {
+  for (let i = 0; i + TAG_POSE_STRIDE <= v.length; i += TAG_POSE_STRIDE) {
+    if (!isWhole(v[i]) || Math.abs(Math.hypot(v[i + 4], v[i + 5], v[i + 6], v[i + 7]) - 1) > UNIT_QUAT_TOLERANCE) return false;
+  }
+  return true;
+}
+
+function checkTagPoses(name: string, info: TopicInfo | undefined, value: unknown): ObjectFit {
+  const shape = topicShape(info, value);
+  const has = value !== undefined && value !== null;
+  if (shape === 'numbers' && (!has || (isNumArray(value) && value.length % TAG_POSE_STRIDE === 0 && tagPosesFit(value)))) return { ok: true };
+  return refuse(name, shape, value, 'AprilTags', TAG_POSE_DATA);
+}
+
+function checkPieces(name: string, info: TopicInfo | undefined, value: unknown): ObjectFit {
+  const shape = topicShape(info, value);
+  const has = value !== undefined && value !== null;
+  const stride = pieceStride(info, value);
+  if (shape === 'numbers' && (!has || (isNumArray(value) && stride !== null && value.length % stride === 0))) return { ok: true };
+  return refuse(name, shape, value, 'game pieces', PIECE_DATA);
+}
+
+function checkPoints(name: string, info: TopicInfo | undefined, value: unknown): ObjectFit {
+  const shape = topicShape(info, value);
+  const has = value !== undefined && value !== null;
+  if (shape === 'numbers' && (!has || (isNumArray(value) && value.length % 3 === 0))) return { ok: true };
+  return refuse(name, shape, value, 'a 3D trajectory', POINTS_DATA);
+}
+
+function checkAxes(name: string, info: TopicInfo | undefined, value: unknown): ObjectFit {
+  if (checkPose('axes')(name, info, value).ok) return { ok: true };
+  const shape = topicShape(info, value);
+  if ((shape === 'numbers' || shape === 'pose') && isNumArray(value) && value.length === 7) return { ok: true };
+  return refuse(name, shape, value, 'axes', AXES_DATA);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
-// The registry (8 S27 appends one entry per type here)
+// The registry (8 S27 appended its six types after the component set)
 // ---------------------------------------------------------------------------------------------------------------
 
 export const OBJECT_TYPE_LIST: ObjectTypeDef[] = [
@@ -226,6 +334,12 @@ export const OBJECT_TYPE_LIST: ObjectTypeDef[] = [
   { id: 'ghost', label: 'Ghost', icon: 'box', draw: 'ghost', expects: `A pose topic: [x, y, heading], with x and y in inches and the heading in radians, in the topic's frame.`, looks: 'A see-through box the size of the robot shown.', check: checkPose('a ghost') },
   { id: 'trajectory', label: 'Trajectory', icon: 'route', draw: 'trajectory', expects: 'A path topic ([x0, y0, x1, y1, …] in inches) or a route plan topic (its drive steps).', looks: 'A ribbon on the floor with an arrow at its end.', check: checkTrajectory },
   { id: 'componentSet', label: 'Component set', icon: 'grid', draw: 'components', needsRobot: true, expects: 'A number list with four numbers per part: x forward, y left, and z up in inches from the tracking point, then yaw in radians ([x, y, z, yaw, …]).', looks: 'A small box for each part that moves with its robot (a robot object, else the main robot pose).', check: checkComponents },
+  { id: 'visionTargets', label: 'Vision target lines', icon: 'camera', draw: 'visionLines', needsRobot: true, expects: 'The ids of the AprilTags a camera sees: a number list such as [12, 14] (the tags topic of a Kinetic vision group).', looks: 'A line from the robot’s camera point to each of the field’s tags with those ids (from the robot’s center when the model has no camera point).', check: checkTagIds },
+  { id: 'aprilTags', label: 'AprilTags', icon: 'grid', draw: 'aprilTags', expects: 'A number list with eight numbers per tag: the id, then x, y, and z in inches, then the quaternion w, x, y, and z of the FTC SDK tag frame (as in the Tag map), in the topic’s frame.', looks: 'A black tag square with a white margin at each pose, on a backing in the object’s color.', check: checkTagPoses },
+  { id: 'gamePieces', label: 'Game pieces', icon: 'record', draw: 'pieces', expects: 'A number list with three numbers per piece (x, y, and z of its center in inches) or seven (x, y, z, then the quaternion w, x, y, and z), in the topic’s frame.', looks: 'A ball for each piece: the season’s size when the topic or the object names a game piece (Field/Pieces/<piece>), else the size you choose, in the object’s color.', check: checkPieces },
+  { id: 'heatmap', label: 'Heatmap', icon: 'chart', draw: 'heatmap', expects: `A pose topic: [x, y, heading], with x and y in inches and the heading in radians, in the topic's frame.`, looks: 'The floor shaded in the object’s color, darker where the pose has spent more time.', check: checkPose('a heatmap') },
+  { id: 'axes', label: 'Axes', icon: 'globe', draw: 'axes', expects: 'A pose topic ([x, y, heading]), or a 3D pose of seven numbers: x, y, and z in inches, then the quaternion w, x, y, and z, in the topic’s frame.', looks: 'Three arrows at the pose: x forward in red, y left in green, and z up in blue.', check: checkAxes },
+  { id: 'trajectory3d', label: '3D trajectory', icon: 'rocket', draw: 'arc', expects: 'A number list with three numbers per point: x, y, and z in inches, in the topic’s frame (such as a shot’s flight). An empty list draws nothing.', looks: 'A tube through the points, with a ball at the last one.', check: checkPoints },
 ];
 
 /** Adds a type (8 S27's way in, besides appending to the list above); a type with the same id is replaced. */

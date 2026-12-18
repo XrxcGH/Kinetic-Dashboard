@@ -197,17 +197,21 @@ test('unknown saved entries are dropped; the rest are checked and get their defa
 test('the type check of each topic shape: which types each one fits', () => {
   const fits = (topic, info = TOPICS[topic], value = VALUES[topic]) =>
     T.OBJECT_TYPE_LIST.filter((t) => T.checkObjectTopic(t.id, topic, info, value).ok).map((t) => t.id);
-  assert.deepEqual(fits('Field/Robot'), ['robot', 'ghost'], 'a pose');
+  assert.deepEqual(fits('Field/Robot'), ['robot', 'ghost', 'heatmap', 'axes'], 'a pose');
   assert.deepEqual(fits('Field/Path'), ['trajectory'], 'a path');
   assert.deepEqual(fits('Field/Auto'), ['trajectory'], 'a route plan object');
   assert.deepEqual(fits('Field/Auto', TOPICS['Field/Auto'], JSON.stringify(VALUES['Field/Auto'])), ['trajectory'], 'a route plan as JSON text');
   assert.deepEqual(fits('Arm/Parts'), ['trajectory', 'componentSet'], 'eight numbers: a path of four points or two parts');
-  assert.deepEqual(fits('Odo/Pose3'), ['robot', 'ghost'], 'three numbers without a kind read as a pose');
+  assert.deepEqual(fits('Odo/Pose3'), ['robot', 'ghost', 'gamePieces', 'heatmap', 'axes', 'trajectory3d'], 'three numbers without a kind read as a pose, one piece, or one point');
   assert.deepEqual(fits('Arm/Angle'), [], 'one number');
   assert.deepEqual(fits('Arm/State'), [], 'text');
   assert.deepEqual(fits('Arm/Ready'), [], 'a true or false value');
-  assert.deepEqual(fits('Odo/Six', { name: 'Odo/Six', type: 'double[]', writable: false }, [1, 2, 3, 4, 5, 6]), ['trajectory'], 'six numbers');
-  assert.deepEqual(fits('Odo/Empty', { name: 'Odo/Empty', type: 'double[]', writable: false }, undefined), ['robot', 'ghost', 'trajectory', 'componentSet'], 'a number list with no value yet');
+  assert.deepEqual(fits('Odo/Six', { name: 'Odo/Six', type: 'double[]', writable: false }, [1, 2, 3, 4, 5, 6]), ['trajectory', 'visionTargets', 'gamePieces', 'trajectory3d'], 'six numbers');
+  assert.deepEqual(
+    fits('Odo/Empty', { name: 'Odo/Empty', type: 'double[]', writable: false }, undefined),
+    ['robot', 'ghost', 'trajectory', 'componentSet', 'visionTargets', 'aprilTags', 'gamePieces', 'heatmap', 'axes', 'trajectory3d'],
+    'a number list with no value yet',
+  );
   assert.deepEqual(fits('Field/Robot', TOPICS['Field/Robot'], ['x', 2]), [], 'a pose topic whose value is not a pose');
   assert.deepEqual(fits('Field/Draw', { name: 'Field/Draw', type: 'json', writable: false, kind: 'field' }, { ops: [] }), [], 'a field drawing');
   // the reasons name the topic, what it is, and the data the type needs
@@ -246,12 +250,18 @@ test('the topics that fit: the main pose first for robots and ghosts, then A to 
   assert.match(none.reason, /^Arm\/State is text, and no kind of object reads that\./);
 });
 
-test('the registry: four types with an id, label, icon, and the data each expects, and one entry per line for 8 S27', () => {
+test('the registry: ten types (S26\'s four, then 8 S27\'s six) with an id, label, icon, and the data each expects, one entry per line', () => {
   assert.deepEqual(T.OBJECT_TYPE_LIST.map((t) => [t.id, t.label, t.icon, t.draw]), [
     ['robot', 'Robot', 'robot', 'robot'],
     ['ghost', 'Ghost', 'box', 'ghost'],
     ['trajectory', 'Trajectory', 'route', 'trajectory'],
     ['componentSet', 'Component set', 'grid', 'components'],
+    ['visionTargets', 'Vision target lines', 'camera', 'visionLines'],
+    ['aprilTags', 'AprilTags', 'grid', 'aprilTags'],
+    ['gamePieces', 'Game pieces', 'record', 'pieces'],
+    ['heatmap', 'Heatmap', 'chart', 'heatmap'],
+    ['axes', 'Axes', 'globe', 'axes'],
+    ['trajectory3d', '3D trajectory', 'rocket', 'arc'],
   ]);
   for (const t of T.OBJECT_TYPE_LIST) {
     assert.ok(t.expects.length > 20 && t.looks.length > 10, t.id);
