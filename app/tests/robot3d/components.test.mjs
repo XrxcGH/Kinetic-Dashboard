@@ -358,7 +358,7 @@ test('the panel: one panels.ts line last, gated audit states, its own stylesheet
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import ComponentsPanel from '\.\/ComponentsPanel';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'components', title: 'Components', icon: 'branch', component: ComponentsPanel },");
+  assert.equal(entries.at(-1), "  { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },");
   assert.equal(entries.filter((e) => e.includes('ComponentsPanel')).length, 1);
   const panel = read('src/pages/field3d/ComponentsPanel.tsx');
   assert.match(panel, /if \(!started \|\| !canvasAuditOn\(\)\) return;/);
