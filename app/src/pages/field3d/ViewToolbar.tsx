@@ -15,6 +15,7 @@ import { useProjectDir } from '../../lib/appSettings';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { addComp2AuditStates } from './comp2Audit';
+import RenderModeRow from './RenderModeRow';
 import {
   ALLIANCE_CHOICE_LABEL, FOV_MAX_DEG, FOV_MIN_DEG, SAVED_VIEW_NAME_MAX, SAVED_VIEWS_MAX, STATION_LABEL, STATION_NUMBERS, VIEW_PRESETS,
   type DriverStationChoice, type SavedView, type StationNumber, type ViewKind,
@@ -219,6 +220,7 @@ export default function ViewToolbar({ state, saved, onView, onStation, onFov, on
         <button type="button" className="btn small ghost" disabled={off} title="Back to the first Orbit field view and the default field of view" onClick={onReset} data-f3-reset>
           Reset view
         </button>
+        <RenderModeRow />
       </div>
     </div>
   );
