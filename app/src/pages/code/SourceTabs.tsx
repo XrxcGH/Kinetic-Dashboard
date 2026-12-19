@@ -1,6 +1,8 @@
-// Code & Deploy, the Project card's source tabs: clone or pull from GitHub, open a folder, or get the code from the robot.
-import { useState } from 'react';
+// Code & Deploy, the Project card's source tabs: clone or pull from GitHub, open a folder, get the code from the robot,
+// or start a new project from the Kinetic starter template.
+import { useEffect, useState } from 'react';
 import type { BuildInfo } from '@shared/protocol';
+import type { TemplateInfo } from '@shared/ipc';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
@@ -13,6 +15,7 @@ import { Icon } from '../../components/icons';
 import { Callout, EmptyState, PathText } from '../../components/pageKit';
 import { IS_MAC } from '../../lib/platform';
 import { AsyncButton, type Ctx } from './shared';
+import { NewProjectDialog, TemplateSummary } from './NewProjectDialog';
 
 export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void }) {
   const { dir, info, online } = ctx;
@@ -291,6 +294,40 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
             </div>
           </div>
         </Callout>
+      )}
+    </>
+  );
+}
+
+/**
+ * The Template tab (item 9 S15): the bundled starter template's version and New project.  template.info() is read the
+ * first time the tab shows (it hashes the zip).  A project made here opens through ctx.setDir, like the other tabs.
+ */
+export function TemplateTab({ ctx, active }: { ctx: Ctx; active: boolean }) {
+  const [info, setInfo] = useState<TemplateInfo | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!active || info) return;
+    let alive = true;
+    native.template.info().then(
+      (i) => alive && setInfo(i),
+      () => alive && setInfo({ available: false }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [active, info]);
+  return (
+    <>
+      <TemplateSummary info={info} onNew={() => setOpen(true)} />
+      {open && info?.available && (
+        <NewProjectDialog
+          info={info}
+          currentDir={ctx.dir}
+          tools={ctx.tools ? { git: !!ctx.tools.git, androidStudio: !!ctx.tools.androidStudio } : null}
+          onClose={() => setOpen(false)}
+          onOpenProject={(d) => ctx.setDir(d)}
+        />
       )}
     </>
   );
