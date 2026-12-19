@@ -4,8 +4,13 @@
 //   hubInHand   the person confirmed "The Driver Hub is in my hand" once (Walk-up without the gamepad remote, §2.2)
 //   fullPower   the person allowed full power for mechanism runs above the test power cap once (§2.11)
 // normalizeRunSettings is pure; the hooks read the shared app settings store.
+// requireHold is the effective value everywhere a run reads it (getRunSettings, useRunSettings): the stored setting OR the
+// robot's Kinetic.tuning.requireHold(true) (hello.features.soloRun.requireHold, SOLO-TESTING-SPEC §5 Phase C).  The stored
+// setting itself never changes because of the robot; Run options reads it through useStoredRunSettings.
 import { create } from 'zustand';
 import { peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
+import { useRobot, type RobotStore } from '../robot/store';
+import { robotRequiresHold } from './soloRun';
 
 export const RUN_SETTINGS_KEY = 'tests.run';
 
@@ -64,20 +69,47 @@ export function normalizeRunSettings(v: unknown): RunSettings {
   };
 }
 
-/** The run settings now (outside React). */
-export function getRunSettings(): RunSettings {
+/** The connected robot's code requires holding the button (Kinetic.tuning.requireHold(true)). */
+export function robotHoldRequired(s: Pick<RobotStore, 'status' | 'hello'>): boolean {
+  return s.status === 'connected' && robotRequiresHold(s.hello);
+}
+
+/** The settings with the effective requireHold: the stored setting or the robot's. */
+function withRobot(s: RunSettings, robotHold: boolean): RunSettings {
+  return robotHold && !s.requireHold ? { ...s, requireHold: true } : s;
+}
+
+/** The run settings as stored (Run options shows and edits these). */
+export function getStoredRunSettings(): RunSettings {
   return normalizeRunSettings(peekAppSetting(RUN_SETTINGS_KEY));
 }
 
-/** Saves a patch over the current run settings. */
-export function setRunSettings(patch: Partial<RunSettings>): Promise<void> {
-  return setAppSetting(RUN_SETTINGS_KEY, normalizeRunSettings({ ...getRunSettings(), ...patch }));
+/** The run settings now (outside React), requireHold included when the robot's code requires it. */
+export function getRunSettings(): RunSettings {
+  return withRobot(getStoredRunSettings(), robotHoldRequired(useRobot.getState()));
 }
 
-/** React hook: the run settings (re-renders when they change). */
-export function useRunSettings(): RunSettings {
+/** Saves a patch over the stored run settings (the robot's requireHold is never stored). */
+export function setRunSettings(patch: Partial<RunSettings>): Promise<void> {
+  return setAppSetting(RUN_SETTINGS_KEY, normalizeRunSettings({ ...getStoredRunSettings(), ...patch }));
+}
+
+/** React hook: the run settings as stored (re-renders when they change). */
+export function useStoredRunSettings(): RunSettings {
   const [raw] = useAppSetting<unknown>(RUN_SETTINGS_KEY, undefined);
   return normalizeRunSettings(raw);
+}
+
+/** React hook: the robot's code requires holding the button. */
+export function useRobotHoldRequired(): boolean {
+  return useRobot(robotHoldRequired);
+}
+
+/** React hook: the run settings (re-renders when they change), requireHold included when the robot's code requires it. */
+export function useRunSettings(): RunSettings {
+  const stored = useStoredRunSettings();
+  const robotHold = useRobotHoldRequired();
+  return withRobot(stored, robotHold);
 }
 
 // ------------------------------------------------------------------------------------------------ session flags

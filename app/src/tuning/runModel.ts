@@ -64,16 +64,20 @@ export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
   opmode: LEGENDS.opmode,
 };
 
-/** The legend to show: it names gamepad X only when X really stops the run (`pad`). */
-export function legendText(kind: LegendKind, pad: boolean): string {
-  return pad ? LEGENDS[kind] : LEGENDS_NO_PAD[kind];
+/**
+ * The legend to show: it names gamepad X only when X really stops the run (`pad`), and "X or B" when the robot reads B
+ * as a stop too (`b`: the robot's solo rules, SOLO-TESTING-SPEC §2.7 graft 9 and §5 Phase C).
+ */
+export function legendText(kind: LegendKind, pad: boolean, b = false): string {
+  if (!pad) return LEGENDS_NO_PAD[kind];
+  return b ? LEGENDS[kind].replace('gamepad X stops', 'gamepad X or B stops') : LEGENDS[kind];
 }
 
-/** The hint under a test card's Start; it names gamepad X only when X really stops the run (`pad`). */
-export function hintFor(kind: StartKind, holdPath: boolean, pad = false): string {
+/** The hint under a test card's Start; it names gamepad X only when X really stops the run (`pad`), and B with `b`. */
+export function hintFor(kind: StartKind, holdPath: boolean, pad = false, b = false): string {
   if (holdPath) return 'Hold the button (or Enter) to run; letting go stops the test. STOP or Esc also stops it.';
   if (kind === 'hand') return 'STOP or Esc stops the test.';
-  const stops = pad ? 'Any key, a click, STOP, or gamepad X stops it.' : 'Any key, a click, or STOP stops it.';
+  const stops = pad ? `Any key, a click, STOP, or gamepad ${b ? 'X or B' : 'X'} stops it.` : 'Any key, a click, or STOP stops it.';
   if (kind === 'read') return stops;
   return `Starts after a short countdown. ${stops}`;
 }
@@ -205,9 +209,10 @@ export function startFocusOk(doc: { hasFocus(): boolean; visibilityState: string
 
 /**
  * 'cancelled' is a countdown the person (or a page change) called off; 'refused' is a start the robot or the app refused
- * (after testStart, or before anything was sent), which reads "Not started" with the reason.
+ * (after testStart, or before anything was sent), which reads "Not started" with the reason.  'waiting' is the robot
+ * holding still for a gamepad answer (the A before a trial, or keep, again, or discard after a result; tuning/soloRun.ts).
  */
-export type RunViewState = 'counting' | 'running' | 'push' | 'still' | 'done' | 'stopped' | 'fault' | 'cancelled' | 'refused';
+export type RunViewState = 'counting' | 'running' | 'push' | 'still' | 'waiting' | 'done' | 'stopped' | 'fault' | 'cancelled' | 'refused';
 
 /** The big state word of the run view. */
 export function runStateWord(state: RunViewState, secondsLeft?: number): string {
@@ -220,6 +225,8 @@ export function runStateWord(state: RunViewState, secondsLeft?: number): string 
       return 'Push now';
     case 'still':
       return 'Hold still';
+    case 'waiting':
+      return 'Waiting';
     case 'done':
       return 'Done';
     case 'stopped':

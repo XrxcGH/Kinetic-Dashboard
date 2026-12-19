@@ -267,6 +267,29 @@ export const drivePage = {
     useDrivePage.setState((s) => ({ runs: s.runs.map((r) => (r.id === id ? { ...r, run } : r)) }));
   },
   /**
+   * Drops a run the person discarded on the gamepad (SOLO-TESTING-SPEC §5 Phase C review), and its validation record
+   * when it added one; it is marked decided, so it is never accepted by itself.  Returns what was dropped, for Undo.
+   */
+  discardRun(id: number, validation: ValidationRecord | null): { run: RunRecord; validation: ValidationRecord | null } | null {
+    const s = useDrivePage.getState();
+    const run = s.runs.find((r) => r.id === id);
+    if (!run) return null;
+    const v = validation && s.validations.includes(validation) ? validation : null;
+    useDrivePage.setState({
+      runs: s.runs.filter((r) => r.id !== id),
+      validations: v ? s.validations.filter((x) => x !== v) : s.validations,
+      autoHandled: s.autoHandled.includes(id) ? s.autoHandled : [...s.autoHandled, id].slice(-200),
+    });
+    return { run, validation: v };
+  },
+  /** Undo of discardRun: the run (in id order) and its validation record come back, still never accepted by itself. */
+  restoreRun(d: { run: RunRecord; validation: ValidationRecord | null }): void {
+    useDrivePage.setState((s) => ({
+      runs: s.runs.some((r) => r.id === d.run.id) ? s.runs : [...s.runs, d.run].sort((a, b) => a.id - b.id).slice(-60),
+      validations: d.validation && !s.validations.includes(d.validation) ? [...s.validations, d.validation].slice(-40) : s.validations,
+    }));
+  },
+  /**
    * Accepts a run's values: they replace earlier ones with the same key, the canonical values merge, and the results
    * count once every required variant was accepted (testPlan.ts requiredVariants).
    */

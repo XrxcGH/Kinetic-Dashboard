@@ -22,6 +22,18 @@ Drive Tuning, Mechanisms, and the Test Day **Mechanism checks** card start and s
 
 Some tools outside the tests also start on a timer: **Record in 5 s** in the Vision page's [Accuracy test](vision.md#accuracy-test), **Freeze in 3 s** in the [Color tuner](vision.md#color-tuner), and **Start in 5 s** under **More** in the Autos & Field page's OpMode runner, which sends START after the countdown and STOP when the autonomous period ends. Any key or a click cancels each countdown; after **Start in 5 s**, it also stops the OpMode.
 
+### When the robot runs the solo rules
+
+With robot library 1.9.3 or later (drive tests) and 1.9.7 or later (mechanism tests), the robot enforces the one-person rules itself, and the app follows it:
+
+- **X**, **B**, or **BACK** on either gamepad stops a test, and the legend reads "gamepad X or B".
+- Before each trial of a fast test (**Top speed** or **Max speed**, for example), the robot waits for **A** on the gamepad. After a result, **A** keeps it, **X** runs it again, and **B** discards it (with **Undo** on the page); with no answer in 20 s the result stands. A run you hold has neither.
+- While the robot waits, the run view shows its prompt, the state reads **Waiting**, and the time shown stands still.
+- In the simulator, small **A**, **X**, and **B** buttons beside the prompt press them on the simulated gamepad.
+- When the robot code calls `Kinetic.tuning.requireHold(true)`, **Require holding the button** shows on and locked. Your own setting stays as you left it.
+
+The details are in [Drive Tuning](drive-tuning.md#solo-rules-on-the-robot) and [Mechanisms](mechanisms.md#solo-rules-on-the-robot). These rules are not yet hub-tested.
+
 ## Tunables page
 
 Kinetic lists every registered constants class (see [Put Kinetic in your robot code](robot-setup.md#recommended-make-your-constants-tunable)) as groups, for example `MyConstants.Arm` for a nested class `Arm` inside `MyConstants`.
