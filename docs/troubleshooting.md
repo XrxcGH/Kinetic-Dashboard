@@ -248,7 +248,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 
 ## The Device Tester stopped
 
-The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+The Device Tester's guard stopped a test: a running motor stops and its run view says **Fault**, the **Hardware** page shows a red **Fault** banner, the **Run** buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
 
 | The banner starts with | What happened | What to do |
 |---|---|---|
@@ -261,10 +261,24 @@ The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fa
 
 1. Fix the cause. Keep the robot on blocks.
 2. Press **Clear** on the banner. It clears the fault and enables a disabled motor again.
-3. Hold the motor again, at a lower power first.
+3. Run the motor again, at a lower power and for a short run time first (**More** on its card, from 1 s).
 4. Clear **Test stopped** on the Hubs card when you are done.
 
-Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while you hold its button.
+Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while it runs.
+
+### A timed run stops early or does not start
+
+A motor's **Run** button starts a 3 s countdown, then runs the motor for its run time (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)). The run view says why it ended:
+
+| The run view says | What it means and what to do |
+|---|---|
+| **Canceled** | A key, a click, or a change of window came during the countdown. Nothing was sent to the robot. Press **Run** again and keep your hands off the laptop until the motor stops. |
+| **Stopped** with a key or a click | Any key, Space included, or any click stops a running motor. This is on purpose, so one person can always stop it. |
+| **Stopped: Kinetic lost focus**, or **the Kinetic window was hidden** | Another window took focus (a notification, a chat app), or Kinetic was minimized. Close the other app, click Kinetic, and run again. |
+| **Not started**: **Click the Kinetic window first.** | Kinetic was not the active window when the countdown reached 0. Click it, then press **Run**. |
+| **Not started**: **Start the Device Tester first.** | The tester OpMode stopped. Press **Start Device Tester**. |
+| **Fault** | The guard tripped while it ran: see the table above. |
+| The **Run** button is off | Practice stopping once first (the **Practice stopping** button on the card), or the tester is not running, or a fault is waiting for **Clear**. |
 
 ## Test Day says Kinetic cannot check a step
 
@@ -286,13 +300,15 @@ There is no **Accept** button when a step's result already matches the suggestio
 
 This covers the **Robot check** card on the **Hardware** page (see [Robot check](hardware.md#robot-check)). If **Start** is off, the line next to it says why: competition mode is on, the robot is not connected, the robot code has no **Kinetic Device Tester** OpMode (update the robot library and deploy), the OpMode is not running (start it in the Device Tester card), the sensor is not watched, or another test is running.
 
+Working alone, press **Start** at the laptop and walk to the robot: a hands-on test waits at least 30 s for you and shows the time left. Listen for a tick when Kinetic sees each reading, and the chime when the test ends. If you hear no tick, the reading did not change: check the sensor and the watch.
+
 | What you see | What it means and what to do |
 |---|---|
 | **Try again**: no reading came | The SDK on the robot may not report that reading, or the robot did not accept the watch. Check **Not reported by this SDK** in the Kinetic log, and update the robot library if the robot is on an old one. |
 | **The robot refused the watch** | Read its reason. At most 4 sensors can be watched at once, and the name must be an IMU, a distance, touch, or color sensor, or a digital channel from the active configuration. |
 | **IMU sign: Fail**, yaw fell for a counterclockwise turn | The IMU's orientation in your robot code is wrong. Fix the logo and USB directions to match how the hub sits on the robot, then run the test again. |
 | **IMU sign: Try again**, yaw changed only a little, or too much | Turn the robot about 90° counterclockwise, seen from above, then press **Done**. |
-| **Switch: Fail** | The state never changed, or changed only one way. Check the wiring, the port, and that the configuration names the right port. A digital channel can read high or low depending on how it is wired. |
+| **Switch: Fail** | The state never changed in 30 s, or changed only one way within 10 s of the first change. Check the wiring, the port, and that the configuration names the right port. A digital channel can read high or low depending on how it is wired. |
 | **Distance: Fail** | The reading did not change by more than 20%, or was not a number. Check the sensor, its I2C port, and what it points at (see [I2C device errors](#i2c-device-errors)). |
 | **Color: Fail** | The values did not change. Hold a colored card close to the sensor, then a plain surface, and press **Done**. |
 | **IMU drift at rest** | This is information, not a pass or fail: how many degrees the heading drifts in a minute. Keep the robot completely still while it measures. |

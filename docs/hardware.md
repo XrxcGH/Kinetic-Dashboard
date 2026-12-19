@@ -199,11 +199,23 @@ The Hubs card's and the **Hub health** widget's once-a-second hub readings do no
 > **Put the robot on blocks.** Wheels and mechanisms move.
 
 1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
-2. Motors: hold the power slider (hold-to-run: the motor stops when you let go or if the laptop loses the connection for 1 s).
-3. Servos: set a position. Continuous-rotation servos: hold a power.
+2. Motors and continuous-rotation servos: set a power (or a velocity) and press **Run 3 s**. After a 3 s countdown the motor runs for that long, then stops, so you can walk over and watch the mechanism.
+3. Servos: set a position.
 4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
 
 Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot. In competition mode the tester sends nothing.
+
+### Running a motor by yourself
+
+The tester is built for one person: you start a run at the laptop and watch the motor at the robot.
+
+- **One click.** **Run 3 s** starts a 3 s countdown; nothing is sent to the robot while it counts. The motor then runs for the time on the button and stops by itself. To run it longer, open **More** on the motor card and pick a **Run time** from 1 to 10 s. Each card remembers its own run time on this laptop.
+- **The run view.** While it counts and runs, a large view covers the window: the motor's name, the countdown or the time used, the power or velocity, and a big **STOP**. It is readable from across the room.
+- **Stopping sooner.** Any key (Space too), a click anywhere, or **STOP** stops the motor at once. So does switching to another window, hiding Kinetic, leaving the page, losing the connection, the tester stopping, or a fault. **STOP** on the Driver Hub always works.
+- **Practice stop first.** The first run of each app session waits until you practice stopping once (the **Practice stopping** button on the card): a dry countdown starts, nothing moves, and you stop it the way you would stop a real run. A drill passed on another page counts too.
+- **The robot's own guard.** The laptop resends the command every 200 ms while the motor runs, and the robot stops the motor if nothing arrives for 1 s. The current limit and faults below apply as before.
+
+With **Require holding the button** on (in **Run options** on any test card), the cards show **Hold to run** instead: the motor runs only while you hold the button (or Space), and stops when you let go.
 
 ### Motor cards
 
@@ -240,10 +252,10 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 
 - **Current limit**: 0.1 to 15 A. The field starts at **Device Tester current limit** in **Settings > Network > Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
 - **Current alert**: the first time you run a motor, the tester sets that motor's current alert on its hub to the current limit, and puts the old alert back when the tester stops. The hub raises the alert when the motor pulls more than that; the guard counts it as a stall when the alert is up on two readings in a row.
-- **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while you hold its button. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
-- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
+- **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while it runs. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
+- **Fault**: when the guard trips, a running motor stops, the run view says **Fault**, a red banner says what happened and what to check, and every **Run** button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
 - **Motor disable**: after an over-current or a stall, the tester sets that motor's power to 0 and disables its port on the hub, so it cannot move until you press **Clear** or the tester stops.
-- **Last hold**: under each motor, the peak and average current of its last hold, and on the motor you held last, the lowest hub input during that hold.
+- **Last run**: under each motor, the peak and average current of its last run, and on the motor you ran last, the lowest hub input during that run.
 - **Driver Station**: the tester's telemetry shows the fault, the current limit (or **off**), and, below 12 V, a battery note. The battery note never blocks the tester; with no battery reading at all (0.5 V or less), the tester refuses to run a motor.
 
 The fault also latches **Test stopped** in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](#faults-and-the-status-bar)). **Clear** on the banner lets the tester run again; clear **Test stopped** on the Hubs card.
@@ -258,11 +270,13 @@ The sensors come from the active configuration, with the ones on your expected n
 
 Pick a sensor, press **Start** on a test, and follow its steps. Run one test at a time. Each result is an icon and a word, never color alone: **Pass**, **Fail**, **Try again** (no reading came, or the move was off, so do it again), or **Information**.
 
+You can do the hands-on tests (IMU sign, Switch, Distance, and Color) by yourself: press **Start** at the laptop, then walk to the robot. Each waits at least 30 s for you, and the card shows the time left. A tick plays when Kinetic sees each reading it waits for (each change of the switch, the IMU turned far enough, the color changing), and a chime plays when the test ends. A short window, such as the switch's 10 s, starts at the first change, not at the click. The drift test is the robot left alone, so it keeps its 10 s.
+
 | Test | What you do | Result |
 |---|---|---|
 | **IMU sign** | Put the robot flat on the floor, press **Start**, turn it about 90° counterclockwise seen from above, hold it still, and press **Done**. | **Pass** when yaw rises by 60° to 120°. **Fail** when yaw falls: the IMU's orientation in your code is wrong. Otherwise **Try again**. |
 | **IMU drift at rest** | Leave the robot still and press **Start**. Do not touch it for 10 s. | **Information** only: degrees of drift per minute. It is not a pass or a fail. |
-| **Switch** (touch sensor or digital channel) | Press **Start**, then press the switch and let it go within 10 s. | **Pass** when the state changed both ways. **Fail** when it never changed, or only one way: check the wiring and the port. |
+| **Switch** (touch sensor or digital channel) | Press **Start**, then press the switch and let it go within 10 s of pressing it. | **Pass** when the state changed both ways. **Fail** when it never changed in 30 s, or only one way: check the wiring and the port. |
 | **Distance** | Point the sensor at open space and press **Start**. Hold a hand or a card close in front of it, then take it away. | **Pass** when the reading is finite and changes by more than 20%. **Fail** when it does not. |
 | **Color** | Press **Start** with a colored card close to the sensor, swap it for a plain surface, and press **Done**. | **Pass** when red, green, or blue changed by more than 20%. **Fail** when none did. Both readings are kept, so you can use them for your own thresholds. |
 
