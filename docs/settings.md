@@ -180,6 +180,8 @@ The **Window** card sets Kinetic's title bar and where its window opens. These s
 
 The folder with your FTC robot code (the one that contains `TeamCode`). **Tunables** uses it to write tuned values back into your Java files, **Code & Deploy** builds and installs it, and the [Auto Builder](auto-builder.md#open-or-create-a-project) saves its project, paths, and autos in its `TeamCode/src/main/assets/kinetic` folder. **Choose folder…** sets it, and **Show in file manager** opens it. It must be an Android Studio project; OnBot Java and Blocks teams have no such folder and can leave this empty (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)).
 
+**Sim command** and **Sim log folder** (in the project folder's card, kept per project folder) are what **Run sim** on the [3D Field](field-3d.md#run-sim) page runs, such as `gradlew :TeamCode:sim`, and the folder inside the project where its `.wpilog` files go, such as `build/sim-runs`. Kinetic asks before it runs a command the first time and after any change. Both need a project folder.
+
 **Field and robot** sets the defaults of every Field widget and the Autos & Field page. A Field widget can still override them in its own settings.
 
 | Setting | What it does |
