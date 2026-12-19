@@ -218,8 +218,12 @@
   gap: var(--space-2) var(--space-4);
   font-size: 13px;
 }
-.pm-tones .pm-sound-files {
+/* Test sounds and Sound files sit together at the right end of the row. */
+.pm-tones .pm-sound-test {
   margin-left: auto;
+}
+.pm-tones .pm-sound-test + .pm-sound-files {
+  margin-left: calc(var(--space-2) - var(--space-4));
 }
 .pm-volume {
   display: inline-flex;
@@ -233,6 +237,16 @@
 .pm-volume-num {
   min-width: 4ch;
   text-align: right;
+}
+/* One line under the sound controls: sound ready, waiting for a click, or the fallback in use (nothing while off). */
+.pm-sound-status {
+  margin-top: calc(var(--space-1) - var(--space-3));
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-sound-status:empty {
+  display: none;
 }
 /* The 3-2-1 before AUTO (and "Go" while waiting for the robot's START). */
 .pm-digits.countdown {

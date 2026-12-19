@@ -4,22 +4,30 @@
 //   Moments    Kinetic's own look-alike sounds at the field's moments: a charge at the start of AUTO, a buzzer at the
 //              end of AUTO, the spoken "Drivers, pick up your controllers" in the transition, a spoken 3-2-1 before
 //              TELEOP, bells at the start of TELEOP, a whistle at the season's endgame cue (other cues play their pack
-//              tone), and a buzzer at 0:00.  Every time comes from the season timing (`periods` and `cues`); with no
-//              transition (season None) there is no "Drivers" line and no 3-2-1 before TELEOP.
-//   Countdown  Ready plays a spoken 3-2-1 and "Go" (`countdownSchedule`); AUTO starts on "Go".
+//              tone), a buzzer at 0:00, and a falling horn when a running match is aborted (`abortMoment`).  Every time
+//              comes from the season timing (`periods` and `cues`); with no transition (season None) there is no
+//              "Drivers" line and no 3-2-1 before TELEOP.
+//   Countdown  Ready plays a spoken 3-2-1 and "Go" (`countdownSchedule`); AUTO starts on "Go", and the charge waits
+//              until the spoken "Go" is over (`CHARGE_AFTER_GO_S`), so the two never play on top of each other.
+//   Recorded   Each sound has a recorded version bundled with Kinetic (`bundledSoundFor`; practice/bundledSoundData.ts,
+//              made by scripts/render-sounds.mjs); the tones and the system voice of practice/tones.ts are the
+//              fallbacks.
+//   Timer cues A Match timer in its robot countdown can play the endgame and end sounds (`timerCueSchedule`; opt-in,
+//              off by default).
 //   Captions   Every moment has words for the screen (`captionAt`): the clock never relies on sound.
 //   Settings   App setting `practice.sounds` ({on, volume, custom}), per laptop.  On by default.  `custom` maps a slot
 //              to a file the team picked, copied into the app's data folder (practice/soundFiles.ts).  The old
 //              `practice.tones` setting ({on, volume}, off by default) is read once for its volume; its `on` is not
 //              carried over, so every existing user gets the new default (sounds on) for practice matches.
 //
-// No FIRST audio is shipped or referenced: every sound is made by Kinetic (tones.ts) or is the team's own file.
+// No FIRST audio is shipped or referenced: every sound is made by Kinetic (the bundled recordings and tones.ts) or is
+// the team's own file.
 import type { SeasonTiming, TimingCue } from '../../shared/season.ts';
 
 // ------------------------------------------------------------------------------------------------ slots
 
 /** The tones Kinetic makes.  Season packs name cue tones (`chime`, `whistle`); any other name plays `cue`. */
-export const TONE_NAMES = ['charge', 'buzzer', 'bells', 'whistle', 'chime', 'cue', 'pip', 'attention'] as const;
+export const TONE_NAMES = ['charge', 'buzzer', 'bells', 'whistle', 'chime', 'cue', 'pip', 'attention', 'abort'] as const;
 export type ToneName = (typeof TONE_NAMES)[number];
 
 /** The pack tone names Kinetic knows; anything else plays `cue`. */
@@ -28,7 +36,7 @@ export function toneName(name: string | null | undefined): ToneName {
 }
 
 /** A place a sound plays; each slot can use the team's own file instead of Kinetic's sound. */
-export type SoundSlot = 'autoStart' | 'autoEnd' | 'pickUp' | 'countdown' | 'teleopStart' | 'endgame' | 'otherCue' | 'matchEnd';
+export type SoundSlot = 'autoStart' | 'autoEnd' | 'pickUp' | 'countdown' | 'teleopStart' | 'endgame' | 'otherCue' | 'matchEnd' | 'abort';
 
 export interface SoundSlotInfo {
   id: SoundSlot;
@@ -48,9 +56,50 @@ export const SOUND_SLOTS: readonly SoundSlotInfo[] = [
   { id: 'endgame', label: 'Endgame', when: "The season's endgame cue", sound: 'Whistle' },
   { id: 'otherCue', label: 'Other season cues', when: 'Any other cue of the season', sound: "The season's tone" },
   { id: 'matchEnd', label: 'End of the match', when: 'At 0:00', sound: 'Buzzer' },
+  { id: 'abort', label: 'Match aborted', when: 'When a running match is aborted', sound: 'Falling horn' },
 ];
 
 export const SOUND_SLOT_IDS: readonly SoundSlot[] = SOUND_SLOTS.map((s) => s.id);
+
+// ------------------------------------------------------------------------------------------------ recorded sounds
+
+/** Kinetic's recorded sounds (src/assets/sounds/<id>.mp3): the effects, then the five spoken lines. */
+export const BUNDLED_SOUND_IDS = ['charge', 'buzzer', 'bells', 'whistle', 'chime', 'cue', 'abort', 'say-3', 'say-2', 'say-1', 'say-go', 'say-drivers'] as const;
+export type BundledSoundId = (typeof BUNDLED_SOUND_IDS)[number];
+
+const SPOKEN: Readonly<Record<string, BundledSoundId>> = { '3': 'say-3', '2': 'say-2', '1': 'say-1', Go: 'say-go' };
+
+/** The recorded sound of a moment: its tone's recording, or its spoken line's; null when there is none (the beeps). */
+export function bundledSoundFor(m: Pick<SoundMoment, 'tone' | 'say'>): BundledSoundId | null {
+  if (m.tone) return (BUNDLED_SOUND_IDS as readonly string[]).includes(m.tone) ? (m.tone as BundledSoundId) : null;
+  if (m.say === PICK_UP_LINE) return 'say-drivers';
+  return (m.say && SPOKEN[m.say]) || null;
+}
+
+// ------------------------------------------------------------------------------------------------ status
+
+/** What the sound status line reads from practice/tones.ts. */
+export interface SoundStatus {
+  on: boolean;
+  /** `none`: no audio yet (it starts with a click); `ready`; `unsupported`: no Web Audio here. */
+  audio: 'none' | 'ready' | 'unsupported';
+  /** The recorded sounds: not loaded yet, loading, ready, or failed (the tones play instead). */
+  recorded: 'idle' | 'loading' | 'ready' | 'failed';
+  /** A local speech voice is installed (used only when the recorded voice is not). */
+  voice: boolean;
+}
+
+/** The status line under the Sounds switch, or null when there is nothing to say (sounds off). */
+export function soundStatusText(s: SoundStatus): string | null {
+  if (!s.on) return null;
+  if (s.audio === 'unsupported') return 'This browser cannot play sound. Every cue is still written on screen.';
+  if (s.audio === 'none') return 'Sound starts with your first click on this page.';
+  if (s.recorded === 'ready') return 'Sound ready.';
+  if (s.recorded !== 'failed') return 'Getting the sounds ready…';
+  return s.voice
+    ? "Sound ready, with simple tones and this computer's voice."
+    : 'Sound ready, with simple tones. No voice is installed, so spoken lines play as beeps.';
+}
 
 // ------------------------------------------------------------------------------------------------ schedule
 
@@ -67,6 +116,8 @@ export interface SoundMoment {
   caption: string;
   /** The first moment of its slot in a run of moments (the team's own file plays once, here). */
   first: boolean;
+  /** Seconds after `atS` that the sound itself starts (the AUTO charge waits for the spoken "Go"); the caption does not wait. */
+  delayS?: number;
 }
 
 /** Seconds from Ready to "Go" (the start of AUTO). */
@@ -77,6 +128,8 @@ export const PICK_UP_AFTER_S = 1;
 export const PICK_UP_LENGTH_S = 2.5;
 /** How long a caption stays on screen when no later moment replaces it. */
 export const CAPTION_HOLD_S = 2.5;
+/** The AUTO charge starts this long after "Go", when the recorded "Go" (about 0.52 s with its short tail) is over. */
+export const CHARGE_AFTER_GO_S = 0.55;
 
 export const PICK_UP_LINE = 'Drivers, pick up your controllers';
 
@@ -106,7 +159,7 @@ export function matchSoundSchedule(timing: SeasonTiming): SoundMoment[] {
   const out: SoundMoment[] = [];
   const periods = timing.periods;
   if (!periods.length) return out;
-  out.push({ atS: periods[0].startS, slot: 'autoStart', tone: 'charge', say: null, caption: `${periods[0].label} started`, first: true });
+  out.push({ atS: periods[0].startS, slot: 'autoStart', tone: 'charge', say: null, caption: `${periods[0].label} started`, first: true, delayS: CHARGE_AFTER_GO_S });
   for (let i = 1; i < periods.length; i++) {
     const p = periods[i];
     const prev = periods[i - 1];
@@ -136,9 +189,46 @@ export function matchSoundSchedule(timing: SeasonTiming): SoundMoment[] {
   return out.map((m, i) => ({ m, i })).sort((a, b) => a.m.atS - b.m.atS || a.i - b.i).map((x) => x.m);
 }
 
+/** The sound when a running match is aborted (at `atS` seconds of the match). */
+export function abortMoment(atS = 0): SoundMoment {
+  return { atS, slot: 'abort', tone: 'abort', say: null, caption: 'Match aborted', first: true };
+}
+
+/**
+ * A Match timer's robot countdown (opt-in): the endgame sound when `endgameS` seconds are left (TeleOp only, and only
+ * when the endgame starts inside the period) and the buzzer at 0:00.  `atS` is seconds from the OpMode's START.
+ */
+export function timerCueSchedule(p: { auto: boolean; totalS: number; endgameS?: number | null; endgameLabel?: string; endgameTone?: ToneName }): SoundMoment[] {
+  if (!(p.totalS > 0)) return [];
+  const out: SoundMoment[] = [];
+  const eg = p.endgameS;
+  if (!p.auto && eg != null && eg > 0 && eg < p.totalS) {
+    out.push({ atS: p.totalS - eg, slot: 'endgame', tone: p.endgameTone ?? 'whistle', say: null, caption: p.endgameLabel ?? 'Endgame', first: true });
+  }
+  out.push({ atS: p.totalS, slot: p.auto ? 'autoEnd' : 'matchEnd', tone: 'buzzer', say: null, caption: p.auto ? 'Autonomous over' : 'TeleOp over', first: true });
+  return out;
+}
+
 /** The moments after `afterS` up to and including `uptoS` (a tick's window). */
 export function dueMoments(schedule: readonly SoundMoment[], afterS: number, uptoS: number): SoundMoment[] {
   return schedule.filter((m) => m.atS > afterS && m.atS <= uptoS);
+}
+
+/** A moment older than this when it is reached (a tab that slept, a card opened late) is skipped. */
+export const SOUND_FRESH_S = 1.5;
+/** A timer whose OpMode stops this close to 0:00 (the Driver Station's own stop) still gets its end sound. */
+export const TIMER_END_GRACE_S = 1;
+
+/**
+ * The timer cues to play now: those after `prevS` up to `nowS` that are still fresh.  `prevS` null is the first look at
+ * a run (a card opened mid-match): nothing already past plays.  `stopped` (the OpMode stopped at `nowS`) still plays the
+ * end sound when the stop came within TIMER_END_GRACE_S of it.
+ */
+export function timerCuesDue(schedule: readonly SoundMoment[], prevS: number | null, nowS: number, stopped = false): SoundMoment[] {
+  if (prevS == null) return [];
+  const end = schedule.at(-1);
+  const upto = stopped && end && nowS >= end.atS - TIMER_END_GRACE_S ? Math.max(nowS, end.atS) : nowS;
+  return dueMoments(schedule, prevS, upto).filter((m) => upto - m.atS <= SOUND_FRESH_S);
 }
 
 /** The caption on screen at `s`: the latest moment at or before `s`, for `CAPTION_HOLD_S`; null otherwise. */

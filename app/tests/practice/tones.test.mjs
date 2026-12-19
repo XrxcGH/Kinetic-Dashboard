@@ -1,31 +1,44 @@
-// Practice sounds tests (practice-real plan, decision 2; replaces the 7b S5 tones tests): sounds on by default (the old
-// off-by-default `practice.tones` gives only its volume), the note tables of Kinetic's own look-alike sounds, a spoken
-// line through a local voice or its tone when none is installed, the team's own file playing once per run of its slot,
-// and that the AudioContext is made only by prepareSounds() (a click) and only while sounds are on. A fake
-// AudioContext and speech synthesis stand in; src/practice/tones.ts and src/lib/appSettings.ts load as they are through
-// ./seasonHooks.mjs.
+// Practice sounds tests (practice-real plan, decision 2; FIVE-FEATURES decisions 5; replaces the 7b S5 tones tests):
+// sounds on by default (the old off-by-default `practice.tones` gives only its volume), the note tables of Kinetic's
+// own look-alike sounds, a spoken line through a local voice or its tone when none is installed, the team's own file
+// playing once per run of its slot, that the AudioContext is made only by prepareSounds() (a click) and only while
+// sounds are on, Kinetic's recordings played first once they decode (the tones and the voice stay the fallback), the
+// charge waiting for "Go", the limiter, Stop, Test sounds, and the status. A fake AudioContext and speech synthesis
+// stand in; src/practice/tones.ts and src/lib/appSettings.ts load as they are through ./seasonHooks.mjs.
 // Run: npm test
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import './seasonHooks.mjs';
 
 let made = 0;
 let oscillators = 0;
 let buffersPlayed = 0;
+let stopped = 0;
+let limiters = 0;
+/** Bundled recordings (MP3 bytes start with 0xFF) decode only while this is true. */
+let recordingsDecode = false;
+const ramps = [];
+const starts = [];
 class FakeParam {
   setValueAtTime() {}
-  linearRampToValueAtTime() {}
+  linearRampToValueAtTime(v) {
+    ramps.push(v);
+  }
 }
 class FakeNode {
   constructor() {
     this.gain = new FakeParam();
     this.frequency = new FakeParam();
+    this.to = null;
   }
   connect(n) {
+    this.to = n;
     return n;
   }
   start() {}
-  stop() {}
+  stop() {
+    stopped++;
+  }
 }
 class FakeAudioContext {
   constructor() {
@@ -47,12 +60,22 @@ class FakeAudioContext {
   }
   createBufferSource() {
     const n = new FakeNode();
-    n.start = () => {
+    n.start = (when) => {
       buffersPlayed++;
+      starts.push({ buffer: n.buffer, when });
     };
     return n;
   }
+  createDynamicsCompressor() {
+    limiters++;
+    const n = new FakeNode();
+    for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) n[k] = { value: 0 };
+    this.limiter = n;
+    return n;
+  }
   decodeAudioData(buf) {
+    const bytes = new Uint8Array(buf);
+    if (bytes[0] === 0xff) return recordingsDecode ? Promise.resolve({ duration: 1, recorded: true }) : Promise.reject(new Error('no MP3 here'));
     return buf.byteLength > 0 ? Promise.resolve({ duration: 1 }) : Promise.reject(new Error('not audio'));
   }
 }
@@ -121,6 +144,7 @@ test('no audio before a click; spoken lines use the voice, or a tone without one
   assert.equal(T.prepareSounds(), false, 'a click with sounds off opens no audio');
   assert.equal(made, 0);
   await T.setSoundSettings({ on: true });
+  spoken.length = 0; // Sounds off stopped every sound, the system voice too ('<cancel>')
   assert.equal(T.prepareSounds(), true);
   assert.equal(made, 1);
   assert.equal(T.prepareSounds(), true);
@@ -167,4 +191,97 @@ test('no audio before a click; spoken lines use the voice, or a tone without one
   await T.setSoundSettings({ on: false, volume: 0.5 });
   assert.equal(T.playMoment(moment('matchEnd', 'buzzer')), false, 'Sounds off mutes everything');
   assert.equal(oscillators, 13);
+  assert.equal(T.soundStatus().recorded, 'failed', 'recordings that do not decode leave the tones and the voice');
+});
+
+test('tones go through one limiter and peak at TONE_PEAK of the volume', async () => {
+  await T.setSoundSettings({ on: true, volume: 0.8, custom: {} });
+  T.prepareSounds();
+  ramps.length = 0;
+  assert.equal(T.playTone('charge'), true);
+  assert.equal(limiters, 1, 'one limiter for the context');
+  assert.equal(Math.max(...ramps), T.TONE_PEAK * 0.8);
+  assert.ok(T.TONE_PEAK > 0.3, 'louder than 1.9.2 (0.3 of the volume)');
+  assert.equal(T.LIMITER.thresholdDb < 0 && T.LIMITER.ratio >= 10, true, 'a hard limit just under full scale');
+});
+
+test("Kinetic's recordings play first once decoded; a countdown number cuts the line before it; the charge waits for Go", async () => {
+  recordingsDecode = true;
+  assert.equal(await T.loadBundledSounds(), true);
+  assert.equal(T.soundStatus().recorded, 'ready');
+  const osc = oscillators;
+  const spokenBefore = spoken.length;
+  starts.length = 0;
+  assert.equal(T.playMoment(moment('teleopStart', 'bells')), true);
+  assert.equal(T.playMoment(moment('pickUp', null, S.PICK_UP_LINE)), true);
+  assert.equal(oscillators, osc, 'no tone');
+  assert.equal(spoken.length, spokenBefore, 'no system voice');
+  assert.equal(starts.length, 2);
+  assert.equal(starts.every((x) => x.buffer?.recorded === true), true);
+
+  T.stopSounds(); // the fake sources never end on their own: the Drivers line would still be "playing"
+  const stops = stopped;
+  T.playMoment(moment('countdown', null, '3'));
+  T.playMoment(moment('countdown', null, '2', false));
+  assert.equal(stopped, stops + 1, '"2" stops "3"');
+
+  // The charge at AUTO start is scheduled after the spoken "Go".
+  starts.length = 0;
+  const [, , , go] = S.countdownSchedule();
+  const charge = S.matchSoundSchedule({ periods: [{ id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 }], cues: [], totalS: 30 })[0];
+  assert.equal(T.playMoment(go), true);
+  assert.equal(T.playMoment(charge), true);
+  assert.equal(starts[0].when, 0, '"Go" now');
+  assert.equal(starts[1].when, S.CHARGE_AFTER_GO_S, 'the charge after "Go"');
+
+  // The team's own file still wins over the recording.
+  T.setCustomSoundReader(async () => new Uint8Array([1, 2, 3]));
+  await T.setSoundSettings({ custom: { teleopStart: { file: '/data/practice-sounds/teleopStart-1.wav', name: 'bells.wav' } } });
+  await T.reloadCustomSounds();
+  starts.length = 0;
+  T.playMoment(moment('teleopStart', 'bells'));
+  assert.equal(starts[0].buffer?.recorded, undefined, "the team's file");
+  await T.setSoundSettings({ custom: {} });
+});
+
+test('Stop cuts every sound; Abort has its own sound; Test sounds plays the charge, then the Drivers line', async () => {
+  T.playMoment(moment('matchEnd', 'buzzer'));
+  T.playMoment(moment('pickUp', null, S.PICK_UP_LINE));
+  const stops = stopped;
+  T.stopSounds();
+  assert.ok(stopped >= stops + 2, 'every live sound is stopped');
+  assert.equal(spoken.at(-1), '<cancel>', 'and the system voice');
+
+  assert.ok(T.toneLength('abort') > 0.5, 'the abort tone fallback');
+  starts.length = 0;
+  assert.equal(T.playMoment(S.abortMoment(12)), true);
+  assert.equal(starts[0].buffer?.recorded, true);
+
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    starts.length = 0;
+    assert.equal(await T.testSounds(), true);
+    assert.equal(starts.length, 1, 'the charge first');
+    mock.timers.tick(T.TEST_GAP_S * 1000);
+    assert.equal(starts.length, 2, 'then the Drivers line');
+    T.stopSounds();
+  } finally {
+    mock.timers.reset();
+  }
+  assert.equal(await T.previewSlot('abort', S.abortMoment()), true, 'Play in Sound files');
+  const st = T.soundStatus();
+  assert.deepEqual([st.on, st.audio, st.recorded], [true, 'ready', 'ready']);
+  assert.equal(S.soundStatusText(st), 'Sound ready.');
+});
+
+test("Match timer cues play once across cards, and stay silent while a practice match plays its own", async () => {
+  const C = await import('../../src/practice/timerCues.ts');
+  const sched = S.timerCueSchedule({ auto: false, totalS: 120, endgameS: 20 });
+  assert.deepEqual(C.stepTimerCues('TeleOp:1', sched, 99.9), []);
+  assert.deepEqual(C.stepTimerCues('TeleOp:1', sched, 100.05).map((m) => m.slot), ['endgame']);
+  assert.deepEqual(C.stepTimerCues('TeleOp:1', sched, 100.05), [], 'a second card does not play it again');
+  assert.deepEqual(C.stepTimerCues('TeleOp:2', sched, 99.9, false, true), []);
+  assert.deepEqual(C.stepTimerCues('TeleOp:2', sched, 100.05, false, true), [], 'silent during a practice match');
+  assert.deepEqual(C.stepTimerCues('TeleOp:2', sched, 100.2), [], 'and not late once it ends');
+  T.stopSounds();
 });

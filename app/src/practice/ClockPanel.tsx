@@ -6,8 +6,10 @@
 //            presses it) plays the spoken 3-2-1, and the clock starts on "Go".  Abort works in every phase: Setup and
 //            the countdown stop at once, a running match asks first.
 //   Captions Every sound moment is also written under the digits ("3", "Drivers, pick up your controllers", ...).
-//   Sounds   On by default: the Sounds switch (off mutes), the volume, and Sound files ("Use my own sound" per cue,
-//            desktop app only).  The buttons here are clicks, so they get the audio ready (prepareSounds).
+//   Sounds   On by default: the Sounds switch (off mutes), the volume, Test sounds (the charge, then the spoken
+//            "Drivers" line), and Sound files ("Use my own sound" per cue, desktop app only), with one status line
+//            under them (sound ready, waiting for a click, or the fallback in use).  The buttons here are clicks, so
+//            they get the audio ready (prepareSounds).
 //
 // Reduced motion: nothing here pulses or slides.
 import { useId, useState, type CSSProperties } from 'react';
@@ -28,8 +30,8 @@ import {
 } from './clockStore';
 import { cueLeftText, formatMatchClock, transitionNote, type ClockState, type ClockView } from './clock';
 import { CHECKLIST, checkedCount, flowFace, isChecked, type FlowState } from './matchFlow';
-import { SOUND_SLOTS, countdownSchedule, matchSoundSchedule, type SoundMoment, type SoundSlot } from './soundCues';
-import { prepareSounds, previewSlot, setSoundSettings, useSoundSettings } from './tones';
+import { SOUND_SLOTS, countdownSchedule, matchSoundSchedule, soundStatusText, type SoundMoment, type SoundSlot } from './soundCues';
+import { prepareSounds, previewSlot, setSoundSettings, testSounds, useSoundSettings, useSoundStatus } from './tones';
 import { customSoundsSupported, pickCustomSound, removeCustomSound } from './soundFiles';
 import { phaseGlyph } from './match';
 import './matchRuntime';
@@ -150,7 +152,7 @@ function SoundFilesDialog({ timing, onClose }: { timing: SeasonTiming; onClose()
   };
   const play = (slot: SoundSlot) => {
     prepareSounds(true);
-    previewSlot(slot, sampleMoment(slot, timing));
+    void previewSlot(slot, sampleMoment(slot, timing));
   };
   return (
     <Modal
@@ -218,6 +220,7 @@ export function ClockPanel({
   full?: boolean;
 }) {
   const [sounds, setSounds] = useSoundSettings();
+  const statusText = soundStatusText(useSoundStatus());
   const flow = usePracticeClock((s) => s.flow);
   const follow = useFollowActive();
   const competition = useRobot((s) => s.competitionLocal);
@@ -360,10 +363,16 @@ export function ClockPanel({
           />
           <span className="mono pm-volume-num">{Math.round(sounds.volume * 100)}%</span>
         </label>
+        <button type="button" className="btn small pm-sound-test" disabled={!sounds.on} onClick={() => void testSounds()} title="Play the AUTO charge, then the spoken Drivers line">
+          Test sounds
+        </button>
         <button type="button" className="btn small pm-sound-files" onClick={() => setFilesOpen(true)}>
           <Icon name="folder" size={13} /> Sound files…
         </button>
       </div>
+      <p className="pm-sound-status" role="status">
+        {statusText ?? ''}
+      </p>
       {filesOpen && <SoundFilesDialog timing={timing} onClose={() => setFilesOpen(false)} />}
     </section>
   );
