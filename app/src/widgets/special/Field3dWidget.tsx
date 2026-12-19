@@ -13,6 +13,9 @@
 // - three.js stays out of the app's first chunk: this file imports types only from the 3D modules and loads them on
 //   demand (`loadThreeModules`), in the chunks the page uses.
 // - The camera view and the layer switches are saved with the card; the robot follows the 3D Field page's choice.
+// - Actual and estimate (f-pose): the pose source is poseRank's `poseSource3d`, automatic while the 3D page is closed, so
+//   the card pairs the actual pose (solid robot) and its estimate (the see-through copy) by itself. While both are
+//   drawn, the bar shows the legend every field card shares with the error readout (field/poseLegend.tsx).
 // - States are icon plus words: loading, WebGL2 missing (the renderer's message), and the notes over the view (no robot
 //   pose, a view that needs one, replay). The R704 note is in the description and the settings.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -23,11 +26,15 @@ import type { FieldRendererOptions } from '../../field/3d/renderer';
 import type { SceneBinding, SceneStatus } from '../../field/3d/useScene';
 import { VIEW_PRESETS, isViewKind, viewPreset, type ViewKind } from '../../field/3d/views';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
+import PoseLegend from '../../field/poseLegend';
+import { actualEstimateLegend, estimateErrorShort, posePairError } from '../../field/poseStyle';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useStyleVersion } from '../../lib/canvas';
 import type { Field3dScene } from '../../pages/field3d/Field3dView';
 import { Icon, type IconName } from '../../components/icons';
 import { Row } from '../../components/pickers';
+import { poseSource3d } from '../../robot/poseRank';
+import { useRobot } from '../../robot/store';
 import { WidgetState } from '../basic/common';
 import './field3dWidget.css';
 
@@ -392,6 +399,22 @@ function Field3dWidget({ config: raw, setConfig }: WidgetProps<Field3dWidgetConf
   const notes = field3dWidgetNotes(status, camera);
   const ready = life.phase === 'ready' && !!scene;
 
+  // the actual pose and its estimate (strings, so a new pose renders only when the rounded error changes)
+  const pair = useRobot((s) => {
+    const src = poseSource3d(s.topics);
+    return src.paired && src.main && src.ghost ? `${src.main}\n${src.ghost}` : '';
+  });
+  const [pairMain = '', pairGhost = ''] = pair ? pair.split('\n') : [];
+  const fieldS = scene?.binding.ctx.pose.S ?? 144;
+  const fieldFrame = scene?.binding.ctx.pose.frame ?? 'pedro';
+  const pairError = useRobot((s) => {
+    if (!pairMain || !pairGhost) return '';
+    const e = posePairError(s.topics, s.values, pairMain, pairGhost, fieldS, fieldFrame);
+    return e ? estimateErrorShort(e) : '';
+  });
+  const layerOn = (id: LayerId) => layers.find((l) => l.id === id)?.on !== false;
+  const showLegend = ready && !!pairError && layerOn('robot') && layerOn('ghosts');
+
   return (
     <div className="f3w" data-f3w-phase={life.phase}>
       {life.phase !== 'failed' && (
@@ -427,6 +450,7 @@ function Field3dWidget({ config: raw, setConfig }: WidgetProps<Field3dWidgetConf
             <Icon name="eye" size={14} />
             <span>{T.layers}</span>
           </button>
+          {showLegend && <PoseLegend items={actualEstimateLegend(pairMain, pairGhost)} error={pairError} chip />}
         </div>
       )}
       <div className="f3w-body ws-host">

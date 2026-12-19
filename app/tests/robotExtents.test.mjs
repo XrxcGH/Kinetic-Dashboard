@@ -266,8 +266,8 @@ test('drawRobot draws the box from robotMarksAt and the dot and arrow from the p
 test('the Field widget passes the center with the pose point for every robot box it draws live', () => {
   const widget = srcText('widgets/special/FieldWidget.tsx');
   const calls = [...widget.matchAll(/draw(?:Robot|TargetPose)\(ctx, v, [^{]*\{([\s\S]*?)\}\);/g)];
-  // the main robot, the other robots, the start ghost, the vision ghost, and the target outline
-  assert.equal(calls.length, 5);
+  // the main robot, the other robots, the actual pose (f-pose), the start ghost, the vision ghost, and the target outline
+  assert.equal(calls.length, 6);
   for (const [, opts] of calls) assert.match(opts, /(^|[\s,])center,/, 'passes center');
   assert.doesNotMatch(widget, /boxAt\(/, 'no precomputed box centers on the live path');
 });

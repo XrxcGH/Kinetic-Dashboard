@@ -14,6 +14,7 @@ import { auditDot, auditFrame, auditPath, auditText, canvasAuditOn } from '../li
 import { blendOver, parseCanvasColor, resolveCanvasOps, type CanvasPrim } from './canvasOps';
 import { monoFont, resolveColorWith, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, robotMarksAt, type FieldFrame, type XY } from './routePlan';
+import { ESTIMATE_DASH, ESTIMATE_LINE_OPACITY, ESTIMATE_OPACITY } from './poseStyle';
 
 export type Frame = FieldFrame;
 export { frameHeadingToPedro, pedroHeadingToFrame, pedroVectorToFrame };
@@ -1282,6 +1283,12 @@ export interface RobotStyle {
    * and its "Target" legend entry, never by color alone (WCAG 1.4.1).
    */
   target?: boolean;
+  /**
+   * The robot's estimate beside its actual pose (field/poseStyle.ts, the look every field card shares): the body at
+   * ESTIMATE_OPACITY of a solid robot's, with a dashed outline (`dash`, default ESTIMATE_DASH) and the front edge and
+   * heading arrow at ESTIMATE_LINE_OPACITY.  The label keeps full ink.
+   */
+  estimate?: boolean;
 }
 
 /** The dash of a target pose's outline (drawRobot's `target`); the legend glyph uses about half of it, [4, 2.5]. */
@@ -1326,11 +1333,14 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
+    const base = st.alpha ?? 1;
+    if (st.estimate) ctx.globalAlpha = base * ESTIMATE_OPACITY;
     ctx.fillStyle = withAlpha(st.color, st.fillAlpha ?? 0.24);
     ctx.fill();
+    if (st.estimate) ctx.globalAlpha = base * ESTIMATE_LINE_OPACITY;
     ctx.strokeStyle = st.color;
     ctx.lineWidth = 2;
-    if (st.dash) ctx.setLineDash(st.dash);
+    if (st.dash || st.estimate) ctx.setLineDash(st.dash ?? (ESTIMATE_DASH as number[]));
     ctx.stroke();
     ctx.setLineDash([]);
     // front edge, thicker
