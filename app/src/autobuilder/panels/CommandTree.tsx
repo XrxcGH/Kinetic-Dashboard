@@ -1,7 +1,8 @@
 // Command tree editor: the auto's root sequential group (and event-marker command trees) with an add menu (path,
-// named command, wait, sequential / parallel / race / deadline groups), drag to reorder and nest, keyboard reorder
-// (Alt+arrows), inline editors (path picker, named-command combobox with an Unknown flag, wait seconds), per-step
-// times from the timeline, and validation messages next to each step.
+// pathfind to a linked waypoint, named command, wait, sequential / parallel / race / deadline groups), drag to reorder
+// and nest, keyboard reorder (Alt+arrows), inline editors (path picker, waypoint picker and goal rotation, named-command
+// combobox with an Unknown flag, wait seconds), per-step times from the timeline, and validation messages next to each
+// step.
 //
 // Keyboard (tree pattern, flat treeitems with aria-level): Up/Down move between steps, Left/Right collapse/expand a
 // group (or go to its parent), Home/End, Enter edits the step, Delete removes it, Alt+Up/Down moves it, Alt+Right puts it
@@ -25,9 +26,10 @@ import './panels.css';
 
 type GroupType = 'sequential' | 'parallel' | 'race' | 'deadline';
 const GROUP_TYPES: GroupType[] = ['sequential', 'parallel', 'race', 'deadline'];
-const GLYPH: Record<KCommandNode['type'], string> = { path: '➝', named: '◆', wait: '◷', sequential: '⇣', parallel: '⇉', race: '⚑', deadline: '⏱' };
+const GLYPH: Record<KCommandNode['type'], string> = { path: '➝', pathfind: '◎', named: '◆', wait: '◷', sequential: '⇣', parallel: '⇉', race: '⚑', deadline: '⏱' };
 const KIND: Record<KCommandNode['type'], string> = {
   path: 'Path',
+  pathfind: 'Pathfind',
   named: 'Command',
   wait: 'Wait',
   sequential: 'Sequential',
@@ -47,6 +49,8 @@ export interface CommandTreeEditorProps {
   /** Event markers cannot drive paths. */
   allowPaths: boolean;
   pathNames: string[];
+  /** The project's linked waypoint names (Pathfind to steps). */
+  waypointNames?: string[];
   issues: CommandIssue[];
   /** Node time spans from the auto timeline (key = path joined with "/"). */
   spans?: Map<string, { t0: number; t1: number }>;
@@ -129,7 +133,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
       n.delete(keyOf(at.parent));
       return n;
     });
-    change(insertCommand(root, at.parent, at.index, cmd), newGesture('add-step'), dest, cmd.type === 'path' || cmd.type === 'named' || cmd.type === 'wait');
+    change(insertCommand(root, at.parent, at.index, cmd), newGesture('add-step'), dest, !isGroupNode(cmd));
     setAnnounce(`Added ${nodeLabel(cmd)}`);
   };
   const move = (from: NodePath, toParent: NodePath, toIndex: number) => {
@@ -165,8 +169,19 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
   // ---- menus
   const addItems = (): MenuEntry[] => {
     const firstPath = p.pathNames[0] ?? '';
+    const firstWaypoint = p.waypointNames?.[0] ?? '';
     return [
-      ...(p.allowPaths ? [{ label: 'Path', icon: GLYPH.path, desc: 'Drive a path', onSelect: () => add({ type: 'path', path: firstPath }) } as MenuEntry] : []),
+      ...(p.allowPaths
+        ? [
+            { label: 'Path', icon: GLYPH.path, desc: 'Drive a path', onSelect: () => add({ type: 'path', path: firstPath }) } as MenuEntry,
+            {
+              label: 'Pathfind to waypoint',
+              icon: GLYPH.pathfind,
+              desc: 'The robot plans its own path from where it is to a linked waypoint',
+              onSelect: () => add({ type: 'pathfind', waypoint: firstWaypoint, rotationDeg: 0 }),
+            } as MenuEntry,
+          ]
+        : []),
       { label: 'Named command', icon: GLYPH.named, desc: 'Run a command the robot code registered', onSelect: () => add({ type: 'named', name: '' }) },
       { label: 'Wait', icon: GLYPH.wait, desc: 'Pause for a number of seconds', onSelect: () => add({ type: 'wait', seconds: 0.5 }) },
       { kind: 'sep' },
@@ -492,6 +507,43 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                         ))}
                       </select>
                     )}
+                    {n.type === 'pathfind' && (
+                      <>
+                        <select
+                          className="select small"
+                          aria-label="Waypoint to drive to"
+                          tabIndex={tab}
+                          value={n.waypoint}
+                          onChange={(e) => {
+                            setNode(row.path, { type: 'pathfind', waypoint: e.target.value, rotationDeg: n.rotationDeg }, newGesture('step-waypoint'));
+                            p.onDone();
+                          }}
+                        >
+                          {(!n.waypoint || !(p.waypointNames ?? []).includes(n.waypoint)) && (
+                            <option value={n.waypoint}>{n.waypoint ? `${n.waypoint} (missing)` : (p.waypointNames ?? []).length ? 'Choose a waypoint' : 'Link a waypoint first'}</option>
+                          )}
+                          {(p.waypointNames ?? []).map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                        <NumberField
+                          className="row ab-cmd-facing"
+                          label="Facing"
+                          unit="°"
+                          value={n.rotationDeg}
+                          min={-180}
+                          max={180}
+                          step={15}
+                          bigStep={45}
+                          decimals={1}
+                          inputTabIndex={tab}
+                          onChange={(v, g) => setNode(row.path, { type: 'pathfind', waypoint: n.waypoint, rotationDeg: v ?? 0 }, g)}
+                          onDone={p.onDone}
+                        />
+                      </>
+                    )}
                     {n.type === 'named' && (
                       <NameCombo
                         label="Command name"
@@ -583,13 +635,15 @@ export function CommandTree({ autoName }: { autoName: string }) {
         .sort((a, b) => a.localeCompare(b)),
     [files],
   );
+  const linked = useAutoBuilder((s) => s.project.linkedWaypoints);
+  const waypointNames = useMemo(() => Object.keys(linked ?? {}).sort((a, b) => a.localeCompare(b)), [linked]);
   const issues = useMemo(() => {
     if (!auto) return [];
-    const own = validateCommandTree(auto.command, new Set(pathNames), registered.names);
+    const own = validateCommandTree(auto.command, new Set(pathNames), registered.names, new Set(waypointNames));
     const seen = new Set(own.map((i) => `${keyOf(i.node)}|${i.message}`));
     const extra = (timeline?.issues ?? []).filter((i) => !seen.has(`${keyOf(i.node)}|${i.message}`) && !own.some((o) => samePath(o.node, i.node) && o.level === 'error'));
     return [...own, ...extra];
-  }, [auto, pathNames, registered, timeline]);
+  }, [auto, pathNames, waypointNames, registered, timeline]);
   const spans = useMemo(() => (timeline ? nodeSpans(timeline.items) : undefined), [timeline]);
   if (!auto) return null;
   const selected = selection.kind === 'command' ? selection.node : null;
@@ -604,6 +658,7 @@ export function CommandTree({ autoName }: { autoName: string }) {
       onSelect={(n) => select(n ? { kind: 'command', node: n } : { kind: 'none' })}
       allowPaths
       pathNames={pathNames}
+      waypointNames={waypointNames}
       issues={issues}
       spans={spans}
       label={`Steps of ${autoName}`}
@@ -617,10 +672,12 @@ export function MarkerCommandTree({ root, onChange, onDone, markerName }: { root
   const [selected, setSelected] = useState<NodePath | null>(null);
   const registered = useRegisteredCommands();
   const issues = useMemo(() => {
-    const own = validateCommandTree(root, new Set(), registered.names).filter((i) => !i.message.startsWith('Path ') && i.message !== 'Two paths cannot run at the same time');
+    const own = validateCommandTree(root, new Set(), registered.names).filter(
+      (i) => !i.message.startsWith('Path ') && !i.message.startsWith('Waypoint ') && i.message !== 'Two paths cannot run at the same time' && i.message !== 'Choose a waypoint for this step',
+    );
     const paths: CommandIssue[] = [];
     const walk = (n: KCommandNode, p: NodePath) => {
-      if (n.type === 'path') paths.push({ level: 'error', node: p, message: 'A marker cannot drive a path' });
+      if (n.type === 'path' || n.type === 'pathfind') paths.push({ level: 'error', node: p, message: 'A marker cannot drive a path' });
       if (isGroupNode(n)) n.children.forEach((c, i) => walk(c, [...p, i]));
     };
     walk(root, []);

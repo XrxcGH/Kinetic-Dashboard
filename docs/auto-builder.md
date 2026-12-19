@@ -239,6 +239,7 @@ If there is no way through, it says so ("No route around the no-go areas"). If t
    | Step | Does |
    |---|---|
    | **Path** | Drives a path. |
+   | **Pathfind to waypoint** | The robot plans its own path when the step starts, from wherever it is to a linked waypoint, around the no-go areas, and drives it. Pick the waypoint and the rotation to end at (**Facing**). The goal is flipped for the other alliance like the paths. See [Pathfind to a waypoint](#pathfind-to-a-waypoint). |
    | **Named command** | Runs a command your robot code registered, such as `score`. Type the name; suggestions come from the robot and from your other autos, and unknown names are flagged. When your robot code registers a command from another command library, its row in the command tree carries a badge with the library's name (**FTCLib**, **SolversLib**, **Ivy**, or **NextFTC 1**; hover it for "Registered from ...", and a screen reader reads "from ..."). Commands that Kinetic registers itself have no badge, and a library name Kinetic does not know shows as the robot sent it. The badges come from the robot's `Kinetic/Auto/CommandSources` topic, so they appear after you INIT the auto OpMode while connected (see [Protocol](protocol.md#runtime-topics)). |
    | **Wait** | Pauses for a number of seconds. |
    | **Sequential group** | Runs its steps one after another. |
@@ -255,9 +256,18 @@ Common patterns:
 - **Spin up while driving:** a **Parallel group** with the path and `spinUp`.
 - **Give up waiting after a while:** a **Race group** with `waitForPiece` and a **Wait** of 1.5 s.
 
-Two paths can never run at the same time; the editor marks that as an error. Each step shows its time, and the field shows the auto's paths in order with numbered steps.
+Two paths (or a path and a **Pathfind to waypoint** step) can never run at the same time; the editor marks that as an error. Each step shows its time, and the field shows the auto's paths in order with numbered steps.
 
 Named commands have no length the app can know. To make the preview time realistic, give each one a preview time in **Project settings > Controller and commands**.
+
+### Pathfind to a waypoint
+
+Use a **Pathfind to waypoint** step when the robot may not be exactly where a drawn path would start, for example after a pickup that can end anywhere along a wall. The goal is a linked waypoint (make one with **Linked waypoint**, then **New linked waypoint…**, on any waypoint), so moving that waypoint moves the goal too.
+
+- **Preview.** The field draws the step as a dashed line (the route legend calls it **Approximate**) from where the step before it ends, or from the starting pose, to the goal. The robot plans again from its real pose when the step starts, so its path can differ. A step with nothing before it and no starting pose has no preview and counts 0 s; the Issues list says so.
+- **Checks.** "Choose a waypoint for this step" and "Waypoint “X” does not exist" are errors, so the auto cannot start until they are fixed. A goal the preview cannot reach ("No route around the no-go areas") is a warning, because the robot plans from its real pose.
+- **On the robot.** The step uses the project's no-go areas, including the AUTO-only ones. When no route exists, the robot reports it and goes on with the next step without moving. A goal the robot is already at is skipped.
+- **Live.** While the robot runs the step, the Field widget, the Autos & Field page, and the Auto Builder field show the path it planned, the goal (a ring with a heading tick and the waypoint's name), and the trail it drove since the step started. When planning fails, the goal shows a cross, and the field says why until the next step plans or the next OpMode starts. The same view appears for `KineticAuto.pathfindTo` in your own code (see [Robot API](robot-api.md#compose-commands-and-pathfindto)).
 
 ## Preview and the AUTO limit
 

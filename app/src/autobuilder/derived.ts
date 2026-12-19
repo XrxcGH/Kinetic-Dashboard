@@ -78,7 +78,7 @@ export function autoIssues(auto: KAuto, paths: Record<string, KPath>, project: K
     seen.add(n);
     collisions.push(...pathIssues(paths[n], project));
   }
-  return { collisions, commands: validateCommandTree(auto.command, new Set(Object.keys(paths)), knownNamed) };
+  return { collisions, commands: validateCommandTree(auto.command, new Set(Object.keys(paths)), knownNamed, new Set(Object.keys(project.linkedWaypoints ?? {}))) };
 }
 
 // ---- hooks

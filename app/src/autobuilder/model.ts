@@ -321,6 +321,8 @@ export function parseCommand(v: unknown, where: string): KCommandNode {
       if (seconds < 0) throw new ParseError(`${where}.seconds must not be negative`);
       return { type: 'wait', seconds };
     }
+    case 'pathfind':
+      return { type: 'pathfind', waypoint: strOr(o.waypoint, ''), rotationDeg: numOr(o.rotationDeg, 0, `${where}.rotationDeg`) };
     default:
       throw new ParseError(`${where}.type is not a command type`);
   }
@@ -849,6 +851,8 @@ function cmd(c: KCommandNode): KCommandNode {
       return { type: 'named', name: c.name };
     case 'wait':
       return { type: 'wait', seconds: c.seconds };
+    case 'pathfind':
+      return { type: 'pathfind', waypoint: c.waypoint, rotationDeg: c.rotationDeg };
     default:
       return { type: c.type, children: c.children.map(cmd) };
   }

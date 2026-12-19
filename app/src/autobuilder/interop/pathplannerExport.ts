@@ -236,6 +236,9 @@ function exportCommand(c: KCommandNode): Record<string, unknown> {
       return { type: 'named', data: { name: c.name } };
     case 'wait':
       return { type: 'wait', data: { waitTime: c.seconds } };
+    case 'pathfind':
+      // only event-marker commands are exported, and a marker cannot drive (the editor flags it): a no-op stands in
+      return { type: 'wait', data: { waitTime: 0 } };
     default:
       return { type: c.type, data: { commands: c.children.map(exportCommand) } };
   }

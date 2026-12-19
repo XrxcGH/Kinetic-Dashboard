@@ -10,12 +10,19 @@
 //  - Start pose: auto.startingPose (flipped for the previewed alliance), else the earliest drive's Trajectory.startPose
 //    (ties: DFS order).  Poses in the timeline are in the PROJECT frame.
 //  - Route plan: marker steps use pose [x, y, 0] (RouteStep convention); named and wait steps carry the rotation.
+//  - A pathfind leaf is previewed from the pose before it (where the last drive that ended by then ends, else the
+//    auto's startingPose) to its linked waypoint, flipped for the alliance, with the pathfinder (AUTO no-go areas).  Its
+//    route step is a nominal drive (the robot plans its own path when the step starts); with no preview it gets 0 s
+//    and, when the waypoint exists, the goal as its pose.  Preview problems are warnings ("Pathfind to X has no
+//    preview: …", "Pathfind to X: <pathfinder error>"); "too close" is silent.
 //  - Validation messages: "Path “X” does not exist", "Choose a path for this step", "Two paths cannot run at the same
-//    time", "Wait time must be zero or more seconds", "Choose a command name", "Unknown command “X”", and for markers
-//    "Marker “X” cannot drive a path".
+//    time", "Wait time must be zero or more seconds", "Choose a command name", "Unknown command “X”", "Choose a
+//    waypoint for this step", "Waypoint “X” does not exist", and for markers "Marker “X” cannot drive a path"
+//    (a pathfind leaf drives too).
 import type { AllianceColor, AutoFrame, KAuto, KCommandNode, KPath, KPose, KProject, RoutePlan, RouteStep, RouteStepKind } from '@shared/protocol';
 import type { Trajectory } from './trajectory';
-import { DEG, sampleAt, timeAtT, trajectoryPolyline } from './trajectory.ts';
+import { DEG, sampleAt, timeAtT, trajectoryPolyline, tryGenerateTrajectory } from './trajectory.ts';
+import { findPath, pathFromResult, PATHFIND_ERRORS } from './pathfind.ts';
 import { convertPoint, convertRotation, flipPose, flipsFor } from './frames.ts';
 import { isGroupNode, pathNamesOf, walkCommands, type NodePath } from '../commandTree.ts';
 
@@ -23,7 +30,7 @@ export { pathNamesOf };
 
 export interface TimelineItem {
   node: NodePath;
-  type: 'path' | 'named' | 'wait';
+  type: 'path' | 'named' | 'wait' | 'pathfind';
   label: string;
   t0: number;
   t1: number;
@@ -33,11 +40,14 @@ export interface TimelineItem {
 }
 
 export interface TimelineDrive {
+  /** Path name; for a pathfind preview its label ("Pathfind to X"). */
   path: string;
   node: NodePath;
   t0: number;
   t1: number;
   traj: Trajectory;
+  /** The linked waypoint of a pathfind preview (no path file: not editable, not a collision source by name). */
+  pathfind?: string;
 }
 
 export type CommandIssueLevel = 'error' | 'warning';
@@ -56,6 +66,8 @@ export interface AutoTimeline {
   /** Project frame of the poses (startPose, poseAtTime). */
   frame?: AutoFrame;
   fieldSizeIn?: number;
+  /** Goal of each pathfind leaf (project frame, flipped), by node path joined with "/". */
+  pathfindGoals?: Record<string, KPose>;
 }
 
 export interface TimelinePose {
@@ -67,16 +79,38 @@ export interface TimelinePose {
   path: string | null;
 }
 
-const containsPath = (n: KCommandNode): boolean => n.type === 'path' || (isGroupNode(n) && n.children.some(containsPath));
+/** True when the tree drives: a path or a pathfind leaf. */
+const containsPath = (n: KCommandNode): boolean => n.type === 'path' || n.type === 'pathfind' || (isGroupNode(n) && n.children.some(containsPath));
 
-/** Command tree validation.  knownNamed = null skips the unknown-name warnings. */
-export function validateCommandTree(root: KCommandNode, knownPaths: Set<string>, knownNamed: Set<string> | null): CommandIssue[] {
+/** Label of a pathfind leaf (timeline, route step, issues): "Pathfind to Launch spot". */
+export const pathfindLabel = (waypoint: string): string => `Pathfind to ${waypoint}`;
+
+/**
+ * Goal of a pathfind leaf: the linked waypoint and rotation (project frame, the drawn alliance) flipped for `alliance`
+ * like the paths; null when the waypoint does not exist.  Java: KineticAutoPlan.linkedGoal.
+ */
+export function linkedGoal(project: KProject, waypoint: string, rotationDeg: number, alliance?: AllianceColor | null): KPose | null {
+  const pt = waypoint ? project.linkedWaypoints?.[waypoint] : undefined;
+  if (!pt) return null;
+  const g: KPose = { x: pt.x, y: pt.y, rotationDeg };
+  return flipsFor(project, alliance ?? null) ? flipPose(project.allianceFlip, project.frame, project.fieldSizeIn, g) : g;
+}
+
+/**
+ * Command tree validation.  knownNamed = null skips the unknown-name warnings; knownWaypoints (the project's linked
+ * waypoint names) = null or absent skips the "Waypoint “X” does not exist" check.
+ */
+export function validateCommandTree(root: KCommandNode, knownPaths: Set<string>, knownNamed: Set<string> | null, knownWaypoints?: Set<string> | null): CommandIssue[] {
   const out: CommandIssue[] = [];
   walkCommands(root, (n, p) => {
     switch (n.type) {
       case 'path':
         if (!n.path) out.push({ level: 'error', node: p, message: 'Choose a path for this step' });
         else if (!knownPaths.has(n.path)) out.push({ level: 'error', node: p, message: `Path “${n.path}” does not exist` });
+        break;
+      case 'pathfind':
+        if (!n.waypoint) out.push({ level: 'error', node: p, message: 'Choose a waypoint for this step' });
+        else if (knownWaypoints && !knownWaypoints.has(n.waypoint)) out.push({ level: 'error', node: p, message: `Waypoint “${n.waypoint}” does not exist` });
         break;
       case 'wait':
         if (!Number.isFinite(n.seconds) || n.seconds < 0) out.push({ level: 'error', node: p, message: 'Wait time must be zero or more seconds' });
@@ -101,7 +135,14 @@ export function validateMarkers(path: KPath, knownNamed: Set<string> | null): Co
     if (!m.command) return;
     if (containsPath(m.command)) out.push({ level: 'error', node: [i], message: `Marker “${m.name}” cannot drive a path` });
     for (const issue of validateCommandTree(m.command, new Set(), knownNamed)) {
-      if (issue.message.startsWith('Path ') || issue.message === 'Choose a path for this step' || issue.message === 'Two paths cannot run at the same time') continue;
+      if (
+        issue.message.startsWith('Path ') ||
+        issue.message.startsWith('Waypoint ') ||
+        issue.message === 'Choose a path for this step' ||
+        issue.message === 'Choose a waypoint for this step' ||
+        issue.message === 'Two paths cannot run at the same time'
+      )
+        continue;
       out.push({ ...issue, node: [i, ...issue.node] });
     }
   });
@@ -128,6 +169,24 @@ export function buildTimeline(
   const items: TimelineItem[] = [];
   const drives: TimelineDrive[] = [];
   const issues: CommandIssue[] = [];
+  const S = project.fieldSizeIn;
+  const flip = flipsFor(project, alliance ?? null);
+  const explicitStart: KPose | null = auto.startingPose
+    ? flip
+      ? flipPose(project.allianceFlip, project.frame, S, auto.startingPose)
+      : { ...auto.startingPose }
+    : null;
+  const pathfindGoals: Record<string, KPose> = {};
+  /** Where the last drive that ended by t0 ends (project frame), else the explicit start; null when neither is known. */
+  const poseBefore = (t0: number): KPose | null => {
+    let held: TimelineDrive | null = null;
+    for (const d of drives) if (d.t1 <= t0 + 1e-9 && (!held || d.t1 >= held.t1)) held = d;
+    if (held) {
+      const q = drivePose(held, held.t1, project.frame, S);
+      return { x: q.x, y: q.y, rotationDeg: q.rotationDeg };
+    }
+    return explicitStart ? { ...explicitStart } : null;
+  };
 
   /** Cuts everything created since (itemStart, driveStart) except `keep` (an index in items) at `end`. */
   const cut = (itemStart: number, driveStart: number, end: number, keepItems: Set<number>, keepDrives: Set<number>) => {
@@ -156,6 +215,34 @@ export function buildTimeline(
         if (!traj) issues.push({ level: 'error', node: p, message: `Path “${n.path}” does not exist or cannot be driven` });
         items.push({ node: p, type: 'path', label: n.path, t0, t1: t0 + dur, path: n.path });
         if (traj) drives.push({ path: n.path, node: p, t0, t1: t0 + dur, traj });
+        return dur;
+      }
+      case 'pathfind': {
+        const label = pathfindLabel(n.waypoint);
+        let dur = 0;
+        const goal = linkedGoal(project, n.waypoint, n.rotationDeg, alliance);
+        if (goal) {
+          pathfindGoals[p.join('/')] = goal;
+          const from = poseBefore(t0);
+          if (!from) issues.push({ level: 'warning', node: p, message: `${label} has no preview: set a starting pose or drive a path before it` });
+          else {
+            const input = { start: from, goal, project, alliance: alliance ?? project.defaultAlliance, autoPeriod: true };
+            const r = findPath(input);
+            if (r.error) {
+              if (r.error !== PATHFIND_ERRORS.close) issues.push({ level: 'warning', node: p, message: `${label}: ${r.error}` });
+            } else {
+              if (r.warning) issues.push({ level: 'warning', node: p, message: `${label}: ${r.warning}` });
+              const kp = pathFromResult(label, r, input);
+              const tr = kp ? tryGenerateTrajectory(kp, project) : null;
+              if (!tr || !tr.traj) issues.push({ level: 'warning', node: p, message: `${label} cannot be driven: ${tr?.error ?? 'no path'}` });
+              else {
+                dur = tr.traj.totalTimeS;
+                drives.push({ path: label, node: p, t0, t1: t0 + dur, traj: tr.traj, pathfind: n.waypoint });
+              }
+            }
+          }
+        }
+        items.push({ node: p, type: 'pathfind', label, t0, t1: t0 + dur });
         return dur;
       }
       case 'named': {
@@ -210,16 +297,14 @@ export function buildTimeline(
   const totalS = sched(auto.command, [], 0);
   items.sort((a, b) => a.t0 - b.t0 || cmpNode(a.node, b.node));
 
-  const S = project.fieldSizeIn;
-  const flip = flipsFor(project, alliance ?? null);
   let startPose: KPose | null = null;
-  if (auto.startingPose) startPose = flip ? flipPose(project.allianceFlip, project.frame, S, auto.startingPose) : { ...auto.startingPose };
+  if (explicitStart) startPose = { ...explicitStart };
   else if (drives.length) {
     let first = drives[0];
     for (const d of drives) if (d.t0 < first.t0) first = d;
     startPose = toProject(first.traj.startPose, first.traj, project);
   }
-  return { totalS, items, drives, startPose, issues, frame: project.frame, fieldSizeIn: S };
+  return { totalS, items, drives, startPose, issues, frame: project.frame, fieldSizeIn: S, pathfindGoals };
 }
 
 function cmpNode(a: NodePath, b: NodePath): number {
@@ -305,6 +390,24 @@ export function routePlanFor(tl: AutoTimeline, auto: KAuto, project: KProject, a
         const q = convertPoint(tf, publishFrame, S, s.x, s.y);
         steps.push({ kind: 'marker', label: m.name, pose: [q.x, q.y, 0], t0: mt });
       }
+    } else if (it.type === 'pathfind') {
+      const d = tl.drives.find((x) => x.node.length === it.node.length && x.node.every((v, i) => v === it.node[i]));
+      const step: RouteStep = { kind: 'drive', label: it.label, t0: it.t0, t1: it.t1, nominal: true };
+      if (d) {
+        const tf = d.traj.frame ?? pf;
+        const raw = trajectoryPolyline(d.traj, 2);
+        const path: number[] = [];
+        for (let i = 0; i < raw.length; i += 2) {
+          const q = convertPoint(tf, publishFrame, S, raw[i], raw[i + 1]);
+          path.push(q.x, q.y);
+        }
+        step.path = path;
+      } else {
+        const g = tl.pathfindGoals?.[it.node.join('/')];
+        if (g) step.pose = pose3(g);
+      }
+      if (it.interrupted) step.note = 'Interrupted';
+      steps.push(step);
     } else if (it.type === 'named') {
       const p = poseAtTime(tl, it.t0);
       const step: RouteStep = { kind: namedKind(it.label), label: it.label, t0: it.t0, t1: it.t1 };

@@ -38,7 +38,8 @@ import java.util.Map;
  * Call everything from the OpMode thread. No method throws: failures are logged, listed in {@link #warnings()} (topic
  * "Kinetic/Auto/Warnings"), and leave the robot stopped. Published topics: Field/Auto (route plan), Field/AutoStep,
  * Field/Target, Field/AutoPose, Field/AutoTrajectory, Kinetic/Auto/Status, Name, Path, Time, Error/X, Error/Y,
- * Error/Rotation, Error/Distance, Commands, Autos, Warnings, and the choosers Auto/Routine and Auto/Alliance.
+ * Error/Rotation, Error/Distance, Commands, Autos, Warnings, and the choosers Auto/Routine and Auto/Alliance; once a
+ * pathfind leg runs, also Kinetic/Auto/Pathfind/Goal, Status, Error, Name, and Run (see {@link #pathfindTo}).
  * Points are published in {@link Kinetic#fieldFrame()} (pedro when the robot code names none).
  */
 public final class KineticAuto {
@@ -99,6 +100,20 @@ public final class KineticAuto {
     static final String T_AUTOS = "Kinetic/Auto/Autos";
     static final String T_WARNINGS = "Kinetic/Auto/Warnings";
     static final String T_ALLIANCE = "Auto/Alliance";
+    /** double[] {x, y, headingRad} of the running pathfind leg's goal (published frame, flipped for the alliance). */
+    static final String T_PF_GOAL = "Kinetic/Auto/Pathfind/Goal";
+    /** "running", "finished", "failed", "interrupted", or "idle" (after reset). */
+    static final String T_PF_STATUS = "Kinetic/Auto/Pathfind/Status";
+    /** Why the last pathfind leg failed, else "". */
+    static final String T_PF_ERROR = "Kinetic/Auto/Pathfind/Error";
+    /** The linked waypoint of an Auto Builder Pathfind to step, else "". */
+    static final String T_PF_NAME = "Kinetic/Auto/Pathfind/Name";
+    /** Counts pathfind legs (a new leg with the same goal is still new). */
+    static final String T_PF_RUN = "Kinetic/Auto/Pathfind/Run";
+    static final String PF_RUNNING = "running";
+    static final String PF_FINISHED = "finished";
+    static final String PF_FAILED = "failed";
+    static final String PF_INTERRUPTED = "interrupted";
     private static final int MAX_WARNINGS = 50;
     private static final double RELOAD_PERIOD_S = 1.0;
 
@@ -160,6 +175,8 @@ public final class KineticAuto {
     private static String currentPath = null;
     private static int publishedCommandsVersion = -1;
     private static String publishedAutos = null;
+    /** Pathfind legs started since the robot app started (Kinetic/Auto/Pathfind/Run); 0 = none published yet. */
+    private static int pathfindRuns = 0;
 
     static {
         installSink();
@@ -248,6 +265,8 @@ public final class KineticAuto {
             currentPath = null;
             publishedCommandsVersion = -1;
             publishedAutos = null;
+            // the last OpMode's leg must not stay on the dashboard's field
+            if (pathfindRuns > 0) Kinetic.put(T_PF_STATUS, "idle");
             installSink();
         }
     }
@@ -852,7 +871,9 @@ public final class KineticAuto {
     /**
      * A command that plans a path from where the robot is to (x, y, rotationDeg) around the project's no-go areas
      * (when it starts) and follows it. The goal is in the project frame for the project's default alliance and is
-     * flipped like the paths for the other alliance. A goal that cannot be reached is reported and skipped.
+     * flipped like the paths for the other alliance. A goal that cannot be reached is reported and skipped. While it
+     * runs, the dashboard shows the planned path (Field/AutoTrajectory), the goal, and the driven trail; the goal and
+     * the leg's state are published as Kinetic/Auto/Pathfind/Goal, Status, Error, Name, and Run.
      */
     public static KineticCommand pathfindTo(double x, double y, double rotationDeg) {
         return new PathfindCommand(x, y, rotationDeg, true);
@@ -868,6 +889,7 @@ public final class KineticAuto {
         if (KineticCommandNode.PATH.equals(t)) return new PathCommand(n.path, node, plan, null);
         if (KineticCommandNode.NAMED.equals(t)) return new StepCommand(KineticCommands.named(n.name), node, plan);
         if (KineticCommandNode.WAIT.equals(t)) return new StepCommand(KineticCommands.waitSeconds(n.seconds), node, plan);
+        if (KineticCommandNode.PATHFIND.equals(t)) return new PathfindCommand(n.waypoint, n.rotationDeg, node, plan);
         KineticCommand[] kids = new KineticCommand[n.children.size()];
         for (int i = 0; i < kids.length; i++) kids[i] = build(n.children.get(i), KineticAutoPlan.append(node, i), plan);
         if (KineticCommandNode.PARALLEL.equals(t)) return KineticCommands.parallel(kids);
@@ -1140,52 +1162,119 @@ public final class KineticAuto {
         }
     }
 
-    /** Plans with KineticPathfinder when it starts, then follows the result. */
+    /**
+     * Plans with KineticPathfinder when it starts, then follows the result. The goal is either fixed (pathfindTo) or a
+     * linked waypoint of the project (an Auto Builder Pathfind to step), read when it starts. Publishes the leg's goal
+     * and state (Kinetic/Auto/Pathfind/...) for the dashboard; the path itself goes out as Field/AutoTrajectory.
+     */
     static final class PathfindCommand implements KineticCommand {
         private final double gx;
         private final double gy;
         private final double gRot;
         private final boolean autoPeriod;
+        /** Linked waypoint name of a Pathfind to step, else null (fixed goal). */
+        private final String waypoint;
+        private final int[] node;
+        private final KineticAutoPlan plan;
         private PathCommand inner;
+        private boolean active;
 
         PathfindCommand(double x, double y, double rotationDeg, boolean autoPeriod) {
             this.gx = x;
             this.gy = y;
             this.gRot = rotationDeg;
             this.autoPeriod = autoPeriod;
+            this.waypoint = null;
+            this.node = null;
+            this.plan = null;
+        }
+
+        PathfindCommand(String waypoint, double rotationDeg, int[] node, KineticAutoPlan plan) {
+            this.gx = Double.NaN;
+            this.gy = Double.NaN;
+            this.gRot = rotationDeg;
+            this.autoPeriod = true;
+            this.waypoint = waypoint == null ? "" : waypoint;
+            this.node = node;
+            this.plan = plan;
         }
 
         @Override
         public void initialize() {
             inner = null;
+            active = false;
             KineticTrajectory traj;
             synchronized (KineticAuto.class) {
                 KineticProject p = project();
                 String a = activeAlliance();
+                if (plan != null && plan == currentPlan() && node != null) {
+                    int s = plan.stepOf(node);
+                    if (s >= 0) setStep(s);
+                }
+                double[] goal;
+                if (waypoint != null) {
+                    goal = KineticAutoPlan.linkedGoal(p, waypoint, gRot, a);
+                    if (goal == null) {
+                        String why = waypoint.isEmpty() ? "no waypoint was chosen"
+                                : "there is no waypoint “" + waypoint + "” in the project";
+                        publishLeg(null, PF_FAILED, why);
+                        warn(KineticAutoPlan.pathfindLabel(waypoint) + " was skipped: " + why);
+                        return;
+                    }
+                } else {
+                    goal = new double[]{gx, gy, gRot};
+                    if (p.flipsFor(a)) goal = KineticFrames.flipPose(p.allianceFlip, p.frame, p.fieldSizeIn, goal);
+                }
                 double[] pose = running ? currentPose : null;
                 if (pose == null && drivetrain != null) pose = drivetrain.pose();
                 if (!validPose(pose)) {
+                    publishLeg(goal, PF_FAILED, "the drivetrain returned no pose");
                     warn("Pathfinding needs the robot pose; the drivetrain returned none");
                     return;
                 }
-                double[] goal = new double[]{gx, gy, gRot};
-                if (p.flipsFor(a)) goal = KineticFrames.flipPose(p.allianceFlip, p.frame, p.fieldSizeIn, goal);
                 KineticPathfinder.Result r = KineticPathfinder.find(pose[0], pose[1], pose[2] * KineticAutoMath.RAD2DEG,
                         goal[0], goal[1], goal[2], p, a, autoPeriod);
                 if (r.error != null) {
-                    if (!KineticPathfinder.ERR_TOO_CLOSE.equals(r.error)) warn("Pathfinding failed: " + r.error);
+                    if (KineticPathfinder.ERR_TOO_CLOSE.equals(r.error)) {
+                        publishLeg(goal, PF_FINISHED, "");
+                    } else {
+                        publishLeg(goal, PF_FAILED, r.error);
+                        warn("Pathfinding failed: " + r.error);
+                    }
                     return;
                 }
                 if (r.warning != null) warn("Pathfinding: " + r.warning);
                 String[] err = new String[1];
                 traj = KineticTrajectoryGenerator.tryGenerate(r.path, p, err);
                 if (traj == null) {
+                    publishLeg(goal, PF_FAILED, err[0]);
                     warn("The pathfinding route cannot be driven: " + err[0]);
                     return;
                 }
+                publishLeg(goal, PF_RUNNING, "");
+                active = true;
             }
-            inner = new PathCommand(KineticPathfinder.DEFAULT_NAME, null, null, traj);
+            inner = new PathCommand(KineticPathfinder.DEFAULT_NAME, node, plan, traj);
             inner.initialize();
+        }
+
+        /** Publishes the leg's goal (project frame, {x, y, rotationDeg}; null = none, an empty array) and its state. */
+        private void publishLeg(double[] goal, String state, String error) {
+            if (!options.publish) return;
+            pathfindRuns++;
+            Kinetic.put(T_PF_RUN, pathfindRuns);
+            Kinetic.put(T_PF_NAME, waypoint == null ? "" : waypoint);
+            if (goal != null) {
+                KineticProject p = project();
+                String pf = publishFrame();
+                double[] q = KineticFrames.convertPoint(p.frame, pf, p.fieldSizeIn, goal[0], goal[1]);
+                double h = KineticFrames.convertRotation(p.frame, pf, goal[2]) * KineticAutoMath.DEG;
+                Kinetic.put(T_PF_GOAL, new double[]{q[0], q[1], h});
+            } else {
+                Kinetic.put(T_PF_GOAL, new double[0]);
+            }
+            Kinetic.put(T_PF_ERROR, error == null ? "" : error);
+            Kinetic.put(T_PF_STATUS, state);
         }
 
         @Override
@@ -1202,6 +1291,8 @@ public final class KineticAuto {
         public void end(boolean interrupted) {
             if (inner != null) inner.end(interrupted);
             inner = null;
+            if (active && options.publish) Kinetic.put(T_PF_STATUS, interrupted ? PF_INTERRUPTED : PF_FINISHED);
+            active = false;
         }
     }
 

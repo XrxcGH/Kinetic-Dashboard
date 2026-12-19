@@ -24,6 +24,10 @@ import java.util.Set;
  * <li>Start pose: the auto's startingPose (flipped for the alliance), else the earliest drive's start pose. Poses are in
  * the PROJECT frame.</li>
  * <li>Route plan: marker steps use pose [x, y, 0]; named and wait steps carry the rotation; rotations in radians.</li>
+ * <li>A pathfind leaf is previewed from the pose before it (the last drive that ended by then, else the auto's
+ * startingPose) to its linked waypoint, flipped for the alliance, with KineticPathfinder (AUTO no-go areas). Its route
+ * step is a nominal drive (the robot plans its own path when the step starts); with no preview it gets 0 s and, when
+ * the waypoint exists, the goal as its pose.</li>
  * </ul>
  * Never throws for valid model objects.
  */
@@ -32,7 +36,7 @@ public final class KineticAutoPlan {
     public static final class Item {
         /** Index path from the root: {} = root, {2, 0} = first child of the root's third child. */
         public final int[] node;
-        /** path, named, or wait. */
+        /** path, named, wait, or pathfind. */
         public final String type;
         public final String label;
         /** Path name for type path, else null. */
@@ -103,6 +107,8 @@ public final class KineticAutoPlan {
         /** Flat polyline in {@link #frame}. */
         double[] path;
         String frame;
+        /** Decided at run time (a pathfind leg): drawn dashed. */
+        boolean nominal;
         double seconds = Double.NaN;
         double t0 = Double.NaN;
         double t1 = Double.NaN;
@@ -119,8 +125,12 @@ public final class KineticAutoPlan {
     private final List<Step> steps = new ArrayList<Step>();
     private final Map<String, Integer> stepByNode = new HashMap<String, Integer>();
     private final Map<String, Integer> markerSteps = new HashMap<String, Integer>();
+    /** Goal of each pathfind leaf (project frame, flipped for the alliance), by node key. */
+    private final Map<String, double[]> pathfindGoals = new HashMap<String, double[]>();
     private double totalS;
     private double[] startPose;
+    /** The auto's startingPose flipped for the alliance, or null. */
+    private double[] explicitStart;
 
     /** The plan for the project's default alliance, without the paths (no marker steps; see the 5-argument form). */
     public KineticAutoPlan(KineticAutoFile auto, Map<String, KineticTrajectory> trajectories, KineticProject p) {
@@ -155,6 +165,11 @@ public final class KineticAutoPlan {
         Set<String> known = new HashSet<String>(paths != null ? ps.keySet() : trajs.keySet());
         validateCommandTree(auto.command, new int[0], known, named, true);
         for (Map.Entry<String, KineticPath> e : ps.entrySet()) validateMarkers(e.getValue(), named);
+        if (auto.startingPose != null) {
+            explicitStart = project.flipsFor(this.alliance)
+                    ? KineticFrames.flipPose(project.allianceFlip, project.frame, project.fieldSizeIn, auto.startingPose)
+                    : auto.startingPose.clone();
+        }
         List<Work> work = new ArrayList<Work>();
         totalS = sched(auto.command, new int[0], 0, work, trajs, ps);
         for (Work w : work) items.add(new Item(w.node, w.type, w.label, w.path, w.t0, w.t1, w.interrupted));
@@ -165,11 +180,8 @@ public final class KineticAutoPlan {
                 return c != 0 ? c : cmpNode(a.node, b.node);
             }
         });
-        double S = project.fieldSizeIn;
-        if (auto.startingPose != null) {
-            startPose = project.flipsFor(this.alliance)
-                    ? KineticFrames.flipPose(project.allianceFlip, project.frame, S, auto.startingPose)
-                    : auto.startingPose.clone();
+        if (explicitStart != null) {
+            startPose = explicitStart.clone();
         } else if (!drives.isEmpty()) {
             Drive first = drives.get(0);
             for (Drive d : drives) if (d.t0 < first.t0) first = d;
@@ -239,8 +251,9 @@ public final class KineticAutoPlan {
 
     // ------------------------------------------------------------------------------------------------ validation
 
+    /** True when the tree drives: a path or a pathfind leaf. */
     static boolean containsPath(KineticCommandNode n) {
-        if (KineticCommandNode.PATH.equals(n.type)) return true;
+        if (KineticCommandNode.PATH.equals(n.type) || KineticCommandNode.PATHFIND.equals(n.type)) return true;
         for (KineticCommandNode c : n.children) if (containsPath(c)) return true;
         return false;
     }
@@ -251,6 +264,13 @@ public final class KineticAutoPlan {
             if (checkPaths) {
                 if (n.path == null || n.path.isEmpty()) errors.add("Choose a path for this step");
                 else if (!knownPaths.contains(n.path)) errors.add("Path “" + n.path + "” does not exist");
+            }
+        } else if (KineticCommandNode.PATHFIND.equals(n.type)) {
+            if (checkPaths) {
+                if (n.waypoint == null || n.waypoint.isEmpty()) errors.add("Choose a waypoint for this step");
+                else if (!project.linkedWaypoints.containsKey(n.waypoint)) {
+                    errors.add("Waypoint “" + n.waypoint + "” does not exist");
+                }
             }
         } else if (KineticCommandNode.WAIT.equals(n.type)) {
             if (Double.isNaN(n.seconds) || Double.isInfinite(n.seconds) || n.seconds < 0) {
@@ -312,6 +332,37 @@ public final class KineticAutoPlan {
             if (traj == null) errors.add("Path “" + n.path + "” does not exist or cannot be driven");
             work.add(new Work(p, "path", n.path, n.path, t0, t0 + dur));
             if (traj != null) drives.add(new Drive(n.path, p, t0, t0 + dur, traj, paths.get(n.path)));
+            return dur;
+        }
+        if (KineticCommandNode.PATHFIND.equals(t)) {
+            String wp = n.waypoint == null ? "" : n.waypoint;
+            String label = pathfindLabel(wp);
+            double dur = 0;
+            double[] goal = linkedGoal(project, wp, n.rotationDeg, alliance);
+            if (goal != null) {
+                pathfindGoals.put(key(p), goal);
+                double[] from = poseBefore(t0);
+                if (from == null) {
+                    warnings.add(label + " has no preview: set a starting pose or drive a path before it");
+                } else {
+                    KineticPathfinder.Result r = KineticPathfinder.find(label, from[0], from[1], from[2], goal[0],
+                            goal[1], goal[2], project, alliance, true);
+                    if (r.error != null) {
+                        if (!KineticPathfinder.ERR_TOO_CLOSE.equals(r.error)) warnings.add(label + ": " + r.error);
+                    } else {
+                        if (r.warning != null) warnings.add(label + ": " + r.warning);
+                        String[] err = new String[1];
+                        KineticTrajectory traj = KineticTrajectoryGenerator.tryGenerate(r.path, project, err);
+                        if (traj == null) {
+                            warnings.add(label + " cannot be driven: " + err[0]);
+                        } else {
+                            dur = traj.totalTimeS();
+                            drives.add(new Drive(label, p, t0, t0 + dur, traj, null));
+                        }
+                    }
+                }
+            }
+            work.add(new Work(p, "pathfind", label, null, t0, t0 + dur));
             return dur;
         }
         if (KineticCommandNode.NAMED.equals(t)) {
@@ -379,6 +430,38 @@ public final class KineticAutoPlan {
             else if (d.t1 > end) d.t1 = end;
         }
         return dur;
+    }
+
+    /** Label of a pathfind leaf: "Pathfind to Launch spot". */
+    static String pathfindLabel(String waypoint) {
+        return "Pathfind to " + (waypoint == null ? "" : waypoint);
+    }
+
+    /**
+     * Goal of a pathfind leaf: the linked waypoint and rotation (project frame, the project's drawn alliance) flipped
+     * for {@code alliance} like the paths, as {x, y, rotationDeg}; null when the waypoint does not exist.
+     */
+    static double[] linkedGoal(KineticProject p, String waypoint, double rotationDeg, String alliance) {
+        double[] pt = p == null || waypoint == null ? null : p.linkedWaypoints.get(waypoint);
+        if (pt == null || pt.length < 2) return null;
+        double[] g = new double[]{pt[0], pt[1], rotationDeg};
+        return p.flipsFor(alliance) ? KineticFrames.flipPose(p.allianceFlip, p.frame, p.fieldSizeIn, g) : g;
+    }
+
+    /**
+     * Pose (project frame, {x, y, rotationDeg}) when a leaf starting at t0 starts: where the last drive that ended by
+     * then ends, else the explicit start; null when neither is known.
+     */
+    private double[] poseBefore(double t0) {
+        Drive held = null;
+        for (Drive d : drives) {
+            if (d.t1 <= t0 + 1e-9 && (held == null || d.t1 >= held.t1)) held = d;
+        }
+        if (held != null) {
+            double[] q = drivePose(held, held.t1);
+            return new double[]{q[0], q[1], q[2]};
+        }
+        return explicitStart == null ? null : explicitStart.clone();
     }
 
     /** Preview duration of a named command: the project's previewSeconds hint, else 0. */
@@ -494,6 +577,27 @@ public final class KineticAutoPlan {
                     markerSteps.put(key(it.node) + "#" + i, steps.size());
                     steps.add(ms1);
                 }
+            } else if ("pathfind".equals(it.type)) {
+                Drive d = driveAt(it.node);
+                Step s = new Step();
+                s.kind = "drive";
+                s.label = it.label;
+                s.nominal = true;
+                s.t0 = it.t0;
+                s.t1 = it.t1;
+                if (d != null) {
+                    s.path = d.traj.polyline(2);
+                    s.frame = d.traj.frame() == null ? pf : d.traj.frame();
+                } else {
+                    double[] g = pathfindGoals.get(key(it.node));
+                    if (g != null) {
+                        s.pose = g.clone();
+                        s.frame = pf;
+                    }
+                }
+                if (it.interrupted) s.note = "Interrupted";
+                stepByNode.put(key(it.node), steps.size());
+                steps.add(s);
             } else if ("named".equals(it.type)) {
                 double[] p = poseAtTime(it.t0);
                 Step s = new Step();
@@ -565,6 +669,7 @@ public final class KineticAutoPlan {
             if (!Double.isNaN(s.seconds)) m.put("seconds", s.seconds);
             if (!Double.isNaN(s.t0)) m.put("t0", s.t0);
             if (!Double.isNaN(s.t1)) m.put("t1", s.t1);
+            if (s.nominal) m.put("nominal", true);
             if (s.note != null) m.put("note", s.note);
             out.add(m);
         }
