@@ -24,7 +24,6 @@ const HARNESS = ['scripts/ui-audit/audit.mjs', 'scripts/ui-audit/prelude.js'];
  * harness's own additions. Each still has to be in the harness (a stale row fails).
  */
 const EXTERNAL = new Map([
-  ['exact:OPEN', "A servo preset name from the simulator's mechanisms profile (robot/sim)"],
   ['exact:launcher', "A motor name from the simulator's mechanisms profile (robot/sim)"],
 ]);
 

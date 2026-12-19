@@ -11,6 +11,10 @@
 // - Before an applied gain is written, it is read back from the robot (testRead); a value that changed there is shown
 //   with Kinetic's and the student picks.  output.lastWritten is kept in kinetic.project.json through the Auto Builder's
 //   project file (the page's saveProject), never a second writer.
+// - Path A (item 11 S56): when the project folder holds the starter template's map and the mechanism matches one of its
+//   sections, a "Starter template" choice writes the values into RobotConstants.Mechanisms.<Section> in place
+//   (PathACard.tsx, mechanisms/templateWriter.ts).  No map, a map Kinetic cannot read, or no matching section: path B
+//   and path C exactly as before, with one line saying why.
 // - Then a checklist (Applied on robot, Written, Deployed) and a "Try it" card.  The browser build cannot write files:
 //   it says so and offers the clipboard.  Leaving the page with applied values that are not saved asks first (the same
 //   revert-then-confirm navigation guard Drive Tuning uses).
@@ -102,7 +106,9 @@ import {
   type HubPidfSaved,
 } from '../../mechanisms/hubGuard';
 import { readMaxSpeed, type MaxSpeedResult } from '../../tuning/burst';
+import { TEMPLATE_MAP_FILE, matchSection, pathASavedOf, pathASetpointsWritten, readTemplateMap, templateCall, templateMapNotice, type TemplateMapRead } from '../../mechanisms/templateWriter';
 import { Issues } from './DevicesStep';
+import { PathACard } from './PathACard';
 import { cardKey, useCardRun } from './TestCard';
 
 /** The motor catalog: the homing timeout uses the motor's free speed when kV is not known yet. */
@@ -259,6 +265,35 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   const appliedAtSave = useSaveSession((s) => s.appliedAtSave[name] ?? []);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
 
+  // ---------------------------------------------------------------- path A: the starter template's map (Electron, with a project)
+  const [tpl, setTpl] = useState<{ dir: string; read: TemplateMapRead | null } | null>(null);
+  const [pathPick, setPathPick] = useState<'A' | 'B' | null>(null);
+  useEffect(() => {
+    if (!projectDir) {
+      setTpl(null);
+      return;
+    }
+    let live = true;
+    void (async () => {
+      const abs = projectPath(projectDir, TEMPLATE_MAP_FILE);
+      const text = (await native.fs.exists(abs).catch(() => false)) ? await native.fs.readText(abs).catch(() => null) : null;
+      if (live) setTpl({ dir: projectDir, read: text === null ? null : readTemplateMap(text) });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [projectDir]);
+  const tplRead = tpl && tpl.dir === projectDir ? tpl.read : null;
+  // memoized: PathACard's plan (and its preview) follows this object, so a re-render of the step must not renew it
+  const tplMatch = useMemo(
+    () => (tplRead?.ok ? matchSection(name, { type: kinetic.type, mountedOn: kinetic.mountedOn }, tplRead) : null),
+    [name, kinetic.type, kinetic.mountedOn, tplRead],
+  );
+  const tplNotice = tplRead ? templateMapNotice(tplRead) : null;
+  /** Path A is offered: the map is read and the mechanism matches a section. */
+  const offerA = !!tplMatch?.ok;
+  const pathA = offerA && (pathPick ?? (update ? 'B' : 'A')) === 'A';
+
   // ---------------------------------------------------------------- hub velocity guard (flywheel and roller)
   const guardOn = hubGuardApplies(kinetic.type);
   const motorNames = kinetic.motors.map((x) => x.name).filter(Boolean);
@@ -334,6 +369,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
     setPicks({});
     setGuardChoice('hub');
     setGuardConfirmed(false);
+    setPathPick(null);
   }, [name]);
   // any edit of the setup, or another project folder, makes the preview stale
   useEffect(() => {
@@ -580,10 +616,24 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       <div className="mx-body-head">
         <h2 className="mx-body-title">Save</h2>
         <p className="mx-body-hint">
-          {update
-            ? `Kinetic updates only the values in the constants block of ${className}.java, shows each change first, and keeps a copy of the file.`
-            : `Kinetic writes one new class, ${className}.java, for ${name}. You see the whole file before it is created, and an existing file is never replaced.`}
+          {pathA && tplMatch?.ok
+            ? `Kinetic writes the values of ${name} into RobotConstants.Mechanisms.${tplMatch.match.section} of the starter template, in place. You see each change first, and no other file changes.`
+            : update
+              ? `Kinetic updates only the values in the constants block of ${className}.java, shows each change first, and keeps a copy of the file.`
+              : `Kinetic writes one new class, ${className}.java, for ${name}. You see the whole file before it is created, and an existing file is never replaced.`}
         </p>
+        {tplMatch && !tplMatch.ok && (
+          <p className="mx-note" data-mech-template-none>
+            <Icon name="info" size={14} />
+            <span>{tplMatch.reason}</span>
+          </p>
+        )}
+        {tplRead && (!tplRead.ok || (!offerA && tplNotice)) && (
+          <p className="mx-note" data-mech-template-notice>
+            <Icon name="alert" size={14} />
+            <span>{tplRead.ok ? tplNotice : `${tplNotice} Kinetic saves ${name} as its own class.`}</span>
+          </p>
+        )}
       </div>
 
       <section className="mx-card" aria-label="Ready to save">
@@ -625,6 +675,37 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       </section>
 
       {homingChoice}
+
+      {offerA && tplMatch?.ok && (
+        <fieldset className="mx-card mx-save-homing" data-mech-path-choice>
+          <legend className="mx-card-title">Where Kinetic saves it</legend>
+          <div className="mx-save-options">
+            <label className="mx-save-option">
+              <input type="radio" name={`${homingId}-path`} checked={pathA} onChange={() => {
+                  setPathPick('A');
+                  setPreview(null);
+                }} data-mech-path="A" />
+              <span className="mx-save-option-text">
+                <span className="mx-save-option-label">
+                  Starter template
+                  <span className="mx-tag">Recommended</span>
+                </span>
+                <span className="mx-save-option-hint">Values go into RobotConstants.Mechanisms.{tplMatch.match.section}, in place.</span>
+              </span>
+            </label>
+            <label className="mx-save-option">
+              <input type="radio" name={`${homingId}-path`} checked={!pathA} onChange={() => {
+                  setPathPick('B');
+                  setPreview(null);
+                }} data-mech-path="B" />
+              <span className="mx-save-option-text">
+                <span className="mx-save-option-label">{update ? `${className}.java` : `A new class, ${className}.java`}</span>
+                <span className="mx-save-option-hint">{update ? 'The class Kinetic wrote before, with every value inside.' : 'Its own class with every value inside, as in any project.'}</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+      )}
 
       {guardActive && (
         <HubGuardCard
@@ -688,7 +769,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         </div>
       )}
 
-      {canWriteFiles && !update && (
+      {canWriteFiles && !update && !pathA && (
         <section className="mx-card" aria-label="Where the class goes">
           <h3 className="mx-card-title">Where the class goes</h3>
           <p className="mx-save-file">
@@ -707,7 +788,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           </div>
         </section>
       )}
-      {canWriteFiles && update && (
+      {canWriteFiles && update && !pathA && (
         <section className="mx-card" aria-label="Saved before">
           <h3 className="mx-card-title">Saved before</h3>
           <p className="mx-save-file">
@@ -752,7 +833,37 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         </section>
       )}
 
-      {preview?.kind === 'create' && (
+      {pathA && tplRead && tplMatch?.ok && projectDir && (
+        <PathACard
+          key={name}
+          name={name}
+          kinetic={kinetic}
+          read={tplRead}
+          match={tplMatch.match}
+          projectDir={projectDir}
+          blocked={
+            blocked || guardBlocks || guardPending
+              ? directionsBlock
+                ? 'Run Check first: the template gets the motor directions Check confirms.'
+                : errors.length
+                  ? 'Fix the problems under Ready to save first.'
+                  : 'Pick what to save for the hub’s velocity control first.'
+              : null
+          }
+          beforeWrite={async () => {
+            if (!applied.length) return true;
+            const rows = await readBack();
+            setReadBacks(rows);
+            return !rows.some((r) => r.decision === 'changed');
+          }}
+          onWritten={async (out, written) => {
+            setPreview(null);
+            await finishSave(out as SaveOutput, written);
+          }}
+        />
+      )}
+
+      {!pathA && preview?.kind === 'create' && (
         <section className="mx-card" aria-label="New file">
           <h3 className="mx-card-title">New file: {preview.plan.className}.java</h3>
           {preview.exists ? (
@@ -783,7 +894,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         </section>
       )}
 
-      {preview?.kind === 'update' && (
+      {!pathA && preview?.kind === 'update' && (
         <UpdatePreview
           preview={preview}
           choices={choices}
@@ -822,6 +933,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         </p>
       )}
 
+      {!pathA && (
       <div className="mx-actions">
         {canWriteFiles && !preview && (
           <button
@@ -862,6 +974,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           <Icon name="clipboard" size={14} /> Copy the values
         </button>
       </div>
+      )}
 
       {result && (
         <section className="mx-card" aria-label="What was written" role="status">
@@ -1876,14 +1989,24 @@ function AfterSave({
   const pathCFile = written ? undefined : pathCSavedOf(kinetic.output).file;
   // the hub PIDF values file of the hub velocity guard: a Written line too, and no Try it (the team's own code runs it)
   const hubFile = written ? undefined : hubPidfSavedOf(kinetic.output)?.file;
-  const wroteValues = (!!pathCFile || !!hubFile) && !!kinetic.savedAt;
+  // path A wrote values into the starter template's RobotConstants: a Written line, and a Try it with the template's calls
+  const pathA = written ? null : pathASavedOf(kinetic.output);
+  const pathAFile = pathA?.file;
+  const wroteValues = (!!pathCFile || !!hubFile || !!pathAFile) && !!kinetic.savedAt;
   const anyWritten = written || wroteValues;
   const baseName = (f: string) => f.split('/').pop() ?? f;
   const writtenWhat = written
     ? `${cls}.java`
-    : listText([...(pathCFile ? [`the values in ${baseName(pathCFile)}`] : []), ...(hubFile ? [`the hub PIDF values in ${baseName(hubFile)}`] : [])]);
+    : listText([
+        ...(pathAFile ? [`the values in ${baseName(pathAFile)}`] : []),
+        ...(pathCFile ? [`the values in ${baseName(pathCFile)}`] : []),
+        ...(hubFile ? [`the hub PIDF values in ${baseName(hubFile)}`] : []),
+      ]);
   const servo = kinetic.type === 'servo';
   const changedSince = anyWritten && !!kinetic.editedAt && Date.parse(kinetic.editedAt) > Date.parse(kinetic.savedAt as string);
+  // the named targets path A wrote (a template member); the rest were lines to paste
+  const tplWritten = pathA && !!kinetic.savedAt ? pathASetpointsWritten(pathA) : [];
+  const tplTargets = kinetic.setpoints.filter((s) => tplWritten.includes(s.name));
   return (
     <>
       <section className="mx-card" aria-label="Save checklist">
@@ -1963,6 +2086,35 @@ function AfterSave({
               <Icon name="info" size={14} />
               <span>No named targets yet: try goTo(value) with a value inside the soft limits, or add named targets in Tune and save again.</span>
             </p>
+          )}
+        </section>
+      )}
+
+      {pathA && !!kinetic.savedAt && (
+        <section className="mx-card mx-save-try" aria-label="Try it">
+          <h3 className="mx-card-title">Try it</h3>
+          {untuned && (
+            <p className="mx-callout mx-callout-warn">
+              <Icon name="alert" size={16} />
+              <span>The gains are not tuned yet, so {name} keeps the starter template's gains. Tune it, save again, and deploy, then try it.</span>
+            </p>
+          )}
+          <p className="mx-body-hint">
+            {deployed ? 'Run' : 'After you deploy, run'} the starter template's TeleOp with {pathA.section} turned on (ENABLED = true). Superstructure sends it to its
+            named targets; your own code calls them as below. Watch the Live card{connected ? '' : ' (connect to the robot first)'}: it should{' '}
+            {servo ? 'move to' : 'settle at'} each one.
+          </p>
+          {tplTargets.length > 0 && (
+            <ul className="mx-save-targets">
+              {tplTargets.map((s) => (
+                <li key={s.name}>
+                  <span className="mono">{templateCall(pathA.section, s.name)}</span>
+                  <span className="mx-save-target-value">
+                    {javaNumber(s.value)} {units}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}
