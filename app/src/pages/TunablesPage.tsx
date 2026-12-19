@@ -148,7 +148,8 @@ const TunableRow = memo(function TunableRow({
   const units = unitsOf(field);
   const nameUnit = unitFromName(field);
   const ro = !!field.readOnly;
-  // The number editor and the read-only value print the units beside the value, so those rows need no units chip.
+  // The number editor and the read-only value print the units beside the value, so those rows need no units chip.  A
+  // unit read from the name shows there too (titled as a guess); only other rows (lists, tables) get it as a chip.
   const unitsShown = NUMERIC_TYPES.has(field.type) || ro;
   // A table whose columns have different units ("in, ticks/s") gets one range for all columns: no unit after it.
   const mixedUnits = tunableArrayDepth(field.type) >= 2 && units.includes(',');
@@ -207,8 +208,8 @@ const TunableRow = memo(function TunableRow({
               {units}
             </span>
           )}
-          {nameUnit && (
-            <span className="chip tn-meta-chip tn-unit-guess" title="Unit from the name">
+          {nameUnit && !unitsShown && (
+            <span className="chip tn-meta-chip tn-unit-guess" title="Unit read from the name (the robot sends no units)">
               {nameUnit}
             </span>
           )}
@@ -244,11 +245,20 @@ const TunableRow = memo(function TunableRow({
             </span>
             <span className="mono" title={valueShort !== valueText ? valueText : undefined}>
               {valueShort}
-              {units && <span className="tn-ro-units"> {units}</span>}
+              {units ? (
+                <span className="tn-ro-units"> {units}</span>
+              ) : (
+                nameUnit && (
+                  <span className="tn-ro-units" title="Unit read from the name (the robot sends no units)">
+                    {' '}
+                    {nameUnit}
+                  </span>
+                )
+              )}
             </span>
           </div>
         ) : (
-          <TunableEditor field={field} />
+          <TunableEditor field={field} unitHint={nameUnit} />
         )}
         {!ro && lockReason === LOCK_REASON.running && (
           <div className="tn-lock-note">
@@ -355,8 +365,11 @@ const GroupSection = memo(function GroupSection({
         <span className="tn-group-meta">
           {ro.count > 0 && (
             <span className="tn-group-ro" title={ro.reason || undefined}>
-              <Icon d={IC.lock} size={12} /> {roLabel}
-              {ro.short && <span className="tn-group-ro-why">: {ro.short}</span>}
+              <Icon d={IC.lock} size={12} />
+              <span>
+                {roLabel}
+                {ro.short && <span className="tn-group-ro-why">: {ro.short}</span>}
+              </span>
             </span>
           )}
           {modified > 0 && (
@@ -791,7 +804,11 @@ export default function TunablesPage() {
   const header = (
     <div className="page-header tn-header">
       <h1>Tunables</h1>
-      <span className="page-sub">Try constants live, keep them on the robot, and write them back into your code.</span>
+      <span className="page-sub">
+        {connected && !modifiedFields.length && !allFields.some((f) => f.saved)
+          ? 'Change a value to try it live, then keep it on the robot or write it back into your code.'
+          : 'Try constants live, keep them on the robot, and write them back into your code.'}
+      </span>
       <div className="toolbar tn-header-actions">
         <button
           className={`btn ${busy === 'revert' ? 'busy' : ''}`}
@@ -828,9 +845,11 @@ export default function TunablesPage() {
           disabled={busy != null || !isElectron || !modifiedFields.length}
           onClick={() => void previewWrite()}
           title={
-            isElectron
-              ? 'Rewrite the field declarations in your Java code with the current values (preview first)'
-              : 'Needs the Kinetic desktop app: it edits the .java and .kt files in your project folder'
+            !isElectron
+              ? 'Needs the Kinetic desktop app: it edits the .java and .kt files in your project folder'
+              : !modifiedFields.length
+                ? 'Change a value first: nothing differs from your code yet'
+                : 'Rewrite the field declarations in your Java code with the current values (preview first)'
           }
         >
           {busy !== 'write' && <Icon d={IC.code} size={15} />} Write to code…
