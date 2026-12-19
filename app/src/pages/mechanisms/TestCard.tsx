@@ -33,7 +33,9 @@ import { useNav } from '../../lib/nav';
 import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { ticksToUnits, type KineticMechanism } from '../../mechanisms/types';
-import { TEST_BATTERY_BLOCK_V, TEST_POWER_CAP, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
+import { TEST_BATTERY_BLOCK_V, TEST_POWER_CAP, withTopTps, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
 import type { Issue } from '../../mechanisms/validate';
 // A test's samples are drawn with a graph preset's lines (widgets/basic/graphPresets.ts) on the drive-tuning sample graph.
 import { presetSampleLines } from '../../widgets/basic/graphPresets';
@@ -70,6 +72,9 @@ interface MechCardsState {
 export const useMechCards = create<MechCardsState>(() => ({ open: null, owner: null, runs: {} }));
 
 const ENDED: readonly TestPhase[] = ['done', 'stopped', 'fault'];
+
+/** The motor catalog: a catalog motor's top encoder speed goes to the robot as limits.topTps (withTopTps). */
+const CATALOG_MOTORS = parseMotorCatalog(catalogJson).motors;
 
 /** The spec each open card would start (kept per render), and the params the owner's test started with. */
 const openSpecs = new Map<string, Record<string, unknown>>();
@@ -461,7 +466,7 @@ export function TestCard(p: TestCardProps) {
   const clickConfirm = !settings.requireHold && p.test !== 'JOG';
   const confirmed = p.onBlocks || clickConfirm;
   // Always a spec, so the start control shows (disabled, with the reason) while the test cannot start.
-  const spec = { test: p.test, target: { kind: 'mechanism' as const, group: p.mechanism }, params: problem ? {} : p.params(values, { onBlocks: confirmed }) };
+  const spec = { test: p.test, target: { kind: 'mechanism' as const, group: p.mechanism }, params: problem ? {} : withTopTps(p.params(values, { onBlocks: confirmed }), CATALOG_MOTORS) };
   if (open) openSpecs.set(p.cardKey, spec.params);
   const kind = mechStartKind(spec, p.powered);
   const holdPath = usesHoldPath(kind, settings.requireHold);
