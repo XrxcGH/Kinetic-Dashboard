@@ -110,6 +110,17 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
   const check = checkExpectedNames(expected, devices.map((d) => d.name));
   const { results, extra } = check;
   const missing = check.missing.length;
+  const sourceHint = custom
+    ? 'Your own list (saved on this laptop).'
+    : autoSource === 'tunables'
+      ? 'From the robot: the text constants in Hardware groups of the tunables (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
+      : autoSource === 'code'
+        ? `Found in your code: the names passed to hardwareMap in ${fromCode!.files} source file${fromCode!.files === 1 ? '' : 's'} of the project folder.`
+        : fromCode
+          ? 'No hardwareMap names found in the project folder. Press Edit list to type the names your code uses.'
+          : 'Choose the project folder (Code & Deploy) to find the names in your code, or press Edit list to type them.';
+  // With no names, the centered empty state carries the hint (one centered block, not a left-aligned line above it).
+  const showEmpty = !editing && expected.length === 0;
 
   return (
     <PanelCard
@@ -129,34 +140,28 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
       }
     >
       <div className="sp-col" style={{ gap: 12 }}>
-        <div className="row" style={{ gap: 10 }}>
-          {expected.length > 0 &&
-            (!checked ? (
-              <span className="badge off" aria-live="polite">
-                ○ {expected.length} name{expected.length === 1 ? '' : 's'}, not checked yet
-              </span>
-            ) : missing ? (
-              <span className="badge err" aria-live="polite">
-                ✕ {missing} missing
-              </span>
-            ) : (
-              <span className="badge ok" aria-live="polite">
-                ✓ All {expected.length} present
-              </span>
-            ))}
-          <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
-            {custom
-              ? 'Your own list (saved on this laptop).'
-              : autoSource === 'tunables'
-                ? 'From the robot: the text constants in Hardware groups of the tunables (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
-                : autoSource === 'code'
-                  ? `Found in your code: the names passed to hardwareMap in ${fromCode!.files} source file${fromCode!.files === 1 ? '' : 's'} of the project folder.`
-                  : fromCode
-                    ? 'No hardwareMap names found in the project folder. Press Edit list to type the names your code uses.'
-                    : 'Choose the project folder (Code & Deploy) to find the names in your code, or press Edit list to type them.'}
-            {!checked && expected.length > 0 && ' Connect to the robot to check them against its configuration.'}
-          </span>
-        </div>
+        {!showEmpty && (
+          <div className="row" style={{ gap: 10 }}>
+            {expected.length > 0 &&
+              (!checked ? (
+                <span className="badge off" aria-live="polite">
+                  ○ {expected.length} name{expected.length === 1 ? '' : 's'}, not checked yet
+                </span>
+              ) : missing ? (
+                <span className="badge err" aria-live="polite">
+                  ✕ {missing} missing
+                </span>
+              ) : (
+                <span className="badge ok" aria-live="polite">
+                  ✓ All {expected.length} present
+                </span>
+              ))}
+            <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
+              {sourceHint}
+              {!checked && expected.length > 0 && ' Connect to the robot to check them against its configuration.'}
+            </span>
+          </div>
+        )}
         {editing ? (
           <div className="col" style={{ gap: 10 }}>
             <textarea className="textarea mono" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Expected device names, one per line" spellCheck={false} />
@@ -188,7 +193,7 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
           </div>
         ) : expected.length === 0 ? (
           <Empty icon={<StateIcon name="list" size={24} />} title="No expected names yet" page>
-            Press Edit list and type the device names your code uses, one per line.
+            {custom ? 'Press Edit list and type the device names your code uses, one per line.' : sourceHint}
           </Empty>
         ) : (
           <div className="table-box">
