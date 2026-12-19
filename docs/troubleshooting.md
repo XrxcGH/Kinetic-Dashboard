@@ -266,6 +266,20 @@ The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fa
 
 Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while it runs.
 
+### A timed run stops early or does not start
+
+A motor's **Run** button starts a 3 s countdown, then runs the motor for its run time (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)). The run view says why it ended:
+
+| The run view says | What it means and what to do |
+|---|---|
+| **Canceled** | A key, a click, or a change of window came during the countdown. Nothing was sent to the robot. Press **Run** again and keep your hands off the laptop until the motor stops. |
+| **Stopped** with a key or a click | Any key, Space included, or any click stops a running motor. This is on purpose, so one person can always stop it. |
+| **Stopped: Kinetic lost focus**, or **the Kinetic window was hidden** | Another window took focus (a notification, a chat app), or Kinetic was minimized. Close the other app, click Kinetic, and run again. |
+| **Not started**: **Click the Kinetic window first.** | Kinetic was not the active window when the countdown reached 0. Click it, then press **Run**. |
+| **Not started**: **Start the Device Tester first.** | The tester OpMode stopped. Press **Start Device Tester**. |
+| **Fault** | The guard tripped while it ran: see the table above. |
+| The **Run** button is off | Practice stopping once first (the **Practice stopping** button on the card), or the tester is not running, or a fault is waiting for **Clear**. |
+
 ## Test Day says Kinetic cannot check a step
 
 A step with a Kinetic check shows **Kinetic cannot check this yet** and the reason (see [Step suggestions](test-day.md#step-suggestions)):
