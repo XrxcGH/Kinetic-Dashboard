@@ -61,7 +61,7 @@ function useActiveSchedule(): { total: number; marks: Mark[]; error: string | nu
         t0: it.t0,
         t1: it.t1,
         lane: it.type === 'named' ? 1 : 0,
-        kind: it.type,
+        kind: it.type === 'pathfind' ? 'path' : it.type,
         node: it.node,
         interrupted: it.interrupted,
       }));

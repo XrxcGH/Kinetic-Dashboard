@@ -486,6 +486,8 @@ export function nodeLabel(n: KCommandNode): string {
   switch (n.type) {
     case 'path':
       return n.path ? `Path “${n.path}”` : 'Path (not chosen)';
+    case 'pathfind':
+      return n.waypoint ? `Pathfind to “${n.waypoint}”` : 'Pathfind (no waypoint)';
     case 'named':
       return n.name ? `Command “${n.name}”` : 'Command (no name)';
     case 'wait':

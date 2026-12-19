@@ -20,6 +20,8 @@ import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { auditText } from '../../lib/canvasAudit';
 import { drawEnvelopeOutline } from '../../field/envelopeDraw';
+import { currentPathfind, drawPathfindLive, pathfindTrail, usePathfindText } from '../../field/pathfindDraw';
+import { PATHFIND_PATH_TOPIC, pathfindText, plannedPath } from '../../field/pathfindLive';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
 import { fitScaleOf, palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
@@ -50,6 +52,7 @@ import {
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
+import { useAllianceView } from './useAllianceView';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
@@ -763,6 +766,15 @@ export function FieldView({
         labelOptional: true,
       });
     });
+
+    // runtime pathfinding (field/pathfindDraw.ts): the leg's driven trail and goal; its planned path is a path above,
+    // drawn here only when the widget's path list leaves Field/AutoTrajectory out
+    const pf = currentPathfind(S);
+    if (pf) {
+      const planned = paths.includes(PATHFIND_PATH_TOPIC) ? undefined : plannedPath(st, S);
+      drawPathfindLive(ctx, v, pf, { P, goalInk: P.text, trailInk: P.text2, plannedInk: P.text2, planned, trail: pathfindTrail(S), placer, label: fieldPx >= LABEL_FIELD });
+      if (pf.status === 'failed') info.push({ text: pathfindText(pf), color: P.text });
+    }
 
     // trails + robots
     const now = robotNowMs();
@@ -1542,7 +1554,8 @@ export function FieldView({
   const keepOutsFitHere = !!fp.project && keepOutsFit(fp.project, fieldSizeOf(config));
   const keepOutsShown = config.showKeepOuts && keepOutsFitHere ? enabledKeepOuts : 0;
   const keepOutCount = keepOutsShown ? `, ${plural(keepOutsShown, 'no-go area')} shown` : '';
-  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
+  const pathfindLine = usePathfindText(fieldSizeOf(config));
+  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${pathfindLine ? ` ${pathfindLine}.` : ''}${chip ? ` ${chip.hint}` : ''}`;
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];
@@ -1828,7 +1841,9 @@ export function FieldView({
   );
 }
 
-function FieldWidget({ config, setConfig, editing }: WidgetProps<FieldConfig>) {
+function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
+  // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
+  const [config, setConfig] = useAllianceView(stored, setStored);
   return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} />;
 }
 

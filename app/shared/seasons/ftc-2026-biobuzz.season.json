@@ -31,7 +31,7 @@
   ],
   "cues": [
     { "id": "flowerUnlock", "label": "FLOWER ownership unlocked", "phase": "teleop", "remainingS": 60, "tone": "chime", "style": "info", "note": "Manual 9.11 Table 9-1; TU04 set the 1:00 sound." },
-    { "id": "final20", "label": "Final 20 seconds", "phase": "teleop", "remainingS": 20, "tone": "whistle", "style": "endgame", "note": "Manual 9.11 Table 9-1. Sounds are a courtesy; the field's visual timer is the authority. Kinetic makes its own tones." }
+    { "id": "final20", "label": "Final 20 seconds", "phase": "teleop", "remainingS": 20, "tone": "whistle", "style": "endgame", "note": "Manual 9.11 Table 9-1. Sounds are a courtesy; the field's visual timer is the authority. Kinetic plays FIRST's whistle." }
   ],
   "elements": [
     { "id": "pollen", "label": "POLLEN", "count": 40, "diameterIn": 2.8, "colorName": "yellow", "note": "Manual 9.8; the diameter is approximate." },
