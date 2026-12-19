@@ -1283,6 +1283,7 @@ public final class KineticCore {
         features.put("logsFull", true);
         features.put("tuning", tuningKinds());
         features.put("soloRun", Json.obj("version", SOLO_RUN_VERSION, "requireHold", soloRequireHold));
+        features.put("driveFfTurn", true); // FF_CHECK runs params.variant "turn" (DriveFollowTests.FfCheck)
         SimHandler sh = simHandler;
         if (sh != null) {
             features.put("simFaults", safeBool(sh, true));

@@ -7,26 +7,166 @@
 //     speed (Foresight: absolute value, in/s²; Pedro 2 zero-power acceleration: signed along the travel, so negative).
 //   - Braking curves: distance (or angle) = a·v + b·v² through the origin (quadOrigin.ts).
 //   - Foresight kP and kV: first-order ID (firstOrder.ts) with Pedro's α: heading 12; translational primary 10.2 and
-//     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).
+//     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).  The
+//     values come from shared/followerConstants.json through resolveFollowerConstants (by the team's tuner copy, §3.6);
+//     the PEDRO_* exports are the current entry's.
+//   - MOI (Kinetic, Phase 3): from linear kA, the FF_CHECK turn variant's angular kA, the mass, and the turn lever
+//     (moiEstimate).
 // Pure module, tested in node.
 import { fitLine, kahanSum, rSquared } from '../characterize/fit.ts';
 import { plural } from '../../lib/text.ts';
 import { firstOrderId, type FirstOrderResult } from '../characterize/firstOrder.ts';
 import { quadOriginFit, type QuadOriginResult } from '../characterize/quadOrigin.ts';
+import followerConstantsJson from '../../../shared/followerConstants.json' with { type: 'json' };
+
+// ------------------------------------------------------------------------------------------------ follower constants
+
+/** The Foresight constants one Quickstart tuner version uses (shared/followerConstants.json). */
+export interface FollowerConstants {
+  /** α for the heading kP (HEADING_ID), 1/s. */
+  headingAlpha: number;
+  /** α for the primary translational kP (error at or above the breakpoint), 1/s. */
+  primaryAlpha: number;
+  /** α for the secondary translational kP (error below the breakpoint), 1/s. */
+  secondaryAlpha: number;
+  /** The piecewise translational controller switches from secondary to primary at this error, in inches. */
+  breakpointIn: number;
+  /** Brake kV = this × coast kV. */
+  brakeKvRatio: number;
+}
+
+export interface FollowerConstantsEntry extends FollowerConstants {
+  id: string;
+  /** current: the Quickstart as last checked (the fallback when a copy is not identified). */
+  status: 'current' | 'older';
+  /** The upstream version in words. */
+  upstream: string;
+  /** What identifies a tuner copy of this version: its ALPHA value, or its fingerprint (rule pedro-java-v1). */
+  match: { alpha?: number[]; fingerprints?: string[] };
+  source: string;
+  basis: string;
+}
+
+export interface FollowerConstantsFile {
+  format: number;
+  rule: string;
+  entries: FollowerConstantsEntry[];
+}
+
+export const FOLLOWER_CONSTANTS = followerConstantsJson as FollowerConstantsFile;
+
+/** The entry marked current (the Quickstart as last checked). */
+export const CURRENT_FOLLOWER_CONSTANTS: FollowerConstantsEntry = FOLLOWER_CONSTANTS.entries.find((e) => e.status === 'current') ?? FOLLOWER_CONSTANTS.entries[0];
 
 /**
- * Pedro's α for the heading kP (HEADING_ID). Pedro's Quickstart HeadingTuner uses a fixed 12 since its commit b8706d7
- * (2026-11-29, "lower heading alpha to 12"); before that it clamped 1 / (0.8·τ) to 4 to 18.25, so 18.25 was only the cap.
+ * Pedro's α for the heading kP (HEADING_ID), the current entry's. Pedro's Quickstart tuner uses a fixed 12 since its
+ * commit b8706d7 (2026-11-29, "lower heading alpha to 12"); before that it clamped 1 / (0.8·τ) to 4 to 18.25, so 18.25
+ * was only the cap.
  */
-export const PEDRO_HEADING_ALPHA = 12;
+export const PEDRO_HEADING_ALPHA = CURRENT_FOLLOWER_CONSTANTS.headingAlpha;
 /** Pedro's α for the primary translational kP (error at or above the breakpoint). */
-export const PEDRO_PRIMARY_ALPHA = 10.2;
+export const PEDRO_PRIMARY_ALPHA = CURRENT_FOLLOWER_CONSTANTS.primaryAlpha;
 /** Pedro's α for the secondary translational kP (error below the breakpoint). */
-export const PEDRO_SECONDARY_ALPHA = 6.2;
+export const PEDRO_SECONDARY_ALPHA = CURRENT_FOLLOWER_CONSTANTS.secondaryAlpha;
 /** Pedro 3's piecewise translational controller switches from secondary to primary at this error, in inches. */
-export const PEDRO_PIECEWISE_BREAKPOINT_IN = 2.5;
+export const PEDRO_PIECEWISE_BREAKPOINT_IN = CURRENT_FOLLOWER_CONSTANTS.breakpointIn;
 /** Brake kV = this × coast kV. */
-export const PEDRO_BRAKE_KV_RATIO = 0.85;
+export const PEDRO_BRAKE_KV_RATIO = CURRENT_FOLLOWER_CONSTANTS.brakeKvRatio;
+
+/**
+ * What Kinetic knows of the team's Quickstart tuner copy (pedroAutoTune.ts teamTunerIdentity): the file, the ALPHA it
+ * sets, and its fingerprint.  Never the Pedro library version: the α change was in the Quickstart tuner.
+ */
+export interface TunerIdentity {
+  /** The file name, such as "ForesightTuner.java". */
+  file?: string;
+  /** The ALPHA constant read from the copy, when it has one. */
+  alpha?: number;
+  /** SHA-256 of the copy's code text (rule pedro-java-v1). */
+  sha256?: string;
+}
+
+export interface ResolvedFollowerConstants extends FollowerConstants {
+  /** The entry used. */
+  entry: string;
+  /** How it was picked: the copy's ALPHA, its fingerprint, or the current entry because neither matched. */
+  by: 'alpha' | 'fingerprint' | 'unmatched';
+  /** The tuner file it was read from, when known. */
+  file?: string;
+  /** One sentence when the copy was not identified; null otherwise. */
+  note: string | null;
+}
+
+/** "12", "10.2": a constant as the tuner writes it. */
+function constText(v: number): string {
+  return String(Math.round(v * 1000) / 1000);
+}
+
+/**
+ * The follower constants for the team's tuner copy (DRIVE-TUNING-SPEC §3.6): (1) the entry whose ALPHA values include
+ * the copy's ALPHA, (2) the entry whose fingerprints include the copy's, (3) otherwise the current entry, with a note
+ * that Kinetic could not identify the copy (the 1.9.x behavior).  Only the tuner copy counts: other fields of `tuner`
+ * (a library version) are ignored.
+ */
+export function resolveFollowerConstants(tuner: TunerIdentity | null | undefined, file: FollowerConstantsFile = FOLLOWER_CONSTANTS): ResolvedFollowerConstants {
+  const current = file.entries.find((e) => e.status === 'current') ?? file.entries[0];
+  const pick = (e: FollowerConstantsEntry, by: ResolvedFollowerConstants['by'], note: string | null): ResolvedFollowerConstants => ({
+    headingAlpha: e.headingAlpha,
+    primaryAlpha: e.primaryAlpha,
+    secondaryAlpha: e.secondaryAlpha,
+    breakpointIn: e.breakpointIn,
+    brakeKvRatio: e.brakeKvRatio,
+    entry: e.id,
+    by,
+    file: tuner?.file,
+    note,
+  });
+  const alpha = tuner?.alpha;
+  if (typeof alpha === 'number' && Number.isFinite(alpha)) {
+    const hit = file.entries.find((e) => (e.match.alpha ?? []).some((a) => Math.abs(a - alpha) < 1e-9));
+    if (hit) return pick(hit, 'alpha', null);
+  }
+  const sha = tuner?.sha256?.toLowerCase();
+  if (sha) {
+    const hit = file.entries.find((e) => (e.match.fingerprints ?? []).some((f) => f.toLowerCase() === sha));
+    if (hit) return pick(hit, 'fingerprint', null);
+  }
+  return pick(current, 'unmatched', `Kinetic could not identify your Pedro tuner copy, so it used the current Quickstart heading α of ${constText(current.headingAlpha)}.`);
+}
+
+/**
+ * The α line of a heading result, in words (§3.6): α sets how fast the heading error shrinks, and with the measured
+ * τ the damping is ζ = 1/(2ατ) (the heading loop of a first-order turn rate under kP = τα²/K: ωn = α, 2ζωn = 1/τ).
+ */
+export function headingAlphaText(alpha: number, tau: number, from?: string): string {
+  const src = from ? `, from your ${from} copy` : '';
+  if (!(alpha > 0) || !(tau > 0)) return `Heading α ${constText(alpha)}${src}: how fast the tuner wants the heading error to shrink, per second.`;
+  const zeta = 1 / (2 * alpha * tau);
+  const z = zeta < 0.1 ? zeta.toPrecision(2) : (Math.round(zeta * 100) / 100).toString();
+  const words =
+    zeta < 0.8
+      ? 'under 1, so the heading overshoots before it settles'
+      : zeta <= 1.2
+        ? 'near 1, so the heading settles with little or no overshoot'
+        : 'over 1, so the heading settles slowly without overshoot';
+  return `Heading α ${constText(alpha)}${src}: how fast the tuner wants the heading error to shrink, per second. With τ ${tau.toPrecision(3)} s the damping ζ = 1/(2ατ) is ${z}, ${words}.`;
+}
+
+/**
+ * The α line of a Pedro AutoTune Foresight result (§5.3 item 8), which reports no τ: the resolved heading α and the τ
+ * above which the damping ζ = 1/(2ατ) is under 1.  When the copy was not identified it says so, since Pedro's own tuner
+ * then used an α Kinetic does not know.
+ */
+export function bridgeAlphaText(fc: ResolvedFollowerConstants): string {
+  const a = constText(fc.headingAlpha);
+  const tau = (1 / (2 * fc.headingAlpha)).toPrecision(2);
+  if (fc.by === 'unmatched') {
+    return `Kinetic could not identify your Pedro tuner copy; the current Quickstart tuner uses heading α ${a}, and the damping ζ = 1/(2ατ) is under 1 when the robot's τ is above ${tau} s.`;
+  }
+  const from = fc.file ? `, from your ${fc.file.replace(/\.java$/i, '')} copy` : '';
+  return `Heading α ${a}${from}: the damping ζ = 1/(2ατ) is under 1, so the heading overshoots, when the robot's τ is above ${tau} s.`;
+}
+
 /** Samples averaged for the max velocity. */
 export const PEDRO_VMAX_SAMPLES = 10;
 /** Samples averaged for K in the first-order ID. */
@@ -258,7 +398,7 @@ export interface HeadingIdResult extends FirstOrderResult {
   alpha: number;
 }
 
-/** HEADING_ID: first-order ID of the angular speed at a 0.4 turn power, heading kP = τ·α² / K with α = 12. */
+/** HEADING_ID: first-order ID of the angular speed at a 0.4 turn power, heading kP = τ·α² / K (α 12 unless given). */
 export function foresightHeadingId(
   t: ArrayLike<number>,
   omega: ArrayLike<number>,
@@ -283,7 +423,7 @@ export interface TranslationalIdResult {
   breakpointIn: number;
 }
 
-/** TRANSLATIONAL_ID: primary and secondary kP (α 10.2 and 6.2), coast and brake kV from the forward run. */
+/** TRANSLATIONAL_ID: primary and secondary kP (α 10.2 and 6.2 unless given), coast and brake kV from the forward run. */
 export function foresightTranslationalId(
   t: ArrayLike<number>,
   v: ArrayLike<number>,
@@ -345,4 +485,71 @@ export function brakingCurveR2(trials: ReadonlyArray<BrakeTrial>, a: number, b: 
   const y = trials.map((tr) => Math.abs(tr.distance));
   const yhat = trials.map((tr) => a * Math.abs(tr.speed) + b * tr.speed * tr.speed);
   return rSquared(y, yhat);
+}
+
+// ------------------------------------------------------------------------------------------------ MOI (Phase 3)
+
+/**
+ * The turn lever of a drive (in): wheel surface speed = ω × this.  Mecanum: (trackWidth + wheelbase) / 2, as
+ * KineticMecanum turns and DrivePlant.Truth.turnRadiusIn; tank: trackWidth / 2.  NaN when a needed length is missing.
+ */
+export function turnLeverIn(trackWidthIn: number, wheelbaseIn: number | undefined, tank: boolean): number {
+  if (!(trackWidthIn > 0)) return NaN;
+  if (tank) return trackWidthIn / 2;
+  return typeof wheelbaseIn === 'number' && wheelbaseIn > 0 ? (trackWidthIn + wheelbaseIn) / 2 : NaN;
+}
+
+export interface MoiInput {
+  /** Linear kA from FF_CHECK, V per in/s² (or power per in/s²: only the ratio counts, so both kA in the same units). */
+  kALinear: number;
+  /** Angular kA from the FF_CHECK turn variant, at the wheel surface: V per in/s² (same units as kALinear). */
+  kAAngular: number;
+  massLb: number;
+  trackWidthIn: number;
+  wheelbaseIn?: number;
+  tank: boolean;
+  /** The lever the robot turned with (the library's result leverIn); absent: from the track width and wheelbase. */
+  leverIn?: number;
+}
+
+export interface MoiResult {
+  ok: boolean;
+  reason: string | null;
+  /** Moment of inertia about the turn axis, lb·in² (NaN when refused). */
+  moiLbIn2: number;
+  /** The lever r used, in. */
+  leverIn: number;
+  /** The radius of gyration √(I/m), in (a check: a box robot's is about its diagonal / √12 to its diagonal / 2). */
+  gyrationIn: number;
+}
+
+/**
+ * MOI from the two kA values (DRIVE-TUNING-SPEC §3.6, §3.12): I = m·r²·(kA angular / kA linear), lb·in².
+ *
+ * Derivation.  Each wheel's motor gives a force F_i along the wheel's rolling surface, conjugate to its surface speed s_i,
+ * and the motor law is the same for every wheel and both tests: V = kS·sgn(s) + kV·s + F_i/c, with c a motor-and-wheel
+ * constant.  Power balance (Σ F_i·s_i = Fx·vx + Fy·vy + τ·ω, ideal rollers) makes the body force the transpose of the
+ * wheel kinematics s = J·[vx, vy, ω]:
+ *   - straight ahead, every wheel s_i = vx, so Fx = Σ F_i = 4·c·(V − kS − kV·s) = m·a, and kA linear = m / (4c);
+ *   - in place, s_i = ±r·ω with r the lever (mecanum, 45° rollers: s = vx ∓ vy ∓ ω·(T/2 + W/2), so r = (T + W) / 2; tank:
+ *     r = T/2), so τ = Σ ±r·F_i = 4·r·c·(V − kS − kV·s) = I·α, and with the surface acceleration a_s = r·α,
+ *     V − kS − kV·s = I·a_s / (4·r²·c), so kA angular = I / (4·r²·c).
+ * The ratio is I / (m·r²), so I = m·r²·kA angular / kA linear, whatever c, the gearing, or the units of kA (power or
+ * volts, as long as both match).  DrivePlant checks out: its forward axis is V = kS·sgn(v) + kV·v + kA·a and its turn axis
+ * the same law in surface units (ω × turnRadiusIn) with kAAngular, so its implied MOI is massLb·r²·kAAngular/kA.  Not
+ * modeled: the wheels' and motors' own rotating inertia, which adds to both kA values in proportion and so shows up in
+ * the estimate, and mecanum roller scrub in a turn.
+ */
+export function moiEstimate(input: MoiInput): MoiResult {
+  const refuse = (reason: string, leverIn = NaN): MoiResult => ({ ok: false, reason, moiLbIn2: NaN, leverIn, gyrationIn: NaN });
+  if (!(input.massLb > 0)) return refuse("Set the robot's mass in the Auto Builder's Project settings (Robot tab) first.");
+  if (!(input.kALinear > 0)) return refuse('Needs kA from the linear feedforward check first.');
+  const given = typeof input.leverIn === 'number' && input.leverIn > 0 ? input.leverIn : NaN;
+  if (!(given > 0) && !(input.trackWidthIn > 0)) return refuse('Needs the track width first.');
+  const r = given > 0 ? given : turnLeverIn(input.trackWidthIn, input.wheelbaseIn, input.tank);
+  if (!(r > 0)) return refuse("Set the Wheelbase in the Auto Builder's Project settings (Robot tab) first: a mecanum robot turns with (track width + wheelbase) / 2.");
+  if (!(input.kAAngular > 0)) return refuse('The angular kA is not above 0, so there is no moment of inertia to estimate.', r);
+  const moi = input.massLb * r * r * (input.kAAngular / input.kALinear);
+  if (!Number.isFinite(moi) || !(moi > 0)) return refuse('The moment of inertia is not a positive number.', r);
+  return { ok: true, reason: null, moiLbIn2: moi, leverIn: r, gyrationIn: Math.sqrt(moi / input.massLb) };
 }
