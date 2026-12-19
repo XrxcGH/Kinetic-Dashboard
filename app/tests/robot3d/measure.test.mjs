@@ -317,7 +317,7 @@ test('the panel: one panels.ts line last, gated audit states, the hook for the v
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import MeasurePanel from '\.\/MeasurePanel';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },");
+  assert.equal(entries.at(-1), "  { id: 'poiExport', title: 'Export points', icon: 'code', component: PoiExportPanel },");
   assert.equal(entries.filter((e) => e.includes('MeasurePanel')).length, 1);
   assert.match(read('src/components/icons.tsx'), /^ {2}route: \(/m, 'the icon exists');
   const panel = read('src/pages/field3d/MeasurePanel.tsx');
