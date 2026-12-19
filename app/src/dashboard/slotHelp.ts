@@ -15,7 +15,7 @@ import type { BindId } from './roleBind.ts';
 export const KINETIC_LOOP_SHIPPED = true;
 
 /** Cards that list what the robot sends (no role binds), keyed for their help; megaTag is the Vision page's MegaTag card. */
-export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'tunables' | 'megaTag';
+export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'driveMode' | 'tunables' | 'megaTag';
 export type HelpId = BindId | CardHelpId;
 
 export interface SlotHelpEntry {
@@ -222,6 +222,17 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     imports: [KINETIC_IMPORT],
     doc: { page: 'robot-api.md', anchor: 'drivetrain' },
   },
+  driveMode: {
+    id: 'driveMode',
+    label: 'the drive mode',
+    notFound: 'No drive mode yet',
+    hint: 'Call Kinetic.driveMode() in your TeleOp loop and drive the way it returns.',
+    why: 'The Drive mode card switches between field-centric and robot-centric driving and resets the heading.',
+    snippet: 'double h = Kinetic.driveHeading(yawRadians);\nif (Kinetic.driveMode() == Kinetic.DriveMode.FIELD) { /* turn the stick by -h */ }',
+    imports: [KINETIC_IMPORT],
+    note: 'Forward is away from your alliance wall until you reset the heading.',
+    doc: { page: 'robot-api.md', anchor: 'drive-mode' },
+  },
   tunables: {
     id: 'tunables',
     label: 'tunables',
@@ -277,6 +288,7 @@ export const SLOT_HELP: Readonly<Record<string, readonly HelpId[]>> = {
   'teleop.vision': ['vision'],
   'teleop.field': ['position'],
   'teleop.timer': [],
+  'teleop.driveMode': ['driveMode'],
   'teleop.drive': ['drive'],
   'teleop.heading': ['heading'],
   'teleop.battery': ['battery'],

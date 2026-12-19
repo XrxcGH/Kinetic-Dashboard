@@ -4,6 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.RouteTopics;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.Topic;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,7 +47,10 @@ public final class KineticAuto {
 
     /** Runner options; change them in KineticAutoOpMode.configure or before KineticAuto.configure. */
     public static final class Options {
-        /** "red", "blue", or null = the "Auto/Alliance" chooser (when the project flips), else the default alliance. */
+        /**
+         * "red", "blue", or null = the match-wide {@link Kinetic#alliance()} when known, else the "Auto/Alliance"
+         * chooser (when the project flips), else the default alliance.
+         */
         public String alliance = null;
         /** Resets the drivetrain pose to the auto's starting pose at start (AND the auto file's resetPose). */
         public boolean resetPose = true;
@@ -120,6 +124,9 @@ public final class KineticAuto {
     private static Options options = new Options();
     private static AutoFiles filesOverride;
     private static String explicitAlliance;
+    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet in this OpMode). */
+    private static long allianceChooserSets = -1;
+    private static final String[] ALLIANCE_OPTIONS = {"Red", "Blue"};
 
     // files
     private static KineticProject project;
@@ -214,6 +221,7 @@ public final class KineticAuto {
             options = new Options();
             filesOverride = null;
             explicitAlliance = null;
+            allianceChooserSets = -1;
             runAlliance = null;
             project = null;
             autoNames = null;
@@ -411,30 +419,61 @@ public final class KineticAuto {
         return "red".equals(s) || "blue".equals(s) ? s : null;
     }
 
-    /** "red" or "blue": setAlliance, else options.alliance, else the "Auto/Alliance" chooser, else the default. */
+    /** "Red" or "Blue": the chooser's option for an alliance. */
+    private static String allianceOption(String a) {
+        return "blue".equals(a) ? "Blue" : "Red";
+    }
+
+    /**
+     * "red" or "blue": setAlliance (until the match-wide alliance changes after it), else options.alliance, else the
+     * match-wide {@link Kinetic#alliance()} (the dashboard's alliance chip, or robot code), else the "Auto/Alliance"
+     * chooser, else the project's default. A pick on the "Auto/Alliance" chooser while no auto runs becomes the
+     * match-wide alliance, and the chooser shows the match-wide alliance, so the two never disagree.
+     */
     public static synchronized String alliance() {
         try {
-            if (explicitAlliance != null) return explicitAlliance;
+            String match = Kinetic.alliance();
+            if (explicitAlliance != null) {
+                if (match == null || match.equals(explicitAlliance)) return explicitAlliance;
+                explicitAlliance = null; // the match-wide alliance changed after setAlliance: the newest pick wins
+            }
             String o = normAlliance(options.alliance);
             if (o != null) return o;
             KineticProject p = project();
             if (options.allianceChooser && !"none".equals(p.allianceFlip)) {
-                String def = "blue".equals(p.defaultAlliance) ? "Blue" : "Red";
-                String v = Kinetic.chooser(T_ALLIANCE, new String[]{"Red", "Blue"}, def);
-                String n = normAlliance(v);
+                String def = allianceOption(match != null ? match : p.defaultAlliance);
+                String n = normAlliance(Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS, def));
+                Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(T_ALLIANCE);
+                if (t != null) {
+                    long sets = t.dashboardSetCount();
+                    boolean picked = allianceChooserSets >= 0 && sets != allianceChooserSets && !running;
+                    allianceChooserSets = sets;
+                    if (picked && n != null && !n.equals(match)) {
+                        Kinetic.setAlliance(n);
+                        match = n;
+                    }
+                    if (match != null && !match.equals(n)) {
+                        KineticCore.get().topics().setValue(t, allianceOption(match), KineticCore.now());
+                    }
+                }
+                if (match != null) return match;
                 return n != null ? n : p.defaultAlliance;
             }
-            return p.defaultAlliance;
+            return match != null ? match : p.defaultAlliance;
         } catch (Throwable t) {
             fail("alliance", t);
             return "red";
         }
     }
 
-    /** Sets the alliance (null = back to options / chooser); rebuilds and republishes the loaded auto. */
+    /**
+     * Sets the alliance (null = back to options / chooser); rebuilds and republishes the loaded auto. A color also
+     * becomes the match-wide {@link Kinetic#alliance()}, so TeleOp keeps it.
+     */
     public static synchronized void setAlliance(String alliance) {
         try {
             explicitAlliance = normAlliance(alliance);
+            if (explicitAlliance != null) Kinetic.setAlliance(explicitAlliance);
             if (loaded != null && !running && !alliance().equals(loaded.alliance)) rebuild();
         } catch (Throwable t) {
             fail("setAlliance", t);
@@ -625,6 +664,7 @@ public final class KineticAuto {
             root = KineticCommands.safe(build(l.auto.command, new int[0], l.plan));
             startS = KineticCommands.nowS();
             runAlliance = l.alliance;
+            if (Kinetic.alliance() == null) Kinetic.setAlliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
             running = true;
             if (options.publish) Kinetic.put(T_TIME, 0.0);
             setStatus(STATUS_RUNNING);
@@ -657,6 +697,7 @@ public final class KineticAuto {
             root = KineticCommands.safe(command);
             startS = KineticCommands.nowS();
             runAlliance = alliance();
+            if (Kinetic.alliance() == null) Kinetic.setAlliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
             running = true;
             if (options.publish) Kinetic.put(T_TIME, 0.0);
             setStatus(STATUS_RUNNING);

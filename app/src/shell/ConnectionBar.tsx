@@ -28,6 +28,9 @@ import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
+import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
+import { allianceWord, otherAllianceOf } from '../robot/allianceRule';
+import { linkPracticeAlliance } from '../practice/allianceLink';
 
 // Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
 // battery stay; the robot name, round-trip time, and code build move into the "Robot details" popover.
@@ -76,6 +79,11 @@ export function ConnectionBar() {
   const detailsRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setAddr(typedAddress(host, port, portAuto)), [host, port, portAuto]);
+  // The match-wide alliance (the chip below): load the saved choice, keep it in step with the robot and Practice.
+  useEffect(() => {
+    startMatchAlliance();
+    linkPracticeAlliance();
+  }, []);
   useEffect(() => {
     void getAppSetting<string[]>('recentHosts').then((r) => Array.isArray(r) && setRecent(r.filter((x) => typeof x === 'string')));
   }, []);
@@ -374,6 +382,7 @@ export function ConnectionBar() {
       )}
       <div className="spacer" />
       <div className="connbar-group">
+        <AllianceChip iconOnly={iconOnly} />
         {recording && <RecIndicator startedAt={recStarted} />}
         {replay && (
           <span className="badge info pulse" title="The data on every page comes from a recording">
@@ -497,6 +506,35 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
       </dl>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The match-wide alliance: a Red or Blue chip (the alliance color, a circle for red and a square for blue, and the
+ * word) that swaps the alliance everywhere: the Field cards, Practice, Shooter, and the robot.  While the connected
+ * robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar the word moves
+ * into the label and the tooltip; the shape still tells the two apart.
+ */
+function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
+  const alliance = useMatchAlliance();
+  const locked = useMatchAllianceLocked();
+  const word = allianceWord(alliance);
+  const other = allianceWord(otherAllianceOf(alliance));
+  const tip = locked
+    ? `${word} alliance. Locked while the OpMode runs: stop it, or change the alliance in INIT.`
+    : `${word} alliance for the Field cards, Practice, Shooter, and the robot. Click to switch to ${other}.`;
+  return (
+    <button
+      type="button"
+      className={`btn small connbar-alliance ${alliance}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`}
+      aria-label={locked ? `${word} alliance, locked while the OpMode runs` : `${word} alliance. Switch to ${other}`}
+      aria-disabled={locked || undefined}
+      title={tip}
+      onClick={() => void swapMatchAlliance()}
+    >
+      <span className="connbar-alliance-mark" aria-hidden />
+      {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+    </button>
   );
 }
 

@@ -68,7 +68,8 @@ const GOLDEN = [
       ['teleop.vision', 'boolean-box', 17, 0, 7, 2],
       ['teleop.heading', 'gyro', 10, 2, 7, 5],
       ['teleop.battery', 'battery', 17, 2, 7, 5],
-      ['teleop.drive', 'mecanum', 10, 7, 7, 6],
+      ['teleop.driveMode', 'driveMode', 10, 7, 7, 2],
+      ['teleop.drive', 'mecanum', 10, 9, 7, 4],
       ['teleop.mechanisms', 'mechanisms', 17, 7, 7, 6],
     ],
   },
@@ -95,7 +96,7 @@ for (const { tab, cards } of GOLDEN) {
   });
 }
 
-test('golden: the tab order, modes, and grid (24 x 13 cells, 36 cards with the basic Tuning tab)', () => {
+test('golden: the tab order, modes, and grid (24 x 13 cells, 37 cards with the basic Tuning tab)', () => {
   assert.deepEqual(DEFAULT_GRID, { cols: 24, rows: 13 });
   assert.deepEqual(
     DEFAULT_TAB_DEFS.map((t) => [t.name, t.mode]),
@@ -106,8 +107,8 @@ test('golden: the tab order, modes, and grid (24 x 13 cells, 36 cards with the b
       ['Testing', 'testing'],
     ],
   );
-  // 33 slot cards, and the basic Tuning tab's 3 (PID tuner, Graph, Telemetry; tests/testingTabGraphs.test.mjs)
-  assert.equal(allSlotIds().length, 33);
+  // 34 slot cards, and the basic Tuning tab's 3 (PID tuner, Graph, Telemetry; tests/testingTabGraphs.test.mjs)
+  assert.equal(allSlotIds().length, 34);
   assert.deepEqual(TESTING_GRAPH_AREA, { x: 0, y: 0, w: 10, h: 8 });
 });
 

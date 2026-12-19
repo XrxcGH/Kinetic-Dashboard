@@ -23,7 +23,8 @@ import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type Trajector
 import { WidgetState } from '../widgets/basic/common';
 import { ShotSession, type SessionShot } from './shooter/ShotSession';
 import { useActiveSeason } from '../lib/season';
-import { usePracticeClock, usePracticeShotLink } from '../practice/clockStore';
+import { usePracticeShotLink } from '../practice/clockStore';
+import { useMatchAlliance } from '../robot/alliance';
 import { OpModeQuick } from '../components/OpModeRunner';
 import { HeadButton, Icon, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
@@ -227,7 +228,8 @@ export default function ShooterPage() {
   // practice match (match time and period; "+1" only once the Practice page's scorer is attached).
   const seasonPack = useActiveSeason().pack;
   const practiceLink = usePracticeShotLink<SessionShot>();
-  const practiceAlliance = usePracticeClock((s) => s.alliance);
+  // The match-wide alliance (the connection bar's chip) for the launch-area check.
+  const matchAlliance = useMatchAlliance();
 
   const src = useShooterSources(ll.prefix);
   const connected = useRobot((s) => s.status === 'connected');
@@ -366,7 +368,7 @@ export default function ShooterPage() {
 
             {showTable && (
               <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
+                <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={matchAlliance} />
               </Panel>
             )}
 

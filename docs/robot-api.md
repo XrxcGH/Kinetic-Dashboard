@@ -735,6 +735,45 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 | `command(forward, strafe, turn)` | `Command` = the commanded powers, −1 to 1 (`chassisCommand`) |
 | `send()` | Publishes what was set since the last `send()`, then forgets it |
 
+## Match alliance
+
+`Kinetic.alliance()` is the match-wide alliance: `"red"`, `"blue"`, or `null` while none is known. It lasts for the robot app's session, so the alliance picked for AUTO is still there in TeleOp. It is published on `Match/Alliance` (role `matchAlliance`).
+
+| Who sets it | When |
+|---|---|
+| The dashboard's alliance chip in the connection bar | While no OpMode runs (stopped or INIT). A change sent while an OpMode runs is refused, and the topic goes back to the current alliance. |
+| Your code: `Kinetic.setAlliance("blue")` (any case; `null` forgets it), for example a gamepad picker in INIT | Any time, competition mode included |
+| `KineticAuto.setAlliance(...)`, a pick on the "Auto/Alliance" chooser while no auto runs, and an auto that starts with no alliance known | The same as your code |
+
+`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then the match-wide alliance, then the "Auto/Alliance" chooser, then the project's default alliance. The chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
+
+## Drive mode
+
+Kinetic does not drive your robot in TeleOp; it gives your code a drive mode the dashboard can switch, and a heading for field-centric driving. The **Drive mode** card on the TeleOp tab switches between field-centric and robot-centric, shows the mode your code really uses, and has a **Reset heading** button.
+
+```java
+if (gamepad1.back) Kinetic.resetHeading();
+double h = Kinetic.driveHeading(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS));
+double x = -gamepad1.left_stick_y, y = -gamepad1.left_stick_x;
+if (Kinetic.driveMode() == Kinetic.DriveMode.FIELD) {
+    double c = Math.cos(-h), s = Math.sin(-h);
+    double fx = x * c - y * s;
+    y = x * s + y * c;
+    x = fx;
+}
+```
+
+| Call | Does |
+|---|---|
+| `Kinetic.driveMode()` / `driveMode(Kinetic.DriveMode.FIELD)` | Returns `FIELD` or `ROBOT`: the default (`ROBOT`, or the one you pass) until the dashboard, `setDriveMode`, or `toggleDriveMode` picks one; a pick lasts for the session. Call it every loop: it applies the dashboard's request and publishes the mode it returns on `Drive/Mode` (role `driveMode`, read-only), so the card never shows a stale mode after a gamepad toggle. |
+| `Kinetic.setDriveMode(mode)`, `Kinetic.toggleDriveMode()` | Switch from your code, for example a gamepad button. They work in competition mode too. |
+| `Kinetic.driveHeading(headingRad)` | The robot's heading relative to field forward, in radians: turn the stick by minus this value. Pass the heading you drive with, counter-clockwise. The first call adds the card's **Reset heading** button (`Drive/Reset heading`). |
+| `Kinetic.resetHeading()` | The next `driveHeading` takes the robot's heading at that moment as forward, like the card's button. A reset lasts until the OpMode ends (a reset in INIT carries into the run). |
+
+Before a reset, forward is away from your alliance wall when `Kinetic.alliance()` is known and the heading is in the field frame (a pose carried over from AUTO, for example): 0 for red and π for blue in the Pedro frame, π/2 for red and −π/2 for blue in the FTC frame. With no alliance, forward is heading 0. An IMU yaw that starts at 0 with the OpMode is not in the field frame, so reset the heading once at the start.
+
+The card asks through `Drive/Mode request` (named in the `Drive/Mode` topic's `meta.request`); the robot applies it at the next `driveMode()` call and clears it. The dashboard can switch at any time, except in competition mode, which turns the dashboard off: map a gamepad button to `toggleDriveMode()` for matches. None of these calls allocates in your loop.
+
 ## Status, battery, and logs
 
 | Call | On the laptop |
@@ -1053,6 +1092,8 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
+| `matchAlliance` (`MATCH_ALLIANCE`) | text: `red`, `blue`, or empty while none is known; writable while no OpMode runs | [`Kinetic.alliance()`](#match-alliance) → `Match/Alliance` | The connection bar's alliance chip, which sets the alliance for the Field cards, Practice, Shooter, and the robot |
+| `driveMode` (`DRIVE_MODE`) | text: `field` or `robot` (`meta.request`, `meta.reset`) | [`Kinetic.driveMode()`](#drive-mode) → `Drive/Mode` | The **Drive mode** card on the TeleOp tab |
 
 `KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
 
