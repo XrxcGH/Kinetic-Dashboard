@@ -255,13 +255,20 @@ export default function TestDayPage() {
     (id: string, status: ItemStatus) => {
       update(id, { status });
       if (status === 'pass' || status === 'skip') {
-        // Move the focus to the next open box, like ticking a paper list.
+        // Move the focus to the next open box, like ticking a paper list: the next one below, else the first one left
+        // above (SOLO-TESTING-SPEC §4.5), scrolled into view.
         const idx = items.findIndex((i) => i.id === id);
-        const next = items.slice(idx + 1).find((i) => (session?.results[i.id]?.status ?? 'todo') === 'todo');
+        const open = (i: ChecklistItem) => i.id !== id && (session?.results[i.id]?.status ?? 'todo') === 'todo';
+        const next = items.slice(idx + 1).find(open) ?? items.slice(0, Math.max(idx, 0)).find(open);
         if (next) {
           setSelected(next.id);
           requestAnimationFrame(() => document.getElementById(`td-${next.id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }));
         }
+      } else if (status === 'fail') {
+        // A failed step stays selected, so its "This step failed. Follow this:" callout stays in view; "Next open step"
+        // in the progress card moves on when the person is ready.
+        setSelected(id);
+        requestAnimationFrame(() => document.getElementById(`td-${id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }));
       }
     },
     [items, session, update],

@@ -6,7 +6,7 @@ The **Test Day** page turns a Markdown checklist (for example your project's `do
 
 Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's Markdown files that have at least one `- [ ]` box; each shows its file name, with its folder under it).
 
-No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, a [practice match](#practice-match), and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester**, **Kinetic Drive Tuning**, and **Kinetic Mechanism Tuning**) are never picked. Without a project folder it asks where to save. In a web browser, the starter opens unsaved and exports as a report; the desktop app keeps it in `docs/TEST_DAY.md` in your project. The **Starter checklists** group also has a [mechanism bring-up](#mechanism-bring-up) checklist and a [pre-match self-check](#pre-match-self-check); each button goes away once the project's `docs/` folder has its file. Or save something like this yourself and grow it over the season:
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, knowing how to stop the robot (practice it once), the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, a [practice match](#practice-match), and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester**, **Kinetic Drive Tuning**, and **Kinetic Mechanism Tuning**) are never picked. Without a project folder it asks where to save. In a web browser, the starter opens unsaved and exports as a report; the desktop app keeps it in `docs/TEST_DAY.md` in your project. The **Starter checklists** group also has a [mechanism bring-up](#mechanism-bring-up) checklist and a [pre-match self-check](#pre-match-self-check); each button goes away once the project's `docs/` folder has its file. Or save something like this yourself and grow it over the season:
 
 ```markdown
 ## 1. Before power
@@ -39,13 +39,19 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 ## Work through it
 
 1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
-2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it.
+2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it. An Autonomous OpMode in INIT also gets [Start in 5 s](#start-in-5-s).
 3. When a step quotes a telemetry caption (for example "IMU yaw / pitch / roll (deg)"), the selected step shows its **live value**.
 4. Click **Capture values** to save the matching telemetry (or the whole telemetry screen) inside the step, with the time.
-5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected.
+5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready.
 6. Click **Add a note** for anything worth writing down.
 
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
+
+### Start in 5 s
+
+For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START**, on its step and in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
+
+**Start in 5 s** needs a season pack (it uses the season's Autonomous period), and it is off in competition mode and while **Require holding the button** is on. **START** itself stays instant, and TeleOp OpModes have no **Start in 5 s**.
 
 **Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
 
