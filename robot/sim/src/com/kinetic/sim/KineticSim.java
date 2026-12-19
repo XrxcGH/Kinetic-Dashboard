@@ -1168,6 +1168,7 @@ public final class KineticSim {
             }
             mechRig.opModeStopped();
         }
+        soloStop(); // --- solo-c3 ---
         core.setOpModeState(name, "STOPPED");
         if (why != null) core.log("info", "opmode", name + " " + why);
         // the SDK switches to its idle OpMode after a stop
@@ -1182,6 +1183,7 @@ public final class KineticSim {
         if (physicsFlywheel != null) physicsFlywheel.teamInit(); // --- m2-sim ---
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
+        soloInit(); // --- solo-c3 ---
         if (mechRig != null) {
             if (KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
                 // like the robot's OpMode: a fresh runner each INIT, registered while INIT or running; the motors keep
@@ -2553,6 +2555,7 @@ public final class KineticSim {
             items.add(new String[]{null, "Use the Device Tester on the Hardware page in Kinetic to drive one motor or"
                     + " servo at a time."});
             items.add(new String[]{null, "Motors and continuous servos stop when no command arrives for 1 second."});
+            items.add(new String[]{null, com.kinetic.tuning.TuneLimits.outputCapLine()}); // --- solo-c3 ---
             PowerGuard.Trip trip = testerGuard.tripped();
             if (trip != null) add(items, caps, "Fault", trip.message, null);
             if (testerBatteryNote != null) add(items, caps, "Battery", testerBatteryNote, null);
@@ -2581,8 +2584,10 @@ public final class KineticSim {
             }
         } else if (mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, mechRig.telemetryLine(!init)});
+            soloLines(items, mechRig.soloPrompt); // --- solo-c3 ---
         } else if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, driveRig.telemetryLine(!init)});
+            soloLines(items, driveRig.soloPrompt); // --- solo-c3 ---
         } else {
             add(items, caps, "Flywheel", String.format(Locale.US, "%.0f / %.0f tps%s", flywheelTps, targetTps,
                     atSpeed ? " (at speed)" : ""), null);
@@ -3267,9 +3272,10 @@ public final class KineticSim {
         if ("position".equals(prop)) return testerPositionCommand(name, value);
         if (value != 0) testerRefuseWhileTripped();
         if ("power".equals(prop)) {
-            double v = clamp(value, -1, 1);
+            double v = soloTesterPower(value); // --- solo-c3 --- (within the output cap, as the robot's tester)
             testerCmds.put(name, new double[]{P_POWER, v, t()});
             testerLast = name + ": power " + format3(v); // the robot's Last line
+            if (v != clamp(value, -1, 1)) return name + " power = " + format3(v) + ", limited by the output cap"; // --- solo-c3 ---
             return name + " power = " + format3(value);
         }
         testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
@@ -4093,6 +4099,8 @@ public final class KineticSim {
         private final Object hardwareMap;
         private volatile KineticTestRunner runner;
         private volatile Sink sink;
+        /** The runner's last prompt, for the Driver Station line (solo-c3). */
+        final SimSoloPads.Prompt soloPrompt = new SimSoloPads.Prompt(); // --- solo-c3 ---
         private volatile String startedTest;
         private volatile Map<String, Object> startedParams;
         private volatile boolean autoPush = true;
@@ -4203,9 +4211,9 @@ public final class KineticSim {
 
         @Override
         public void attach(Sink s) {
-            sink = s;
+            sink = soloPrompt.wrap(s); // --- solo-c3 --- (the prompt line reads what the runner sends)
             KineticTestRunner r = runner;
-            if (r != null) r.attach(s);
+            if (r != null) r.attach(sink);
         }
 
         @Override
@@ -4767,6 +4775,8 @@ public final class KineticSim {
         private long nanos;
         private volatile KineticTestRunner runner;
         private volatile Sink sink;
+        /** The runner's last prompt, for the Driver Station line (solo-c3). */
+        final SimSoloPads.Prompt soloPrompt = new SimSoloPads.Prompt(); // --- solo-c3 ---
         private volatile HubReader hubs;
         private volatile Map<String, Object> startedParams;
         /** The wrist servo's position (0 to 1). */
@@ -5232,6 +5242,18 @@ public final class KineticSim {
             return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
         }
 
+        /**
+         * --- solo-c3 --- A motor's rated top speed (ticks/s): the mechanism shaft's free speed times its encoder counts
+         * per turn; NaN when unknown.
+         */
+        double ratedTicksPerSecond(String motor) {
+            SimMotor m = motor == null ? null : ports.get(motor);
+            if (m == null || m.motor() == null) return Double.NaN;
+            double gearing = m.motor().gearing > 0 ? m.motor().gearing : 1;
+            double v = m.motor().freeRpm / gearing * m.countsPerRev() / 60.0;
+            return v > 0 && !Double.isInfinite(v) ? v : Double.NaN;
+        }
+
         // ---- TestHandler (delegates to the current runner)
 
         @Override
@@ -5257,9 +5279,9 @@ public final class KineticSim {
 
         @Override
         public void attach(Sink s) {
-            sink = s;
+            sink = soloPrompt.wrap(s); // --- solo-c3 --- (the prompt line reads what the runner sends)
             KineticTestRunner r = runner;
-            if (r != null) r.attach(s);
+            if (r != null) r.attach(sink);
         }
 
         @Override
@@ -5613,6 +5635,80 @@ public final class KineticSim {
     static String fmt0(double v) {
         return String.format(Locale.US, "%.0f", v);
     }
+
+    // --- solo-c3 ---
+    // The robot library's solo rules in the simulator (SOLO-TESTING-SPEC §5 Phase C). The tests read gamepads through
+    // GamepadFeedback's platform: here the gamepads a Kinetic virtual gamepad injects (never the demo pad), with every
+    // cue kept as a topic. The mechanism tests' stall rule needs each motor's top speed, which a robot reads from its
+    // configuration's motor type (KineticMechanismTuning); here from the simulated motor (free speed times counts).
+    // The tuning OpModes' Driver Station lines add the output cap and, while the robot waits for a gamepad answer, its
+    // prompt; the Device Tester's power stays within the output cap with the robot's reply.
+
+    private SimSoloPads soloPads;
+    private boolean soloShutdownHook;
+
+    /** Each INIT: the gamepad platform, the rated speeds (mechanism tuning), and the shutdown hook once. */
+    void soloInit() {
+        if (soloPads == null) {
+            soloPads = new SimSoloPads(new SimSoloPads.Pads() {
+                @Override
+                public GamepadState pad(int slot) {
+                    return slot == 1 ? gamepad1 : slot == 2 ? gamepad2 : null;
+                }
+            }, new SimSoloPads.Clock() {
+                @Override
+                public double t() {
+                    return KineticSim.this.t();
+                }
+            });
+        }
+        soloPads.register();
+        if (!soloShutdownHook) {
+            soloShutdownHook = true;
+            try {
+                Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        soloStop();
+                    }
+                }, "kinetic-sim-solo-pads"));
+            } catch (Throwable ignored) {
+                // a JVM already shutting down
+            }
+        }
+        final MechanismRig rig = mechRig;
+        if (rig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
+            MechanismTests.ratedSpeeds(new MechanismTests.RatedSpeeds() {
+                @Override
+                public double ratedTicksPerSecond(String motor) {
+                    return rig.ratedTicksPerSecond(motor);
+                }
+            });
+        } else {
+            MechanismTests.ratedSpeeds(null);
+        }
+    }
+
+    /** OpMode stop and simulator shutdown: the platform and the rated speeds go. */
+    void soloStop() {
+        SimSoloPads p = soloPads;
+        if (p != null) p.unregister();
+        MechanismTests.ratedSpeeds(null);
+    }
+
+    /** The output cap line (not in competition mode, as the robot's OpModes) and the robot's prompt while it waits. */
+    void soloLines(List<String[]> items, SimSoloPads.Prompt prompt) {
+        if (core.off()) return;
+        items.add(new String[]{null, com.kinetic.tuning.TuneLimits.outputCapLine()});
+        String line = prompt == null ? null : prompt.line();
+        if (line != null) items.add(new String[]{null, "Gamepad: " + line});
+    }
+
+    /** A Device Tester power within the output cap (TuneLimits.clampPower, as KineticDeviceTester). */
+    static double soloTesterPower(double value) {
+        return com.kinetic.tuning.TuneLimits.clampPower(value, 1.0);
+    }
+    // --- end solo-c3 ---
 
     /** One option line of --help: the option, padded to a column, then what it does. */
     private static void usage(String option, String text) {

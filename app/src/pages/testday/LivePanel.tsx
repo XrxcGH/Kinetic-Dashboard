@@ -1,5 +1,6 @@
 // Live robot parts of Test Day: the side panel (status, active OpMode, telemetry screen), the OpMode buttons of a step,
-// and the telemetry values a step quotes.
+// and the telemetry values a step quotes.  An Autonomous in INIT also gets "Start in 5 s" beside START (AutoCountdown.tsx,
+// SOLO-TESTING-SPEC §4.5 Phase B); START itself stays instant.
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
@@ -7,6 +8,7 @@ import { BATTERY, batteryLevel, useBatteryVolts } from '../../robot/selectors';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
+import { StartIn5, StartIn5Note, TimedAutoHost } from './AutoCountdown';
 
 /** Telemetry items whose caption (or line start) matches one of the phrases. */
 export function matchTelemetry(items: TelemetryItem[] | undefined, phrases: string[]): TelemetryItem[] {
@@ -59,6 +61,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
+      {active && state?.state === 'INIT' && <StartIn5 op={op} small />}
       {active && (
         <button className={`btn small stop ${busy ? 'busy' : ''}`} onClick={() => run('stop')}>
           {!busy && <Icon name="stop" size={12} />} STOP
@@ -92,6 +95,7 @@ export function LivePanel() {
   const tel = useRobot((s) => s.telemetry);
   const battery = useBatteryVolts();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
+  const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
   const [busy, setBusy] = useState(false);
   const act = async (action: 'start' | 'stop') => {
     setBusy(true);
@@ -148,6 +152,7 @@ export function LivePanel() {
                   {!busy && <Icon name="play" size={14} />} START
                 </button>
               )}
+              {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} />}
               {active && (
                 <button className={`btn stop ${busy ? 'busy' : ''}`} onClick={() => act('stop')}>
                   {!busy && <Icon name="stop" size={14} />} STOP
@@ -159,6 +164,7 @@ export function LivePanel() {
                 </button>
               )}
             </div>
+            {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
           </>
         )}
         <div className="td-tel">
@@ -183,6 +189,7 @@ export function LivePanel() {
           </div>
         </div>
       </div>
+      <TimedAutoHost />
     </aside>
   );
 }

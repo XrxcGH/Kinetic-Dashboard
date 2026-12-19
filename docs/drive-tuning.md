@@ -38,11 +38,26 @@ One person can run every test. The general rules are in [Starting and stopping a
 - **Sounds**: the countdown ticks and a sound marks the end. Turn them off, or have the steps said out loud, in **Run options** on any test card.
 - **Require holding the button** in **Run options** brings back hold-to-run: every test that moves runs only while you hold its button (or **Enter**), and letting go stops it. The Space card then has its own **The space is clear** button for every test, the ones by hand included, results wait for **Accept**, and the time limits above are not sent.
 
+### Solo rules on the robot
+
+With robot library 1.9.3 or later, the robot applies these rules itself to every test one person starts (not to a run you hold):
+
+- **A before each trial**: **Top speed**, **Coast deceleration**, **Braking distance**, and **Heading braking** wait with the motors off until you press **A** on the gamepad, and the prompt names the power. With no **A** in 30 s, the test ends. A loop test longer than 30 s asks for **A** at least every 30 s.
+- **Stops**: **X**, **B**, or **BACK** on either gamepad stops a test, and the legend reads "gamepad X or B".
+- **Push tests** end when you press **A** at the mark, or when the robot holds still for 2 s within 90% of the lane, or for 10 s anywhere. **D-pad up** and **down** change the tape length by 0.5 in.
+- **Review**: after a result, **A** keeps it and the next ready test becomes the gamepad remote's target, **X** runs the same test again, and **B** discards it (the page drops it, with **Undo**). With no answer in 20 s, the result stands.
+- **Gamepad cues**: a blip and an amber light while the robot waits for **A**, a rumble when a run starts, two blips when it ends, and a long rumble when it stops.
+- **Output cap**: the tuning OpMode's INIT line shows the cap from `Kinetic.tuning.maxPower` (see [Output cap and hold to run](robot-api.md#output-cap-and-hold-to-run)).
+
+While the robot waits for **A** or a review, the run view shows its prompt, and the time shown stands still. In the simulator, small **A**, **X**, and **B** buttons beside the prompt press them on the simulated gamepad. These rules are not yet hub-tested, and the Driver Hub does not show the prompt yet.
+
 ## Setup
+
+Setup is one screen. With a project Kinetic can read, a new profile reaches **Run tests** in at most five decisions: check the drive library, pick how much clear floor you have, fix any hardware names it lists, practice stopping, and press **Next: Run tests** (it stays at the bottom of the view while you scroll).
 
 ### Drive library
 
-Kinetic reads your project and marks the library it found as **Detected**, with **What Kinetic found** (the files and lines it based that on). Pick one:
+Kinetic reads your project, picks the library it found, and marks it **Detected**. Each library is one line; **More** under them says what each one writes and shows **What Kinetic found** (the files and lines it based that on). Pick another one if that is wrong:
 
 | Library | What Kinetic writes |
 |---|---|
@@ -52,14 +67,18 @@ Kinetic reads your project and marks the library it found as **Detected**, with 
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-**Measure only** sits on its own line under the four library cards. Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
+**Measure only** is the last line. Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
+
+### Clear floor
+
+**How much clear floor ahead?** **4 ft**, **6 ft**, or **8 ft** sets the lane distance of every test once. A test whose space already fits runs its usual distance. A test that needs more room runs a shorter lane, shortened by the difference (the distance field on its card shows it), and never a longer one. When even a lane half its usual length does not fit, the test card says how much floor it needs, and the test does not start until you pick more floor or type a distance. A distance you type on a test card still wins.
 
 ### Drive and localizer
 
 - **Drive**: **Mecanum** (four wheels, strafes) or **Tank** (left and right sides).
 - **Localizer**: drive motor encoders, two dead wheels (with the IMU), three dead wheels, goBILDA Pinpoint, SparkFun OTOS, OctoQuad, or your team's own localizer.
 - **The localizer uses the hub IMU for heading**: check it when it does.
-- **What your code holds now**: each value Kinetic can tune, with the value in your code and when a change takes effect.
+- **What your code holds now** (open it to see the list): each value Kinetic can tune, with the value in your code and when a change takes effect.
 
 ### Pedro Pathing 2.x setup
 
@@ -70,7 +89,9 @@ With **Pedro Pathing 2.x**, Setup adds a card with two fields:
 
 ### Hardware names
 
-Use the names from the robot's configuration. For each drive motor, set the name and the direction your code sets. Until Kinetic reads your code (a web browser cannot read it), every direction starts as **Forward** and the card says so: set each one to match your code, or run the **Directions** test first. Then the localizer's devices (for example the parallel and perpendicular pods), or for your team's own localizer, the method that builds it (`package.Class#method`). For the IMU: its name and which way the hub's logo and USB port face. The name check shows whether each name is in the active configuration.
+Kinetic fills in the names from the robot's configuration and shows only the ones that need a fix: an empty name, one used twice, or one the configuration does not have or has as another kind of device. Use the names from the robot's configuration. When every name is found, the card says so in one line.
+
+**More** has the full list: each drive motor's name and direction, the localizer's devices (for example the parallel and perpendicular pods), or for your team's own localizer, the method that builds it (`package.Class#method`), and the IMU's name and which way the hub's logo and USB port face, with the name check for each. The **Directions** test on **Run tests** finds which way each motor turns, so the directions can stay as they are. Until Kinetic reads your code (a web browser cannot read it), every direction starts as **Forward** and the card says so.
 
 ### Safety card
 

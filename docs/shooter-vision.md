@@ -10,7 +10,7 @@ To always or never list the page, use **Settings > Appearance > Shooter & Vision
 
 Every panel reads topics your code sends, and finds them by role first, so your own names work. The flywheel tuner, shot table, and trajectory read your shooter mechanism (a `Kinetic.mechanism` group named like shoot, flywheel, launch, outtake, cannon, or catapult), and the vision readout reads a camera group (`Kinetic.vision`, or the Limelight or AprilTag adapter, under any name). Without roles, they use the usual names (`Limelight/tx`, `Shooter/VelocityTps`, a tunable named `SHOT_TABLE`, and so on), and then shooter or flywheel topics they find by name. A topic you choose in a panel's settings always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
-**Quick-run OpModes** in the page header chooses the two OpModes the header's INIT, START, and STOP buttons run (a shooter tuner and a vision check). When the robot has no OpMode with the stored name, the page picks the first one whose name fits, such as one with "tuner" and "flywheel" in it.
+**OpModes** in the page header opens a small menu with **INIT**, **START**, and **STOP** for two OpModes: a shooter tuner and a vision check. **START** runs at once, as on the Driver Station. While one of them is in INIT or running, its name, its state, and **STOP** stay in the header outside the menu. **Choose OpModes…** in the menu picks the two. When the robot has no OpMode with the stored name, the page picks the first one whose name fits, such as one with "tuner" and "flywheel" in it.
 
 ## Vision
 
