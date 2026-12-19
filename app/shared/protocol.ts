@@ -1268,6 +1268,11 @@ export interface HelloFeaturesExt {
    * applies its own solo rules.  Absent on older robots: the app keeps the app-side model (SOLO-TESTING-SPEC §2).
    */
   soloRun?: SoloRunFeature;
+  /**
+   * The FF_CHECK drive test runs DriveTestParams.variant 'turn' (an in-place turn for angular kA).  Absent = the
+   * library ignores variant and runs the linear check, so the app never sends 'turn' to it.
+   */
+  driveFfTurn?: boolean;
 }
 /**
  * hello.features.soloRun.  version = the robot's solo-rule version (1 = the first, Kinetic 1.9.1), so a newer app can
