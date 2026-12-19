@@ -60,7 +60,7 @@ The page also refuses to start a test while it is not connected to the live robo
 
 With robot library 1.9.7 or later, the robot applies these rules itself to every test one person starts (not to **Jog** or a run you hold):
 
-- **Stall**: 0.3 power or more for 0.75 s while the mechanism turns slower than 2% of the motor's top speed stops the test. The robot reads the top speed from the motor type in its configuration, or from a motor whose free speed you typed in Kinetic; without either, it refuses the test and says so.
+- **Stall**: 0.3 power or more for 0.75 s while the mechanism turns slower than 2% of the motor's top speed stops the test. The robot reads the top speed from the motor model you picked in Kinetic (or the free speed you typed for Other), or from the motor type in its configuration; without any of them, it refuses the test and says so.
 - **A before Max speed**: it waits with the motor off until you press **A**, and the prompt names the power. With no **A** in 30 s, the test ends.
 - **Stops**: **X**, **B**, or **BACK** on either gamepad stops a test.
 - **Review**: after a result of a test you stand back or walk up for, **A** keeps it, **X** runs it again, and **B** discards it (the card shows its previous result, with **Undo**). With no answer in 20 s, the result stands. The sweep, **Jog**, and **Setpoint run** have no review.

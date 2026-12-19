@@ -11,6 +11,7 @@ import type {
 } from './types.ts';
 import { applyHoldProbe } from './recipes.ts';
 import { validateMechanism, type ValidateContext } from './validate.ts';
+import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 
 export interface SessionFlags {
   directionsConfirmed: boolean;
@@ -364,6 +365,34 @@ export function testParams(
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const obj = (v: unknown): Record<string, unknown> =>
   (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/**
+ * The top encoder speed the robot's solo stall rule reads as `limits.topTps` (MechanismTests.topTps): ticks/s at the
+ * encoder motor, the catalog motor's free speed times its encoder counts per output-shaft turn / 60 (both at the motor's
+ * own output, before any external gearing; the robot's physics.motorOther path computes the same), rounded to 0.1.  Null
+ * unless `physics.motor` names a catalog motor with both numbers; a typed motor (physics.motorOther) gets none, since
+ * the robot reads those values itself.
+ */
+export function catalogTopTps(physics: unknown, motors: readonly CatalogMotor[]): number | null {
+  const id = obj(physics).motor;
+  if (typeof id !== 'string' || !id) return null;
+  const c = motors.find((x) => x.id === id);
+  if (!c || !(c.freeRpm > 0) || !(c.encoderCountsPerRev > 0)) return null;
+  const tps = Math.round(((c.freeRpm / 60) * c.encoderCountsPerRev) * 10) / 10;
+  return Number.isFinite(tps) && tps > 0 ? tps : null;
+}
+
+/**
+ * testParams output with `limits.topTps` added (catalogTopTps of its `physics`), so a solo run of a catalog motor whose
+ * robot configuration names no motor type is not refused.  A copy; a `limits.topTps` already there stays.  Libraries
+ * before the solo rules read `limits` by key and ignore it.
+ */
+export function withTopTps(params: Record<string, unknown>, motors: readonly CatalogMotor[]): Record<string, unknown> {
+  const limits = obj(params.limits);
+  if (limits.topTps !== undefined) return params;
+  const topTps = catalogTopTps(params.physics, motors);
+  return topTps == null ? params : { ...params, limits: { ...limits, topTps } };
+}
 
 /** The newest raw encoder reading of a test: the live progress value, else the last sample row's position. */
 export function latestTicks(
