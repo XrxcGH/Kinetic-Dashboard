@@ -7,13 +7,17 @@
 // that control (TestControls) or by useCountdown, so this view only reports STOP and dismissal.
 // Accessibility: role alertdialog, focus on STOP, one polite live region for state changes only (never each second),
 // icons and words for every state (color never alone), text wraps, reduced motion steps the bar.  While it is open the
-// screen wake lock is requested when the platform has it.  "Show the graph" is a pointer control on purpose: during a
-// powered run every non-modifier key (Tab and Enter included) stops the robot, and that rule wins.
+// screen wake lock is requested when the platform has it, and in the desktop app the main process also keeps the display
+// awake (powerSaveBlocker) until the run ends, the view closes, or the robot disconnects.  "Show the graph" is a pointer
+// control on purpose: during a powered run every non-modifier key (Tab and Enter included) stops the robot, and that
+// rule wins.
 // The legend names gamepad X only while X really stops the run (a page holds the gamepad remote, it is on, and the
 // library has the gamepad monitor).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
+import { holdPowerSaveBlocker } from '../lib/ipc';
+import { useRobot } from '../robot/store';
 import { legendText, progressText, runStateAnnounce, runStateWord, type LegendKind, type RunViewState } from './runModel';
 import { useRemote, remoteStops } from './useGamepadRemote';
 import './runOverlay.css';
@@ -94,6 +98,15 @@ function useWakeLock(): void {
   }, []);
 }
 
+/**
+ * In the desktop app, keeps the display awake (main-process powerSaveBlocker) while `on`: the run has not ended and the
+ * robot is connected.  Released when `on` turns false or the view closes; the main process also releases it when the
+ * page reloads or the window closes.  Nothing in a plain browser.
+ */
+function usePowerSaveBlocker(on: boolean): void {
+  useEffect(() => (on ? holdPowerSaveBlocker() : undefined), [on]);
+}
+
 /** Makes the app (everything in #root) inert while `on`, so the run view's own controls are the only ones. */
 function useInertPage(on: boolean): void {
   useEffect(() => {
@@ -122,6 +135,8 @@ export function RunOverlay(p: RunOverlayProps) {
   const armedRef = useRef(false);
   const padStops = useRemote(remoteStops);
   useWakeLock();
+  const robotConnected = useRobot((s) => s.status === 'connected');
+  usePowerSaveBlocker(!terminal && robotConnected);
   useInertPage(p.mode === 'full');
   // The live region starts empty and is filled after it mounts, so its first state is announced too.
   const [announce, setAnnounce] = useState('');

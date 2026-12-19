@@ -10,7 +10,6 @@
 // Built by:  fs.writeTemp, tools.findAdvantageScope -> item 11 S11 (files.ts, tools.ts)
 //            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
 //            cad.* -> item 8 S9 (cad.ts)
-//            powerSaveBlocker.* -> solo-wake (W21b, item/solo; PS3-AMENDMENT R08, CF-1 stub)
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */
@@ -29,8 +28,4 @@ export const PENDING_HANDLERS = {
   'stats.eventsKeyStatus': pending,
   'stats.eventsKeySet': pending,
   'stats.eventsKeyRemove': pending,
-  // --- powerSaveBlocker ---
-  'powerSaveBlocker.start': pending,
-  'powerSaveBlocker.stop': pending,
-  'powerSaveBlocker.isStarted': pending,
 } satisfies Record<string, Handler>;
