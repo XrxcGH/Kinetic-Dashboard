@@ -879,6 +879,19 @@ export interface KineticNativeApi {
     officialFieldInfo(presetId: string): Promise<OfficialFieldInfo>;
     /** Deletes a preset's imported official field (its GLB and .json). */
     officialFieldClear(presetId: string): Promise<void>;
+    /**
+     * Imports an AdvantageScope robot folder (item 8 S25; Robot_<Name>/ with config.json, model.glb, and model_<n>.glb)
+     * in the same utility process: the parts go into the cache like cad.import (preview, Align and save, and Save then
+     * work by its key), and the answer adds the camera points and components to start the robot3d.json with.
+     */
+    importAdvantageScope(folder: string, options: AdvantageScopeImportOptions): Promise<AdvantageScopeImportResult>;
+    /**
+     * Writes the saved model (robot.glb and robot3d.json in options.sourceDir) as an AdvantageScope robot folder,
+     * Robot_<Name>/, into destDir: config.json, model.glb, and model_<n>.glb per component, uncompressed.  An existing
+     * folder of that name is replaced only with options.replace (else the answer is 'confirmReplace' and nothing is
+     * written).  Never writes the official field CAD.
+     */
+    exportAdvantageScope(options: AdvantageScopeExportOptions, destDir: string): Promise<AdvantageScopeExportResult>;
   };
 
   // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
@@ -1275,6 +1288,11 @@ export interface CadExportOptions {
   /** The GLB file name (default robot.glb); robot3d.json is written next to it. */
   fileName?: string;
   /**
+   * Parts that stay their own nodes instead of joining their color (the components' parts of the sidecar being saved;
+   * an existing robot3d.json's component parts stay their own nodes too).
+   */
+  keepParts?: string[];
+  /**
    * The align step's choices (item 8 S16, W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
    * import.  Absent: the default alignment (the file's units or a guess, its up axis, +X forward, the lowest point as
    * the floor, and the frame center at the origin).
@@ -1348,6 +1366,45 @@ export interface OfficialFieldInfo {
   /** The first 8 hex digits of the STEP file's sha256. */
   sha8?: string;
 }
+/** cad.importAdvantageScope's options. */
+export interface AdvantageScopeImportOptions {
+  /** The caller's id for this import: cad.cancel(jobId) and the 'cad.progress' events use it. */
+  jobId: string;
+  /** Default 'medium'; the folder's disableSimplification makes it 'original'. */
+  quality?: CadQuality;
+  /** The user accepted the memory warning of an earlier 'confirmMemory' result. */
+  allowLowMemory?: boolean;
+}
+/**
+ * What an AdvantageScope folder brings besides the parts, in its own robot frame (inches from the published pose on the
+ * floor, +X forward, +Y left, +Z up): its cameras as camera points, and its components (each "Component <n>", turning
+ * about +Z through its zeroed origin, with no robot value yet), in the folder's order.
+ */
+export interface AdvantageScopeSeed {
+  name: string;
+  pois: import('./robot3d').Poi[];
+  components: import('./robot3d').Component[];
+  /** Plain sentences about values the folder had wrong (a default was used for each). */
+  warnings: string[];
+}
+/** The end of cad.importAdvantageScope: as cad.import, plus the seed and the quality used. */
+export type AdvantageScopeImportResult =
+  | (Extract<CadJobResult, { status: 'ok' }> & { quality: CadQuality; seed: AdvantageScopeSeed })
+  | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
+  | { status: 'canceled' };
+/** cad.exportAdvantageScope's options. */
+export interface AdvantageScopeExportOptions {
+  jobId: string;
+  /** The folder of the saved model (robot.glb and robot3d.json; modelStore.ts saveFolderFor). */
+  sourceDir: string;
+  /** Replace an existing Robot_<Name> folder (the user said yes to 'confirmReplace'). */
+  replace?: boolean;
+}
+/** The end of cad.exportAdvantageScope: the folder written and its files, or the question before a replace. */
+export type AdvantageScopeExportResult =
+  | { status: 'ok'; folder: string; files: string[]; bytes: number }
+  | { status: 'confirmReplace'; folder: string }
+  | { status: 'canceled' };
 
 // --- template --- (types; item 9 S14)
 

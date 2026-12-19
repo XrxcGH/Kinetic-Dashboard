@@ -9,11 +9,23 @@
 // which takes the STEP file out of FIRST's zip and sends it through the same worker (an import, then an export) into
 // <userData>/field-cad, never into a project or a repository; cad.officialFieldInfo and cad.officialFieldClear list
 // and delete it.  Kinetic never ships that CAD.
+//
+// AdvantageScope robot folders (item 8 S25): cad.importAdvantageScope reads a Robot_<Name>/ folder in the same worker
+// (into the cache, like cad.import), and cad.exportAdvantageScope writes the saved model as such a folder.  The same
+// jobId, path, progress, and cancel rules hold; a canceled export's temporary folder goes once its worker is gone.
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { CadExportResult, CadJobResult, CadProgressEvent, OfficialFieldImportOptions } from '../../shared/ipc';
+import type {
+  AdvantageScopeExportResult,
+  AdvantageScopeImportResult,
+  CadExportResult,
+  CadJobResult,
+  CadProgressEvent,
+  OfficialFieldImportOptions,
+} from '../../shared/ipc';
+import { parseAscopeTempName } from '../../shared/cad/advantageScope';
 import {
   cacheInfo,
   cacheKeyArg,
@@ -36,6 +48,7 @@ const WORKER_STOPPED =
 const CLEAR_WHILE_RUNNING = 'Wait for the CAD import to finish, then clear the cache.';
 const OFFICIAL_RUNNING = 'The official field is already being imported. Wait for it to finish.';
 const OFFICIAL_CLEAR_WHILE_RUNNING = 'Wait for the official field import to finish, then clear it.';
+const NOT_FULL_PATH = 'This path is not a full path. Choose the folder again.';
 
 /** How long a canceled export waits for its killed worker to exit before removing its temporary file anyway. */
 const EXIT_WAIT_MS = 5000;
@@ -65,15 +78,23 @@ function workerPath(): string {
   return found;
 }
 
+/** A full path (the worker checks the folder itself, with the words for its job). */
+function folderArg(v: unknown): string {
+  if (typeof v !== 'string' || !v || v.includes('\0') || !path.isAbsolute(v)) throw new Error(NOT_FULL_PATH);
+  return path.normalize(v);
+}
+
 function jobIdArg(options: unknown): string {
   const id = options && typeof options === 'object' ? (options as { jobId?: unknown }).jobId : undefined;
   if (typeof id !== 'string' || !id.trim() || id.length > 200) throw new Error(BAD_JOB_ID);
   return id;
 }
 
+type JobResult = CadJobResult | CadExportResult | AdvantageScopeImportResult | AdvantageScopeExportResult;
+
 type WorkerReply =
   | { type: 'progress'; event: CadProgressEvent }
-  | { type: 'result'; result: CadJobResult | CadExportResult }
+  | { type: 'result'; result: JobResult }
   | { type: 'error'; message: string };
 
 /** The temporary file name of the worker's atomic write: <name>.<pid>.<random>.tmp (electron/lib/atomicWrite.ts). */
@@ -93,11 +114,25 @@ export async function removeWorkerTemps(destDir: string, pid: number): Promise<v
 }
 
 /**
+ * After an AdvantageScope export was canceled, removes that worker's temporary folder (`<folder>.<pid>.<random>.tmp`)
+ * and puts back a folder it had moved aside to replace (`.old`) when the new one never took its place.
+ */
+export async function removeAscopeTemps(destDir: string, pid: number): Promise<void> {
+  for (const name of await fsp.readdir(destDir).catch((): string[] => [])) {
+    const t = parseAscopeTempName(name);
+    if (!t || t.pid !== pid) continue;
+    const at = path.join(destDir, name);
+    if (t.kind === 'old' && !fs.existsSync(path.join(destDir, t.folder))) await fsp.rename(at, path.join(destDir, t.folder)).catch(() => undefined);
+    else await fsp.rm(at, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
  * Forks a worker for one job, relays its progress, and settles with its result.  A canceled job (killed) resolves with
  * status 'canceled'; a worker that exits without an answer (a crash, out of memory) rejects with next steps.  `relay`
  * may change or drop a progress event before it goes out (the official field import joins two jobs into one).
  */
-function runJob<T extends CadJobResult | CadExportResult>(
+function runJob<T extends JobResult>(
   jobId: string,
   request: Record<string, unknown>,
   relay: (e: CadProgressEvent) => CadProgressEvent | null = (e) => e,
@@ -131,12 +166,14 @@ function runJob<T extends CadJobResult | CadExportResult>(
     const canceled = () => {
       // A canceled export may leave the worker's temporary file in the folder (killed during the final write): once the
       // process is gone, that file goes too.
-      const destDir = request.type === 'export' && typeof request.destDir === 'string' ? request.destDir : null;
+      const writes = request.type === 'export' || request.type === 'ascopeExport';
+      const destDir = writes && typeof request.destDir === 'string' ? request.destDir : null;
       const workerPid = pid;
       if (destDir && workerPid) {
         // a worker that does not exit never holds the call open
         const gone = Promise.race([exited, new Promise<void>((r) => setTimeout(r, EXIT_WAIT_MS))]);
-        void gone.then(() => removeWorkerTemps(destDir, workerPid)).finally(() => resolve({ status: 'canceled' } as T));
+        const clean = request.type === 'ascopeExport' ? removeAscopeTemps : removeWorkerTemps;
+        void gone.then(() => clean(destDir, workerPid)).finally(() => resolve({ status: 'canceled' } as T));
       } else resolve({ status: 'canceled' } as T);
     };
     child.on('spawn', () => {
@@ -236,6 +273,17 @@ export const cadHandlers = {
     } finally {
       officialJobs.delete(jobId);
     }
+  },
+  'cad.importAdvantageScope': (folder, options) => {
+    const dir = folderArg(folder);
+    const jobId = jobIdArg(options);
+    return runJob<AdvantageScopeImportResult>(jobId, { type: 'ascopeImport', folder: dir, options, cacheDir: cacheDir(), capBytes: CAD_CACHE_CAP_BYTES });
+  },
+  'cad.exportAdvantageScope': (options, destDir) => {
+    const jobId = jobIdArg(options);
+    const dir = checkExportFolder(destDir);
+    folderArg((options as { sourceDir?: unknown }).sourceDir);
+    return runJob<AdvantageScopeExportResult>(jobId, { type: 'ascopeExport', options, destDir: dir });
   },
   'cad.officialFieldInfo': (presetId) => officialFieldInfo(app.getPath('userData'), presetIdArg(presetId)),
   'cad.officialFieldClear': async (presetId) => {

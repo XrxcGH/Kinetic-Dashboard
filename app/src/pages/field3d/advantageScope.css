@@ -1,0 +1,131 @@
+/* 3D Field page, AdvantageScope panel and its dialogs (item 8 plan S25; AdvantageScopeDialog.tsx). Theme tokens only,
+   so both modes and custom theme colors follow. The panel fits the 272 px side column (the buttons stack full width and
+   their words wrap); in the dialogs every name, path, and message wraps, never clipped. States are an icon and words,
+   never color alone. The spinner is the theme's (it stops under reduced motion). */
+.asc,
+.asc-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.asc p,
+.asc-dialog p {
+  margin: 0;
+}
+.asc .hint,
+.asc-dialog .hint,
+.asc-wrap {
+  overflow-wrap: anywhere;
+}
+.asc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.asc-actions .btn {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  text-align: left;
+}
+.asc-actions .btn svg {
+  flex: none;
+}
+.asc-status:empty {
+  display: none;
+}
+.asc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.asc-line > span {
+  min-width: 0;
+}
+.asc-line > svg,
+.asc-line > .spinner {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.asc-line.asc-ok > svg {
+  color: var(--go);
+}
+.asc-strong {
+  font-weight: 600;
+}
+.asc-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.asc-kv {
+  margin: 0;
+}
+.asc-defaults {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.asc-defaults ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.asc-path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.asc-warn,
+.asc-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.asc-error {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  border-left-color: var(--stop);
+}
+.asc-error > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--stop);
+}
+.asc-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.asc-title > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
