@@ -834,9 +834,17 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
         let sidecar: Robot3d = ours;
         if (!glbOnDisk) {
           if (model.key && files.cadExport) {
+            // the components' parts stay their own nodes, so they still move once saved (cadWorker.ts keepParts)
+            const keepParts = ours.components.flatMap((c) => c.parts);
             const res = await files.cadExport(
               model.key,
-              { jobId: newJobId('save'), quality: ours.quality.preset, fileName: MODEL_GLB_NAME, alignment: exportAlignmentFor(s.choices ?? choicesFromAlignment(ours.alignment, true), s.tracking) },
+              {
+                jobId: newJobId('save'),
+                quality: ours.quality.preset,
+                fileName: MODEL_GLB_NAME,
+                alignment: exportAlignmentFor(s.choices ?? choicesFromAlignment(ours.alignment, true), s.tracking),
+                ...(keepParts.length ? { keepParts } : {}),
+              },
               target.dir,
             );
             if (res.status !== 'ok' || !res.glbPath || !res.jsonPath) {

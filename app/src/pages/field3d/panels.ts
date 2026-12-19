@@ -20,6 +20,7 @@ import ComponentsPanel from './ComponentsPanel';
 import VirtualCameraView from './VirtualCameraView';
 import MeasurePanel from './MeasurePanel';
 import PoiExportPanel from './PoiExportDialog';
+import AdvantageScopePanel from './AdvantageScopeDialog';
 
 /** Which robot the view draws: the box from the robot configuration, the demo robot, or a model shown by a panel. */
 export type RobotModelKind = 'box' | 'demo' | 'model';
@@ -74,4 +75,5 @@ export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },
   { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },
   { id: 'poiExport', title: 'Export points', icon: 'code', component: PoiExportPanel },
+  { id: 'advantageScope', title: 'AdvantageScope', icon: 'folder', component: AdvantageScopePanel },
 ];

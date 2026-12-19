@@ -318,9 +318,9 @@ test('the panel: one panels.ts line last, the dialog uses saveProject and useWri
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import PoiExportPanel from '\.\/PoiExportDialog';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'poiExport', title: 'Export points', icon: 'code', component: PoiExportPanel },");
+  assert.equal(entries.at(-1), "  { id: 'advantageScope', title: 'AdvantageScope', icon: 'folder', component: AdvantageScopePanel },");
   assert.equal(entries.filter((e) => e.includes('PoiExportPanel')).length, 1, 'one line');
-  assert.equal(entries.at(-2), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },", 'right after Measure');
+  assert.equal(entries.at(-3), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },", 'right after Measure');
   assert.match(read('src/components/icons.tsx'), /^ {2}code: </m, 'the icon exists');
   const dialog = read('src/pages/field3d/PoiExportDialog.tsx');
   assert.match(dialog, /import \{[^}]*\bsaveProject\b[^}]*\} from '\.\.\/\.\.\/autobuilder\/io';/);
