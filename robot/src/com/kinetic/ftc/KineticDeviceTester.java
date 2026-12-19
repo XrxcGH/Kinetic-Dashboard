@@ -6,6 +6,7 @@ import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.TesterWatch;
+import com.kinetic.tuning.TuneLimits;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
@@ -87,6 +88,13 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * like {@link FtcHubs}, and published as {@code Tester/Sensor/<name>/<field>}; a method this SDK lacks is never
  * published and is logged once as "Not reported by this SDK". A watch reads only: it drives no motor or servo and runs
  * no {@link PowerGuard} action.
+ *
+ * <p>Output cap (SOLO-TESTING-SPEC §5 Phase C, QB-G26): every command that powers a motor or continuous servo stays
+ * within the team's output cap ({@code Kinetic.tuning.maxPower}, or the Kinetic default 0.6 when the team's code sets
+ * none; {@link TuneLimits#teamMax()}), the same maximum the tuning tests use. {@code power}, the sign check, and the pair
+ * nudge are clamped to it; {@code velocity} to the cap times the motor's rated top speed from its motor type in the
+ * configuration (refused when the type gives none). A clamped command's reply says so, and the Driver Station shows the
+ * cap.
  *
  * <p>Competition mode: no device command at all (R704). The core refuses every hwSet; this OpMode drops anything
  * queued, stops what was running, and ends every watch.
@@ -204,6 +212,32 @@ public class KineticDeviceTester extends LinearOpMode {
         }
     }
 
+    /**
+     * The fastest velocity (ticks/s) the output cap allows a motor: the cap times the motor's rated top speed from its
+     * motor type in the configuration, or NaN when the type gives none. Never throws.
+     */
+    private double velocityCap(String name) {
+        try {
+            DcMotorEx m = motorEx(name);
+            if (m == null || m.getMotorType() == null) return Double.NaN;
+            double top = m.getMotorType().getAchieveableMaxTicksPerSecond();
+            return top > 0 && !Double.isInfinite(top) ? top * TuneLimits.teamMax() : Double.NaN;
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
+    }
+
+    /** {@code v} within plus or minus {@code cap}. */
+    private static double within(double v, double cap) {
+        return v > cap ? cap : v < -cap ? -cap : v;
+    }
+
+    /** The refusal of a velocity the output cap cannot limit. */
+    private static String noVelocityCap(String name) {
+        return "'" + name + "' has no motor type with a top speed, so the output cap cannot limit its velocity: set"
+                + " its motor type in the robot configuration";
+    }
+
     private final HwSetHandler handler = new HwSetHandler() {
         @Override
         public String handle(String name, String prop, double value) {
@@ -249,6 +283,10 @@ public class KineticDeviceTester extends LinearOpMode {
             } else if (!(d instanceof DcMotorEx)) {
                 throw new IllegalArgumentException("'" + name + "' does not support velocity control");
             }
+            double vcap = "velocity".equals(prop) && value != 0 ? velocityCap(name) : Double.NaN;
+            if ("velocity".equals(prop) && value != 0 && !(vcap > 0)) {
+                throw new IllegalArgumentException(noVelocityCap(name));
+            }
             if (value != 0 && !"position".equals(prop)) refuseWhileTripped();
             queue.add(new Cmd(name, prop, value));
             if ("position".equals(prop)) {
@@ -258,6 +296,11 @@ public class KineticDeviceTester extends LinearOpMode {
                     return name + " position = " + format(p) + " (clamped to the marked range " + format(c[0])
                             + " to " + format(c[1]) + ")";
                 }
+            }
+            double sent = "power".equals(prop) ? TuneLimits.clampPower(value, 1.0)
+                    : "velocity".equals(prop) && value != 0 ? within(value, vcap) : value;
+            if (sent != ("power".equals(prop) ? Math.max(-1, Math.min(1, value)) : value)) {
+                return name + " " + prop + " = " + format(sent) + ", limited by the output cap";
             }
             return name + " " + prop + " = " + format(value);
         }
@@ -301,7 +344,7 @@ public class KineticDeviceTester extends LinearOpMode {
         refuseWhileTripped();
         refuseWhileBusy("sign check");
         queue.add(new Cmd(name, "signCheck", value));
-        return "Sign check on " + name + " at power " + format(value);
+        return "Sign check on " + name + " at power " + format(TuneLimits.clampPower(value, 1.0));
     }
 
     /** The two names of a pair nudge (joined by a line break); refused unless they are two different motors. */
@@ -330,7 +373,7 @@ public class KineticDeviceTester extends LinearOpMode {
         refuseWhileTripped();
         refuseWhileBusy("pair nudge");
         queue.add(new Cmd(name, "pairNudge", value));
-        return "Pair nudge on " + ab[0] + " and " + ab[1] + " at power " + format(value);
+        return "Pair nudge on " + ab[0] + " and " + ab[1] + " at power " + format(TuneLimits.clampPower(value, 1.0));
     }
 
     private Servo positionalServo(String name, String what) {
@@ -653,6 +696,11 @@ public class KineticDeviceTester extends LinearOpMode {
             }
             HardwareDevice d = find(c.name);
             if (d == null) return;
+            double vcap = "velocity".equals(c.prop) && c.value != 0 ? velocityCap(c.name) : Double.NaN;
+            if ("velocity".equals(c.prop) && c.value != 0 && !(vcap > 0)) {
+                lastMessage = "Refused " + c.name + ": " + noVelocityCap(c.name);
+                return;
+            }
             boolean nonzero = c.value != 0 && ("power".equals(c.prop) || "velocity".equals(c.prop));
             if (nonzero) {
                 // a trip may have latched after the handler accepted this command
@@ -671,7 +719,7 @@ public class KineticDeviceTester extends LinearOpMode {
             }
             a.lastMs = now;
             if ("power".equals(c.prop)) {
-                double p = Math.max(-1, Math.min(1, c.value));
+                double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
                 if (d instanceof DcMotor && velocityMode.remove(c.name)) {
                     ((DcMotor) d).setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                 }
@@ -685,10 +733,11 @@ public class KineticDeviceTester extends LinearOpMode {
                 a.deadman = false;
             } else if ("velocity".equals(c.prop)) {
                 DcMotorEx m = (DcMotorEx) d;
+                double v = c.value == 0 ? 0 : within(c.value, vcap); // the output cap times the rated top speed
                 if (velocityMode.add(c.name)) m.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-                m.setVelocity(c.value);
-                a.what = "velocity " + String.format(Locale.US, "%.0f", c.value) + " ticks/s";
-                a.deadman = c.value != 0;
+                m.setVelocity(v);
+                a.what = "velocity " + String.format(Locale.US, "%.0f", v) + " ticks/s";
+                a.deadman = v != 0;
             }
             lastMessage = c.name + ": " + a.what;
         } catch (Throwable t) {
@@ -731,7 +780,7 @@ public class KineticDeviceTester extends LinearOpMode {
             start[i] = motors[i].getCurrentPosition();
         }
         long now = System.currentTimeMillis();
-        double p = c.value;
+        double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
         for (int i = 0; i < names.length; i++) {
             motors[i].setPower(p);
             Active a = active.get(names[i]);
@@ -1179,6 +1228,7 @@ public class KineticDeviceTester extends LinearOpMode {
         telemetry.addLine("Use the Device Tester on the Hardware page in Kinetic to drive one motor or servo at a"
                 + " time.");
         telemetry.addLine("Motors and continuous servos stop when no command arrives for 1 second.");
+        telemetry.addLine(TuneLimits.outputCapLine());
         PowerGuard.Trip t = guard.tripped();
         if (t != null) telemetry.addData("Fault", t.message);
         if (batteryNote != null) telemetry.addData("Battery", batteryNote);

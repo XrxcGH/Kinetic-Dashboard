@@ -5,8 +5,12 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.TestHandler;
 import com.kinetic.tuning.KineticTestRunner;
+import com.kinetic.tuning.MechanismTests;
+import com.kinetic.tuning.TuneLimits;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import java.util.Map;
 
@@ -32,6 +36,9 @@ import java.util.Map;
  *
  * <p><b>Restore.</b> When this OpMode stops (finally block), the handler is removed (the running test stops and its
  * outputs go to zero), the runner zeroes the last test's motors, and the last devices are put back as they were.
+ *
+ * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C). While this OpMode runs, the solo stall rule can fall back on each
+ * motor's rated top speed from the robot configuration's motor type ({@link MechanismTests#ratedSpeeds}).
  */
 @TeleOp(name = KineticCore.MECHANISM_TUNING_OPMODE, group = "Kinetic")
 public class KineticMechanismTuning extends LinearOpMode {
@@ -57,6 +64,8 @@ public class KineticMechanismTuning extends LinearOpMode {
         KineticTestRunner runner = KineticTestRunner.forMechanism(devices, KineticCore.MECHANISM_TUNING_OPMODE, hubs);
         Handler handler = new Handler(runner, inbox);
         boolean registered = false;
+        MechanismTests.RatedSpeeds rated = ratedSpeeds(hardwareMap);
+        MechanismTests.ratedSpeeds(rated);
         try {
             while (!isStopRequested()) {
                 boolean off = core.off();
@@ -82,10 +91,37 @@ public class KineticMechanismTuning extends LinearOpMode {
             if (registered) core.removeTestHandler(handler); // stops the test (outputs zero) and detaches
             runner.stopNow(reason);
             devices.restoreLast(); // a backstop: the test's own restore already ran unless something failed
+            MechanismTests.ratedSpeeds(null); // the motors belong to this OpMode's hardware map
         }
     }
 
-    /** One Driver Station line: what the robot is doing, or why it refuses. */
+    /**
+     * The rated top encoder speed of each configured motor (ticks/s, from its motor type in the robot configuration), for
+     * the solo stall rule; NaN when the motor is missing or its type gives none. Read on this OpMode's thread (testStart
+     * runs on its loop); never throws.
+     */
+    static MechanismTests.RatedSpeeds ratedSpeeds(final HardwareMap hw) {
+        return new MechanismTests.RatedSpeeds() {
+            @Override
+            public double ratedTicksPerSecond(String motor) {
+                try {
+                    DcMotor m = motor == null ? null : hw.tryGet(DcMotor.class, motor);
+                    if (m == null || m.getMotorType() == null) return Double.NaN;
+                    double v = m.getMotorType().getAchieveableMaxTicksPerSecond();
+                    return v > 0 && !Double.isInfinite(v) ? v : Double.NaN;
+                } catch (Throwable t) {
+                    return Double.NaN; // an SDK without motor types: the run needs the app's top speed
+                }
+            }
+        };
+    }
+
+    /**
+     * The Driver Station lines: what the robot is doing, or why it refuses, and under it the output cap every test runs
+     * within ("Output cap 0.8", or "Output cap 0.6 (Kinetic default)" when the team's code sets no
+     * {@code Kinetic.tuning.maxPower}; SOLO-TESTING-SPEC §5 Phase C). Max speed skips the Kinetic default (a cap the
+     * team's code sets still applies), and its start note says so. Competition mode shows only its own line.
+     */
     private void showLine(boolean off, KineticTestRunner runner, FtcTuneIO.Devices devices) {
         long now = System.currentTimeMillis();
         if (now - lastTelemetry < TELEMETRY_MS) return;
@@ -106,9 +142,12 @@ public class KineticMechanismTuning extends LinearOpMode {
                 line = "Ready (" + (isStarted() ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
             }
         }
-        if (line.equals(lastLine)) return;
-        lastLine = line;
+        String cap = off ? null : TuneLimits.outputCapLine();
+        String shown = cap == null ? line : line + "\n" + cap;
+        if (shown.equals(lastLine)) return;
+        lastLine = shown;
         telemetry.addLine(line);
+        if (cap != null) telemetry.addLine(cap);
         telemetry.update();
     }
 
