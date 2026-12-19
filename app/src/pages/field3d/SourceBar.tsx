@@ -1,8 +1,10 @@
 // The 3D Field page's sources (G47 "simple 3D playback", USER DECIDED 2026-12-15): one row in the page header.
 // - Source chips: Robot (the robot address the app uses), Sim (this laptop's simulator: Found by itself when a Kinetic
 //   host answers on localhost), Log… (a Kinetic .jsonl or a .wpilog, read like Logs > Recordings > Open file…, plus the
-//   "Last sim run"), and Hub logs… (for now Logs > Robot log, where USB lists the hub's files). Each chip says its
-//   state in words. Opening a log replays it on this page: nothing else closes, and the camera stays where it is.
+//   "Last sim run"), and Hub logs… (Logs > Robot log with its USB list open, the hub's data logs newest first, a match's
+//   AUTO and TELEOP as one row; the one chosen replays here and the app comes back to this page: RobotLog's
+//   source: 'usb', replayOn: PAGE). Each chip says its state in words. Opening a log replays it on this page: nothing
+//   else closes, and the camera stays where it is.
 // - Run sim: runs the command the project declares (Settings > Project, per project folder on this laptop; never
 //   anything else). The first time, and after any change, it shows the exact command and folder and asks. While it
 //   runs: the time and Stop; Kinetic connects to the simulator when it answers. When it ends, its .wpilog is the Last
@@ -188,7 +190,12 @@ export function SourceBar() {
         onClick={openLog}
         hasPopup={!!lastLog}
       />
-      <Chip name="Hub logs…" state={null} title="Opens the robot log, where USB lists the hub's log files" onClick={() => navigate('logs', { tab: 'robot' })} />
+      <Chip
+        name="Hub logs…"
+        state={null}
+        title="List the hub's data logs over a USB cable, newest first, and play the one you choose here"
+        onClick={() => navigate('logs', { tab: 'robot', source: 'usb', replayOn: PAGE })}
+      />
       {isElectron && <RunSim plan={plan} dir={dir} run={shownRun} running={running} />}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems} label="Open a log" onClose={() => setMenu(null)} />}
     </div>

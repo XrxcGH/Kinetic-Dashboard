@@ -97,13 +97,13 @@ The header's **Data source** chips say their state in words:
 | **Robot** | Connects to the robot address (the one in the connection bar, else the last robot, else the hub's address). | Connected, Connecting, Not found, Not connected |
 | **Sim** | Connects to a simulator running on this laptop. It finds one by itself. | Connected, Connecting, Found, Looking, Not found |
 | **Log…** | Opens a `.wpilog` file or a Kinetic recording (`.jsonl`) and plays it on this page. Nothing else closes, and the camera stays where it is. After a sim run, its menu has **Open a file…** and **Last sim run**. | Playing |
-| **Hub logs…** | Opens **Logs > Robot log**, where a USB cable lists the hub's data logs (see [USB: device files](logs-replay.md#usb-device-files)). | |
+| **Hub logs…** | Lists the hub's data logs over a USB cable, newest first, with a match's AUTO and TELEOP files as one row, and plays the one you open on this page (see [USB: device files](logs-replay.md#usb-device-files)). | |
 
 In competition mode, **Robot** and **Sim** read **Competition mode** and are off.
 
 You can also drop a `.wpilog` or `.jsonl` file anywhere on the window while the page is open: **Drop the .wpilog or .jsonl file to play it here**. Files over 256 MB are refused with their size.
 
-A data log opened from **Hub logs…** opens in **Logs > Recordings**, not on this page. Choose **Replay** there, then come back to **3D Field**: a replay plays on every page.
+**Hub logs…** opens **Logs > Robot log** with its **USB** list showing (USB needs the desktop app; the browser says so). Plug the Control Hub into this computer with a USB data cable; with no device, the list says so, and **Refresh** looks again. Open a match or a data log and Kinetic comes back to **3D Field** and plays it here. A data log opened from **Logs > Robot log** any other way opens in **Logs > Recordings** instead.
 
 When a recording or the robot code names a season other than the one Kinetic is set to, a banner says so (the field and the match timing may not match), with **Change season**, which opens the season rules in Settings. The season comes from a `Kinetic/View` entry's JSON `season` (under any folder), else from any topic's `season` metadata.
 
