@@ -477,6 +477,12 @@ session, and the server port with its fallback and `server.json`).
 - **The dashboard can drive a real robot.** INIT/START from the dashboard, the virtual gamepad, and the Device Tester
   move motors. Put the robot on blocks or keep a driver at the Driver Station, ready to press STOP. The Driver Station
   STOP button always works.
+- **Kinetic's tests are built for one person.** They cap every motor at 0.6 by default
+  (`Kinetic.tuning.maxPower` sets your own cap), stop on X, B, or BACK on either gamepad, and stop a stalled motor.
+  `Kinetic.tuning.requireHold(true)` makes every powered test run only while the button is held in the app, and
+  `KineticTestGuard` brings the same rules to your own test OpModes. See
+  [Output cap and hold to run](../docs/robot-api.md#output-cap-and-hold-to-run) and
+  [KineticTestGuard](../docs/robot-api.md#kinetictestguard).
 - **Tuned values change robot behavior immediately**, including while an OpMode is running. Change one value at a time
   and keep clear of mechanisms.
 - **Competition.** The FTC rules allow only the Driver Station on the robot's network during matches and prohibit

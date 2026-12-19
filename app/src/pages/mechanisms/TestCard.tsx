@@ -38,6 +38,8 @@ import type { Issue } from '../../mechanisms/validate';
 // A test's samples are drawn with a graph preset's lines (widgets/basic/graphPresets.ts) on the drive-tuning sample graph.
 import { presetSampleLines } from '../../widgets/basic/graphPresets';
 import { LiveGraph, type GraphSeries } from '../drivetuning/LiveGraph';
+import { notify } from '../../components/toast';
+import { DISCARDED_TEXT, reviewOf } from '../../tuning/soloRun';
 
 // ------------------------------------------------------------------------------------------------ card runs
 
@@ -72,6 +74,9 @@ const ENDED: readonly TestPhase[] = ['done', 'stopped', 'fault'];
 /** The spec each open card would start (kept per render), and the params the owner's test started with. */
 const openSpecs = new Map<string, Record<string, unknown>>();
 let startParams: Record<string, unknown> | null = null;
+/** The owner card's run before the current test (a discard on the gamepad puts it back), and whether it was handled. */
+let runBefore: CardRun | null = null;
+let discardHandled = false;
 
 function snapshot(s: TestSessionState): CardRun {
   const samples = testSession.getSamples();
@@ -99,6 +104,8 @@ useTestSession.subscribe((s, prev) => {
   if (!isTestActive(prev) && isTestActive(s)) {
     const owner = s.target?.kind === 'mechanism' ? st.open : null;
     startParams = owner ? (openSpecs.get(owner) ?? null) : null;
+    runBefore = owner ? (st.runs[owner] ?? null) : null;
+    discardHandled = false;
     useMechCards.setState({ owner });
     return;
   }
@@ -107,6 +114,22 @@ useTestSession.subscribe((s, prev) => {
   const refused = isTestActive(prev) && s.phase === 'idle' && !!s.error;
   if (!ENDED.includes(s.phase) && !refused) return;
   if (s.phase === prev.phase && s.result === prev.result && s.samplesVersion === prev.samplesVersion && !refused) return;
+  const run = snapshot(s);
+  // B on the gamepad discarded the result (SOLO-TESTING-SPEC §5 Phase C review; never on a held run): the card shows
+  // its run from before, and the toast's Undo brings the discarded one back.  Keep and again leave the result as it is.
+  if (s.soloAttend !== 'hold' && reviewOf(run.values) === 'discard') {
+    if (discardHandled) return;
+    discardHandled = true;
+    const before = runBefore;
+    const runs = { ...st.runs };
+    if (before) runs[owner] = before;
+    else delete runs[owner];
+    useMechCards.setState({ runs });
+    notify(DISCARDED_TEXT, 'info', {
+      action: { label: 'Undo', onClick: () => useMechCards.setState((m) => ({ runs: { ...m.runs, [owner]: run } })) },
+    });
+    return;
+  }
   useMechCards.setState({ runs: { ...st.runs, [owner]: snapshot(s) } });
 });
 

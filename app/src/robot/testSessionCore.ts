@@ -7,10 +7,11 @@
 // Pure: the transport (send, request, and why commands are blocked) and the clock are injected, so node tests drive it
 // with fakes.  robot/testSession.ts wires it to the robot store.  Runtime imports use .ts suffixes (node tests load it).
 import type {
-  ClientMsg, DriveTestKind, ResultMsg, TestApplyResult, TestFault, TestProgressMsg, TestResultMsg, TestRunState,
-  TestSamplesMsg, TestStartCmd, TestTarget, TestValueTarget,
+  ClientMsg, DriveTestKind, ResultMsg, TestApplyResult, TestAttend, TestFault, TestProgressMsg, TestResultMsg, TestRunParams,
+  TestRunState, TestSamplesMsg, TestStartCmd, TestTarget, TestValueTarget,
 } from '@shared/protocol';
 import { DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, TEST_HEARTBEAT_MS } from '../../shared/protocol.ts';
+import { soloStartParams, type SoloRunLevel } from '../tuning/soloRun.ts';
 
 /** Name of the mechanism tuning OpMode (MECHANISM-TOOLS-SPEC §3.6); the robot library registers it in step 12. */
 export { MECHANISM_TUNING_OPMODE };
@@ -86,6 +87,8 @@ export interface TestTransport {
   request(msg: ClientMsg, timeoutMs?: number): Promise<ResultMsg>;
   /** testBlockedReason for the current robot state. */
   blockedReason(kind?: TestTarget['kind']): string | null;
+  /** What the robot's library does with testStart params.run (tuning/soloRun.ts); absent: 'none'. */
+  soloLevel?(): SoloRunLevel;
 }
 
 export type TimerHandle = unknown;
@@ -117,6 +120,11 @@ export interface TestStartOptions {
    * release() do nothing while it is active.  Only stop(reason) ends it (or the robot, or the connection).
    */
   latch?: boolean;
+  /**
+   * How the run was started (SOLO-TESTING-SPEC §5 Phase C): sent as testStart params.run when the robot's library reads
+   * it (transport.soloLevel above 'none'); otherwise nothing is added and testStart is byte for byte as before.
+   */
+  run?: TestRunParams | null;
 }
 
 /** The sample stream of the current test. */
@@ -174,6 +182,10 @@ export interface TestSessionState {
   /** Last apply or read per value target id. */
   applies: Record<string, TestApplyEntry>;
   rebuilding: boolean;
+  /** The solo level the current (or last) run's testStart carried params.run for; 'none' when it carried none. */
+  soloLevel: SoloRunLevel;
+  /** params.run.attend of that testStart; null when it carried no run descriptor. */
+  soloAttend: TestAttend | null;
 }
 
 export const ACTIVE_PHASES: readonly TestPhase[] = ['starting', 'running', 'stopping'];
@@ -210,6 +222,8 @@ export function initialTestSessionState(): TestSessionState {
     samplesVersion: 0,
     applies: {},
     rebuilding: false,
+    soloLevel: 'none',
+    soloAttend: null,
   };
 }
 
@@ -650,6 +664,9 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       const id = ++runId;
       const holdToRun = !!opts.holdToRun;
       const latched = !!opts.latch;
+      // params.run only for a robot that reads it; older robots get the page's params object as it is (§5 Phase C)
+      const level = transport.soloLevel?.() ?? 'none';
+      const params = soloStartParams(spec.test, spec.params, level, opts.run);
       resetSamples();
       set({
         ...initialTestSessionState(),
@@ -663,8 +680,10 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
         latched,
         startedAt: clock.now(),
         samplesVersion: state.samplesVersion + 1,
+        soloLevel: params !== spec.params ? level : 'none',
+        soloAttend: params !== spec.params ? ((opts.run?.attend as TestAttend | undefined) ?? null) : null,
       });
-      const req = transport.request({ t: 'testStart', test: spec.test, target: spec.target, params: spec.params });
+      const req = transport.request({ t: 'testStart', test: spec.test, target: spec.target, params });
       startHeartbeat();
       return req.then(
         (r) => {

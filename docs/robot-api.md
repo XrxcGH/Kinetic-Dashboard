@@ -458,6 +458,58 @@ Without lambdas (OnBot Java), pass anonymous `KineticDoubleGetter` and `KineticD
 
 `Kinetic.liveTuning(false)` makes the robot refuse every change from the laptop (numbers, switches, text, choosers, buttons, and tunables, including save and revert) with "Live tuning is locked by the robot code"; inputs keep returning their current values. `Kinetic.liveTuning(true)` unlocks it (the default), and `Kinetic.isLiveTuning()` reads it. The state is published as the read-only topic `Kinetic/LiveTuning` once your code calls `liveTuning`.
 
+### Output cap and hold to run
+
+`Kinetic.tuning` holds two settings for Kinetic's own tests (Drive Tuning, Mechanism Tuning, and the Device Tester) and for [`KineticTestGuard`](#kinetictestguard). Set them once in an `@OnCreateEventLoop` method, so they apply before a tuning OpMode runs:
+
+```java
+@OnCreateEventLoop
+public static void register(Context context, FtcEventLoop eventLoop) {
+    Kinetic.tuning.maxPower(0.8);       // no Kinetic test drives a motor above 0.8
+    Kinetic.tuning.requireHold(true);   // powered tests run only while the button is held in the app
+}
+```
+
+| Call | Does |
+|---|---|
+| `maxPower(x)` | Your robot's output cap: no Kinetic test drives a motor above it, whatever the app asks. Takes 0.1 to 1.0 (a value outside is clamped into it, with a warning in the robot log; `NaN` is ignored). Without it the cap is 0.6. Each test's own cap can only be lower. **Max speed** is exempt from the 0.6 default, not from a cap you set, and the **Burst** feeder stays within the cap. `maxPower()` reads the cap in effect. |
+| `requireHold(true)` | Every powered test runs only while the person holds the button in the app, and the robot refuses a test started any other way (an app too old to say how it started one included). The app shows **Require holding the button** on and locked. |
+| `outputCapLine()` | The line the tuning OpModes show in INIT: "Output cap 0.8", or "Output cap 0.6 (Kinetic default)" with no call. |
+
+### KineticTestGuard
+
+`KineticTestGuard` brings the rules of Kinetic's one-person tests to your own test OpMode. Build one guard per run, wait for A with `confirmed(gamepad1, gamepad2)`, call `arm()`, then call `mustStop(...)` every loop and stop the motors the first time it returns true.
+
+```java
+KineticTestGuard guard = KineticTestGuard.drive(KineticTestGuard.Tier.STAND).timeLimit(8);
+while (opModeIsActive() && !guard.confirmed(gamepad1, gamepad2)) {
+    telemetry.addLine("Stand back, then press A");
+    telemetry.update();
+}
+if (guard.arm()) {
+    while (opModeIsActive()) {
+        double power = guard.clamp(0.4);
+        if (guard.mustStop(gamepad1, gamepad2, power, speedInPerS)) break;
+        drive.setPower(power);
+    }
+}
+drive.setPower(0);
+guard.disarm();
+telemetry.addLine(guard.reason());   // why it stopped or was refused
+```
+
+| Call | Does |
+|---|---|
+| `drive(tier)`, `mechanism(tier, topEncoderSpeed)` | A guard for a drive (speeds in in/s) or a mechanism (encoder ticks/s, with the motor's top speed). The tier sets the default cap: `READ` and `HAND` 0, `WALK` 0.5, `STAND` and `HOLD` the output cap. |
+| `maxPower(p)`, `timeLimit(s)` | A lower cap for this run, and the time limit (10 s by default, at most 600). |
+| `exemptKeys(keys)` | Buttons that do not stop the run (for example `KineticTestGuard.DPAD`). X, B, and BACK always stop it. |
+| `confirmed(g1, g2)` | True once a person presses A. A Kinetic virtual gamepad can stop a run but never confirm one. |
+| `arm()`, `disarm()`, `reason()` | Start the run, end it, and say why it stopped or was refused. `arm()` refuses in competition mode, for a mechanism guard without a top speed, and after a stop until A is pressed again. |
+| `mustStop(g1, g2, power, speed)` | True when the run must stop: X, B, or BACK on either gamepad, another new button press, a power above the cap, the time limit, competition mode, or a stall. A drive test that turns also passes its turn rate. |
+| `clamp(power)` | The power within the cap (0 while not armed). |
+
+A stall is power of 0.3 or more for 0.75 s while a drive moves slower than 1 in/s, or a mechanism turns slower than 2% of its top encoder speed. `confirmed` and `mustStop` allocate nothing and never throw. Use one guard from the OpMode thread.
+
 ## Vision
 
 `Kinetic.vision(name)` returns a `KineticVision`: stage what the camera sees each loop, then `send()`. Each value becomes `<name>/<leaf>` with its role and `meta.group = name`. Only the values you set are published. The [Vision guide](vision.md) covers the rules, the Vision page, MegaTag, and the AprilTag frames.

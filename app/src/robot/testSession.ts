@@ -14,6 +14,7 @@ import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot, type RobotS
 import { addMark } from './recorder';
 import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';
 import { TEST_LABELS } from '../tuning/drive/order';
+import { soloRunLevel } from '../tuning/soloRun';
 import {
   BLOCKED_COMPETITION,
   createTestSession,
@@ -57,6 +58,8 @@ const transport: TestTransport = {
   request: (msg, timeoutMs) =>
     robotRequestsBlocked() ? Promise.reject(new Error(BLOCKED_COMPETITION)) : useRobot.getState().request(msg, timeoutMs),
   blockedReason: (kind) => testGateReason(useRobot.getState(), kind),
+  // testStart params.run goes only to a robot whose library reads it (SOLO-TESTING-SPEC §5 Phase C; tuning/soloRun.ts)
+  soloLevel: () => soloRunLevel(useRobot.getState().hello),
 };
 
 const browserClock: TestClock = {
