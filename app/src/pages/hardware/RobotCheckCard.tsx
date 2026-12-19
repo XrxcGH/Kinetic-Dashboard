@@ -9,6 +9,9 @@
 // robot-check step (testday/session.ts appendCapture).  Links: the sign check (the Device Tester's motor cards), each
 // mechanism's Checks (Mechanisms), and Drive Tuning's Setup (IMU orientation and odometry pods).  Drives no motor or
 // servo.  Shows "Not yet hub-tested" until the on-robot Robot check with a team (DIAGNOSTICS-SPEC §7).
+// Solo timing (SOLO-TESTING-SPEC §4.6): one click starts a test, and a hands-on test then waits at least SOLO_WAIT_MS for
+// the person to walk to the robot; a timed window (the switch "both ways within 10 s") starts at the first change, not
+// at the click.  A tick plays when each expected reading is seen, and the done chime (or the fault cue) at the end.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DEVICE_TESTER_OPMODE, TESTER_WATCH_MAX, testerSensorTopic, type DeviceInfo, type TesterSensorField } from '@shared/protocol';
 import { robotRequestsBlocked, useRobot, useTopicValue } from '../../robot/store';
@@ -20,6 +23,8 @@ import {
   addRobotCheckResult,
   clearRobotCheckReport,
   clockText,
+  colorChanged,
+  colorReadings,
   defaultWatched,
   finishTest,
   getRobotCheckReport,
@@ -56,6 +61,8 @@ import { isElectron, native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { parseChecklist } from '../testday/parse';
 import { appendCapture } from '../testday/session';
+import { getRunSettings } from '../../tuning/runSettings';
+import { playCue, prepareCues } from '../../tuning/runCues';
 
 /** Shown until the on-robot Robot check with a team (DIAGNOSTICS-SPEC §7) confirms the sensor reads on a hub. */
 export const ROBOT_CHECK_NOT_HUB_TESTED = 'Not yet hub-tested: the sensor reads are checked on the simulator so far, so a result on a real robot may need a second look.';
@@ -69,6 +76,56 @@ export const TESTDAY_UNSAVED_KEY = 'kinetic.testday.unsaved';
 
 /** How often the card checks the watch schedule and the running test (ms). */
 const TICK_MS = 100;
+
+// ------------------------------------------------------------------------------------------------ solo timing
+
+/** A hands-on test waits at least this long after its Start for the person to walk to the robot (ms). */
+export const SOLO_WAIT_MS = 30_000;
+/** The tests done by hand at the robot (the drift test is the robot left alone, so it keeps its own time). */
+export const HANDS_ON_TESTS: ReadonlySet<RobotCheckTestId> = new Set<RobotCheckTestId>(['imuSign', 'switch', 'distance', 'color']);
+
+/**
+ * How long a running test has left (ms), with solo timing: a hands-on test runs at least SOLO_WAIT_MS (or its own
+ * limit, when longer); the switch's window of its own limit starts at its first change (`sinceChangeMs`, null before
+ * one).  The drift test keeps its own limit from Start.
+ */
+export function soloLeftMs(id: RobotCheckTestId, elapsedMs: number, sinceChangeMs: number | null): number {
+  const limit = ROBOT_CHECK_TESTS[id].limitMs;
+  if (!HANDS_ON_TESTS.has(id)) return Math.max(0, limit - elapsedMs);
+  if (id === 'switch' && sinceChangeMs != null) return Math.max(0, limit - sinceChangeMs);
+  return Math.max(0, Math.max(SOLO_WAIT_MS, limit) - elapsedMs);
+}
+
+/** true when a running test ends by itself with solo timing: it passed and ends on a pass, or its time is up. */
+export function soloTestEnds(id: RobotCheckTestId, live: Pick<TestVerdict, 'status'>, elapsedMs: number, sinceChangeMs: number | null): boolean {
+  if (!HANDS_ON_TESTS.has(id)) return testEnds(id, live, elapsedMs);
+  return (ROBOT_CHECK_TESTS[id].endsOnPass && live.status === 'pass') || soloLeftMs(id, elapsedMs, sinceChangeMs) <= 0;
+}
+
+/**
+ * How many of a test's expected readings have been seen so far (a tick plays for each new one): the switch's changes,
+ * the IMU turned into the passing range, the color changed; the distance test ends on its one reading (the done chime).
+ */
+export function soloSeen(id: RobotCheckTestId, live: Pick<TestVerdict, 'status' | 'values'>, samples: SensorSamples): number {
+  switch (id) {
+    case 'switch':
+      return Math.max(0, live.values.changes ?? 0);
+    case 'imuSign':
+      return live.status === 'pass' ? 1 : 0;
+    case 'color': {
+      const c = colorReadings(samples);
+      return c.some((x) => colorChanged(c[0], x)) ? 1 : 0;
+    }
+    default:
+      return 0;
+  }
+}
+
+/** A finished result in solo timing's words: the switch that never changed waited SOLO_WAIT_MS, not its own window. */
+export function soloResult(r: RobotCheckResult): RobotCheckResult {
+  if (r.test !== 'switch' || !/^No change in \d+ s/.test(r.text)) return r;
+  return { ...r, text: r.text.replace(/^No change in \d+ s/, `No change in ${Math.round(Math.max(SOLO_WAIT_MS, ROBOT_CHECK_TESTS.switch.limitMs) / 1000)} s`) };
+}
 
 /** Each result as an icon and a word (the badge class and its mark). */
 const STATUS_LOOK: Record<LiveStatus, { badge: string; mark: string }> = {
@@ -161,6 +218,10 @@ interface Run {
   samples: SensorSamples;
   /** Each field's valueTs when last read (a change adds a reading). */
   seen: Partial<Record<TesterSensorField, number | undefined>>;
+  /** performance.now() at the first expected reading (it starts the switch's window); null before one. */
+  firstChange: number | null;
+  /** How many expected readings were seen (soloSeen): a tick plays for each new one. */
+  heard: number;
 }
 
 /** The current value of each field of a test on a sensor, and whether any changed since `seen`. */
@@ -202,6 +263,7 @@ function TestBlock({
   sensor,
   run,
   live,
+  leftS,
   last,
   reason,
   reasonId,
@@ -213,6 +275,8 @@ function TestBlock({
   sensor: string;
   run: boolean;
   live: TestVerdict | null;
+  /** The running test's time left (whole seconds); null when it is not running. */
+  leftS: number | null;
   last: RobotCheckResult | undefined;
   reason: string | null;
   reasonId?: string;
@@ -282,6 +346,7 @@ function TestBlock({
             <>
               <StatusBadge status={status} />
               <span className="sp-check-text">{text}</span>
+              {leftS != null && <span className="hint mono">{leftS} s left</span>}
             </>
           ) : (
             <span className="sp-check-text">Not run yet.</span>
@@ -431,7 +496,9 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
     if (!keep) return;
     const { reading } = readFields(r.sensor, ROBOT_CHECK_TESTS[r.id].fields, r.seen);
     const samples = addReading(r.samples, reading, performance.now());
-    addRobotCheckResult(finishTest(r.id, r.sensor, samples, Date.now()));
+    const result = soloResult(finishTest(r.id, r.sensor, samples, Date.now()));
+    addRobotCheckResult(result);
+    playCue(result.status === 'pass' || result.status === 'info' ? 'done' : 'fault', getRunSettings());
   };
   useEffect(() => {
     if (!run) return;
@@ -446,9 +513,19 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
         r.seen = ts;
       }
       // the verdict so far, with the values that held until now
-      const verdict = testVerdict(r.id, addReading(r.samples, reading, now), false);
-      if (testEnds(r.id, verdict, now - r.started)) finish(r, true);
-      else setFrame((x) => x + 1);
+      const held = addReading(r.samples, reading, now);
+      const verdict = testVerdict(r.id, held, false);
+      const seen = soloSeen(r.id, verdict, held);
+      const fresh = seen > r.heard;
+      if (fresh) {
+        r.heard = seen;
+        r.firstChange ??= now;
+      }
+      if (soloTestEnds(r.id, verdict, now - r.started, r.firstChange == null ? null : now - r.firstChange)) finish(r, true);
+      else {
+        if (fresh) playCue('tick', getRunSettings());
+        setFrame((x) => x + 1);
+      }
     }, TICK_MS);
     return () => window.clearInterval(id);
   }, [run]);
@@ -461,13 +538,21 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
     const fields = ROBOT_CHECK_TESTS[id].fields;
     const { reading, ts } = readFields(sensor, fields, {});
     const now = performance.now();
-    const r: Run = { id, sensor, started: now, samples: addReading({}, reading, now), seen: ts };
+    const r: Run = { id, sensor, started: now, samples: addReading({}, reading, now), seen: ts, firstChange: null, heard: 0 };
     runRef.current = r;
     setRun(r);
+    // the click is the gesture that lets the cues play
+    prepareCues(getRunSettings());
   };
 
   // the running test's verdict so far, with the values that held until now
   const runLive = run && runRef.current ? testVerdict(run.id, addReading(runRef.current.samples, readFields(run.sensor, ROBOT_CHECK_TESTS[run.id].fields, {}).reading, performance.now()), false) : null;
+  const runLeftS = (() => {
+    const r = runRef.current;
+    if (!run || !r) return null;
+    const now = performance.now();
+    return Math.ceil(soloLeftMs(r.id, now - r.started, r.firstChange == null ? null : now - r.firstChange) / 1000);
+  })();
 
   const report = useSyncExternalStore(subscribeRobotCheck, getRobotCheckReport, getRobotCheckReport);
   const lastOf = (id: RobotCheckTestId, sensor: string) => report?.results.find((x) => x.test === id && x.sensor === sensor);
@@ -506,7 +591,8 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
       <div className="sp-col" style={{ gap: 8 }}>
         <h3 className="sp-section-title">Sensors</h3>
         <span className="hint" id={limitId}>
-          Watch up to {TESTER_WATCH_MAX} sensors at once{full ? ': clear one to watch another' : ''}. Run one test at a time.
+          Watch up to {TESTER_WATCH_MAX} sensors at once{full ? ': clear one to watch another' : ''}. Run one test at a time; a hands-on test waits{' '}
+          {SOLO_WAIT_MS / 1000} s for you.
         </span>
         <div className="sp-dev-grid">
           {sensors.map((s) => {
@@ -536,6 +622,7 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
                       sensor={s.name}
                       run={mine}
                       live={mine ? runLive : null}
+                      leftS={mine ? runLeftS : null}
                       last={lastOf(id, s.name)}
                       reason={reason}
                       reasonId={gate ? statusId : undefined}

@@ -1646,7 +1646,8 @@ async function visitFieldExport(page, combo, p) {
 const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
 
 /**
- * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked, the Run
+ * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked (by the
+ * real Practice stop, its run view counting and stopped; the checkbox with "Require holding the button"), the Run
  * tests step with the forward ramp's test card and its Space card (before and after "The space is clear"), then, through
  * the dev-only seed (src/pages/drivetuning/auditSeed.dev.ts: a made-up session, nothing sent to the robot), the result
  * card, Apply, and Confirm with its before and after table.  No test is started: the audit's combos share one simulator.
@@ -1661,11 +1662,17 @@ async function visitDriveTuning(page, combo, p) {
       return !!r;
     });
     if (!picked) throw new Error('The Kinetic follower profile is not in the Setup step');
-    await page.waitForSelector('[data-safety-check]', { timeout: 3000 });
-    await page.evaluate(() => {
-      const c = document.querySelector('[data-safety-check]');
-      if (c && !c.checked) c.click();
-    });
+    // solo-hw: the Safety card is checked the way a person checks it: the real Practice stop in click mode (the
+    // default), the checkbox only with "Require holding the button"
+    await page.waitForSelector('[data-safety-card] [data-practice-stop], [data-safety-check]', { timeout: 3000 });
+    if (await page.$('[data-safety-check]')) {
+      await page.evaluate(() => {
+        const c = document.querySelector('[data-safety-check]');
+        if (c && !c.checked) c.click();
+      });
+    } else if (!(await practiceStopIn(page, combo, p, '[data-safety-card]', 'Setup: Practice stop'))) {
+      throw new Error('The Safety card has no Practice stop button to press');
+    }
     await settle(page, 250);
     await capture(page, combo, p, 'Setup: Kinetic follower');
   });
@@ -2634,8 +2641,9 @@ const TESTER_CARD = 'section[aria-label="Device Tester"]';
  * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
  * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
  * when no fault latches), (4) the Loop time card, (5) the Device Tester on the simulator: started, the current limit
- * set to 0.1 A (its "free-spinning motor" hint), the first motor held until the guard trips, the latched fault banner
- * and the motor cards with the hold buttons blocked and the last-hold statistics, the "Turn off the current limit?"
+ * set to 0.1 A (its "free-spinning motor" hint), Practice stop (its run view counting and stopped), the first motor's
+ * timed run until the guard trips (its run view counting and with the fault), the latched fault banner and the motor
+ * cards with the Run buttons blocked and the last-run statistics, the "Turn off the current limit?"
  * confirmation (cancelled), and Clear (the card and its motor cards again); then the tester is stopped.  One combo at a time runs the tester, and only in the idle state
  * with no other OpMode active.  (6) Settings > Network > Robot health.
  */
@@ -2734,8 +2742,13 @@ async function visitDeviceTester(page, combo, p) {
     });
     if (!ok) return;
     const tripped = await step(combo, p, 'Device Tester: fault latched', async () => {
+      // solo-hw: the first timed run of the app session waits for Practice stop (its run view is checked as it shows);
+      // the page keeps focus emulated, so the countdown's focus check and blur stop see a focused window
+      await focusPage(page);
+      await practiceStopIn(page, combo, p, TESTER_CARD, 'Device Tester: Practice stop');
       let latched = false;
       for (let attempt = 0; attempt < 2 && !latched; attempt++) {
+        await closeRunView(page);
         await setLimit('0.2');
         await setLimit('0.1');
         await sleep(300);
@@ -2746,19 +2759,31 @@ async function visitDeviceTester(page, combo, p) {
           const r = b.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         }, TESTER_CARD);
-        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device Tester');
-        await page.mouse.move(box.x, box.y);
-        await page.mouse.down();
-        try {
-          latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 5000 }).then(
-            () => true,
-            () => false,
-          );
-        } finally {
-          await page.mouse.up();
+        if (!box) throw new Error('No enabled Run button on a motor card of the Device Tester');
+        // the timed run (solo-hw): one click, the 3 s countdown, then the motor runs until the guard trips (no key or
+        // click while it runs: either would stop it)
+        await page.mouse.click(box.x, box.y);
+        await page.waitForSelector(RUN_VIEW, { timeout: 3000 });
+        if (attempt === 0 && (await page.$(`${RUN_VIEW}.ro-t-count`))) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, counting');
         }
+        latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 10000 }).then(
+          () => true,
+          () => false,
+        );
+        if (!latched) {
+          const why = await page.evaluate((s) => document.querySelector(`${s} .ro-instruction`)?.textContent ?? '', RUN_VIEW);
+          if (attempt === 1) throw new Error(`A timed run with a 0.1 A current limit did not latch a fault in the Device Tester${why ? ` (${why})` : ''}`);
+          continue;
+        }
+        if (await page.waitForSelector(`${RUN_VIEW}.ro-t-fault`, { timeout: 2000 }).then(() => true, () => false)) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, fault');
+        }
+        await closeRunView(page);
       }
-      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device Tester');
+      if (!latched) throw new Error('A timed run with a 0.1 A current limit did not latch a fault in the Device Tester');
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 500);
       await captureHere(page, combo, p, 'Device Tester: fault latched');
@@ -5788,3 +5813,61 @@ async function visitRobotCheck(page, combo, p) {
   }
 }
 // --- end dg-check ---
+
+// --- solo-hw ---
+/**
+ * The run view (SOLO-TESTING-SPEC §2.8) and Practice stop (§2.11) in the audit (solo Phase B, §4.6).  Practice stop is
+ * done for real (its button, then Esc, the way a person stops it), so the Drive Tuning Safety card and the Device
+ * Tester's first timed run need no dev-only path.  Each run view is checked as it shows: while it counts, and as it
+ * ended.  Nothing here starts an OpMode; the Device Tester's timed run stays inside visitDeviceTester (the tester lock).
+ */
+const RUN_VIEW = '[data-run-overlay]';
+
+/**
+ * Emulates a focused page (CDP Emulation.setFocusEmulationEnabled): the combos run side by side, and a run's start gate
+ * asks for a focused window and stops on blur.
+ */
+async function focusPage(page) {
+  try {
+    const cdp = await page.createCDPSession();
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  } catch {
+    await page.bringToFront().catch(() => {});
+  }
+}
+
+/** Closes an ended run view with its Close button (armed a moment after the end); quiet when none shows. */
+async function closeRunView(page) {
+  if (!(await page.$(RUN_VIEW))) return;
+  await sleep(400);
+  await page.evaluate((s) => document.querySelector(`${s} .ro-close`)?.click(), RUN_VIEW);
+  await page.waitForFunction((s) => !document.querySelector(s), { timeout: 5000 }, RUN_VIEW).catch(() => {});
+}
+
+/**
+ * Practice stop for real inside `scope`: its button starts the dry countdown (nothing moves), the run view is checked
+ * while it counts, Esc stops it, and the ended view ("Stopped with Esc. You are ready.") is checked and closed.  False
+ * when `scope` shows no Practice stop button to press (the Device Tester hides its drill once it passed this session).
+ */
+async function practiceStopIn(page, combo, p, scope, label) {
+  const btn = `${scope} [data-practice-stop] .ps-start`;
+  const ready = await page.evaluate((s) => {
+    const b = document.querySelector(s);
+    if (!b || b.disabled) return false;
+    b.scrollIntoView({ block: 'center' });
+    return true;
+  }, btn);
+  if (!ready) return false;
+  await focusPage(page);
+  await page.click(btn);
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-count`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, counting`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, stopped`);
+  await closeRunView(page);
+  return true;
+}
+// --- end solo-hw ---
