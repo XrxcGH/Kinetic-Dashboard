@@ -181,8 +181,8 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
  * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
- * no special case).  It shares the Practice page's flow: Setup, the 3-2-1 after Ready ("3", "2", "1", "Go"), and the
- * match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
+ * no special case).  It shares the Practice page's flow: Setup, the 6 s countdown after Ready ("6" to "1", then
+ * "Go"), and the match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
  * (practice/matchRuntime.ts).  With Follow the robot on (off by default), an Autonomous OpMode start on the robot starts
  * the match, unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows
  * the season.

@@ -557,7 +557,8 @@ function recordingFor(m: Pick<SoundMoment, 'tone' | 'say' | 'firstSound'>): Audi
 /**
  * Plays one moment: the team's file (once per run of its slot), else FIRST's recording (on time, from `firstFromS`),
  * else Kinetic's recording, else Kinetic's tone, else the spoken line through the system voice (or its tone when no
- * voice is installed).  A moment inside a FIRST sound that still plays plays nothing.  A countdown number cuts the
+ * voice is installed).  A moment inside a FIRST sound that still plays plays nothing, and so does a FIRST-only moment
+ * (FIRST's countdown lead-in) when FIRST's recording cannot play.  A countdown number cuts the
  * spoken line still playing, so the countdown keeps its beat.  Returns false when nothing played.
  */
 export function playMoment(m: SoundMoment, settings: SoundSettings = getSoundSettings()): boolean {
@@ -583,6 +584,7 @@ export function playMoment(m: SoundMoment, settings: SoundSettings = getSoundSet
     }
     if (field ? playBuffer(rec, settings, 0, false, field, Math.max(0, m.firstFromS ?? 0)) : playBuffer(rec, settings, delayS, !!m.say)) return true;
   }
+  if (m.firstOnly) return false;
   if (m.tone) return playTone(m.tone, settings, delayS);
   if (m.say && speak(m.say, settings, m.slot === 'countdown')) return true;
   return playTone(fallbackTone(m), settings, delayS);

@@ -7,7 +7,8 @@
 //              behind the line).  The INIT item ticks by itself while the robot reports an Autonomous OpMode in INIT
 //              (never in competition mode, which reads nothing).  Ready works with items unticked: the list is a
 //              reminder, as on the field, where the referee, not a checklist, decides.
-//   Countdown  Ready starts a 3-2-1 (`COUNTDOWN_S`, soundCues.ts); on "Go" the match clock starts (practice/clock.ts).
+//   Countdown  Ready starts the 6 s countdown of FTC Live (`READY_COUNTDOWN_S`, soundCues.ts), its digits 6 down to 1
+//              as on the field's display; on "Go" the match clock starts (practice/clock.ts).
 //              With Follow the robot on, "Go" is the signal to press START, and the robot's Autonomous START starts
 //              the clock (`waiting`).
 //   Early      With Follow the robot off, an Autonomous OpMode that starts before "Go" is kept (`earlyAuto`) and
@@ -15,7 +16,7 @@
 //   Abort      Works in every phase: back to idle, nothing marked (no match has started).
 //
 // Pure and node-importable (no runtime imports).
-import { COUNTDOWN_S } from './soundCues.ts';
+import { READY_COUNTDOWN_S } from './soundCues.ts';
 
 export type FlowPhase = 'idle' | 'setup' | 'countdown' | 'waiting';
 export type ChecklistId = 'placed' | 'initd' | 'drivers';
@@ -41,7 +42,7 @@ export interface FlowState {
   robotInit: string | null;
   /** Local ms of Ready (the countdown's start), or null. */
   readyLt: number | null;
-  /** Local ms of "Go" (Ready + COUNTDOWN_S), or null. */
+  /** Local ms of "Go" (Ready + READY_COUNTDOWN_S), or null. */
   goLt: number | null;
   /** An Autonomous OpMode that started before "Go" (Follow the robot off), or null. */
   earlyAuto: { name: string; lt: number } | null;
@@ -83,7 +84,7 @@ export function checkedCount(state: FlowState): number {
 /** Ready: the countdown starts at `lt` (from Setup only). */
 export function readyFlow(state: FlowState, lt: number): FlowState {
   if (state.phase !== 'setup' || !Number.isFinite(lt)) return state;
-  return { ...state, phase: 'countdown', readyLt: lt, goLt: lt + COUNTDOWN_S * 1000 };
+  return { ...state, phase: 'countdown', readyLt: lt, goLt: lt + READY_COUNTDOWN_S * 1000 };
 }
 
 /**
@@ -107,12 +108,12 @@ export function abortFlow(state: FlowState): FlowState {
   return state.phase === 'idle' && !state.earlyAuto && state.goLt == null ? state : { ...idleFlow(), robotInit: state.robotInit };
 }
 
-/** What a clock shows before the start: the countdown number ("3", "2", "1", "Go"), else null. */
+/** What a clock shows before the start: the countdown's seconds left ("6" down to "1"), then "Go"; else null. */
 export function countdownText(state: FlowState, lt: number): string | null {
   if (state.phase === 'waiting') return 'Go';
   if (state.phase !== 'countdown' || state.readyLt == null) return null;
   const s = (lt - state.readyLt) / 1000;
-  const n = COUNTDOWN_S - Math.floor(Math.max(0, s));
+  const n = READY_COUNTDOWN_S - Math.floor(Math.max(0, s));
   return n >= 1 ? String(n) : 'Go';
 }
 

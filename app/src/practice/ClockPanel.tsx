@@ -3,7 +3,7 @@
 // season cue, the "Hands off" note in the transition, and the sounds.
 //
 //   Flow     Set up match opens Setup (the checklist, practice/matchFlow.ts); Ready (focused, so Enter or Space
-//            presses it) plays the 3-2-1 countdown, and the clock starts on "Go".  Abort works in every phase: Setup and
+//            presses it) plays the 6 s countdown, and the clock starts on "Go".  Abort works in every phase: Setup and
 //            the countdown stop at once, a running match asks first.
 //   Captions Every sound moment is also written under the digits ("3", "Drivers, pick up your controllers", ...).
 //   Sounds   On by default, FIRST's match sounds with Kinetic's own as the fallback: the Sounds switch (off mutes), the
@@ -115,17 +115,20 @@ function SetupChecklist({ flow, follow, competition }: { flow: FlowState; follow
       <p className="pm-next">
         {`${done} of ${CHECKLIST.length} checked. `}
         {follow
-          ? "Ready plays the 3-2-1 countdown. Follow the robot is on, so the match starts when the robot's Autonomous OpMode starts."
-          : 'Ready plays the 3-2-1 countdown, and AUTO starts on Go.'}
+          ? "Ready plays the 6 s countdown. Follow the robot is on, so the match starts when the robot's Autonomous OpMode starts."
+          : 'Ready plays the 6 s countdown, and AUTO starts on Go.'}
       </p>
     </div>
   );
 }
 
-/** A sample of a slot's default sound for the Play button: its first moment in this season (or the plain cue). */
+/**
+ * A sample of a slot's default sound for the Play button: its first moment in this season, or FIRST's countdown from
+ * its start for the countdown (or the plain cue).
+ */
 function sampleMoment(slot: SoundSlot, timing: SeasonTiming): SoundMoment {
   const all = [...countdownSchedule(), ...matchSoundSchedule(timing)];
-  return all.find((m) => m.slot === slot && m.first) ?? { atS: 0, slot, tone: 'cue', say: null, caption: '', first: true };
+  return all.find((m) => m.slot === slot && (m.first || m.firstOnly)) ?? { atS: 0, slot, tone: 'cue', say: null, caption: '', first: true };
 }
 
 /** Sound files: the default sound (FIRST's, else Kinetic's) or the team's own file for each cue. */
@@ -305,7 +308,7 @@ export function ClockPanel({
   } else if (flow.phase === 'setup') {
     actions = (
       <>
-        <button className="btn go" onClick={ready} autoFocus title="Play the 3-2-1 countdown; AUTO starts on Go">
+        <button className="btn go" onClick={ready} autoFocus title="Play the 6 s countdown; AUTO starts on Go">
           <Icon name="play" /> Ready
         </button>
         <button className="btn" onClick={() => void abort()}>
@@ -321,7 +324,7 @@ export function ClockPanel({
     );
   } else {
     actions = (
-      <button className="btn go" ref={takeLostFocus} onClick={setUp} title="Set up the robot, then press Ready for the 3-2-1">
+      <button className="btn go" ref={takeLostFocus} onClick={setUp} title="Set up the robot, then press Ready for the countdown">
         <Icon name="play" /> {view.status === 'ended' ? 'Set up the next match' : 'Set up match'}
       </button>
     );
