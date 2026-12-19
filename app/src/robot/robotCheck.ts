@@ -338,7 +338,7 @@ export function imuSignVerdict(samples: readonly Sample[] | undefined, final: bo
   const s = finite(samples);
   if (s.length < 2) return { status: final ? 'warn' : 'waiting', text: final ? NO_READING : 'Waiting for the yaw reading', detail: '', values: {} };
   const d = yawChange(s);
-  const detail = `yaw ${s[0].v.toFixed(1)}° to ${s[s.length - 1].v.toFixed(1)}° (${signed(d)}°)`;
+  const detail = `Yaw ${s[0].v.toFixed(1)}° to ${s[s.length - 1].v.toFixed(1)}° (${signed(d)}°)`;
   const values = { from: s[0].v, to: s[s.length - 1].v, change: d };
   if (d <= -L.signFallDeg) {
     return { status: 'fail', text: `Yaw fell by ${deg(d)} for a counterclockwise turn: check the IMU's orientation in the robot code`, detail, values };
@@ -384,7 +384,8 @@ export function switchVerdict(samples: readonly Sample[] | undefined, final: boo
   }
   const ups = states.filter((v, i) => i > 0 && v === 1).length;
   const downs = states.filter((v, i) => i > 0 && v === 0).length;
-  const detail = states.map(onOff).join(', ');
+  const seq = states.map(onOff).join(', ');
+  const detail = seq.charAt(0).toUpperCase() + seq.slice(1);
   const values = { changes: states.length - 1 };
   if (ups && downs) return { status: 'pass', text: 'Changed both ways', detail, values };
   if (!final) {
@@ -395,7 +396,7 @@ export function switchVerdict(samples: readonly Sample[] | undefined, final: boo
   const text =
     states.length === 1
       ? `No change in ${L.switchMs / 1000} s (always ${onOff(states[0])}): check the wiring and the port`
-      : `Changed only one way (${detail}): check the wiring and the port`;
+      : `Changed only one way (${seq}): check the wiring and the port`;
   return { status: 'fail', text, detail, values };
 }
 
@@ -464,7 +465,8 @@ export function colorVerdict(samples: SensorSamples, final: boolean): TestVerdic
     }
   }
   const changed = most !== first && colorChanged(first, most);
-  const detail = changed ? `first ${colorText(first)}; then ${colorText(most)}` : `${colorText(first)}`;
+  const firstText = colorText(first);
+  const detail = changed ? `First ${firstText}; then ${colorText(most)}` : firstText.charAt(0).toUpperCase() + firstText.slice(1);
   const values = { firstRed: first.r, firstGreen: first.g, firstBlue: first.b, thenRed: most.r, thenGreen: most.g, thenBlue: most.b };
   if (changed) return { status: final ? 'pass' : 'waiting', text: final ? 'The values changed: both readings are kept for your thresholds' : 'The values changed. Press Done to keep both readings.', detail, values };
   if (!final) return { status: 'waiting', text: 'No change yet: swap the card for a plain surface', detail, values };
@@ -546,7 +548,7 @@ export function resultName(r: Pick<RobotCheckResult, 'test' | 'sensor'>): string
   return `${ROBOT_CHECK_TESTS[r.test].label} (${r.sensor})`;
 }
 
-/** One result in one line: "IMU sign (imu): Pass, Yaw rose by 88°: the sign is right [yaw 1.0° to 89.0° (+88.0°)]". */
+/** One result in one line: "IMU sign (imu): Pass, Yaw rose by 88°: the sign is right [Yaw 1.0° to 89.0° (+88.0°)]". */
 export function resultLine(r: RobotCheckResult): string {
   return `${resultName(r)}: ${STATUS_WORD[r.status]}, ${r.text}${r.detail ? ` [${r.detail}]` : ''}`;
 }

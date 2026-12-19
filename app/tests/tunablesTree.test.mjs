@@ -125,3 +125,44 @@ test('a nested leaf finds its doc by the class that declares it, and the source 
   const mixed = groups().map((g) => ({ ...g, fields: g.fields.map((f, i) => ({ ...f, source: ['kinetic', 'ftcDashboard', 'panels'][i % 3] })) }));
   assert.equal(T.buildTree(mixed)[1].total, 7);
 });
+
+test('row text: the marker word leaves the doc (a note in parentheses is kept), long docs get an excerpt', () => {
+  assert.deepEqual(T.splitDocMarker('TUNE: Heading tolerance in degrees.', 'TUNE'), { text: 'Heading tolerance in degrees.', note: '' });
+  assert.deepEqual(T.splitDocMarker('FIXED (CAD): Wheel base, center to center.', 'FIXED'), { text: 'Wheel base, center to center.', note: 'CAD' });
+  assert.deepEqual(T.splitDocMarker('// VERIFY - measure on the real robot', 'VERIFY'), { text: 'measure on the real robot', note: '' });
+  // no badge, or a doc that does not start with the badge's marker: unchanged
+  assert.deepEqual(T.splitDocMarker('TUNE: x', undefined), { text: 'TUNE: x', note: '' });
+  assert.deepEqual(T.splitDocMarker('Tune this on the field.', 'TUNE'), { text: 'Tune this on the field.', note: '' });
+
+  assert.equal(T.docExcerpt('Short doc.'), null);
+  assert.equal(T.docExcerpt('x'.repeat(T.DOC_LONG)), null);
+  const sentences = 'The flywheel speed for each distance, from the shot table on the robot. ' + 'Add one row per distance you tested, closest first, and keep the speeds in ticks per second. '.repeat(3);
+  assert.equal(T.docExcerpt(sentences), 'The flywheel speed for each distance, from the shot table on the robot.');
+  const words = 'word '.repeat(60).trim();
+  const cut = T.docExcerpt(words);
+  assert.ok(cut.endsWith('word…') && cut.length <= 162, cut);
+});
+
+test('row values: at most 6 significant digits, whole numbers exact, enums unquoted', () => {
+  assert.equal(T.shortValueText(58.92400000000001), '58.924');
+  assert.equal(T.shortValueText(0.1 + 0.2), '0.3');
+  assert.equal(T.shortValueText(2147483647), '2147483647');
+  assert.equal(T.shortValueText([1.23456789, 2]), '[1.23457, 2]');
+  assert.equal(T.shortValueText('RED', 'enum'), 'RED');
+  assert.equal(T.shortValueText('RED', 'String'), '"RED"');
+  assert.equal(T.shortValueText(true), 'true');
+});
+
+test('read-only summary: the count, the most common reason, and its short form', () => {
+  const long = "static final: javac copies the value into the code; remove 'final' to tune it";
+  const fields = [
+    { readOnly: true, readOnlyReason: long },
+    { readOnly: true, readOnlyReason: long },
+    { readOnly: true, readOnlyReason: "static final: remove 'final' to tune it" },
+    { readOnly: false },
+  ];
+  assert.deepEqual(T.readOnlySummary(fields), { count: 3, reason: long, short: 'static final' });
+  assert.deepEqual(T.readOnlySummary([{ readOnly: true }]), { count: 1, reason: '', short: '' });
+  assert.deepEqual(T.readOnlySummary([{ readOnly: true, readOnlyReason: 'Not a supported type' }]), { count: 1, reason: 'Not a supported type', short: '' });
+  assert.deepEqual(T.readOnlySummary([]), { count: 0, reason: '', short: '' });
+});

@@ -168,7 +168,7 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
                   <>
                     <code className="chip">{git.lastCommit.hash.slice(0, 7)}</code> {git.lastCommit.subject}
                     <div className="hint">
-                      {formatWhen(git.lastCommit.date)} by {git.lastCommit.author}
+                      {formatWhen(git.lastCommit.date).replace(/^./, (c) => c.toUpperCase())} by {git.lastCommit.author}
                     </div>
                   </>
                 ) : (

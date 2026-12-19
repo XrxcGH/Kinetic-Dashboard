@@ -189,76 +189,80 @@ export function PadCard(p: PadCardProps) {
       }
     >
       <div className="ctl-pad-body">
-        <div className="ctl-status">
-          {/* a polite status: the chip changes rarely (plugged in, assigned), unlike the readout */}
-          <span className={`badge ${tone.badge}`} role="status">
-            <Icon name={tone.icon} size={13} />
-            {chip.text}
-          </span>
-          <span className="ctl-family">{family.name}</span>
-          {device && (
-            <span className="ctl-device mono" title={device}>
-              {device}
+        <div className="ctl-pad-main">
+          <div className="ctl-status">
+            {/* a polite status: the chip changes rarely (plugged in, assigned), unlike the readout */}
+            <span className={`badge ${tone.badge}`} role="status">
+              <Icon name={tone.icon} size={13} />
+              {chip.text}
             </span>
-          )}
-          <LastInput at={lastInputAt} />
-        </div>
-        {chip.hint && chip.hint !== `Type: ${device}` && <p className="hint ctl-status-hint">{chip.hint}</p>}
-        {source === 'laptop' && laptop.pad?.detection.warning && (
-          <p className="ctl-warn">
-            <Icon name="alert" size={14} /> {laptop.pad.detection.warning}
-          </p>
-        )}
-        {source === 'laptop' && laptop.pad?.detection.note && <p className="hint">{laptop.pad.detection.note}</p>}
-
-        <ControllerDiagram
-          ref={diagram}
-          family={family}
-          bindings={bindings}
-          deadzone={p.deadzone}
-          seen={testOpen ? seen : undefined}
-          driftCheck={testOpen && driftActive}
-          label={`${label} diagram`}
-          reducedMotion={p.reducedMotion}
-          onEdit={onEdit}
-        />
-
-        <div className="ctl-readout mono" ref={readoutRef}>
-          LS x 0.00 y 0.00 · RS x 0.00 y 0.00 · {controlName(family, 'left_trigger')} 0.00 · {controlName(family, 'right_trigger')} 0.00
-        </div>
-        <div className="ctl-pressed" ref={pressedRef} {...(announce ? { 'aria-live': 'polite' as const, role: 'status' } : {})}>
-          Nothing pressed
-        </div>
-        {source === 'laptop' && laptop.pad && <p className="hint">A stick held at power-up reads 0 until it returns to center.</p>}
-        {family.sdkNote && <p className="hint">{family.sdkNote}</p>}
-
-        {offDiagram.length > 0 && (
-          <div className="ctl-offdiagram">
-            <span className="label">Not on the diagram</span>
-            <ul>
-              {offDiagram.map((b) => (
-                <li key={b.id}>
-                  <button type="button" className="btn small ghost" onClick={() => p.onEdit(b.control)}>
-                    <span className="mono">{b.control}</span> · {actionText(b)}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <span className="ctl-family">{family.name}</span>
+            {device && (
+              <span className="ctl-device mono" title={device}>
+                {device}
+              </span>
+            )}
+            <LastInput at={lastInputAt} />
           </div>
-        )}
+          {chip.hint && chip.hint !== `Type: ${device}` && <p className="hint ctl-status-hint">{chip.hint}</p>}
+          {source === 'laptop' && laptop.pad?.detection.warning && (
+            <p className="ctl-warn">
+              <Icon name="alert" size={14} /> {laptop.pad.detection.warning}
+            </p>
+          )}
+          {source === 'laptop' && laptop.pad?.detection.note && <p className="hint">{laptop.pad.detection.note}</p>}
 
-        {testOpen && (
-          <TestPanel
-            key={`${source}-${laptopIndex ?? 'r'}-${family.variant}`}
-            ref={tests}
+          <ControllerDiagram
+            ref={diagram}
             family={family}
-            padLabel={label}
+            bindings={bindings}
             deadzone={p.deadzone}
-            onDeadzone={p.onDeadzone}
-            onSeen={setSeen}
-            onDriftActive={setDriftActive}
+            seen={testOpen ? seen : undefined}
+            driftCheck={testOpen && driftActive}
+            label={`${label} diagram`}
+            reducedMotion={p.reducedMotion}
+            onEdit={onEdit}
           />
-        )}
+        </div>
+
+        <div className="ctl-pad-side">
+          <div className="ctl-readout mono" ref={readoutRef}>
+            LS x 0.00 y 0.00 · RS x 0.00 y 0.00 · {controlName(family, 'left_trigger')} 0.00 · {controlName(family, 'right_trigger')} 0.00
+          </div>
+          <div className="ctl-pressed" ref={pressedRef} {...(announce ? { 'aria-live': 'polite' as const, role: 'status' } : {})}>
+            Nothing pressed
+          </div>
+          {source === 'laptop' && laptop.pad && <p className="hint">A stick held at power-up reads 0 until it returns to center.</p>}
+          {family.sdkNote && <p className="hint">{family.sdkNote}</p>}
+
+          {offDiagram.length > 0 && (
+            <div className="ctl-offdiagram">
+              <span className="label">Not on the diagram</span>
+              <ul>
+                {offDiagram.map((b) => (
+                  <li key={b.id}>
+                    <button type="button" className="btn small ghost" onClick={() => p.onEdit(b.control)}>
+                      <span className="mono">{b.control}</span> · {actionText(b)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {testOpen && (
+            <TestPanel
+              key={`${source}-${laptopIndex ?? 'r'}-${family.variant}`}
+              ref={tests}
+              family={family}
+              padLabel={label}
+              deadzone={p.deadzone}
+              onDeadzone={p.onDeadzone}
+              onSeen={setSeen}
+              onDriftActive={setDriftActive}
+            />
+          )}
+        </div>
       </div>
     </PanelCard>
   );

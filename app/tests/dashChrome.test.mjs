@@ -136,3 +136,19 @@ test('Selection bar (user 2026-12-18): docked in the tab strip\'s tools, so it n
   assert.doesNotMatch(read('src/dashboard/Grid.tsx'), /has-selection/);
   assert.match(dashCss, /\.dash-selection \{[^}]*border: 1px solid var\(--tabstrip-tool-line\);/, 'strip tokens');
 });
+
+test('Side panel over the grid (Fit to window, user 2026-12-18): its insets are the body padding, canvas border, tab strip, and 8 px', () => {
+  const sel = '.dash-body:has(.grid-scroll.fit-window) .side-panel';
+  const inset = (decls, prop) => px(decls, prop)[0];
+  const check = (panel, body, strip) => {
+    const [top, right = top, bottom = top] = px(body, 'padding');
+    const border = Number(rule('.dash-canvas').match(/border:\s*([\d.]+)px/)[1]);
+    assert.equal(inset(panel, 'top'), top + border + px(strip, 'min-height')[0] + 8, 'just under the tab strip');
+    assert.equal(inset(panel, 'right'), right + border + 8);
+    assert.equal(inset(panel, 'bottom'), bottom + border + 8);
+  };
+  const wide = dashCss.slice(dashCss.indexOf('@media (min-width: 861px) {'));
+  check(rule(sel, wide), rule('.dash-body'), rule('.dash-strip'));
+  const shortOverlay = dashCss.slice(dashCss.indexOf('@media (min-width: 861px) and (max-height: 700px)'));
+  check(rule(sel, shortOverlay), rule('.dash-body', shortBlock()), rule('.dash-strip', shortBlock()));
+});

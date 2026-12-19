@@ -1005,7 +1005,7 @@ function ResultCard({
           {a.values.length > 0 && (
             <ul className="dt-detail-list">
               {a.values.map((v) => {
-                const conf = [v.r2 != null ? `R² ${v.r2.toFixed(3)}` : '', v.spread != null ? `spread ${fmtPct(v.spread)}` : '', v.n != null ? `n ${v.n}` : ''].filter(Boolean).join(', ');
+                const conf = [v.r2 != null ? `R² ${v.r2.toFixed(3)}` : '', v.spread != null ? `${v.r2 != null ? 'spread' : 'Spread'} ${fmtPct(v.spread)}` : '', v.n != null ? `n ${v.n}` : ''].filter(Boolean).join(', ');
                 return (
                   <li key={v.key}>
                     <span className="dt-value-label">{v.label}</span>

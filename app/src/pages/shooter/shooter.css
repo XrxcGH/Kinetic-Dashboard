@@ -1,0 +1,29 @@
+/* Shooter & Vision page layout.  The page queries its own content width (.sp-shooter-wrap), not the window, so the
+   side menu's width counts: the two-column grid stacks once the content area is narrower than 1240 px. */
+.sp-shooter-wrap {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+/* A narrow Limelight card puts a full-width camera above the readout instead of a small camera beside it. */
+.sp-shooter-wrap .sp-ll-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+/* The shot table is at least 500 px tall and grows to its row's height, so the chart fills the card. */
+.sp-shot-table-panel > .sp-panel-body > .sp-fill {
+  flex: 1 1 auto;
+  height: auto;
+}
+@container (max-width: 1240px) {
+  .sp-shooter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The quick-run buttons drop under the subtitle instead of sitting between the title and the subtitle. */
+  .sp-shooter-head .toolbar {
+    order: 11;
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}

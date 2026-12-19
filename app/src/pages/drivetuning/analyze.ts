@@ -491,7 +491,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
         const m = known / lateralInPerTick;
         canon.strafeMultiplier = m;
         if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
-          values.push({ key: 'strafeMultiplier', label: 'Strafe multiplier', value: m, units: '', estimator: KINETIC, inches: `strafing needs ${fmtValue(m, 3)} × the wheel travel of driving` });
+          values.push({ key: 'strafeMultiplier', label: 'Strafe multiplier', value: m, units: '', estimator: KINETIC, inches: `Strafing needs ${fmtValue(m, 3)} × the wheel travel of driving` });
         }
       }
     }
@@ -539,9 +539,9 @@ function analyzeSpin(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
       value: written.xPodOffset,
       units: 'in',
       estimator: KINETIC,
-      inches: flipped ? 'positive = right of center' : 'positive = left of center',
+      inches: flipped ? 'Positive = right of center' : 'Positive = left of center',
     });
-    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: written.yPodOffset, units: 'in', estimator: KINETIC, inches: 'positive = forward of center' });
+    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: written.yPodOffset, units: 'in', estimator: KINETIC, inches: 'Positive = forward of center' });
     canon.xPodOffset = fwd;
     canon.yPodOffset = str;
     notes.push(`Solved for the measured ${fmtValue((reading.headingChange * 180) / Math.PI, 4)}° turn, not an assumed 180°.`);
@@ -706,7 +706,7 @@ function analyzeRampLateral(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     values.push({ key: 'lateralInPerTick', label: 'Lateral inches per tick', value: eff * ipt, units: 'in per tick', estimator: RR, r2: fit.r2, n: fit.n });
     canon.lateralInPerTick = eff * ipt;
   } else {
-    values.push({ key: 'strafeMultiplier', label: 'Strafe multiplier', value: 1 / eff, units: '', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `strafing reaches ${fmtPct(eff)} of the forward speed` });
+    values.push({ key: 'strafeMultiplier', label: 'Strafe multiplier', value: 1 / eff, units: '', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `Strafing reaches ${fmtPct(eff)} of the forward speed` });
   }
   const negs = v.filter((x) => x < 0);
   const big = Math.max(...v.map((x) => Math.abs(x)).filter(finite));
@@ -798,7 +798,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   if (rr) {
     if (ipt > 0) values.push({ key: 'trackWidthTicks', label: 'Track width', value: tw / ipt, units: 'ticks', estimator: RR, r2: fit.r2, n: fit.n, inches: `${fmtValue(tw, 4)} in` });
   } else if (finite(tw)) {
-    values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `turn radius ${fmtValue(fit.slope, 4)} in` });
+    values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `Turn radius ${fmtValue(fit.slope, 4)} in` });
   }
   // Three dead wheels, any profile: the parallel pods' lateral separation, which the robot's heading without the IMU
   // divides by (setupModel.headingLengths). Each pod moves at −y·ω; the left pod and the right pod sit on either side

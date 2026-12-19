@@ -383,6 +383,10 @@
   align-items: end;
   min-width: 0;
 }
+/* The Drive and localizer selects: wide enough that no option label is cut by the arrow. */
+.dt-form-grid.dt-form-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
 .dt-field {
   display: flex;
   flex-direction: column;
@@ -558,7 +562,7 @@
 }
 .dt-profile-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--space-2);
 }
 .dt-profile {
@@ -585,6 +589,13 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+/* Measure only: one full-width line under the library cards (title, then the hint beside it when it fits). */
+.dt-profile-row .dt-profile-text {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
 }
 .dt-profile-label {
   font-size: 13.5px;
@@ -639,6 +650,17 @@
   align-items: end;
   min-width: 0;
 }
+/* The four drive motors: two to a row when there is room (front pair, then back pair), names no wider than they need. */
+.dt-motor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dt-motor-grid .dt-motor-row {
+  grid-template-columns: minmax(0, 320px) repeat(auto-fit, minmax(110px, 140px));
+  justify-content: start;
+}
 .dt-diagram {
   width: 100%;
   height: auto;
@@ -655,6 +677,9 @@
   fill: var(--panel-2);
   stroke: var(--text-2);
   stroke-width: 1.5;
+}
+.dt-dg-wheel rect.dt-dg-label-bg {
+  stroke: none;
 }
 .dt-dg-roller,
 .dt-dg-usb {

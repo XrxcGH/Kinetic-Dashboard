@@ -877,7 +877,7 @@ export function TimeChart({
           ctx.textBaseline = 'top';
           for (let s = 0; s <= windowSecs + 1e-9; s += tStep) {
             const x = left + w - (s / windowSecs) * w;
-            const label = s === 0 ? 'now' : `-${formatNumber(s, tStep < 1 ? 1 : 0)} s`;
+            const label = s === 0 ? 'Now' : `-${formatNumber(s, tStep < 1 ? 1 : 0)} s`;
             const half = ctx.measureText(label).width / 2;
             if (s !== 0 && x - half < 0) continue;
             ctx.textAlign = s === 0 ? 'right' : 'center';

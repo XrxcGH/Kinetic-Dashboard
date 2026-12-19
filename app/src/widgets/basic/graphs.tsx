@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
-import { toNumber } from '../../robot/history';
+import { getSeries, latestTime, toNumber } from '../../robot/history';
 import { formatNumber } from '../../lib/format';
 import { SERIES_COLORS } from '../../lib/theme';
 import { useRobot } from '../../robot/store';
@@ -1233,6 +1233,19 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   // The trend keeps the range where a battery lives (11 to 14 V with the default limits), so a sag reads clearly.
   const trendMin = errBelow - 1;
   const trendMax = Math.max(14, warnBelow + 1.4);
+  // The trend draws once it has a history (two samples in its 5 minutes).  The low band shows only when the voltage
+  // came within 1 V of Replace; otherwise a dashed line marks the Replace level.
+  let trendSamples = 0;
+  let trendLow = Infinity;
+  const hist = L.trendH > 0 ? getSeries(topic) : undefined;
+  if (hist) {
+    const from = latestTime() - 300;
+    for (let i = hist.t.length - 1; i >= 0 && hist.t[i] >= from; i--) {
+      trendSamples++;
+      if (hist.v[i] < trendLow) trendLow = hist.v[i];
+    }
+  }
+  const nearLow = trendLow <= errBelow + 1;
   return (
     <div className={`bw-battery ${status}`} style={{ gap: L.gap }} role="group" aria-label={`Battery ${volts} volts, ${word}`}>
       <div className="bw-battery-head" style={{ height: L.headH }}>
@@ -1261,7 +1274,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
         </div>
         {L.ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={L.labels} inset={1} />}
       </div>
-      {L.trendH > 0 && (
+      {L.trendH > 0 && trendSamples >= 2 && (
         <TimeChart
           series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
           width={Math.max(10, width)}
@@ -1272,7 +1285,8 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
           fill
           yMin={trendMin}
           yMax={trendMax}
-          bands={[{ from: trendMin, to: errBelow, color: 'var(--stop-soft)' }]}
+          bands={nearLow ? [{ from: trendMin, to: errBelow, color: 'var(--stop-soft)' }] : undefined}
+          guides={nearLow ? undefined : [{ value: errBelow, color: 'var(--stop)' }]}
           ariaLabel="Battery voltage over the last 5 minutes"
         />
       )}

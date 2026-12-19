@@ -243,9 +243,9 @@ export function modeText(b: Pick<Binding, 'mode' | 'initOnly' | 'confirmed'>): s
 }
 
 const LEGEND: readonly [string, string][] = [
-  ['hold', 'hold = keep pressed'],
-  ['press', 'press = once per press'],
-  ['toggle', 'toggle = press to switch on/off'],
+  ['hold', 'Hold = keep pressed'],
+  ['press', 'Press = once per press'],
+  ['toggle', 'Toggle = press to switch on/off'],
 ];
 
 /** The mode legend for the modes used ('' when none of hold, press, and toggle is used). */

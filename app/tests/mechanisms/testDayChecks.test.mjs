@@ -217,7 +217,7 @@ test('the card reuses the Mechanisms page runner and labels, and Test Day wires 
 
   const page = read('src/pages/TestDayPage.tsx');
   assert.match(page, /if \(appendCapture\(key, itemId, text, new Date\(\)\.toISOString\(\), list\.title\)\) \{\s*setSession\(loadSession\(key, list\)\);/);
-  assert.match(page, /<MechanismChecks steps=\{null\} defaultOpen style=/, 'the welcome screen');
+  assert.match(page, /<MechanismChecks steps=\{null\} defaultOpen \/>/, 'the welcome screen');
   assert.match(page, /<MechanismChecks\s+key=\{session\.file\}\s+steps=\{items\}\s+selected=\{selected\}\s+defaultOpen=\{items\.some\(\(it\) => MECH_CHECKS_STEP_RE\.test\(it\.text\)\)\}\s+onEvidence=\{addEvidence\}/);
   assert.doesNotMatch(page, /<div style=\{\{ margin\w+: [^}]+\}\}>\s*<MechanismChecks/, 'a hidden card leaves no empty spacer');
   assert.match(page, /onClick=\{\(\) => void createStarter\('mechanisms'\)\}/);

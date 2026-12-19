@@ -1051,7 +1051,7 @@ export function ShotSession({
                       )}
                     </td>
                     <td style={{ minWidth: 96 }}>
-                      <input className="sp-cell-input" style={{ fontFamily: 'var(--font-ui)' }} value={s.note} onChange={(e) => update(s.id, { note: e.target.value })} placeholder="note" aria-label={`Note for shot ${i + 1}`} />
+                      <input className="sp-cell-input" style={{ fontFamily: 'var(--font-ui)' }} value={s.note} onChange={(e) => update(s.id, { note: e.target.value })} placeholder="Note" aria-label={`Note for shot ${i + 1}`} />
                     </td>
                     <td>
                       <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>

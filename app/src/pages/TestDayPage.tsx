@@ -162,7 +162,12 @@ export default function TestDayPage() {
       sessionStorage.setItem(UNSAVED_KEY, text);
       sessionStorage.setItem(UNSAVED_NAME_KEY, name);
       setLoadError(null);
-      notify(`Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`, 'info');
+      notify(
+        isElectron
+          ? `Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`
+          : 'Starter checklist opened. In the browser it stays unsaved and exports as a report; the desktop app keeps it in your project.',
+        'info',
+      );
     };
     if (!isElectron) return openUnsaved();
     try {
@@ -305,7 +310,7 @@ export default function TestDayPage() {
         st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : 'OpMode: none',
         Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
-      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(no telemetry: connect to the robot and run the OpMode)'])].join('\n');
+      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(No telemetry: connect to the robot and run the OpMode)'])].join('\n');
       setSession((s) => {
         if (!s) return s;
         const r = s.results[id];
@@ -530,80 +535,96 @@ export default function TestDayPage() {
       </div>
     );
     return (
-      <div className="testday-empty fade-in">
-        <div className="page-header">
-          <h1>Test Day</h1>
-          <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
-        </div>
-        <div className="panel td-welcome">
-          <div className="td-welcome-top">
-            <span className="td-welcome-icon" aria-hidden>
-              <Icon name="clipboard" size={28} />
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
-              <p>
-                Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
-                work through next to the live robot. Results are saved as you go, and they export as a report.
-              </p>
-            </div>
+      <div className="testday-empty-wrap">
+        <div className="testday-empty fade-in">
+          <div className="page-header">
+            <h1>Test Day</h1>
+            <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
           </div>
-          <ul className="td-features">
-            {FEATURES.map((f) => (
-              <li key={f.text}>
-                <Icon name={f.icon} />
-                <span>{f.text}</span>
-              </li>
-            ))}
-          </ul>
-          {loadError && (
-            <div className="td-alert" role="alert">
-              <Icon name="alert" />
-              <span>{loadError}</span>
-            </div>
-          )}
-          {candidates.length === 0 && starterPicker}
-          <div className="row td-welcome-actions">
-            <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
-              <Icon name="folder" /> Open a checklist…
-            </button>
-            <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
-              <Icon name="robot" /> Drive Tuning
-            </button>
-            <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
-              <Icon name="chart" /> Mechanisms
-            </button>
-            {isElectron && !projectDir && (
-              <button className="btn ghost" onClick={() => void chooseProjectDir()}>
-                Choose the project folder
-              </button>
-            )}
-          </div>
-          {candidates.length === 0 && (
-            <p className="hint td-welcome-note">
-              {projectDir
-                ? `No checklist in this project yet. The starter covers the battery, hardware names, driving, mechanisms, and autonomous${
-                    connected ? ", and names this robot's OpModes" : ''
-                  }. It is saved as docs/${AUTO_NAMES[0]}, so you can edit it and commit it with your code.`
-                : 'The starter covers the battery, hardware names, driving, mechanisms, and autonomous. Choose the project folder to keep it in docs/TEST_DAY.md.'}
-            </p>
-          )}
-          {candidates.length > 0 && starterPicker}
-          {candidates.length > 0 && (
-            <div className="col">
-              <span className="label">Checklists in your project</span>
-              <div className="testday-candidates stagger">
-                {candidates.map((c) => (
-                  <button key={c} className="td-candidate" title={c} onClick={() => void load(c)}>
-                    <Icon name="file" />
-                    <span className="truncate">{c.slice(projectDir.length + 1)}</span>
-                  </button>
-                ))}
+          <div className="panel td-welcome">
+            <div className="td-welcome-top">
+              <span className="td-welcome-icon" aria-hidden>
+                <Icon name="clipboard" size={28} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
+                <p>
+                  Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
+                  work through next to the live robot. Results are saved as you go, and they export as a report.
+                </p>
               </div>
             </div>
-          )}
+            <ul className="td-features">
+              {FEATURES.map((f) => (
+                <li key={f.text}>
+                  <Icon name={f.icon} />
+                  <span>{f.text}</span>
+                </li>
+              ))}
+            </ul>
+            {loadError && (
+              <div className="td-alert" role="alert">
+                <Icon name="alert" />
+                <span>{loadError}</span>
+              </div>
+            )}
+            {candidates.length === 0 && starterPicker}
+            <div className="row td-welcome-actions">
+              <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
+                <Icon name="folder" /> Open a checklist…
+              </button>
+              <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
+                <Icon name="robot" /> Drive Tuning
+              </button>
+              <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
+                <Icon name="chart" /> Mechanisms
+              </button>
+              {isElectron && !projectDir && (
+                <button className="btn ghost" onClick={() => void chooseProjectDir()}>
+                  Choose the project folder
+                </button>
+              )}
+            </div>
+            {candidates.length === 0 && (
+              <p className="hint td-welcome-note">
+                {projectDir
+                  ? `No checklist in this project yet. The starter covers the battery, hardware names, driving, mechanisms, and autonomous${
+                      connected ? ", and names this robot's OpModes" : ''
+                    }. It is saved as docs/${AUTO_NAMES[0]}, so you can edit it and commit it with your code.`
+                  : isElectron
+                    ? `The starter covers the battery, hardware names, driving, mechanisms, and autonomous. Choose the project folder to keep it in docs/${AUTO_NAMES[0]}.`
+                    : `The starter covers the battery, hardware names, driving, mechanisms, and autonomous. In the browser it opens unsaved and exports as a report; the desktop app keeps it in docs/${AUTO_NAMES[0]} in your project.`}
+              </p>
+            )}
+            {candidates.length > 0 && starterPicker}
+            {candidates.length > 0 && (
+              <div className="col">
+                <span className="label">Checklists in your project</span>
+                <div className="testday-candidates stagger">
+                  {candidates.map((c) => {
+                    // The file name first (it is what tells checklists apart), then its folder, muted.
+                    const rel = c.slice(projectDir.length + 1).replace(/\\/g, '/');
+                    const cut = rel.lastIndexOf('/');
+                    return (
+                      <button key={c} className="td-candidate" title={c} onClick={() => void load(c)}>
+                        <Icon name="file" />
+                        <span className="td-candidate-text">
+                          <span className="td-candidate-name">{rel.slice(cut + 1)}</span>
+                          {cut > 0 && (
+                            <span className="td-candidate-dir truncate" data-audit-allow-truncate="">
+                              {rel.slice(0, cut)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+          <MechanismChecks steps={null} defaultOpen />
         </div>
-        <MechanismChecks steps={null} defaultOpen style={{ marginTop: 'var(--space-4, 16px)' }} />
       </div>
     );
   }
@@ -743,19 +764,19 @@ export default function TestDayPage() {
             </label>
             <span className="td-keys" aria-label="Keyboard shortcuts">
               <span>
-                <span className="kbd">P</span> pass
+                <span className="kbd">P</span> Pass
               </span>
               <span>
-                <span className="kbd">F</span> fail
+                <span className="kbd">F</span> Fail
               </span>
               <span>
-                <span className="kbd">S</span> skip
+                <span className="kbd">S</span> Skip
               </span>
               <span>
-                <span className="kbd">U</span> undo
+                <span className="kbd">U</span> Undo
               </span>
               <span>
-                <span className="kbd">J</span> <span className="kbd">K</span> next, previous
+                <span className="kbd">J</span> <span className="kbd">K</span> Next, previous
               </span>
             </span>
           </div>

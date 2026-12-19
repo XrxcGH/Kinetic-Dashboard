@@ -12,7 +12,7 @@ import {
   bindingsCsv, copyAsJava, csvField, findProfileByName, importProfile, javaString, parseProfileJson, profileJsonText,
 } from '../../src/controllers/bindingsIO.ts';
 import {
-  controlMapTopics, copyRobotLabels, matchRobotMap, mergedView, parseControlMapValue, robotBindings, robotMaps,
+  controlMapTopics, copyRobotLabels, fallbackRobotOpMode, matchRobotMap, mergedView, parseControlMapValue, robotBindings, robotLabeledOpModes, robotMaps,
 } from '../../src/controllers/importRobot.ts';
 import { applyTunableSuggestions, isControlEnum, suggestFromTunables, tunableLabel } from '../../src/controllers/importTunables.ts';
 import { actionCandidates, profileActions, robotActions, suggestActions } from '../../src/controllers/actionSuggest.ts';
@@ -174,6 +174,21 @@ test('ControlMapValue import: topics by role or prefix, JSON text or object, com
   const allTeleOps = { topic: 'Team/All', value: { v: 1, name: ALL_TELEOPS, bindings: [] } };
   assert.equal(matchRobotMap([allTeleOps], 'TeleOp Red'), allTeleOps);
   assert.deepEqual(robotActions(maps), ['Drive', 'Feed', 'Reset heading', 'Flywheel']);
+});
+
+test('no OpMode running and no map for every OpMode: the last one run, else the first labeled TeleOp', () => {
+  const rm = (name, opMode) => ({ topic: `Kinetic/Controls/${name}`, value: { v: 1, name, ...(opMode ? { opMode } : {}), bindings: [] } });
+  const maps = [rm('Robot Check'), rm('Main TeleOp'), rm('Tuner map', 'Arm Tuner')];
+  assert.deepEqual(robotLabeledOpModes(maps), ['Robot Check', 'Main TeleOp', 'Arm Tuner']);
+  const teleOps = ['Main TeleOp', 'Robot Check', 'Arm Tuner'];
+  assert.deepEqual(fallbackRobotOpMode(maps, 'Arm Tuner', teleOps), { opMode: 'Arm Tuner', why: 'last' });
+  assert.deepEqual(fallbackRobotOpMode(maps, 'Not labeled', teleOps), { opMode: 'Main TeleOp', why: 'first' });
+  assert.deepEqual(fallbackRobotOpMode(maps, null, ['Other TeleOp', 'Robot Check']), { opMode: 'Robot Check', why: 'first' });
+  assert.equal(fallbackRobotOpMode(maps, null, ['Other TeleOp']), null);
+  assert.equal(fallbackRobotOpMode([], 'Main TeleOp', teleOps), null);
+  // a map for every OpMode (Kinetic.controls() "Default") is what the page shows: no fallback
+  assert.equal(fallbackRobotOpMode([...maps, rm('Default')], 'Main TeleOp', teleOps), null);
+  assert.deepEqual(robotLabeledOpModes([...maps, rm('Default'), rm(ALL_TELEOPS)]), ['Robot Check', 'Main TeleOp', 'Arm Tuner']);
 });
 
 test('merge precedence: user > robot > guesses', () => {

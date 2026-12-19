@@ -73,13 +73,26 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* a long list scrolls inside the card instead of filling the page */
+  max-height: 340px;
+  overflow: auto;
+}
+.vp-pipes-more {
+  align-self: flex-start;
+}
+.vp-pipes-chev {
+  transform: rotate(90deg);
+  transition: transform var(--dur) var(--ease);
+}
+.vp-pipes-more[aria-expanded='true'] .vp-pipes-chev {
+  transform: rotate(-90deg);
 }
 .vp-pipe {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--panel-2);
@@ -94,8 +107,9 @@
 }
 .vp-pipe-text {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   min-width: 0;
 }
 .vp-pipe-desc {
@@ -145,7 +159,8 @@
 .vp-tools {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 280px));
+  justify-content: start;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -271,6 +286,10 @@
 }
 .vp-focus:focus-visible {
   box-shadow: var(--focus-ring);
+}
+/* The Limelight card's status and result tiles keep a readable width instead of stretching across a wide card. */
+.vp-ll .sp-stats.dense {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 200px));
 }
 /* The S17 cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
 .sp-stats.dense.vp-stats {

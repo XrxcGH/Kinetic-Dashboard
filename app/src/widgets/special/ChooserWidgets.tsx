@@ -10,7 +10,7 @@ import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import { Row, TopicListInput } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
-import { shortName, WidgetState } from '../basic/common';
+import { shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
 import './chooser.css';
 
@@ -107,12 +107,16 @@ export function ChooserGroup({ topics, compact }: { topics: string[] | null; com
   const list = pick(topics, auto);
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
+  const opModeSeen = useOpModeSeen();
   const State = compact ? InlineState : WidgetState;
   const offlineHint = 'Connect to the robot to choose its route, alliance, and other options.';
   // Both forms say so when the robot answers without the Kinetic library (WidgetState's own offline title, or InlineState's).
   if (!live) return compact ? <InlineState kind="offline" what="its choosers" title="Waiting for the robot" hint={offlineHint} /> : <WidgetState kind="offline" hint={offlineHint} />;
   if (!list.length)
-    return listed ? (
+    // Robot code usually offers its choosers in an Autonomous OpMode's INIT, so before one runs the list says "yet".
+    return listed && !opModeSeen ? (
+      <State kind="waiting" icon="list" title="No choosers yet" hint="Choosers usually appear when an Autonomous OpMode is in INIT." />
+    ) : listed ? (
       <State
         kind="empty"
         icon="list"

@@ -88,7 +88,7 @@ function Reading({ row, prop, value, format, missing }: { row: HubRow; prop: Hub
 
 function hubRole(row: HubRow): string | null {
   if (row.parent == null) return null;
-  return row.parent ? 'parent' : 'child (RS485)';
+  return row.parent ? 'Parent' : 'Child (RS485)';
 }
 
 function Verdict({ v }: { v: { icon: string; text: string; tone: string } }) {
@@ -227,7 +227,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
         <span className="diag-hub-name" title={r.name}>
           {r.name}
         </span>
-        <span className="hint">{[role, r.address != null ? `address ${r.address}` : null, blink].filter(Boolean).join(' · ') || 'Not reported'}</span>
+        <span className="hint">{[role, r.address != null ? `Address ${r.address}` : null, blink].filter(Boolean).join(' · ') || 'Not reported'}</span>
         {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} />}
       </div>
     );
@@ -235,7 +235,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
   const inputCell = (r: HubRow) => (
     <div className="diag-stack">
       <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
-      {r.minInputV != null && <span className="hint">min {volts(r.minInputV)} since INIT</span>}
+      {r.minInputV != null && <span className="hint">Min {volts(r.minInputV)} since INIT</span>}
       <Verdict v={hubVerdict(r, opRunning, brownoutAt(r.name))} />
     </div>
   );
@@ -372,9 +372,18 @@ const MOTOR_CURRENT_MAX_HZ = 5;
 /**
  * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
- * the Hardware page's Live readings run at 5 Hz or slower; otherwise one line says so.
+ * the Hardware page's Live readings run at 5 Hz or slower; otherwise one line says so.  With `page` (the Hardware
+ * page itself) the line points to the control at the top of this page instead of naming the page.
  */
-export function MotorCurrentTable({ title }: { /** A heading over the bars or the hint (the Hubs card). */ title?: string }) {
+export function MotorCurrentTable({
+  title,
+  page,
+}: {
+  /** A heading over the bars or the hint (the Hubs card). */
+  title?: string;
+  /** Shown on the Hardware page, where its Live readings control is. */
+  page?: boolean;
+}) {
   const live = useRobotLive();
   const replay = useRobot((s) => s.source === 'replay');
   const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
@@ -405,7 +414,9 @@ export function MotorCurrentTable({ title }: { /** A heading over the bars or th
         <span>
           {fast
             ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
-            : `Turn on the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
+            : page
+              ? `Motor current needs Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Turn them on at the top of this page.`
+              : `Turn on the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
         </span>
       </div>
     );

@@ -43,7 +43,8 @@ export interface CoexistRow {
   unknown: boolean;
 }
 
-const NOTHING = 'Nothing.';
+/** The advice when nothing needs changing (the card drops its What to do column when every row says this). */
+export const NOTHING = 'Nothing.';
 
 /**
  * The robot is on 5810 with NextFTC in the code because its settings say so (nextFtc 'keep'; with 'yield' the robot
@@ -154,7 +155,7 @@ export const COEXIST_TOOLS: readonly CoexistTool[] = [
     ids: ['pedroAutoTune'],
     name: 'Pedro Pathing AutoTune',
     parts: { pedroAutoTune: null },
-    ports: () => '10158 and 12649, only while its AutoTune OpMode runs.',
+    ports: () => '10158 and 12649, while the Robot Controller app runs.',
     kinetic: () => 'Lists it. The Pedro Pathing tuner card opens its page.',
     advice: () => NOTHING,
   },

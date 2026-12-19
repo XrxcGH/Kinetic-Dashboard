@@ -10,6 +10,7 @@ import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTar
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
 import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
+import { DesktopOnly } from './code/DesktopOnly';
 import { prefersReducedMotion } from '../lib/a11y';
 import { joinPath, sameFile } from '../lib/paths';
 import './code/code.css';
@@ -37,12 +38,10 @@ export default function DocsPage() {
           <h1>Help</h1>
           <span className="page-sub">How to use {PRODUCT}, and your project’s own docs.</span>
         </header>
-        <div className="panel">
-          <EmptyState icon="book" title="Help opens in the desktop app">
-            The help pages are read from disk in the {PRODUCT} desktop app. In a browser, read the markdown files in the{' '}
-            <code className="chip">docs</code> folder of the {PRODUCT} repository.
-          </EmptyState>
-        </div>
+        <DesktopOnly icon="book" title="Help opens in the desktop app" docsLink>
+          The help pages are read from disk in the {PRODUCT} desktop app. In a browser, read the Markdown files in the{' '}
+          <code className="chip">docs</code> folder of the {PRODUCT} repository.
+        </DesktopOnly>
       </div>
     );
   }
@@ -304,15 +303,20 @@ function DocsDesktop() {
                 <span className="badge info">
                   {currentEntry?.group === 'project' ? 'Project' : currentEntry?.group === 'app' ? PRODUCT : currentEntry?.group === 'example' ? 'Example' : 'File'}
                 </span>
-                <PathText path={current.path} />
-                <button
-                  className="btn ghost small"
-                  onClick={() => void native.shell.openPath(current.path)}
-                  aria-label="Open this file in its default editor"
-                  title="Open the markdown file in its default editor"
-                >
-                  <Icon name="pencil" size={14} /> Open file
-                </button>
+                {/* A built-in guide lives in the install folder: its path and an editor tell the reader nothing. */}
+                {currentEntry?.group !== 'app' && (
+                  <>
+                    <PathText path={current.path} />
+                    <button
+                      className="btn ghost small"
+                      onClick={() => void native.shell.openPath(current.path)}
+                      aria-label="Open this file in its default editor"
+                      title="Open the Markdown file in its default editor"
+                    >
+                      <Icon name="pencil" size={14} /> Open file
+                    </button>
+                  </>
+                )}
               </div>
               {currentEntry?.group === 'example' && (
                 <Callout kind="info" className="docs-example-note">

@@ -154,6 +154,10 @@ export function showGridChoice(mode: ShowGridMode): boolean | undefined {
   return mode === 'on' ? true : mode === 'off' ? false : undefined;
 }
 
+/** The name of the layout Kinetic makes on first start (earlier versions called it "default"; layoutStore renames it). */
+export const DEFAULT_LAYOUT_NAME = 'Default';
+/** The name earlier versions gave the first-start layout. */
+export const OLD_DEFAULT_LAYOUT_NAME = 'default';
 /** The name File > New layout… suggests ("New layout 2" and so on when it is taken; freeLayoutName). */
 export const NEW_LAYOUT_NAME = 'New layout';
 /** The name of the one tab a new layout starts with (the name the New tab dialog suggests for a first tab). */

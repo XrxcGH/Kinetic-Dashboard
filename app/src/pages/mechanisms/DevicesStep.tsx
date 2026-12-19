@@ -343,7 +343,7 @@ export function Issues({ list }: { list: Issue[] }) {
 export function ProvenanceTag({ source }: { source: Provenance | 'estimate' | null }) {
   if (!source) return null;
   const word = source === 'estimate' ? 'estimated' : source;
-  return <span className={`mx-tag mx-tag-${word}`}>{word}</span>;
+  return <span className={`mx-tag mx-tag-${word}`}>{word.charAt(0).toUpperCase() + word.slice(1)}</span>;
 }
 
 /**

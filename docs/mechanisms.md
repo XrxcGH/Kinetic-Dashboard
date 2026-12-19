@@ -31,8 +31,8 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 
 | Part | What it shows |
 |---|---|
-| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. |
-| Mechanism cards | One card per mechanism with its type and status (calibrated, checked, tuned, saved), plus **New mechanism**. |
+| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. With nothing open yet, **Open project folder** (desktop app only) and **Open from the robot** (while a robot is connected) open the project with the mechanisms set up before. |
+| Mechanism cards | One card per mechanism with its type and status (calibrated, checked, tuned, saved), plus **New mechanism**. With no mechanisms yet, the page shows the six steps and a **New mechanism** button instead. |
 | Steps (left) | **Type**, **Devices**, **Calibrate**, **Check**, **Tune**, and **Save**, each with an icon and words: done, needs attention, blocked, to do, not needed for this type, or locked. |
 | Step body (middle) | The step's cards. A robot test is a card: what will move and how far, the power cap, the inputs with their limits, its **Start** (and its own **STOP** while its countdown or run is going), then the result with the values it found, or the reason it stopped and a fix. |
 | Safety (right) | Competition mode, the robot connection, whether **Kinetic Mechanism Tuning** is ready, the battery, the gamepad remote, the power cap, the soft limits, and **Robot on blocks / mechanism free to move**. |

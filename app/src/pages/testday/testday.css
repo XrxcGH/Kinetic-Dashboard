@@ -55,8 +55,25 @@
 }
 
 /* ---------------------------------------------------------------- welcome (no checklist yet) */
+/* Its own container (the testday containers do not wrap the welcome screen): a wide window puts the Mechanism checks
+   beside the welcome card instead of leaving half the page empty. */
+.testday-empty-wrap {
+  container: testday-welcome / inline-size;
+}
 .testday-empty {
-  max-width: 860px;
+  max-width: 1440px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+  align-items: start;
+}
+@container testday-welcome (min-width: 1200px) {
+  .testday-empty {
+    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  }
+  .testday-empty > .page-header {
+    grid-column: 1 / -1;
+  }
 }
 .td-welcome {
   display: flex;
@@ -115,8 +132,13 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2, 8px);
+}
+@container testday-welcome (max-width: 560px) {
+  .td-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .td-features li {
   display: flex;
@@ -132,6 +154,9 @@
 }
 .td-features li > .kicon {
   color: var(--accent);
+}
+.td-features li > span {
+  text-wrap: balance;
 }
 .td-alert {
   display: flex;
@@ -151,7 +176,7 @@
 }
 .testday-candidates {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 6px;
   max-height: 264px;
   overflow: auto;
@@ -175,7 +200,23 @@
     color var(--dur-fast, 120ms) var(--ease, ease-out), transform var(--dur-fast, 120ms) var(--ease, ease-out);
 }
 .td-candidate > .kicon {
+  flex: none;
   color: var(--accent);
+}
+.td-candidate-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.td-candidate-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.td-candidate-dir {
+  font-size: 12px;
+  color: var(--muted);
 }
 .td-candidate:hover {
   background: var(--panel-hover);

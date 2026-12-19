@@ -4,7 +4,7 @@
 import { lazy, Suspense } from 'react';
 import { isElectron } from '../lib/ipc';
 import { PRODUCT } from '@shared/names';
-import { EmptyState } from '../components/pageKit';
+import { DesktopOnly } from './code/DesktopOnly';
 
 /** The page is full-bleed (App.tsx FILL_PAGES), so the fallbacks pad themselves. */
 const PAD = { height: '100%', overflow: 'auto', padding: 'var(--page-pad)' } as const;
@@ -17,13 +17,11 @@ export default function EditorPage() {
       <div className="fade-in" style={PAD}>
         <header className="page-header">
           <h1>Code Editor</h1>
-          <span className="page-sub">Edit, check, and build your robot code</span>
+          <span className="page-sub">Edit, check, and build your robot code without Android Studio.</span>
         </header>
-        <div className="panel">
-          <EmptyState icon="desktop" title="Desktop app only">
-            The editor reads and writes your project folder, so it needs the {PRODUCT} desktop app.
-          </EmptyState>
-        </div>
+        <DesktopOnly title="Desktop app only">
+          The editor reads and writes your project folder, so it needs the {PRODUCT} desktop app.
+        </DesktopOnly>
       </div>
     );
   }

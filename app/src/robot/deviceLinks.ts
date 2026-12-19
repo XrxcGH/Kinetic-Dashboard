@@ -87,14 +87,14 @@ export function connectionText(d: DeviceInfo, devices: readonly DeviceInfo[]): s
   const bus = d.bus != null && Number.isFinite(d.bus) ? d.bus : i2cBusOf(conn);
   const place = bus != null ? `I2C bus ${bus}` : portText(d);
   if (hub) return place ? `${hub}, ${place}` : hub;
-  if (onModule && place) return place;
+  if (onModule && place) return place.charAt(0).toUpperCase() + place.slice(1);
   const ip = ipAddressOf(conn);
   if (d.link === 'ethernet' || d.link === 'usb-network' || (!onModule && ip)) {
     const label = networkLinkOf(d) === 'ethernet' ? 'Ethernet' : 'USB (network)';
     return ip ? `${label}, ${ip}` : label;
   }
   if (d.link === 'usb' || (!onModule && /\busb\b/i.test(conn))) return 'USB';
-  if (place) return place;
+  if (place) return place.charAt(0).toUpperCase() + place.slice(1);
   return conn;
 }
 

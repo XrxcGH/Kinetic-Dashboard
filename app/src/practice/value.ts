@@ -561,13 +561,13 @@ export function fmt(n: number): string {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
-/** "about +6 points per match" (expected-points style); "less than 1 point per match" for a small gain. */
+/** "About +6 points per match" (expected-points style); "Less than 1 point per match" for a small gain. */
 export function aboutText(delta: number | null): string {
   if (delta === null || !Number.isFinite(delta)) return 'Not available';
   const r = Math.round(delta);
-  if (r === 0) return delta > 0 ? 'less than 1 point per match' : 'no change';
+  if (r === 0) return delta > 0 ? 'Less than 1 point per match' : 'No change';
   const sign = r > 0 ? '+' : '−';
-  return `about ${sign}${Math.abs(r)} ${Math.abs(r) === 1 ? 'point' : 'points'} per match`;
+  return `About ${sign}${Math.abs(r)} ${Math.abs(r) === 1 ? 'point' : 'points'} per match`;
 }
 
 // ------------------------------------------------------------------------------------------------ the whole estimate

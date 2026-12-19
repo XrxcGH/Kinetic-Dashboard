@@ -37,6 +37,9 @@ function TeamCard() {
   const [team, setTeam] = useTeamIdentity();
   const numberRef = useRef<HTMLInputElement>(null);
   const empty = !team.number && !team.name;
+  // A robot named the FTC way ("12345-RC") offers its digits, filled in only on click.
+  const robotName = useRobot((s) => s.hello?.robot.name);
+  const suggested = !team.number ? /^(\d{1,6})-RC$/.exec(robotName ?? '')?.[1] : undefined;
   return (
     <Card id="team" title="Team" sub="Shown in the status bar and on exported images." icon={IC.robot} wide>
       <div className="settings-rows">
@@ -52,6 +55,19 @@ function TeamCard() {
             normalize={normalizeTeamNumber}
             onCommit={(number) => setTeam({ number })}
           />
+          {suggested && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                setTeam({ number: normalizeTeamNumber(suggested) });
+                // the button goes away, so the focus moves to the filled field instead of getting lost
+                numberRef.current?.focus();
+              }}
+            >
+              Use {suggested} from the robot name
+            </button>
+          )}
         </Row>
         <Row label="Team name" hint={`Optional, up to ${TEAM_NAME_MAX_LENGTH} characters.`} htmlFor="set-team-name">
           <TeamField
@@ -62,20 +78,21 @@ function TeamCard() {
             normalize={normalizeTeamName}
             onCommit={(name) => setTeam({ name })}
           />
+          {!empty && (
+            <button
+              type="button"
+              className="btn ghost small"
+              title="Clear the team number and name"
+              onClick={() => {
+                setTeam({ number: '', name: '' });
+                // the button goes away, so the focus moves to the first field instead of getting lost
+                numberRef.current?.focus();
+              }}
+            >
+              Clear
+            </button>
+          )}
         </Row>
-      </div>
-      <div className="toolbar settings-actions">
-        <button
-          className="btn ghost"
-          disabled={empty}
-          onClick={() => {
-            setTeam({ number: '', name: '' });
-            // the button turns disabled, so the focus moves to the first field instead of getting lost
-            numberRef.current?.focus();
-          }}
-        >
-          Clear
-        </button>
       </div>
     </Card>
   );

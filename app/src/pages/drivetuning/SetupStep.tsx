@@ -302,7 +302,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         <h3 id={`${formId}-drive`} className="dt-card-title">
           Drive and localizer
         </h3>
-        <div className="dt-form-grid">
+        <div className="dt-form-grid dt-form-wide">
           <label className="dt-field">
             <span>Drive</span>
             <select className="select small" value={setup.drive} onChange={(e) => edit({ drive: e.target.value as DriveSetup['drive'] })}>
@@ -350,7 +350,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                         <td className="mono">
                           {valueText(codeValues[t.id])} {t.units && codeValues[t.id] !== undefined ? <span className="dt-units">{t.units}</span> : null}
                         </td>
-                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'not found' : '—')}</td>
+                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'Not found' : '—')}</td>
                         <td>{APPLIES_SHORT[t.applies]}</td>
                       </tr>
                     ))}
@@ -384,6 +384,14 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         <p className="dt-small-note">
           Use the names from the robot&rsquo;s configuration (Driver Station, Configure Robot). Set each direction the way your code sets it.
         </p>
+        {!project && !reading && (
+          <p className="dt-inline-note dt-note-warn" data-directions-unread>
+            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+            {isElectron
+              ? 'Kinetic has not read your code yet, so every direction starts as Forward. Read the project above, or set each one to match your code.'
+              : 'Kinetic could not read your code here, so every direction starts as Forward. Set each one to match your code, or run the Directions test first.'}
+          </p>
+        )}
         <div className="dt-hw">
           <CornerDiagram setup={setup} />
           <div className="dt-hw-fields">
@@ -392,21 +400,23 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                 <option key={n} value={n} />
               ))}
             </datalist>
-            {CORNERS.map((c) => (
-              <div key={c} className="dt-motor-row">
-                <label className="dt-field">
-                  <span>{labels[c]} motor</span>
-                  <input className="input small" list={`${formId}-motors`} value={setup.motors[c].name} onChange={(e) => editMotor(c, { name: e.target.value })} spellCheck={false} />
-                </label>
-                <label className="dt-field dt-field-dir">
-                  <span>Direction</span>
-                  <select className="select small" value={setup.motors[c].direction} onChange={(e) => editMotor(c, { direction: e.target.value as 'FORWARD' | 'REVERSE' })}>
-                    <option value="FORWARD">Forward</option>
-                    <option value="REVERSE">Reverse</option>
-                  </select>
-                </label>
-              </div>
-            ))}
+            <div className="dt-motor-grid">
+              {CORNERS.map((c) => (
+                <div key={c} className="dt-motor-row">
+                  <label className="dt-field">
+                    <span>{labels[c]} motor</span>
+                    <input className="input small" list={`${formId}-motors`} value={setup.motors[c].name} onChange={(e) => editMotor(c, { name: e.target.value })} spellCheck={false} />
+                  </label>
+                  <label className="dt-field dt-field-dir">
+                    <span>Direction</span>
+                    <select className="select small" value={setup.motors[c].direction} onChange={(e) => editMotor(c, { direction: e.target.value as 'FORWARD' | 'REVERSE' })}>
+                      <option value="FORWARD">Forward</option>
+                      <option value="REVERSE">Reverse</option>
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
             {LOCALIZER_JOBS[setup.localizer].map((j) => (
               <label key={j.job} className="dt-field">
                 <span>{j.label}</span>

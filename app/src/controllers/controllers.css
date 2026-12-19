@@ -53,6 +53,11 @@
 .ctl-chevron {
   flex: none;
 }
+/* Wraps onto its own line before it gets narrow (words are never split). */
+.ctl-map-hint {
+  flex: 0 1 auto;
+  min-width: min(100%, 240px);
+}
 .ctl-sourcebar-spacer {
   flex: 1 1 0;
 }
@@ -105,12 +110,27 @@
 }
 .ctl-pad {
   min-width: 0;
+  container-type: inline-size;
+  container-name: ctl-pad;
 }
-.ctl-pad-body {
+.ctl-pad-body,
+.ctl-pad-main,
+.ctl-pad-side {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+/* A wide pad card (one pad per row on a wide window): the readout, "Pressed now", and the tests move beside the
+   diagram, so the card is shorter and the next pad comes up the page.  Side-by-side pads (section 4.1) are narrower,
+   so they keep one column. */
+@container ctl-pad (min-width: 1240px) {
+  .ctl-pad-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1100px) minmax(240px, 1fr);
+    column-gap: var(--space-4);
+    align-items: start;
+  }
 }
 .ctl-status {
   display: flex;

@@ -21,14 +21,14 @@ import {
 import { DEFAULT_BIN_IN, makeRates, resolveResult, shotDistance, type DistanceBin, type StatShot } from '../../practice/shotStats';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { shortName, WidgetState } from '../basic/common';
+import { shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
 import { listText } from '../../lib/text';
 import { useActiveSeason } from '../../lib/season';
-import { Icon } from '../../components/panelKit';
+import { Icon, InlineState } from '../../components/panelKit';
 import { useShooterTopic } from '../../tuning/shooterTopics';
 import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
@@ -385,13 +385,16 @@ function ShotTopicsNote({ rangeTopic, targetTopic }: { rangeTopic: string; targe
     for (const t of [rangeTopic, targetTopic]) if (t && !(t in s.topics) && s.values[t] === undefined) out.push(t);
     return out.join('\n');
   });
+  // Before an OpMode runs the robot publishes only its housekeeping topics, so the note says "yet" (as TopicState does).
+  const opModeSeen = useOpModeSeen();
   if (!missing) return null;
   const names = missing.split('\n');
+  const yet = opModeSeen ? '' : ' yet';
   return (
     <WidgetState
       kind="missing"
       compact
-      title={names.length > 1 ? `${shortName(names[0])} and ${shortName(names[1])} aren't published` : `${shortName(names[0])} isn't published`}
+      title={names.length > 1 ? `${shortName(names[0])} and ${shortName(names[1])} aren't published${yet}` : `${shortName(names[0])} isn't published${yet}`}
       hint={`Record row needs the live range and target speed. Pick your topics for ${names.join(' and ')} in the settings.`}
     />
   );
@@ -578,13 +581,12 @@ export function ShotTableEditor({
                 <thead>
                   <tr>
                     <th style={{ width: 30 }}>#</th>
-                    <th>Distance (in)</th>
-                    {/* In a narrow card the unit may break after its slash, so the table fits its box without scrolling
-                        sideways (beside the chart the header keeps "(ticks/s)" whole). */}
+                    {/* The unit sits on its own line under the name, so both headers keep one even height. */}
                     <th>
-                      Speed (ticks/
-                      {narrow && <wbr />}
-                      s)
+                      Distance <span className="th-unit">in</span>
+                    </th>
+                    <th>
+                      Speed <span className="th-unit">ticks/s</span>
                     </th>
                     <th style={{ width: 64 }} title="Shots near the row in the shot log that scored, of those with a result">
                       Shots
@@ -861,8 +863,8 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   }
   if (!bins.length) {
     return (
-      <div className="ws-host" style={{ minHeight: 150 }} data-shot-bins>
-        <WidgetState kind="empty" icon="target" title="No shots with a distance yet" hint={`Record shots in the shot session below, and choose each result. ${rule}`} action={null} />
+      <div data-shot-bins>
+        <InlineState kind="empty" icon="target" title="No shots with a distance yet" hint={`Record shots in the shot session below, and choose each result. ${rule}`} />
       </div>
     );
   }
@@ -942,6 +944,11 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   );
 }
 
+/** ' <unit>' after a shown number; nothing after the dash placeholder. */
+function unitAfter(v: number | null | undefined, unit: string): string {
+  return v != null && Number.isFinite(v) ? ` ${unit}` : '';
+}
+
 /** Live range and speeds (its own component so only this line re-renders at the data rate). */
 function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: ShotRow[]; narrow?: boolean }) {
   // One throttled subscription (the widget's update period) for the three fast topics.
@@ -955,17 +962,22 @@ function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: Sho
     // In a narrow card the values wrap onto more lines: each line spreads to both edges, so the strip's inner space is
     // the same on the left and the right.
     <div className="sp-strip" aria-label="Live shooter values" style={narrow ? { justifyContent: 'space-between' } : undefined}>
+      {/* A unit follows a number only, never the dash placeholder. */}
       <span className="kv1">
-        Range <b>{fx(range)}</b> in
+        Range <b>{fx(range)}</b>
+        {unitAfter(range, 'in')}
       </span>
       <span className="kv1" title="Speed the table gives for this range (same math as the robot)">
         Table <b>{fx(tableV, 0)}</b>
+        {unitAfter(tableV, 'ticks/s')}
       </span>
       <span className="kv1">
         Target <b>{fx(target, 0)}</b>
+        {unitAfter(target, 'ticks/s')}
       </span>
       <span className="kv1">
-        Actual <b>{fx(actual, 0)}</b> ticks/s
+        Actual <b>{fx(actual, 0)}</b>
+        {unitAfter(actual, 'ticks/s')}
       </span>
       {/* At the right edge, like the tuner's at-speed badge, so a one-line strip has even inner space on both sides. */}
       {inside != null && (
@@ -1257,7 +1269,7 @@ export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProp
   return (
     <div className="form-grid">
       <Row label="Table tunable" hint="A double[][] of {distance_in, speed_tps} rows.">
-        <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(automatic: SHOT_TABLE)" />
+        <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(Automatic: SHOT_TABLE)" />
       </Row>
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} />
       <Row label="Range topic" hint={byRole}>

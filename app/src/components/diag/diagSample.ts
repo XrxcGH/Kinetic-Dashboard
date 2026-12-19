@@ -146,10 +146,10 @@ export function loopReadings(values: TopicValues): LoopReadings {
   };
 }
 
-/** Milliseconds for the Loop card: one decimal under 100 ms, whole numbers above, "under 0.1 ms", or "—" for none. */
+/** Milliseconds for the Loop card: one decimal under 100 ms, whole numbers above, "Under 0.1 ms", or "—" for none. */
 export function msText(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms)) return '—';
-  if (ms < 0.05) return 'under 0.1 ms';
+  if (ms < 0.05) return 'Under 0.1 ms';
   return ms >= 100 ? `${Math.round(ms)} ms` : `${oneDecimal(ms)} ms`;
 }
 
@@ -163,7 +163,7 @@ export function hzText(hz: number | null | undefined): string {
 export function monitorText(monitorMs: number | null, hz: number | null | undefined): string | null {
   if (monitorMs == null) return null;
   const rate = hz != null && hz > 0 ? ` at ${hz} Hz` : '';
-  return `Kinetic's monitor: ${msText(monitorMs)} per tick${rate}`;
+  return `Kinetic's monitor: ${msText(monitorMs).replace(/^Under /, 'under ')} per tick${rate}`;
 }
 
 /**

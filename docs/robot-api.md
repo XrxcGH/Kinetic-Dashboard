@@ -1457,6 +1457,8 @@ The Camera widget's **Robot camera** source lists the robot's cameras under **Ca
 
 **What the robot reports about its cameras.** `hello` and `GET /api/info` list each camera with its `name` and `url`. For a camera the robot serves itself they also carry `live`: `fps` (the highest frame rate among the viewers), `kbps` (the viewers' data rates added up), and `viewers` (the open pictures, Kinetic's own included), counted over the last second. `hello` is a snapshot from when the app connected; `GET /api/info` is current. The Vision page's **Cameras** card reads them (see [Streams and bandwidth](vision.md#streams-and-bandwidth)). View each camera in one tool at a time.
 
+**Fewer frames for one viewer.** The Limelight and a camera added with `Kinetic.camera(name, url)` accept `?fps=N` on the stream address, for example `http://192.168.43.1:5810/camera/limelight?fps=10`: that picture gets at most N whole frames a second, and the robot drops the others for it. Other viewers keep the full rate. Without `fps` every frame is sent, as before.
+
 **Changing the Limelight forwarding.** `Kinetic.limelightHost` is the Limelight's address on the hub's USB network. Set it to another address to forward a Limelight there even when the configuration does not list one, or to `null` to turn the Limelight camera and the forwarded ports off even when the configuration has one. Kinetic checks it about once a second and at every INIT, so any place in your code works, for example an `@OnCreateEventLoop` method.
 
 ### Limelight REST proxy
