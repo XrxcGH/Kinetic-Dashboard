@@ -34,7 +34,7 @@ The page is one column in a narrow window and two columns in a wide one.
 
 ## Start the match
 
-A practice match starts the way a match on the field does: setup with no clock, a 3-2-1, and AUTO on "Go". The drivers press INIT and START on the Driver Station themselves, at the cues, as they would on the field. Kinetic never presses them.
+A practice match starts the way a match on the field does: setup with no clock, a 6-second countdown, and AUTO on "Go". The drivers press INIT and START on the Driver Station themselves, at the cues, as they would on the field. Kinetic never presses them.
 
 ### Setup
 
@@ -50,13 +50,13 @@ The checklist is a reminder: **Ready** works with items unticked.
 
 ### The countdown
 
-**Ready** gets the focus when Setup opens, so **Enter** or **Space** presses it. Ready plays the 3-2-1 countdown, with each number written on the clock. The match clock starts on **Go**, and AUTO begins. The drivers press START on the Driver Station on "Go".
+**Ready** gets the focus when Setup opens, so **Enter** or **Space** presses it. Ready plays the field's 6-second countdown: the clock counts 6 down to 1, as the field display does, and "3", "2", "1", and "Go" are also written under it. The match clock starts on **Go**, and AUTO begins. The drivers press START on the Driver Station on "Go".
 
 **Abort** works in every phase. In Setup and during the countdown it stops at once. During the match, **Abort match** asks first, then ends the match early; what you scored stays on the page. There is no pause, because the field never pauses.
 
 ### Follow the robot
 
-**Follow the robot** is off by default. Turned on, the robot's Autonomous START starts the clock instead of "Go", as in earlier versions of Kinetic. The 3-2-1 still plays after Ready as the signal to press START, and the clock then says **Go: waiting for the robot's START**. Follow the robot works while the Practice Match page (or a Dashboard [Match timer](widgets.md#robot) in practice mode) is on screen. Only an OpMode that has just started counts: connecting to a robot that is already running never starts a match. **Sim match** turns Follow the robot on, because the simulator's Autonomous START starts a sim match.
+**Follow the robot** is off by default. Turned on, the robot's Autonomous START starts the clock instead of "Go", as in earlier versions of Kinetic. The countdown still plays after Ready as the signal to press START, and the clock then says **Go: waiting for the robot's START**. Follow the robot works while the Practice Match page (or a Dashboard [Match timer](widgets.md#robot) in practice mode) is on screen. Only an OpMode that has just started counts: connecting to a robot that is already running never starts a match. **Sim match** turns Follow the robot on, because the simulator's Autonomous START starts a sim match.
 
 The chip after the switches says how the match starts: **Starts with the robot's AUTO**, **Starts on Go**, or **Started by** and the OpMode's name.
 
@@ -82,7 +82,7 @@ The times below are for BIOBUZZ: AUTO 0:30, an 8-second transition, and TELEOP 2
 
 | Moment | From the start of AUTO | Sound | Length |
 |---|---|---|---|
-| After **Ready** | 3 s before AUTO | FIRST's countdown: "three, two, one, go", each word on its number. | 4.2 s |
+| After **Ready**, 6 s before AUTO | 5.15 s before AUTO | FIRST's countdown, from its start: a spoken lead-in, then "three, two, one, go" (3.15, 2.15, 1.15, and 0.15 s before AUTO). | 6.2 s |
 | AUTO starts | 0:00 | FIRST's charge, on "Go". | 1.6 s |
 | AUTO ends | 0:30 | FIRST's end of AUTO. | 2.0 s |
 | In the transition | 0:32, 2 s into it | FIRST's "Drivers, pick up your controllers". | 2.3 s |
@@ -93,13 +93,13 @@ The times below are for BIOBUZZ: AUTO 0:30, an 8-second transition, and TELEOP 2
 | 0:00 | 2:38 | FIRST's end of the match. | 3.0 s |
 | **Abort match** | when you abort | FIRST's foghorn. | 2.6 s |
 
-Every time comes from the season rules. A season cue whose tone is `chime` plays the wind chimes, and one whose tone is `whistle` (or the endgame cue with no tone) plays the whistle; any other cue plays Kinetic's own tone. As on the field, each FIRST sound stops the one before it, except the charge, which plays over the end of the countdown. On the field the countdown sound starts 5.15 s before AUTO with a spoken lead-in; Ready's countdown is 3 s, so it starts at "three".
+Every time comes from the season rules. A season cue whose tone is `chime` plays the wind chimes, and one whose tone is `whistle` (or the endgame cue with no tone) plays the whistle; any other cue plays Kinetic's own tone. As on the field, each FIRST sound stops the one before it, except the charge, which plays over the end of the countdown. As on the field, Ready's countdown is 6 s and the countdown sound starts 5.15 s before AUTO, so each of its words comes just before the clock shows that number.
 
 With the season **None** there is no transition, so the clock runs from AUTO straight into TELEOP: the fire bell plays, and there is no "Drivers, pick up your controllers" and no 3-2-1 before TELEOP.
 
 - **Test sounds** plays FIRST's charge, then FIRST's "Drivers, pick up your controllers", so you can set the volume before a match.
 - **Status**: one line under the sound controls says whether sound is ready, waits for your first click, or uses the fallback.
-- **Fallback**: if the recordings cannot play, Kinetic plays its own simple tones and speaks through your computer's own voice, which works offline: a spoken 3-2-1 and "Go", a charge after "Go", buzzers, bells, a whistle, and a falling horn. On a computer with no voice installed, it plays a short beep for each number and a two-note tone for the "Drivers" line instead.
+- **Fallback**: if the recordings cannot play, Kinetic plays its own simple tones and speaks through your computer's own voice, which works offline: a spoken "3", "2", "1", and "Go" in the last 3 s of the countdown, a charge after "Go", buzzers, bells, a whistle, and a falling horn. On a computer with no voice installed, it plays a short beep for each number and a two-note tone for the "Drivers" line instead.
 - **Volume** sets how loud the sounds are, and **Sounds** off mutes them all. Your computer's volume and mute apply too.
 - **On screen**: the clock never relies on sound. Every moment is also written under the digits ("3", "Drivers, pick up your controllers", "Final 20 seconds", and so on), and the phase and the cue are always in the phase pill.
 - **Your first click**: computers only let an app start sound after a click or a key press, so Kinetic gets its sound ready on your first click while the Practice Match page, a Match timer in practice mode, or a Match timer with its sounds on is on screen (or on **Set up match**).
@@ -239,7 +239,7 @@ The starter checklist that Test Day writes has a **Practice match** step. In an 
 
 ## Keyboard
 
-Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the 3-2-1. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
+Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the countdown. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
 
 ## Practice only
 

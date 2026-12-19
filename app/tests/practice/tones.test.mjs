@@ -175,6 +175,16 @@ test('no audio before a click; spoken lines use the voice, or a tone without one
   assert.deepEqual(spoken, [S.PICK_UP_LINE, '<cancel>', '2']);
   assert.equal(oscillators, 11, 'no tone when the voice speaks');
 
+  // The fallback of the Ready countdown: FIRST's lead-in plays nothing of Kinetic's (no tone, no voice), and Kinetic
+  // says "3", "2", "1", and "Go" on their beats.
+  const cdFallback = S.countdownSchedule();
+  assert.equal(T.playMoment(cdFallback[0]), false, "FIRST's countdown cannot play: nothing in its place");
+  assert.equal(oscillators, 11);
+  assert.deepEqual(spoken, [S.PICK_UP_LINE, '<cancel>', '2'], 'nothing said');
+  for (const m of cdFallback.slice(1)) assert.equal(T.playMoment(m), true, `Kinetic says "${m.say}"`);
+  assert.deepEqual(spoken.filter((x) => x !== '<cancel>').slice(-4), ['3', '2', '1', 'Go']);
+  assert.equal(oscillators, 11);
+
   // The team's own file for the countdown: it plays on the first number only.
   T.setCustomSoundReader(async () => new Uint8Array([1, 2, 3]));
   await T.setSoundSettings({ custom: { countdown: { file: '/data/practice-sounds/countdown-1.wav', name: 'count.wav' } } });
@@ -234,7 +244,7 @@ test("Kinetic's recordings play first once decoded; a countdown number cuts the 
   // FIRST's charge plays on "Go"; Kinetic's own charge (the fallback) waits until its spoken "Go" is over.
   T.stopSounds();
   starts.length = 0;
-  const [, , , go] = S.countdownSchedule();
+  const go = S.countdownSchedule().at(-1);
   const charge = S.matchSoundSchedule({ periods: [{ id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 }], cues: [], totalS: 30 })[0];
   assert.equal(T.playMoment(go), true, 'no FIRST countdown plays: Kinetic\'s "Go"');
   assert.equal(T.playMoment(charge), true);
@@ -290,18 +300,23 @@ test("one FIRST countdown after Ready: nothing is said over it, and the charge p
   starts.length = 0;
   const cd = S.countdownSchedule();
   assert.equal(T.playMoment(cd[0]), true);
-  assert.deepEqual([idOf(starts[0]), starts[0].when, starts[0].offset], ['first-countdown', 0, S.FIRST_COUNTDOWN_FROM_S], 'from its "three"');
+  assert.deepEqual([idOf(starts[0]), starts[0].when, starts[0].offset ?? 0], ['first-countdown', 0, 0], 'whole, from its start (its lead-in, then "three")');
   for (const m of cd.slice(1)) assert.equal(T.playMoment(m), false, `"${m.say}" is inside FIRST's countdown`);
   const stops = stopped;
   const [charge] = S.matchSoundSchedule({ periods: [{ id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 }], cues: [], totalS: 30 });
   assert.equal(T.playMoment(charge), true);
   assert.equal(stopped, stops, 'the charge does not stop the countdown (as in FTC Live)');
   assert.deepEqual(starts.map(idOf), ['first-countdown', 'first-charge'], 'one countdown sound, then the charge');
-  // When FIRST's countdown is not playing (cut, or it could not start), "2" falls back to Kinetic's spoken number.
+  // When FIRST's countdown is not playing (cut, or it could not start), "3" falls back to Kinetic's spoken number.
   T.stopSounds();
   starts.length = 0;
   assert.equal(T.playMoment(cd[1]), true);
-  assert.deepEqual(starts.map(idOf), ['say-2']);
+  assert.deepEqual(starts.map(idOf), ['say-3']);
+  // Reached 0.3 s late (the ticker's step), it starts 0.3 s into the file, so its words stay on the beats.
+  T.stopSounds();
+  starts.length = 0;
+  assert.equal(T.playMoment(S.lateMoment(cd[0], 0.3)), true);
+  assert.deepEqual([idOf(starts[0]), starts[0].when, starts[0].offset], ['first-countdown', 0, 0.3]);
   T.stopSounds();
 });
 

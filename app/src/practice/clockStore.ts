@@ -7,10 +7,12 @@
 //              (robot/recorder.ts) and to the live mark source `practice-clock` (`registerMarkSource` in
 //              robot/events.ts), so live graphs and replays show them.
 //   Setup      practice/matchFlow.ts before the start: Setup (the checklist; its INIT item ticks by itself while the
-//              live robot reports an Autonomous OpMode in INIT), Ready, the 3-2-1, and "Go", where the clock starts.
+//              live robot reports an Autonomous OpMode in INIT), Ready, the 6 s countdown, and "Go", where the clock
+//              starts.
 //   Sounds     practice/soundCues.ts says what plays when; this store fires the moments of the countdown and of the
 //              running match from its ticker (practice/tones.ts plays them; on by default).  A moment older than
-//              1.5 s when it is reached (a tab that slept) is skipped.  Abort cuts every sound; a running match that
+//              1.5 s when it is reached (a tab that slept) is skipped, and FIRST's countdown reached late starts that
+//              much later into its file, so its words stay on the beats.  Abort cuts every sound; a running match that
 //              is aborted then plays the abort sound.
 //   Follow     Off by default.  While something shows the clock (`armPracticeClock()`; the Match timer's practice mode
 //              and the Practice page), an AUTONOMOUS OpMode entering RUNNING on the live robot starts a match (after a
@@ -54,7 +56,7 @@ import {
   type ClockView,
 } from './clock';
 import { abortFlow, beginSetup, idleFlow, noteEarlyAuto, readyFlow, setCheck, setRobotInit, tickFlow, type ChecklistId, type FlowState } from './matchFlow';
-import { SOUND_FRESH_S, abortMoment, captionAt, countdownSchedule, dueMoments, matchSoundSchedule, type SoundMoment } from './soundCues';
+import { SOUND_FRESH_S, abortMoment, captionAt, countdownSchedule, dueMoments, lateMoment, matchSoundSchedule, type SoundMoment } from './soundCues';
 import { linkAllowed } from './enforcement';
 import { playMoment, stopSounds } from './tones';
 
@@ -141,7 +143,11 @@ function playDue(key: string, schedule: readonly SoundMoment[], originLt: number
   if (soundRun?.key !== key) soundRun = { key, lastS: -Infinity };
   const due = dueMoments(schedule, soundRun.lastS, uptoS);
   soundRun.lastS = Math.max(soundRun.lastS, uptoS);
-  for (const m of due) if (t - (originLt + m.atS * 1000) <= SOUND_FRESH_MS) playMoment(m);
+  for (const m of due) {
+    const lateMs = t - (originLt + m.atS * 1000);
+    if (lateMs > SOUND_FRESH_MS) continue;
+    playMoment(lateMoment(m, lateMs / 1000));
+  }
 }
 
 /** Plays the countdown's moments up to `t` (up to "Go" at most). */
@@ -226,7 +232,7 @@ export function setPracticeCheck(id: ChecklistId, on: boolean): void {
   usePracticeClock.setState({ flow: setCheck(flow, id, on) });
 }
 
-/** Ready: the 3-2-1 starts now (call it from the click, so the sounds can start their audio). */
+/** Ready: the countdown starts now (call it from the click, so the sounds can start their audio). */
 export function readyPracticeMatch(): boolean {
   const { flow } = usePracticeClock.getState();
   const next = readyFlow(flow, now());

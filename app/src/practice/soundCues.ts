@@ -11,11 +11,14 @@
 //              and with the tones and the system voice of practice/tones.ts when the recordings cannot play.  Every
 //              time comes from the season timing (`periods` and `cues`); with no transition (season None) there is no
 //              "Drivers" line and no 3-2-1 before TELEOP.
-//   Countdown  Ready's countdown is 3 s ("3", "2", "1", and AUTO on "Go"; `countdownSchedule`).  FTC Live starts its
-//              countdown sound 5.15 s before AUTO, inside its 6 s countdown, so Ready starts it at its "three"
-//              (`FIRST_COUNTDOWN_FROM_S`): its words fall on 3, 2, 1, and Go, and the numbers after "3" are only
-//              captions while it plays (`insideFirst`), so nothing is said twice.  The charge plays on "Go", as on the
-//              field; Kinetic's own charge (the fallback) waits until its spoken "Go" is over (`CHARGE_AFTER_GO_S`).
+//   Countdown  Ready's countdown is 6 s, as in FTC Live (`READY_COUNTDOWN_S`; `countdownSchedule`), with AUTO on
+//              "Go".  FIRST's countdown sound starts where FTC Live starts it, 5.15 s before AUTO
+//              (`FIRST_COUNTDOWN_LEAD_S`), from its start: a spoken lead-in, then "three, two, one, go" 3.15, 2.15,
+//              1.15, and 0.15 s before AUTO.  It has no Kinetic sound of its own (`firstOnly`).  The 3, 2, 1, and Go
+//              beats in the last 3 s carry the captions and are only captions while it plays (`insideFirst`), so
+//              nothing is said twice; when it cannot play, Kinetic says "3", "2", "1", and "Go" on them.  The charge
+//              plays on "Go", as on the field; Kinetic's own charge (the fallback) waits until its spoken "Go" is over
+//              (`CHARGE_AFTER_GO_S`).
 //   Recorded   Every sound has a recording bundled with Kinetic (`bundledSoundFor`; practice/bundledSoundData.ts, made
 //              by scripts/render-sounds.mjs).
 //   Timer cues A Match timer in its robot countdown can play the endgame and end sounds (`timerCueSchedule`; opt-in,
@@ -162,8 +165,13 @@ export interface SoundMoment {
   delayS?: number;
   /** The official FIRST sound of this moment, played in place of Kinetic's; none when FIRST has no sound for it. */
   firstSound?: FirstSoundId;
-  /** Seconds into `firstSound` it starts from (Ready starts FIRST's countdown at its "three"). */
+  /** Seconds into `firstSound` it starts from (a short transition starts FIRST's 3-2-1 at its "two"). */
   firstFromS?: number;
+  /**
+   * Only FIRST's sound plays here (FIRST's countdown and its spoken lead-in, 5.15 s before AUTO): when it cannot play,
+   * nothing does, and Kinetic's sounds play on the later moments inside it.  Never the team's file (`first` is false).
+   */
+  firstOnly?: boolean;
   /**
    * The moment falls inside a FIRST sound that started at an earlier moment (the "2" and "1" of FIRST's 3-2-1): only
    * its caption shows while that sound plays.  When it does not play (the fallback), Kinetic's sound plays here.
@@ -171,7 +179,9 @@ export interface SoundMoment {
   insideFirst?: FirstSoundId;
 }
 
-/** Seconds from Ready to "Go" (the start of AUTO). */
+/** Seconds from Ready to "Go" (the start of AUTO): FTC Live's countdown (its `matchTime.countdownDuration`). */
+export const READY_COUNTDOWN_S = 6;
+/** The 3-2-1 beats: "3" this long before "Go" (before AUTO) or before TELEOP. */
 export const COUNTDOWN_S = 3;
 /** The "Drivers" line starts this long into the transition (FTC Live's time), or sooner in a short one. */
 export const PICK_UP_AFTER_S = 2;
@@ -182,26 +192,29 @@ export const CAPTION_HOLD_S = 2.5;
 /** Kinetic's AUTO charge (the fallback) starts this long after "Go", when its recorded "Go" (about 0.52 s) is over. */
 export const CHARGE_AFTER_GO_S = 0.55;
 /**
- * FTC Live plays its countdown sound 5.15 s before AUTO (6 s countdown, sound at 0.85 s): a spoken lead-in, then
- * "three", "two", "one", and "go" at 2, 3, 4, and 5 s into the sound, so 3.15, 2.15, 1.15, and 0.15 s before AUTO.
+ * FTC Live plays its countdown sound 5.15 s before AUTO (6 s countdown, sound at 0.85 s), from its start: a spoken
+ * lead-in, then "three", "two", "one", and "go" at 2, 3, 4, and 5 s into the sound, so 3.15, 2.15, 1.15, and 0.15 s
+ * before AUTO.
  */
 export const FIRST_COUNTDOWN_LEAD_S = 5.15;
-/** Ready's 3 s countdown starts FIRST's countdown sound here, at its "three", so its words fall on 3, 2, 1, and Go. */
-export const FIRST_COUNTDOWN_FROM_S = 2;
 
 export const PICK_UP_LINE = 'Drivers, pick up your controllers';
 
 /**
- * Ready's countdown: 3, 2, 1, one second apart, then "Go" when AUTO starts.  "3" starts FIRST's countdown sound at
- * its "three"; "2", "1", and "Go" are inside it.
+ * Ready's 6 s countdown (seconds from Ready): FIRST's countdown sound from its start 5.15 s before AUTO (no caption:
+ * the clock's digits count down), then the beats 3, 2, 1, one second apart, and "Go" when AUTO starts.  The beats are
+ * inside FIRST's sound (captions only while it plays; Kinetic's spoken numbers when it does not), and the team's own
+ * file for the slot plays on "3".
  */
 export function countdownSchedule(): SoundMoment[] {
-  const out: SoundMoment[] = [];
+  const go = READY_COUNTDOWN_S;
+  const out: SoundMoment[] = [
+    { atS: Math.round((go - FIRST_COUNTDOWN_LEAD_S) * 1000) / 1000, slot: 'countdown', tone: null, say: null, caption: '', first: false, firstSound: 'first-countdown', firstOnly: true },
+  ];
   for (let n = COUNTDOWN_S; n >= 1; n--) {
-    const field: Partial<SoundMoment> = n === COUNTDOWN_S ? { firstSound: 'first-countdown', firstFromS: FIRST_COUNTDOWN_FROM_S } : { insideFirst: 'first-countdown' };
-    out.push({ atS: COUNTDOWN_S - n, slot: 'countdown', tone: null, say: String(n), caption: String(n), first: n === COUNTDOWN_S, ...field });
+    out.push({ atS: go - n, slot: 'countdown', tone: null, say: String(n), caption: String(n), first: n === COUNTDOWN_S, insideFirst: 'first-countdown' });
   }
-  out.push({ atS: COUNTDOWN_S, slot: 'countdown', tone: null, say: 'Go', caption: 'Go', first: false, insideFirst: 'first-countdown' });
+  out.push({ atS: go, slot: 'countdown', tone: null, say: 'Go', caption: 'Go', first: false, insideFirst: 'first-countdown' });
   return out;
 }
 
@@ -288,6 +301,14 @@ export function dueMoments(schedule: readonly SoundMoment[], afterS: number, upt
 
 /** A moment older than this when it is reached (a tab that slept, a card opened late) is skipped. */
 export const SOUND_FRESH_S = 1.5;
+
+/**
+ * A moment reached `lateS` late (the ticker's step, a busy tab): FIRST's countdown (FIRST-only) starts that much later
+ * into its file, so its words stay on the beats; every other moment is unchanged.
+ */
+export function lateMoment(m: SoundMoment, lateS: number): SoundMoment {
+  return m.firstOnly && lateS > 0 ? { ...m, firstFromS: (m.firstFromS ?? 0) + lateS } : m;
+}
 /** A timer whose OpMode stops this close to 0:00 (the Driver Station's own stop) still gets its end sound. */
 export const TIMER_END_GRACE_S = 1;
 
@@ -303,10 +324,13 @@ export function timerCuesDue(schedule: readonly SoundMoment[], prevS: number | n
   return dueMoments(schedule, prevS, upto).filter((m) => upto - m.atS <= SOUND_FRESH_S);
 }
 
-/** The caption on screen at `s`: the latest moment at or before `s`, for `CAPTION_HOLD_S`; null otherwise. */
+/**
+ * The caption on screen at `s`: the latest moment with words at or before `s`, for `CAPTION_HOLD_S`; null otherwise.
+ * A moment with no words (FIRST's countdown lead-in) shows none.
+ */
 export function captionAt(schedule: readonly SoundMoment[], s: number): string | null {
   let found: SoundMoment | null = null;
-  for (const m of schedule) if (m.atS <= s + 1e-9) found = m;
+  for (const m of schedule) if (m.caption && m.atS <= s + 1e-9) found = m;
   if (!found || s - found.atS >= CAPTION_HOLD_S) return null;
   return found.caption;
 }

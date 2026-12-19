@@ -1,11 +1,11 @@
 // Practice match sound schedule tests (practice-real plan, decision 2 and the timing source): every sound moment comes
 // from the season timing (the shipped BIOBUZZ pack, the DECODE test pack, and "None"), the transition carries the
 // "Drivers" line and a 3-2-1 that fit after the end of AUTO, "None" has neither, the endgame cue plays a whistle, the
-// Ready countdown ends on "Go" at 3 s, every moment has words for the screen and a recording, the official FIRST
-// sounds at FTC Live's moments (one countdown, never doubled; the 3-2-1 over before the fire bell on TELEOP; the wind
-// chimes at the FLOWER cue; the whistle at 0:20; the foghorn on abort) with Kinetic's own as the fallback, the tick
-// window, the team's own file playing once per run, the abort sound, the Match timer's opt-in cues, the status line,
-// and the settings with the migration from the old off-by-default tones.
+// Ready countdown is FTC Live's 6 s and ends on "Go", every moment has words for the screen and a recording, the
+// official FIRST sounds at FTC Live's moments (one countdown, never doubled; the 3-2-1 over before the fire bell on
+// TELEOP; the wind chimes at the FLOWER cue; the whistle at 0:20; the foghorn on abort) with Kinetic's own as the
+// fallback, the tick window, the team's own file playing once per run, the abort sound, the Match timer's opt-in cues,
+// the status line, and the settings with the migration from the old off-by-default tones.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,17 +78,36 @@ test('a short transition keeps only what fits after the buzzer', () => {
   assert.deepEqual([short[2].firstSound, short[2].firstFromS, short[3].insideFirst], ['first-3-2-1', 1, 'first-3-2-1']);
 });
 
-test('the Ready countdown: 3, 2, 1 a second apart, "Go" at 3 s', () => {
-  assert.equal(S.COUNTDOWN_S, 3);
+test('the Ready countdown: 6 s as in FTC Live; FIRST\'s countdown 5.15 s before AUTO, then 3, 2, 1 a second apart, "Go" at 6 s', () => {
+  assert.equal(S.READY_COUNTDOWN_S, 6, "FTC Live's matchTime.countdownDuration");
+  assert.equal(S.COUNTDOWN_S, 3, 'the 3-2-1 beats');
   assert.deepEqual(
     S.countdownSchedule().map((m) => [m.atS, m.say, m.caption, m.first]),
     [
-      [0, '3', '3', true],
-      [1, '2', '2', false],
-      [2, '1', '1', false],
-      [3, 'Go', 'Go', false],
+      [0.85, null, '', false],
+      [3, '3', '3', true],
+      [4, '2', '2', false],
+      [5, '1', '1', false],
+      [6, 'Go', 'Go', false],
     ],
   );
+});
+
+test('the Ready countdown\'s captions: none in its first 3 s (the clock counts 6, 5, 4), then 3, 2, 1, and Go on their beats', () => {
+  const cd = S.countdownSchedule();
+  for (const s of [0, 0.85, 1, 2.5, 2.99]) assert.equal(S.captionAt(cd, s), null, `nothing written at ${s} s`);
+  assert.deepEqual([3, 3.5, 4, 5, 5.9, 6, 7].map((s) => S.captionAt(cd, s)), ['3', '3', '2', '1', '1', 'Go', 'Go']);
+});
+
+test("a late tick: FIRST's countdown starts that much later into its file; other moments are unchanged", () => {
+  const [lead, three] = S.countdownSchedule();
+  assert.equal(S.lateMoment(lead, 0), lead, 'on time: from its start');
+  assert.equal(S.lateMoment(lead, 0.08).firstFromS, 0.08, 'a tick 80 ms late starts 0.08 s into the file');
+  assert.equal(S.lateMoment(lead, 1.4).firstFromS, 1.4);
+  assert.equal(lead.firstFromS, undefined, 'the schedule is not changed');
+  assert.equal(S.lateMoment(three, 0.5), three);
+  const [charge] = S.matchSoundSchedule(BIOBUZZ);
+  assert.equal(S.lateMoment(charge, 0.5), charge, 'the other FIRST sounds play as before');
 });
 
 test('the tick window and the captions', () => {
@@ -101,14 +120,16 @@ test('the tick window and the captions', () => {
   assert.equal(S.captionAt(sched, 35.2), '3');
   assert.equal(S.captionAt(sched, 34.6), null, 'a caption holds 2.5 s');
   assert.equal(S.captionAt(sched, 138.4), 'Final 20 seconds');
-  assert.equal(S.captionAt(S.countdownSchedule(), 3), 'Go');
+  assert.equal(S.captionAt(S.countdownSchedule(), 6), 'Go');
 });
 
 test('own files: once per run of a slot; Kinetic sound otherwise', () => {
   const own = { custom: { countdown: { file: 'x', name: 'x.wav' } } };
-  const [three, two] = S.countdownSchedule();
+  const [lead, three, two] = S.countdownSchedule();
+  assert.equal(S.momentSource(lead, own), 'none', "the team's file waits for \"3\", and FIRST's countdown does not start");
   assert.equal(S.momentSource(three, own), 'custom');
   assert.equal(S.momentSource(two, own), 'none');
+  assert.equal(S.momentSource(lead, { custom: {} }), 'kinetic');
   assert.equal(S.momentSource(three, { custom: {} }), 'kinetic');
   assert.equal(S.soundCopyName('autoEnd', 'C:/x/Air Horn.MP3', 1700000000000), 'autoEnd-1700000000000.mp3');
   assert.equal(S.soundCopyName('autoEnd', 'notes.txt', 1), null);
@@ -149,8 +170,14 @@ test('the recordings fit their moments: "Go" is over before the charge, each num
 test('every moment has a recording of its own (the beeps for a missing voice are the only tones without one)', () => {
   for (const m of [...S.countdownSchedule(), ...S.matchSoundSchedule(BIOBUZZ), ...S.matchSoundSchedule(NO_SEASON_TIMING), S.abortMoment()]) {
     assert.ok(S.bundledSoundFor(m), `${m.slot} ${m.tone ?? m.say}`);
-    assert.ok(S.kineticSoundFor(m), `${m.slot} has Kinetic's own fallback`);
+    if (m.firstOnly) assert.equal(S.kineticSoundFor(m), null, "FIRST's countdown lead-in has no Kinetic sound: the fallback speaks on the beats");
+    else assert.ok(S.kineticSoundFor(m), `${m.slot} has Kinetic's own fallback`);
   }
+  assert.deepEqual(
+    [...S.countdownSchedule(), ...S.matchSoundSchedule(BIOBUZZ)].filter((m) => m.firstOnly).map((m) => m.firstSound),
+    ['first-countdown'],
+    'only the countdown lead-in is FIRST-only',
+  );
   assert.equal(S.bundledSoundFor({ tone: null, say: '3' }), 'say-3');
   assert.equal(S.bundledSoundFor({ tone: null, say: 'Go' }), 'say-go');
   assert.equal(S.bundledSoundFor({ tone: null, say: S.PICK_UP_LINE }), 'say-drivers');
@@ -186,18 +213,23 @@ test("FIRST's sounds at FTC Live's moments in BIOBUZZ: wind chimes at the FLOWER
   assert.deepEqual(firstBrief(S.matchSoundSchedule(NO_SEASON_TIMING)), ['0:autoStart:first-charge', '30:teleopStart:first-firebell', '130:endgame:first-whistle', '150:matchEnd:first-endmatch']);
 });
 
-test('no doubled countdown: one FIRST countdown after Ready, its words on 3, 2, 1, and Go; the numbers after "3" are captions', () => {
+test('no doubled countdown: one FIRST countdown after Ready, from its start 5.15 s before AUTO; 3, 2, 1, and Go are captions inside it', () => {
   const cd = S.countdownSchedule();
-  assert.deepEqual(firstBrief(cd), ['0:countdown:first-countdown', '1:countdown:in first-countdown', '2:countdown:in first-countdown', '3:countdown:in first-countdown']);
-  assert.deepEqual(cd.map((m) => m.caption), ['3', '2', '1', 'Go'], 'the words on screen stay');
+  assert.deepEqual(firstBrief(cd), ['0.85:countdown:first-countdown', '3:countdown:in first-countdown', '4:countdown:in first-countdown', '5:countdown:in first-countdown', '6:countdown:in first-countdown']);
+  assert.deepEqual(cd.map((m) => m.caption), ['', '3', '2', '1', 'Go'], 'the words on screen stay on their beats');
   assert.equal(cd.filter((m) => m.firstSound).length, 1, 'one sound starts');
-  // FTC Live: the sound starts 5.15 s before AUTO, with "three", "two", "one", and "go" 2, 3, 4, and 5 s into it.
-  // Ready (3 s before AUTO) starts it at its "three": each word 0.15 s later than on the field, on its number.
+  // FTC Live (FTCCommon hooks.ts useMatchTimer): matchCountdown at total - countdown + 5.15 s left, so 5.15 s before
+  // AUTO, from the start of the file: "three", "two", "one", and "go" 2, 3, 4, and 5 s into it, so 3.15, 2.15, 1.15,
+  // and 0.15 s before AUTO.
   assert.equal(S.FIRST_COUNTDOWN_LEAD_S, 5.15);
-  assert.equal(cd[0].firstFromS, S.FIRST_COUNTDOWN_FROM_S);
-  assert.equal(S.FIRST_COUNTDOWN_FROM_S, 2);
-  assert.ok(Math.abs(S.FIRST_COUNTDOWN_LEAD_S - S.FIRST_COUNTDOWN_FROM_S - (S.COUNTDOWN_S + 0.15)) < 1e-9);
-  assert.ok(BUNDLED_SOUND_DATA['first-countdown'].seconds > S.FIRST_COUNTDOWN_FROM_S + S.COUNTDOWN_S + 0.25, 'its "go" is in the file');
+  const [lead] = cd;
+  assert.ok(Math.abs(S.READY_COUNTDOWN_S - lead.atS - S.FIRST_COUNTDOWN_LEAD_S) < 1e-9, '5.15 s before AUTO');
+  assert.equal(lead.firstFromS ?? 0, 0, 'from its start');
+  assert.equal(lead.firstOnly, true);
+  assert.deepEqual([lead.say, lead.tone, lead.first], [null, null, false], 'nothing of Kinetic\'s, and not the team file\'s moment');
+  const words = [2, 3, 4, 5].map((intoFile) => Math.round((S.READY_COUNTDOWN_S - lead.atS - intoFile) * 100) / 100);
+  assert.deepEqual(words, [3.15, 2.15, 1.15, 0.15], 'its words before AUTO, as on the field');
+  assert.ok(lead.atS + BUNDLED_SOUND_DATA['first-countdown'].seconds > S.READY_COUNTDOWN_S, 'it runs past "Go": every beat is inside it');
   // The charge on "Go" is FIRST's, on time; the Ready countdown has no other sound and no spoken "Go".
   const [charge] = S.matchSoundSchedule(BIOBUZZ);
   assert.equal(charge.firstSound, 'first-charge');
