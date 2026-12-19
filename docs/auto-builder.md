@@ -103,7 +103,7 @@ Open **Project settings** (gear button), tab **Robot**. A top view of the robot 
 | **Max wheel speed from** | Compute it from **Motor speed** (free speed in RPM, for example 312) and **Gear ratio** (motor turns per wheel turn), or type a measured **Max wheel speed** in in/s. This is the physical top speed: no constraint can go above it. |
 | **Mass** and **Moment of inertia** | For your records and later tools; the moment of inertia is optional. |
 | **Tracking point** (**Forward offset**, **Left offset**) | Where your localizer measures the robot's position, from the frame center. If your odometry reports the center of the robot, leave both at 0. |
-| **Mechanism points** | Named points on the robot, such as Intake, Shooter, or Camera, with a position (**Forward**, **Left**) and the direction they face (**Facing**). They are drawn on the robot, and a point-towards zone can aim one of them instead of the robot's front. |
+| **Mechanism points** | Named points on the robot, such as Intake, Shooter, or Camera, with a position (**Forward**, **Left**) and the direction they face (**Facing**). They are drawn on the robot, and a point-towards zone can aim one of them instead of the robot's front. The 3D Field page can fill them from the points measured on your robot's CAD model (**Publish mechanism points**, see [Export points](field-3d.md#export-points)). |
 
 The robot's outline is used everywhere in the Auto Builder: on the field, in the preview, and in the collision checks.
 

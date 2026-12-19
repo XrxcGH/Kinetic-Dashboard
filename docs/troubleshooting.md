@@ -423,6 +423,21 @@ Mac builds that are not signed with an Apple Developer ID cannot replace themsel
 
 Kinetic is reading your poses in the wrong field frame. Without a frame named in the code, it assumes Pedro (0 to 144 in, origin in a corner). For Road Runner, OTOS, and other FTC-frame poses (origin at the field center), add `Kinetic.setFieldFrame("ftc")` to your code, or set **Settings > Project > Field and robot > Field frame** to **FTC field frame**. A robot outline of the wrong size: `Kinetic.setRobotSize(widthIn, lengthIn)`, or the robot size in the same card. See [Field frames](robot-api.md#field-frames).
 
+## The 3D view or a CAD import does not work
+
+| What you see | What to do |
+|---|---|
+| **The 3D view cannot start on this computer** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
+| The 3D view is slow, or the laptop gets hot | Set **Render mode** to **Low power**, close other 3D views (a **3D Field** card on the dashboard has its own), and import the robot at **Low** quality. On battery, the view uses Low power by itself. |
+| **This file may need more memory than is free** | Close other apps and import again, or choose **Import anyway** and keep Kinetic open until it ends. A smaller file helps more: export the robot without fasteners and small hardware. |
+| A STEP file over 200 MB is refused | Export the robot without fasteners and small hardware, export only the parts you need to see, or export it as STL. |
+| STEP or IGES is not offered | These need the Kinetic desktop app. In a browser, export the model as STL, OBJ, glTF, or 3MF. |
+| The official field import is slow | It takes about 1.5 minutes and 2 GB of memory. Close other apps first; **Cancel** saves nothing. |
+| A model over 5 MB warns when you save it | It ships inside the robot app. Import it again at **Low** quality, then save. |
+| `KineticRobot.poi` returns `null` | The robot app has no `robot3d.json`, or no point has that name. Save the model (or export `robot3d.json`) into `TeamCode/src/main/assets/kinetic/robot/` and deploy, and check the name in **Points of interest**. A file that cannot be read gives one line in the robot log. |
+
+See [3D Field](field-3d.md).
+
 ## Values saved on the robot
 
 The Driver Station shows a line at INIT when values saved on the robot differ from the code. Open **Tunables**, filter **Saved on robot**, and either **Write to code** and deploy, or **Revert** them.

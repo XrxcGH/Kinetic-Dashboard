@@ -119,7 +119,7 @@
       "step": "6 S15",
       "wave": "B2",
       "title": "Docs: autos and controllers",
-      "globs": ["docs/{auto-builder,autos-field,drive-station,controllers}.md"]
+      "globs": ["docs/{auto-builder,autos-field,drive-station,controllers,field-3d}.md"]
     },
     {
       "id": "doc-guides",

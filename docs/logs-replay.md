@@ -84,6 +84,22 @@ Open a recording and choose **Replay**. Kinetic disconnects from the robot and p
 
 The replay bar at the bottom has **play / pause**, the **speed** (0.25× to 4×), a **timeline** you can drag to jump anywhere, the current time, and **Exit replay** (which reconnects to the robot). Commands to the robot are disabled while replaying.
 
+**Zoom and range.** The timeline can show part of the recording:
+
+| To | Do |
+|---|---|
+| Zoom around the pointer | Turn the wheel over the timeline, or pinch on a trackpad. **Zoom in** and **Zoom out** do the same. |
+| Pan | Shift+wheel (or a sideways wheel). |
+| See the whole recording again | **Whole recording**. |
+| Keep the playhead in view while zoomed | **Follow playback** (it reads **Following playback** while on). Panning or zooming with the wheel turns it off. |
+| Select a range | Shift-drag on the timeline. The range shows its start, end, and length, with **Zoom to range**; **Clear range** (the ×) or **Escape** clears it. |
+
+With the timeline focused, its keys are: **+** and **-** zoom, **0** shows the whole recording, **,** and **.** pan, **[** and **]** set the range's start and end at the playhead, and **Escape** clears the range. The arrow keys, **Page Up**, **Page Down**, **Home**, and **End** move the playhead.
+
+**Match phases and jumps.** When the recording has match phases, they show as bands under the timeline, and **Auto**, **TeleOp**, and **Endgame** jump to the start of the next such phase after the playhead. The phases come from a practice match's marks, else from a `Match/Phase` entry in the recording, else from the OpMode runs timed with the season pack (see [Replay on this page](field-3d.md#replay-on-this-page)). On the 3D Field page, the keys **A**, **T**, and **E** jump too.
+
+**In 3D.** The [3D Field](field-3d.md) page plays a recording or a `.wpilog` file on the page itself, and draws the robot, its estimate, game pieces, and shots from the [log names](field-3d.md#log-names) it knows.
+
 Use it to look again at a run that went wrong, to tune a graph's settings without the robot, or to show the team what happened.
 
 ### Camera video
@@ -121,7 +137,7 @@ In the export dialog, **Pose units** is **Meters** (the default, what WPILib too
 | The entry **Kinetic/Marks** | Every mark, one record each at its time, as the mark's JSON (`kind`, `label`, and `data`). |
 | Entry metadata | A small JSON object: `source` is `kinetic`, plus the topic's kind, role, group, units, and frame when it has them. |
 
-**Opening a WPILOG file.** **Open file…** on the **Recordings** tab takes a `.jsonl` recording or a `.wpilog` file. A file that Kinetic exported comes back as it was: poses in inches again, and the marks as marks. A file from another tool is read as well as it can be: each entry becomes a topic, with one leading `/` taken off its name. Entries of a type Kinetic does not read (raw data and structs, for example) are skipped. The viewer then shows a button such as **12 entries kept, 2 skipped**, which opens the full list with the reason for each skipped entry. A file that ends partway through a record opens up to its last complete record, and the import details say so.
+**Opening a WPILOG file.** **Open file…** on the **Recordings** tab takes a `.jsonl` recording or a `.wpilog` file. A file that Kinetic exported comes back as it was: poses in inches again, and the marks as marks. A file from another tool is read as well as it can be: each entry becomes a topic, with one leading `/` taken off its name. WPILib geometry structs (`Pose2d`, `Pose3d`, `Translation2d`, `Translation3d`, `Rotation2d`, `Rotation3d`, `Quaternion`, and their arrays) become poses, paths, and number lists in inches (see [Units and frames](field-3d.md#units-and-frames)). Entries of a type Kinetic does not read (raw data and other structs, for example) are skipped. The viewer then shows a button such as **12 entries kept, 2 skipped**, which opens the full list with the reason for each skipped entry. A file that ends partway through a record opens up to its last complete record, and the import details say so.
 
 ### Events
 
@@ -153,7 +169,7 @@ The recording format also has the kind **Note**; nothing in Kinetic writes it ye
 
 **Legend.** Above the Events list, one button per kind in the recording shows its icon, its name, and how many there are. Click a button (or Tab to it and press **Enter** or **Space**) to hide that kind on the plot and in the list, and again to show it.
 
-**Match phases.** A recording of a practice match shows its phases (AUTO, the transition, and TELEOP) as shaded bands on the plot, with each phase's name written in the band, so they never rely on color alone. **Match phases** in the legend shows or hides the bands. In a replay, the same bands sit under the timeline, and the phase at the replay position is written beside the time (**Pre-match** before the match starts and **Post-match** after it ends).
+**Match phases.** A recording of a practice match shows its phases (AUTO, the transition, and TELEOP) as shaded bands on the plot, with each phase's name written in the band, so they never rely on color alone. **Match phases** in the legend shows or hides the bands. In a replay, the same bands sit under the timeline, and the phase at the replay position is written beside the time (**Pre-match** before the match starts and **Post-match** after it ends). In a replay, a recording that is not a practice match gets its bands from a `Match/Phase` entry or its OpMode runs instead (see [Replay](#replay)).
 
 **Export marks** (in the Events heading, when the recording has marks) saves them as `<recording>-marks.csv` with the columns `time_s`, `kind`, `label`, and `data` (seconds from the start of the recording, and the mark's extra data as JSON).
 
