@@ -34,7 +34,8 @@ export type ResultKey =
   | 'centripetal'
   | 'odometryCheck'
   | 'localization'
-  | 'validation';
+  | 'validation'
+  | 'moi';
 
 /** Words for a result in a "Needs ..." message. */
 export const RESULT_LABELS: Record<ResultKey, string> = {
@@ -62,6 +63,7 @@ export const RESULT_LABELS: Record<ResultKey, string> = {
   odometryCheck: 'the odometry check',
   localization: 'the localization check',
   validation: 'a validation run',
+  moi: 'the moment of inertia',
 };
 
 /** Test names as the page shows them. */
@@ -109,7 +111,27 @@ export interface OrderStep {
   follower?: 'rr1';
   /** A later phase: listed with this sentence, not offered yet. */
   later?: string;
+  /**
+   * Optional variants run on the same card (testPlan.ts TestVariant with the same id), each with what it needs and
+   * gives: the Kinetic follower's FF_CHECK turn (item 11 S44).  A variant never blocks the step or later ones, and the
+   * step's list entry, selection, and done state stay keyed by the test kind (DriveTestKind is contract).
+   */
+  variants?: OrderVariant[];
 }
+
+/** One optional variant of an order step (OrderStep.variants). */
+export interface OrderVariant {
+  id: string;
+  needs: ResultKey[];
+  produces: ResultKey[];
+}
+
+/**
+ * FF_CHECK's turn variant (Phase 3, D15; DRIVE-TUNING-SPEC §3.4 "(Phase 3) FF_CHECK turn (angular kA, MOI)"): after the
+ * linear check, for the Kinetic follower only (Road Runner, Pedro, and Measure only have no MOI target).  It needs the
+ * linear kA and gives robot.moiLbIn2 (the robot's mass comes from the project).
+ */
+export const FF_TURN_VARIANT: OrderVariant = { id: 'turn', needs: ['kS', 'kV', 'kA'], produces: ['moi'] };
 
 export interface OrderContext {
   profile: ProfileId;
@@ -271,7 +293,7 @@ function kineticOrder(ctx: OrderContext): OrderStep[] {
     ...checks(located),
     s('RAMP_FORWARD', located, ['kS', 'kV']),
     s('RAMP_ANGULAR', ['kS', 'kV'], ['trackWidth'], { optional: true }),
-    s('FF_CHECK', ['kS', 'kV'], ['kA']),
+    s('FF_CHECK', ['kS', 'kV'], ['kA'], { variants: [FF_TURN_VARIANT] }),
     s('VMAX', ['kA'], ['vmax']),
     s('FEEDBACK', ['kS', 'kV', 'kA', 'vmax'], ['feedback']),
     s('VALIDATE', ['feedback'], ['validation']),
@@ -331,6 +353,11 @@ export function testOrder(ctx: OrderContext): OrderStep[] {
     default:
       return measureOrder(ctx);
   }
+}
+
+/** The optional variants a profile's order offers on a test's card (none for most tests and profiles). */
+export function stepVariants(ctx: OrderContext, test: DriveTestKind): OrderVariant[] {
+  return testOrder(ctx).find((st) => st.test === test)?.variants ?? [];
 }
 
 export type StepState = 'done' | 'ready' | 'blocked' | 'manual' | 'later';
