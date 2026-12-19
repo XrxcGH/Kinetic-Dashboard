@@ -6,10 +6,11 @@
 // Works for any team and any drive library: names come from the robot's configuration or the student, never from a
 // team's code or a fixed list.  Pure module (node tests import it): `import type` only from @shared; runtime imports
 // use .ts suffixes.
-import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, HubFacing } from '@shared/protocol';
+import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, DriveTestKind, HubFacing } from '@shared/protocol';
 import type { DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { OrderContext } from '../../tuning/drive/order.ts';
 import { pedro2TargetsForMode, TARGET_MAPS, type Pedro2Mode } from '../../tuning/drive/profiles/index.ts';
+import { spaceArea, TEST_INFO } from './testPlan.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -95,6 +96,11 @@ export interface DriveSetup {
    * setups made elsewhere stay valid.
    */
   followerFactory?: string;
+  /**
+   * "How much clear floor ahead?" on Setup, in inches (CLEAR_FLOOR_CHOICES); undefined: not answered, so every test runs
+   * its usual lane.  Optional, so older setups stay valid.
+   */
+  clearFloorIn?: number;
 }
 
 /** A blank setup for a drive and localizer: every name empty, every motor FORWARD, the hub flat with USB forward. */
@@ -255,6 +261,11 @@ export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] 
   return out;
 }
 
+/** The names Setup shows on its one screen: the empty, duplicate, missing, or wrong-type ones (the rest sit under More). */
+export function namesToFix(checks: readonly NameCheck[]): NameCheck[] {
+  return checks.filter((c) => c.status === 'empty' || c.status === 'duplicate' || c.status === 'missing' || c.status === 'wrongType');
+}
+
 /** The first name problem that stops a test (an empty, duplicate, missing, or wrong-type name), or null. */
 export function setupProblem(checks: readonly NameCheck[]): string | null {
   const bad = checks.find((c) => c.status === 'empty' || c.status === 'duplicate' || c.status === 'missing' || c.status === 'wrongType');
@@ -400,4 +411,41 @@ export function massKgValue(text: string | null | undefined): number | null {
   const t = (text ?? '').trim();
   if (!t || massProblem(t)) return null;
   return Number(t);
+}
+
+// ------------------------------------------------------------------------------------------------ clear floor (SOLO §4.3)
+
+/** "How much clear floor ahead?" on Setup: 4, 6, or 8 ft, in inches. */
+export const CLEAR_FLOOR_CHOICES: readonly number[] = [48, 72, 96];
+/** The shortest lane worth running, as a share of the test's usual distance (a much shorter run measures too little). */
+export const MIN_LANE_SHARE = 0.5;
+
+/** The length of floor a test travels along at its usual distance, in inches; null when it has no lane distance. */
+function laneLengthIn(test: DriveTestKind, variant: string): { laneIn: number; defaultIn: number } | null {
+  const defaultIn = TEST_INFO[test]?.defaultDistanceIn;
+  const area = defaultIn ? spaceArea(test, variant) : null;
+  if (!defaultIn || !area) return null;
+  const laneIn = area.travel === 'forward' ? area.lengthIn : area.travel === 'left' ? area.widthIn : Math.max(area.lengthIn, area.widthIn);
+  return { laneIn, defaultIn };
+}
+
+/**
+ * The lane distance a test runs with on the clear floor the student has (Setup's answer), in inches:
+ *  - undefined: the test's usual distance (the robot's default) fits, it has no lane distance, or there is no answer;
+ *  - a number: the usual distance shortened by the overrun, so the whole space fits (never longer than the default);
+ *  - null: even the shortest sensible lane (MIN_LANE_SHARE of the default) does not fit (laneDistanceReason says why).
+ */
+export function laneDistanceFor(test: DriveTestKind, variant: string, clearFloorIn: number | null | undefined): number | undefined | null {
+  const lane = laneLengthIn(test, variant);
+  if (!lane || typeof clearFloorIn !== 'number' || !(clearFloorIn > 0) || lane.laneIn <= clearFloorIn) return undefined;
+  const shorter = Math.floor(lane.defaultIn - (lane.laneIn - clearFloorIn));
+  return shorter >= Math.ceil(lane.defaultIn * MIN_LANE_SHARE) ? shorter : null;
+}
+
+/** Why a test does not fit the clear floor (laneDistanceFor is null), in one plain sentence; null when it fits. */
+export function laneDistanceReason(test: DriveTestKind, variant: string, clearFloorIn: number | null | undefined): string | null {
+  const lane = laneLengthIn(test, variant);
+  if (!lane || laneDistanceFor(test, variant, clearFloorIn) !== null) return null;
+  const needFt = Math.ceil((lane.laneIn - lane.defaultIn + Math.ceil(lane.defaultIn * MIN_LANE_SHARE)) / 12);
+  return `This test needs at least ${needFt} ft of clear floor. Find more room before you run it.`;
 }

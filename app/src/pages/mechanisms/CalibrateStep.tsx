@@ -47,6 +47,13 @@ import { useActiveSeason } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
 import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
+// Automatic marks and gamepad A during the sweep (SOLO-TESTING-SPEC §4.4 item 7, Phase B).
+import { useRef } from 'react';
+import { useNav } from '../../lib/nav';
+import { getRunSettings } from '../../tuning/runSettings';
+import { playCue } from '../../tuning/runCues';
+import { onPadEvent, padReal, useRemoteStatus } from '../../tuning/useGamepadRemote';
+import { STILL_START, nextMark, padMarks, stillStep, type MarkName } from './autoMark';
 
 // ------------------------------------------------------------------------------------------------ marks (per mechanism)
 
@@ -171,7 +178,68 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
     setMarks(name, { zero: Math.round(zero), top: Math.round(top) });
   };
 
-  const markButtons = (
+  // Automatic marks (SOLO §4.4 item 7, Phase B; autoMark.ts): while the sweep runs, 1.5 s of stillness after the
+  // mechanism moved sets the next unmarked mark, with a chime and Undo; gamepad A (a real pad, this page) sets it too.
+  // A is read only while the sweep is live, so it is never taken as anything else here.
+  const sweepLive = useTestSession((s) => s.phase === 'running' && s.test === 'SWEEP' && s.target?.kind === 'mechanism' && s.target.group === name);
+  const [autoMarked, setAutoMarked] = useState<{ which: MarkName; ticks: number } | null>(null);
+  const undone = useRef<number[]>([]);
+  const ticksNow = useRef(current.ticks);
+  ticksNow.current = current.ticks;
+  // Stillness reads only the sweep's own readings: a value left from the last test or the monitor is not a still point.
+  const liveTicks = useRef<number | null>(null);
+  liveTicks.current = current.from === 'the running test' ? current.ticks : null;
+  const markNext = useRef<() => void>(() => undefined);
+  markNext.current = () => {
+    const t = ticksNow.current;
+    const which = nextMark(marksOf(name), arm);
+    if (t == null || !which) return;
+    setMarks(name, { [which]: Math.round(t) });
+    setAutoMarked({ which, ticks: Math.round(t) });
+    playCue('done', getRunSettings());
+  };
+  useEffect(() => {
+    if (!sweepLive) return;
+    let still = STILL_START;
+    undone.current = [];
+    const timer = setInterval(() => {
+      const t = liveTicks.current;
+      if (t == null) return;
+      const m = marksOf(name);
+      const taken = [m.zero, m.top, m.horizontal].filter((v): v is number => v != null).concat(undone.current);
+      const step = stillStep(still, t, performance.now(), taken);
+      still = step.state;
+      if (step.mark != null) markNext.current();
+    }, 100);
+    const unPad = onPadEvent((e) => {
+      if (padMarks(e, { sweepLive: true, page: useNav.getState().page, padReal: padReal(e.slot) })) markNext.current();
+    });
+    return () => {
+      clearInterval(timer);
+      unPad();
+    };
+  }, [sweepLive, name, arm]);
+  // The note goes once its mark changes (marked again, cleared, or saved).
+  useEffect(() => {
+    if (autoMarked && marks[autoMarked.which] !== autoMarked.ticks) setAutoMarked(null);
+  }, [marks, autoMarked]);
+  const undoAutoMark = () => {
+    if (!autoMarked) return;
+    if (marksOf(name)[autoMarked.which] === autoMarked.ticks) setMarks(name, { [autoMarked.which]: null });
+    undone.current.push(autoMarked.ticks);
+    setAutoMarked(null);
+  };
+  const markWord: Record<MarkName, string> = { zero: 'Zero', top: k.type === 'turret' ? 'Far end' : 'Top', horizontal: 'Horizontal' };
+  const upNext = sweepLive ? nextMark(marks, arm) : null;
+  const padReady = useRemoteStatus().ready;
+  const holdHow: Record<MarkName, string> = {
+    zero: `Move it to ${zeroEnd} and hold it still to mark zero`,
+    top: `Move it to the ${far} and hold it still to mark the ${far}`,
+    horizontal: 'Hold the arm level and still to mark horizontal',
+  };
+
+  // The sweep's running view announces an automatic mark (live); the Marks card shows the same line without announcing it.
+  const markBlock = (live: boolean) => (
     <div className="mx-marks" role="group" aria-label="Marks">
       <p className="mx-marks-reading">
         Reading: <span className="mono">{current.ticks == null ? '—' : `${Math.round(current.ticks)} ticks`}</span>
@@ -199,6 +267,26 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
           </span>
         )}
       </div>
+      {upNext && (
+        <p className="mx-note" data-mech-auto-next>
+          <span>{`${holdHow[upNext]}${padReady ? ', or press A on the gamepad' : ''}.`}</span>
+        </p>
+      )}
+      {(live || autoMarked) && (
+        <div role={live ? 'status' : undefined}>
+          {autoMarked && (
+            <p className="mx-note" data-mech-auto-mark={autoMarked.which}>
+              <Icon name="check" size={16} />
+              <span>
+                {markWord[autoMarked.which]} marked at <span className="mono">{autoMarked.ticks}</span> ticks.{' '}
+                <button type="button" className="btn ghost small" onClick={undoAutoMark} data-mech-auto-undo>
+                  Undo
+                </button>
+              </span>
+            </p>
+          )}
+        </div>
+      )}
       <dl className="mx-facts">
         <div>
           <dt>Zero</dt>
@@ -217,6 +305,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
       </dl>
     </div>
   );
+  const markButtons = markBlock(false);
 
   const holdNote: ReactNode = falls ? (
     <p className="mx-callout mx-callout-warn">
@@ -324,7 +413,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
               </ol>
             </>
           }
-          running={() => markButtons}
+          running={() => markBlock(true)}
           result={(run) => (
             <div className="mx-test-out">
               <dl className="mx-facts">
