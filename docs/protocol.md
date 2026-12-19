@@ -11,7 +11,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `ws://<robot>:5810/ws` | WebSocket. JSON text frames, one message per frame; every message has a `t` field (its type). |
 | `GET /` | A small page that says Kinetic is running. |
 | `GET /api/info` | The `hello` message as JSON (with `serverPort` and `coexist`). |
-| `GET /api/build` | Build information of the deployed code (commit, branch, uncommitted changes, time, user, computer). |
+| `GET /api/build` | Build information of the deployed code (commit, branch, uncommitted changes, time, user, computer). An empty `user` or `host` is left out, here and in `hello.build`. |
 | `GET /api/source.zip` | The source code packed into the app at build time by `kinetic.gradle`. |
 | `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
 | `GET /api/layout` | A dashboard layout stored on the robot. |
@@ -19,7 +19,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/logs/robot/full` | The whole Robot Controller log, streamed (`hello.features.logsFull`). Capped at 32 MB: a larger file sends its last 32 MB, cut at a line start, with the header `X-Kinetic-Truncated: 1`. An older robot answers 404, and the app then reads `/api/logs/robot` instead. |
 | `GET /api/logs/list` | JSON `[{name, size, modified}]` (`hello.features.logsFull`; `size` in bytes, `modified` in ms since 1970): the Robot Controller log; the files in its folder named `robotControllerLog*.txt` or `robotControllerLog.txt.<n>` (by name); then the files directly in the match-log folder (`FIRST/matchlogs`, newest first). Plain files only, each name once. |
 | `GET /api/logs/file/<name>` | One file from that list (the name URL-encoded), streamed, with the same cap and header. The name must match a listed name exactly; a name with `/`, `\`, or `..` gets 404. |
-| `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. |
+| `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. For the Limelight and a camera added by URL, `?fps=N` limits that viewer to at most N frames a second (whole frames are dropped between sends; `/camera/limelight?fps=10`). Without it, or on an older robot, every frame is sent. |
 | `GET` and `POST /limelight/api/<path>` | The Limelight 3A's REST requests on its port 5807, for the paths on a short allow-list. See [Limelight REST proxy](#limelight-rest-proxy). |
 | `/api/autos`, `/api/autos/file` | Auto Builder files on the robot: `GET` the list, and `GET`, `PUT`, or `DELETE` one file. See [Robot endpoints](#robot-endpoints). |
 
@@ -228,7 +228,7 @@ Each request is a real request to the Limelight; the Vision page asks for `statu
 
 ## Robot to app
 
-On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics`, `values` (everything), `tunables`, `devices`, `telemetry`, and `gamepadStatus`. After that:
+On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics`, `values` (everything), `tunables`, `devices`, `telemetry`, `gamepadStatus`, and the last 200 `log` lines. After that:
 
 | Message | When |
 |---|---|
@@ -237,7 +237,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `telemetry` | Each `telemetry.update()` (at most about 25 per second). |
 | `opmodeState` | INIT, RUNNING, or STOPPED. |
 | `tunable` | One constant changed (by any laptop or by the robot). |
-| `log` | A log line; `src: "notify"` is a notification, `src: "selectTab"` switches the dashboard tab. |
+| `log` | A log line; `src: "notify"` is a notification, `src: "selectTab"` switches the dashboard tab. A line the connect replay already sent is not sent again. A connection is logged (`Dashboard connected from …`, and `Dashboard disconnected (…)` when it ends) once it has lasted 2 s; shorter ones are summed up in at most one line a minute (`Dashboard: 3 short connections (under 2 s) in the last minute`). The gamepad and hardware monitor turning on or off are `debug` lines, except a gamepad monitor lease that lapsed, which stays `info`. |
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 

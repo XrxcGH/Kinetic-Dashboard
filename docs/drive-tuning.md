@@ -52,7 +52,7 @@ Kinetic reads your project and marks the library it found as **Detected**, with 
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
+**Measure only** sits on its own line under the four library cards. Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
 
 ### Drive and localizer
 
@@ -70,7 +70,7 @@ With **Pedro Pathing 2.x**, Setup adds a card with two fields:
 
 ### Hardware names
 
-Use the names from the robot's configuration. For each drive motor, set the name and the direction your code sets. Then the localizer's devices (for example the parallel and perpendicular pods), or for your team's own localizer, the method that builds it (`package.Class#method`). For the IMU: its name and which way the hub's logo and USB port face. The name check shows whether each name is in the active configuration.
+Use the names from the robot's configuration. For each drive motor, set the name and the direction your code sets. Until Kinetic reads your code (a web browser cannot read it), every direction starts as **Forward** and the card says so: set each one to match your code, or run the **Directions** test first. Then the localizer's devices (for example the parallel and perpendicular pods), or for your team's own localizer, the method that builds it (`package.Class#method`). For the IMU: its name and which way the hub's logo and USB port face. The name check shows whether each name is in the active configuration.
 
 ### Safety card
 

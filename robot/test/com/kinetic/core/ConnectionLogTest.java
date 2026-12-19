@@ -1,0 +1,127 @@
+package com.kinetic.core;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The connection lines in the robot log: a connection is logged once it has lasted CONNECT_LOG_MIN_MS, shorter ones
+ * are summed up at most once per CONNECT_SUMMARY_MS, and a client never gets a log line twice (once from the ring its
+ * sync replays and once more as a broadcast).
+ */
+public class ConnectionLogTest {
+    private KineticCore core;
+    private final List<String> logs = Collections.synchronizedList(new ArrayList<String>());
+
+    @Before
+    public void setUp() {
+        core = new KineticCore();
+        core.setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                logs.add(level + " " + msg);
+            }
+        });
+    }
+
+    @After
+    public void tearDown() throws Exception {
+        setRunning(false);
+        core.stop();
+    }
+
+    private List<String> dashboardLines() {
+        List<String> out = new ArrayList<String>();
+        synchronized (logs) {
+            for (String l : logs) if (l.contains("Dashboard")) out.add(l);
+        }
+        return out;
+    }
+
+    private WsClient connect(int id) {
+        WsClient c = GamepadTestSupport.fakeClient(core, id);
+        GamepadTestSupport.connect(core, c);
+        return c;
+    }
+
+    private void setRunning(boolean on) throws Exception {
+        Field f = KineticCore.class.getDeclaredField("running");
+        f.setAccessible(true);
+        f.setBoolean(core, on);
+    }
+
+    private void invoke(String name, Class<?>[] types, Object... args) throws Exception {
+        Method m = KineticCore.class.getDeclaredMethod(name, types);
+        m.setAccessible(true);
+        m.invoke(core, args);
+    }
+
+    /** How many queued messages for c contain text. */
+    @SuppressWarnings("unchecked")
+    private static int queued(WsClient c, String text) throws Exception {
+        Field f = WsClient.class.getDeclaredField("queue");
+        f.setAccessible(true);
+        int n = 0;
+        for (Object o : (Iterable<Object>) f.get(c)) {
+            if (o instanceof byte[] && new String((byte[]) o, WsCodec.UTF8).contains(text)) n++;
+        }
+        return n;
+    }
+
+    @Test
+    public void aLastingConnectionIsLoggedOnceAndItsEndToo() {
+        WsClient c = connect(1);
+        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS - 1);
+        assertEquals("nothing before it lasted 2 s", Collections.<String>emptyList(), dashboardLines());
+        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS);
+        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS + 1000);
+        assertEquals(Collections.singletonList("info Dashboard connected from " + c.remote), dashboardLines());
+        c.close();
+        assertEquals(2, dashboardLines().size());
+        assertEquals("info Dashboard disconnected (" + c.remote + ")", dashboardLines().get(1));
+    }
+
+    @Test
+    public void shortConnectionsAreSummedUpAtMostOncePerMinute() {
+        long start = System.currentTimeMillis();
+        for (int i = 1; i <= 3; i++) connect(i).close();
+        core.connectionLogTick(start + 1000);
+        assertEquals("a short connection writes no line of its own", Collections.<String>emptyList(), dashboardLines());
+        core.connectionLogTick(System.currentTimeMillis() + KineticCore.CONNECT_SUMMARY_MS);
+        assertEquals(Collections.singletonList("info Dashboard: 3 short connections (under 2 s) in the last minute"),
+                dashboardLines());
+        core.connectionLogTick(System.currentTimeMillis() + 2 * KineticCore.CONNECT_SUMMARY_MS);
+        assertEquals("nothing new to sum up", 1, dashboardLines().size());
+        connect(4).close();
+        core.connectionLogTick(System.currentTimeMillis() + KineticCore.CONNECT_SUMMARY_MS);
+        assertEquals("info Dashboard: 1 short connection (under 2 s) in the last minute", dashboardLines().get(1));
+    }
+
+    @Test
+    public void aLineTheSyncReplayedIsNotBroadcastAgain() throws Exception {
+        setRunning(true);
+        WsClient old = connect(1); // synced before the line
+        WsClient c = GamepadTestSupport.fakeClient(core, 2);
+        GamepadTestSupport.connect(core, c);
+        c.synced = false; // a new connection, not synced yet
+        core.logInternal("info", "Line during the sync");
+        invoke("doSync", new Class<?>[]{WsClient.class, boolean.class}, c, true);
+        invoke("tick", new Class<?>[0]);
+        String text = "\"msg\":\"Line during the sync\"";
+        assertEquals("the new client gets the line once (from the replayed ring)", 1, queued(c, text));
+        assertEquals("a client synced earlier gets the broadcast", 1, queued(old, text));
+        core.logInternal("info", "Line after the sync");
+        invoke("tick", new Class<?>[0]);
+        assertEquals(1, queued(c, "\"msg\":\"Line after the sync\""));
+        assertTrue(c.synced);
+    }
+}

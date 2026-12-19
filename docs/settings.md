@@ -18,9 +18,9 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 
 | Setting | What it does |
 |---|---|
-| **Team number** | Your FTC team number, up to 6 digits (anything else you type or paste is dropped, so "Team 12345" becomes 12345). It shows as **Team 12345** in the middle of the status bar, and on exported images. |
+| **Team number** | Your FTC team number, up to 6 digits (anything else you type or paste is dropped, so "Team 12345" becomes 12345). It shows as **Team 12345** in the middle of the status bar, and on exported images. While it is empty and the connected robot has an FTC-style name such as `12345-RC`, a **Use 12345 from the robot name** button fills it in when you click it. |
 | **Team name** | Optional, up to 60 characters. It shows on exported images (for example "Team 12345 Robo Rangers") and in the status bar's tooltip. |
-| **Clear** | Empties both. |
+| **Clear** | Empties both. It shows next to **Team name** once either one has a value. |
 
 The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, and then the team label, before it shortens the connection; the tooltip of the middle of the status bar still has the team.
 

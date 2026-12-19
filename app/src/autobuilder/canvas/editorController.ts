@@ -1960,7 +1960,7 @@ export class FieldEditorController {
         const dx = q.x - a.x;
         const dy = q.y - a.y;
         const heading = wrapDeg(Math.atan2(dy, dx) * (180 / Math.PI) + (d.which === 'prev' ? 180 : 0));
-        this.dragReadout = `heading ${fmt(heading, 0)}° · ${fmt(Math.sqrt(dx * dx + dy * dy))} in${mv.alt ? ' · free' : ''}`;
+        this.dragReadout = `Heading ${fmt(heading, 0)}° · ${fmt(Math.sqrt(dx * dx + dy * dy))} in${mv.alt ? ' · free' : ''}`;
         return;
       }
       case 'rotKnob':
@@ -1983,7 +1983,7 @@ export class FieldEditorController {
           const i = d.which === 'start' ? 0 : pm.doc.waypoints.length - 1;
           this.edit('path', pm.name, (p) => (p[key].rotationDeg === r ? p : { ...p, [key]: { ...p[key], rotationDeg: r } }), { ...g, select: { kind: 'waypoint', index: i, handle: 'anchor' } });
         }
-        this.dragReadout = `rotation ${fmt(r, 0)}°`;
+        this.dragReadout = `Rotation ${fmt(r, 0)}°`;
         return;
       }
       case 'rotTarget':
@@ -2027,7 +2027,7 @@ export class FieldEditorController {
         let q = this.toDoc(pm, { x: disp.x - d.dx, y: disp.y - d.dy });
         q = mv.shift ? this.snapDoc(m, pm, q, -1).p : { x: round3(q.x), y: round3(q.y) };
         this.edit('path', pm.name, (p) => updateItem(p, 'pointTowardsZones', d.index, { x: q.x, y: q.y }), { ...g, select: { kind: 'pointTowardsZone', index: d.index } });
-        this.dragReadout = `aim (${fmt(q.x)}, ${fmt(q.y)}) in`;
+        this.dragReadout = `Aim (${fmt(q.x)}, ${fmt(q.y)}) in`;
         return;
       }
       case 'startPose':
@@ -2044,12 +2044,12 @@ export class FieldEditorController {
           const raw = { x: p.x - d.dx, y: p.y - d.dy };
           const q = this.snapProject(m, raw, mv.shift);
           next = { ...shown, x: q.x, y: q.y };
-          this.dragReadout = `start (${fmt(q.x)}, ${fmt(q.y)}) in`;
+          this.dragReadout = `Start (${fmt(q.x)}, ${fmt(q.y)}) in`;
         } else {
           let r = angleBetween(shown, p);
           r = mv.shift ? snapAngleDeg(r) : Math.round(wrapDeg(r) * 10) / 10;
           next = { ...shown, rotationDeg: r };
-          this.dragReadout = `rotation ${fmt(r, 0)}°`;
+          this.dragReadout = `Rotation ${fmt(r, 0)}°`;
         }
         const stored = flip ? flipPose(flip, m.project.frame, S, next) : next;
         const rounded = { x: round3(stored.x), y: round3(stored.y), rotationDeg: Math.round(stored.rotationDeg * 10) / 10 };
@@ -2091,7 +2091,7 @@ export class FieldEditorController {
         d.end = this.snapProject(m, m.pinv(mv.x, mv.y), mv.shift);
         const dx = d.end.x - d.start.x;
         const dy = d.end.y - d.start.y;
-        this.dragReadout = d.kind === 'draftRect' ? `${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))} in` : `radius ${fmt(Math.sqrt(dx * dx + dy * dy))} in`;
+        this.dragReadout = d.kind === 'draftRect' ? `${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))} in` : `Radius ${fmt(Math.sqrt(dx * dx + dy * dy))} in`;
         return;
       }
       case 'measure': {
@@ -2559,7 +2559,7 @@ function roundWaypoint(p: KPath, i: number): KPath {
 }
 
 function shapeReadout(shape: KKeepOut['shape']): string {
-  if (shape.type === 'circle') return `center (${fmt(shape.cx)}, ${fmt(shape.cy)}) · radius ${fmt(shape.r)} in`;
+  if (shape.type === 'circle') return `Center (${fmt(shape.cx)}, ${fmt(shape.cy)}) · radius ${fmt(shape.r)} in`;
   if (shape.type === 'rect') return `${fmt(shape.w)} × ${fmt(shape.h)} in · ${fmt(shape.rotationDeg, 0)}°`;
   return `${shape.points.length} corners`;
 }

@@ -82,6 +82,8 @@ The first time you open the page it offers:
 | **Open another folder** | Any other folder (for example a copy on a USB stick). |
 | **Start without saving yet** | You want to sketch first and choose where to save later. |
 
+In a web browser, the project folder choices are not offered, and a line under the choices says why: saving autos into your project folder needs the Kinetic desktop app. In the browser, open your autos from the robot, or start without saving.
+
 A new project starts with the field preset, frame, and robot size from **Settings > Project > Field and robot**, and with the field preset's structures as no-go areas (turned on or off as the preset suggests).
 
 The location menu (the first toolbar button) switches between these at any time, and it also has **Compare with the robot**, **Import a file**, **Export** (the open file, or the project settings), and the PNG exports (see [Export autos as images](#export-autos-as-images)).

@@ -360,8 +360,8 @@ export function ClockPanel({
           />
           <span className="mono pm-volume-num">{Math.round(sounds.volume * 100)}%</span>
         </label>
-        <button type="button" className="btn small ghost" onClick={() => setFilesOpen(true)}>
-          Sound files
+        <button type="button" className="btn small pm-sound-files" onClick={() => setFilesOpen(true)}>
+          <Icon name="folder" size={13} /> Sound files…
         </button>
       </div>
       {filesOpen && <SoundFilesDialog timing={timing} onClose={() => setFilesOpen(false)} />}

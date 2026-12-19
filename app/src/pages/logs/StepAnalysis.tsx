@@ -270,7 +270,7 @@ export function num3(x: number): string {
   return a >= 100 ? x.toFixed(0) : String(Number(x.toPrecision(3)));
 }
 
-const sec = (x: number) => (Number.isFinite(x) ? `${x.toFixed(2)} s` : 'not reached');
+const sec = (x: number) => (Number.isFinite(x) ? `${x.toFixed(2)} s` : 'Not reached');
 
 /** The compare table: one row per metric, one column per run, the lowest value marked best. */
 export function compareRows(runs: readonly StepRun[], units: string): CompareRow[] {
@@ -499,8 +499,8 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
                   <td style={cellStyle} className="mono">{sec(m?.deadTime)}</td>
                   <td style={cellStyle} className="mono">{m?.overshootPct != null ? `${m.overshootPct.toFixed(1)}%` : '—'}</td>
                   <td style={cellStyle} className="mono">{sec(m?.peakTime)}</td>
-                  <td style={cellStyle} className="mono">{m?.settling5 != null ? sec(m.settling5) : 'not reached'}</td>
-                  <td style={cellStyle} className="mono">{m?.settling2 != null ? sec(m.settling2) : 'not reached'}</td>
+                  <td style={cellStyle} className="mono">{m?.settling5 != null ? sec(m.settling5) : 'Not reached'}</td>
+                  <td style={cellStyle} className="mono">{m?.settling2 != null ? sec(m.settling2) : 'Not reached'}</td>
                   <td style={cellStyle} className="mono">{m?.itae != null ? num3(m.itae) : '—'}</td>
                 </tr>
               );

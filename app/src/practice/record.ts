@@ -567,9 +567,9 @@ export function numText(v: number | null | undefined): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
 
-/** "2 of 5 (40%)" or "not decided". */
+/** "2 of 5 (40%)" or "Not decided". */
 export function rateText(r: RpRate): string {
-  return r.rate === null ? 'not decided' : `${r.met} of ${r.decided} (${Math.round(r.rate * 100)}%)`;
+  return r.rate === null ? 'Not decided' : `${r.met} of ${r.decided} (${Math.round(r.rate * 100)}%)`;
 }
 
 /** A day of matches as Markdown (§4.8 Export, per session). */

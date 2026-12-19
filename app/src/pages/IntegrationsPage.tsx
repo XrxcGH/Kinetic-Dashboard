@@ -7,12 +7,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
+import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { isElectron, native, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { openRevClient, revClientFrom, RHC2_DOWNLOAD } from '../lib/revClient';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, robotUrl, useRobot, type RobotStore } from '../robot/store';
+import { isLocalHost } from '../robot/competitionStatus';
 import { githubPage } from './code/logic';
 import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
@@ -62,7 +64,7 @@ const APPS: WebApp[] = [
   { id: 'rc', name: 'Robot Controller console', icon: 'cpu', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (at) => at(8080) },
   { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (at) => at(8080, '/dash'), lib: 'dash', onRcServer: true },
   { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (at) => at(8001), lib: 'panels' },
-  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages. They answer only while its AutoTune OpMode runs, on ports 10158 and 12649.', url: (at) => at(10158), lib: 'pedro' },
+  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages (AutoTune), served on ports 10158 and 12649 from when the Robot Controller app starts.', url: (at) => at(10158), lib: 'pedro' },
   { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines through the robot (Wi-Fi or USB): forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (at) => at(5801), lib: 'limelight' },
   { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded through the robot like the Limelight settings.', url: (at) => at(5800), noEmbed: true, lib: 'limelight' },
   { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight', onlyWhenUp: true },
@@ -180,6 +182,10 @@ export default function IntegrationsPage() {
   const host = useRobot((s) => s.host);
   const link = useRobot((s) => s.link);
   const usb = link?.kind === 'usb';
+  const robotPort = useRobot((s) => s.port);
+  // The browser build reached through the desktop app's USB forward (a 127.0.0.1 port that is not the robot server's
+  // own): the robot's other ports are forwarded to the desktop app only, so a page that does not answer here is normal.
+  const browserForward = !isElectron && !usb && isLocalHost(host) && robotPort !== DEFAULT_PORT && robotPort !== FALLBACK_PORT;
   // Over USB every robot port goes through its adb forward on 127.0.0.1 (robot/link.ts).
   const at = useCallback<RobotAt>((port, path = '/') => robotUrl(port, path, 'http', { host, link }), [host, link]);
   const [dir] = useProjectDir();
@@ -246,34 +252,37 @@ export default function IntegrationsPage() {
           Pages served by the robot {usb ? 'over USB' : <>at <span className="mono">{host}</span></>}, and your desktop tools.
         </span>
         <div className="toolbar">
-          <div
-            className="seg"
-            role="radiogroup"
-            aria-label="View"
-            onKeyDown={(e) => rovingKeyDown(e, VIEWS, view, (v) => useTabs.setState({ view: v }), (v) => v === 'tabs' && !tabs.length)}
-          >
-            <button
-              role="radio"
-              aria-checked={view === 'apps'}
-              tabIndex={rovingTabIndex(VIEWS, view, 0, (v) => v === 'tabs' && !tabs.length)}
-              className={view === 'apps' ? 'active' : ''}
-              onClick={() => useTabs.setState({ view: 'apps' })}
-              title="The list of robot pages and tools"
+          {/* Open here (in-app tabs) is a desktop app feature: the browser opens robot pages in its own tabs. */}
+          {isElectron && (
+            <div
+              className="seg"
+              role="radiogroup"
+              aria-label="View"
+              onKeyDown={(e) => rovingKeyDown(e, VIEWS, view, (v) => useTabs.setState({ view: v }), (v) => v === 'tabs' && !tabs.length)}
             >
-              Apps
-            </button>
-            <button
-              role="radio"
-              aria-checked={view === 'tabs'}
-              tabIndex={rovingTabIndex(VIEWS, view, 1, (v) => v === 'tabs' && !tabs.length)}
-              className={view === 'tabs' ? 'active' : ''}
-              onClick={() => useTabs.setState({ view: 'tabs' })}
-              disabled={!tabs.length}
-              title={tabs.length ? `The robot pages you opened inside ${PRODUCT}` : `Press Open here on an app to open it inside ${PRODUCT}`}
-            >
-              Open tabs ({tabs.length})
-            </button>
-          </div>
+              <button
+                role="radio"
+                aria-checked={view === 'apps'}
+                tabIndex={rovingTabIndex(VIEWS, view, 0, (v) => v === 'tabs' && !tabs.length)}
+                className={view === 'apps' ? 'active' : ''}
+                onClick={() => useTabs.setState({ view: 'apps' })}
+                title="The list of robot pages and tools"
+              >
+                Apps
+              </button>
+              <button
+                role="radio"
+                aria-checked={view === 'tabs'}
+                tabIndex={rovingTabIndex(VIEWS, view, 1, (v) => v === 'tabs' && !tabs.length)}
+                className={view === 'tabs' ? 'active' : ''}
+                onClick={() => useTabs.setState({ view: 'tabs' })}
+                disabled={!tabs.length}
+                title={tabs.length ? `The robot pages you opened inside ${PRODUCT}` : `Press Open here on an app to open it inside ${PRODUCT}`}
+              >
+                Open tabs ({tabs.length})
+              </button>
+            </div>
+          )}
           <button
             className={`btn ${checking ? 'busy' : ''}`}
             onClick={() => void check()}
@@ -302,7 +311,12 @@ export default function IntegrationsPage() {
                 Competition mode is on, so {PRODUCT} does not contact the robot. Turn it off in Settings &gt; Network or on the banner to check these pages.
               </Callout>
             )}
-            {!blocked && checkedAt != null && upCount === 0 && (
+            {!blocked && browserForward && checkedAt != null && upCount === 0 && (
+              <p className="hint" style={{ margin: 0 }}>
+                Robot pages are forwarded by the desktop app over USB. Open them there, or join the robot Wi-Fi.
+              </p>
+            )}
+            {!blocked && !browserForward && checkedAt != null && upCount === 0 && (
               <Callout kind="warn">
                 No robot page answers {usb ? 'over USB' : <>at <span className="mono">{host}</span></>}.{' '}
                 {usb ? 'Make sure the robot is on and its USB cable is plugged in.' : 'Join the robot Wi-Fi, or connect over USB, and make sure the Control Hub is on.'} You can

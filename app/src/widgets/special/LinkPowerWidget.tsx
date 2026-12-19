@@ -15,6 +15,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { linkStats, useRobot } from '../../robot/store';
 import { batteryTopic } from '../../robot/selectors';
+import { getSeries, latestTime } from '../../robot/history';
 import { hubDevices } from '../../robot/hubs';
 import { BROWNOUT_V } from '../../robot/powerLimits';
 import { LINK_LATENCY_KEY, type LinkSummary } from '../../robot/linkStats';
@@ -111,6 +112,21 @@ function usePowerSeries(): ChartSeries[] {
     });
     return out;
   }, [topics, devices]);
+}
+
+/**
+ * The power plot's top: at least 15 V, and 0.5 V over the highest battery or hub input voltage in the window, so a
+ * full battery's line never rides the top edge of the plot.
+ */
+function powerYMax(series: readonly ChartSeries[], windowSec: number): number {
+  const t0 = latestTime() - windowSec;
+  let hi = -Infinity;
+  for (const s of series) {
+    const d = getSeries(s.topic);
+    if (!d) continue;
+    for (let i = d.t.length - 1; i >= 0 && d.t[i] >= t0; i--) if (d.v[i] > hi) hi = d.v[i];
+  }
+  return Math.max(15, hi + 0.5);
 }
 
 interface VisionReading {
@@ -262,6 +278,7 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
       width={w}
       height={h}
       windowSec={windowSec}
+      yMax={powerYMax(power, windowSec)}
       guides={POWER_GUIDES}
       ariaLabel={`Battery and hub input voltage over the last ${windowMin} minutes, with the ${BROWNOUT_V} volt brownout line`}
     />

@@ -7,11 +7,13 @@ The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in t
 | Robot Controller console | `http://192.168.43.1:8080` | OnBot Java, Blocks, the robot's logs, Wi-Fi settings, and app updates. |
 | FTC Dashboard | `http://192.168.43.1:8080/dash` | If your code also uses FTC Dashboard: its graphs, its camera view, and Road Runner's tuning OpModes. Works with or without the Kinetic library. |
 | Panels | `http://192.168.43.1:8001` | If your code also uses Panels. |
-| Pedro Pathing tuner | `http://192.168.43.1:10158` | If your code uses Pedro Pathing: its tuning procedures (Mecanum, Pinpoint, Foresight). It answers only while Pedro's AutoTune OpMode runs (ports 10158 and 12649). |
+| Pedro Pathing tuner | `http://192.168.43.1:10158` | If your code uses Pedro Pathing: its tuning procedures (Mecanum, Pinpoint, Foresight). Its pages answer on ports 10158 and 12649 from when the Robot Controller app starts. |
 | Limelight (through the robot) | `http://192.168.43.1:5801` | If your robot has a Limelight 3A: pipelines, exposure, and AprilTag filters. Kinetic's robot library forwards it while the Limelight is in the active configuration, unless Panels' or FTC Dashboard's Limelight proxy serves it (see [Running alongside other tools](#running-alongside-other-tools)). With the Limelight plugged into the laptop instead: `http://172.29.0.1:5801` or `http://limelight.local:5801`. The **Vision** page's Limelight card also reads the Limelight's status, pipelines, and results through the robot, with a short allow-list of requests (see [Limelight REST proxy](protocol.md#limelight-rest-proxy)); it needs no extra setup. |
 | Limelight camera stream | `http://192.168.43.1:5800` | If your robot has a Limelight 3A: the raw camera stream. The Camera widget and the Vision page's Cameras card show it through the robot instead (`/camera/limelight`). View a camera in one tool at a time (see [Cameras](#cameras)). |
 
 The main list holds the Robot Controller console, the apps your project uses (Kinetic reads the Gradle files of the project folder for FTC Dashboard, Road Runner, Pedro Pathing, and Panels, and looks for a Limelight 3A on the robot), and any other app that answers. The rest wait, collapsed, under **Not found on this robot** with a neutral **Not running** badge; that is expected for apps your robot does not use. Kinetic keeps checking them, and one that starts answering moves up. FTC Dashboard is the exception: the Robot Controller answers at its address whether or not the code includes it, so it moves up only when the project names the library.
+
+In a web browser, robot pages open in the browser's own tabs, so the page has no **Apps** and **Open tabs** switch. A browser that reaches Kinetic through the desktop app's USB connection cannot reach the other robot pages, because only the desktop app forwards their ports; the page says so in one line instead of a warning. Open them in the desktop app, or join the robot Wi-Fi.
 
 ## Tools and docs
 
@@ -25,7 +27,7 @@ The main list holds the Robot Controller console, the apps your project uses (Ki
 
 ## Running alongside other tools
 
-Kinetic can share the robot code with other dashboards and libraries. Each tool opens its own ports on the robot, and two tools cannot use the same port at once, so Kinetic stays out of the way where a clash would break the other tool. Kinetic finds these tools by their class names in your robot code, and it never changes their settings. The only setting of theirs it reads is whether Panels' LimelightProxy plugin is enabled. While Kinetic is connected, the **Running alongside** card on **Robot Web Apps** lists the tools it found.
+Kinetic can share the robot code with other dashboards and libraries. Each tool opens its own ports on the robot, and two tools cannot use the same port at once, so Kinetic stays out of the way where a clash would break the other tool. Kinetic finds these tools by their class names in your robot code, and it never changes their settings. The only setting of theirs it reads is whether Panels' LimelightProxy plugin is enabled. While Kinetic is connected, the **Running alongside** card on **Robot Web Apps** lists the tools it found. When none of them needs anything from you, the card leaves out its **What to do** column and says so under the table.
 
 | Tool | Ports on the robot | What Kinetic does | What you do |
 |---|---|---|---|
@@ -35,7 +37,7 @@ Kinetic can share the robot code with other dashboards and libraries. Each tool 
 | **NextFTC** (v2 telemetry) | 5810 | Starts on 5812 instead, so NextFTC's telemetry server gets 5810. | Nothing. |
 | **NextFTC commands, NextControl, and Ivy** | None | Lists them. | Nothing. |
 | **FTCLib and SolversLib** | None | Reads their motors with `Kinetic.motor`, shows their controllers, odometry, and command scheduler with `KineticFtcLib`, and runs their commands in Kinetic autos. | Nothing, or one line per loop (see [FTCLib and SolversLib](#ftclib-and-solverslib)). |
-| **Pedro Pathing AutoTune** | 10158 and 12649, only while its AutoTune OpMode runs | Lists it, and opens its page on **Robot Web Apps**. | Nothing. |
+| **Pedro Pathing AutoTune** | 10158 and 12649, while the Robot Controller app runs | Lists it, and opens its page on **Robot Web Apps**. | Nothing. |
 | **REV Hardware Client** | None (an app on the laptop) | Starts it from **Desktop tools**. Both use adb. | Close it before you deploy from Kinetic. |
 
 The Robot Controller's own web server uses 8080 the whole time, and the Limelight 3A itself serves its stream on 5800 and its UI on 5801. Kinetic never moves its own server to ports 5800 to 5809 (the Limelight), 8000 (FTC Dashboard), 8001 or 8002 (Panels), or 8080.
@@ -50,7 +52,7 @@ None of this has been measured on a Control Hub yet. The Panels and NextFTC beha
 
 **FTCLib and SolversLib motors.** Pass an FTCLib or SolversLib motor to `Kinetic.motor("Name", motor)` like an SDK motor: Kinetic reads its power, position, and velocity, and a motor group shows its first motor (the leader). Kinetic autos can drive these motors too. For their documentation, see the [FTCLib](https://github.com/FTCLib/FTCLib) and [SolversLib](https://github.com/FTC-23511/SolversLib) repositories on GitHub.
 
-**Pedro Pathing AutoTune.** Pedro's AutoTune pages answer on 10158 and 12649 only while its AutoTune OpMode runs, so the **Pedro Pathing tuner** on **Robot Web Apps** opens only then. No port is shared with Kinetic.
+**Pedro Pathing AutoTune.** Pedro's tuning library starts its AutoTune pages on 10158 and 12649 when the Robot Controller app starts, so the **Pedro Pathing tuner** on **Robot Web Apps** answers whenever the robot app runs, with or without an OpMode. No port is shared with Kinetic.
 
 **REV Hardware Client.** Kinetic only starts it (see [Tools and docs](#tools-and-docs)); it never updates firmware or changes hub settings itself. REV Hardware Client and Kinetic's deploy both use adb, so close the client before you deploy.
 

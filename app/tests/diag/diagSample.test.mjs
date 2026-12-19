@@ -137,7 +137,7 @@ test('loopReadings, msText, hzText, and monitorText', () => {
   assert.equal(msText(12.345), '12.3 ms');
   assert.equal(msText(250.4), '250 ms');
   assert.equal(msText(null), '—');
-  assert.equal(msText(0.01), 'under 0.1 ms');
+  assert.equal(msText(0.01), 'Under 0.1 ms');
   assert.equal(monitorText(0, 1), "Kinetic's monitor: under 0.1 ms per tick at 1 Hz");
   assert.equal(hzText(81), '81.0 Hz');
   assert.equal(hzText(undefined), '—');

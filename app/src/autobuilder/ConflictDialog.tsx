@@ -137,13 +137,13 @@ function ConflictDialog({ fileKey }: { fileKey: HistoryKey }) {
                   </div>
                 ) : (
                   <div key={i} className={`ab-diff-row ab-diff-${r.type}`} role="row">
-                    <span className="ab-diff-ln" role="cell" aria-label={r.a ? `line ${r.a} here` : undefined}>
+                    <span className="ab-diff-ln" role="cell" aria-label={r.a ? `Line ${r.a} here` : undefined}>
                       {r.a ?? ''}
                     </span>
-                    <span className="ab-diff-ln" role="cell" aria-label={r.b ? `line ${r.b} on the robot` : undefined}>
+                    <span className="ab-diff-ln" role="cell" aria-label={r.b ? `Line ${r.b} on the robot` : undefined}>
                       {r.b ?? ''}
                     </span>
-                    <span className="ab-diff-sign" role="cell" aria-label={r.type === 'add' ? 'only on the robot' : r.type === 'del' ? 'only here' : undefined}>
+                    <span className="ab-diff-sign" role="cell" aria-label={r.type === 'add' ? 'Only on the robot' : r.type === 'del' ? 'Only here' : undefined}>
                       {r.type === 'add' ? '+' : r.type === 'del' ? '−' : ''}
                     </span>
                     <span className="ab-diff-text" role="cell">

@@ -28,26 +28,26 @@ Kinetic lists every registered constants class (see [Put Kinetic in your robot c
 | You see | Meaning |
 |---|---|
 | A value field | The value on the robot right now. Edit it and press **Enter** (or use the step buttons): the robot gets it at once. |
-| **default** | The value compiled into the code. |
+| **Default** | The value compiled into the code, shown with at most 6 significant digits (hover it for the exact value). |
 | A purple dot | Changed from the code's value. |
 | **Saved** badge | Saved on the robot: applied at every robot start. |
-| Gray, read-only | `static final` in the code (Java copies those values when it compiles, so they cannot change live). |
-| FIXED / ADD / VERIFY / TUNE badge and text | The field's comment from the code (when a project folder is chosen). |
+| A lock and a plain value | Read-only: `static final` in the code (Java copies those values when it compiles, so they cannot change live). The group header says why once, for example **All read-only: static final**, and a group whose fields are all read-only starts closed (click its header or pick it in the group tree to open it). |
+| FIXED / ADD / VERIFY / TUNE badge and text | The field's comment from the code. The desktop app reads it from your project folder. Without one (and in a browser), Kinetic reads it from the copy of your code that `kinetic.gradle` packs into the robot app (see [By hand](robot-setup.md#by-hand)). A long comment shows its start and **More**. One comment above several fields shows on the first of them, and the others say **Shared note: see** that field. |
 | A label, with the Java name under it | The field's `@KineticTunable(label = ...)`. Its `description` shows with the field. |
-| Units and range chips | `units`, and the range the robot enforces (`min` and `max`). Kinetic refuses a typed value outside the range before it sends anything. **Range ignored (see the robot log)** means the declared range is not valid, so the robot does not enforce it. |
+| Units and range chips | `units`, and the range the robot enforces (`min` and `max`). A number shows its units next to its box instead of in a chip. Kinetic refuses a typed value outside the range before it sends anything. **Range ignored (see the robot log)** means the declared range is not valid, so the robot does not enforce it. A dashed chip is a unit read from the field name (for example `_SEC` or `_IN`) when the code declares none. |
 | **Locked while running** | `@KineticTunable(whileRunning = false)`: the robot refuses a change while an OpMode is running (for example a gear ratio or a zero). Change it between OpModes. |
 
 Every type works: numbers, true/false switches, text, enum dropdowns, lists, and tables (for example a shot table with one row per distance).
 
 A list that must keep its length shows **Fixed length: N values** where the add and remove buttons would be, and you edit its values only. The robot says a list has a fixed length for an OpenCV `Scalar` (4 values) or `Rect` (x, y, width, and height: 4 values), and for a `public static final` array, at its length. A `final` array stays editable for that reason, though other `static final` values are read-only. A value of another length is refused with a message that names the length. To change the length, remove `final` in your code. See [OpenCV values and fixed-length arrays](robot-api.md#opencv-values-and-fixed-length-arrays) and the [Color tuner](vision.md#color-tuner), which writes bounds and regions to such fields.
 
-Use the search box and the filters (**Changed**, **Saved on robot**, **Read-only**) to find values fast.
+Use the search box and the filters (**Modified**, **Saved on robot**, **Read-only**) to find values fast. The search box looks in names and groups, and in the comments and descriptions when there are any.
 
 When the robot code locks live tuning (`Kinetic.liveTuning(false)`), the page still shows the values, and a note says the robot refuses changes until its code unlocks them. See [Tunable constants](robot-api.md#tunable-constants) for `@KineticTunable`.
 
 ## Where a value comes from
 
-Each field shows a badge with where the robot found it:
+When the page lists fields from more than one source, each field shows a badge with where the robot found it. A field from FTC Dashboard or Panels always shows its badge:
 
 | Badge | Meaning |
 |---|---|
@@ -70,10 +70,10 @@ Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **K
 
 | Button | What it does |
 |---|---|
-| **Revert** (per field) | Back to the code's value; forgets the saved value. |
+| **Revert** (per field, the arrow at the end of the row) | Back to the code's value; forgets the saved value. It shows only on a field that is changed or saved. |
 | **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
 | **Revert all** | Every field back to the code's values. |
-| **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` and `.kt` files of your project folder (Kotlin too: see the note under this table). Only the values change; comments and formatting stay. Build and deploy afterward. |
+| **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` and `.kt` files of your project folder (Kotlin too: see the note under this table). Only the values change; comments and formatting stay. Build and deploy afterward. In the desktop app only. |
 | **Snapshot…** | Lists every value on the robot that differs from your code, one line each (`<id> = <value>   (code <default>)`), with **Copy** and **Write to code…**. Use it to copy tuned values by hand, for example on a laptop without the project folder or for an OnBot Java team. |
 
 **Kotlin.** **Write to code** also edits Kotlin files. It writes `@JvmField var NAME = value` and `var NAME = value` when the property is in an `object`, a `companion object`, or at the top of a file. Each change in the before/after list says whether it goes into a **Java** or a **Kotlin** file. It does not write a `const val` (a compile-time constant), a `val` (read-only), or a property of a class that is not in an object or companion object (it is not static on the JVM); the list says why, and the fix is to make it a `@JvmField var` in an object. As in Java, only the value changes, comments and formatting stay, and a second run changes nothing.

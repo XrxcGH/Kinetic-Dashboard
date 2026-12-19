@@ -50,9 +50,15 @@
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   }
 }
+/* From 1040 px the top row uses the lower grid's columns, so the cards line up, and the setup card is as tall as the
+   clock card. */
 @container (min-width: 1040px) {
+  .pm-top,
   .pm-layout {
     grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  }
+  .pm-top {
+    align-items: stretch;
   }
 }
 
@@ -212,6 +218,9 @@
   gap: var(--space-2) var(--space-4);
   font-size: 13px;
 }
+.pm-tones .pm-sound-files {
+  margin-left: auto;
+}
 .pm-volume {
   display: inline-flex;
   align-items: center;
@@ -333,6 +342,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-width: 0;
+  font-size: 13px;
 }
 .pm-field {
   display: inline-flex;
@@ -410,7 +420,7 @@
 }
 .pm-items {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   align-items: start;
   gap: var(--space-3);
   min-width: 0;

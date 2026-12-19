@@ -92,6 +92,33 @@ export function matchRobotMap(maps: readonly RobotMap[], opMode: string | null |
   return maps.find(everyOpMode) ?? null;
 }
 
+/** The OpMode a robot map is for (a map without opMode is for the OpMode of its name). */
+const mapOpMode = (m: RobotMap) => m.value.opMode ?? m.value.name;
+
+/** The OpModes the robot labels, each once, without its map for every OpMode. */
+export function robotLabeledOpModes(maps: readonly RobotMap[]): string[] {
+  return [...new Set(maps.map(mapOpMode).filter((n) => n !== ROBOT_DEFAULT_MAP && n !== ALL_TELEOPS))];
+}
+
+export interface RobotFallback {
+  opMode: string;
+  /** last: the last OpMode run on this robot; first: the first TeleOp (Driver Station order) the robot labels. */
+  why: 'last' | 'first';
+}
+
+/**
+ * No OpMode running and no robot map for every OpMode: the OpMode whose labels the page shows, so it does not open on
+ * an empty map.  The last one run on this robot, else the first TeleOp (in Driver Station order) the robot labels.
+ * null when the robot sends a map for every OpMode (it shows that one) or labels none of these.
+ */
+export function fallbackRobotOpMode(maps: readonly RobotMap[], lastRun: string | null | undefined, teleOps: readonly string[]): RobotFallback | null {
+  if (!maps.length || matchRobotMap(maps, null)) return null;
+  const labeled = new Set(robotLabeledOpModes(maps));
+  if (lastRun && labeled.has(lastRun)) return { opMode: lastRun, why: 'last' };
+  const first = teleOps.find((n) => labeled.has(n));
+  return first ? { opMode: first, why: 'first' } : null;
+}
+
 export interface ViewRow {
   binding: Binding;
   /** map = saved in the profile; robot = declared by the robot right now ("From robot"). */

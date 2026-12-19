@@ -34,6 +34,7 @@ import { connectRobotEvents, HeldReadout } from '../practice/RobotEventChips';
 import { GameValueCard } from '../practice/GameValueCard';
 import '../components/panelKit.css';
 import '../practice/practice.css';
+import './shooter/shooter.css';
 
 // The shot log's "+1 <achievement>" goes to the practice match's scorer (practice/matchStore.ts), which counts it at the
 // shot's match time; attached here too, so it works whichever page loaded first.
@@ -251,141 +252,146 @@ export default function ShooterPage() {
 
   return (
     <div className="sp-page">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <h1>Shooter &amp; Vision</h1>
-        <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
-        <div className="toolbar">
-          <HeldReadout pack={seasonPack} />
-          <OpModeQuick name={tunerName} />
-          {diagName !== tunerName && <OpModeQuick name={diagName} />}
-          <button type="button" className="btn ghost small" onClick={() => setQuickOpen(true)} title="Choose the OpModes the quick buttons run">
-            <Icon name="sliders" size={15} /> Quick-run OpModes
-          </button>
+      {/* The wrapper is the container the layout queries (shooter.css): the content area's width, not the window's,
+          so the 224 px side menu counts. */}
+      <div className="sp-shooter-wrap">
+        <div className="page-header sp-shooter-head" style={{ marginBottom: 0 }}>
+          <h1>Shooter &amp; Vision</h1>
+          <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
+          <div className="toolbar">
+            <HeldReadout pack={seasonPack} />
+            <OpModeQuick name={tunerName} />
+            {diagName !== tunerName && <OpModeQuick name={diagName} />}
+            <button type="button" className="btn ghost small" onClick={() => setQuickOpen(true)} title="Choose the OpModes the quick buttons run">
+              <Icon name="sliders" size={15} /> Quick-run OpModes
+            </button>
+          </div>
         </div>
-      </div>
 
-      {nothing ? (
-        <section className="panel sp-panel slide-up" aria-label="Shooter and vision setup">
-          <div style={{ height: 220 }}>
-            {!src.known ? (
-              <WidgetState
-                kind="offline"
-                action={null}
-                hint="The camera, aim readout, shot table, and flywheel tuner show here once the app finds them on the robot."
-              />
-            ) : (
-              <WidgetState
-                kind="empty"
-                icon="target"
-                action={null}
-                title="No camera, shot table, or flywheel on this robot"
-                hint="It fills in when the robot has a camera, vision topics (such as Limelight/tx), a SHOT_TABLE tunable, or flywheel gains."
-              />
-            )}
-          </div>
-          <div className="row" style={{ justifyContent: 'center', gap: 8, paddingBottom: 6 }}>
-            <button type="button" className="btn" onClick={() => setShowAll(true)}>
-              Show the panels anyway
-            </button>
-            <button type="button" className="btn ghost" onClick={() => void openDoc('shooter-vision.md')}>
-              Open the shooter and vision guide
-            </button>
-          </div>
-        </section>
-      ) : (
-        <>
-          {all && !(src.vision && src.shotTable && src.flywheel) && src.known && (
-            <div className="sp-banner info slim" role="note">
-              <span>Showing every panel, including the ones this robot has nothing for yet.</span>
-              <button type="button" className="btn small ghost" style={{ marginLeft: 'auto' }} onClick={() => setShowAll(false)}>
-                Show only what this robot has
+        {nothing ? (
+          <section className="panel sp-panel slide-up" aria-label="Shooter and vision setup">
+            <div style={{ height: 220 }}>
+              {!src.known ? (
+                <WidgetState
+                  kind="offline"
+                  action={null}
+                  hint="The camera, aim readout, shot table, and flywheel tuner show here once the app finds them on the robot."
+                />
+              ) : (
+                <WidgetState
+                  kind="empty"
+                  icon="target"
+                  action={null}
+                  title="No camera, shot table, or flywheel on this robot"
+                  hint="It fills in when the robot has a camera, vision topics (such as Limelight/tx), a SHOT_TABLE tunable, or flywheel gains."
+                />
+              )}
+            </div>
+            <div className="row" style={{ justifyContent: 'center', gap: 8, paddingBottom: 6 }}>
+              <button type="button" className="btn" onClick={() => setShowAll(true)}>
+                Show the panels anyway
+              </button>
+              <button type="button" className="btn ghost" onClick={() => void openDoc('shooter-vision.md')}>
+                Open the shooter and vision guide
               </button>
             </div>
-          )}
-          <div className="sp-shooter-grid">
-            {showVision && (
-              <Panel
-                icon="eye"
-                title={visionTitle}
-                settings={LimelightSettings}
-                settingsTitle="Aim readout settings"
-                config={ll}
-                setConfig={setLl}
-                open={readoutOpen}
-                setOpen={setReadoutOpen}
-                actions={<HeadButton icon="camera" label="Camera settings" onClick={() => setCameraOpen(true)} />}
-              >
-                <div className="sp-ll-grid">
-                  {showCamera && (
-                    <div className="sp-ll-cam">
-                      <CameraView config={camera} onSettings={() => setCameraOpen(true)} />
-                    </div>
+          </section>
+        ) : (
+          <>
+            {all && !(src.vision && src.shotTable && src.flywheel) && src.known && (
+              <div className="sp-banner info slim" role="note">
+                <span>Showing every panel, including the ones this robot has nothing for yet.</span>
+                <button type="button" className="btn small ghost" style={{ marginLeft: 'auto' }} onClick={() => setShowAll(false)}>
+                  Show only what this robot has
+                </button>
+              </div>
+            )}
+            <div className="sp-shooter-grid">
+              {showVision && (
+                <Panel
+                  icon="eye"
+                  title={visionTitle}
+                  settings={LimelightSettings}
+                  settingsTitle="Aim readout settings"
+                  config={ll}
+                  setConfig={setLl}
+                  open={readoutOpen}
+                  setOpen={setReadoutOpen}
+                  actions={<HeadButton icon="camera" label="Camera settings" onClick={() => setCameraOpen(true)} />}
+                >
+                  <div className="sp-ll-grid">
+                    {showCamera && (
+                      <div className="sp-ll-cam">
+                        <CameraView config={camera} onSettings={() => setCameraOpen(true)} />
+                      </div>
+                    )}
+                    {showReadout ? (
+                      <div style={{ minWidth: 0 }}>
+                        <VisionSourceSwitch prefix={ll.prefix} onPick={(prefix) => setLl({ prefix })} />
+                        <LimelightReadout config={{ ...ll, showCamera: false }} onSettings={() => setReadoutOpen(true)} />
+                      </div>
+                    ) : (
+                      <div style={{ alignSelf: 'center' }}>
+                        <WidgetState kind="empty" compact icon="target" title="No aim readout" />
+                        <p className="hint" style={{ margin: '6px 0 0', textAlign: 'center' }}>
+                          Publish {ll.prefix}valid, tx, and ty from your vision code to see the target, or change the prefix in the readout settings.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  {cameraOpen && (
+                    <Modal title="Camera settings" onClose={() => setCameraOpen(false)} width={640}>
+                      <CameraSettings config={camera} setConfig={setCamera} />
+                    </Modal>
                   )}
-                  {showReadout ? (
-                    <div style={{ minWidth: 0 }}>
-                      <VisionSourceSwitch prefix={ll.prefix} onPick={(prefix) => setLl({ prefix })} />
-                      <LimelightReadout config={{ ...ll, showCamera: false }} onSettings={() => setReadoutOpen(true)} />
-                    </div>
-                  ) : (
-                    <div style={{ alignSelf: 'center' }}>
-                      <WidgetState kind="empty" compact icon="target" title="No aim readout" />
-                      <p className="hint" style={{ margin: '6px 0 0', textAlign: 'center' }}>
-                        Publish {ll.prefix}valid, tx, and ty from your vision code to see the target, or change the prefix in the readout settings.
-                      </p>
-                    </div>
-                  )}
-                </div>
-                {cameraOpen && (
-                  <Modal title="Camera settings" onClose={() => setCameraOpen(false)} width={640}>
-                    <CameraSettings config={camera} setConfig={setCamera} />
-                  </Modal>
-                )}
-              </Panel>
-            )}
+                </Panel>
+              )}
 
-            {showTable && (
-              <Panel
-                icon="list"
-                title="Shot table"
-                settings={ShotTableSettings}
-                config={table}
-                setConfig={setTable}
-                open={tableOpen}
-                setOpen={setTableOpen}
-                bodyStyle={{ height: 500 }}
-              >
-                <ShotTableEditor config={table} setConfig={setTable} onSettings={() => setTableOpen(true)} />
-              </Panel>
-            )}
+              {showTable && (
+                <Panel
+                  icon="list"
+                  title="Shot table"
+                  settings={ShotTableSettings}
+                  config={table}
+                  setConfig={setTable}
+                  open={tableOpen}
+                  setOpen={setTableOpen}
+                  className="sp-shot-table-panel"
+                  bodyStyle={{ minHeight: 500, display: 'flex', flexDirection: 'column' }}
+                >
+                  <ShotTableEditor config={table} setConfig={setTable} onSettings={() => setTableOpen(true)} />
+                </Panel>
+              )}
 
-            {showTable && (
-              <Panel icon="chart" title="Shot log by distance" sub="Promote a distance that scores to a table row" className="sp-span-all">
-                <ShotBinsTable config={table} />
-              </Panel>
-            )}
+              {showTable && (
+                <Panel icon="chart" title="Shot log by distance" sub="Promote a distance that scores to a table row" className="sp-span-all">
+                  <ShotBinsTable config={table} />
+                </Panel>
+              )}
 
-            {showTable && (
-              <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
-              </Panel>
-            )}
+              {showTable && (
+                <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
+                  <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
+                </Panel>
+              )}
 
-            {showTable && <GameValueCard pack={seasonPack} className="sp-span-all" />}
+              {showTable && <GameValueCard pack={seasonPack} className="sp-span-all" />}
 
-            {showFlywheel && (
-              <Panel icon="chart" title="Flywheel tuner" settings={FlywheelSettings} config={tuner} setConfig={setTuner}>
-                <ControlTuner mode="flywheel" config={tuner} setConfig={setTuner} />
-              </Panel>
-            )}
+              {showFlywheel && (
+                <Panel icon="chart" title="Flywheel tuner" settings={FlywheelSettings} config={tuner} setConfig={setTuner}>
+                  <ControlTuner mode="flywheel" config={tuner} setConfig={setTuner} />
+                </Panel>
+              )}
 
-            {showTrajectory && (
-              <Panel icon="route" title="Trajectory" sub="An estimate" settings={TrajectorySettings} config={traj} setConfig={setTraj}>
-                <TrajectoryView config={traj} />
-              </Panel>
-            )}
-          </div>
-        </>
-      )}
+              {showTrajectory && (
+                <Panel icon="route" title="Trajectory" sub="An estimate" settings={TrajectorySettings} config={traj} setConfig={setTraj}>
+                  <TrajectoryView config={traj} />
+                </Panel>
+              )}
+            </div>
+          </>
+        )}
+      </div>
       {quickOpen && <QuickRunSettings tuner={tunerOpMode} setTuner={setTunerOpMode} diag={diagOpMode} setDiag={setDiagOpMode} onClose={() => setQuickOpen(false)} />}
     </div>
   );

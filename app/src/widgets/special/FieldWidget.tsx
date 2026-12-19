@@ -347,6 +347,8 @@ export function FieldView({
   flush,
   hideTools,
   locked,
+  briefState,
+  omitTools,
 }: {
   config: FieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
@@ -360,6 +362,13 @@ export function FieldView({
   hideTools?: boolean;
   /** On a dashboard card while the layout is locked: the empty state shows its title without the hint. */
   locked?: boolean;
+  /**
+   * A page that explains pose publishing in a card of its own (the Autos page's Robot pose): the no-pose state under
+   * the field gives a one-line hint instead of POSE_HINT, so the long paragraph is not shown twice.
+   */
+  briefState?: boolean;
+  /** Tool keys to leave out ('export' on the Autos page, whose header already has Export PNG). */
+  omitTools?: readonly string[];
 }) {
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
@@ -805,7 +814,7 @@ export function FieldView({
             l: rs.l,
             center,
             ghost: true,
-            label: c.showLabels ? 'start' : undefined,
+            label: c.showLabels ? 'Start' : undefined,
             labelBelow: true,
             placer,
             labelPrio: 50,
@@ -1512,8 +1521,13 @@ export function FieldView({
     if (!live) chip = { kind: 'offline', title: 'Waiting for the robot', hint: 'Connect to the robot, or replay a recording, to see it on the field.' };
     else if (!poseTopics.length)
       chip = opModeSeen
-        ? { kind: 'empty', title: 'This robot publishes no pose', hint: POSE_HINT, icon: 'field' }
-        : { kind: 'waiting', title: 'No robot pose yet', hint: `Poses usually appear once an OpMode runs. ${POSE_HINT}`, icon: 'field' };
+        ? { kind: 'empty', title: 'This robot publishes no pose', hint: briefState ? 'The Robot pose card says how to publish one.' : POSE_HINT, icon: 'field' }
+        : {
+            kind: 'waiting',
+            title: 'No robot pose yet',
+            hint: briefState ? 'Poses appear once an OpMode runs.' : `Poses usually appear once an OpMode runs. ${POSE_HINT}`,
+            icon: 'field',
+          };
     else
       chip = {
         kind: 'waiting',
@@ -1607,13 +1621,14 @@ export function FieldView({
       },
     });
   }
-  tools.push({
-    key: 'export',
-    icon: 'download',
-    label: 'Export PNG',
-    title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
-    onClick: exportPng,
-  });
+  if (!omitTools?.includes('export'))
+    tools.push({
+      key: 'export',
+      icon: 'download',
+      label: 'Export PNG',
+      title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
+      onClick: exportPng,
+    });
   if (!compact) {
     tools.push({
       key: 'rotate',

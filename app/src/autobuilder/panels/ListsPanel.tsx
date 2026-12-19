@@ -136,12 +136,12 @@ function summary(kind: ListKind, it: unknown): { title: string; meta: string } {
   switch (kind) {
     case 'rotationTarget': {
       const r = it as KRotationTarget;
-      return { title: `${formatNumber(r.rotationDeg, 1)}°`, meta: `at ${formatNumber(r.t, 2)}` };
+      return { title: `${formatNumber(r.rotationDeg, 1)}°`, meta: `At ${formatNumber(r.t, 2)}` };
     }
     case 'eventMarker': {
       const m = it as KEventMarker;
       const zoned = typeof m.endT === 'number';
-      return { title: m.name || 'Unnamed marker', meta: zoned ? `${formatNumber(m.t, 2)}–${formatNumber(m.endT!, 2)}` : `at ${formatNumber(m.t, 2)}` };
+      return { title: m.name || 'Unnamed marker', meta: zoned ? `${formatNumber(m.t, 2)}–${formatNumber(m.endT!, 2)}` : `At ${formatNumber(m.t, 2)}` };
     }
     case 'constraintZone': {
       const z = it as KConstraintZone;

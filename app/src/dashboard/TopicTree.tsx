@@ -449,7 +449,7 @@ const TopicRow = memo(function TopicRow({
         )}
         {leaf}
         {info?.writable && (
-          <span className="tt-writable" aria-label="writable" title="Writable from the dashboard">
+          <span className="tt-writable" aria-label="Writable" title="Writable from the dashboard">
             <DashIcon name="pencil" size={11} />
           </span>
         )}

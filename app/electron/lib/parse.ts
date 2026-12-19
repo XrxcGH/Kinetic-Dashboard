@@ -1,5 +1,6 @@
 // Pure parsers for git / adb output (unit-tested in tests/mainHelpers.test.mjs; parseLsLong in tests/diag/adbLs.test.mjs).
 import type { AdbDevice, JdkInfo } from '../../shared/ipc';
+import { adbModelName } from './usbForwards.ts';
 
 /** Parses `git status --porcelain=v1 -b -z`. */
 export function parseStatus(z: string): { branch: string; ahead: number; behind: number; upstream: string | null; files: string[] } {
@@ -39,7 +40,9 @@ export function parseDevices(text: string): AdbDevice[] {
     const m = /^(\S+)\s+(\S+)(.*)$/.exec(line.trim());
     if (!m) continue;
     const [, serial, state, rest] = m;
-    const model = /model:(\S+)/.exec(rest)?.[1]?.replace(/_/g, ' ');
+    // adb spells the version with underscores too: Control_Hub_v1_0 is 'Control Hub v1.0', not 'Control Hub v1 0'.
+    const raw = /model:(\S+)/.exec(rest)?.[1];
+    const model = raw ? adbModelName(raw) : undefined;
     const wifi = /:\d+$/.test(serial) || serial.includes('._adb-tls-connect.');
     out.push({ serial, state, model, transport: wifi ? 'wifi' : 'usb' });
   }

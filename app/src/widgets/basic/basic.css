@@ -1905,9 +1905,19 @@ input[type='range'].bw-range:disabled {
   overflow: auto;
   font-size: var(--t-body, 13px);
   line-height: 1.6;
+  /* The line cut by the top edge fades out instead of showing as a bare fragment. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
 }
+/* The mask would hide the focus ring (drawn outside the box), so keyboard focus drops the fade. */
+.bw-log:focus-visible {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A hanging indent: the wrapped lines of a long message start 2 characters in, so each entry's time stands out. */
 .bw-log-line {
-  padding: 1px 8px;
+  padding: 1px 8px 1px calc(8px + 2ch);
+  text-indent: -2ch;
   border-radius: var(--radius-xs, 6px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

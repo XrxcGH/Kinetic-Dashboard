@@ -147,3 +147,18 @@ export function onSidePanelCloseRequest(fn: () => void): () => void {
     closeListeners.delete(fn);
   };
 }
+
+const changeListeners = new Set<() => void>();
+
+/** The side panel opened, started to close, or changed width (useSidePanelState, after the page is drawn). */
+export function notifySidePanelChange() {
+  for (const fn of Array.from(changeListeners)) fn();
+}
+
+/** The Grid listens here to measure how much of it the panel covers while it lies over the grid.  Returns the unsubscribe. */
+export function onSidePanelChange(fn: () => void): () => void {
+  changeListeners.add(fn);
+  return () => {
+    changeListeners.delete(fn);
+  };
+}

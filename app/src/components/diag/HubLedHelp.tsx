@@ -136,7 +136,7 @@ export function HubLedHelp() {
       <p className="hint diag-help-links">
         More: <ExternalLink url={REV_LED_URL}>REV: LED blink codes</ExternalLink>,{' '}
         <ExternalLink url={REV_HUB_BASICS_URL}>REV: Control Hub basics</ExternalLink>, and{' '}
-        <ExternalLink url={FTC_DOCS_HUB_URL}>ftc-docs: managing a Control Hub</ExternalLink>.
+        <ExternalLink url={FTC_DOCS_HUB_URL}>FTC Docs: managing a Control Hub</ExternalLink>.
       </p>
     </div>
   );

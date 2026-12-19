@@ -82,5 +82,11 @@
     "rule": "sentence-case",
     "text": "Custom Type any address",
     "reason": "Not one label: the Custom address preset's name and its subtitle line, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Type starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/code/BuildTab.tsx",
+    "rule": "sentence-case",
+    "text": "APK X X Built X",
+    "reason": "Not one label: the APK badge, the APK path, its size, and the Built line are separate elements that the extractor joins with a space (item 6 D-J); Built starts its own label on screen"
   }
 ]

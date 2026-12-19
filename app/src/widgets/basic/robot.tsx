@@ -4,13 +4,14 @@
 // `practice` mode imports the feature module practice/clockStore.ts (one practice clock for the whole app), so a
 // Dashboard tab can show the practice match.  clockStore imports nothing from widgets or pages.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { LogLevel, LogMsg, OpModeInfo } from '@shared/protocol';
+import type { LogLevel, LogMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
 import { isIdleOpMode } from '../../robot/opMode';
+import { opModeGroups } from '../../lib/opModeOrder';
 import { notify, notifyError } from '../../components/toast';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
@@ -324,15 +325,18 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   useEffect(() => {
     if (active?.name) setChoice(active.name);
   }, [active?.name]);
-  const groups = useMemo(() => {
-    const out: Record<string, OpModeInfo[]> = {};
-    for (const o of opModes) {
-      if (o.flavor === 'SYSTEM') continue;
-      const key = `${o.flavor === 'AUTONOMOUS' ? 'Autonomous' : 'TeleOp'}${o.group ? ` · ${o.group}` : ''}`;
-      (out[key] ||= []).push(o);
-    }
-    return Object.entries(out).sort(([a], [b]) => a.localeCompare(b));
-  }, [opModes]);
+  // TeleOp, then Autonomous; inside each, the pickers' shared group and name order (lib/opModeOrder).
+  const groups = useMemo(
+    () =>
+      (['TELEOP', 'AUTONOMOUS'] as const).flatMap((fl) =>
+        opModeGroups(opModes.filter((o) => o.flavor === fl)).map((g) => ({
+          key: `${fl}|${g.group}`,
+          label: `${fl === 'AUTONOMOUS' ? 'Autonomous' : 'TeleOp'} · ${g.label}`,
+          items: g.items,
+        })),
+      ),
+    [opModes],
+  );
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
@@ -413,9 +417,9 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
         {placeholder}
       </option>
       {choice && !opModes.some((o) => o.name === choice) && <option value={choice}>{choice}</option>}
-      {groups.map(([g, list]) => (
-        <optgroup key={g} label={g}>
-          {list.map((o) => (
+      {groups.map((g) => (
+        <optgroup key={g.key} label={g.label}>
+          {g.items.map((o) => (
             <option key={o.name} value={o.name}>
               {o.name}
             </option>

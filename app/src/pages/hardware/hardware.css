@@ -3,6 +3,12 @@
    Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
    after components/panelKit.css (the shared sp- kit). */
 
+/* ------------------------------------------------------------------------------------------------ Hubs card */
+/* The Live hub readings switch matches the small buttons beside it (.btn.small), not the larger page switches. */
+.diag-head-tools .switch {
+  font-size: 12px;
+}
+
 /* ------------------------------------------------------------------------------------------------ Device Tester */
 .btn.sp-hold {
   user-select: none;

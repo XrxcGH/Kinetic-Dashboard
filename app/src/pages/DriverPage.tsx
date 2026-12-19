@@ -21,6 +21,7 @@ import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 import { AutoTransitionLine } from '../components/OpModeRunner';
 import { KineticLoader } from '../components/brand/KineticMark';
+import { groupLabel, opModeGroups } from '../lib/opModeOrder';
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -427,7 +428,7 @@ interface ChooserProps {
 interface Section {
   key: string;
   title: string;
-  groups: Array<{ group: string; items: OpModeInfo[] }>;
+  groups: Array<{ group: string; label: string; items: OpModeInfo[] }>;
 }
 
 function OpModeChooser({ opModes, selected, active, activeState, recent, connected, onSelect, onInit }: ChooserProps) {
@@ -460,21 +461,12 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
       const rec = recent
         .map((n) => opModes.find((o) => o.name === n))
         .filter((o): o is OpModeInfo => !!o && (flavor === 'ALL' || o.flavor === flavor));
-      if (rec.length) out.push({ key: 'recent', title: 'Recently used', groups: [{ group: '', items: rec }] });
+      if (rec.length) out.push({ key: 'recent', title: 'Recently used', groups: [{ group: '', label: '', items: rec }] });
     }
     for (const fl of ['TELEOP', 'AUTONOMOUS', 'SYSTEM'] as const) {
       const items = filtered.filter((o) => o.flavor === fl);
       if (!items.length) continue;
-      const byGroup = new Map<string, OpModeInfo[]>();
-      for (const o of items) {
-        const g = byGroup.get(o.group) ?? [];
-        g.push(o);
-        byGroup.set(o.group, g);
-      }
-      const groups = Array.from(byGroup.entries())
-        .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)))
-        .map(([group, list]) => ({ group, items: list.slice().sort((a, b) => a.name.localeCompare(b.name)) }));
-      out.push({ key: fl, title: FLAVOR_LABEL[fl], groups });
+      out.push({ key: fl, title: FLAVOR_LABEL[fl], groups: opModeGroups(items) });
     }
     return out;
   }, [filtered, recent, opModes, flavor, q]);
@@ -583,9 +575,9 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
               </div>
               {sec.groups.map((g) => (
                 <div key={g.group || '_'} className="ds-group">
-                  {g.group && sec.key !== 'recent' && (
-                    <div className="ds-group-title truncate" title={g.group}>
-                      {g.group}
+                  {sec.key !== 'recent' && (g.group || sec.groups.length > 1) && (
+                    <div className="ds-group-title truncate" title={g.group || undefined}>
+                      {g.label}
                     </div>
                   )}
                   {g.items.map((o) => {
@@ -602,9 +594,10 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
                         onDoubleClick={() => onInit(o.name)}
                         title={`${o.name}${o.group ? ` (${o.group})` : ''}: double-click to INIT`}
                       >
-                        <span className={`ds-flavor ${fl}`}>{FLAVOR_TAG[o.flavor] ?? 'OpMode'}</span>
+                        {/* under a TeleOp or Autonomous heading the flavor is already said; Recently used mixes them */}
+                        {sec.key === 'recent' && <span className={`ds-flavor ${fl}`}>{FLAVOR_TAG[o.flavor] ?? 'OpMode'}</span>}
                         <span className="ds-item-name">{o.name}</span>
-                        {sec.key === 'recent' && o.group && <span className="ds-item-group truncate">{o.group}</span>}
+                        {sec.key === 'recent' && o.group && <span className="ds-item-group truncate">{groupLabel(o.group)}</span>}
                         {isActive ? (
                           <span className={`badge ${activeState === 'RUNNING' ? 'ok' : 'warn'}`}>{activeState === 'RUNNING' ? '● Running' : '◐ INIT'}</span>
                         ) : (

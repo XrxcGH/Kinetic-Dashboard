@@ -6,6 +6,8 @@ The **Logs & Recordings** page has three tabs: **Kinetic log**, **Robot log**, a
 
 Messages from the robot as they happen: Kinetic's own messages, `telemetry.log()` lines, OpMode starts and stops, and notifications. Filter by level (debug, info, warn, error) and source, search, **Freeze** the list (it reads **Frozen**; **Unfreeze** shows new messages again), clear, and export to a text file. Each new hub warning from the FTC SDK is written here too, with Kinetic's suggested fix (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)).
 
+The time column shows this laptop's clock (hours, minutes, seconds, and milliseconds), and the export uses the same times. Point at a time to see the robot's own time: seconds since Kinetic's server started on the robot. During a replay, the list shows the robot's time.
+
 ## Robot log
 
 The Robot Controller's own log file (`robotControllerLog.txt`) and the robot's other log files: crashes, hardware errors, and SDK messages. Kinetic's own log lines are in it too, in competition mode as well.
