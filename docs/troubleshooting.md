@@ -248,7 +248,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 
 ## The Device Tester stopped
 
-The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the motor run buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
 
 | The banner starts with | What happened | What to do |
 |---|---|---|
@@ -261,10 +261,10 @@ The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fa
 
 1. Fix the cause. Keep the robot on blocks.
 2. Press **Clear** on the banner. It clears the fault and enables a disabled motor again.
-3. Hold the motor again, at a lower power first.
+3. Run the motor again, at a lower power first (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)).
 4. Clear **Test stopped** on the Hubs card when you are done.
 
-Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while you hold its button.
+Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while it runs.
 
 ## Test Day says Kinetic cannot check a step
 
