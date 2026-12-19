@@ -8,7 +8,7 @@
            .dash-strip   .dash-tabs (role tablist), the + button, then .dash-strip-tools (the selected cards' actions
                          while a selection exists, Auto tabs, Lock, Saved, and the side-panel toggle; they give way by
                          TabBar's fit level, data-level 0 to 3)
-         .side-panel     Topics and Widgets tabs (hideable, resizable)
+         .side-panel     Topics and Widgets tabs (hideable, resizable; over the grid area while Fit to window is on)
    Cards
      .wf                 widget card: .wf-title (purple bar, drag handle) + .wf-body (padded) > .wf-content
    Grid (react-grid-layout)
@@ -228,6 +228,7 @@
 
 /* ---------------------------------------------------------------- body: canvas + side panel */
 .dash-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -1368,6 +1369,32 @@
 .side-panel.closing {
   animation: kf-side-panel-out 170ms var(--ease) both;
   pointer-events: none;
+}
+/* Fit to window on (user 2026-12-18): the panel lies over the grid area, under the tab strip, instead of narrowing it,
+   so opening it never makes the cards smaller.  The insets are the body padding, the canvas border, the tab strip,
+   and 8 px; Grid keeps new cards in the columns left of it.  Fit to window off keeps it beside the grid. */
+@media (min-width: 861px) {
+  .dash-body:has(.grid-scroll.fit-window) .side-panel {
+    position: absolute;
+    z-index: 10;
+    top: 61px;
+    right: 19px;
+    bottom: 19px;
+    box-shadow: var(--shadow-2);
+  }
+  .dash-body:has(.grid-scroll.fit-window) .sd-resize {
+    left: -14px;
+  }
+  .dash-body:has(.grid-scroll.fit-window) .sd-resize::after {
+    left: 12px;
+  }
+}
+@media (min-width: 861px) and (max-height: 700px) {
+  .dash-body:has(.grid-scroll.fit-window) .side-panel {
+    top: 55px;
+    right: 17px;
+    bottom: 17px;
+  }
 }
 @keyframes kf-side-panel-in {
   from {

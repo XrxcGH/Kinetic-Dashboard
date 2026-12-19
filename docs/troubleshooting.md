@@ -231,14 +231,24 @@ The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub 
 1. Read the hub's LED: click **LED codes** on that hub (see [Hub LED codes and limits](hardware.md#hub-led-codes-and-limits)). Blinking orange means low battery or USB power only; blinking blue means the keep-alive timed out.
 2. Check the hub's power: the XT30 plug, the power switch, and the cable to the battery.
 3. For an Expansion Hub, check the RS485 cable to the Control Hub, and that its address matches the configuration (the number of blue blinks).
-4. Check the firmware column: hubs older than 1.8.2, or hubs that differ, can be updated with REV Hardware Client (see [Firmware and REV Hardware Client](hardware.md#firmware-and-rev-hardware-client)).
+4. Check the firmware column: hubs older than 1.8.2, or hubs that differ, can be updated with REV Hardware Client 2 (see [A firmware or version warning shows](#a-firmware-or-version-warning-shows)).
 5. Search the robot log for `not responding` and `lynx` (saved searches) to see when it started (see [Robot log](logs-replay.md#robot-log)).
 
 A hub that drops out now and then often points to a loose cable or static (see [ESD and wiring](#esd-and-wiring)). REV's [Expansion Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/expansion-hub-troubleshooting) and [Control Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/control-hub-troubleshooting) cover more cases.
 
+## A firmware or version warning shows
+
+The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firmware**, or a row under **Season minimum versions** that says **Below** (see [Version warnings](hardware.md#version-warnings)). Kinetic only reads the versions the robot reports; it changes nothing.
+
+- **Hub firmware (older, or different between hubs).** Press **Update with REV Hardware Client 2**, and follow its steps: connect the hub to the laptop by USB, update it in REV Hardware Client 2, power-cycle the hub, and reconnect Kinetic. Keep the hub powered during the update, and update an Expansion Hub through its own USB port, not the RS485 cable. If the button says **Download REV Hardware Client 2**, Kinetic did not find it on this laptop: install it from REV's page, then press the button again.
+- **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
+- **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Put Kinetic in your robot code](robot-setup.md)).
+- **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
+- **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
+
 ## The Device Tester stopped
 
-The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the motor run buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
 
 | The banner starts with | What happened | What to do |
 |---|---|---|
@@ -251,10 +261,57 @@ The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fa
 
 1. Fix the cause. Keep the robot on blocks.
 2. Press **Clear** on the banner. It clears the fault and enables a disabled motor again.
-3. Hold the motor again, at a lower power first.
+3. Run the motor again, at a lower power first (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)).
 4. Clear **Test stopped** on the Hubs card when you are done.
 
-Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while you hold its button.
+Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while it runs.
+
+### A timed run stops early or does not start
+
+A motor's **Run** button starts a 3 s countdown, then runs the motor for its run time (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)). The run view says why it ended:
+
+| The run view says | What it means and what to do |
+|---|---|
+| **Canceled** | A key, a click, or a change of window came during the countdown. Nothing was sent to the robot. Press **Run** again and keep your hands off the laptop until the motor stops. |
+| **Stopped** with a key or a click | Any key, Space included, or any click stops a running motor. This is on purpose, so one person can always stop it. |
+| **Stopped: Kinetic lost focus**, or **the Kinetic window was hidden** | Another window took focus (a notification, a chat app), or Kinetic was minimized. Close the other app, click Kinetic, and run again. |
+| **Not started**: **Click the Kinetic window first.** | Kinetic was not the active window when the countdown reached 0. Click it, then press **Run**. |
+| **Not started**: **Start the Device Tester first.** | The tester OpMode stopped. Press **Start Device Tester**. |
+| **Fault** | The guard tripped while it ran: see the table above. |
+| The **Run** button is off | Practice stopping once first (the **Practice stopping** button on the card), or the tester is not running, or a fault is waiting for **Clear**. |
+
+## Test Day says Kinetic cannot check a step
+
+A step with a Kinetic check shows **Kinetic cannot check this yet** and the reason (see [Step suggestions](test-day.md#step-suggestions)):
+
+| The chip says | What to do |
+|---|---|
+| No chip on any step | Connect to the robot. The chips need live data, so a replay has none. |
+| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Live hub readings** on the Hardware page. |
+| **Stop the OpMode to read the battery at rest**, or **to compare the hubs at rest** | Stop the OpMode: these checks compare resting values. |
+| **Set your team number in Settings > Network** | Type your team number there, so Kinetic can check the Robot Controller name. |
+| **No expected names** | Add the device names on the Hardware page (see [Name check](hardware.md#name-check)). |
+| **The robot did not report its SDK and RC app versions**, or **does not send hub warnings** | The robot library is older. Update it in your project, then build and deploy. |
+| **Not run this session** (the Robot check) | Run the tests on the Hardware page (see [Robot check](hardware.md#robot-check)). The report is kept until you quit Kinetic. |
+
+There is no **Accept** button when a step's result already matches the suggestion, or when the chip is unknown or information only. Mark the step yourself with **Pass**, **Fail**, or **Skip**.
+
+## Robot check fails or shows no reading
+
+This covers the **Robot check** card on the **Hardware** page (see [Robot check](hardware.md#robot-check)). If **Start** is off, the line next to it says why: competition mode is on, the robot is not connected, the robot code has no **Kinetic Device Tester** OpMode (update the robot library and deploy), the OpMode is not running (start it in the Device Tester card), the sensor is not watched, or another test is running.
+
+| What you see | What it means and what to do |
+|---|---|
+| **Try again**: no reading came | The SDK on the robot may not report that reading, or the robot did not accept the watch. Check **Not reported by this SDK** in the Kinetic log, and update the robot library if the robot is on an old one. |
+| **The robot refused the watch** | Read its reason. At most 4 sensors can be watched at once, and the name must be an IMU, a distance, touch, or color sensor, or a digital channel from the active configuration. |
+| **IMU sign: Fail**, yaw fell for a counterclockwise turn | The IMU's orientation in your robot code is wrong. Fix the logo and USB directions to match how the hub sits on the robot, then run the test again. |
+| **IMU sign: Try again**, yaw changed only a little, or too much | Turn the robot about 90° counterclockwise, seen from above, then press **Done**. |
+| **Switch: Fail** | The state never changed, or changed only one way. Check the wiring, the port, and that the configuration names the right port. A digital channel can read high or low depending on how it is wired. |
+| **Distance: Fail** | The reading did not change by more than 20%, or was not a number. Check the sensor, its I2C port, and what it points at (see [I2C device errors](#i2c-device-errors)). |
+| **Color: Fail** | The values did not change. Hold a colored card close to the sensor, then a plain surface, and press **Done**. |
+| **IMU drift at rest** | This is information, not a pass or fail: how many degrees the heading drifts in a minute. Keep the robot completely still while it measures. |
+
+The card says **Not yet hub-tested**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
 
 ## I2C device errors
 
@@ -268,6 +325,20 @@ A sensor that reads zero or stops, a **Hub warning** about an I2C device that di
 - Static can damage an I2C port: if one port fails and another works, move the sensor and see [ESD and wiring](#esd-and-wiring).
 
 See REV's [I2C sensors](https://docs.revrobotics.com/duo-control/sensors/i2c) page and the FTC community thread on the [I2C timeout sda stuck error](https://ftc-community.firstinspires.org/t/i2c-timeout-sda-stuck-error/1068). Search the robot log for `i2c` and `sda_stuck` (saved searches).
+
+## A wiring hint suggests moving a cable
+
+The **Wiring hints** card on the **Hardware** page suggests port changes from the configuration (see [Wiring hints](hardware.md#wiring-hints)). Kinetic cannot see your wires, so each item is a suggestion to check, not a fault.
+
+| The hint | What to check |
+|---|---|
+| Dead-wheel encoder on motor port 1 or 2 | Ports 0 and 3 count encoder pulses in hardware, and ports 1 and 2 count in software. Move the encoder cable to motor port 0 or 3 (on that hub or another, where no dead wheel is on it), change the configuration on the Driver Station to match, and use the motor name of the new port in your code and in Drive Tuning's Setup. |
+| Servos sharing power | Two servos on one port pair share 2 A. This matters when both are high-torque or continuous servos that run at the same time. Move one to the free pair, and change the configuration to match. |
+| **Sharing I2C bus 0 with the IMU** | Devices on one I2C bus take turns, so a slow or unplugged sensor can hold up heading reads. Move the other sensor to I2C port 1, 2, or 3 (see [I2C device errors](#i2c-device-errors)). |
+| Color and distance sensors on one I2C bus | A REV Color Sensor V3 and a REV 2m Distance Sensor share an address. Put them on different buses. |
+| Two devices on one port | A port drives one device, so the configuration probably lists one of them on the wrong port. Check it on the Driver Station. |
+
+A **Not checked** line means the robot did not report what a rule needs (the I2C buses or servo ports, which an older robot library does not send), or that Drive Tuning's Setup has not named the dead-wheel encoders in this Kinetic session. Update the robot library and deploy, or fill in Setup, and the rule is checked. A hint that stays after you fixed the wiring means the configuration was not changed to match.
 
 ## ESD and wiring
 

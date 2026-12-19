@@ -8,7 +8,7 @@ Robot health needs a Kinetic robot library with robot health (the one that ships
 
 ### Hubs card
 
-One row per REV hub (the Control Hub's built-in hub and each Expansion Hub) in the active configuration. The top line names the configuration and the SDK and Robot Controller app versions.
+One row per REV hub (the Control Hub's built-in hub and each Expansion Hub) in the active configuration. The top line names the configuration and the SDK and RC app versions (RC is short for Robot Controller).
 
 While the card is on screen, Kinetic reads each hub's voltage, current, and temperature once a second. The card's **Live hub readings** switch turns these hub readings on or off; it covers the hubs only and has no rate. It starts from **Settings > Network > Robot health > Read hub health automatically** (on by default), and a change lasts until you close Kinetic, for every Hubs card and **Hub health** widget. With it off, the hubs show readings only while [Live readings](#live-readings) (top right of the page) is on. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode.
 
@@ -16,6 +16,8 @@ While the card is on screen, Kinetic reads each hub's voltage, current, and temp
 |---|---|
 | **Open Robot Controller console** | Opens the Robot Controller console (`http://<robot>:8080`) in your browser. Shown only while Kinetic is connected to a real robot over Wi-Fi. |
 | **Hub LED codes** | What each hub LED pattern means, and the hub's electrical limits (see [Hub LED codes and limits](#hub-led-codes-and-limits)). |
+| **Update with REV Hardware Client 2** | A short guide to updating hub firmware, with a button that starts REV Hardware Client 2 (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
+| **Version warnings** | Appear under the top line when a hub's firmware is old or the hubs differ, or when the season pack names a minimum version the robot is below (see [Version warnings](#version-warnings)). |
 | **Faults** | Latched faults (see [Faults and the status bar](#faults-and-the-status-bar)), each with its time and **Clear**, plus **Clear all**. |
 | **Hub warnings** | The warnings the FTC SDK itself raises about the hubs (low battery, a hub not responding, a reset, old firmware, an I2C device that did not answer, a missing hub). Each shows Kinetic's suggested fix and the SDK's own words. |
 | The hub table | One row per hub; see below. On a narrow window each hub is a block instead of a row. |
@@ -26,14 +28,28 @@ The hub table:
 | Column | What it shows |
 |---|---|
 | **Hub** | The configured name; whether it is the parent hub (the one the Robot Controller talks to) or a child on RS485; its address; and, for an Expansion Hub, how many blue blinks its LED gives (**LED: 2 blue blinks** for address 2). A hub that stopped responding gets an **LED codes** button. |
-| **Input** | The battery voltage at the hub, the lowest input since the last OpMode INIT (**min 11.8 V since INIT**), and a verdict (below). |
+| **Input** | The battery voltage at the hub, the lowest input since the last OpMode INIT (**Min 11.8 V since INIT**), and a verdict (below). |
 | **5 V rail** | The hub's 5 V auxiliary output. |
 | **Current** | The hub's total current, with the GPIO and I2C bus currents under it. Point at the column title for the hub's limits. |
 | **Temp.** | The hub's temperature. |
 | **Bulk reads** | The hub's bulk caching mode while an OpMode is in INIT or running: `AUTO`, `MANUAL`, or **! OFF** (see [Bulk caching](#bulk-caching)). With no OpMode it reads **Set by the OpMode**: each OpMode sets its own mode. |
-| **Firmware** | The hub firmware version and how the hub is connected: **Built into the Control Hub**, **Through Control Hub (RS485)** for a hub on RS485 behind another hub, or the serial number of a hub on USB. A note says **! Older than 1.8.2** (the version the SDK itself warns below) or **! Differs from** another hub that runs newer firmware. Update firmware with REV Hardware Client (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
+| **Firmware** | The hub firmware version and how the hub is connected: **Built into the Control Hub**, **Through Control Hub (RS485)** for a hub on RS485 behind another hub, or the serial number of a hub on USB. A note says **! Older than 1.8.2** (the version the SDK itself warns below) or **! Differs from** another hub that runs newer firmware. Update firmware with REV Hardware Client 2 (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
 
 A dash (**—**) means no reading has arrived yet. **Not reported by this SDK** means no hub sent that reading for several seconds: the FTC SDK on the robot does not offer it.
+
+#### Version warnings
+
+Kinetic reads the versions the robot reports and compares them. It never changes a version, and it never installs anything.
+
+| Warning | When | What to do |
+|---|---|---|
+| **Firmware older than 1.8.2 on** a hub | A hub reports firmware below 1.8.2, the version the SDK itself warns below. The hub and its version are named. | Update the hub with **Update with REV Hardware Client 2**. |
+| **The hubs run different firmware** | Two hubs report different versions. Both warnings show when an old hub sits next to a current one. | Update the hubs to the same current firmware. |
+| **Season minimum versions** | The loaded season pack names a minimum for the SDK, the RC app, or the hub firmware. Each one gets a row: **Pass** (at or above), **Below**, or **Unknown** (not reported, or not comparable). The line under the rows names the rule and where the pack's rules come from. | For the hub firmware, use REV Hardware Client 2. For the SDK or the RC app, update the SDK in your project: Kinetic does not change your Gradle files, so the line under the rows links the FTC SDK releases while one is below. |
+
+Kinetic has no season minimum of its own. With no season pack, or a pack that names no minimums, only the two firmware warnings show. A version Kinetic cannot read shows as unknown, never as a pass. The warnings show only while Kinetic is connected live.
+
+The **Hub health** widget shows the same firmware note and the same button, and Drive Tuning's Setup step shows a hub firmware line with the button too. Drive Tuning says **No known-old hub firmware** when every hub is at 1.8.2 or newer: that is not a promise that your drive library's own firmware check will pass, because a library can set its own floor.
 
 #### Input voltage verdicts
 
@@ -133,7 +149,13 @@ While a recording runs, each new fault and each lost and restored laptop link is
 
 Without bulk caching, each motor or encoder read is its own hub command. With it, one command reads the whole hub. gm0 recommends `AUTO` on every hub; see [gm0: bulk reads](https://gm0.org/en/latest/docs/software/tutorials/bulk-reads.html). When a hub reads **OFF** while an OpMode is in INIT or running, the Hubs card says so with that link. Before INIT the SDK leaves every hub OFF, which is normal: the OpMode sets the mode it uses. With `MANUAL`, your code clears the cache on each hub once per loop.
 
-Motor current and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live readings** and **Live hub readings** off while you measure loop time.
+A motor's current in amps (`getCurrent`) and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live readings** and **Live hub readings** off while you measure loop time.
+
+#### Match-safe over-current check
+
+A motor's over-current flag is a different read from its amps. Your own code can read the flag with `DcMotorEx.isOverCurrent()`, for example to cut the power of a motor that stalls in a match. With `AUTO` or `MANUAL` bulk caching that read should cost no extra hub command (the SDK reads it from the bulk data; not yet hub-tested); with `OFF`, each read is its own hub command. That is only about the flag: the amps stay as described above.
+
+Two things are not checked on a hub yet, so measure before you rely on this in a match: whether the flag is part of the bulk data, and how the flag behaves at the hub's own alert level. Kinetic does not set the alert level outside its own test OpModes: the Device Tester and Kinetic Mechanism Tuning set it for the motor they run and put it back (see [Current limit and faults](#current-limit-and-faults)). Kinetic does not read this flag in your OpModes: its own **Over-current** fault comes from the amps reading (see [Motor current](#motor-current)), and Kinetic never stops your OpModes. To see what a read costs, compare the **Loop time** card with it on and off.
 
 ## Configured devices
 
@@ -150,6 +172,22 @@ A name that is off by one letter or one capital is the most common reason a robo
 - The expected names come from, in this order: a list you type (it is remembered); the string constants of a tunables group named `Hardware`, `HardwareNames`, `HardwareMap`, or `HardwareConfig` when your code registers one (for example `MyConstants.Hardware`, holding `FRONT_LEFT = "frontLeft"` and so on); or the names your TeamCode passes to `hardwareMap.get(...)`, found by reading the `.java` and `.kt` files of the project folder. The hint under the check says which source it used. A string in that group counts as a device name unless its field name ends with a setting word (such as `_FAMILY`, `_PIPELINE`, `_FORMAT`, `_MODE`, `_TYPE`, `_DIRECTION`, or `_PATH`) or its value is a number, an IP address, a path, or an AprilTag family (such as `36h11`), so a setting like `TAG_FAMILY = "36H11C"` kept in the same class is not checked.
 - Each name shows **✓ Present** (green) or **✕ Missing** (red). A missing name shows the closest configured name, so `frontleft` vs. `frontLeft` is obvious. While the robot is not connected, names show **○ Not checked**.
 
+## Wiring hints
+
+The **Wiring hints** card reads the active configuration and suggests port changes that avoid known trouble. It reads only what the robot already sent, so it works with the robot idle and sends nothing, in competition mode too. It cannot see your wires, only the configuration, so every item is a suggestion, shown with a **Suggestion** badge, the devices it is about, and a link to the page it comes from. Suggestions are grouped by hub.
+
+| Suggestion | When | Source |
+|---|---|---|
+| Dead-wheel encoder on motor port 1 or 2 | The Setup step of [Drive Tuning](drive-tuning.md) names a dead-wheel encoder on motor port 1 or 2, and motor port 0 or 3, on that hub or another, does not already read a dead wheel. Ports 0 and 3 count encoder pulses in hardware; ports 1 and 2 count them in software and can miss pulses from a fast, high-resolution encoder. | ftc-docs: Hub tips |
+| Servos sharing power | Two servos sit on one servo port pair (ports 0 and 1, 2 and 3, or 4 and 5), which share 2 A, and another pair on that hub is free. | REV: Control Hub basics |
+| **Sharing I2C bus 0 with the IMU** | Another I2C device is on bus 0 with the IMU. Devices on one bus take turns, so a slow or unplugged sensor there can hold up heading reads. | REV: I2C sensors |
+| Color and distance sensors on one I2C bus | A REV Color Sensor V3 and a REV 2m Distance Sensor are on one bus. They share an address, so they need separate buses. | REV: I2C sensors |
+| Two devices on one port | Two devices are configured on the same motor, servo, digital, or analog port, so the configuration probably lists one on the wrong port. | REV: Control Hub basics |
+
+Until you name the dead-wheel encoders in Drive Tuning's Setup in this Kinetic session, the card lists the encoder rule on its **Not checked** line (it is skipped for a Pinpoint or a localizer without dead wheels). A rule that needs a reading the robot did not send (an older robot library without the I2C buses, or servo ports it did not report) is not guessed: the card lists it on a **Not checked** line. With nothing to suggest it says **No wiring suggestions for this configuration.**
+
+The card says **Not yet hub-tested**: the rules come from REV's documentation and ftc-docs, and have not yet been compared with a real hub's configuration text. Treat a suggestion as a prompt to look, not as a fault.
+
 ## Live readings
 
 **Live readings** (the switch at the top right of the page, also on the **Hardware monitor** widget) turns on Kinetic's hardware monitor for every device. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second.
@@ -161,11 +199,22 @@ The Hubs card's and the **Hub health** widget's once-a-second hub readings do no
 > **Put the robot on blocks.** Wheels and mechanisms move.
 
 1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
-2. Motors: hold the power slider (hold-to-run: the motor stops when you let go or if the laptop loses the connection for 1 s).
-3. Servos: set a position. Continuous-rotation servos: hold a power.
+2. Motors: set a power or a velocity and press **Run 3 s**. After a 3 s countdown the motor runs for its run time, then stops (see [Running a motor by yourself](#running-a-motor-by-yourself)). It also stops if the laptop loses the connection for 1 s.
+3. Servos: set a position. Continuous-rotation servos run like motors, at a power.
 4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
 
 Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot. In competition mode the tester sends nothing.
+
+### Running a motor by yourself
+
+One click runs a motor (or a continuous servo), so one person can step back and watch the mechanism. The general rules are in [Starting and stopping a test](tuning.md#starting-and-stopping-a-test).
+
+- **Practice stop**: the first run in each app session waits until you practice stopping once. Until then the tester card shows **Practice stopping** under the safety banner, and the run buttons are disabled. A practice on another page counts too.
+- **Run 3 s** starts a 3 s countdown, and nothing is sent to the robot before 0. Then the motor runs at the card's power or velocity and stops by itself. Under **More** on each motor card, **Run time** sets the run from 1 to 10 s (3 s until you change it), and the button names it (for example **Run 5 s**). Each motor keeps its own.
+- The run view shows the countdown, the time used, and a large **STOP**. Any key (Space included), a click, or **STOP** stops the motor sooner, and **Esc** also stops every device. Switching to another window, leaving the page, a connection change, the tester OpMode stopping, or a guard fault stops it too.
+- When the run ends, the view says **Done**, **Stopped**, or **Canceled** and closes by itself after 3 s. **Fault** and **Not started** stay with the reason (for example **Start the Device Tester first.** or **Click the Kinetic window first.**) until you close them.
+- In the desktop app, the laptop's display stays awake while the countdown or the run goes on with the robot connected.
+- **Require holding the button**, in **Run options** on any Drive Tuning or Mechanisms test card, brings back hold-to-run: a motor runs only while you hold its button, and the cards have no **Run time**.
 
 ### Motor cards
 
@@ -202,21 +251,58 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 
 - **Current limit**: 0.1 to 15 A. The field starts at **Device Tester current limit** in **Settings > Network > Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
 - **Current alert**: the first time you run a motor, the tester sets that motor's current alert on its hub to the current limit, and puts the old alert back when the tester stops. The hub raises the alert when the motor pulls more than that; the guard counts it as a stall when the alert is up on two readings in a row.
-- **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while you hold its button. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
-- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
+- **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while it runs. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
+- **Fault**: when the guard trips, a red banner says what happened and what to check, and every motor's run button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
 - **Motor disable**: after an over-current or a stall, the tester sets that motor's power to 0 and disables its port on the hub, so it cannot move until you press **Clear** or the tester stops.
-- **Last hold**: under each motor, the peak and average current of its last hold, and on the motor you held last, the lowest hub input during that hold.
+- **Last run**: under each motor, the peak and average current of its last run, and on the motor you ran last, the lowest hub input during that run.
 - **Driver Station**: the tester's telemetry shows the fault, the current limit (or **off**), and, below 12 V, a battery note. The battery note never blocks the tester; with no battery reading at all (0.5 V or less), the tester refuses to run a motor.
 
 The fault also latches **Test stopped** in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](#faults-and-the-status-bar)). **Clear** on the banner lets the tester run again; clear **Test stopped** on the Hubs card.
 
 When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The Device Tester stopped](troubleshooting.md#the-device-tester-stopped).
 
+## Robot check
+
+The **Robot check** card, under the Device Tester, tests your sensors one at a time by hand: the IMU, switches, distance sensors, and color sensors. It reads sensors only and drives no motor or servo, so nothing on the robot moves. It works only while the **Kinetic Device Tester** OpMode runs (INIT or START it from the Device Tester card above), because the robot reads the sensors on that OpMode's own thread. With competition mode on, the card sends nothing to the robot.
+
+The sensors come from the active configuration, with the ones on your expected names list first (see [Name check](#name-check)); Kinetic assumes no names of its own. Each sensor has **Watch this sensor**, and the card says how many sensors are watched at once: **up to 4**. The robot reads a watched sensor at most 10 times a second, and stops reading it 2 seconds after Kinetic stops asking and when the tester stops. A sensor the SDK does not report a reading for shows **Not reported by this SDK** in the Kinetic log, and its reading stays empty. If the robot refuses a watch, the sensor's card says why, for example that the name is not a sensor.
+
+Pick a sensor, press **Start** on a test, and follow its steps. Run one test at a time. Each result is an icon and a word, never color alone: **Pass**, **Fail**, **Try again** (no reading came, or the move was off, so do it again), or **Information**.
+
+One person can do the hands-on tests (**IMU sign**, **Switch**, **Distance**, and **Color**). Each waits at least 30 s for you after **Start**, so you can walk to the robot, and shows the seconds left. The switch's 10 s window starts at its first change. A tick plays each time the test sees a reading it expects (a switch change, the IMU turned far enough, or the color changed), and a chime plays when the test ends (the fault sound for **Fail** or **Try again**). **Sounds**, **Volume**, and **Say the steps out loud** in **Run options** (on any Drive Tuning or Mechanisms test card) apply.
+
+| Test | What you do | Result |
+|---|---|---|
+| **IMU sign** | Put the robot flat on the floor, press **Start**, turn it about 90° counterclockwise seen from above, hold it still, and press **Done**. | **Pass** when yaw rises by 60° to 120°. **Fail** when yaw falls: the IMU's orientation in your code is wrong. Otherwise **Try again**. |
+| **IMU drift at rest** | Leave the robot still and press **Start**. Do not touch it for 10 s. | **Information** only: degrees of drift per minute. It is not a pass or a fail. |
+| **Switch** (touch sensor or digital channel) | Press **Start**, then press the switch and let it go within 10 s. | **Pass** when the state changed both ways. **Fail** when it never changed within 30 s, or only one way: check the wiring and the port. |
+| **Distance** | Point the sensor at open space and press **Start**. Hold a hand or a card close in front of it, then take it away. | **Pass** when the reading is finite and changes by more than 20%. **Fail** when it does not. |
+| **Color** | Press **Start** with a colored card close to the sensor, swap it for a plain surface, and press **Done**. | **Pass** when red, green, or blue changed by more than 20%. **Fail** when none did. Both readings are kept, so you can use them for your own thresholds. |
+
+When a test cannot start, the card says why next to **Start**: competition mode is on, the robot is not connected, the robot code has no **Kinetic Device Tester** OpMode, the Device Tester is not running, the sensor is not watched, or another test is running.
+
+Kinetic keeps the session's last result for each test. **Save to Test Day** adds the report to the open checklist's robot check step as evidence (see [Test Day](test-day.md#step-suggestions)), and **Clear results** removes it. The card is marked **Not yet hub-tested**: the sensor reads work on the simulator, and a result on a real robot may need a second look. The simulator has a synthetic IMU, touch sensor, and distance sensor, so you can try the card without a robot.
+
+Under **More checks** the card links the checks that live elsewhere: motor and encoder direction (**Sign check** on each motor card of the Device Tester), each mechanism's Checks step ([Mechanisms](mechanisms.md)), and the IMU orientation and odometry pods in the Setup step of [Drive Tuning](drive-tuning.md). If a check does not pass, see [Robot check fails or shows no reading](troubleshooting.md#robot-check-fails-or-shows-no-reading).
+
 ## Firmware and REV Hardware Client
 
-Kinetic never updates firmware and never changes hub settings. For firmware updates, hub addresses, and other hub settings, use REV's own app, the REV Hardware Client.
+Kinetic never updates firmware and never changes hub settings. For firmware updates, hub addresses, and other hub settings, use REV's own app, REV Hardware Client 2.
 
-Kinetic starts it for you from **Robot Web Apps > Tools and docs > Desktop tools**. It looks for REV Hardware Client in the usual install places on Windows, macOS, and Linux:
+### Update with REV Hardware Client 2
+
+The **Update with REV Hardware Client 2** button is on the Hubs card, on the **Hub health** widget when a hub's firmware is old or the hubs differ, and in Drive Tuning's Setup step. It opens a short guide:
+
+1. Connect the hub to this laptop with a USB cable and open it in REV Hardware Client 2.
+2. Update the hub there.
+3. Power-cycle the hub: turn the robot off, then on again.
+4. Reconnect Kinetic.
+
+The guide adds three rules: keep the hub powered during an update (a charged battery connected and the power switch on), update an Expansion Hub through its own USB port and not through the RS485 cable to the Control Hub, and close REV Hardware Client 2 before you deploy from Kinetic, because both use adb. Its main button reads **Open REV Hardware Client 2** when Kinetic finds it on this laptop (**Open REV Hardware Client (legacy)** when only the older client is installed), and **Download REV Hardware Client 2** when it finds neither, which opens REV's download page in your web browser. Kinetic only reads the versions the robot reports: it never flashes firmware or installs apps.
+
+### From Robot Web Apps
+
+Kinetic also starts it from **Robot Web Apps > Tools and docs > Desktop tools**. It looks for REV Hardware Client in the usual install places on Windows, macOS, and Linux:
 
 | The button reads | Meaning |
 |---|---|

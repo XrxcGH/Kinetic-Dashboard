@@ -7,6 +7,7 @@ import {
   SIDE_PANEL_VISIBLE_KEY,
   SIDE_PANEL_WIDTH_KEY,
   clampPanelWidth,
+  notifySidePanelChange,
   onSidePanelCloseRequest,
   sidePanelStartsOpen,
 } from './layoutStore';
@@ -82,6 +83,8 @@ export function useSidePanelState(): SidePanelState {
     }, PANEL_CLOSE_MS);
   };
   const panelShown = panelOpen && !panelClosing;
+  // The Grid measures what the panel covers once it is drawn (it lies over the grid while Fit to window is on).
+  useEffect(() => notifySidePanelChange(), [panelShown, panelWidth]);
   // A layout from the robot or a file closes the panel (closeSidePanelForLoadedLayout); the latest closePanel runs.
   const closeRef = useRef(closePanel);
   closeRef.current = closePanel;

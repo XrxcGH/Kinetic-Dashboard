@@ -237,7 +237,7 @@ test('session: averages in tiebreak order, best, worst, and RP hit rates', () =>
   assert.equal(rate.swarm, '0 of 3 (0%)');
   assert.equal(rate.pollinator1, '2 of 3 (67%)');
   assert.equal(rate.pollinator2, '1 of 3 (33%)');
-  assert.equal(rate.win, 'not decided');
+  assert.equal(rate.win, 'Not decided');
   const md = sessionMarkdown(BIOBUZZ, [b, a, c], '2026-12-03');
   assert.match(md, /^# Practice session 2026-12-03\n/);
   assert.match(md, /3 matches\./);

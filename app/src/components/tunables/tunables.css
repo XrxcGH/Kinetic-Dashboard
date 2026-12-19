@@ -155,7 +155,7 @@
   cursor: not-allowed;
 }
 .tn-num .input.tn-num-input {
-  width: 124px;
+  width: 104px;
   min-width: 56px;
   height: 100%;
   min-height: 0;
@@ -232,6 +232,13 @@
   line-height: 1.3;
   color: var(--text-2);
   overflow-wrap: break-word;
+}
+/* In the Tunables page's 244 px edit track (3 to 9 characters such as "ticks/rev" fit; longer units wrap). */
+.tn-edit-cell .tn-units {
+  max-width: 64px;
+}
+.tn-edit-cell .select.tn-enum {
+  max-width: 100%;
 }
 .tn-num .input.tn-num-input.tn-num-solo {
   width: 140px;
@@ -519,6 +526,14 @@ input[type='range'].tn-range:disabled {
 .tn-header-actions {
   gap: var(--space-2, 8px);
 }
+/* One idle look for every header action (the filled Keep on robot and Write to code faded unevenly at 50%), so a
+   disabled button never reads as more available than another. */
+.tn-header-actions .btn:disabled {
+  opacity: 1;
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+}
 .tn-btn-count {
   display: inline-flex;
   align-items: center;
@@ -702,7 +717,7 @@ input[type='range'].tn-range:disabled {
   flex: 1;
   min-height: 220px;
   display: grid;
-  grid-template-columns: clamp(190px, 24%, 260px) minmax(0, 1fr);
+  grid-template-columns: clamp(180px, 20%, 240px) minmax(0, 1fr);
   gap: var(--space-4, 16px);
 }
 @container tn (max-width: 700px) {
@@ -919,6 +934,31 @@ input[type='range'].tn-range:disabled {
 .tn-group-meta .badge.ok {
   background: linear-gradient(var(--go-soft), var(--go-soft)), var(--panel-2);
 }
+.tn-group-ro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tn-group-ro .tn-ic {
+  color: var(--muted);
+}
+.tn-group-ro-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.tn-group-ro-note .tn-ic {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.tn-group-ro-note code {
+  font-size: 12px;
+  color: var(--text);
+}
 .tn-group-count {
   font-size: 12.5px;
   color: var(--muted);
@@ -932,10 +972,14 @@ input[type='range'].tn-range:disabled {
 .tn-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(170px, 1.1fr) minmax(230px, 1.4fr) minmax(130px, 0.8fr) 92px;
-  grid-template-areas: 'name edit status act';
+  /* The name track grows to 380 px (long names wrap, never cut), then the editor, Default, and the Revert icon follow
+     right after it; a wider row leaves its spare width after them, in the last track, so a name stays near its value.
+     The tracks do not depend on content, so the columns line up from row to row. The actions cell also takes the
+     spare track, so the row's right padding stays its own while that track is 0 px wide (no trailing gap). */
+  grid-template-columns: minmax(240px, 380px) 244px minmax(150px, 220px) 36px minmax(0, 1fr);
+  grid-template-areas: 'name edit status act act';
   align-items: center;
-  gap: 8px 14px;
+  gap: 6px 16px;
   padding: 10px 12px 10px 16px;
   border-radius: var(--radius-sm, 8px);
   transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
@@ -977,13 +1021,40 @@ input[type='range'].tn-range:disabled {
   transform: none;
 }
 .tn-row.wide {
-  grid-template-columns: minmax(170px, 1.6fr) minmax(130px, 0.8fr) 92px;
   grid-template-areas:
-    'name status act'
-    'edit edit edit';
+    'name name status act act'
+    'edit edit edit edit edit';
+}
+.tn-row.ro {
+  padding-top: 7px;
+  padding-bottom: 7px;
 }
 .tn-row.ro .tn-name {
   color: var(--text-2);
+}
+/* A read-only row: the value as plain text after a lock (the reason is in its tooltip and the group header). */
+.tn-ro-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.tn-ro-value .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tn-ro-lock {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  color: var(--muted);
+}
+.tn-ro-units {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
 }
 @keyframes tn-focus {
   0%,
@@ -1006,18 +1077,21 @@ input[type='range'].tn-range:disabled {
   flex-direction: column;
   gap: 3px;
 }
+/* The chips move under the name when both do not fit on one line, so a chip never squeezes the name. */
 .tn-name-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 .tn-name {
+  flex: 0 1 auto;
   min-width: 0;
   font-weight: 600;
   font-size: 13.5px;
-  /* Long constant names wrap at "_" (see softBreaks), never cut. */
-  overflow-wrap: anywhere;
+  /* Long constant names wrap at "_" and "." (see softBreaks); only one part wider than the whole cell breaks inside. */
+  overflow-wrap: break-word;
 }
 .tn-name-line .chip.tn-type {
   flex: none;
@@ -1027,13 +1101,36 @@ input[type='range'].tn-range:disabled {
   flex: none;
   font-size: 11px;
 }
-/* The whole doc shows, wrapped (never cut to a line count): a narrow name cell can need three lines or more. */
+/* The doc shows wrapped, never cut to a line count: a long one shows its start and a More button that opens the rest. */
 .tn-doc {
+  max-width: 72ch;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-2);
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.tn-doc-note,
+.tn-doc-shared {
+  color: var(--muted);
+}
+.tn-doc-more {
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--radius-xs, 6px);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tn-doc-more:hover {
+  text-decoration: underline;
+}
+.tn-doc-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .tn-ro-reason {
   font-size: 12px;
@@ -1057,8 +1154,9 @@ input[type='range'].tn-range:disabled {
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--text-2);
-  /* Long defaults (arrays, enum names) wrap at their commas and spaces instead of being cut. */
-  overflow-wrap: anywhere;
+  /* Long defaults (arrays, enum names) wrap at their commas and spaces instead of being cut; a single name longer
+     than the column still breaks inside, as a last resort. */
+  overflow-wrap: break-word;
 }
 .tn-default-label {
   margin-right: 4px;
@@ -1080,15 +1178,19 @@ input[type='range'].tn-range:disabled {
 }
 .tn-actions {
   grid-area: act;
-  display: flex;
+  /* The Revert icon keeps the right of the first 36 px (the act track); the rest of the cell is the spare track. */
+  display: grid;
+  grid-template-columns: 36px;
   align-items: center;
-  justify-content: flex-end;
+  justify-items: end;
 }
-.tn-actions .btn.tn-revert {
-  gap: 5px;
+/* Nothing to revert: hidden (not focusable), but its track stays so the rows keep their columns. */
+.tn-actions .btn.tn-revert.idle {
+  visibility: hidden;
 }
 
-@container tnlist (max-width: 760px) {
+/* Stacked below the tracks' minimum: 240 + 244 + 150 + 36 + 0 px, four 16 px gaps, and the row and group padding (778 px). */
+@container tnlist (max-width: 780px) {
   .tn-row,
   .tn-row.wide {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1097,6 +1199,9 @@ input[type='range'].tn-range:disabled {
       'edit edit'
       'status status';
   }
+  .tn-actions {
+    grid-template-columns: auto;
+  }
   .tn-status-cell {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1104,6 +1209,11 @@ input[type='range'].tn-range:disabled {
     gap: 6px 12px;
   }
   .tn-group-count {
+    display: none;
+  }
+}
+@container tnlist (max-width: 560px) {
+  .tn-group-ro-why {
     display: none;
   }
 }
@@ -1124,7 +1234,10 @@ input[type='range'].tn-range:disabled {
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.tn-meta-chips:empty {
+  display: none;
 }
 .tn-meta-chips {
   display: flex;
@@ -1144,6 +1257,12 @@ input[type='range'].tn-range:disabled {
   min-height: 20px;
   padding: 0 8px;
   font-size: 11.5px;
+}
+/* A unit read from the field name (the robot sent none), on a list or table row: a thin dashed outline, so it reads
+   as a guess (a .chip has no border of its own, so the width and color are set here too). */
+.tn-meta-chips .chip.tn-unit-guess {
+  border: 1px dashed var(--border-strong);
+  color: var(--text-2);
 }
 .tn-meta-muted {
   font-size: 11.5px;

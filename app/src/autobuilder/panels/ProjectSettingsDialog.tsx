@@ -860,7 +860,7 @@ const UNIT_ONE: Record<string, string> = {
   rev: 'revolution',
   ticks: 'tick',
 };
-const inchText = (v: number | null) => (v === null ? 'not known' : `${formatNumber(v, 2)} in`);
+const inchText = (v: number | null) => (v === null ? 'Not known' : `${formatNumber(v, 2)} in`);
 
 /** The words for one envelope size against its limit: "26 in (limit 24 in)". */
 function sizeText(v: number | null, limit: number): string {

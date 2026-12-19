@@ -100,7 +100,7 @@ export interface Cue {
   label: string;
   phase: string;
   remainingS: number;
-  /** Generated tone name (the app makes its own tones; no FIRST audio). */
+  /** Tone name: `chime` and `whistle` play FIRST's wind chimes and whistle; Kinetic plays its own for any other. */
   tone?: string;
   /** `endgame` replaces the Match timer's old fixed " · Endgame" label. */
   style?: 'endgame' | 'info';

@@ -484,16 +484,23 @@
 .table.sp-edit-table tbody tr:last-child td {
   padding-bottom: 8px;
 }
-/* The inputs carry their own inner space, so the columns sit closer; a header wraps its unit onto a second line
-   ("Speed / (ticks/s)") before the table would have to scroll sideways in a narrow column. */
+/* The inputs carry their own inner space, so the columns sit closer; a header's unit sits on its own line under the
+   name (.th-unit), so every header keeps one even height and never wraps mid-word. */
 .table.sp-edit-table th,
 .table.sp-edit-table td {
   padding-left: 6px;
   padding-right: 6px;
 }
 .table.sp-edit-table th {
-  white-space: normal;
+  white-space: nowrap;
   vertical-align: bottom;
+}
+.th-unit {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
 }
 .table.sp-edit-table th:first-child,
 .table.sp-edit-table td:first-child {
@@ -950,11 +957,6 @@
 .sp-ll-cam {
   aspect-ratio: 4 / 3;
   min-height: 170px;
-}
-@media (max-width: 1280px) {
-  .sp-shooter-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .sp-autos {
   display: grid;

@@ -123,7 +123,7 @@ export function BuildTab({ ctx }: { ctx: Ctx }) {
             {APK_REL}
           </span>
           <strong className="mono">{formatSize(apk.size)}</strong>
-          <span className="hint">built {formatWhen(apk.modified)}</span>
+          <span className="hint">Built {formatWhen(apk.modified)}</span>
           <button className="btn small" onClick={() => void native.shell.showItemInFolder(apk.path)} title={apk.path}>
             <Icon name="folder" size={14} /> {showInFolderLabel()}
           </button>

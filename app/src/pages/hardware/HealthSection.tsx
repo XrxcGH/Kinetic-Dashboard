@@ -1,21 +1,25 @@
 // Robot health, the top of the Hardware page (DIAGNOSTICS-SPEC §4.2): the Hubs card (configuration and versions, the
-// "Live hub readings" switch, the Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
-// voltage gap between hubs, one row per hub, and Motor current), the Link and power card (the laptop link and the
+// "Live hub readings" switch, the Robot Controller console, Hub LED codes, the "Update with REV Hardware Client 2"
+// hand-off, the version warnings of §4.9 (hub firmware below 1.8.2 or different between hubs, and the season pack's
+// minimum versions with its source), latched faults, the SDK's hub warnings, the voltage gap between hubs, one row per
+// hub, and Motor current), the Link and power card (the laptop link and the
 // robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
 // 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
 // Hubs card's switch turns on hub readings only (1 Hz); the page's Live readings (top right) turns on every device at
 // its rate.  The empty slot
 // data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DIAG_TOPICS } from '@shared/protocol';
+import { DIAG_TOPICS, type DeviceInfo, type HelloMsg } from '@shared/protocol';
 import { RC_CONSOLE_PORT, robotUrl, useRobot } from '../../robot/store';
-import { activeOpModeName } from '../../robot/selectors';
+import { activeOpModeName, useRobotLive } from '../../robot/selectors';
+import { HUB_FIRMWARE_FLOOR } from '../../robot/powerLimits';
 import { isLocalHost } from '../../robot/competitionStatus';
 import { useDiagFaults } from '../../robot/diagFaults';
-import { clockHM, FAULT_LABEL, gapVerdict, hubRows } from '../../robot/hubs';
+import { clockHM, FAULT_LABEL, gapVerdict, hubFirmwareStatus, hubRows } from '../../robot/hubs';
 import { matchWarning, normalizeWarnings } from '../../robot/hubWarnings';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useNav } from '../../lib/nav';
+import { useActiveSeason } from '../../lib/season';
 import { scrollBehavior } from '../../lib/a11y';
 import { openExternal } from '../../lib/ipc';
 import { notify } from '../../components/toast';
@@ -25,7 +29,18 @@ import { PanelCard } from '../../components/panelKit';
 import { ExternalLink, GM0_BULK_URL, HubLedHelpButton } from '../../components/diag/HubLedHelp';
 import { useHubSampling } from '../../components/diag/useHubSampling';
 import { useHwMonitor } from '../../robot/hw';
-import { bulkOffHubs, hubTopicNames, valuesOf, versionParts } from '../../components/diag/diagSample';
+import { Rhc2Handoff } from '../../components/diag/Rhc2Handoff';
+import {
+  bulkOffHubs,
+  firmwareWarnings,
+  FTC_SDK_RELEASES_URL,
+  hubTopicNames,
+  packMinimums,
+  packMinimumSource,
+  valuesOf,
+  VERSION_BADGE,
+  versionParts,
+} from '../../components/diag/diagSample';
 import { listText } from '../../lib/text';
 import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidget';
 import { LinkChart, LinkWindowPicker, type LinkWindowMin } from '../../widgets/special/LinkPowerWidget';
@@ -89,6 +104,61 @@ function HubWarnings() {
   );
 }
 
+/**
+ * The version warnings under the Hubs card header (§4.9): hub firmware older than 1.8.2 or different between hubs, then
+ * one row per version the loaded season pack's minVersions names, with the pack's source (no rows without the key).
+ */
+function VersionWarnings({ devices, hello }: { devices: readonly DeviceInfo[] | undefined; hello: HelloMsg | null }) {
+  const live = useRobotLive();
+  const pack = useActiveSeason().pack;
+  const firmware = useMemo(() => firmwareWarnings(hubFirmwareStatus(devices)), [devices]);
+  const mins = useMemo(() => packMinimums(pack, hello?.robot, devices), [pack, hello, devices]);
+  if (!live) return null;
+  return (
+    <>
+      {firmware.length > 0 && (
+        <div className="sp-warn" role="status" data-version-warnings>
+          <span aria-hidden>!</span>
+          <span className="diag-stack">
+            {firmware.map((w) => (
+              <span key={w.text}>{w.text}.</span>
+            ))}
+            <span>The SDK warns below {HUB_FIRMWARE_FLOOR}. Update the hubs to the same current firmware with REV Hardware Client 2.</span>
+          </span>
+        </div>
+      )}
+      {mins && (
+        <div className="sp-col" style={{ gap: 8 }} data-version-minimums>
+          <h3 className="sp-section-title">Season minimum versions</h3>
+          <ul className="diag-list" aria-label="Season minimum versions">
+            {mins.rows.map((r) => (
+              <li key={r.id} className="diag-list-item">
+                <span className={`badge ${VERSION_BADGE[r.tone].cls} diag-badge`}>
+                  <span aria-hidden>{r.icon}</span> {VERSION_BADGE[r.tone].word}
+                </span>
+                <span className="diag-stack">
+                  <span>{r.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint" style={{ margin: 0 }}>
+            {packMinimumSource(mins)}.
+            {mins.firmwareBelow && ' Update the hub firmware with REV Hardware Client 2.'}
+            {mins.sdkBelow && (
+              <>
+                {' '}
+                The SDK and the RC app come from your project: Kinetic does not change its Gradle files.{' '}
+                <ExternalLink url={FTC_SDK_RELEASES_URL}>Update the SDK in your project</ExternalLink>
+              </>
+            )}
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
 function HubsCard() {
   const ref = useRef<HTMLDivElement>(null);
   const { live, setLive } = useHubSampling(ref, 'hubsCard');
@@ -131,9 +201,11 @@ function HubsCard() {
                 </button>
               )}
               <HubLedHelpButton small />
+              <Rhc2Handoff small />
               <div className="diag-slot" data-slot="r503" />
             </div>
           </div>
+          <VersionWarnings devices={devices} hello={hello} />
           <FaultList />
           <HubWarnings />
           {gap && (
@@ -160,7 +232,7 @@ function HubsCard() {
               <span>Turn on Live hub readings to see each hub's voltage, current, and temperature.</span>
             </div>
           )}
-          <MotorCurrentTable title="Motor current" />
+          <MotorCurrentTable title="Motor current" page />
         </div>
       </PanelCard>
     </div>

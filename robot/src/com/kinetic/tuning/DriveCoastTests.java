@@ -11,7 +11,9 @@ import java.util.Map;
  * HEADING_ID, BRAKE, and TRANSLATIONAL_ID. Every phase has its own time cap, so no loop waits on a speed that may
  * never come; the geofence (distance + 24 in, 48 in of cross-drift) runs every loop. Multi-trial tests add a
  * {@code trial} column. The app computes the written values (last-10 mean, finite differences, first-order ID, and
- * the through-origin quadratics). Package-private.
+ * the through-origin quadratics). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5 Phase C) the full-power tests
+ * (VMAX, DECEL, HEADING_BRAKE, and BRAKE) wait for a person's A before every trial
+ * ({@link DriveTests.Proc#gateTrial(String)}). Package-private.
  */
 final class DriveCoastTests {
     private DriveCoastTests() {
@@ -59,6 +61,7 @@ final class DriveCoastTests {
         @Override double defaultCap() { return 1; }
         @Override double defaultTimeoutS() { return 20; }
         @Override boolean needsPose() { return true; }
+        @Override boolean gatedTrials() { return true; }
         @Override String[] extraColumns() { return TRIAL_COLUMN; }
 
         @Override
@@ -86,6 +89,7 @@ final class DriveCoastTests {
             ringCount = 0;
             trial = dirIndex;
             enter(DRIVE);
+            gateTrial(d == 0 ? "the forward run" : "the left run");
         }
 
         @Override
@@ -163,6 +167,7 @@ final class DriveCoastTests {
         @Override double defaultTimeoutS() { return 30; }
         @Override double defaultDistanceIn() { return 36; }
         @Override boolean needsPose() { return true; }
+        @Override boolean gatedTrials() { return true; }
         @Override String[] extraColumns() { return TRIAL_COLUMN; }
 
         @Override
@@ -188,6 +193,7 @@ final class DriveCoastTests {
             fenceFrom(axis == 0 ? FENCE_X : FENCE_Y);
             setBrake(false);
             enter(ACCEL);
+            gateTrial("trial 1 of " + trials);
         }
 
         @Override
@@ -231,6 +237,7 @@ final class DriveCoastTests {
             if (trial >= trials) return DONE;
             sign = -sign;
             enter(ACCEL);
+            gateTrial("trial " + (trial + 1) + " of " + trials);
             return RUNNING;
         }
 
@@ -266,6 +273,7 @@ final class DriveCoastTests {
         @Override double defaultTimeoutS() { return 80; }
         @Override double defaultDistanceIn() { return 12; }
         @Override boolean needsPose() { return true; }
+        @Override boolean gatedTrials() { return true; }
         @Override String[] extraColumns() { return TRIAL_COLUMN; }
 
         @Override
@@ -300,6 +308,7 @@ final class DriveCoastTests {
             power = powerOf(trial, trials, maxP, minP, bias);
             ringCount = 0;
             enter(SPIN);
+            gateTrial("trial " + (trial + 1) + " of " + trials);
         }
 
         @Override
@@ -438,6 +447,7 @@ final class DriveCoastTests {
         @Override double defaultTimeoutS() { return 90; }
         @Override double defaultDistanceIn() { return 36; }
         @Override boolean needsPose() { return true; }
+        @Override boolean gatedTrials() { return true; }
         @Override String[] extraColumns() { return TRIAL_COLUMN; }
 
         @Override
@@ -471,6 +481,7 @@ final class DriveCoastTests {
             fenceFrom(axis == 0 ? FENCE_X : FENCE_Y);
             setBrake(false);
             enter(DRIVE);
+            gateTrial("trial 1 of " + powers.length);
         }
 
         @Override
@@ -533,6 +544,7 @@ final class DriveCoastTests {
             if (trial >= powers.length) return DONE;
             sign = -sign;
             enter(DRIVE);
+            gateTrial("trial " + (trial + 1) + " of " + powers.length);
             return RUNNING;
         }
 

@@ -47,7 +47,12 @@ function __kineticAuditPrelude(cfg) {
       if (addTab) {
         ss.removeItem('kinetic.__auditAddTab');
         const tab = JSON.parse(addTab);
-        const key = `kinetic.layout.${ls.getItem('kinetic.layoutName') || 'default'}`;
+        // The layout the app will load: kinetic.layoutName, else 'Default' (DEFAULT_LAYOUT_NAME in
+        // src/dashboard/layoutRev.ts).  A profile from before that rename still has only 'default', which the app
+        // renames to 'Default' on load, so the tab goes there and moves with it.
+        const named = ls.getItem('kinetic.layoutName');
+        let key = `kinetic.layout.${named || 'Default'}`;
+        if (ls.getItem(key) == null && (!named || named === 'Default') && ls.getItem('kinetic.layout.default') != null) key = 'kinetic.layout.default';
         const layout = JSON.parse(ls.getItem(key) || 'null');
         if (tab && tab.id && layout && Array.isArray(layout.tabs)) {
           layout.tabs = layout.tabs.filter((t) => t && t.id !== tab.id).concat(tab);

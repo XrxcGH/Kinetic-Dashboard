@@ -116,8 +116,14 @@ test('Fit to window (user 2026-12-18): the grid scales every layout, centered, a
   // no rearranging while scaled: the side panel reflow is for Fit to window off only
   assert.match(grid, /\(\) => \(!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null\)/);
   // nothing scrolls while scaled
-  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}`\} ref=\{scrollRef\}>/);
+  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
   assert.match(read('src/dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
+  // the side panel lies over the grid while Fit to window is on (user 2026-12-18), so opening it never changes the
+  // scale; new cards go in the columns left of it
+  assert.match(read('src/dashboard/dashboard.css'), /\.dash-body:has\(\.grid-scroll\.fit-window\) \.side-panel \{\s*position: absolute;/);
+  assert.match(grid, /const fitCols = Math\.max\(4, Math\.floor\(\(\(view\.w - cover\) \/ scale - offset\.x - GAP\) \/ cell\)\);/);
+  assert.match(grid, /const off = onSidePanelChange\(measure\);/);
+  assert.match(read('src/dashboard/useSidePanelState.ts'), /useEffect\(\(\) => notifySidePanelChange\(\), \[panelShown, panelWidth\]\);/);
   // new cards go in the grid on screen at this scale
   assert.match(grid, /setVisibleSize\(fitCols, fitRows\);/);
   // react-grid-layout's transformScale and the drop math measure the wrap on screen, transform included

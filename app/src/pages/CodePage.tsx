@@ -9,12 +9,14 @@ import { notifyError } from '../components/toast';
 import { useCode } from './code/codeStore';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
-import { EmptyState } from '../components/pageKit';
+import { DesktopOnly } from './code/DesktopOnly';
 import type { Ctx } from './code/shared';
 import { ProjectCard } from './code/ProjectCard';
 import { BuildDeployCard } from './code/BuildDeployCard';
 import { OutputCard } from './code/OutputCard';
 import './code/code.css';
+
+const SUBTITLE = 'Get code, build, and deploy over Wi-Fi or USB, without Android Studio.';
 
 // =====================================================================================================
 export default function CodePage() {
@@ -23,14 +25,11 @@ export default function CodePage() {
       <div className="fade-in">
         <header className="page-header">
           <h1>Code &amp; Deploy</h1>
-          <span className="page-sub">Get code, build, and deploy</span>
+          <span className="page-sub">{SUBTITLE}</span>
         </header>
-        <div className="panel">
-          <EmptyState icon="desktop" title="Desktop app only">
-            Building and deploying run Gradle, git, and adb on this computer, so they need the {PRODUCT} desktop app. Open {PRODUCT} from the
-            Start menu, or run <code className="chip">npm run dev</code>.
-          </EmptyState>
-        </div>
+        <DesktopOnly title="Desktop app only">
+          Building and deploying run Gradle, git, and adb on this laptop, so they need the {PRODUCT} desktop app.
+        </DesktopOnly>
       </div>
     );
   }
@@ -91,7 +90,7 @@ function CodePageDesktop() {
     <div className="fade-in">
       <header className="page-header">
         <h1>Code &amp; Deploy</h1>
-        <span className="page-sub">Get code, build, and deploy over Wi-Fi or USB, without Android Studio.</span>
+        <span className="page-sub">{SUBTITLE}</span>
         <div className="toolbar">
           <span
             className={`badge ${online ? 'ok' : online === false ? 'warn' : 'off'}`}

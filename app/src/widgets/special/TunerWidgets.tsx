@@ -755,7 +755,7 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
               </button>
             </div>
           ))}
-          <TunablePicker value={adding} onChange={setAdding} accept={(f) => gainScore(f) > 0} score={gainScore} autoLabel="(choose a gain to add)" />
+          <TunablePicker value={adding} onChange={setAdding} accept={(f) => gainScore(f) > 0} score={gainScore} autoLabel="(Choose a gain to add)" />
           <div className="row">
             <button
               className="btn small"

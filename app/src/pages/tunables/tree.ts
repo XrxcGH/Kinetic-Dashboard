@@ -1,6 +1,7 @@
 // Group tree for the Tunables page: "RobotConstants.Shooter" nests under "RobotConstants".
 import type { FieldDoc } from '@shared/ipc';
 import type { TunableField, TunableGroup } from '@shared/protocol';
+import { formatTunableValue } from '../../components/tunables/values';
 
 export interface TreeNode {
   /** Dotted path of this node, e.g. "RobotConstants.Shooter". */
@@ -109,4 +110,68 @@ export function markerHint(marker: string | undefined): string {
     default:
       return marker ?? '';
   }
+}
+
+// ------------------------------------------------------------------------------------------------ row text
+
+const MARKER_LEAD = /^[^A-Za-z]*([A-Z]+)\b[ \t]*(?:\(([^)\n]*)\))?[ \t]*[:\-–—]?\s*/;
+
+/**
+ * A field doc without its leading marker word, for a row that already shows the marker as a badge
+ * ("TUNE: Heading tolerance." -> "Heading tolerance.").  A parenthesized note after the marker ("FIXED (CAD): ...")
+ * comes back as `note`.  Search still uses the whole doc.
+ */
+export function splitDocMarker(doc: string, marker: string | undefined): { text: string; note: string } {
+  const m = marker ? MARKER_LEAD.exec(doc) : null;
+  if (!m || m[1] !== marker!.toUpperCase()) return { text: doc, note: '' };
+  return { text: doc.slice(m[0].length).trim(), note: (m[2] ?? '').trim() };
+}
+
+/** A doc longer than this shows its start and a More button. */
+export const DOC_LONG = 200;
+
+/**
+ * The start of a long doc (over DOC_LONG characters) for its collapsed row: whole sentences up to `limit` characters,
+ * else whole words and "…".  null when the doc is short enough to show whole.
+ */
+export function docExcerpt(text: string, limit = 160): string | null {
+  if (text.length <= DOC_LONG) return null;
+  const head = text.slice(0, limit + 1);
+  let sentence = -1;
+  for (const m of head.matchAll(/[.!?](?=\s)|\n/g)) if ((m.index ?? 0) >= 60) sentence = m.index ?? -1;
+  if (sentence > 0) return text.slice(0, sentence + 1).trimEnd();
+  const space = head.lastIndexOf(' ');
+  return `${text.slice(0, space >= 60 ? space : limit).trimEnd()}…`;
+}
+
+/**
+ * A value as the row shows it next to "Default" and in a read-only row: numbers with at most 6 significant digits
+ * (58.92400000000001 -> 58.924), whole numbers exact, lists bracketed, text quoted (an enum constant is not).
+ */
+export function shortValueText(v: unknown, type?: string): string {
+  if (typeof v === 'number') return Number.isInteger(v) || !Number.isFinite(v) ? formatTunableValue(v) : String(parseFloat(v.toPrecision(6)));
+  if (Array.isArray(v)) return '[' + v.map((x) => shortValueText(x)).join(', ') + ']';
+  if (type === 'enum' && typeof v === 'string') return v;
+  return formatTunableValue(v);
+}
+
+/**
+ * The read-only fields of a group: how many, their most common reason, and its short form (the words before the
+ * first colon, such as "static final", when that part is short).
+ */
+export function readOnlySummary(fields: readonly Pick<TunableField, 'readOnly' | 'readOnlyReason'>[]): { count: number; reason: string; short: string } {
+  const counts = new Map<string, number>();
+  let count = 0;
+  for (const f of fields) {
+    if (!f.readOnly) continue;
+    count++;
+    const r = typeof f.readOnlyReason === 'string' ? f.readOnlyReason.trim() : '';
+    if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  let reason = '';
+  let best = 0;
+  for (const [r, n] of counts) if (n > best) [reason, best] = [r, n];
+  const colon = reason.indexOf(':');
+  const short = colon > 0 && colon <= 24 ? reason.slice(0, colon).trim() : '';
+  return { count, reason, short };
 }

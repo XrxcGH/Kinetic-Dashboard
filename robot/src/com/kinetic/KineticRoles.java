@@ -147,6 +147,20 @@ public final class KineticRoles {
     /** One OpMode's control map from {@code Kinetic.controls(...)} (json, "Kinetic/Controls/&lt;name&gt;"). */
     public static final String CONTROL_MAP = "controlMap";
 
+    // ---- match and driving (Kinetic.alliance, Kinetic.driveMode)
+
+    /**
+     * The match-wide alliance (string: "red", "blue", or "" while none is known), {@code Match/Alliance} from
+     * {@link Kinetic#alliance()} and {@link Kinetic#setAlliance(String)}. The dashboard writes it while no OpMode runs.
+     */
+    public static final String MATCH_ALLIANCE = "matchAlliance";
+    /**
+     * The drive mode the robot code uses (string: "field" or "robot"), {@code Drive/Mode} from
+     * {@link Kinetic#driveMode()}; meta {@code request} names the topic the dashboard writes to ask for a mode, and meta
+     * {@code reset} the Reset heading button.
+     */
+    public static final String DRIVE_MODE = "driveMode";
+
     // ---- path following, field drawings, and commands (the adapters for other FTC libraries set these)
 
     /**

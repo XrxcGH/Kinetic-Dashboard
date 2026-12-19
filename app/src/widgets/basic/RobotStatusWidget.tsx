@@ -307,7 +307,8 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
       const mark = levelMark(statusLevelOf(level));
       return { text: mark.glyph ? `${mark.glyph} ${text}` : text, tone: mark.tone };
     }
-    if (listed && !statusTopic) return { text: 'No status line yet', tone: 'off', tip: BIND_HELP.status.hint };
+    // Before any OpMode has run there is nothing to miss yet: the row says where the line comes from.
+    if (listed && !statusTopic) return { text: opModeSeen ? 'No status line yet' : 'Set by your OpMode', tone: 'off', tip: BIND_HELP.status.hint };
     return { text: '–', tone: 'off' };
   };
 

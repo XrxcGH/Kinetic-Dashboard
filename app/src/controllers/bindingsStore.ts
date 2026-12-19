@@ -10,7 +10,7 @@ import type { ControlsWriteResult } from '@shared/ipc';
 import type { TunableField } from '@shared/protocol';
 import type { Binding, ControlMap, ControlProfile, ControlsProjectFile, ControlsSettings } from './types';
 import { autoFileHash } from '@shared/protocol';
-import { getAppSetting, setAppSetting, useProjectDir } from '../lib/appSettings';
+import { getAppSetting, setAppSetting, useAppSetting, useProjectDir } from '../lib/appSettings';
 import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { plural } from '../lib/text';
 import { notify } from '../components/toast';
@@ -22,7 +22,10 @@ import {
 } from './bindingsModel.ts';
 import { mergeProjectProfiles, parseProjectFile, projectDiff, projectFileText } from './bindingsIO.ts';
 import { isControlEnum, suggestFromTunables, type TunableSuggestion } from './importTunables.ts';
-import { CONTROL_MAP_ROLE, controlMapTopics, matchRobotMap, mergedView, robotBindings, robotMaps, type RobotMap, type ViewRow } from './importRobot.ts';
+import {
+  CONTROL_MAP_ROLE, controlMapTopics, fallbackRobotOpMode, matchRobotMap, mergedView, robotBindings, robotLabeledOpModes, robotMaps, type RobotFallback, type RobotMap,
+  type ViewRow,
+} from './importRobot.ts';
 
 /** none: no project folder (or not the desktop app); saved; changed: "Not saved to project"; stale: the file changed outside Kinetic. */
 export type ProjectStatus = 'none' | 'saved' | 'changed' | 'stale';
@@ -152,6 +155,40 @@ export function useActiveSelection(): { profile: ControlProfile | null; map: Con
   return { profile, map, robotName, activeOpMode };
 }
 
+/** App setting: the last labeled OpMode run on each robot (robot name → OpMode name). */
+export const LAST_OPMODE_KEY = 'controlsLastOpMode';
+
+// Remember the last OpMode run on each robot whose buttons the robot labels, wherever it was started from, so the page
+// can open on its labels while no OpMode runs.  Live connections only (not a replay).
+if (typeof window !== 'undefined') {
+  let last: string | null = null;
+  useRobot.subscribe((s) => {
+    const name = s.source === 'live' ? activeOpModeName(s.opModeState) : null;
+    const robot = s.hello?.robot?.name;
+    if (!name || !robot) {
+      // checked again on the next run (the robot may label it by then)
+      if (!name) last = null;
+      return;
+    }
+    const key = `${robot}\n${name}`;
+    if (key === last) return;
+    last = key;
+    if (!robotLabeledOpModes(robotMaps(s.topics, s.values)).includes(name)) return;
+    // read the saved settings first, so another robot's entry is not lost before they load
+    void getAppSetting<Record<string, string>>(LAST_OPMODE_KEY).then((saved) => {
+      const all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      if (all[robot] !== name) void setAppSetting(LAST_OPMODE_KEY, { ...all, [robot]: name });
+    });
+  });
+}
+
+/** The last labeled OpMode run on this robot, or null. */
+export function useLastOpMode(robotName: string | null): string | null {
+  const [all] = useAppSetting<Record<string, string> | null>(LAST_OPMODE_KEY, null);
+  const v = robotName && all && typeof all === 'object' ? all[robotName] : undefined;
+  return typeof v === 'string' && v ? v : null;
+}
+
 /** Every control map the robot publishes (Kinetic.controls); re-renders only when one of them changes. */
 export function useRobotMaps(): RobotMap[] {
   const topics = useRobot(useShallow((s) => controlMapTopics(s.topics)));
@@ -159,16 +196,36 @@ export function useRobotMaps(): RobotMap[] {
   return useMemo(() => robotMaps(Object.fromEntries(topics.map((t) => [t, { meta: { role: CONTROL_MAP_ROLE } }])), Object.fromEntries(topics.map((t, i) => [t, values[i]]))), [topics, values]);
 }
 
+export interface LabelsChoice {
+  /** An OpMode the robot labels, picked under Labels (this session); it wins over the running OpMode. */
+  pick?: string | null;
+  /** Follow the running OpMode (no map picked): with none running, show fallbackRobotOpMode's labels. */
+  follow?: boolean;
+  lastRun?: string | null;
+  /** TeleOps in Driver Station order. */
+  teleOps?: readonly string[];
+}
+
 /**
  * The rows the page shows for a map (section 3.4): its own bindings, the robot's labels for the same OpMode where the
  * map has none ("From robot"), and unconfirmed guesses.  robot = the matched robot map, for "Import from robot".
+ * fallback: the OpMode whose labels show while none runs (the robot sends no map for every OpMode).
  */
-export function useMergedView(map: ControlMap | null, activeOpMode: string | null): { rows: ViewRow[]; robot: RobotMap | null; robotMaps: RobotMap[] } {
+export function useMergedView(
+  map: ControlMap | null,
+  activeOpMode: string | null,
+  choice: LabelsChoice = {},
+): { rows: ViewRow[]; robot: RobotMap | null; robotMaps: RobotMap[]; fallback: RobotFallback | null } {
   const maps = useRobotMaps();
+  const { pick, follow, lastRun, teleOps } = choice;
   return useMemo(() => {
-    const robot = matchRobotMap(maps, map?.opMode ?? activeOpMode, map?.opMode ? map.name : null);
-    return { rows: mergedView(map, robot ? robotBindings(robot) : []), robot, robotMaps: maps };
-  }, [maps, map, activeOpMode]);
+    // a picked robot OpMode does not mix in a saved map that belongs to another OpMode
+    const base = pick && map?.opMode && map.opMode !== pick ? null : map;
+    const opMode = base?.opMode ?? (pick || activeOpMode || null);
+    const fallback = !opMode && follow ? fallbackRobotOpMode(maps, lastRun, teleOps ?? []) : null;
+    const robot = matchRobotMap(maps, opMode ?? fallback?.opMode, base?.opMode ? base.name : null);
+    return { rows: mergedView(base, robot ? robotBindings(robot) : []), robot, robotMaps: maps, fallback };
+  }, [maps, map, activeOpMode, pick, follow, lastRun, teleOps]);
 }
 
 /**

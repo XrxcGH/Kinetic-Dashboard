@@ -184,8 +184,8 @@ test('modeText, legendText, and tableOrder', () => {
   assert.equal(modeText({ mode: 'toggle', confirmed: false }), 'Toggle · Unconfirmed guess');
   assert.equal(legendText([]), '');
   assert.equal(legendText([{ mode: 'axis' }, { mode: 'other' }]), '');
-  assert.equal(legendText([{ mode: 'toggle' }, { mode: 'hold' }]), 'hold = keep pressed · toggle = press to switch on/off');
-  assert.equal(legendText([{ mode: 'press' }, { mode: 'hold' }, { mode: 'toggle' }]), 'hold = keep pressed · press = once per press · toggle = press to switch on/off');
+  assert.equal(legendText([{ mode: 'toggle' }, { mode: 'hold' }]), 'Hold = keep pressed · Toggle = press to switch on/off');
+  assert.equal(legendText([{ mode: 'press' }, { mode: 'hold' }, { mode: 'toggle' }]), 'Hold = keep pressed · Press = once per press · Toggle = press to switch on/off');
   const f = FAMILIES.xbox;
   const unknown = bind('paddle_1', 'Climb');
   const combo = bind('a', 'Reset', { with: ['left_bumper'] });

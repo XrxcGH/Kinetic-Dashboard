@@ -1,5 +1,6 @@
-// One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, and captures.
-import { Fragment, memo, useMemo, useState } from 'react';
+// One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, captures, and
+// for a step with auto-checks, Kinetic's suggestion chip with Accept (DIAGNOSTICS-SPEC §4.8; never marked without a click).
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import type { ItemResult, ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
@@ -7,6 +8,8 @@ import { plural } from '../../lib/text';
 import { Icon, type IconName } from '../../components/icons';
 import { handleLink, inlineHtml } from './markdown';
 import { LiveValues, OpModeButtons } from './LivePanel';
+import { acceptLabel, checkLineText, chipText, stepName, unknownIdsText, type Suggestion } from './suggest';
+import type { CheckVerdict } from './autoChecks';
 
 const STATUS_LABEL: Record<ItemStatus, string> = { todo: 'Not done', pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
 type DoneStatus = Exclude<ItemStatus, 'todo'>;
@@ -29,9 +32,130 @@ interface ItemCardProps {
   onStatus(id: string, s: ItemStatus): void;
   onUpdate(id: string, patch: Partial<ItemResult>): void;
   onCapture(id: string, phrases: string[]): void;
+  /** Kinetic's suggestion for a step with auto-checks (none without checks or live data). */
+  suggestion?: Suggestion | null;
+  /** Show "Read now" on the chip (a hub check is unknown while hub readings are off). */
+  offerRead?: boolean;
+  /** "Read now" is holding hub readings on. */
+  reading?: boolean;
+  onAccept?(id: string, s: Suggestion): void;
+  onReadNow?(): void;
 }
 
-export const ItemCard = memo(function ItemCard({ item, result, selected, isNext, baseDir, context, onSelect, onStatus, onUpdate, onCapture }: ItemCardProps) {
+/** The icon of each verdict (always next to its words, never color alone). */
+const VERDICT_ICON: Record<CheckVerdict, IconName> = { pass: 'check', warn: 'alert', fail: 'x', unknown: 'minus', info: 'info' };
+
+/** Kinetic's suggestion: icon plus words, Accept (when it sets a different result), and Read now for an unread hub check. */
+function SuggestionChip({ item, suggestion: s, status, offerRead, reading, onAccept, onReadNow }: {
+  item: ChecklistItem;
+  suggestion: Suggestion;
+  status: ItemStatus;
+  offerRead: boolean;
+  reading: boolean;
+  onAccept?(id: string, s: Suggestion): void;
+  onReadNow?(): void;
+}) {
+  const accept = s.status && s.status !== status ? s.status : null;
+  const several = s.checks.length > 1;
+  const flag = unknownIdsText(s);
+  // Accept (and Read now, once the hubs answer) goes away after its click: the focus then moves to the step's card
+  // instead of being lost, and only while it is lost (never taken back from where the user moved it).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const keepFocus = useRef(false);
+  useEffect(() => {
+    if (!keepFocus.current) return;
+    const a = document.activeElement;
+    if (a && a !== document.body) {
+      if (!rootRef.current?.contains(a)) keepFocus.current = false;
+      return;
+    }
+    keepFocus.current = false;
+    rootRef.current?.closest<HTMLElement>('.testday-item')?.focus({ preventScroll: true });
+  });
+  return (
+    <div
+      ref={rootRef}
+      className={`td-suggest v-${s.verdict}`}
+      role="group"
+      aria-label={`Kinetic suggestion for ${stepName(item)}`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="td-suggest-main">
+        <span className="td-suggest-icon" aria-hidden>
+          <Icon name={VERDICT_ICON[s.verdict]} size={14} />
+        </span>
+        <span className="td-suggest-text">{chipText(s)}</span>
+        {flag && <span className="td-suggest-flag">{flag}</span>}
+        {(accept || offerRead) && (
+          <span className="td-suggest-actions">
+            {offerRead && (
+              <button
+                type="button"
+                className="btn small ghost"
+                aria-disabled={reading}
+                onClick={() => {
+                  if (reading) return;
+                  keepFocus.current = true;
+                  onReadNow?.();
+                }}
+                title="Read the hubs for 3 seconds, then go back to how hub readings were"
+                aria-label={reading ? `Reading the hubs for ${stepName(item)}` : `Read now for ${stepName(item)}: hub readings for 3 seconds`}
+              >
+                <Icon name="refresh" size={14} /> {reading ? 'Reading…' : 'Read now'}
+              </button>
+            )}
+            {accept && (
+              <button
+                type="button"
+                className={`btn small td-suggest-accept ${accept}`}
+                onClick={() => {
+                  keepFocus.current = true;
+                  onAccept?.(item.id, s);
+                }}
+                title={`Marks this step ${accept === 'pass' ? 'passed' : 'failed'} and saves the evidence as a capture`}
+                aria-label={acceptLabel(item, accept)}
+              >
+                <Icon name={accept === 'pass' ? 'check' : 'x'} size={14} /> Accept
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {several && (
+        <ul className="td-suggest-checks">
+          {s.checks.map((c) => (
+            <li key={c.id} className={`v-${c.result.verdict}`}>
+              <span className="td-suggest-icon" aria-hidden>
+                <Icon name={VERDICT_ICON[c.result.verdict]} size={12} />
+              </span>
+              <span className="td-suggest-check">
+                {c.label}: {checkLineText(c)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export const ItemCard = memo(function ItemCard({
+  item,
+  result,
+  selected,
+  isNext,
+  baseDir,
+  context,
+  onSelect,
+  onStatus,
+  onUpdate,
+  onCapture,
+  suggestion,
+  offerRead = false,
+  reading = false,
+  onAccept,
+  onReadNow,
+}: ItemCardProps) {
   const phrases = useMemo(() => quotedPhrases([item.text, ...item.body, ...item.callouts].join(' ')), [item]);
   const opModes = useRobot((s) => s.opModes);
   const linkedOpModes = useMemo(() => {
@@ -119,6 +243,10 @@ export const ItemCard = memo(function ItemCard({ item, result, selected, isNext,
           ))}
         </div>
       </div>
+
+      {suggestion && (
+        <SuggestionChip item={item} suggestion={suggestion} status={status} offerRead={offerRead} reading={reading} onAccept={onAccept} onReadNow={onReadNow} />
+      )}
 
       {item.body.length > 0 && (
         <div className="testday-body">

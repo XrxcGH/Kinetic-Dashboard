@@ -29,6 +29,7 @@ import {
   minCellsOf,
   patchLayoutAutoRecord,
   readLayoutAutoRecord,
+  selectTab,
   uid,
   useLayout,
 } from './layoutStore';
@@ -37,6 +38,7 @@ import { leafName } from '../lib/format';
 import { listText } from '../lib/text';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
+import { navigate, useNav } from '../lib/nav';
 import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { resolveRoles, type RoleBind } from './roleBind';
 import { placeTab, type TabDef } from './layoutPack';
@@ -654,7 +656,25 @@ export function adaptLayoutToRobot() {
     // Named by the features that brought cards (a camera or choosers alone add none: the slot tabs show them already).
     const owning = new Set(defaultTabs(all).flatMap((t) => t.specs.map((sp) => sp.feature)));
     const nouns = listText(featureNouns(Array.from(fresh).filter((x) => owning.has(x))));
-    notify(shortcutLabel(`The dashboard now has cards for this robot's ${nouns}. Ctrl+Z undoes it.`), 'ok', { title: 'Cards added', timeoutMs: 8000 });
+    // The note names the tabs that got the cards, and offers Show when the user is not looking at the (first) one.
+    const before = new Set(l.layout.tabs.flatMap((t) => t.widgets.map((w) => w.id)));
+    const gained = next.tabs.filter((t) => t.widgets.some((w) => !before.has(w.id)));
+    const where = gained.length ? ` on the ${listText(gained.map((t) => t.name))} ${gained.length === 1 ? 'tab' : 'tabs'}` : '';
+    const target = gained[0];
+    const elsewhere = !!target && (useNav.getState().page !== 'dashboard' || useLayout.getState().activeTabId !== target.id);
+    notify(shortcutLabel(`The dashboard now has cards for this robot's ${nouns}${where}. Ctrl+Z undoes it.`), 'ok', {
+      title: 'Cards added',
+      timeoutMs: 8000,
+      action: elsewhere
+        ? {
+            label: 'Show',
+            onClick: () => {
+              navigate('dashboard');
+              if (useLayout.getState().layout.tabs.some((t) => t.id === target.id)) selectTab(target.id, false);
+            },
+          }
+        : undefined,
+    });
     return;
   }
 

@@ -22,6 +22,7 @@ import { WidgetState } from '../basic/common';
 import { formatNumber } from '../../lib/format';
 import { num } from '../../lib/num';
 import {
+  capital,
   chassisResultant,
   growLargest,
   missingNote,
@@ -275,12 +276,12 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
   const label = !known
     ? 'Wheel vectors: no wheel data yet.'
     : powerOnly
-      ? `${drive} drive wheel vectors from commanded power; the robot sends no wheel speed. ${ids
-          .map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}`)
-          .join('; ')}. Chassis commanded ${resultantText(cmdR)}.`
-      : `${drive} drive wheel vectors. ${ids
-          .map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`)
-          .join('; ')}. Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`;
+      ? `${drive} drive wheel vectors from commanded power; the robot sends no wheel speed. ${capital(
+          ids.map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}`).join('; '),
+        )}. Chassis commanded ${resultantText(cmdR)}.`
+      : `${drive} drive wheel vectors. ${capital(
+          ids.map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`).join('; '),
+        )}. Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`;
 
   // Why there is no picture yet (drawn over the faint robot outline): the Mecanum card's states.
   let state: ReactNode = null;
@@ -368,8 +369,8 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
                 <g key={`a-${w}`}>
                   <title>
                     {powerOnly
-                      ? `${wheelName(w)}: commanded power ${cmdWord(w)}`
-                      : `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`}
+                      ? `${capital(wheelName(w))}: commanded power ${cmdWord(w)}`
+                      : `${capital(wheelName(w))}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`}
                   </title>
                   <Arrow x={x - nx} y={y - ny} dx={cdx} dy={cdy} measured={false} width={6} />
                   {!powerOnly && <Arrow x={x + nx} y={y + ny} dx={mdx} dy={mdy} measured width={3} />}

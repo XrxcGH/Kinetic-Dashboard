@@ -335,7 +335,7 @@ function NudgeTable({ reading }: { reading: NudgeReading }) {
                 {r.motors.join(' + ') || '—'}
               </th>
               <td>{r.moved ? `Yes, ${fmt(r.upTicks, 4)} ticks` : 'No'}</td>
-              <td className="mono">{r.breakawayPower == null ? '—' : `power ${fmt(r.breakawayPower, 2)}`}</td>
+              <td className="mono">{r.breakawayPower == null ? '—' : `Power ${fmt(r.breakawayPower, 2)}`}</td>
               <td>{r.direction === 'up' ? 'Right way' : r.direction === 'reversed' ? 'Wrong way' : 'No move'}</td>
             </tr>
           ))}

@@ -139,7 +139,7 @@ export function autoPathNames(root: KCommandNode): string[] {
   const visit = (n: KCommandNode) => {
     if (n.type === 'path') {
       if (!out.includes(n.path)) out.push(n.path);
-    } else if (n.type !== 'named' && n.type !== 'wait') n.children.forEach(visit);
+    } else if (n.type !== 'named' && n.type !== 'wait' && n.type !== 'pathfind') n.children.forEach(visit);
   };
   visit(root);
   return out;

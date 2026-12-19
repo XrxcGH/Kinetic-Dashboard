@@ -360,7 +360,7 @@ test('compare table: one row per stat, the lowest value marked best, no best on 
   const shown = M.compareRows([run('a', m({ deadTime: 0.0012 }), 1), run('b', m({ deadTime: 0.0004 }), 2)], '');
   assert.equal(shown.find((r) => r.key === 'deadTime').best, null, '"0.00 s" twice is a tie as shown');
   assert.equal(by.settling2.best, null, 'only one run settled to 2%');
-  assert.deepEqual(by.settling2.texts, ['not reached', '1.00 s', 'not reached']);
+  assert.deepEqual(by.settling2.texts, ['Not reached', '1.00 s', 'Not reached']);
   assert.equal(by.steadyErr.best, 1, 'the smallest size of the steady error');
   assert.deepEqual(by.steadyErr.texts, ['0.1 in', '0.05 in', '—']);
   assert.equal(by.rms.best, 1);

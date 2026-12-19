@@ -6,8 +6,9 @@
 //            through clockStore `notePracticeMatch` (event list and recording).  Kinetic never sends INIT or START.
 //            Competition mode reads and sends nothing (enforcement.ts `linkAllowed`).
 //   Audio    Sounds are on by default, and audio may only start from a user gesture: the first click or key press
-//            while the practice clock is on screen (and sounds are on) gets the AudioContext and the speech voice
-//            ready, so a match that Follow the robot starts from a Dashboard tab still plays its sounds.
+//            while the practice clock is on screen, or a Match timer with its sounds on (practice/timerCues.ts), and
+//            sounds are on, gets the AudioContext, Kinetic's recordings, and the speech voice ready, so a match that
+//            Follow the robot starts from a Dashboard tab still plays its sounds.
 //   Files    practice/soundFiles.ts registers how to read the team's own sound files.
 import { useRobot } from '../robot/store';
 import { sendStop } from '../robot/stopOpMode';
@@ -15,6 +16,7 @@ import { mainPoseTopic } from '../robot/poseRank';
 import { notePracticeMatch, practiceClockArmed, practiceClockNow, usePracticeClock } from './clockStore';
 import { freshGuard, guardBusy, guardStep, linkAllowed, type GuardState, type RobotSnap } from './enforcement';
 import { getSoundSettings, prepareSounds, soundContextReady } from './tones';
+import { soundsArmed } from './timerCues';
 import './soundFiles';
 
 // ------------------------------------------------------------------------------------------------ guard
@@ -66,7 +68,7 @@ syncGuardTimer();
 
 function onGesture() {
   // Only while something shows the practice clock, so the rest of the app never opens audio.
-  if (!practiceClockArmed() || !getSoundSettings().on) return;
+  if (!(practiceClockArmed() || soundsArmed()) || !getSoundSettings().on) return;
   if (prepareSounds() && soundContextReady()) {
     window.removeEventListener('pointerdown', onGesture, true);
     window.removeEventListener('keydown', onGesture, true);

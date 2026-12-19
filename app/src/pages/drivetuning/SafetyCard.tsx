@@ -2,9 +2,9 @@
 // must be true before any drive test, each line with an icon and words (never color alone), and the student's proof that
 // they can stop a test.  In click mode (the default) that proof is Practice stop, once per app session and shared by
 // every page: passing it checks this card (onCheck(true)), and a drill already passed on another page checks it too.
-// "Require holding the button" keeps today's checkbox.  The UI audit (dev builds only) also gets the checkbox, because
-// its script ticks [data-safety-check] (removed in Phase B).  The robot enforces its own guards; this card and the start
-// gate keep the Start control honest.
+// "Require holding the button" keeps today's checkbox.  Hub firmware is not a row here: the firmware line beside this
+// card (SetupStep's FirmwareHandoff) says it once, with the REV Hardware Client hand-off.  The robot enforces its own
+// guards; this card and the start gate keep the Start control honest.
 import { useEffect, useId } from 'react';
 import { DRIVE_TUNING_OPMODE } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -18,22 +18,15 @@ import { batteryNote, DRIVE_BATTERY_BLOCK_V, type DriveGate } from './pageState'
 type Level = 'ok' | 'warn' | 'block' | 'unknown';
 const ICON: Record<Level, string> = { ok: LINE_ICONS.check, warn: LINE_ICONS.warn, block: LINE_ICONS.warn, unknown: LINE_ICONS.info };
 
-const FIRMWARE_TEXT: Record<HubFirmwareStatus['worst'], { level: Level; text: string }> = {
-  ok: { level: 'ok', text: 'Hub firmware is current and the same on every hub.' },
-  old: { level: 'warn', text: 'A hub has firmware older than 1.8.2. Update it with the REV Hardware Client: encoder velocity reads are wrong on old firmware.' },
-  mismatch: { level: 'warn', text: 'The hubs have different firmware versions. Update them to the same version with the REV Hardware Client.' },
-  unknown: { level: 'unknown', text: 'Hub firmware unknown (connect to check it).' },
-};
-
 export function SafetyCard({
   gate,
   batteryV,
-  firmware,
   checked,
   onCheck,
 }: {
   gate: DriveGate;
   batteryV: number | undefined;
+  /** Shown beside the card (SetupStep's firmware line), not in it. */
   firmware: HubFirmwareStatus | null;
   checked: boolean;
   onCheck(v: boolean): void;
@@ -46,14 +39,12 @@ export function SafetyCard({
     if (!requireHold && practiced && !checked) onCheck(true);
   }, [requireHold, practiced, checked, onCheck]);
   const battery = batteryNote(gate.kind === 'disconnected' || gate.kind === 'replay' ? undefined : batteryV);
-  const fw = FIRMWARE_TEXT[firmware?.worst ?? 'unknown'];
   const rows: { level: Level; text: string }[] = [
     gate.kind === 'competition'
       ? { level: 'block', text: 'Competition mode is on: Kinetic sends no test commands. Drive Tuning is a practice and pit tool.' }
       : { level: 'ok', text: 'Competition mode is off.' },
     { level: gate.ready ? 'ok' : 'warn', text: gate.ready ? `${DRIVE_TUNING_OPMODE} is ready.` : `${DRIVE_TUNING_OPMODE} is not ready yet. ${gate.title.replace(/\.$/, '')}.` },
     { level: battery.level, text: `${battery.text} Tests do not start below ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.` },
-    fw,
     { level: 'unknown', text: 'Each test shows the floor space it needs. Clear it, and keep people, bags, and cables out.' },
     ...(requireHold
       ? [
@@ -92,7 +83,7 @@ export function SafetyCard({
           </li>
         ))}
       </ul>
-      {requireHold ? checkbox : <PracticeStop onPass={() => onCheck(true)} auditCheckbox={checkbox} />}
+      {requireHold ? checkbox : <PracticeStop onPass={() => onCheck(true)} />}
     </section>
   );
 }

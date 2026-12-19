@@ -88,7 +88,7 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
         focus: { timeS: at, alliance: allianceOf(c.alliance), select: drive ? { kind: 'command', node: drive.node } : undefined },
       });
     });
-    const cmd: CommandIssue[] = validateCommandTree(auto.command, new Set(Object.keys(paths)), registered.names);
+    const cmd: CommandIssue[] = validateCommandTree(auto.command, new Set(Object.keys(paths)), registered.names, new Set(Object.keys(project.linkedWaypoints ?? {})));
     for (const i of tl.issues) if (!cmd.some((c) => samePath(c.node, i.node) && (c.message === i.message || c.level === 'error'))) cmd.push(i);
     cmd.forEach((c, i) =>
       rows.push({ id: `k${i}`, level: c.level, group: 'command', message: c.message, where: `Step ${c.node.map((n) => n + 1).join('.')}`, focus: { select: { kind: 'command', node: c.node } } }),

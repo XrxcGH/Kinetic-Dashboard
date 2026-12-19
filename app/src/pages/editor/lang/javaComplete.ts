@@ -872,21 +872,21 @@ interface SnippetDef {
 }
 
 const SNIPPETS: SnippetDef[] = [
-  { label: 'for', detail: 'for loop with a counter', template: 'for (int ${i} = 0; ${i} < ${count}; ${i}++) {\n\t${}\n}' },
-  { label: 'fori', detail: 'for loop with a counter', template: 'for (int ${i} = 0; ${i} < ${count}; ${i}++) {\n\t${}\n}' },
-  { label: 'foreach', detail: 'for each element', template: 'for (${Type} ${item} : ${items}) {\n\t${}\n}' },
-  { label: 'if', detail: 'if block', template: 'if (${condition}) {\n\t${}\n}' },
-  { label: 'ifelse', detail: 'if/else block', template: 'if (${condition}) {\n\t${}\n} else {\n\t${}\n}' },
-  { label: 'while', detail: 'while loop', template: 'while (${condition}) {\n\t${}\n}' },
-  { label: 'whileactive', detail: 'loop until STOP', template: 'while (opModeIsActive()) {\n\t${}\n\ttelemetry.update();\n}' },
-  { label: 'try', detail: 'try/catch block', template: 'try {\n\t${}\n} catch (${Exception} ${e}) {\n\t${}\n}' },
+  { label: 'for', detail: 'For loop with a counter', template: 'for (int ${i} = 0; ${i} < ${count}; ${i}++) {\n\t${}\n}' },
+  { label: 'fori', detail: 'For loop with a counter', template: 'for (int ${i} = 0; ${i} < ${count}; ${i}++) {\n\t${}\n}' },
+  { label: 'foreach', detail: 'For each element', template: 'for (${Type} ${item} : ${items}) {\n\t${}\n}' },
+  { label: 'if', detail: 'If block', template: 'if (${condition}) {\n\t${}\n}' },
+  { label: 'ifelse', detail: 'If/else block', template: 'if (${condition}) {\n\t${}\n} else {\n\t${}\n}' },
+  { label: 'while', detail: 'While loop', template: 'while (${condition}) {\n\t${}\n}' },
+  { label: 'whileactive', detail: 'Loop until STOP', template: 'while (opModeIsActive()) {\n\t${}\n\ttelemetry.update();\n}' },
+  { label: 'try', detail: 'Try/catch block', template: 'try {\n\t${}\n} catch (${Exception} ${e}) {\n\t${}\n}' },
   { label: 'tad', detail: 'telemetry.addData', template: 'telemetry.addData("${caption}", ${value});' },
   {
-    label: 'hwmotor', detail: 'look up a DcMotorEx', imports: [`${HW}.DcMotorEx`],
+    label: 'hwmotor', detail: 'Look up a DcMotorEx', imports: [`${HW}.DcMotorEx`],
     template: 'DcMotorEx ${motor} = hardwareMap.get(DcMotorEx.class, "${motor}");',
   },
   {
-    label: 'hwservo', detail: 'look up a Servo', imports: [`${HW}.Servo`],
+    label: 'hwservo', detail: 'Look up a Servo', imports: [`${HW}.Servo`],
     template: 'Servo ${servo} = hardwareMap.get(Servo.class, "${servo}");',
   },
   {
@@ -905,7 +905,7 @@ const SNIPPETS: SnippetDef[] = [
       '\t\twaitForStart();\n\t\tif (isStopRequested()) return;\n\n\t\t${}\n\t}\n}',
   },
   {
-    label: 'iterative', detail: 'iterative OpMode TeleOp class', file: true,
+    label: 'iterative', detail: 'Iterative OpMode TeleOp class', file: true,
     imports: [`${OPMODE}.OpMode`, `${OPMODE}.TeleOp`],
     template: (cls) => `@TeleOp(name = "\${${cls}}", group = "\${TeleOp}")\npublic class ${cls} extends OpMode {\n` +
       '\t@Override\n\tpublic void init() {\n\t\t${}\n\t}\n\n\t@Override\n\tpublic void loop() {\n\t\t${}\n\n\t\ttelemetry.update();\n\t}\n}',

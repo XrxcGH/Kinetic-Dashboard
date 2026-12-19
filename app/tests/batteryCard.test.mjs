@@ -27,6 +27,7 @@ before(async () => {
         `export * from ${JSON.stringify(slash(path.join(APP, 'src/widgets/basic/graphs.tsx')))};`,
         `export { BATTERY_WARN, BATTERY_LOW } from ${JSON.stringify(slash(path.join(APP, 'src/robot/powerLimits.ts')))};`,
         `export { useRobot } from ${JSON.stringify(slash(path.join(APP, 'src/robot/store.ts')))};`,
+        `export { pushSample, clearHistory } from ${JSON.stringify(slash(path.join(APP, 'src/robot/history.ts')))};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
       ].join('\n'),
@@ -132,12 +133,27 @@ test('render at 3x2: the volts, the word, and the bar with its scale; no trend',
   assert.match(html, /bw-bar-mark err" style="left:[\d.]+%"/);
 });
 
-test('render at 3x3 and 3x4: the trend joins the bar', () => {
+test('render at 3x3 and 3x4: the trend joins the bar once it has a history (two samples)', () => {
+  M.clearHistory();
+  // No history yet: no trend (an empty chart would show only the low band, a solid red block).
+  for (const size of [SIZE_3x3, SIZE_3x4]) assert.doesNotMatch(render(OLD, 12.8, size), /<canvas/);
+  M.pushSample('Robot/Battery', 1, 12.9);
+  assert.doesNotMatch(render(OLD, 12.8, SIZE_3x3), /<canvas/, 'one sample is not a trend');
+  M.pushSample('Robot/Battery', 2, 12.8);
   for (const size of [SIZE_3x3, SIZE_3x4]) {
     const html = render(OLD, 12.8, size);
     assert.match(html, /class="bw-battery-bar"/);
     assert.match(html, /<canvas[^>]*aria-label="Battery voltage over the last 5 minutes"/);
   }
+  M.clearHistory();
+});
+
+test('the trend draws the low band only near Replace; otherwise a dashed line marks the Replace level', () => {
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
+  assert.match(src, /const nearLow = trendLow <= errBelow \+ 1;/);
+  assert.match(src, /bands=\{nearLow \? \[\{ from: trendMin, to: errBelow, color: 'var\(--stop-soft\)' \}\] : undefined\}/);
+  assert.match(src, /guides=\{nearLow \? undefined : \[\{ value: errBelow, color: 'var\(--stop\)' \}\]\}/);
+  assert.match(src, /\{L\.trendH > 0 && trendSamples >= 2 && \(/);
 });
 
 test('Low and Replace come from BATTERY_WARN and BATTERY_LOW, or the card limits; never color alone', () => {

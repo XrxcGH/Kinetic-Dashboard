@@ -43,7 +43,7 @@ The first time, Kinetic makes five tabs for you. Their cards work with any robot
 |---|---|
 | **Setup** | **Robot status**, the battery, the loop time, and alerts; OpMode control, **Auto choices**, and **Robot buttons**; the camera, **Readouts**, and the robot log. Opens while no OpMode runs. |
 | **Autonomous** | The field and the match time; **Game piece**, **Target in view**, the heading, the speed, the camera, and telemetry. |
-| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, the drive (mecanum), and **Mechanisms**. |
+| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, **Drive mode** (field-centric or robot-centric, and **Reset heading**), the drive (mecanum), and **Mechanisms**. |
 | **Testing** | A **Target vs. actual** graph, telemetry, and the robot log; OpMode control, **Commands**, and **Setpoints**; **Tunables**. |
 | **Tuning** | The PID tuner, a graph, and telemetry, plus cards for what your robot sends (below). |
 
@@ -76,7 +76,7 @@ Only the **Tuning** tab changes with your robot. When the robot sends one of the
 
 Many robots send these only while an OpMode runs, so the cards can appear the first time you press INIT. Kinetic never removes a card because a robot does not send its topic.
 
-- While your tabs are still exactly as Kinetic made them, the new cards go in by themselves and a note (**Cards added**) says so. **Ctrl+Z** takes them out again.
+- While your tabs are still exactly as Kinetic made them, the new cards go in by themselves and a note (**Cards added**) says so and names the tabs that got them. When another page or tab is open, its **Show** button opens the first of those tabs. **Ctrl+Z** takes the cards out again.
 - Once you have changed the layout (moved, resized, added, removed, or renamed a card, or locked the layout), Kinetic asks first: the note (**Cards for this robot**) offers **Add cards**, which puts the missing cards in free space on Tuning. It asks once for each kind of card.
 
 **File > Reset to the default layout…** brings these tabs back, with the Tuning cards for what the connected robot sends. It replaces your tabs after you confirm, and **Ctrl+Z** undoes it. **File > Open the default tabs as a new layout** keeps your tabs and opens the default tabs as a separate layout instead.
@@ -104,7 +104,7 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 
 An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
 
-Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · paused**). Click **Resume** beside it to turn switching back on at once: Kinetic opens the tab for the robot's state now. Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
+Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · Paused**). Click **Resume** beside it to turn switching back on at once: Kinetic opens the tab for the robot's state now. Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 
 ## Widgets
 
@@ -143,7 +143,7 @@ A locked layout is for driving: it shows values and the buttons that act on the 
 
 ### Fit to window
 
-Every layout (the default tabs, and layouts from the robot or a file) is drawn at one scale, text included, so it fills the dashboard without scrolling and looks as it was designed: larger in a big window, smaller in a small one, and centered. All tabs use one scale, so a card keeps its size from tab to tab. Cards never move to fit: opening the side panel makes the whole layout a little smaller. Editing works at any scale, and charts stay sharp at every scale. Turn it off in **Settings > Appearance > Fit to window** (or **View > Fit to window**) to see the grid at its own size, which scrolls.
+Every layout (the default tabs, and layouts from the robot or a file) is drawn at one scale, text included, so it fills the dashboard without scrolling and looks as it was designed: larger in a big window, smaller in a small one, and centered. All tabs use one scale, so a card keeps its size from tab to tab. Cards never move to fit, and the side panel opens over the right side of the grid, so opening it never makes the cards smaller. New cards go in the columns you can see beside it. Editing works at any scale, and charts stay sharp at every scale. Turn it off in **Settings > Appearance > Fit to window** (or **View > Fit to window**) to see the grid at its own size, which scrolls.
 
 ### List layouts
 
@@ -155,7 +155,7 @@ A **List layout** (in the **Layout** category of the Widgets tab) is a card that
 
 ## The side panel
 
-The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width.
+The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width. While [Fit to window](#fit-to-window) is on, the panel lies over the right side of the grid; when it is off, the panel sits beside the grid. In a very narrow window it sits under the grid.
 
 ### Topics
 
@@ -200,7 +200,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 **Ctrl+Z** undoes a download. A layout can also ship in the APK as the asset `kinetic/layout.json`; the robot serves it when no uploaded layout exists.
 
-Opening a layout from a file or the robot closes the side panel, so the cards get the whole width, and [Fit to window](#fit-to-window) scales it to the window.
+Opening a layout from a file or the robot closes the side panel, so every card is in view, and [Fit to window](#fit-to-window) scales it to the window.
 
 **Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
 

@@ -179,9 +179,9 @@ test('ranking point rows: SWARM notes the partner in Solo; WIN and TIE need an o
   const r = scoreSheet(BIOBUZZ, doc.sheet, opts());
   const rows = rpRows(BIOBUZZ, r, 'solo');
   assert.deepEqual(rows.map((x) => [x.id, x.text, x.status, x.note]), [
-    ['swarm', '8 of 16', 'not met yet', 'Partner robot not counted'],
-    ['pollinator1', '4 of 4', 'met', null],
-    ['pollinator2', '4 of 7', 'not met yet', null],
+    ['swarm', '8 of 16', 'Not met yet', 'Partner robot not counted'],
+    ['pollinator1', '4 of 4', 'Met', null],
+    ['pollinator2', '4 of 7', 'Not met yet', null],
   ]);
   assert.equal(rows[0].share, 0.5);
   const champ = rpRows(BIOBUZZ, scoreSheet(BIOBUZZ, doc.sheet, opts({ eventTier: 'championship' })), 'two');

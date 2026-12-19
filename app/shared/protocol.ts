@@ -693,7 +693,10 @@ export type KCommandNode =
   | { type: KGroupType; children: KCommandNode[] } // deadline: the first child is the deadline
   | { type: 'path'; path: string }
   | { type: 'named'; name: string }
-  | { type: 'wait'; seconds: number };
+  | { type: 'wait'; seconds: number }
+  // plan a path at run time from where the robot is to KProject.linkedWaypoints[waypoint] facing rotationDeg (project
+  // frame, the drawn alliance; flipped like the paths), around the AUTO no-go areas, and follow it
+  | { type: 'pathfind'; waypoint: string; rotationDeg: number };
 
 /** <name>.kauto */
 export interface KAuto {
@@ -961,6 +964,10 @@ export const TOPIC_ROLES = [
   'heldCount', 'launchCount', 'scoreCount',
   // gamepad monitor and Kinetic.controls
   'gamepad', 'gamepadType', 'controlMap',
+  // match and driving: 'matchAlliance' = the match-wide alliance ('red', 'blue', or '' while unknown; Match/Alliance,
+  // written by the app while no OpMode runs); 'driveMode' = the drive mode the robot uses ('field' or 'robot';
+  // Drive/Mode, meta request = the topic the app writes to ask for a mode, meta reset = the Reset heading button)
+  'matchAlliance', 'driveMode',
 ] as const;
 export type TopicRole = (typeof TOPIC_ROLES)[number];
 

@@ -7,7 +7,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DriveLocalizerKind, HubFacing } from '@shared/protocol';
 import { isElectron } from '../../lib/ipc';
 import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
-import { hubFirmwareStatus } from '../../robot/hubs';
+import { hubFirmwareStatus, type HubFirmwareStatus } from '../../robot/hubs';
+import { Rhc2Handoff } from '../../components/diag/Rhc2Handoff';
+import { firmwareWarnings } from '../../components/diag/diagSample';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { PathText } from '../../components/pageKit';
 import { errorText, listText, plural } from '../../lib/text';
@@ -300,7 +302,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         <h3 id={`${formId}-drive`} className="dt-card-title">
           Drive and localizer
         </h3>
-        <div className="dt-form-grid">
+        <div className="dt-form-grid dt-form-wide">
           <label className="dt-field">
             <span>Drive</span>
             <select className="select small" value={setup.drive} onChange={(e) => edit({ drive: e.target.value as DriveSetup['drive'] })}>
@@ -348,7 +350,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                         <td className="mono">
                           {valueText(codeValues[t.id])} {t.units && codeValues[t.id] !== undefined ? <span className="dt-units">{t.units}</span> : null}
                         </td>
-                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'not found' : '—')}</td>
+                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'Not found' : '—')}</td>
                         <td>{APPLIES_SHORT[t.applies]}</td>
                       </tr>
                     ))}
@@ -382,6 +384,14 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         <p className="dt-small-note">
           Use the names from the robot&rsquo;s configuration (Driver Station, Configure Robot). Set each direction the way your code sets it.
         </p>
+        {!project && !reading && (
+          <p className="dt-inline-note dt-note-warn" data-directions-unread>
+            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+            {isElectron
+              ? 'Kinetic has not read your code yet, so every direction starts as Forward. Read the project above, or set each one to match your code.'
+              : 'Kinetic could not read your code here, so every direction starts as Forward. Set each one to match your code, or run the Directions test first.'}
+          </p>
+        )}
         <div className="dt-hw">
           <CornerDiagram setup={setup} />
           <div className="dt-hw-fields">
@@ -390,21 +400,23 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                 <option key={n} value={n} />
               ))}
             </datalist>
-            {CORNERS.map((c) => (
-              <div key={c} className="dt-motor-row">
-                <label className="dt-field">
-                  <span>{labels[c]} motor</span>
-                  <input className="input small" list={`${formId}-motors`} value={setup.motors[c].name} onChange={(e) => editMotor(c, { name: e.target.value })} spellCheck={false} />
-                </label>
-                <label className="dt-field dt-field-dir">
-                  <span>Direction</span>
-                  <select className="select small" value={setup.motors[c].direction} onChange={(e) => editMotor(c, { direction: e.target.value as 'FORWARD' | 'REVERSE' })}>
-                    <option value="FORWARD">Forward</option>
-                    <option value="REVERSE">Reverse</option>
-                  </select>
-                </label>
-              </div>
-            ))}
+            <div className="dt-motor-grid">
+              {CORNERS.map((c) => (
+                <div key={c} className="dt-motor-row">
+                  <label className="dt-field">
+                    <span>{labels[c]} motor</span>
+                    <input className="input small" list={`${formId}-motors`} value={setup.motors[c].name} onChange={(e) => editMotor(c, { name: e.target.value })} spellCheck={false} />
+                  </label>
+                  <label className="dt-field dt-field-dir">
+                    <span>Direction</span>
+                    <select className="select small" value={setup.motors[c].direction} onChange={(e) => editMotor(c, { direction: e.target.value as 'FORWARD' | 'REVERSE' })}>
+                      <option value="FORWARD">Forward</option>
+                      <option value="REVERSE">Reverse</option>
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
             {LOCALIZER_JOBS[setup.localizer].map((j) => (
               <label key={j.job} className="dt-field">
                 <span>{j.label}</span>
@@ -491,6 +503,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
       )}
 
       <SafetyCard gate={gate} batteryV={batteryV} firmware={firmware} checked={safetyChecked} onCheck={(v) => drivePage.update({ safetyChecked: v, ...(v ? {} : { setupDone: false }) }, testActive)} />
+      {firmware && <FirmwareHandoff firmware={firmware} />}
 
       <div className="dt-actions dt-actions-end">
         {!canContinue && (
@@ -585,5 +598,29 @@ function FollowerCard({
       )}
       {gateText && <p className="dt-small-note">{gateText}</p>}
     </section>
+  );
+}
+
+/**
+ * The hub firmware line beside the safety card, with the "Update with REV Hardware Client 2" hand-off (DIAGNOSTICS-SPEC
+ * §4.9).  A drive library may run its own firmware check (Road Runner's MecanumDrive does) whose floor is not known to
+ * be 1.8.2, so a pass says "no known-old firmware", never that the library's own check passes.
+ */
+function FirmwareHandoff({ firmware }: { firmware: HubFirmwareStatus }) {
+  const warnings = firmwareWarnings(firmware);
+  const version = firmware.hubs[0]?.version?.text;
+  const [icon, text] = warnings.length
+    ? [LINE_ICONS.warn, `${warnings.map((w) => w.text).join('. ')}.`]
+    : firmware.worst === 'ok' && version
+      ? [LINE_ICONS.check, `No known-old hub firmware (every hub runs ${version}).`]
+      : [LINE_ICONS.info, 'Hub firmware not reported yet.'];
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', minWidth: 0 }} data-firmware-handoff>
+      <span className={`dt-inline-note ${warnings.length ? 'dt-note-warn' : ''}`}>
+        <LineIcon className="dt-ic" d={icon} size={14} />
+        <span>{text}</span>
+      </span>
+      <Rhc2Handoff small />
+    </div>
   );
 }

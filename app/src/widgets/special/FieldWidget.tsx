@@ -20,6 +20,8 @@ import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { auditText } from '../../lib/canvasAudit';
 import { drawEnvelopeOutline } from '../../field/envelopeDraw';
+import { currentPathfind, drawPathfindLive, pathfindTrail, usePathfindText } from '../../field/pathfindDraw';
+import { PATHFIND_PATH_TOPIC, pathfindText, plannedPath } from '../../field/pathfindLive';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
 import { fitScaleOf, palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
@@ -53,6 +55,7 @@ import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolb
 import PoseLegend from '../../field/poseLegend';
 import { actualEstimateLegend, estimateErrorShort, estimateErrorText, posePairError } from '../../field/poseStyle';
 import { truthPoseTopic } from '../../robot/poseRank';
+import { useAllianceView } from './useAllianceView';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
@@ -350,6 +353,8 @@ export function FieldView({
   flush,
   hideTools,
   locked,
+  briefState,
+  omitTools,
 }: {
   config: FieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
@@ -363,6 +368,13 @@ export function FieldView({
   hideTools?: boolean;
   /** On a dashboard card while the layout is locked: the empty state shows its title without the hint. */
   locked?: boolean;
+  /**
+   * A page that explains pose publishing in a card of its own (the Autos page's Robot pose): the no-pose state under
+   * the field gives a one-line hint instead of POSE_HINT, so the long paragraph is not shown twice.
+   */
+  briefState?: boolean;
+  /** Tool keys to leave out ('export' on the Autos page, whose header already has Export PNG). */
+  omitTools?: readonly string[];
 }) {
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
@@ -763,6 +775,15 @@ export function FieldView({
       });
     });
 
+    // runtime pathfinding (field/pathfindDraw.ts): the leg's driven trail and goal; its planned path is a path above,
+    // drawn here only when the widget's path list leaves Field/AutoTrajectory out
+    const pf = currentPathfind(S);
+    if (pf) {
+      const planned = paths.includes(PATHFIND_PATH_TOPIC) ? undefined : plannedPath(st, S);
+      drawPathfindLive(ctx, v, pf, { P, goalInk: P.text, trailInk: P.text2, plannedInk: P.text2, planned, trail: pathfindTrail(S), placer, label: fieldPx >= LABEL_FIELD });
+      if (pf.status === 'failed') info.push({ text: pathfindText(pf), color: P.text });
+    }
+
     // trails + robots
     const now = robotNowMs();
     const trailMs = Math.max(0, c.trailSeconds) * 1000;
@@ -818,7 +839,7 @@ export function FieldView({
             l: rs.l,
             center,
             ghost: true,
-            label: c.showLabels ? 'start' : undefined,
+            label: c.showLabels ? 'Start' : undefined,
             labelBelow: true,
             placer,
             labelPrio: 50,
@@ -1550,8 +1571,13 @@ export function FieldView({
     if (!live) chip = { kind: 'offline', title: 'Waiting for the robot', hint: 'Connect to the robot, or replay a recording, to see it on the field.' };
     else if (!poseTopics.length)
       chip = opModeSeen
-        ? { kind: 'empty', title: 'This robot publishes no pose', hint: POSE_HINT, icon: 'field' }
-        : { kind: 'waiting', title: 'No robot pose yet', hint: `Poses usually appear once an OpMode runs. ${POSE_HINT}`, icon: 'field' };
+        ? { kind: 'empty', title: 'This robot publishes no pose', hint: briefState ? 'The Robot pose card says how to publish one.' : POSE_HINT, icon: 'field' }
+        : {
+            kind: 'waiting',
+            title: 'No robot pose yet',
+            hint: briefState ? 'Poses appear once an OpMode runs.' : `Poses usually appear once an OpMode runs. ${POSE_HINT}`,
+            icon: 'field',
+          };
     else
       chip = {
         kind: 'waiting',
@@ -1566,7 +1592,8 @@ export function FieldView({
   const keepOutsFitHere = !!fp.project && keepOutsFit(fp.project, fieldSizeOf(config));
   const keepOutsShown = config.showKeepOuts && keepOutsFitHere ? enabledKeepOuts : 0;
   const keepOutCount = keepOutsShown ? `, ${plural(keepOutsShown, 'no-go area')} shown` : '';
-  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
+  const pathfindLine = usePathfindText(fieldSizeOf(config));
+  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${pathfindLine ? ` ${pathfindLine}.` : ''}${chip ? ` ${chip.hint}` : ''}`;
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];
@@ -1645,13 +1672,14 @@ export function FieldView({
       },
     });
   }
-  tools.push({
-    key: 'export',
-    icon: 'download',
-    label: 'Export PNG',
-    title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
-    onClick: exportPng,
-  });
+  if (!omitTools?.includes('export'))
+    tools.push({
+      key: 'export',
+      icon: 'download',
+      label: 'Export PNG',
+      title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
+      onClick: exportPng,
+    });
   if (!compact) {
     tools.push({
       key: 'rotate',
@@ -1856,7 +1884,9 @@ export function FieldView({
   );
 }
 
-function FieldWidget({ config, setConfig, editing }: WidgetProps<FieldConfig>) {
+function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
+  // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
+  const [config, setConfig] = useAllianceView(stored, setStored);
   return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} />;
 }
 

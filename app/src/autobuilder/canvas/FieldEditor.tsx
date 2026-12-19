@@ -56,7 +56,7 @@ function summarize(s: AutoBuilderState): Summary {
   const a = e.doc as KAuto;
   const tl = autoTimeline(a, allPaths(s), project, alliance);
   const drives = tl.drives.slice().sort((x, y) => x.t0 - y.t0);
-  const items = drives.map((d, i) => `Path ${i + 1}: ${d.path}, from ${fmt(d.t0, 2)} to ${fmt(d.t1, 2)} seconds`);
+  const items = drives.map((d, i) => `${d.pathfind ? `${d.path} (planned on the robot)` : `Path ${i + 1}: ${d.path}`}, from ${fmt(d.t0, 2)} to ${fmt(d.t1, 2)} seconds`);
   if (a.startingPose) items.unshift(`Starting pose at (${fmt(a.startingPose.x)}, ${fmt(a.startingPose.y)}), ${fmt(a.startingPose.rotationDeg, 0)} degrees`);
   return {
     label: `Field preview for auto ${e.name}: ${plural(drives.length, 'path')}, ${fmt(tl.totalS, 2)} seconds in total.`,

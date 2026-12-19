@@ -1,7 +1,7 @@
 // Practice Match (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): a solo practice match with the season rules, for any team
 // and any season (everything comes from the active season pack in Settings > Project > Season rules).
 //
-//   Header      The clock (practice/ClockPanel: Setup, Ready and the 3-2-1, Abort, and the sounds), Solo or Two robots, the alliance, the pack's
+//   Header      The clock (practice/ClockPanel: Setup, Ready and the countdown, Abort, and the sounds), Solo or Two robots, the alliance, the pack's
 //               `matchSetup` pickers, the robot link chip ("Following the robot" / "Manual"), Follow the robot, and
 //               "Record this match".
 //   Scoring     practice/Scorer: end of AUTO (the snapshot), during the match, at the end (the Review), and fouls.
@@ -274,8 +274,8 @@ function LinkChip({ competition, connected, follow, robotStarted, opMode }: { co
   }
   const following = !competition && follow && connected;
   return (
-    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An Autonomous OpMode start on the robot starts the match' : 'The match starts on Go, at the end of the 3-2-1'}>
-      <Icon name={following ? 'robot' : 'clock'} size={13} /> {following ? 'Following the robot' : 'Manual'}
+    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An Autonomous OpMode start on the robot starts the match' : 'The match starts on Go, at the end of the countdown'}>
+      <Icon name={following ? 'robot' : 'clock'} size={13} /> {following ? 'Starts with the robot’s AUTO' : 'Starts on Go'}
     </span>
   );
 }
@@ -471,7 +471,6 @@ export default function PracticePage() {
             </div>
           )}
           <div className="pm-setup-row">
-            <LinkChip competition={competition} connected={connected} follow={follow} robotStarted={clock.source === 'robot' && status !== 'ready'} opMode={clock.autoOpMode} />
             <Switch
               checked={followActive}
               disabled={competition}
@@ -486,6 +485,7 @@ export default function PracticePage() {
               label={competition ? 'Record this match (Off: competition mode)' : 'Record this match'}
               title="Record the robot's messages during the match, named after the match"
             />
+            <LinkChip competition={competition} connected={connected} follow={follow} robotStarted={clock.source === 'robot' && status !== 'ready'} opMode={clock.autoOpMode} />
             {simOffered && (
               <Switch
                 checked={simOn}

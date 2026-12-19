@@ -330,7 +330,7 @@ export function applyChange(doc: MatchDoc, change: MatchChange, ctx: ChangeConte
       const cur = periodOf(sheet.values[a.id], change.period);
       if (cur === value) return doc;
       next = setValue(sheet, a.id, change.period, value);
-      change_ = `set to ${value}`;
+      change_ = `Set to ${value}`;
       break;
     }
     case 'toggle': {
@@ -367,7 +367,7 @@ export function applyChange(doc: MatchDoc, change: MatchChange, ctx: ChangeConte
       list[change.slot] = change.ref;
       next = setValue(sheet, a.id, change.period, list);
       what = `${a.label} (${periodName(pack, change.period)})`;
-      change_ = `slot ${change.slot + 1}: ${change.ref ? elementText(pack, change.ref) : 'empty'}`;
+      change_ = `Slot ${change.slot + 1}: ${change.ref ? elementText(pack, change.ref) : 'empty'}`;
       break;
     }
     case 'stackAdd':
@@ -493,7 +493,7 @@ export interface RpRow {
   share: number;
   /** "12 of 16", "12 (threshold TBA)". */
   text: string;
-  /** "met", "not met yet", or "TBA". */
+  /** "Met", "Not met yet", or "TBA". */
   status: string;
   /** "Partner robot not counted" in Solo when the metric adds per-robot achievements. */
   note: string | null;
@@ -517,7 +517,7 @@ export function rpRows(pack: SeasonPack, result: ScoreResult, mode: MatchMode): 
       met: r.met,
       share: r.threshold && r.threshold > 0 ? Math.min(1, Math.max(0, value / r.threshold)) : r.met ? 1 : 0,
       text: r.tba ? `${value} (threshold TBA)` : `${value} of ${r.threshold}`,
-      status: r.tba ? 'TBA' : r.met ? 'met' : 'not met yet',
+      status: r.tba ? 'TBA' : r.met ? 'Met' : 'Not met yet',
       note: mode === 'solo' && usesRobots ? 'Partner robot not counted' : null,
     });
   }
@@ -631,12 +631,12 @@ export const TIP_ASSIST_UNSET = 'Set your tip counts in Season rules to see this
 
 // ------------------------------------------------------------------------------------------------ counters
 
-/** "lands in AUTO" / "lands in TELEOP (penalized)" for a live counter at match time `matchS`, or null. */
+/** "Lands in AUTO" / "Lands in TELEOP (penalized)" for a live counter at match time `matchS`, or null. */
 export function landsInText(pack: SeasonPack, a: Achievement, matchS: number | null): string | null {
   if (matchS == null) return null;
   const at = assignPeriod(pack, matchS, a);
   if (!at.scoresAs) return null;
-  return `lands in ${periodName(pack, at.scoresAs)}${at.penalized ? ' (penalized)' : ''}`;
+  return `Lands in ${periodName(pack, at.scoresAs)}${at.penalized ? ' (penalized)' : ''}`;
 }
 
 /** Points per unit of an achievement in a period, for the counter's "x 20" note. */

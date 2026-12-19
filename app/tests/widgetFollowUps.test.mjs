@@ -275,7 +275,8 @@ const LEGACY = [
 test('TimeChart: charts without the line options draw exactly what the base commit drew', (t) => {
   if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
   for (const props of LEGACY) {
-    const before = draw(props, BASE);
+    // The base commit labeled the right edge "now"; the lowercase pass (2026-12-18) made it "Now".
+    const before = JSON.parse(JSON.stringify(draw(props, BASE)).replaceAll('"now"', '"Now"'));
     assert.ok(before.length > 10, `the base drew ${JSON.stringify(props)}`);
     assert.deepEqual(draw(props), before, `same canvas calls for ${JSON.stringify(props)}`);
   }
@@ -505,9 +506,9 @@ test('Grid: the reflow is for the side panel with Fit to window off only, and an
 
 // ------------------------------------------------------------------------------------------------ Shot table
 
-test('Shot table: the speed header may break after its slash, and the live strip spreads its lines in a narrow card', () => {
+test('Shot table: the speed header keeps its unit whole, and the live strip spreads its lines in a narrow card', () => {
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(tsx, /Speed \(ticks\/\s*\{narrow && <wbr \/>\}\s*s\)/, 'only in a narrow card (beside the chart the header keeps its unit whole)');
+  assert.match(tsx, /Speed <span className="th-unit">ticks\/s<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
   assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} \/>/);
   assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

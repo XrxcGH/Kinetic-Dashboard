@@ -192,7 +192,7 @@ test('sign check: on each motor card, not on a continuous servo; not run yet say
   assert.equal(buttonsWith(card(html, 'spinner'), 'Sign check').length, 0, 'a continuous servo has no encoder');
   assert.match(card(html, 'liftA'), /<p class="sp-check-result" aria-live="polite"><span class="sp-check-text">Not checked yet\.<\/span><\/p>/);
   // the tester's own buttons are unchanged
-  assert.equal(buttonsWith(html, 'Hold to run').length, 3);
+  assert.equal(buttonsWith(html, 'Run 3 s').length, 3);
   assert.equal(buttonsWith(html, 'Identify</button>').length, 4);
 });
 

@@ -94,4 +94,20 @@ test('a requested Dashboard tab is added to the saved layout once, replacing a t
   // no saved layout yet: nothing is written
   const none = runPrelude(BASE, { session: { 'kinetic.__auditAddTab': JSON.stringify(tab) } });
   assert.equal(none.local.getItem('kinetic.layout.default'), null);
+  assert.equal(none.local.getItem('kinetic.layout.Default'), null);
+});
+
+test("with no layout name saved, the tab goes to the app's 'Default' layout, or to an old 'default' one the app renames", () => {
+  const layout = { version: 1, tabs: [{ id: 't1', name: 'Setup', widgets: [] }] };
+  const tab = { id: 'audit-wheel-vectors', name: 'Wheel vectors', widgets: [] };
+  const session = { 'kinetic.__auditAddTab': JSON.stringify(tab) };
+  const names = (s, key) => JSON.parse(s.local.getItem(key)).tabs.map((t) => t.name);
+  const cur = runPrelude(BASE, { local: { 'kinetic.layout.Default': JSON.stringify(layout), 'kinetic.layout.default': JSON.stringify(layout) }, session });
+  assert.deepEqual(names(cur, 'kinetic.layout.Default'), ['Setup', 'Wheel vectors']);
+  assert.deepEqual(names(cur, 'kinetic.layout.default'), ['Setup'], 'a stale old copy is left alone');
+  const named = runPrelude(BASE, { local: { 'kinetic.layoutName': 'Default', 'kinetic.layout.Default': JSON.stringify(layout) }, session });
+  assert.deepEqual(names(named, 'kinetic.layout.Default'), ['Setup', 'Wheel vectors']);
+  const old = runPrelude(BASE, { local: { 'kinetic.layout.default': JSON.stringify(layout) }, session });
+  assert.deepEqual(names(old, 'kinetic.layout.default'), ['Setup', 'Wheel vectors']);
+  assert.equal(old.local.getItem('kinetic.layout.Default'), null);
 });

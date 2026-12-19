@@ -2,7 +2,7 @@
 // center, the inspector on the right, and the preview timeline at the bottom.  Also the first-run state (create a
 // project here, open from the robot, example autos), the keyboard shortcuts of the shell, the project settings dialog,
 // the conflict view, and recovery drafts of unsaved work.
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type RefObject } from 'react';
 import { useNotConnectedText } from '../components/notConnected';
 import { isTextTarget } from '../lib/dom';
 import { openDoc } from '../lib/nav';
@@ -148,6 +148,20 @@ function Placeholder({ title, hint }: { title: string; hint: string }) {
   );
 }
 
+/** A folder path that wraps after a separator, never inside a folder name (a word longer than the line still breaks). */
+function BreakablePath({ path }: { path: string }) {
+  return (
+    <span className="ab-option-path mono" title={path}>
+      {path.split(/(?<=[\\/])/).map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          {/[\\/]$/.test(part) && <wbr />}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** First run: nothing open yet. */
 function FirstRun() {
   const [projectDir] = useProjectDir();
@@ -186,15 +200,18 @@ function FirstRun() {
 
   return (
     <div className="ab-firstrun">
+      <div className="page-header">
+        <h1>Auto Builder</h1>
+        <span className="page-sub">Draw paths on the field and chain them into autos.</span>
+      </div>
       <div className="ab-firstrun-card">
         <div className="ab-firstrun-icon" aria-hidden>
           <AbIcon name="path" size={28} />
         </div>
         <h2 className="ab-firstrun-title">Build autos on the field</h2>
         <p className="ab-firstrun-hint">
-          Draw paths with draggable curves, chain them with named commands and waits, and preview the whole auto before the robot drives it. Files live in your
-          robot project, so they ship with your code, and Send to robot updates them without a redeploy. To run them, the robot code needs the Kinetic robot
-          library and a small auto OpMode; any drivetrain and localizer works.
+          Shape each path with draggable curves, add named commands and waits, and preview the whole auto before the robot drives it. Files live in your robot
+          project, so they ship with your code, and Send to robot updates them without a redeploy.
         </p>
         <div className="ab-firstrun-options">
           {isElectron && (
@@ -205,9 +222,11 @@ function FirstRun() {
               <span className="ab-option-text">
                 <span className="ab-option-title">{root?.exists ? 'Open the project' : 'Create a project here'}</span>
                 <span className="ab-option-hint">
-                  {root
-                    ? root.root
-                    : 'Choose your FTC project folder (the one with TeamCode); files go in TeamCode/src/main/assets/kinetic'}
+                  {root ? (
+                    <BreakablePath path={root.root} />
+                  ) : (
+                    'Choose your FTC project folder (the one with TeamCode); files go in TeamCode/src/main/assets/kinetic'
+                  )}
                 </span>
               </span>
             </button>
@@ -237,6 +256,9 @@ function FirstRun() {
             </span>
           </button>
         </div>
+        {!isElectron && (
+          <p className="ab-firstrun-note">Saving autos into your project folder needs the Kinetic desktop app. Here, open them from the robot or start without saving.</p>
+        )}
         <div className="ab-firstrun-more">
           {isElectron && (
             <button type="button" className="btn small ghost" onClick={() => void openOtherFolder()} disabled={!!busy}>

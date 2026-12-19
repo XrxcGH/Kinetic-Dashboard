@@ -44,6 +44,7 @@ export const CARD_MIN: Readonly<Record<string, { readonly w: number; readonly h:
   flywheelTuner: { w: 4, h: 4 },
   shotTable: { w: 4, h: 4 },
   limelight: { w: 3, h: 3 },
+  driveMode: { w: 3, h: 2 },
 };
 
 /**
@@ -232,7 +233,7 @@ export const AUTO_TAB: TabDef = {
 
 /**
  * Opens when TeleOp starts: the field, the match time, and the quick checks where Autonomous has them, then the
- * battery, the drive, and the mechanisms.
+ * battery, the drive mode, the drive, and the mechanisms.
  */
 export const TELEOP_TAB: TabDef = {
   name: 'TeleOp',
@@ -250,8 +251,10 @@ export const TELEOP_TAB: TabDef = {
         headingDial('teleop.heading', at(10, 2, 7, 5)),
         // 5 rows: the bar and the 5-minute trend under it.
         batteryBar('teleop.battery', at(17, 2, 7, 5)),
+        // Field-centric or robot-centric, and Reset heading (Kinetic.driveMode, found by role driveMode), over the drive.
+        { slot: 'teleop.driveMode', type: 'driveMode', title: 'Drive mode', ...at(10, 7, 7, 2) },
         // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9).
-        { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', ...at(10, 7, 7, 6) },
+        { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', ...at(10, 9, 7, 4) },
         // Every mechanism group the robot sends.
         { slot: 'teleop.mechanisms', type: 'mechanisms', title: 'Mechanisms', config: { groups: null, scale: 'nice' }, ...at(17, 7, 7, 6) },
       ],
