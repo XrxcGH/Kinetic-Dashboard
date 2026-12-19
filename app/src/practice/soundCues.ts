@@ -1,17 +1,23 @@
 // Practice match sounds as data (practice-real plan, decision 2): which sound plays when, what it says on screen, and
 // the sound settings.  Pure and node-importable; practice/tones.ts plays them and practice/matchRuntime.ts fires them.
 //
-//   Moments    Kinetic's own look-alike sounds at the field's moments: a charge at the start of AUTO, a buzzer at the
-//              end of AUTO, the spoken "Drivers, pick up your controllers" in the transition, a spoken 3-2-1 before
-//              TELEOP, bells at the start of TELEOP, a whistle at the season's endgame cue (other cues play their pack
-//              tone), a buzzer at 0:00, and a falling horn when a running match is aborted (`abortMoment`).  Every time
-//              comes from the season timing (`periods` and `cues`); with no transition (season None) there is no
+//   FIRST      The official FIRST Tech Challenge match sounds from FTC Live (bundled with permission) play at the
+//              moments FTC Live plays them (`firstSound`, FIRST_SOUND_IDS): the countdown after Ready, the charge at
+//              AUTO 0:00, the end of AUTO, "Drivers, pick up your controllers" 2 s into the transition, the 3-2-1 that
+//              starts 3 s before TELEOP, the fire bell at TELEOP, the wind chimes at a `chime` cue (BIOBUZZ: 1:00
+//              left, FLOWER ownership unlocks), the whistle at a `whistle` or endgame cue (0:20 left), the end of the
+//              match at 0:00, and the foghorn on an abort.  A cue with another tone has no FIRST sound.
+//   Kinetic    Kinetic's own look-alike sounds are the fallback (`kineticSoundFor`): for a cue FIRST has no sound for,
+//              and with the tones and the system voice of practice/tones.ts when the recordings cannot play.  Every
+//              time comes from the season timing (`periods` and `cues`); with no transition (season None) there is no
 //              "Drivers" line and no 3-2-1 before TELEOP.
-//   Countdown  Ready plays a spoken 3-2-1 and "Go" (`countdownSchedule`); AUTO starts on "Go", and the charge waits
-//              until the spoken "Go" is over (`CHARGE_AFTER_GO_S`), so the two never play on top of each other.
-//   Recorded   Each sound has a recorded version bundled with Kinetic (`bundledSoundFor`; practice/bundledSoundData.ts,
-//              made by scripts/render-sounds.mjs); the tones and the system voice of practice/tones.ts are the
-//              fallbacks.
+//   Countdown  Ready's countdown is 3 s ("3", "2", "1", and AUTO on "Go"; `countdownSchedule`).  FTC Live starts its
+//              countdown sound 5.15 s before AUTO, inside its 6 s countdown, so Ready starts it at its "three"
+//              (`FIRST_COUNTDOWN_FROM_S`): its words fall on 3, 2, 1, and Go, and the numbers after "3" are only
+//              captions while it plays (`insideFirst`), so nothing is said twice.  The charge plays on "Go", as on the
+//              field; Kinetic's own charge (the fallback) waits until its spoken "Go" is over (`CHARGE_AFTER_GO_S`).
+//   Recorded   Every sound has a recording bundled with Kinetic (`bundledSoundFor`; practice/bundledSoundData.ts, made
+//              by scripts/render-sounds.mjs).
 //   Timer cues A Match timer in its robot countdown can play the endgame and end sounds (`timerCueSchedule`; opt-in,
 //              off by default).
 //   Captions   Every moment has words for the screen (`captionAt`): the clock never relies on sound.
@@ -20,8 +26,8 @@
 //              `practice.tones` setting ({on, volume}, off by default) is read once for its volume; its `on` is not
 //              carried over, so every existing user gets the new default (sounds on) for practice matches.
 //
-// No FIRST audio is shipped or referenced: every sound is made by Kinetic (the bundled recordings and tones.ts) or is
-// the team's own file.
+// FIRST's match sounds are credited in build/licenses/THIRD-PARTY-NOTICES.md; Kinetic's own sounds imitate none of
+// them sample for sample.
 import type { SeasonTiming, TimingCue } from '../../shared/season.ts';
 
 // ------------------------------------------------------------------------------------------------ slots
@@ -43,37 +49,70 @@ export interface SoundSlotInfo {
   label: string;
   /** When it plays, in words. */
   when: string;
-  /** Kinetic's own sound, in words. */
+  /** The default sound, in words: FIRST's, or Kinetic's when FIRST has none. */
   sound: string;
 }
 
 export const SOUND_SLOTS: readonly SoundSlotInfo[] = [
-  { id: 'countdown', label: '3-2-1 countdown', when: 'The 3-2-1 before AUTO and before TELEOP', sound: 'Spoken 3-2-1' },
-  { id: 'autoStart', label: 'AUTO start', when: 'The match starts', sound: 'Charge' },
-  { id: 'autoEnd', label: 'AUTO end', when: 'AUTO ends', sound: 'Buzzer' },
-  { id: 'pickUp', label: 'Drivers, pick up your controllers', when: 'In the transition', sound: 'Spoken' },
-  { id: 'teleopStart', label: 'TELEOP start', when: 'TELEOP starts', sound: 'Bells' },
-  { id: 'endgame', label: 'Endgame', when: "The season's endgame cue", sound: 'Whistle' },
-  { id: 'otherCue', label: 'Other season cues', when: 'Any other cue of the season', sound: "The season's tone" },
-  { id: 'matchEnd', label: 'End of the match', when: 'At 0:00', sound: 'Buzzer' },
-  { id: 'abort', label: 'Match aborted', when: 'When a running match is aborted', sound: 'Falling horn' },
+  { id: 'countdown', label: '3-2-1 countdown', when: 'The 3-2-1 before AUTO and before TELEOP', sound: "FIRST's countdown and 3-2-1" },
+  { id: 'autoStart', label: 'AUTO start', when: 'The match starts', sound: "FIRST's charge" },
+  { id: 'autoEnd', label: 'AUTO end', when: 'AUTO ends', sound: "FIRST's end of AUTO" },
+  { id: 'pickUp', label: 'Drivers, pick up your controllers', when: 'In the transition', sound: "FIRST's spoken line" },
+  { id: 'teleopStart', label: 'TELEOP start', when: 'TELEOP starts', sound: "FIRST's fire bell" },
+  { id: 'endgame', label: 'Endgame', when: "The season's endgame cue", sound: "FIRST's whistle" },
+  { id: 'otherCue', label: 'Other season cues', when: 'Any other cue of the season', sound: "FIRST's wind chimes for a chime cue, else Kinetic's tone" },
+  { id: 'matchEnd', label: 'End of the match', when: 'At 0:00', sound: "FIRST's end of the match" },
+  { id: 'abort', label: 'Match aborted', when: 'When a running match is aborted', sound: "FIRST's foghorn" },
 ];
 
 export const SOUND_SLOT_IDS: readonly SoundSlot[] = SOUND_SLOTS.map((s) => s.id);
 
 // ------------------------------------------------------------------------------------------------ recorded sounds
 
-/** Kinetic's recorded sounds (src/assets/sounds/<id>.mp3): the effects, then the five spoken lines. */
-export const BUNDLED_SOUND_IDS = ['charge', 'buzzer', 'bells', 'whistle', 'chime', 'cue', 'abort', 'say-3', 'say-2', 'say-1', 'say-go', 'say-drivers'] as const;
-export type BundledSoundId = (typeof BUNDLED_SOUND_IDS)[number];
+/**
+ * The official FIRST match sounds from FTC Live (src/assets/sounds/<id>.mp3, converted from FTC Live's audio folder as
+ * they are), in match order.  FTC Live's names: countdown, charge, endauto, controllers, 3-2-1, firebell, windchimes,
+ * whistle, endmatch, and foghorn.
+ */
+export const FIRST_SOUND_IDS = [
+  'first-countdown',
+  'first-charge',
+  'first-endauto',
+  'first-controllers',
+  'first-3-2-1',
+  'first-firebell',
+  'first-windchimes',
+  'first-whistle',
+  'first-endmatch',
+  'first-foghorn',
+] as const;
+export type FirstSoundId = (typeof FIRST_SOUND_IDS)[number];
 
-const SPOKEN: Readonly<Record<string, BundledSoundId>> = { '3': 'say-3', '2': 'say-2', '1': 'say-1', Go: 'say-go' };
+/** Kinetic's own recorded sounds, the fallback (src/assets/sounds/<id>.mp3): the effects, then the five spoken lines. */
+export const KINETIC_SOUND_IDS = ['charge', 'buzzer', 'bells', 'whistle', 'chime', 'cue', 'abort', 'say-3', 'say-2', 'say-1', 'say-go', 'say-drivers'] as const;
+export type KineticSoundId = (typeof KINETIC_SOUND_IDS)[number];
 
-/** The recorded sound of a moment: its tone's recording, or its spoken line's; null when there is none (the beeps). */
-export function bundledSoundFor(m: Pick<SoundMoment, 'tone' | 'say'>): BundledSoundId | null {
-  if (m.tone) return (BUNDLED_SOUND_IDS as readonly string[]).includes(m.tone) ? (m.tone as BundledSoundId) : null;
+/** Every bundled recording: FIRST's, then Kinetic's own. */
+export const BUNDLED_SOUND_IDS = [...FIRST_SOUND_IDS, ...KINETIC_SOUND_IDS] as const;
+export type BundledSoundId = FirstSoundId | KineticSoundId;
+
+const SPOKEN: Readonly<Record<string, KineticSoundId>> = { '3': 'say-3', '2': 'say-2', '1': 'say-1', Go: 'say-go' };
+
+/** Kinetic's own recording of a moment: its tone's, or its spoken line's; null when there is none (the beeps). */
+export function kineticSoundFor(m: Pick<SoundMoment, 'tone' | 'say'>): KineticSoundId | null {
+  if (m.tone) return (KINETIC_SOUND_IDS as readonly string[]).includes(m.tone) ? (m.tone as KineticSoundId) : null;
   if (m.say === PICK_UP_LINE) return 'say-drivers';
   return (m.say && SPOKEN[m.say]) || null;
+}
+
+/** The recording a moment plays: FIRST's sound when the moment has one, else Kinetic's own (or null: the beeps). */
+export function bundledSoundFor(m: Pick<SoundMoment, 'tone' | 'say' | 'firstSound'>): BundledSoundId | null {
+  return m.firstSound ?? kineticSoundFor(m);
+}
+
+/** FIRST's sound for a cue tone: the wind chimes for `chime` (FTC Live's mid-match warning), the whistle for `whistle`. */
+export function firstSoundForTone(tone: ToneName): FirstSoundId | undefined {
+  return tone === 'chime' ? 'first-windchimes' : tone === 'whistle' ? 'first-whistle' : undefined;
 }
 
 // ------------------------------------------------------------------------------------------------ status
@@ -116,30 +155,53 @@ export interface SoundMoment {
   caption: string;
   /** The first moment of its slot in a run of moments (the team's own file plays once, here). */
   first: boolean;
-  /** Seconds after `atS` that the sound itself starts (the AUTO charge waits for the spoken "Go"); the caption does not wait. */
+  /**
+   * Seconds after `atS` that Kinetic's sound or the team's file starts (Kinetic's AUTO charge waits for its spoken
+   * "Go"); FIRST's sound and the caption do not wait.
+   */
   delayS?: number;
+  /** The official FIRST sound of this moment, played in place of Kinetic's; none when FIRST has no sound for it. */
+  firstSound?: FirstSoundId;
+  /** Seconds into `firstSound` it starts from (Ready starts FIRST's countdown at its "three"). */
+  firstFromS?: number;
+  /**
+   * The moment falls inside a FIRST sound that started at an earlier moment (the "2" and "1" of FIRST's 3-2-1): only
+   * its caption shows while that sound plays.  When it does not play (the fallback), Kinetic's sound plays here.
+   */
+  insideFirst?: FirstSoundId;
 }
 
 /** Seconds from Ready to "Go" (the start of AUTO). */
 export const COUNTDOWN_S = 3;
-/** The spoken "Drivers" line starts this long into the transition (or sooner in a short one). */
-export const PICK_UP_AFTER_S = 1;
+/** The "Drivers" line starts this long into the transition (FTC Live's time), or sooner in a short one. */
+export const PICK_UP_AFTER_S = 2;
 /** Room the spoken "Drivers" line needs before the 3-2-1. */
 export const PICK_UP_LENGTH_S = 2.5;
 /** How long a caption stays on screen when no later moment replaces it. */
 export const CAPTION_HOLD_S = 2.5;
-/** The AUTO charge starts this long after "Go", when the recorded "Go" (about 0.52 s with its short tail) is over. */
+/** Kinetic's AUTO charge (the fallback) starts this long after "Go", when its recorded "Go" (about 0.52 s) is over. */
 export const CHARGE_AFTER_GO_S = 0.55;
+/**
+ * FTC Live plays its countdown sound 5.15 s before AUTO (6 s countdown, sound at 0.85 s): a spoken lead-in, then
+ * "three", "two", "one", and "go" at 2, 3, 4, and 5 s into the sound, so 3.15, 2.15, 1.15, and 0.15 s before AUTO.
+ */
+export const FIRST_COUNTDOWN_LEAD_S = 5.15;
+/** Ready's 3 s countdown starts FIRST's countdown sound here, at its "three", so its words fall on 3, 2, 1, and Go. */
+export const FIRST_COUNTDOWN_FROM_S = 2;
 
 export const PICK_UP_LINE = 'Drivers, pick up your controllers';
 
-/** Ready's countdown: 3, 2, 1, one second apart, then "Go" when AUTO starts. */
+/**
+ * Ready's countdown: 3, 2, 1, one second apart, then "Go" when AUTO starts.  "3" starts FIRST's countdown sound at
+ * its "three"; "2", "1", and "Go" are inside it.
+ */
 export function countdownSchedule(): SoundMoment[] {
   const out: SoundMoment[] = [];
   for (let n = COUNTDOWN_S; n >= 1; n--) {
-    out.push({ atS: COUNTDOWN_S - n, slot: 'countdown', tone: null, say: String(n), caption: String(n), first: n === COUNTDOWN_S });
+    const field: Partial<SoundMoment> = n === COUNTDOWN_S ? { firstSound: 'first-countdown', firstFromS: FIRST_COUNTDOWN_FROM_S } : { insideFirst: 'first-countdown' };
+    out.push({ atS: COUNTDOWN_S - n, slot: 'countdown', tone: null, say: String(n), caption: String(n), first: n === COUNTDOWN_S, ...field });
   }
-  out.push({ atS: COUNTDOWN_S, slot: 'countdown', tone: null, say: 'Go', caption: 'Go', first: false });
+  out.push({ atS: COUNTDOWN_S, slot: 'countdown', tone: null, say: 'Go', caption: 'Go', first: false, insideFirst: 'first-countdown' });
   return out;
 }
 
@@ -149,63 +211,73 @@ function cueSound(cue: TimingCue): { slot: SoundSlot; tone: ToneName } {
   return { slot: 'otherCue', tone: toneName(cue.tone) };
 }
 
+/** `firstSound` for a cue tone, as a spread (nothing when FIRST has no sound for it). */
+function cueFirst(tone: ToneName): Partial<SoundMoment> {
+  const id = firstSoundForTone(tone);
+  return id ? { firstSound: id } : {};
+}
+
 /**
- * Every sound of a match, in time order, from the season timing: the charge at 0, the buzzer when AUTO ends (into a
- * transition), the "Drivers" line and the 3-2-1 inside the transition, the bells when TELEOP starts, each cue, and the
- * buzzer at the end.  With no transition (season None) AUTO runs straight into TELEOP: the bells play, and there is no
- * "Drivers" line and no 3-2-1.
+ * Every sound of a match, in time order, from the season timing, at FTC Live's times: the charge at 0, the end of AUTO
+ * (into a transition), the "Drivers" line 2 s into the transition, the 3-2-1 in its last 3 s, the fire bell when
+ * TELEOP starts, each cue, and the end of the match.  With no transition (season None) AUTO runs straight into TELEOP:
+ * the fire bell plays, and there is no "Drivers" line and no 3-2-1.
  */
 export function matchSoundSchedule(timing: SeasonTiming): SoundMoment[] {
   const out: SoundMoment[] = [];
   const periods = timing.periods;
   if (!periods.length) return out;
-  out.push({ atS: periods[0].startS, slot: 'autoStart', tone: 'charge', say: null, caption: `${periods[0].label} started`, first: true, delayS: CHARGE_AFTER_GO_S });
+  out.push({ atS: periods[0].startS, slot: 'autoStart', tone: 'charge', say: null, caption: `${periods[0].label} started`, first: true, delayS: CHARGE_AFTER_GO_S, firstSound: 'first-charge' });
   for (let i = 1; i < periods.length; i++) {
     const p = periods[i];
     const prev = periods[i - 1];
     if (p.kind === 'transition' && prev.kind === 'auto') {
-      out.push({ atS: p.startS, slot: 'autoEnd', tone: 'buzzer', say: null, caption: `${prev.label} over`, first: true });
-      // The "Drivers" line, then 3, 2, 1 in the last three seconds (only the numbers that fit after the buzzer).
+      out.push({ atS: p.startS, slot: 'autoEnd', tone: 'buzzer', say: null, caption: `${prev.label} over`, first: true, firstSound: 'first-endauto' });
+      // The "Drivers" line, then 3, 2, 1 in the last three seconds (only the numbers that fit after the end of AUTO).
       const room = p.seconds - COUNTDOWN_S - PICK_UP_LENGTH_S;
-      if (room >= 0) out.push({ atS: p.startS + Math.min(PICK_UP_AFTER_S, room), slot: 'pickUp', tone: null, say: PICK_UP_LINE, caption: PICK_UP_LINE, first: true });
+      if (room >= 0) out.push({ atS: p.startS + Math.min(PICK_UP_AFTER_S, room), slot: 'pickUp', tone: null, say: PICK_UP_LINE, caption: PICK_UP_LINE, first: true, firstSound: 'first-controllers' });
+      // FIRST's 3-2-1 starts on the first number that fits (at its "three", or at its "two" in a short transition).
       let first = true;
       for (let n = COUNTDOWN_S; n >= 1; n--) {
         const at = p.endS - n;
         if (at < p.startS + 0.5) continue;
-        out.push({ atS: at, slot: 'countdown', tone: null, say: String(n), caption: String(n), first });
+        const field: Partial<SoundMoment> = first ? { firstSound: 'first-3-2-1', ...(n < COUNTDOWN_S ? { firstFromS: COUNTDOWN_S - n } : {}) } : { insideFirst: 'first-3-2-1' };
+        out.push({ atS: at, slot: 'countdown', tone: null, say: String(n), caption: String(n), first, ...field });
         first = false;
       }
     } else if (p.kind === 'teleop' && prev.kind !== 'teleop') {
-      out.push({ atS: p.startS, slot: 'teleopStart', tone: 'bells', say: null, caption: `${p.label} started`, first: true });
+      out.push({ atS: p.startS, slot: 'teleopStart', tone: 'bells', say: null, caption: `${p.label} started`, first: true, firstSound: 'first-firebell' });
     }
   }
   for (const cue of timing.cues) {
     if (cue.atS > timing.totalS) continue;
     const s = cueSound(cue);
-    out.push({ atS: cue.atS, slot: s.slot, tone: s.tone, say: null, caption: cue.label, first: true });
+    out.push({ atS: cue.atS, slot: s.slot, tone: s.tone, say: null, caption: cue.label, first: true, ...cueFirst(s.tone) });
   }
-  out.push({ atS: timing.totalS, slot: 'matchEnd', tone: 'buzzer', say: null, caption: 'Match over', first: true });
+  out.push({ atS: timing.totalS, slot: 'matchEnd', tone: 'buzzer', say: null, caption: 'Match over', first: true, firstSound: 'first-endmatch' });
   // Stable by time: at the same moment the boundary sound comes before a cue, and the end comes last.
   return out.map((m, i) => ({ m, i })).sort((a, b) => a.m.atS - b.m.atS || a.i - b.i).map((x) => x.m);
 }
 
 /** The sound when a running match is aborted (at `atS` seconds of the match). */
 export function abortMoment(atS = 0): SoundMoment {
-  return { atS, slot: 'abort', tone: 'abort', say: null, caption: 'Match aborted', first: true };
+  return { atS, slot: 'abort', tone: 'abort', say: null, caption: 'Match aborted', first: true, firstSound: 'first-foghorn' };
 }
 
 /**
  * A Match timer's robot countdown (opt-in): the endgame sound when `endgameS` seconds are left (TeleOp only, and only
- * when the endgame starts inside the period) and the buzzer at 0:00.  `atS` is seconds from the OpMode's START.
+ * when the endgame starts inside the period) and the end sound at 0:00, FIRST's like a practice match (its whistle,
+ * or wind chimes for a `chime` endgame; the end of AUTO or of the match).  `atS` is seconds from the OpMode's START.
  */
 export function timerCueSchedule(p: { auto: boolean; totalS: number; endgameS?: number | null; endgameLabel?: string; endgameTone?: ToneName }): SoundMoment[] {
   if (!(p.totalS > 0)) return [];
   const out: SoundMoment[] = [];
   const eg = p.endgameS;
   if (!p.auto && eg != null && eg > 0 && eg < p.totalS) {
-    out.push({ atS: p.totalS - eg, slot: 'endgame', tone: p.endgameTone ?? 'whistle', say: null, caption: p.endgameLabel ?? 'Endgame', first: true });
+    const tone = p.endgameTone ?? 'whistle';
+    out.push({ atS: p.totalS - eg, slot: 'endgame', tone, say: null, caption: p.endgameLabel ?? 'Endgame', first: true, ...cueFirst(tone) });
   }
-  out.push({ atS: p.totalS, slot: p.auto ? 'autoEnd' : 'matchEnd', tone: 'buzzer', say: null, caption: p.auto ? 'Autonomous over' : 'TeleOp over', first: true });
+  out.push({ atS: p.totalS, slot: p.auto ? 'autoEnd' : 'matchEnd', tone: 'buzzer', say: null, caption: p.auto ? 'Autonomous over' : 'TeleOp over', first: true, firstSound: p.auto ? 'first-endauto' : 'first-endmatch' });
   return out;
 }
 

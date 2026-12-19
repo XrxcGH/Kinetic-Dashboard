@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Practice Match**: practice matches play the official FIRST Tech Challenge match sounds from FTC Live, bundled with permission from FIRST, at the moments FTC Live plays them: the countdown after **Ready**, the charge at the start of AUTO, the end of AUTO, "Drivers, pick up your controllers" 2 s into the transition, the 3-2-1 before TELEOP, the fire bell, the wind chimes at 1:00 left in BIOBUZZ, the whistle at 0:20 left, the end of the match, and the foghorn on **Abort match**. Kinetic's own sounds are the fallback, **Test sounds** plays FIRST's charge and "Drivers" line, a Match timer's opt-in sounds use them too, and your own sound files still replace them.
+
 ## 1.9.5
 
 - **Run view**: in the desktop app, the laptop's display no longer goes to sleep while a run view counts down or runs with the robot connected, so one person can watch a test from across the room. It can sleep again once the run ends, the run view closes, or the robot disconnects, and Kinetic lets go of it when its window reloads or closes.

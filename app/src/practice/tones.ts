@@ -1,11 +1,16 @@
-// Practice match sounds at run time (practice-real plan, decision 2; FIVE-FEATURES decisions 5): Kinetic's recorded
-// sounds and voice (practice/bundledSoundData.ts), its look-alike tones made with Web Audio and the system's speech
-// voice (Web Speech API) as the fallbacks, and the team's own files.  What plays when is practice/soundCues.ts;
-// practice/clockStore.ts calls `playMoment` at each moment.  No FIRST audio is shipped or referenced.
+// Practice match sounds at run time (practice-real plan, decision 2; FIVE-FEATURES decisions 5): the official FIRST
+// match sounds from FTC Live and Kinetic's own recorded sounds and voice (practice/bundledSoundData.ts), Kinetic's
+// look-alike tones made with Web Audio and the system's speech voice (Web Speech API) as the fallbacks, and the team's
+// own files.  What plays when is practice/soundCues.ts; practice/clockStore.ts calls `playMoment` at each moment.
 //
-//   Order      The team's file for the slot, else Kinetic's recording, else the tone or the system voice, else a beep.
-//   Recorded   Five spoken lines (Kokoro-82M, voice "af_bella", rendered offline) and Kinetic-made effects, decoded
-//              once the AudioContext exists.  A recording that cannot be decoded leaves the tones and the system voice.
+//   Order      The team's file for the slot, else FIRST's recording, else Kinetic's recording, else the tone or the
+//              system voice, else a beep.
+//   Recorded   FIRST's match sounds, five spoken lines of Kinetic's (Kokoro-82M, voice "af_bella", rendered offline),
+//              and Kinetic-made effects, decoded once the AudioContext exists.  A recording that cannot be decoded
+//              leaves the tones and the system voice.
+//   FIRST      As in FTC Live, a FIRST sound stops the FIRST sound still playing before it, except the AUTO charge,
+//              which plays over the end of the countdown.  A moment inside a FIRST sound that still plays (the "2" of
+//              its 3-2-1), or that played to its end just before a late moment, plays nothing more.
 //   Level      Everything made here goes through one limiter (`LIMITER`), so loud overlaps never clip; tones peak at
 //              `TONE_PEAK` of the volume.  `stopSounds()` cuts every sound (Abort, Test sounds).
 //   Status     `useSoundStatus()` for the status line under the Sounds switch (soundCues.ts `soundStatusText`).
@@ -31,6 +36,7 @@ import {
   BUNDLED_SOUND_IDS,
   LEGACY_TONES_KEY,
   PICK_UP_LINE,
+  SOUND_FRESH_S,
   SOUND_SLOT_IDS,
   SOUNDS_SETTING_KEY,
   TONE_NAMES,
@@ -39,6 +45,7 @@ import {
   normalizeSoundSettings,
   toneName,
   type BundledSoundId,
+  type FirstSoundId,
   type SoundMoment,
   type SoundSettings,
   type SoundSlot,
@@ -177,14 +184,44 @@ function output(c: AudioContext): AudioNode {
 /** Every source that may still sound, so Abort and Test sounds can cut them. */
 const live = new Set<AudioScheduledSourceNode>();
 let voiceNode: AudioScheduledSourceNode | null = null;
+/** The FIRST sounds that may still sound, by node. */
+const fieldNodes = new Map<AudioScheduledSourceNode, FirstSoundId>();
+/**
+ * The FIRST sound that last played to its end, and when (AudioContext time).  A moment inside it that comes a little
+ * late (a busy or hidden window's slow timer) still counts as inside it, so its word is not said a second time.
+ */
+let fieldEnded: { id: FirstSoundId; at: number } | null = null;
 let testTimer: ReturnType<typeof setTimeout> | null = null;
 
 function track(node: AudioScheduledSourceNode): void {
   live.add(node);
   node.onended = () => {
     live.delete(node);
+    const id = fieldNodes.get(node);
+    if (id) fieldEnded = { id, at: ctx?.currentTime ?? 0 };
+    fieldNodes.delete(node);
     if (voiceNode === node) voiceNode = null;
   };
+}
+
+/** FIRST's sound `id` is still playing, or played to its end within SOUND_FRESH_S (a late moment inside it). */
+function fieldPlaying(id: FirstSoundId): boolean {
+  for (const [node, playing] of fieldNodes) if (playing === id && live.has(node)) return true;
+  return !!ctx && fieldEnded?.id === id && ctx.currentTime - fieldEnded.at <= SOUND_FRESH_S;
+}
+
+/** Stops the FIRST sounds still playing (FTC Live lets one match sound play at a time). */
+function cutField(): void {
+  for (const node of Array.from(fieldNodes.keys())) {
+    try {
+      node.stop();
+    } catch {
+      /* already over */
+    }
+    live.delete(node);
+  }
+  fieldNodes.clear();
+  fieldEnded = null;
 }
 
 /** Stops every sound now: Kinetic's, the team's files, a spoken line, and a Test sounds run. */
@@ -199,6 +236,8 @@ export function stopSounds(): void {
     }
   }
   live.clear();
+  fieldNodes.clear();
+  fieldEnded = null;
   voiceNode = null;
   try {
     synth()?.cancel();
@@ -443,7 +482,7 @@ export function customReady(slot: SoundSlot, settings: SoundSettings = getSoundS
   return !!want && buffers.get(slot)?.file === want.file;
 }
 
-function playBuffer(buffer: AudioBuffer, settings: SoundSettings, delayS = 0, voice = false): boolean {
+function playBuffer(buffer: AudioBuffer, settings: SoundSettings, delayS = 0, voice = false, field: FirstSoundId | null = null, fromS = 0): boolean {
   const c = ctx;
   if (!c || !settings.on || settings.volume <= 0) return false;
   try {
@@ -455,7 +494,10 @@ function playBuffer(buffer: AudioBuffer, settings: SoundSettings, delayS = 0, vo
     src.connect(gain).connect(output(c));
     track(src);
     if (voice) voiceNode = src;
-    src.start(delayS > 0 ? c.currentTime + delayS : 0);
+    if (field) fieldNodes.set(src, field);
+    const when = delayS > 0 ? c.currentTime + delayS : 0;
+    if (fromS > 0) src.start(when, fromS);
+    else src.start(when);
     return true;
   } catch {
     return false;
@@ -504,7 +546,7 @@ export function loadBundledSounds(): Promise<boolean> {
 }
 
 /** The recording of a moment when it is decoded (every recording, or none: never a mix of recorded and tones). */
-function recordingFor(m: Pick<SoundMoment, 'tone' | 'say'>): AudioBuffer | null {
+function recordingFor(m: Pick<SoundMoment, 'tone' | 'say' | 'firstSound'>): AudioBuffer | null {
   if (recordedState !== 'ready') return null;
   const id = bundledSoundFor(m);
   return id ? recorded.get(id) ?? null : null;
@@ -513,8 +555,9 @@ function recordingFor(m: Pick<SoundMoment, 'tone' | 'say'>): AudioBuffer | null 
 // ------------------------------------------------------------------------------------------------ moments
 
 /**
- * Plays one moment: the team's file (once per run of its slot), else Kinetic's recording, else Kinetic's tone, else
- * the spoken line through the system voice (or its tone when no voice is installed).  A countdown number cuts the
+ * Plays one moment: the team's file (once per run of its slot), else FIRST's recording (on time, from `firstFromS`),
+ * else Kinetic's recording, else Kinetic's tone, else the spoken line through the system voice (or its tone when no
+ * voice is installed).  A moment inside a FIRST sound that still plays plays nothing.  A countdown number cuts the
  * spoken line still playing, so the countdown keeps its beat.  Returns false when nothing played.
  */
 export function playMoment(m: SoundMoment, settings: SoundSettings = getSoundSettings()): boolean {
@@ -526,8 +569,11 @@ export function playMoment(m: SoundMoment, settings: SoundSettings = getSoundSet
     const b = buffers.get(m.slot);
     if (b && playBuffer(b.buffer, settings, delayS)) return true;
   }
+  if (m.insideFirst && fieldPlaying(m.insideFirst)) return false;
   const rec = recordingFor(m);
   if (rec) {
+    const field = m.firstSound ?? null;
+    if (field && m.slot !== 'autoStart') cutField();
     if (m.say && m.slot === 'countdown' && voiceNode) {
       try {
         voiceNode.stop();
@@ -535,7 +581,7 @@ export function playMoment(m: SoundMoment, settings: SoundSettings = getSoundSet
         /* already over */
       }
     }
-    if (playBuffer(rec, settings, delayS, !!m.say)) return true;
+    if (field ? playBuffer(rec, settings, 0, false, field, Math.max(0, m.firstFromS ?? 0)) : playBuffer(rec, settings, delayS, !!m.say)) return true;
   }
   if (m.tone) return playTone(m.tone, settings, delayS);
   if (m.say && speak(m.say, settings, m.slot === 'countdown')) return true;
@@ -548,7 +594,7 @@ function audible(settings: SoundSettings): SoundSettings {
 }
 
 /**
- * Plays a slot once, for the Sound files list's Play button: the team's file, else `sample` (Kinetic's sound).  Waits
+ * Plays a slot once, for the Sound files list's Play button: the team's file, else `sample` (the default sound).  Waits
  * for Kinetic's recordings when they are still loading (the click that opened audio started them).
  */
 export async function previewSlot(slot: SoundSlot, sample: SoundMoment | null): Promise<boolean> {
@@ -565,18 +611,19 @@ export async function previewSlot(slot: SoundSlot, sample: SoundMoment | null): 
 export const TEST_GAP_S = 2;
 
 /**
- * Test sounds: the AUTO charge, then the spoken "Drivers, pick up your controllers", with the sounds the match would
- * play (the team's files included).  Call it from the click; it waits for the recordings to load.
+ * Test sounds: FIRST's AUTO charge, then FIRST's "Drivers, pick up your controllers", with the sounds the match would
+ * play (the team's files included, and Kinetic's when FIRST's cannot play).  Call it from the click; it waits for the
+ * recordings to load.
  */
 export async function testSounds(): Promise<boolean> {
   if (!prepareSounds(true)) return false;
   await loadBundledSounds();
   stopSounds();
   const loud = audible(getSoundSettings());
-  const first = playMoment({ atS: 0, slot: 'autoStart', tone: 'charge', say: null, caption: '', first: true }, loud);
+  const first = playMoment({ atS: 0, slot: 'autoStart', tone: 'charge', say: null, caption: '', first: true, firstSound: 'first-charge' }, loud);
   testTimer = setTimeout(() => {
     testTimer = null;
-    playMoment({ atS: 0, slot: 'pickUp', tone: null, say: PICK_UP_LINE, caption: '', first: true }, audible(getSoundSettings()));
+    playMoment({ atS: 0, slot: 'pickUp', tone: null, say: PICK_UP_LINE, caption: '', first: true, firstSound: 'first-controllers' }, audible(getSoundSettings()));
   }, TEST_GAP_S * 1000);
   (testTimer as unknown as { unref?: () => void }).unref?.();
   return first;

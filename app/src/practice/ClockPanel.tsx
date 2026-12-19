@@ -3,11 +3,12 @@
 // season cue, the "Hands off" note in the transition, and the sounds.
 //
 //   Flow     Set up match opens Setup (the checklist, practice/matchFlow.ts); Ready (focused, so Enter or Space
-//            presses it) plays the spoken 3-2-1, and the clock starts on "Go".  Abort works in every phase: Setup and
+//            presses it) plays the 3-2-1 countdown, and the clock starts on "Go".  Abort works in every phase: Setup and
 //            the countdown stop at once, a running match asks first.
 //   Captions Every sound moment is also written under the digits ("3", "Drivers, pick up your controllers", ...).
-//   Sounds   On by default: the Sounds switch (off mutes), the volume, Test sounds (the charge, then the spoken
-//            "Drivers" line), and Sound files ("Use my own sound" per cue, desktop app only), with one status line
+//   Sounds   On by default, FIRST's match sounds with Kinetic's own as the fallback: the Sounds switch (off mutes), the
+//            volume, Test sounds (FIRST's charge, then its "Drivers" line), and Sound files ("Use my own sound" per
+//            cue, desktop app only), with one status line
 //            under them (sound ready, waiting for a click, or the fallback in use).  The buttons here are clicks, so
 //            they get the audio ready (prepareSounds).
 //
@@ -114,20 +115,20 @@ function SetupChecklist({ flow, follow, competition }: { flow: FlowState; follow
       <p className="pm-next">
         {`${done} of ${CHECKLIST.length} checked. `}
         {follow
-          ? "Ready plays a spoken 3-2-1. Follow the robot is on, so the match starts when the robot's Autonomous OpMode starts."
-          : 'Ready plays a spoken 3-2-1, and AUTO starts on Go.'}
+          ? "Ready plays the 3-2-1 countdown. Follow the robot is on, so the match starts when the robot's Autonomous OpMode starts."
+          : 'Ready plays the 3-2-1 countdown, and AUTO starts on Go.'}
       </p>
     </div>
   );
 }
 
-/** A sample of a slot's Kinetic sound for the Play button: its first moment in this season (or the plain cue). */
+/** A sample of a slot's default sound for the Play button: its first moment in this season (or the plain cue). */
 function sampleMoment(slot: SoundSlot, timing: SeasonTiming): SoundMoment {
   const all = [...countdownSchedule(), ...matchSoundSchedule(timing)];
   return all.find((m) => m.slot === slot && m.first) ?? { atS: 0, slot, tone: 'cue', say: null, caption: '', first: true };
 }
 
-/** Sound files: Kinetic's sound or the team's own file for each cue. */
+/** Sound files: the default sound (FIRST's, else Kinetic's) or the team's own file for each cue. */
 function SoundFilesDialog({ timing, onClose }: { timing: SeasonTiming; onClose(): void }) {
   const [sounds] = useSoundSettings();
   const [busy, setBusy] = useState<SoundSlot | null>(null);
@@ -167,8 +168,8 @@ function SoundFilesDialog({ timing, onClose }: { timing: SeasonTiming; onClose()
     >
       <p className="pm-item-note">
         {customSoundsSupported
-          ? 'Kinetic makes its own sounds. Pick a file to use your own for a cue: Kinetic copies it into its data folder on this laptop.'
-          : 'Kinetic makes its own sounds. Your own sound files work in the desktop app.'}
+          ? "The default sounds are the official FIRST match sounds from FTC Live, with Kinetic's own as the fallback. Pick a file to use your own for a cue: Kinetic copies it into its data folder on this laptop."
+          : "The default sounds are the official FIRST match sounds from FTC Live, with Kinetic's own as the fallback. Your own sound files work in the desktop app."}
       </p>
       <ul className="pm-sound-list">
         {SOUND_SLOTS.map((s) => {
@@ -177,7 +178,7 @@ function SoundFilesDialog({ timing, onClose }: { timing: SeasonTiming; onClose()
             <li key={s.id} className="pm-sound-row">
               <div className="pm-sound-text">
                 <span className="pm-sound-name">{s.label}</span>
-                <span className="pm-check-hint">{`${s.when}. ${own ? `Your file: ${own.name}` : `Kinetic's sound: ${s.sound}`}.`}</span>
+                <span className="pm-check-hint">{`${s.when}. ${own ? `Your file: ${own.name}` : `Default: ${s.sound}`}.`}</span>
                 {errors[s.id] && (
                   <span className="pm-sound-error" role="alert">
                     {errors[s.id]}
@@ -190,8 +191,8 @@ function SoundFilesDialog({ timing, onClose }: { timing: SeasonTiming; onClose()
                 </button>
                 {customSoundsSupported &&
                   (own ? (
-                    <button type="button" className={`btn small ${busy === s.id ? 'busy' : ''}`} disabled={!!busy} onClick={() => void reset(s.id)} aria-label={`Use Kinetic's sound for ${s.label}`}>
-                      Use Kinetic&rsquo;s sound
+                    <button type="button" className={`btn small ${busy === s.id ? 'busy' : ''}`} disabled={!!busy} onClick={() => void reset(s.id)} aria-label={`Use the default sound for ${s.label}`}>
+                      Use the default sound
                     </button>
                   ) : (
                     <button type="button" className={`btn small ${busy === s.id ? 'busy' : ''}`} disabled={!!busy} onClick={() => void pick(s.id)} aria-label={`Use my own sound for ${s.label}`}>
@@ -304,7 +305,7 @@ export function ClockPanel({
   } else if (flow.phase === 'setup') {
     actions = (
       <>
-        <button className="btn go" onClick={ready} autoFocus title="Play the spoken 3-2-1; AUTO starts on Go">
+        <button className="btn go" onClick={ready} autoFocus title="Play the 3-2-1 countdown; AUTO starts on Go">
           <Icon name="play" /> Ready
         </button>
         <button className="btn" onClick={() => void abort()}>

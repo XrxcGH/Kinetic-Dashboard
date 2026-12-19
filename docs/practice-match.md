@@ -50,7 +50,7 @@ The checklist is a reminder: **Ready** works with items unticked.
 
 ### The countdown
 
-**Ready** gets the focus when Setup opens, so **Enter** or **Space** presses it. Ready plays a spoken 3-2-1, with each number written on the clock. The match clock starts on **Go**, and AUTO begins. The drivers press START on the Driver Station on "Go".
+**Ready** gets the focus when Setup opens, so **Enter** or **Space** presses it. Ready plays the 3-2-1 countdown, with each number written on the clock. The match clock starts on **Go**, and AUTO begins. The drivers press START on the Driver Station on "Go".
 
 **Abort** works in every phase. In Setup and during the countdown it stops at once. During the match, **Abort match** asks first, then ends the match early; what you scored stays on the page. There is no pause, because the field never pauses.
 
@@ -76,35 +76,41 @@ Every duration and cue comes from the season rules: the periods give AUTO, the t
 
 ## Sounds
 
-**Sounds** are on by default for practice matches. Kinetic plays recordings of its own that sound like the field's, at the same moments: a recorded voice for the spoken lines and sound effects made by Kinetic. No FIRST audio is shipped or used.
+**Sounds** are on by default for practice matches. The default sounds are the official FIRST Tech Challenge match sounds from FTC Live, the field's own, bundled with Kinetic with permission from FIRST. They play at the moments FTC Live plays them, so a practice match sounds like one on the field. Kinetic's own sounds (a recorded voice and sound effects made by Kinetic) are the fallback, for a cue that FIRST has no sound for.
 
-| Moment | Kinetic's sound |
-|---|---|
-| After **Ready** | A spoken 3-2-1, then "Go". |
-| AUTO starts | A charge, right after "Go". |
-| AUTO ends | A buzzer. |
-| In the transition | The spoken line "Drivers, pick up your controllers", then a spoken "3, 2, 1" before TELEOP. |
-| TELEOP starts | Bells. |
-| The season's endgame cue | A whistle. Other timer cues play the tone the season rules name. |
-| 0:00 | A buzzer. |
-| **Abort match** | A falling horn. |
+The times below are for BIOBUZZ: AUTO 0:30, an 8-second transition, and TELEOP 2:00.
 
-With the season **None** there is no transition, so the clock runs from AUTO straight into TELEOP: the bells play, and there is no "Drivers, pick up your controllers" and no 3-2-1 before TELEOP.
+| Moment | From the start of AUTO | Sound | Length |
+|---|---|---|---|
+| After **Ready** | 3 s before AUTO | FIRST's countdown: "three, two, one, go", each word on its number. | 4.2 s |
+| AUTO starts | 0:00 | FIRST's charge, on "Go". | 1.6 s |
+| AUTO ends | 0:30 | FIRST's end of AUTO. | 2.0 s |
+| In the transition | 0:32, 2 s into it | FIRST's "Drivers, pick up your controllers". | 2.3 s |
+| Before TELEOP | 0:35, 3 s before TELEOP | FIRST's 3-2-1: "three, two, one", one second apart. | 2.3 s |
+| TELEOP starts | 0:38 | FIRST's fire bell. | 2.1 s |
+| 1:00 left (FLOWER ownership unlocks) | 1:38 | FIRST's wind chimes. | 5.0 s |
+| 0:20 left (**Final 20 seconds**, the endgame) | 2:18 | FIRST's whistle. | 2.2 s |
+| 0:00 | 2:38 | FIRST's end of the match. | 3.0 s |
+| **Abort match** | when you abort | FIRST's foghorn. | 2.6 s |
 
-- **Test sounds** plays the charge, then "Drivers, pick up your controllers", so you can set the volume before a match.
+Every time comes from the season rules. A season cue whose tone is `chime` plays the wind chimes, and one whose tone is `whistle` (or the endgame cue with no tone) plays the whistle; any other cue plays Kinetic's own tone. As on the field, each FIRST sound stops the one before it, except the charge, which plays over the end of the countdown. On the field the countdown sound starts 5.15 s before AUTO with a spoken lead-in; Ready's countdown is 3 s, so it starts at "three".
+
+With the season **None** there is no transition, so the clock runs from AUTO straight into TELEOP: the fire bell plays, and there is no "Drivers, pick up your controllers" and no 3-2-1 before TELEOP.
+
+- **Test sounds** plays FIRST's charge, then FIRST's "Drivers, pick up your controllers", so you can set the volume before a match.
 - **Status**: one line under the sound controls says whether sound is ready, waits for your first click, or uses the fallback.
-- **Fallback**: if the recordings cannot play, Kinetic plays simple tones and speaks through your computer's own voice, which works offline. On a computer with no voice installed, it plays a short beep for each number and a two-note tone for the "Drivers" line instead.
+- **Fallback**: if the recordings cannot play, Kinetic plays its own simple tones and speaks through your computer's own voice, which works offline: a spoken 3-2-1 and "Go", a charge after "Go", buzzers, bells, a whistle, and a falling horn. On a computer with no voice installed, it plays a short beep for each number and a two-note tone for the "Drivers" line instead.
 - **Volume** sets how loud the sounds are, and **Sounds** off mutes them all. Your computer's volume and mute apply too.
 - **On screen**: the clock never relies on sound. Every moment is also written under the digits ("3", "Drivers, pick up your controllers", "Final 20 seconds", and so on), and the phase and the cue are always in the phase pill.
 - **Your first click**: computers only let an app start sound after a click or a key press, so Kinetic gets its sound ready on your first click while the Practice Match page, a Match timer in practice mode, or a Match timer with its sounds on is on screen (or on **Set up match**).
 
 ### Match timer sounds
 
-A **Match timer** in **Match countdown** mode can play the endgame whistle and the buzzer at 0:00 while it follows the robot's OpMode. Turn on **Play the endgame and end sounds** in the card's settings; it is off by default. The whistle plays in TeleOp only. The card uses the **Sounds** switch, the volume, and your own sound files from this page. While a practice match is set up or runs, the practice clock plays the sounds and the card stays silent. A replayed log never plays them, and in competition mode Kinetic reads nothing from the robot, so the card stays silent there too.
+A **Match timer** in **Match countdown** mode can play the endgame whistle and the end sound at 0:00 (FIRST's, as in a practice match) while it follows the robot's OpMode. Turn on **Play the endgame and end sounds** in the card's settings; it is off by default. The whistle plays in TeleOp only. The card uses the **Sounds** switch, the volume, and your own sound files from this page. While a practice match is set up or runs, the practice clock plays the sounds and the card stays silent. A replayed log never plays them, and in competition mode Kinetic reads nothing from the robot, so the card stays silent there too.
 
 ### Use your own sounds
 
-**Sound files…** lists each moment with **Play** and **Use my own sound**. Pick a sound file (MP3, WAV, OGG, M4A, AAC, FLAC, or WebM, up to 5 MB), and Kinetic copies it into its own data folder on this laptop and plays it at that moment instead of its own sound. A file for the 3-2-1 plays once, on "3", in place of the spoken numbers. **Use Kinetic's sound** goes back and moves the copy to the trash. Your own sounds are saved per laptop, and they work in the desktop app only; in a browser, Kinetic's sounds play.
+**Sound files…** lists each moment with **Play** and **Use my own sound**. Pick a sound file (MP3, WAV, OGG, M4A, AAC, FLAC, or WebM, up to 5 MB), and Kinetic copies it into its own data folder on this laptop and plays it at that moment instead of the default sound. A file for the 3-2-1 plays once, on "3", in place of the countdown. **Use the default sound** goes back and moves the copy to the trash. Your own sounds are saved per laptop, and they work in the desktop app only; in a browser, the default sounds play.
 
 **Upgrading from Tones.** The **Tones** switch of earlier versions was off by default. Sounds are now on by default for practice matches on every laptop, also where Tones was off; the volume you set for Tones is kept. Turn **Sounds** off to mute them.
 

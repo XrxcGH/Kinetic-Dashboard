@@ -3,10 +3,16 @@
 // WAV files rendered offline with Kokoro-82M (by hexgrad, Apache 2.0) and its "af_bella" voice, and every sound is
 // encoded as a mono MP3 in src/assets/sounds/.  The app plays them through practice/bundledSoundData.ts, which this
 // script also writes (the MP3 bytes as base64, so the sounds load the same in the desktop app's file:// page and in a
-// browser, with no fetch).  No FIRST audio is used or imitated sample for sample.
+// browser, with no fetch).  None of Kinetic's own sounds uses or imitates FIRST audio sample for sample.
 //
-//   node scripts/render-sounds.mjs                     renders the effects and keeps the voice MP3s that are there
+// The official FIRST Tech Challenge match sounds (FTC Live's audio folder, bundled with permission) are the default
+// sounds of a practice match; Kinetic's own are the fallback.  `--first <dir>` converts FTC Live's FLAC files to MP3 as
+// they are: no level change, no fade, and nothing trimmed (they have no digital silence at either end, and their quiet
+// lead-ins are part of FTC Live's timing).
+//
+//   node scripts/render-sounds.mjs                     renders the effects and keeps the voice and FIRST MP3s there
 //   node scripts/render-sounds.mjs --voice <dir>       also converts <dir>/{three,two,one,go,drivers}.wav
+//   node scripts/render-sounds.mjs --first <dir>       also converts FTC Live's <dir>/<name>.flac (FIRST_SOUNDS)
 //   node scripts/render-sounds.mjs --review <dir>      also copies every MP3 to <dir>, named by its moment
 //   node scripts/render-sounds.mjs --data-only         rewrites bundledSoundData.ts from the MP3s that are there
 //
@@ -37,8 +43,25 @@ const VOICE_DB = -12;
 const SOFT_DB = -19;
 
 /**
- * Every bundled sound, in listening order: its id (soundCues.ts BUNDLED_SOUND_IDS), the review file name (its moment),
- * and, for a spoken line, the source WAV.
+ * The official FIRST match sounds, in match order: the id (soundCues.ts FIRST_SOUND_IDS), the review file name, and
+ * FTC Live's file.  FTC Live's results and unmute sounds are not match cues and are not bundled.
+ */
+export const FIRST_SOUNDS = [
+  { id: 'first-countdown', review: 'first-01-countdown', flac: 'countdown.flac' },
+  { id: 'first-charge', review: 'first-02-auto-start-charge', flac: 'charge.flac' },
+  { id: 'first-endauto', review: 'first-03-auto-end', flac: 'endauto.flac' },
+  { id: 'first-controllers', review: 'first-04-drivers-pick-up-your-controllers', flac: 'controllers.flac' },
+  { id: 'first-3-2-1', review: 'first-05-teleop-3-2-1', flac: '3-2-1.flac' },
+  { id: 'first-firebell', review: 'first-06-teleop-start-firebell', flac: 'firebell.flac' },
+  { id: 'first-windchimes', review: 'first-07-mid-match-windchimes', flac: 'windchimes.flac' },
+  { id: 'first-whistle', review: 'first-08-endgame-whistle', flac: 'whistle.flac' },
+  { id: 'first-endmatch', review: 'first-09-match-end', flac: 'endmatch.flac' },
+  { id: 'first-foghorn', review: 'first-10-match-aborted-foghorn', flac: 'foghorn.flac' },
+];
+
+/**
+ * Every bundled sound of Kinetic's own, in listening order: its id (soundCues.ts KINETIC_SOUND_IDS), the review file
+ * name (its moment), and, for a spoken line, the source WAV.
  */
 export const SOUNDS = [
   { id: 'say-3', review: '01-countdown-3', voice: 'three.wav' },
@@ -426,13 +449,29 @@ function writeWav(file, samples, rate) {
   fs.writeFileSync(file, Buffer.concat([head, data]));
 }
 
-/** Encodes a WAV as mono MP3 (no tags, bit-exact). */
-function encodeMp3(wav, mp3, kbps) {
+/** Encodes a sound file as MP3 with `channels` channels, at its own rate or at `rate` (no tags, bit-exact). */
+function encodeMp3(input, mp3, kbps, channels = 1, rate = null) {
   execFileSync(
     'ffmpeg',
-    ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-ac', '1', '-codec:a', 'libmp3lame', '-b:a', `${kbps}k`, '-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0', '-fflags', '+bitexact', '-flags:a', '+bitexact', mp3],
+    ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-ac', String(channels), ...(rate ? ['-ar', String(rate)] : []), '-codec:a', 'libmp3lame', '-b:a', `${kbps}k`, '-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0', '-fflags', '+bitexact', '-flags:a', '+bitexact', mp3],
     { stdio: 'inherit' },
   );
+}
+
+/** The number of channels of a sound file (ffprobe). */
+function channelsOf(file) {
+  return Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', file]).toString().trim()) || 1;
+}
+
+/** FTC Live's FIRST sounds as MP3: mono at 96 kbps, stereo (the wind chimes) at 128 kbps, as the source has them. */
+function convertFirst(dir) {
+  for (const s of FIRST_SOUNDS) {
+    const src = path.join(dir, s.flac);
+    const mp3 = path.join(SOUNDS_DIR, `${s.id}.mp3`);
+    const ch = Math.min(2, channelsOf(src));
+    encodeMp3(src, mp3, ch === 2 ? 128 : 96, ch, SR);
+    console.log(`[sounds] ${path.relative(APP, mp3)} ${fs.statSync(mp3).size} bytes`);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ the data module
@@ -459,17 +498,18 @@ export function mp3Seconds(bytes) {
   return (frames * (version === 3 ? 1152 : 576) - (v >> 12) - (v & 0xfff)) / rate;
 }
 
-/** The text of practice/bundledSoundData.ts for the MP3s in SOUNDS_DIR. */
+/** The text of practice/bundledSoundData.ts for the MP3s in SOUNDS_DIR: FIRST's sounds, then Kinetic's own. */
 export function dataModule(dir = SOUNDS_DIR) {
-  const rows = SOUNDS.map(({ id }) => {
+  const rows = [...FIRST_SOUNDS, ...SOUNDS].map(({ id }) => {
     const bytes = fs.readFileSync(path.join(dir, `${id}.mp3`));
     const secs = mp3Seconds(bytes);
     return `  '${id}': { file: '${id}.mp3', seconds: ${secs == null ? 'null' : secs.toFixed(3)}, mp3: '${bytes.toString('base64')}' },`;
   });
   return [
-    '// Kinetic\'s recorded practice match sounds, generated by scripts/render-sounds.mjs from src/assets/sounds/*.mp3: do',
-    '// not edit by hand.  Each entry is one mono MP3 as base64 (practice/tones.ts decodes it with the app\'s AudioContext),',
-    '// so the sounds load the same in the desktop app and in a browser.  Credits: build/licenses/THIRD-PARTY-NOTICES.md.',
+    '// The recorded practice match sounds (the official FIRST match sounds from FTC Live, then Kinetic\'s own fallbacks),',
+    '// generated by scripts/render-sounds.mjs from src/assets/sounds/*.mp3: do not edit by hand.  Each entry is one MP3 as',
+    '// base64 (practice/tones.ts decodes it with the app\'s AudioContext), so the sounds load the same in the desktop app',
+    '// and in a browser.  Credits: build/licenses/THIRD-PARTY-NOTICES.md.',
     "import type { BundledSoundId } from './soundCues';",
     '',
     '/** One bundled sound: its file in src/assets/sounds, its length in seconds (from the MP3 header), and the bytes. */',
@@ -494,8 +534,10 @@ function main(argv) {
     return i >= 0 ? argv[i + 1] : null;
   };
   const voiceDir = arg('--voice');
+  const firstDir = arg('--first');
   const reviewDir = arg('--review');
   fs.mkdirSync(SOUNDS_DIR, { recursive: true });
+  if (firstDir) convertFirst(firstDir);
   if (!argv.includes('--data-only')) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-sounds-'));
     try {
@@ -521,7 +563,7 @@ function main(argv) {
   console.log(`[sounds] ${path.relative(APP, DATA_FILE)} written`);
   if (reviewDir) {
     fs.mkdirSync(reviewDir, { recursive: true });
-    for (const s of SOUNDS) fs.copyFileSync(path.join(SOUNDS_DIR, `${s.id}.mp3`), path.join(reviewDir, `${s.review}.mp3`));
+    for (const s of [...FIRST_SOUNDS, ...SOUNDS]) fs.copyFileSync(path.join(SOUNDS_DIR, `${s.id}.mp3`), path.join(reviewDir, `${s.review}.mp3`));
     console.log(`[sounds] review copies in ${reviewDir}`);
   }
 }

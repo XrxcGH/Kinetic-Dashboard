@@ -2,8 +2,9 @@
 // sounds on by default (the old off-by-default `practice.tones` gives only its volume), the note tables of Kinetic's
 // own look-alike sounds, a spoken line through a local voice or its tone when none is installed, the team's own file
 // playing once per run of its slot, that the AudioContext is made only by prepareSounds() (a click) and only while
-// sounds are on, Kinetic's recordings played first once they decode (the tones and the voice stay the fallback), the
-// charge waiting for "Go", the limiter, Stop, Test sounds, and the status. A fake AudioContext and speech synthesis
+// sounds are on, the recordings played first once they decode (FIRST's at their moments, Kinetic's own for the rest;
+// the tones and the voice stay the fallback), one FIRST countdown with no spoken numbers over it, a FIRST sound
+// stopping the one before it, Kinetic's charge waiting for its "Go", the limiter, Stop, Test sounds, and the status. A fake AudioContext and speech synthesis
 // stand in; src/practice/tones.ts and src/lib/appSettings.ts load as they are through ./seasonHooks.mjs.
 // Run: npm test
 import { test, mock } from 'node:test';
@@ -60,9 +61,9 @@ class FakeAudioContext {
   }
   createBufferSource() {
     const n = new FakeNode();
-    n.start = (when) => {
+    n.start = (when, offset) => {
       buffersPlayed++;
-      starts.push({ buffer: n.buffer, when });
+      starts.push({ buffer: n.buffer, when, offset, node: n });
     };
     return n;
   }
@@ -75,7 +76,7 @@ class FakeAudioContext {
   }
   decodeAudioData(buf) {
     const bytes = new Uint8Array(buf);
-    if (bytes[0] === 0xff) return recordingsDecode ? Promise.resolve({ duration: 1, recorded: true }) : Promise.reject(new Error('no MP3 here'));
+    if (bytes[0] === 0xff) return recordingsDecode ? Promise.resolve({ duration: 1, recorded: true, b64: Buffer.from(bytes).toString('base64') }) : Promise.reject(new Error('no MP3 here'));
     return buf.byteLength > 0 ? Promise.resolve({ duration: 1 }) : Promise.reject(new Error('not audio'));
   }
 }
@@ -98,6 +99,11 @@ const T = await import('../../src/practice/tones.ts');
 
 const S = await import('../../src/practice/soundCues.ts');
 const A = await import('../../src/lib/appSettings.ts');
+const { BUNDLED_SOUND_DATA } = await import('../../src/practice/bundledSoundData.ts');
+
+/** The recording a fake decoded buffer came from (by its bytes). */
+const RECORDING_BY_BYTES = new Map(Object.entries(BUNDLED_SOUND_DATA).map(([id, d]) => [d.mp3, id]));
+const idOf = (start) => (start.buffer?.recorded ? RECORDING_BY_BYTES.get(start.buffer.b64) : start.buffer ? 'own file' : 'tone');
 
 const moment = (slot, tone, say = null, first = true) => ({ atS: 0, slot, tone, say, caption: '', first });
 
@@ -225,14 +231,19 @@ test("Kinetic's recordings play first once decoded; a countdown number cuts the 
   T.playMoment(moment('countdown', null, '2', false));
   assert.equal(stopped, stops + 1, '"2" stops "3"');
 
-  // The charge at AUTO start is scheduled after the spoken "Go".
+  // FIRST's charge plays on "Go"; Kinetic's own charge (the fallback) waits until its spoken "Go" is over.
+  T.stopSounds();
   starts.length = 0;
   const [, , , go] = S.countdownSchedule();
   const charge = S.matchSoundSchedule({ periods: [{ id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 }], cues: [], totalS: 30 })[0];
-  assert.equal(T.playMoment(go), true);
+  assert.equal(T.playMoment(go), true, 'no FIRST countdown plays: Kinetic\'s "Go"');
   assert.equal(T.playMoment(charge), true);
+  assert.deepEqual(starts.map(idOf), ['say-go', 'first-charge']);
   assert.equal(starts[0].when, 0, '"Go" now');
-  assert.equal(starts[1].when, S.CHARGE_AFTER_GO_S, 'the charge after "Go"');
+  assert.equal(starts[1].when, 0, "FIRST's charge on time");
+  starts.length = 0;
+  assert.equal(T.playMoment({ ...charge, firstSound: undefined }), true);
+  assert.deepEqual([idOf(starts[0]), starts[0].when], ['charge', S.CHARGE_AFTER_GO_S], "Kinetic's charge after its \"Go\"");
 
   // The team's own file still wins over the recording.
   T.setCustomSoundReader(async () => new Uint8Array([1, 2, 3]));
@@ -255,15 +266,15 @@ test('Stop cuts every sound; Abort has its own sound; Test sounds plays the char
   assert.ok(T.toneLength('abort') > 0.5, 'the abort tone fallback');
   starts.length = 0;
   assert.equal(T.playMoment(S.abortMoment(12)), true);
-  assert.equal(starts[0].buffer?.recorded, true);
+  assert.equal(idOf(starts[0]), 'first-foghorn');
 
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     starts.length = 0;
     assert.equal(await T.testSounds(), true);
-    assert.equal(starts.length, 1, 'the charge first');
+    assert.deepEqual(starts.map(idOf), ['first-charge'], "FIRST's charge first");
     mock.timers.tick(T.TEST_GAP_S * 1000);
-    assert.equal(starts.length, 2, 'then the Drivers line');
+    assert.deepEqual(starts.map(idOf), ['first-charge', 'first-controllers'], "then FIRST's Drivers line");
     T.stopSounds();
   } finally {
     mock.timers.reset();
@@ -272,6 +283,74 @@ test('Stop cuts every sound; Abort has its own sound; Test sounds plays the char
   const st = T.soundStatus();
   assert.deepEqual([st.on, st.audio, st.recorded], [true, 'ready', 'ready']);
   assert.equal(S.soundStatusText(st), 'Sound ready.');
+});
+
+test("one FIRST countdown after Ready: nothing is said over it, and the charge plays over its end", () => {
+  T.stopSounds();
+  starts.length = 0;
+  const cd = S.countdownSchedule();
+  assert.equal(T.playMoment(cd[0]), true);
+  assert.deepEqual([idOf(starts[0]), starts[0].when, starts[0].offset], ['first-countdown', 0, S.FIRST_COUNTDOWN_FROM_S], 'from its "three"');
+  for (const m of cd.slice(1)) assert.equal(T.playMoment(m), false, `"${m.say}" is inside FIRST's countdown`);
+  const stops = stopped;
+  const [charge] = S.matchSoundSchedule({ periods: [{ id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 }], cues: [], totalS: 30 });
+  assert.equal(T.playMoment(charge), true);
+  assert.equal(stopped, stops, 'the charge does not stop the countdown (as in FTC Live)');
+  assert.deepEqual(starts.map(idOf), ['first-countdown', 'first-charge'], 'one countdown sound, then the charge');
+  // When FIRST's countdown is not playing (cut, or it could not start), "2" falls back to Kinetic's spoken number.
+  T.stopSounds();
+  starts.length = 0;
+  assert.equal(T.playMoment(cd[1]), true);
+  assert.deepEqual(starts.map(idOf), ['say-2']);
+  T.stopSounds();
+});
+
+test("the transition: FIRST's end of AUTO, Drivers line, 3-2-1 (no spoken numbers), and fire bell; each stops the one before", () => {
+  T.stopSounds();
+  starts.length = 0;
+  const timing = {
+    totalS: 158,
+    cues: [{ id: 'gong', label: 'Bonus open', phase: 'teleop', kind: 'teleop', remainingS: 45, atS: 113, tone: 'gong', style: 'info' }],
+    periods: [
+      { id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 },
+      { id: 'transition', label: 'Transition', kind: 'transition', startS: 30, endS: 38, seconds: 8 },
+      { id: 'teleop', label: 'TELEOP', kind: 'teleop', startS: 38, endS: 158, seconds: 120 },
+    ],
+  };
+  const sched = S.matchSoundSchedule(timing).filter((m) => m.atS >= 30 && m.atS <= 38);
+  const stops = stopped;
+  const played = sched.map((m) => T.playMoment(m));
+  assert.deepEqual(played, [true, true, true, false, false, true], '"2" and "1" are inside the 3-2-1');
+  assert.deepEqual(starts.map(idOf), ['first-endauto', 'first-controllers', 'first-3-2-1', 'first-firebell']);
+  assert.equal(stopped, stops + 3, 'each FIRST sound stopped the one still playing before it');
+  // A cue FIRST has no sound for plays Kinetic's own.
+  starts.length = 0;
+  assert.equal(T.playMoment(S.matchSoundSchedule(timing).find((m) => m.slot === 'otherCue')), true);
+  assert.deepEqual(starts.map(idOf), ['cue']);
+  T.stopSounds();
+});
+
+test("a late \"1\" just after FIRST's 3-2-1 ended is not said again; after a cut it falls back to Kinetic's", () => {
+  T.stopSounds();
+  starts.length = 0;
+  const timing = {
+    totalS: 158,
+    cues: [],
+    periods: [
+      { id: 'auto', label: 'AUTO', kind: 'auto', startS: 0, endS: 30, seconds: 30 },
+      { id: 'transition', label: 'Transition', kind: 'transition', startS: 30, endS: 38, seconds: 8 },
+      { id: 'teleop', label: 'TELEOP', kind: 'teleop', startS: 38, endS: 158, seconds: 120 },
+    ],
+  };
+  const [three, , one] = S.matchSoundSchedule(timing).filter((m) => m.slot === 'countdown');
+  assert.equal(T.playMoment(three), true);
+  starts[0].node.onended(); // FIRST's 3-2-1 played to its end (a slow timer fires "1" after it)
+  assert.equal(T.playMoment(one), false, '"1" was already said by FIRST\'s 3-2-1');
+  T.stopSounds();
+  starts.length = 0;
+  assert.equal(T.playMoment(one), true);
+  assert.deepEqual(starts.map(idOf), ['say-1'], "with no FIRST 3-2-1, Kinetic's spoken number");
+  T.stopSounds();
 });
 
 test("Match timer cues play once across cards, and stay silent while a practice match plays its own", async () => {

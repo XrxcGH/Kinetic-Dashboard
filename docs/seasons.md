@@ -52,7 +52,7 @@ A pack is one JSON file. The keys Kinetic reads:
 | `tagLayout`, `minVersions` | no | The AprilTag layout id, and the software versions a rule asks for (`sdk`, `rcApp`, `hubFirmware`, `rule`). Checked when present, not used yet. |
 | `alliances`, `robotsPerAlliance` | yes | `["red", "blue"]` and `2`. |
 | `periods` | yes | `[{ id, label, seconds, driverControl, scoring? }]` in order: AUTO first, then any transition, then TELEOP. |
-| `cues` | no | `[{ id, label, phase, remainingS, tone?, style? }]`. `phase` is a period id; `tone` is `chime`, `whistle`, or any other name (a plain cue tone); `style` is `endgame` or `info`. |
+| `cues` | no | `[{ id, label, phase, remainingS, tone?, style? }]`. `phase` is a period id; `tone` is `chime` (FIRST's wind chimes), `whistle` (FIRST's whistle), or any other name (Kinetic's plain cue tone); `style` is `endgame` or `info`. |
 | `elements` | yes | `[{ id, label, colorName, count?, perAlliance?, diameterIn?, owned? }]`. `owned: true` makes a red and a blue variant (`nectar:red`, `nectar:blue`). |
 | `staging` | no | `preload` (`{ element, count, rule? }`), `startInZones` (`[{ zone, element, count }]`), and `reserve` (a human player's staged pieces: `{ element, staged, perAchievement: { id, ownOnly }, allAt: { remainingS }, rule, derived }`). |
 | `params` | no | Values your team sets: `[{ id, label, unit, default, kind, element?, rule? }]`. `kind` is `measured` (measured on your field) or `rule`; `"default": null` means "not set". |
@@ -202,4 +202,4 @@ Start from the shipped pack (**Export pack…**) or the example above, give it t
 
 ## Numbers only, never the manual's text
 
-A pack holds numbers, ids, rule numbers, and short headlines in your own words. Never copy the manual's text, figures, or tables, and never add FIRST audio: Kinetic makes its own tones. The official [Score Calculator](https://event-portal.firstinspires.org/ftc/2027/scoreCalculator) and the manual are linked from Season rules, never copied. Every score and estimate in Kinetic is for practice; the referees decide match scores.
+A pack holds numbers, ids, rule numbers, and short headlines in your own words. Never copy the manual's text, figures, or tables, and never add audio: Kinetic plays the official FIRST match sounds it bundles, and its own tones for other cues. The official [Score Calculator](https://event-portal.firstinspires.org/ftc/2027/scoreCalculator) and the manual are linked from Season rules, never copied. Every score and estimate in Kinetic is for practice; the referees decide match scores.
