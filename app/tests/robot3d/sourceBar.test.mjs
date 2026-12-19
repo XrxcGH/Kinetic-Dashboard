@@ -1,8 +1,8 @@
 // G47 sources on the 3D Field page (pages/field3d/SourceBar.tsx, sourceModel.ts), the view keys 1 to 6 (views.ts), and
 // Run sim (shared/ipc.ts "g47-play" block, electron/ipc/simRun.ts): the chip words, the robot address, the per-project
-// sim setting and its first-run confirmation, the wrong-season check, the command parser and log pick, the main
-// process's no-shell launch (text pins), and a stub Gradle wrapper under the OS temp folder that shows each -P argument
-// reaching the program intact through the same launch.
+// sim setting and its first-run confirmation, the wrong-season check, Hub logs… (the USB list, replayed on this page),
+// the command parser and log pick, the main process's no-shell launch (text pins), and a stub Gradle wrapper under the
+// OS temp folder that shows each -P argument reaching the program intact through the same launch.
 // Run through the memory guard (tools/lanes/memguard.ps1), never the whole suite at once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,6 +113,23 @@ test('view keys 1 to 6 map onto the presets views.ts already has', () => {
   for (const e of [{ code: 'Digit7' }, { code: 'Digit0' }, { code: 'Digit1', ctrlKey: true }, { code: 'Digit1', shiftKey: true }, { code: 'Digit2', repeat: true }]) {
     assert.equal(viewPresetKeyOf(e), null, JSON.stringify(e));
   }
+});
+
+test('Hub logs… opens the USB list and plays the chosen data log on this page, not in Recordings', () => {
+  const bar = read('src/pages/field3d/SourceBar.tsx');
+  assert.match(bar, /^const PAGE = 'field3d';$/m);
+  assert.match(bar, /name="Hub logs…"[\s\S]{0,300}?onClick=\{\(\) => navigate\('logs', \{ tab: 'robot', source: 'usb', replayOn: PAGE \}\)\}/);
+  // The other end of the contract: RobotLog opens USB with the list showing and hands replayOn to UsbLogs, which knows
+  // the page and replays there; beginReplay then navigates back to that page.
+  const robot = read('src/pages/logs/RobotLog.tsx');
+  assert.match(robot, /if \(navParams\.source !== 'usb' \|\| consumedUsbNav === navParams\) return;[\s\S]{0,80}?setSource\('usb'\);\s*setListOpen\(true\);/);
+  assert.match(robot, /const replayOn = typeof navParams\.replayOn === 'string' \? navParams\.replayOn : undefined;/);
+  const usb = read('src/pages/logs/UsbLogs.tsx');
+  assert.match(usb, /const REPLAY_PAGE: Record<string, string> = \{ field3d: 'the 3D Field page' \};/);
+  assert.match(usb, /if \(replayPage\) \{\s*await beginReplay\(rec, replayPage\);\s*return;/);
+  assert.match(read('src/pages/logs/Recordings.tsx'), /if \(useNav\.getState\(\)\.page !== page\) navigate\(page\);/);
+  // No USB device: the list says so.
+  assert.match(usb, /No device found\. Connect the Control Hub/);
 });
 
 test('Run sim in the main process: an argument list, no shell, the project folder, the tree killed on Stop and quit', () => {
