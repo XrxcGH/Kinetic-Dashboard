@@ -45,11 +45,14 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, fieldToolsShown, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
+  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPosePair, fieldPoseTopics, fieldSizeOf, fieldToolsShown, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
   keepOutsFit, inchesText, NEW_FIELD_TOOLS, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
+import PoseLegend from '../../field/poseLegend';
+import { actualEstimateLegend, estimateErrorShort, estimateErrorText, posePairError } from '../../field/poseStyle';
+import { truthPoseTopic } from '../../robot/poseRank';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
@@ -396,6 +399,9 @@ export function FieldView({
   const targetTopics = useTopicNames(isTargetPoseTopic);
   const errorTopics = useTopicNames(isPoseErrorTopic);
   const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap).filter((n) => !targetTopics.includes(n));
+  // f-pose: the actual pose (solid) and its estimate (see-through, dashed), when the drawn poses have both
+  const truthTopic = useMemo(() => truthPoseTopic(topicMap), [topicMap]);
+  const posePair = fieldPosePair(poseTopics, truthTopic);
   const pathTopics = pick(config.pathTopics, autoPaths);
   const overlayTopics = fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays);
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
@@ -441,8 +447,10 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
-  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics });
-  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics };
+  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair });
+  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair };
+  /** The legend under the field while the actual pose and its estimate are both drawn (f-pose; the 4 Hz readout sets it). */
+  const [pairLegend, setPairLegend] = useState<{ measured: string; error: string } | null>(null);
   /** The vision ghost was drawn in the last frame (it fades and hides with its age, so it redraws while shown). */
   const ghostShown = useRef(false);
   /** The ghost's comparison with the main pose, for the canvas's accessible name ('' = no ghost). */
@@ -761,10 +769,15 @@ export function FieldView({
     let mainShown: Shown | null = null;
     let mainSource = 'unknown' as PoseSource;
 
+    // the pair holds only while the actual pose has a value (else the estimate is the solid robot, as before)
+    const pairTopics = listsRef.current.posePair;
+    const pair = pairTopics && (numArray(st.values[pairTopics.truth])?.length ?? 0) >= 2 ? pairTopics : null;
     poses.forEach((name, i) => {
       const topic = st.topics[name];
       const frame = frameOf(topic);
       const color = resolveColorWith(read, topic?.meta?.color, series[i % series.length]);
+      // f-pose: the estimate of an actual pose is drawn see-through and dashed (poseStyle.ts)
+      const estimate = pair?.estimate === name ? true : undefined;
       if (trailMs > 0) {
         const trail = getTrail(name);
         const ref = now > 0 ? now : trail.length ? trail[trail.length - 1].t : 0;
@@ -830,8 +843,13 @@ export function FieldView({
         if (Math.hypot(sh.x - tx, sh.y - ty) > 0.02 || Math.abs(dh) > 0.001) animating = true;
       }
       shown.current.set(name, sh);
+      if (pair?.truth === name) {
+        // the actual pose: the solid robot
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 95 });
+        return;
+      }
       if (i !== 0) {
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, estimate, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
         return;
       }
       mainShown = sh;
@@ -916,6 +934,7 @@ export function FieldView({
         center,
         dash: src === 'odometry' ? [6, 4] : undefined,
         fillAlpha: src === 'odometry' ? 0.12 : undefined,
+        estimate,
         label: c.showLabels ? poseLabel(name) + (small ? '' : suffix) : undefined,
         placer,
         labelPrio: 100,
@@ -951,6 +970,13 @@ export function FieldView({
       if (line && fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false) info.push({ text: line, color: target });
     });
     if (!mainShown) poseSrc.current.text = '';
+
+    // f-pose: the estimate's error against the actual pose, in the info box from INFO_POSE_FIELD up (the legend under
+    // the field and the canvas's accessible name always have it)
+    if (pair && fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false) {
+      const err = posePairError(st.topics, st.values, pair.truth, pair.estimate, S, c.frame === 'auto' ? 'pedro' : c.frame);
+      if (err) info.push({ text: estimateErrorText(err), color: P.text });
+    }
 
     // --- v2-fuse --- fused poses (7c S23, VISION §3.4): each estimator output as a dotted trace (the robots' trail
     // window and fade) and a diamond marker with a heading tick, labeled "Fused" ("Fused (<name>)" when more than one),
@@ -1374,6 +1400,17 @@ export function FieldView({
     const cmp = listsRef.current.compareTopic;
     if (ghostText.current) rows.push(`Vision ghost: ${ghostText.current}`);
     else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`Vision ghost: ${poseLabel(cmp)}, hidden (no fresh pose)`);
+    // f-pose: the actual pose and its estimate: the legend under the field (with the error) while both have a pose, and
+    // the error in the accessible name after the rows
+    let pairError = '';
+    {
+      const pair = listsRef.current.posePair;
+      const fc = cfgRef.current;
+      const err = pair ? posePairError(st.topics, st.values, pair.truth, pair.estimate, fieldSizeOf(fc), fc.frame === 'auto' ? 'pedro' : fc.frame) : null;
+      const next = pair && err ? { measured: ghostShown.current && cmp ? cmp : '', error: estimateErrorShort(err) } : null;
+      if (err) pairError = estimateErrorText(err);
+      setPairLegend((was) => (was?.measured === next?.measured && was?.error === next?.error ? was : next));
+    }
     // --- v2-fuse --- up to two fused poses, with their distance to the main robot (fusedTrace.ts)
     {
       const S = fieldSizeOf(cfgRef.current);
@@ -1387,6 +1424,7 @@ export function FieldView({
     }
     // --- end v2-fuse ---
     full.push(...rows);
+    if (pairError) full.push(pairError);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {
       const plan = parseRoutePlan(st.values[name]);
       if (!plan) continue;
@@ -1645,7 +1683,9 @@ export function FieldView({
   // go): the state line while there is no pose, then the readout rows.  Both wrap instead of being cut; the tools plan
   // with the height the browser measured (a ResizeObserver, not a read per frame).
   const visibleRows = showReadout ? readoutRows : [];
-  const footShown = !!chip || visibleRows.length > 0;
+  // f-pose: the pose legend (with the error) while the actual pose and its estimate are drawn, on all but the smallest cards
+  const legendShown = !!pairLegend && !!posePair && innerW >= 180 && innerH >= 180;
+  const footShown = !!chip || visibleRows.length > 0 || legendShown;
   // While the layout is locked an empty state is its title alone; offline and waiting keep the hint (it says what to do).
   const stateHint = !!chip && roomy && innerW >= 320 && !(locked && chip.kind === 'empty');
   const footH = footShown ? Math.ceil(foot.height) + FOOT_GAP : 0;
@@ -1790,6 +1830,9 @@ export function FieldView({
               </span>
             )}
           </div>
+        )}
+        {legendShown && pairLegend && posePair && (
+          <PoseLegend items={actualEstimateLegend(posePair.truth, posePair.estimate, pairLegend.measured || undefined)} error={pairLegend.error} />
         )}
         {/* Each row wraps (never cut); the canvas's accessible name has the full text, ends of routes included. */}
         {visibleRows.length > 0 && (

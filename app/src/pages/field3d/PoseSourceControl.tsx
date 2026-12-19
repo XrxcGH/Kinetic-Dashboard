@@ -9,7 +9,9 @@
 //   log rebinds from scratch. Objects the user listed in the Objects panel win over automatic ones on the same topic.
 // - The pose source (kept per project folder): Automatic (G47's truth and estimate, else poseRank's main pose) or a
 //   pose topic. The button in the row above the view (not over the picture, so no robot or field label is ever covered) opens the choice; the legend beside it says which robot is
-//   the main one and which is the ghost while a ghost is drawn.
+//   the main one and which is the ghost while a ghost is drawn: Actual and Estimate, with the error readout, when the
+//   truth is the main robot (f-pose, the legend every field card shares), else Main and Ghost with their names. With the
+//   page closed, poseRank's automatic pose source pairs the actual pose and its estimate for the 3D card.
 // - The note: the G47 entries not found and the entries skipped, in words, for a source that follows G47; dismissed
 //   for this source until its content changes (not kept).
 // - WPILOG import notes: `noteImportSkipped(name, skipped)` hands the note the entries a .wpilog import left out (an
@@ -27,6 +29,7 @@ import { extraObjectContext, type ExtraObjectContext, type ExtraSceneInput, type
 import { DEFAULT_ROBOT_SHAPE, ObjectList } from '../../field/3d/objectObjects';
 import { useObjectStore, type ObjectEntry } from '../../field/3d/objectStore';
 import { readPose } from '../../field/3d/poseObjects';
+import { actualEstimateLegend, estimateErrorShort, POSE_LEGEND_TEXT, posePairError, type PoseLegendItem } from '../../field/poseStyle';
 import { peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from '../../lib/appSettings';
 import { useActiveSeason } from '../../lib/season';
 import { rankPoseTopics, setPoseSource3d, type PoseSource3d } from '../../robot/poseRank';
@@ -173,7 +176,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
       lastTopics = t;
       lastInputs = i;
       const r = resolvePoseSource(i.choice, t, autoBind({ topics: t, elements: i.elements, manualTopics: i.manual, importSkipped: i.importSkipped }));
-      last = r.ghost ? { main: r.main, ghost: r.ghost } : { main: r.main };
+      last = r.ghost ? (r.mainRole === 'truth' ? { main: r.main, ghost: r.ghost, paired: true } : { main: r.main, ghost: r.ghost }) : { main: r.main };
       return last;
     });
     return () => {
@@ -203,8 +206,27 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
   // the legend: while the ghost has a pose and the Ghosts layer is on
   const ghostTopic = resolved.ghost;
   const ghostHasPose = useRobot((s) => (ghostTopic ? readPose(s.values[ghostTopic]) !== null : false));
-  const legend =
-    audit?.legend ? { main: POSE_SOURCE_TEXT.truth, ghost: POSE_SOURCE_TEXT.estimate } : ghostTopic && resolved.main && ghostHasPose && ghostLayerOn ? { main: poseWord(resolved.main, bind), ghost: poseWord(ghostTopic, bind) } : null;
+  const mainTopic = resolved.main;
+  const paired = resolved.mainRole === 'truth' && !!ghostTopic;
+  // the error readout (estimate vs. actual), in the scene's field size and frame; a string, so a new pose with the same
+  // rounded error renders nothing
+  const fieldS = scene?.binding.ctx.pose.S ?? 144;
+  const fieldFrame = scene?.binding.ctx.pose.frame ?? 'pedro';
+  const errorText = useRobot((s) => {
+    if (!paired || !mainTopic || !ghostTopic) return '';
+    const e = posePairError(s.topics, s.values, mainTopic, ghostTopic, fieldS, fieldFrame);
+    return e ? estimateErrorShort(e) : '';
+  });
+  let legend: PoseLegendItem[] | null = null;
+  if (audit?.legend) legend = actualEstimateLegend('Field/Truth', 'Field/Robot');
+  else if (ghostTopic && mainTopic && ghostHasPose && ghostLayerOn)
+    legend = paired
+      ? actualEstimateLegend(mainTopic, ghostTopic)
+      : [
+          { kind: 'actual', key: POSE_LEGEND_TEXT.main, word: poseWord(mainTopic, bind), topic: mainTopic },
+          { kind: 'estimate', key: POSE_LEGEND_TEXT.ghost, word: poseWord(ghostTopic, bind), topic: ghostTopic },
+        ];
+  const legendError = audit?.legend ? estimateErrorShort({ d: 12.3, dh: -14.5 }) : paired ? errorText : '';
 
   // the note, dismissed for this source until its content changes
   const note = useMemo(() => bindNote(audit?.note ? AUDIT_BIND : bind), [bind, audit?.note]);
@@ -263,7 +285,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
         <span className="f3-pose-word">{buttonWord}</span>
         <Icon name="chevron" size={12} />
       </button>
-      {legend && <PoseLegend main={legend.main} ghost={legend.ghost} />}
+      {legend && <PoseLegend items={legend} error={legendError || undefined} chip />}
     </div>
   );
 

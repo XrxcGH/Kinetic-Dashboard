@@ -30,9 +30,12 @@ const TOPICS = {
 const COLORS = M.robotColorsFrom({ aluminum: '#808080', structure: '#404040', neutral: '#101010', red: '#cc2222', blue: '#2255cc' });
 const POSE_COLORS = P.poseColorsFrom({ accent: '#7744aa', alt: '#2288aa', warn: '#cc8800', muted: '#888888' });
 
-test('poseRank: no chooser keeps the rank; a chooser names the 3D main and ghost; unknown or equal topics are dropped', () => {
+test('poseRank: no chooser pairs the actual pose and its estimate (f-pose), else keeps the rank; a chooser names the 3D main and ghost; unknown or equal topics are dropped', () => {
   R.setPoseSource3d(null);
-  assert.deepEqual(R.poseSource3d(TOPICS), { main: R.mainPoseTopic(TOPICS) });
+  // f-pose: the 3D card pairs them without the 3D page (its chooser) open
+  assert.deepEqual(R.poseSource3d(TOPICS), { main: 'Field/Truth', ghost: 'Field/Robot', paired: true });
+  const noTruth = { 'Field/Robot': TOPICS['Field/Robot'], 'Field/Vision': TOPICS['Field/Vision'] };
+  assert.deepEqual(R.poseSource3d(noTruth), { main: R.mainPoseTopic(noTruth) });
   R.setPoseSource3d(() => ({ main: 'Field/Truth', ghost: 'Field/Robot' }));
   try {
     assert.deepEqual(R.poseSource3d(TOPICS), { main: 'Field/Truth', ghost: 'Field/Robot' });
@@ -54,8 +57,12 @@ test('poseTopicsOf: the chooser drives the main and the ghost; a dashed ghost ne
   } finally {
     R.setPoseSource3d(null);
   }
-  // no chooser: the shape is as before (no ghost key)
-  assert.deepEqual(P.poseTopicsOf(TOPICS), { main: 'Field/Robot', vision: 'Field/Vision', target: undefined });
+  // no chooser and no actual pose: the shape is as before (no ghost key)
+  assert.deepEqual(P.poseTopicsOf({ 'Field/Robot': TOPICS['Field/Robot'], 'Field/Vision': TOPICS['Field/Vision'] }), { main: 'Field/Robot', vision: 'Field/Vision', target: undefined });
+  // no chooser with an actual pose: the automatic pairing (f-pose)
+  assert.deepEqual(P.poseTopicsOf(TOPICS), { main: 'Field/Truth', vision: 'Field/Vision', target: undefined, ghost: 'Field/Robot', paired: true });
+  // an override breaks the pairing
+  assert.equal(P.poseTopicsOf(TOPICS, { main: 'Field/Robot' }).paired, undefined);
 });
 
 test('specs: the ghost pose comes after the dashed ghosts, with its label', () => {
@@ -181,13 +188,16 @@ test('the page: one PoseSourceControl mount in Field3dView.tsx, the control and 
   assert.match(ctl, /aria-haspopup="menu"/);
   assert.match(ctl, /aria-label=\{POSE_SOURCE_TEXT\.dismiss\}/);
   assert.doesNotMatch(ctl, /writeJSON|localStorage/, 'no binding is saved; the choice is an app setting per project');
-  const legend = read('src/pages/field3d/PoseLegend.tsx');
+  // f-pose: the page's legend is the one every field card shares
+  assert.match(read('src/pages/field3d/PoseLegend.tsx'), /^export \{ default \} from '\.\.\/\.\.\/field\/poseLegend';$/m);
+  const legend = read('src/field/poseLegend.tsx');
   assert.match(legend, /role="group"/);
-  assert.match(legend, /main: 'Main'/);
-  assert.match(legend, /ghost: 'Ghost'/);
-  const css = read('src/pages/field3d/poseSource.css');
-  assert.doesNotMatch(css, /#[0-9a-f]{3,6}\b/i, 'theme tokens only');
-  for (const f of ['src/pages/field3d/PoseSourceControl.tsx', 'src/pages/field3d/PoseLegend.tsx', 'src/pages/field3d/poseSource.css']) {
+  assert.match(legend, /import '\.\/poseLegend\.css';/);
+  const style = read('src/field/poseStyle.ts');
+  assert.match(style, /main: 'Main'/);
+  assert.match(style, /ghost: 'Ghost'/);
+  for (const f of ['src/pages/field3d/poseSource.css', 'src/field/poseLegend.css']) assert.doesNotMatch(read(f), /#[0-9a-f]{3,6}\b/i, `${f}: theme tokens only`);
+  for (const f of ['src/pages/field3d/PoseSourceControl.tsx', 'src/pages/field3d/PoseLegend.tsx', 'src/pages/field3d/poseSource.css', 'src/field/poseLegend.tsx', 'src/field/poseLegend.css', 'src/field/poseStyle.ts']) {
     assert.doesNotMatch(read(f), /AScope|pollen|nectar|biobuzz/i, f);
   }
 });

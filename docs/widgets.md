@@ -80,6 +80,12 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 
 Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to get a Field widget that shows it.
 
+### Actual and estimated position
+
+When the robot or a recording sends its true position as well as its own estimate, every field view shows both the same way: the Field widget, the Autos page field, the Auto Builder live view, the 3D Field page, and the 3D Field card. The **actual** pose is the solid robot. The **estimate** (the robot's own pose, for example `Field/Robot`) is see-through with a dashed outline. The vision pose stays the fading dashed ghost (**measured**). A small legend says which is which, in words, while both are drawn, with the error: the distance in inches and the heading difference in degrees. The error is also in the pose box and is read out by screen readers.
+
+The actual pose is a pose topic named `Field/Truth` (under any log folder, such as `Logs/Field/Truth`), or any pose topic whose metadata has the role `truthPose`. The Kinetic simulator sends `Field/Truth` when it runs with a simulated camera. A real robot has no true position unless your team adds one (an external tracker, for example), so on a real robot the estimate stays the solid robot, as before.
+
 ### Field settings
 
 Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos & Field](autos-field.md) for what each shape and color means.
@@ -95,7 +101,7 @@ Besides the topics to draw (robots, paths, and overlays), the frame, the view, t
 | **Vision ghost** | Automatic | The vision pose, drawn as a dashed ghost of the robot with its distance to the main robot. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. **Automatic** finds the vision pose by role, **Topic** names one, and **Off** hides it. |
 | **Tools** | **Always** on the default tabs; **While unlocked** for a new card | When the tool chips show: **Always**, only while the layout is unlocked (**While unlocked**), or never (**Off**). Rotate, Mirror, Legend, No-go areas, and the overlay layers are in the settings too, so **Off** loses only Measure, Marker, Zero here, Clear, and Export PNG. Only on a dashboard card. |
 | **Show: Text readout** | On | The text under the field on a large card: the poses, the pose source, and the routes. Screen readers still get it when it is off. |
-| **Show: Pose box** | On | The box in a field corner with the pose source, the vision ghost, and the reference. Turn it off when it covers the tiles on a small card. Measure and hover lines still show there while you use them. |
+| **Show: Pose box** | On | The box in a field corner with the pose source, the vision ghost, the reference, and how far the estimate is from the actual pose. Turn it off when it covers the tiles on a small card. Measure and hover lines still show there while you use them. |
 | **Show: No-go areas** | Off | Draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project, hatched and named (also the **No-go areas** tool on the field). The hint says where the project came from: the open Auto Builder project, the project folder, or the robot. A project made for a field of another size is not drawn. |
 
 The field stays usable at the smallest widget size: when there is no room, it hides labels and decorations instead of cutting them off.
