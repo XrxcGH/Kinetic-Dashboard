@@ -18,6 +18,7 @@ import ObjectsPanel from './ObjectsPanel';
 import CameraCheckPanel from './CameraCheckPanel';
 import ComponentsPanel from './ComponentsPanel';
 import VirtualCameraView from './VirtualCameraView';
+import MeasurePanel from './MeasurePanel';
 
 /** Which robot the view draws: the box from the robot configuration, the demo robot, or a model shown by a panel. */
 export type RobotModelKind = 'box' | 'demo' | 'model';
@@ -70,4 +71,5 @@ export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'cameraCheck', title: 'Camera check', icon: 'camera', component: CameraCheckPanel },
   { id: 'components', title: 'Components', icon: 'branch', component: ComponentsPanel },
   { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },
+  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },
 ];

@@ -212,7 +212,7 @@ test('the panel: one panels.ts line last, gated audit states with the demo camer
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import VirtualCameraView from '\.\/VirtualCameraView';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'cameraView', title: 'Camera view', icon: 'video', component: VirtualCameraView },");
+  assert.equal(entries.at(-1), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },");
   assert.equal(entries.filter((e) => e.includes('VirtualCameraView')).length, 1);
   assert.match(read('src/components/icons.tsx'), /^ {2}video: \(/m, 'the icon exists');
   const panel = read('src/pages/field3d/VirtualCameraView.tsx');

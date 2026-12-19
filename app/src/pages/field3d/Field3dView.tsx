@@ -67,6 +67,7 @@ import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type Ro
 import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import { useObjectsInScene } from './ObjectsPanel';
 import { useComponentsInScene } from './ComponentsPanel';
+import { useMeasureInScene } from './MeasurePanel';
 import ViewToolbar from './ViewToolbar';
 import PoseSourceControl from './PoseSourceControl';
 
@@ -1108,6 +1109,9 @@ export default function Field3dView() {
   // --- r3-comp --- (item 8 S24): the robot model's components move with their robot values in this page's scene
   useComponentsInScene(scene);
   // --- end r3-comp ---
+  // --- r3-measure --- (item 8 S19): the Measure panel's dimension line and manual pose in this page's scene
+  useMeasureInScene(scene, viewRef);
+  // --- end r3-measure ---
 
   useEffect(() => {
     if (!scene) return;

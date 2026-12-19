@@ -1,0 +1,161 @@
+/* 3D Field page, Measure panel (item 8 plan S19; MeasurePanel.tsx). Theme tokens only, so both modes and custom theme
+   colors follow. The table fits the 272 px side column: a header word never breaks, and every name, note, and value
+   wraps (never clipped). The row drawn in the 3D view says so with its eye icon and its pressed state, not color alone. */
+.ms {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ms p {
+  margin: 0;
+}
+.ms .hint {
+  overflow-wrap: anywhere;
+}
+.ms-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ms-field > label,
+.ms-label,
+.ms-num > label {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ms-field .select {
+  width: 100%;
+  min-width: 0;
+}
+.ms-seg {
+  align-self: flex-start;
+}
+
+/* ---------------------------------------------------------------- manual pose */
+.ms-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ms-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+.ms-num {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ms-num-input {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- status line */
+.ms-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ms-line > span {
+  min-width: 0;
+}
+.ms-line svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+/* an empty live region stays in the accessibility tree; the negative margin takes back the column gap */
+.ms-line:empty {
+  margin-top: -10px;
+}
+
+/* ---------------------------------------------------------------- table */
+.ms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.ms-table th,
+.ms-table td {
+  padding: 5px 3px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.ms-table thead th {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ms-table tbody td {
+  color: var(--text);
+}
+.ms-table tbody th {
+  font-weight: 400;
+}
+.ms-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ms-name {
+  color: var(--text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ms-note {
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ms-target {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  margin: -2px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ms-target:hover {
+  background: var(--panel-hover);
+}
+.ms-eye {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  margin-top: 2px;
+  color: var(--text);
+}
+.ms-drawn th,
+.ms-drawn td {
+  background: var(--panel-2);
+}
+
