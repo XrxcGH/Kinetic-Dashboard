@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.6
 
 - **Practice Match**: practice matches play the official FIRST Tech Challenge match sounds from FTC Live, bundled with permission from FIRST, at the moments FTC Live plays them: the countdown after **Ready** (now 6 s, as on the field), the charge at the start of AUTO, the end of AUTO, "Drivers, pick up your controllers" 2 s into the transition, the 3-2-1 before TELEOP, the fire bell, the wind chimes at 1:00 left in BIOBUZZ, the whistle at 0:20 left, the end of the match, and the foghorn on **Abort match**. Kinetic's own sounds are the fallback, **Test sounds** and a Match timer's sounds use FIRST's too, and your own sound files still replace them.
 - **Connection bar**: a new alliance chip, **Red** or **Blue**, sets one alliance for the whole app: the dashboard's Field cards, Practice Match, the Shooter page's shot session, and the robot. Click it to switch. It can change while the robot is stopped or in INIT and is locked while an OpMode runs, and Kinetic remembers it between sessions. When the robot reports another alliance (one its code picked, for example), Kinetic switches to it and says so. The **Alliance** choice on the Practice Match page is the same alliance, so changing either changes both. With an older robot library, the chip uses the auto's `Auto/Alliance` chooser.
