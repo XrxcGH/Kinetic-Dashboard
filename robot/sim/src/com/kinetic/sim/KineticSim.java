@@ -475,16 +475,51 @@ public final class KineticSim {
             new OpModeInfo(PATH_STRAFE, "Autonomous", "AUTONOMOUS", "ANDROID_STUDIO")};
 
     static final String[] ROUTES = {"shoot_only", "shoot_and_leave", "shoot_and_park", "shoot_pickup_shoot"};
-    static final String[] ALLIANCES = {"RED", "BLUE"};
+    static final String[] ALLIANCES = {"Red", "Blue"};
+    /** The match-wide alliance last copied into the "Auto/Alliance" chooser (static: the chooser is too). */
+    private static String allianceMirrored;
+    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet). */
+    private static long allianceChooserSets = -1;
 
     /** The "Auto/Route" chooser: which sim route the Route Chooser Auto runs. */
     static String route() {
         return Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
     }
 
-    /** The "Auto/Alliance" chooser (RED or BLUE). */
+    /**
+     * The "Auto/Alliance" chooser (Red or Blue, like KineticAuto's), kept in step with the match-wide
+     * {@link Kinetic#alliance()}: a pick on the chooser while no OpMode runs becomes the match-wide alliance, and a new
+     * match-wide alliance (the app's alliance chip) is copied into the chooser.
+     */
     static String alliance() {
-        return Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String v = Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String match = Kinetic.alliance();
+        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get("Auto/Alliance");
+        if (t == null) return v;
+        long sets = t.dashboardSetCount();
+        if (allianceChooserSets >= 0 && sets != allianceChooserSets
+                && !"RUNNING".equals(KineticCore.get().opModeState())) {
+            String picked = isBlue(v) ? "blue" : "red";
+            if (!picked.equals(match)) {
+                Kinetic.setAlliance(picked);
+                match = picked;
+            }
+        }
+        allianceChooserSets = sets;
+        if (match != null && !match.equals(allianceMirrored)) {
+            allianceMirrored = match;
+            String option = "blue".equals(match) ? ALLIANCES[1] : ALLIANCES[0];
+            if (!option.equalsIgnoreCase(v)) {
+                KineticCore.get().topics().setValue(t, option, KineticCore.now());
+                v = option;
+            }
+        }
+        return v;
+    }
+
+    /** True for the blue alliance's chooser option (any case). */
+    static boolean isBlue(String alliance) {
+        return "blue".equalsIgnoreCase(alliance);
     }
 
     public static void main(String[] args) throws Exception {
@@ -941,6 +976,7 @@ public final class KineticSim {
         alliance();
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
+        Kinetic.driveMode(); // the Drive mode card: robot-centric until the app picks field-centric
         Kinetic.number("Shooter/Offset tps", 0);
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
@@ -1158,7 +1194,7 @@ public final class KineticSim {
         }
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
-            blue = "BLUE".equals(alliance());
+            blue = isBlue(alliance());
             simAuto.init(blue);
             simAuto.initLoop(blue);
             return;
@@ -1223,7 +1259,8 @@ public final class KineticSim {
                 .driver("right_trigger", "Spin up flywheel").hold()
                 .driver("a", "Shoot (when up to speed)").hold()
                 .driver("right_bumper", "Intake").hold()
-                .driver("left_bumper", "Reverse intake").hold();
+                .driver("left_bumper", "Reverse intake").hold()
+                .driver("back", "Reset heading");
     }
 
     /** An autonomous that follows one of the sim's own routes (not "Kinetic Auto", which runs Auto Builder autos). */
@@ -1464,7 +1501,7 @@ public final class KineticSim {
     void syncRoutePlan(boolean autoLive) {
         String route = route();
         String alliance = alliance();
-        blue = "BLUE".equals(alliance);
+        blue = isBlue(alliance);
         String opMode = autoLive ? active : ROUTE_AUTO;
         String key = opMode + "|" + route + "|" + alliance;
         if (key.equals(planKey)) return;
@@ -1545,7 +1582,7 @@ public final class KineticSim {
         if (kineticAuto) {
             // init_loop(): the alliance stays open until START, like the sim's own routes
             if (!running) {
-                blue = "BLUE".equals(alliance);
+                blue = isBlue(alliance);
                 simAuto.initLoop(blue);
             }
         } else if (!(autoLive && running)) {
@@ -1557,6 +1594,11 @@ public final class KineticSim {
             driveStep(driveTuning); // after the toggles: the brownout fault joins Sim/Fault/brownout
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
+        // field-centric like a team TeleOp: the heading relative to "forward" (away from the alliance wall, or the heading
+        // at the last Reset heading: the app's button or gamepad 1's Back button), and the mode the app picked
+        if (running && g1.back) Kinetic.resetHeading();
+        double driveH = Kinetic.driveHeading(heading);
+        boolean fieldCentric = Kinetic.driveMode() == Kinetic.DriveMode.FIELD;
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         double offset = Kinetic.number("Shooter/Offset tps", 0);
@@ -1597,6 +1639,13 @@ public final class KineticSim {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
+            if (fieldCentric) {
+                // the stick is relative to the driver: turn it into the robot frame
+                double c = Math.cos(-driveH), sn = Math.sin(-driveH);
+                double fx = vx * c - vy * sn;
+                vy = vx * sn + vy * c;
+                vx = fx;
+            }
             if (TUNER.equals(active)) {
                 wantSpin = true;
                 targetTps = tableTps;

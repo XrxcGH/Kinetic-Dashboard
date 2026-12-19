@@ -210,7 +210,7 @@ test('every docs link of the help (BIND_HELP and CARD_HELP) lands on an anchor t
 
 // The library calls DEFAULT-TABS-SPEC §5 allows in snippets: root calls, and the builder methods after them.
 const ROOTS = {
-  Kinetic: ['battery', 'status', 'odometry', 'vision', 'mechanism', 'drive', 'topic', 'button', 'number', 'chooser', 'camera', ...(KINETIC_LOOP_SHIPPED ? ['loop'] : [])],
+  Kinetic: ['battery', 'status', 'odometry', 'vision', 'mechanism', 'drive', 'topic', 'button', 'number', 'chooser', 'camera', 'driveMode', 'driveHeading', ...(KINETIC_LOOP_SHIPPED ? ['loop'] : [])],
   KineticAdapters: ['limelight'],
 };
 const BUILDERS = {
@@ -221,6 +221,8 @@ const BUILDERS = {
   topic: ['KineticTopic', ['role', 'group', 'units', 'put']],
 };
 const CONSTANTS = { KineticRoles: ['GAME_PIECE'] };
+// Nested types a snippet may name (Kinetic.DriveMode.FIELD reads as the use Kinetic.DriveMode).
+const NESTED = { Kinetic: ['DriveMode'] };
 const ANNOTATIONS = { KineticTunable: ['min', 'max'] };
 const CLASS_FILE = { Kinetic: 'Kinetic.java', KineticAdapters: 'adapt/KineticAdapters.java', KineticRoles: 'KineticRoles.java', KineticTunable: 'KineticTunable.java' };
 
@@ -270,7 +272,7 @@ function libraryUses(code) {
 }
 
 function allowed(u) {
-  if (u.kind === 'constant') return (CONSTANTS[u.cls] ?? []).includes(u.member);
+  if (u.kind === 'constant') return (CONSTANTS[u.cls] ?? []).includes(u.member) || (NESTED[u.cls] ?? []).includes(u.member);
   if (u.kind === 'annotation') return u.cls in ANNOTATIONS && (u.member === '' || ANNOTATIONS[u.cls].includes(u.member));
   if (u.cls in ROOTS) return ROOTS[u.cls].includes(u.member);
   const b = Object.values(BUILDERS).find(([cls]) => cls === u.cls);
@@ -317,6 +319,10 @@ test('every allowed name exists in the robot library source', () => {
   for (const [cls, names] of Object.entries(CONSTANTS)) {
     const src = java(CLASS_FILE[cls]);
     for (const n of names) assert.match(src, new RegExp(`public static final String ${n}\\b`), `${cls}.${n}`);
+  }
+  for (const [cls, names] of Object.entries(NESTED)) {
+    const src = java(CLASS_FILE[cls]);
+    for (const n of names) assert.match(src, new RegExp(`public (?:static )?(?:enum|final class|class) ${n}\\b`), `${cls}.${n}`);
   }
   for (const [cls, attrs] of Object.entries(ANNOTATIONS)) {
     const src = java(CLASS_FILE[cls]);

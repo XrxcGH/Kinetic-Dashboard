@@ -14,10 +14,11 @@ import { useFieldProject } from '../../field/projectInfo';
 import {
   COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, fieldToolsMode, keepOutHint, normalizeRobotExtents,
   OVERLAY_LAYER_ROLES, overlayLayerChoices, overlayLayerLabel, overlayLayerShown, projectFootprint, resolveFieldConfig, ROBOT_EXTENTS_SETTING, robotSizeOf,
-  robotSizeText, toggleOverlayLayer,
-  type CompareMode, type FieldConfig, type FieldToolsMode, type FrameSetting, type SourcedFootprint,
+  robotSizeText, toggleOverlayLayer, ALLIANCE_VIEWS, fieldViewMode,
+  type CompareMode, type FieldConfig, type FieldToolsMode, type FieldViewMode, type FrameSetting, type SourcedFootprint,
 } from './fieldConfig';
 import type { RobotExtents, RobotFootprint } from '../../field/routePlan';
+import { useMatchAlliance } from '../../robot/alliance';
 
 const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
   { value: 'auto', label: 'Automatic: the frame the robot code names, else Pedro' },
@@ -101,6 +102,9 @@ export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSe
   const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
   const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
+  // A dashboard card follows the match-wide alliance unless pinned to a fixed view (the Autos page has its own views).
+  const alliance = useMatchAlliance();
+  const viewMode = fieldViewMode(config);
   return (
     <div className="form-grid">
       <Row
@@ -215,17 +219,39 @@ export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSe
           ))}
         </select>
       </Row>
-      <Row label="View" hint="Rotate and mirror to look at the field from the red or blue driver side.">
-        <div className="row" style={{ gap: 14 }}>
-          <Seg
-            ariaLabel="View rotation"
-            value={config.rotation}
-            onChange={(v) => setConfig({ rotation: v })}
-            options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
-          />
-          <label className="checkbox">
-            <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
-          </label>
+      <Row
+        label="View"
+        hint={
+          card && viewMode === 'alliance'
+            ? `Follows the alliance chip in the connection bar: the field turns to the ${alliance} drivers' side. Choose Fixed to keep one view.`
+            : 'Rotate and mirror to look at the field from the red or blue driver side.'
+        }
+      >
+        <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+          {card && (
+            <Seg
+              ariaLabel="View follows"
+              value={viewMode}
+              onChange={(v: FieldViewMode) => setConfig(v === 'fixed' ? { view: v, ...ALLIANCE_VIEWS[alliance] } : { view: v })}
+              options={[
+                { value: 'alliance', label: 'Alliance side' },
+                { value: 'fixed', label: 'Fixed' },
+              ]}
+            />
+          )}
+          {(!card || viewMode === 'fixed') && (
+            <>
+              <Seg
+                ariaLabel="View rotation"
+                value={config.rotation}
+                onChange={(v) => setConfig({ rotation: v })}
+                options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
+              />
+              <label className="checkbox">
+                <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
+              </label>
+            </>
+          )}
         </div>
       </Row>
       {card && (

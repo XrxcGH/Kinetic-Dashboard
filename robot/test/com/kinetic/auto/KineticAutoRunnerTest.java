@@ -147,6 +147,9 @@ public class KineticAutoRunnerTest {
         write("autos/Unknown.kauto", auto("Unknown", "{ \"type\": \"named\", \"name\": \"doesNotExist\" }"));
 
         KineticAuto.reset();
+        // the match-wide alliance and the "Auto/Alliance" chooser last for the session: each test starts without them
+        Kinetic.setAlliance(null);
+        KineticCore.get().topics().remove(KineticAuto.T_ALLIANCE);
         KineticNamedCommands.clear();
         KineticCommands.setClock(clock);
         clock.t = 100;
@@ -185,6 +188,8 @@ public class KineticAutoRunnerTest {
     @After
     public void tearDown() {
         KineticAuto.reset();
+        Kinetic.setAlliance(null);
+        KineticCore.get().topics().remove(KineticAuto.T_ALLIANCE);
         KineticNamedCommands.clear();
         KineticCommands.setClock(null);
         if (dir != null) deleteAll(dir);
@@ -470,8 +475,55 @@ public class KineticAutoRunnerTest {
         KineticAuto.setAlliance("blue");
         assertEquals("blue", KineticAuto.alliance());
         assertEquals("blue", routeTopic().get("alliance"));
+        // setAlliance also set the match-wide alliance, which outlives it (TeleOp keeps it)
         KineticAuto.setAlliance(null);
+        assertEquals("blue", Kinetic.alliance());
+        assertEquals("blue", KineticAuto.alliance());
+        // forgotten by robot code: the chooser still shows the alliance in use (blue), so it stays until someone picks
+        Kinetic.setAlliance(null);
+        assertEquals("blue", KineticAuto.alliance());
+        com.kinetic.core.CoreTestAccess.set(KineticCore.get(), KineticAuto.T_ALLIANCE, "Red");
         assertEquals("red", KineticAuto.alliance());
+        assertEquals("red", Kinetic.alliance());
+    }
+
+    @Test
+    public void theMatchWideAllianceWinsOverTheChooserAndTheChooserShowsIt() {
+        KineticAuto.configure(drive, new KineticAuto.Options());
+        assertEquals("red", KineticAuto.alliance());
+        Topic chooser = KineticCore.get().topics().get(KineticAuto.T_ALLIANCE);
+        assertNotNull(chooser);
+        Kinetic.setAlliance("blue");
+        assertEquals("blue", KineticAuto.alliance());
+        assertEquals("Blue", chooser.value());
+    }
+
+    @Test
+    public void aPickOnTheAllianceChooserBecomesTheMatchWideAlliance() {
+        KineticAuto.configure(drive, new KineticAuto.Options());
+        Kinetic.setAlliance("red");
+        assertEquals("red", KineticAuto.alliance());
+        com.kinetic.core.CoreTestAccess.set(KineticCore.get(), KineticAuto.T_ALLIANCE, "Blue");
+        assertEquals("blue", KineticAuto.alliance());
+        assertEquals("blue", Kinetic.alliance());
+    }
+
+    @Test
+    public void aNewMatchWideAllianceEndsAnEarlierSetAlliance() {
+        KineticAuto.configure(drive, new KineticAuto.Options());
+        KineticAuto.setAlliance("blue");
+        assertEquals("blue", KineticAuto.alliance());
+        Kinetic.setAlliance("red"); // the dashboard's alliance chip, through Match/Alliance
+        assertEquals("red", KineticAuto.alliance());
+    }
+
+    @Test
+    public void startingAnAutoFillsAnUnknownMatchWideAlliance() {
+        KineticAuto.configure(drive, new KineticAuto.Options());
+        assertTrue(KineticAuto.load("Test"));
+        KineticAuto.start();
+        assertEquals("red", Kinetic.alliance());
+        KineticAuto.stop();
     }
 
     @Test

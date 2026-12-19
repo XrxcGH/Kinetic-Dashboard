@@ -50,6 +50,7 @@ import {
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
+import { useAllianceView } from './useAllianceView';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
@@ -1828,7 +1829,9 @@ export function FieldView({
   );
 }
 
-function FieldWidget({ config, setConfig, editing }: WidgetProps<FieldConfig>) {
+function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
+  // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
+  const [config, setConfig] = useAllianceView(stored, setStored);
   return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} />;
 }
 

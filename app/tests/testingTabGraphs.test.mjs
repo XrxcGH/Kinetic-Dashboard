@@ -170,8 +170,8 @@ test('default tabs 2: the same layout at every window size, and every tab fills 
     );
     for (const t of l.tabs) assert.deepEqual(gridHoles(t.widgets, 24, 13), [], `${t.name} with ${features.length} features`);
   }
-  // 36 cards with the basic Tuning tab
-  assert.equal(harness([], SIZES[0]).tabs.reduce((n, t) => n + t.widgets.length, 0), 36);
+  // 37 cards with the basic Tuning tab
+  assert.equal(harness([], SIZES[0]).tabs.reduce((n, t) => n + t.widgets.length, 0), 37);
 });
 
 test('default tabs 2: Tuning is one fixed arrangement, with the stated fallbacks (layout.json)', () => {
