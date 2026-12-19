@@ -10,7 +10,8 @@
 //              live robot reports an Autonomous OpMode in INIT), Ready, the 3-2-1, and "Go", where the clock starts.
 //   Sounds     practice/soundCues.ts says what plays when; this store fires the moments of the countdown and of the
 //              running match from its ticker (practice/tones.ts plays them; on by default).  A moment older than
-//              1.5 s when it is reached (a tab that slept) is skipped.
+//              1.5 s when it is reached (a tab that slept) is skipped.  Abort cuts every sound; a running match that
+//              is aborted then plays the abort sound.
 //   Follow     Off by default.  While something shows the clock (`armPracticeClock()`; the Match timer's practice mode
 //              and the Practice page), an AUTONOMOUS OpMode entering RUNNING on the live robot starts a match (after a
 //              countdown, marked against "Go").  Off in competition mode (the app setting; R704/R904): the manual
@@ -53,9 +54,9 @@ import {
   type ClockView,
 } from './clock';
 import { abortFlow, beginSetup, idleFlow, noteEarlyAuto, readyFlow, setCheck, setRobotInit, tickFlow, type ChecklistId, type FlowState } from './matchFlow';
-import { captionAt, countdownSchedule, dueMoments, matchSoundSchedule, type SoundMoment } from './soundCues';
+import { SOUND_FRESH_S, abortMoment, captionAt, countdownSchedule, dueMoments, matchSoundSchedule, type SoundMoment } from './soundCues';
 import { linkAllowed } from './enforcement';
-import { playMoment } from './tones';
+import { playMoment, stopSounds } from './tones';
 
 // ------------------------------------------------------------------------------------------------ store
 
@@ -93,7 +94,7 @@ export function setPracticeClockNow(fn: (() => number) | null): void {
 const now = () => nowFn();
 
 /** Sound moments older than this when they are reached (a tab that slept) are skipped. */
-const SOUND_FRESH_MS = 1500;
+const SOUND_FRESH_MS = SOUND_FRESH_S * 1000;
 
 /** The local time now on the clock's time source (for practice/matchRuntime.ts). */
 export function practiceClockNow(): number {
@@ -236,15 +237,22 @@ export function readyPracticeMatch(): boolean {
   return true;
 }
 
-/** Abort, in any phase: Setup, the countdown, and waiting go back to idle; a running match ends now (after the page's confirmation). */
+/**
+ * Abort, in any phase: Setup, the countdown, and waiting go back to idle; a running match ends now (after the page's
+ * confirmation) and plays the abort sound.  Every sound still playing stops first.
+ */
 export function abortPracticeMatch(): void {
   const { flow, clock } = usePracticeClock.getState();
+  stopSounds();
   if (flow.phase !== 'idle') {
     usePracticeClock.setState({ flow: abortFlow(flow) });
     syncTicker();
     return;
   }
-  dispatch(abortClock(clock, now()));
+  const t = now();
+  const wasRunning = clock.status === 'running' && clock.startLt != null;
+  dispatch(abortClock(clock, t));
+  if (wasRunning && usePracticeClock.getState().clock.aborted) playMoment(abortMoment((t - (clock.startLt ?? t)) / 1000));
 }
 
 /** Adds one of Kinetic's own marks to the running (or just ended) match: practice/matchRuntime.ts. */

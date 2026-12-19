@@ -225,6 +225,16 @@
   min-width: 4ch;
   text-align: right;
 }
+/* One line under the sound controls: sound ready, waiting for a click, or the fallback in use (nothing while off). */
+.pm-sound-status {
+  margin-top: calc(var(--space-1) - var(--space-3));
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-sound-status:empty {
+  display: none;
+}
 /* The 3-2-1 before AUTO (and "Go" while waiting for the robot's START). */
 .pm-digits.countdown {
   color: var(--accent);

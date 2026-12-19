@@ -1,8 +1,8 @@
 # Third-party notices
 
 Kinetic is MIT-licensed. It ships with the open-source packages below, which keep their own licenses. This file lists
-the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing AutoTune bridge. Every other
-package keeps its license file inside the app.
+the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing AutoTune bridge, and the voice of
+the practice match sounds. Every other package keeps its license file inside the app.
 
 | Package | Version | License | How Kinetic uses it |
 | --- | --- | --- | --- |
@@ -32,6 +32,18 @@ the same library.
   c2148e54b456b571238d35cac037d304053d64b2)
 - Package: https://registry.npmjs.org/occt-import-js/-/occt-import-js-0.0.23.tgz
 - Open CASCADE Technology source: https://github.com/Open-Cascade-SAS/OCCT
+
+## Practice match voice (Apache-2.0)
+
+The five spoken lines of practice matches ("Three", "Two", "One", "Go", and "Drivers, pick up your controllers") were
+rendered offline with Kokoro-82M by hexgrad, using its "af_bella" voice. Kokoro-82M is licensed under the Apache
+License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Kinetic ships only these short recordings, not the
+model.
+
+- Model: https://huggingface.co/hexgrad/Kokoro-82M
+
+The other practice match sounds (the charge, buzzer, bells, whistle, chimes, and abort horn) are made by Kinetic's own
+script, `app/scripts/render-sounds.mjs`, and are covered by Kinetic's MIT license.
 
 ## MIT-licensed packages
 

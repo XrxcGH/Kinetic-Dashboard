@@ -21,7 +21,7 @@ With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 
 
 | Part | What it holds |
 |---|---|
-| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Set up match**, **Ready**, and **Abort**, the words of each sound, and the **Sounds** switch with its volume and **Sound files**. |
+| **Clock** | Large field-style digits, the phase with its name, a bar with a tick at each period change and timer cue, **Set up match**, **Ready**, and **Abort**, the words of each sound, and the **Sounds** switch with its volume, **Test sounds**, and **Sound files**. |
 | **Match setup** | **Robots** (**Solo: our robot** or **Two robots**), **Alliance** (**Red** or **Blue**), any per-match choices the season has, the robot link chip, **Follow the robot**, and **Record this match**. |
 | **Scoring** | Groups built from the season rules: **AUTO**, **TELEOP**, **At the end** (the **Review** after the match), and **Fouls**. |
 | **Side panels** | **Robot events**, the **Totals**, **Ranking points**, the reserve counter and **Tip assist** when the season has them, **Events** with **Undo** and notes, and **Save and export**. |
@@ -76,24 +76,31 @@ Every duration and cue comes from the season rules: the periods give AUTO, the t
 
 ## Sounds
 
-**Sounds** are on by default for practice matches. Kinetic plays sounds of its own that sound like the field's, at the same moments. No FIRST audio is shipped or used.
+**Sounds** are on by default for practice matches. Kinetic plays recordings of its own that sound like the field's, at the same moments: a recorded voice for the spoken lines and sound effects made by Kinetic. No FIRST audio is shipped or used.
 
 | Moment | Kinetic's sound |
 |---|---|
 | After **Ready** | A spoken 3-2-1, then "Go". |
-| AUTO starts | A charge. |
+| AUTO starts | A charge, right after "Go". |
 | AUTO ends | A buzzer. |
 | In the transition | The spoken line "Drivers, pick up your controllers", then a spoken "3, 2, 1" before TELEOP. |
 | TELEOP starts | Bells. |
 | The season's endgame cue | A whistle. Other timer cues play the tone the season rules name. |
 | 0:00 | A buzzer. |
+| **Abort match** | A falling horn. |
 
 With the season **None** there is no transition, so the clock runs from AUTO straight into TELEOP: the bells play, and there is no "Drivers, pick up your controllers" and no 3-2-1 before TELEOP.
 
-- **Spoken lines** use your computer's own speech voice, which works offline. On a computer with no voice installed, Kinetic plays a short beep for each number and a two-note tone for the "Drivers" line instead.
+- **Test sounds** plays the charge, then "Drivers, pick up your controllers", so you can set the volume before a match.
+- **Status**: one line under the sound controls says whether sound is ready, waits for your first click, or uses the fallback.
+- **Fallback**: if the recordings cannot play, Kinetic plays simple tones and speaks through your computer's own voice, which works offline. On a computer with no voice installed, it plays a short beep for each number and a two-note tone for the "Drivers" line instead.
 - **Volume** sets how loud the sounds are, and **Sounds** off mutes them all. Your computer's volume and mute apply too.
 - **On screen**: the clock never relies on sound. Every moment is also written under the digits ("3", "Drivers, pick up your controllers", "Final 20 seconds", and so on), and the phase and the cue are always in the phase pill.
-- **Your first click**: computers only let an app start sound after a click or a key press, so Kinetic gets its sound ready on your first click while the Practice Match page or a Match timer in practice mode is on screen (or on **Set up match**).
+- **Your first click**: computers only let an app start sound after a click or a key press, so Kinetic gets its sound ready on your first click while the Practice Match page, a Match timer in practice mode, or a Match timer with its sounds on is on screen (or on **Set up match**).
+
+### Match timer sounds
+
+A **Match timer** in **Match countdown** mode can play the endgame whistle and the buzzer at 0:00 while it follows the robot's OpMode. Turn on **Play the endgame and end sounds** in the card's settings; it is off by default. The whistle plays in TeleOp only. The card uses the **Sounds** switch, the volume, and your own sound files from this page. While a practice match is set up or runs, the practice clock plays the sounds and the card stays silent. A replayed log never plays them, and in competition mode Kinetic reads nothing from the robot, so the card stays silent there too.
 
 ### Use your own sounds
 
