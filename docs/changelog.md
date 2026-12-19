@@ -2,6 +2,17 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.5
+
+- **Run view**: in the desktop app, the laptop's display no longer goes to sleep while a run view counts down or runs with the robot connected, so one person can watch a test from across the room. It can sleep again once the run ends, the run view closes, or the robot disconnects, and Kinetic lets go of it when its window reloads or closes.
+- **Hardware**: the Device Tester runs a motor or a continuous servo with one click, so one person can step back and watch the mechanism. **Run 3 s** counts down 3 s (nothing is sent before 0), runs the motor at the card's power or velocity, and stops it. **Run time**, under **More** on each motor card, sets 1 to 10 s for that motor. The run view shows the countdown, the time used, and a large **STOP**; any key, a click, **STOP**, switching windows, leaving the page, a connection change, the tester stopping, or a guard fault stops the motor sooner. **Done**, **Stopped**, and **Canceled** close by themselves after 3 s, and **Fault** and **Not started** stay with the reason.
+- **Hardware**: the first Device Tester run in each app session waits for **Practice stopping** on the tester card (a practice on another page counts too). With **Require holding the button** on in **Run options**, the motor cards keep hold-to-run. Each motor's current statistics read **Last run** instead of **Last hold**, and the safety banner and the status line say how a run starts and stops.
+- **Hardware**: the **Robot check** card's hands-on tests (**IMU sign**, **Switch**, **Distance**, and **Color**) wait at least 30 s after **Start** so you can walk to the robot, and show the seconds left. The switch's 10 s window starts at its first change. A tick plays for each reading the test expects, and a chime (or the fault sound) when it ends.
+- **Drive Tuning**: the Setup step's safety card no longer has a hub firmware row. The firmware line under the card, with **Update with REV Hardware Client 2**, says it once.
+- **Hardware**: with no expected device names yet, the **Expected names** panel shows one message that says where the names come from, instead of a hint line above a second message.
+- **Tunables** rows keep the same padding on both sides at every window width, and Test Day's **No telemetry yet.** lines up with the rest of the **Live robot** panel.
+- Docs: the Hardware, Tuning, Drive Tuning, and Troubleshooting guides describe the changes above.
+
 ## 1.9.4
 
 - **Side menu**: it fits every window height. Its items get shorter as the window gets shorter, so **Settings** stays in view without scrolling the menu, and in a short window the section names become thin dividers. When the menu still has to scroll (a very short window or a large UI scale), the open page's item scrolls into view and the foot fades while more items are below.

@@ -833,6 +833,14 @@ function __kineticAuditClips() {
         for (const toast of toastBoxes) {
           const tr = inter(R(toast), clipFor(toast));
           if (empty(tr)) continue;
+          // A toast under a full-window layer drawn above it (the run view, .ro-full) is hidden, not covering: it
+          // shows when that layer closes.  Judge it by what is on top at five points inside it.
+          const pts = [[0.5, 0.5], [0.15, 0.25], [0.85, 0.25], [0.15, 0.75], [0.85, 0.75]];
+          const onTop = pts.some(([fx, fy]) => {
+            const hit = document.elementFromPoint(tr.left + (tr.right - tr.left) * fx, tr.top + (tr.bottom - tr.top) * fy);
+            return !!hit && toast.contains(hit);
+          });
+          if (!onTop) continue;
           const hits = [];
           for (const el of targets) {
             if (el.contains(toast)) continue;

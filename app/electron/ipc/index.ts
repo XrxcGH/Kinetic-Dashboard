@@ -12,6 +12,7 @@ import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { PENDING_HANDLERS } from './pending';
 import { pedroAutoTuneHandlers } from './pedroAutoTune';
+import { powerSaveHandlers } from './powerSave';
 import { installLib, projectInfo } from './project';
 import { downloadRobotFile, downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
 import { rrTuningHandlers } from './rrTuning';
@@ -46,6 +47,7 @@ const handlers: Record<Channel, Handler> = {
   ...rrTuningHandlers,
   ...cadHandlers,
   ...templateHandlers,
+  ...powerSaveHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,

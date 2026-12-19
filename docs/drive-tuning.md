@@ -30,7 +30,7 @@ At the top, one line says when the robot is ready; otherwise a banner says what 
 
 One person can run every test. The general rules are in [Starting and stopping a test](tuning.md#starting-and-stopping-a-test); for Drive Tuning:
 
-- Turn the laptop screen toward the test area and keep the Driver Hub in your hand. While a test runs, the run view shows the countdown, the time used, and a large **STOP**, readable from across the room.
+- Turn the laptop screen toward the test area and keep the Driver Hub in your hand. While a test runs, the run view shows the countdown, the time used, and a large **STOP**, readable from across the room. In the desktop app, the laptop's display stays awake while it does.
 - **Practice stop** is on the Setup step's safety card, once per app session.
 - **Stops**: any key, a click, **STOP**, or gamepad **X** stops a test that moves; **STOP** on the Driver Hub always works. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**.
 - **Gamepad remote**: **LB** and **RB** together start the test you picked on the laptop, and **X** stops it. The **Status** column says whether it is ready.
@@ -74,7 +74,7 @@ Use the names from the robot's configuration. For each drive motor, set the name
 
 ### Safety card
 
-The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, the hub firmware (older than 1.8.2, or different on two hubs, gives wrong encoder speeds; update it with the REV Hardware Client), clear floor space, and how to stop a test. Press **Practice stopping**: a 5 s countdown starts and nothing moves. Stop it the way you would stop a real test (for example with **Esc**), and the card says you are ready. Then press **Next: Run tests**. The drill counts once per app session, on every page.
+The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, clear floor space, and how to stop a test. The hub firmware line under the card says whether a hub runs firmware older than 1.8.2 or different firmware from another hub (either gives wrong encoder speeds), with **Update with REV Hardware Client 2**. Press **Practice stopping**: a 5 s countdown starts and nothing moves. Stop it the way you would stop a real test (for example with **Esc**), and the card says you are ready. Then press **Next: Run tests**. The drill counts once per app session, on every page.
 
 With **Require holding the button** on (see [Working alone](#working-alone)), the card asks instead for **I read the safety card, and a teammate knows where STOP is.**
 

@@ -1,10 +1,11 @@
 // Hardware: Robot health first (the Hubs and Loop cards, pages/hardware/HealthSection.tsx), then the robot
 // configuration's devices grouped by type (with Copy device report: plain text, nothing sent), a check of the device
 // names the code expects (one letter or a capital off is the usual mistake), live readings (hardware monitor), and the
-// Device Tester (hold-to-run motor power or velocity in ticks/s with an RPM view, Identify, the sign check, a 10 s strip
-// chart on each card, the paired-motor nudge, the servo range finder, STOP ALL, the current limit, the guard's fault
-// banner with Clear, and each motor's last-hold statistics) through the built-in "Kinetic Device Tester" OpMode
-// (DIAGNOSTICS-SPEC §3.4, §4.5; MECHANISM-TOOLS-SPEC §4.8 (a) to (g)).
+// Device Tester (motor power or velocity in ticks/s with an RPM view, run for a chosen 1 to 10 s from one click after a
+// 3 s countdown so one person can watch the mechanism, or hold-to-run with "Require holding the button"; Identify, the
+// sign check, a 10 s strip chart on each card, the paired-motor nudge, the servo range finder, STOP ALL, the current
+// limit, the guard's fault banner with Clear, and each motor's last-run statistics) through the built-in "Kinetic Device
+// Tester" OpMode (DIAGNOSTICS-SPEC §3.4, §4.5; MECHANISM-TOOLS-SPEC §4.8 (a) to (g); SOLO-TESTING-SPEC §4.6).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   DEVICE_TESTER_CHECKS,
@@ -22,7 +23,7 @@ import {
 } from '@shared/protocol';
 import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
-import { useRobot, useTopicValue } from '../robot/store';
+import { robotRequestsBlocked, useRobot, useTopicValue } from '../robot/store';
 import { useCompetitionOff } from '../robot/selectors';
 import { askConfirm } from '../components/Modal';
 import { Switch } from '../components/Switch';
@@ -33,7 +34,13 @@ import { checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDevi
 import { connectionText } from '../robot/deviceLinks';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
-import { useOpModeActions } from '../components/OpModeRunner';
+import { opModeStopReason, useOpModeActions } from '../components/OpModeRunner';
+import { useCancelInputs, useCountdown } from '../tuning/useCountdown';
+import { RunOverlay } from '../tuning/RunOverlay';
+import { CANCELLED_TEXT, REFUSE_FOCUS, REFUSE_PRACTICE, startFocusOk, type RunViewState } from '../tuning/runModel';
+import { getRunSettings, useRunSession, useRunSettings } from '../tuning/runSettings';
+import { playCue } from '../tuning/runCues';
+import { PracticeStop } from '../tuning/PracticeStop';
 import { Empty, HeadButton, Icon, PanelCard } from '../components/panelKit';
 import { usePersistentState } from '../lib/storage';
 import { errorText } from '../lib/text';
@@ -103,6 +110,17 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
   const check = checkExpectedNames(expected, devices.map((d) => d.name));
   const { results, extra } = check;
   const missing = check.missing.length;
+  const sourceHint = custom
+    ? 'Your own list (saved on this laptop).'
+    : autoSource === 'tunables'
+      ? 'From the robot: the text constants in Hardware groups of the tunables (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
+      : autoSource === 'code'
+        ? `Found in your code: the names passed to hardwareMap in ${fromCode!.files} source file${fromCode!.files === 1 ? '' : 's'} of the project folder.`
+        : fromCode
+          ? 'No hardwareMap names found in the project folder. Press Edit list to type the names your code uses.'
+          : 'Choose the project folder (Code & Deploy) to find the names in your code, or press Edit list to type them.';
+  // With no names, the centered empty state carries the hint (one centered block, not a left-aligned line above it).
+  const showEmpty = !editing && expected.length === 0;
 
   return (
     <PanelCard
@@ -122,34 +140,28 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
       }
     >
       <div className="sp-col" style={{ gap: 12 }}>
-        <div className="row" style={{ gap: 10 }}>
-          {expected.length > 0 &&
-            (!checked ? (
-              <span className="badge off" aria-live="polite">
-                ○ {expected.length} name{expected.length === 1 ? '' : 's'}, not checked yet
-              </span>
-            ) : missing ? (
-              <span className="badge err" aria-live="polite">
-                ✕ {missing} missing
-              </span>
-            ) : (
-              <span className="badge ok" aria-live="polite">
-                ✓ All {expected.length} present
-              </span>
-            ))}
-          <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
-            {custom
-              ? 'Your own list (saved on this laptop).'
-              : autoSource === 'tunables'
-                ? 'From the robot: the text constants in Hardware groups of the tunables (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
-                : autoSource === 'code'
-                  ? `Found in your code: the names passed to hardwareMap in ${fromCode!.files} source file${fromCode!.files === 1 ? '' : 's'} of the project folder.`
-                  : fromCode
-                    ? 'No hardwareMap names found in the project folder. Press Edit list to type the names your code uses.'
-                    : 'Choose the project folder (Code & Deploy) to find the names in your code, or press Edit list to type them.'}
-            {!checked && expected.length > 0 && ' Connect to the robot to check them against its configuration.'}
-          </span>
-        </div>
+        {!showEmpty && (
+          <div className="row" style={{ gap: 10 }}>
+            {expected.length > 0 &&
+              (!checked ? (
+                <span className="badge off" aria-live="polite">
+                  ○ {expected.length} name{expected.length === 1 ? '' : 's'}, not checked yet
+                </span>
+              ) : missing ? (
+                <span className="badge err" aria-live="polite">
+                  ✕ {missing} missing
+                </span>
+              ) : (
+                <span className="badge ok" aria-live="polite">
+                  ✓ All {expected.length} present
+                </span>
+              ))}
+            <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
+              {sourceHint}
+              {!checked && expected.length > 0 && ' Connect to the robot to check them against its configuration.'}
+            </span>
+          </div>
+        )}
         {editing ? (
           <div className="col" style={{ gap: 10 }}>
             <textarea className="textarea mono" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Expected device names, one per line" spellCheck={false} />
@@ -181,7 +193,7 @@ function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: b
           </div>
         ) : expected.length === 0 ? (
           <Empty icon={<StateIcon name="list" size={24} />} title="No expected names yet" page>
-            Press Edit list and type the device names your code uses, one per line.
+            {custom ? 'Press Edit list and type the device names your code uses, one per line.' : sourceHint}
           </Empty>
         ) : (
           <div className="table-box">
@@ -452,6 +464,247 @@ function HoldButton({
   );
 }
 
+// ------------------------------------------------------------------------------------------------ timed run (SOLO-TESTING-SPEC §4.6)
+
+/** The countdown before a timed run sends anything (s). */
+export const TESTER_COUNTDOWN_S = 3;
+/** A timed run's length (s): 1 to 10, 3 until the card's More sets another. */
+export const TESTER_RUN_S = Object.freeze({ min: 1, max: 10, initial: 3 });
+/** How long an ended run view stays before it closes by itself (a fault or a refusal stays until closed). */
+const TESTER_LINGER_MS = 3000;
+export const TESTER_RUN_FAULT = 'The guard stopped the tester. Read the fault message, then press Clear.';
+export const TESTER_RUN_OFF = 'Stopped: the Device Tester OpMode stopped.';
+
+/** A stored run length as whole seconds from 1 to 10 (3 for anything that is not a number). */
+export function testerRunSeconds(v: unknown): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : TESTER_RUN_S.initial;
+  return Math.min(TESTER_RUN_S.max, Math.max(TESTER_RUN_S.min, n));
+}
+
+/** "Ran for 3 s." */
+export function testerDoneText(seconds: number): string {
+  return `Ran for ${seconds} s.`;
+}
+
+type TimedRun = { phase: 'counting' } | { phase: 'running'; at: number } | { phase: 'ended'; end: RunViewState; reason: string };
+
+interface RunProps {
+  name: string;
+  prop?: 'power' | 'velocity';
+  value: number;
+  /** The value as the accessible name says it ("power 0.30", "840 ticks per second"). */
+  valueText: string;
+  /** The value as the run view shows it ("Power +0.30", "+840 ticks/s"). */
+  keyText: string;
+  /** The timed run's length (s). */
+  seconds: number;
+  /** The tester runs, live, outside competition mode. */
+  allowed: boolean;
+  onHeld(h: boolean): void;
+  blocked?: boolean;
+  describedBy?: string;
+}
+
+/**
+ * Timed run: one click, a TESTER_COUNTDOWN_S countdown (useCountdown: nothing is sent while it counts), then the power
+ * (or the velocity in ticks/s) is resent every 200 ms for `seconds`, and 0 is sent twice at the end.  Any key (Space
+ * included), a click, gamepad input, blur, a hidden window, leaving the page, a connection change, the tester stopping,
+ * a latched fault, and unmount stop it; Esc also reaches STOP ALL.  The robot's 1 s dead-man stays.  The first run of
+ * the app session waits for Practice stop.  While `blocked` (the guard's latched fault) the button is disabled and says
+ * why.
+ */
+function TimedRunButton({ name, prop = 'power', value, valueText, keyText, seconds, allowed, onHeld, blocked, describedBy }: RunProps) {
+  const practiced = useRunSession((s) => s.practicedThisSession);
+  const countdown = useCountdown();
+  const [run, setRunState] = useState<TimedRun | null>(null);
+  const runRef = useRef<TimedRun | null>(null);
+  const setRun = (r: TimedRun | null) => {
+    runRef.current = r;
+    setRunState(r);
+  };
+  const resend = useRef<number | null>(null);
+  const endTimer = useRef<number | null>(null);
+  const token = useRef(0);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  // the prop and the length of the run under way: its end stops what its start sent
+  const propRef = useRef(prop);
+  const secondsRef = useRef(seconds);
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
+  const onHeldRef = useRef(onHeld);
+  onHeldRef.current = onHeld;
+  const lastKey = useRef<string | null>(null);
+  const [, setFrame] = useState(0);
+
+  const clearTimers = () => {
+    if (resend.current != null) window.clearInterval(resend.current);
+    if (endTimer.current != null) window.clearTimeout(endTimer.current);
+    resend.current = null;
+    endTimer.current = null;
+  };
+  /** Ends the run: the resend stops and 0 is sent twice when it was running; the run view says why. */
+  const end = (state: RunViewState, reason: string) => {
+    const r = runRef.current;
+    if (!r || r.phase === 'ended') return;
+    if (r.phase === 'running') {
+      clearTimers();
+      const p = propRef.current;
+      sendSet(name, p, 0);
+      window.setTimeout(() => sendSet(name, p, 0), 120);
+      onHeldRef.current(false);
+    }
+    setRun({ phase: 'ended', end: state, reason });
+    // a canceled or refused countdown already played its cue (useCountdown)
+    if (state !== 'cancelled' && state !== 'refused') playCue(state === 'done' ? 'done' : state === 'fault' ? 'fault' : 'stopped', getRunSettings());
+  };
+  const begin = () => {
+    if (runRef.current?.phase !== 'counting') return;
+    const p = propRef.current;
+    const secs = secondsRef.current;
+    const mine = ++token.current;
+    setRun({ phase: 'running', at: performance.now() });
+    onHeldRef.current(true);
+    resend.current = window.setInterval(() => sendSet(name, p, valueRef.current), 200);
+    endTimer.current = window.setTimeout(() => end('done', testerDoneText(secs)), secs * 1000);
+    const refused = (why: string) => {
+      if (token.current === mine && runRef.current?.phase === 'running') end('fault', `${name}: ${why}`);
+    };
+    useRobot
+      .getState()
+      .request({ t: 'hwSet', name, prop: p, value: valueRef.current }, 2000)
+      .then(
+        (r) => !r.ok && refused(r.error ?? 'refused'),
+        (e) => refused(errorText(e)),
+      );
+  };
+  /** The start gate: asked at the click, every second, and again at 0 (focus included). */
+  const gate = (): string | null => {
+    const s = useRobot.getState();
+    if (robotRequestsBlocked(s)) return 'Competition mode is on: the tester sends nothing to the robot.';
+    if (s.status !== 'connected' || s.source !== 'live') return 'Needs a live connection to the robot.';
+    const os = s.opModeState;
+    if (!(os?.name === DEVICE_TESTER_OPMODE && (os.state === 'INIT' || os.state === 'RUNNING'))) return 'Start the Device Tester first.';
+    if (blockedRef.current) return TESTER_RUN_FAULT;
+    if (typeof document !== 'undefined' && !startFocusOk(document)) return REFUSE_FOCUS;
+    return null;
+  };
+  const start = (startKey: string | null) => {
+    if (runRef.current || blockedRef.current || !useRunSession.getState().practicedThisSession) return;
+    propRef.current = prop;
+    secondsRef.current = seconds;
+    setRun({ phase: 'counting' });
+    countdown.start({
+      seconds: TESTER_COUNTDOWN_S,
+      gate,
+      label: name,
+      instruction: 'Step back and watch the mechanism.',
+      startKey,
+      onFire: begin,
+      onCancel: (reason) => end(reason === CANCELLED_TEXT ? 'cancelled' : 'refused', reason),
+      // a stop pressed at 0, before the run's own listeners are installed, still stops it
+      onInputAfterFire: (i) => end('stopped', opModeStopReason(i)),
+    });
+  };
+  const dismiss = () => {
+    const r = runRef.current;
+    if (r?.phase === 'running') return;
+    if (r?.phase === 'counting') countdown.cancel();
+    setRun(null);
+    countdown.reset();
+  };
+
+  const phase = run?.phase;
+  // every stop input while it runs (the countdown's own are useCountdown's)
+  useCancelInputs(phase === 'running', (i) => end('stopped', opModeStopReason(i)));
+  // the run view's clock
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const id = window.setInterval(() => setFrame((x) => x + 1), 200);
+    return () => window.clearInterval(id);
+  }, [phase]);
+  // a latched fault, or the tester stopping, ends a countdown or a run
+  useEffect(() => {
+    const why = blocked ? TESTER_RUN_FAULT : !allowed ? TESTER_RUN_OFF : null;
+    if (!why) return;
+    if (runRef.current?.phase === 'counting') countdown.cancel(why);
+    else if (runRef.current?.phase === 'running') end(blocked ? 'fault' : 'stopped', why);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked, allowed]);
+  // an ended run view closes by itself after a moment, unless it shows a fault or a refusal
+  const ended = run?.phase === 'ended' ? run.end : null;
+  useEffect(() => {
+    if (ended !== 'done' && ended !== 'stopped' && ended !== 'cancelled') return;
+    const h = window.setTimeout(dismiss, TESTER_LINGER_MS);
+    return () => window.clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended]);
+  // unmount (leaving the page): the resend stops and 0 is sent twice
+  useEffect(
+    () => () => {
+      if (runRef.current?.phase !== 'running') return;
+      clearTimers();
+      const p = propRef.current;
+      sendSet(name, p, 0);
+      window.setTimeout(() => sendSet(name, p, 0), 120);
+      onHeldRef.current(false);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const view: RunViewState | null = !run ? null : run.phase === 'counting' ? 'counting' : run.phase === 'running' ? 'running' : run.end;
+  const overlay = run && view && (
+    <RunOverlay
+      mode="full"
+      state={view}
+      title={name}
+      instruction={run.phase === 'counting' ? countdown.instruction : undefined}
+      keyNumber={keyText}
+      secondsLeft={countdown.secondsLeft}
+      elapsedS={run.phase === 'running' ? Math.min(secondsRef.current, (performance.now() - run.at) / 1000) : undefined}
+      capS={secondsRef.current}
+      legend="powered"
+      reason={run.phase === 'ended' ? run.reason : null}
+      graph={false}
+      onStop={() => (run.phase === 'counting' ? countdown.cancel() : end('stopped', opModeStopReason({ via: 'click', onStop: true })))}
+      onDismiss={dismiss}
+    />
+  );
+  if (blocked)
+    return (
+      <>
+        <button type="button" className="btn sp-hold" disabled aria-describedby={describedBy} title="The guard stopped the tester: press Clear in the fault message first">
+          <Icon name="nogo" size={15} /> Clear the fault to run again
+        </button>
+        {overlay}
+      </>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className="btn sp-hold primary"
+        disabled={!practiced}
+        onKeyDown={(e) => (lastKey.current = e.key)}
+        onClick={(e) => start(e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
+        aria-label={`Run ${name} at ${valueText} for ${seconds} s`}
+        title={practiced ? `Runs it for ${seconds} s after a ${TESTER_COUNTDOWN_S} s countdown. Any key or a click stops it.` : REFUSE_PRACTICE}
+      >
+        <Icon name="play" size={15} /> Run {seconds} s
+      </button>
+      {overlay}
+    </>
+  );
+}
+
+/** A motor card's run control: the timed run, or hold-to-run with "Require holding the button" (Run options). */
+function MotorRun(p: RunProps) {
+  const requireHold = useRunSettings().requireHold;
+  if (requireHold) return <HoldButton name={p.name} prop={p.prop} value={p.value} valueText={p.valueText} onHeld={p.onHeld} blocked={p.blocked} describedBy={p.describedBy} />;
+  return <TimedRunButton {...p} />;
+}
+
 /** Track fill of a .sp-range slider from fraction a to fraction b (0..1), lined up with the thumb's center. */
 function rangeFill(a: number, b: number): React.CSSProperties {
   const at = (f: number) => `calc(11px + (100% - 22px) * ${Math.max(0, Math.min(1, f)).toFixed(4)})`;
@@ -464,8 +717,8 @@ function finite(v: unknown): number | null {
 }
 
 /**
- * The guard's statistics of a motor's last hold (Tester/<motor>/peakA and meanA) and, on the card held last, the lowest
- * hub input voltage of that hold (Tester/MinV).  Nothing until the robot publishes them.
+ * The guard's statistics of a motor's last run (Tester/<motor>/peakA and meanA) and, on the card run last, the lowest
+ * hub input voltage of that run (Tester/MinV).  Nothing until the robot publishes them.
  */
 function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: boolean }) {
   const peak = finite(useTopicValue(motor ? testerTopic(name, 'peakA') : undefined));
@@ -474,8 +727,8 @@ function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: 
   const amps = [peak != null && `peak ${peak.toFixed(1)} A`, mean != null && `average ${mean.toFixed(1)} A`].filter(Boolean);
   if (!amps.length && minV == null) return null;
   return (
-    <div className="sp-dev-stats" role="group" aria-label={`${name} last hold`}>
-      {amps.length > 0 && <span>Last hold: {amps.join(', ')}</span>}
+    <div className="sp-dev-stats" role="group" aria-label={`${name} last run`}>
+      {amps.length > 0 && <span>Last run: {amps.join(', ')}</span>}
       {minV != null && <span>Lowest hub input {minV.toFixed(1)} V</span>}
     </div>
   );
@@ -924,8 +1177,13 @@ function MotorCard({
     setHeld(h);
     if (h) onHold(d.name);
   };
+  const requireHold = useRunSettings().requireHold;
+  const [savedSeconds, setSeconds] = usePersistentState<number>(`kinetic.hw.runSeconds.${d.name}`, TESTER_RUN_S.initial);
+  const seconds = testerRunSeconds(savedSeconds);
+  const allowed = gate.active && gate.canSend;
   const [gateText, gateId] = gateReason(gate);
-  const identifyReason = gateText ?? (blocked ? 'The guard stopped the tester: press Clear in the fault message first' : held ? 'Let go of Hold to run first' : null);
+  const identifyReason =
+    gateText ?? (blocked ? 'The guard stopped the tester: press Clear in the fault message first' : held ? (requireHold ? 'Let go of Hold to run first' : 'Wait for the run to end') : null);
   const identifyDescribedBy = gateText ? gateId : blocked ? describedBy : undefined;
   const commitCpr = () => {
     const n = parseCountsPerRev(cprText);
@@ -984,7 +1242,17 @@ function MotorCard({
               </button>
             ))}
           </div>
-          <HoldButton name={d.name} value={power} valueText={`power ${power.toFixed(2)}`} onHeld={onHeld} blocked={blocked} describedBy={describedBy} />
+          <MotorRun
+            name={d.name}
+            value={power}
+            valueText={`power ${power.toFixed(2)}`}
+            keyText={`Power ${power > 0 ? '+' : power < 0 ? '−' : ''}${Math.abs(power).toFixed(2)}`}
+            seconds={seconds}
+            allowed={allowed}
+            onHeld={onHeld}
+            blocked={blocked}
+            describedBy={describedBy}
+          />
         </>
       ) : (
         <>
@@ -1064,16 +1332,36 @@ function MotorCard({
               );
             })}
           </div>
-          <HoldButton
+          <MotorRun
             name={d.name}
             prop="velocity"
             value={ticks}
             valueText={`${ticks} ticks per second${rpm ? ` (${rpm})` : ''}`}
+            keyText={`${signed(ticks)} ticks/s${rpm ? ` (${rpm})` : ''}`}
+            seconds={seconds}
+            allowed={allowed}
             onHeld={onHeld}
             blocked={blocked}
             describedBy={describedBy}
           />
         </>
+      )}
+      {!requireHold && (
+        <details className="sp-details">
+          <summary>More</summary>
+          <div className="sp-details-body">
+            <label className="sp-dev-field" htmlFor={`${id}-seconds`}>
+              <span className="label">Run time</span>
+              <select id={`${id}-seconds`} className="select small" value={seconds} disabled={held} onChange={(e) => setSeconds(testerRunSeconds(Number(e.target.value)))}>
+                {Array.from({ length: TESTER_RUN_S.max - TESTER_RUN_S.min + 1 }, (_, i) => TESTER_RUN_S.min + i).map((n) => (
+                  <option key={n} value={n}>
+                    {n} s
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
       )}
       {/* the sign check needs an encoder: motors only, not continuous servos */}
       {d.type === 'DcMotor' && <SignCheck name={d.name} reason={identifyReason} describedBy={identifyDescribedBy} />}
@@ -1223,7 +1511,7 @@ function LimitControl({ active, canSend, supported }: { active: boolean; canSend
     const ok = await askConfirm({
       title: 'Turn off the current limit?',
       message:
-        'The tester will not stop a stalled or jammed motor. A stalled motor keeps pulling high current while you hold its button: it can overheat, burn out, or break the mechanism. Brownout and hub checks stay on, and the limit turns back on when the tester stops.',
+        'The tester will not stop a stalled or jammed motor. A stalled motor keeps pulling high current while it runs: it can overheat, burn out, or break the mechanism. Brownout and hub checks stay on, and the limit turns back on when the tester stops.',
       okLabel: 'Turn off the limit',
       danger: true,
     });
@@ -1278,7 +1566,7 @@ function LimitControl({ active, canSend, supported }: { active: boolean; canSend
       {off && (
         <div className="sp-warn err">
           <span aria-hidden>▲</span>
-          <span>Current checks are off until the tester stops: a stalled motor keeps running while you hold its button.</span>
+          <span>Current checks are off until the tester stops: a stalled motor keeps pulling current while it runs.</span>
         </div>
       )}
       {!supported && <div className="sp-note">The robot's Kinetic library has no current limit or fault guard. Update the robot code with the current Kinetic robot library.</div>}
@@ -1335,6 +1623,12 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const pairReason = gateText ?? (fault ? 'The guard stopped the tester: press Clear in the fault message first' : null);
   const pairDescribedBy = gateText ? gateId : fault ? faultId : undefined;
   const monitorOn = useHwMonitor((s) => s.enabled);
+  const requireHold = useRunSettings().requireHold;
+  const practiced = useRunSession((s) => s.practicedThisSession);
+  // Practice stop stays on the card for the rest of this visit once it showed: passing it must not unmount its run view
+  // before it says how it was stopped.  The next visit hides it.
+  const [drill, setDrill] = useState(!practiced);
+  if (!practiced && !drill) setDrill(true);
 
   // Escape = STOP ALL while the tester runs
   useEffect(() => {
@@ -1370,7 +1664,9 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
           </span>
           <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
             {active
-              ? 'The tester OpMode is running. Hold a button to run a motor.'
+              ? requireHold
+                ? 'The tester OpMode is running. Hold a button to run a motor.'
+                : `The tester OpMode is running. Run starts a motor after a ${TESTER_COUNTDOWN_S} s countdown.`
               : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot. Run, identify, and move devices once it runs.`}
           </span>
           {active ? (
@@ -1392,10 +1688,13 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         <div className="sp-banner" role="alert">
           {/* One paragraph, so the sentence runs on after the bold lead-in and wraps to the banner's full width. */}
           <span>
-            <b>⚠ Robot on blocks.</b> Wheels off the floor; hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops
-            everything.
+            <b>⚠ Robot on blocks.</b> Wheels off the floor; hands and cables clear.{' '}
+            {requireHold
+              ? 'Motors run only while you hold the button. Esc or STOP ALL stops everything.'
+              : 'A motor runs for the time on its card, then stops. Any key, a click, or STOP stops it sooner.'}
           </span>
         </div>
+        {!requireHold && drill && <PracticeStop compact />}
         {!has && connected && <div className="sp-note">The robot has no "{DEVICE_TESTER_OPMODE}" OpMode. Update the robot code with the current Kinetic robot library.</div>}
         {otherRunning && (
           <div className="sp-warn">
