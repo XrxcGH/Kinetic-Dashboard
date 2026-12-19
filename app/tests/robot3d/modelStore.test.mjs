@@ -488,7 +488,7 @@ test('the panel: one panels.ts line last, its audit states gated with a made-up 
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import AlignSavePanel from '\.\/AlignStep';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
-  assert.equal(entries.at(-1), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },");
+  assert.equal(entries.at(-1), "  { id: 'poiExport', title: 'Export points', icon: 'code', component: PoiExportPanel },");
   const src = read('src/pages/field3d/AlignStep.tsx');
   assert.match(src, /if \(!started \|\| !canvasAuditOn\(\)\) return;/);
   assert.match(src, /addField3dAuditStates\('s16-align', states\)/);
