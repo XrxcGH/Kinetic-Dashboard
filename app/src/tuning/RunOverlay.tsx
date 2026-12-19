@@ -12,7 +12,9 @@
 // control on purpose: during a powered run every non-modifier key (Tab and Enter included) stops the robot, and that
 // rule wins.
 // The legend names gamepad X only while X really stops the run (a page holds the gamepad remote, it is on, and the
-// library has the gamepad monitor).
+// library has the gamepad monitor), and "X or B" while the robot's own solo rules read them (SOLO-TESTING-SPEC §5 Phase
+// C).  While the robot waits for a gamepad answer, its prompt is the instruction line; in the simulator only, small A, X,
+// and B buttons beside it press those buttons on the simulated gamepad (they never stop the run).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
@@ -43,13 +45,20 @@ export interface RunOverlayProps {
   graph?: boolean;
   /** Render in place instead of through a portal into document.body (default true: a portal). */
   portal?: boolean;
+  /** The robot's solo rules apply to this run: gamepad X and B stop it on the robot itself. */
+  robotStops?: boolean;
+  /** Simulator only: the gamepad buttons that answer the robot's prompt, and what pressing one does. */
+  answers?: { keys: readonly ('a' | 'x' | 'b')[]; onAnswer(key: 'a' | 'x' | 'b'): void } | null;
 }
+
+const ANSWER_NAMES = { a: 'A', x: 'X', b: 'B' } as const;
 
 const ICON: Record<RunViewState, string> = {
   counting: LINE_ICONS.clock,
   running: LINE_ICONS.play,
   push: LINE_ICONS.chevron,
   still: LINE_ICONS.pause,
+  waiting: LINE_ICONS.pause,
   done: LINE_ICONS.check,
   stopped: LINE_ICONS.stop,
   fault: LINE_ICONS.warn,
@@ -66,7 +75,7 @@ function toneOf(state: RunViewState): string {
   if (state === 'done') return 'ok';
   if (state === 'fault') return 'fault';
   if (state === 'stopped' || state === 'cancelled' || state === 'refused') return 'stop';
-  if (state === 'counting') return 'count';
+  if (state === 'counting' || state === 'waiting') return 'count';
   return 'run';
 }
 
@@ -203,7 +212,28 @@ export function RunOverlay(p: RunOverlayProps) {
         <p className="ro-live" aria-live="polite" role="status">
           {announce}
         </p>
-        {(p.reason || p.instruction) && <p className="ro-instruction">{terminal && p.reason ? p.reason : p.instruction}</p>}
+        {(p.reason || p.instruction) && (
+          <p className="ro-instruction">
+            {terminal && p.reason ? p.reason : p.instruction}
+            {!terminal && p.answers && p.answers.keys.length > 0 && (
+              <span className="ro-answers" role="group" aria-label="Simulated gamepad">
+                {p.answers.keys.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className="btn small ro-answer"
+                    data-run-nostop=""
+                    aria-label={`Press ${ANSWER_NAMES[k]} on the simulated gamepad`}
+                    title={`Press ${ANSWER_NAMES[k]} on the simulated gamepad`}
+                    onClick={() => p.answers?.onAnswer(k)}
+                  >
+                    {ANSWER_NAMES[k]}
+                  </button>
+                ))}
+              </span>
+            )}
+          </p>
+        )}
         {p.lines && p.lines.length > 0 && (
           <ul className={`ro-lines${band ? ' ro-lines-band' : ''}`}>
             {p.lines.map((l) => (
@@ -259,7 +289,7 @@ export function RunOverlay(p: RunOverlayProps) {
             </button>
           )}
         </div>
-        {!terminal && <p className="ro-legend">{legendText(p.legend, padStops)}</p>}
+        {!terminal && <p className="ro-legend">{legendText(p.legend, padStops || !!p.robotStops, !!p.robotStops)}</p>}
       </div>
     </div>
   );

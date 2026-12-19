@@ -274,3 +274,23 @@
     transition: none;
   }
 }
+
+/* Simulator only: the A, X, and B buttons that answer the robot's prompt, inline after it (SOLO-TESTING-SPEC §5 Phase C). */
+.ro-answers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: var(--space-3);
+  vertical-align: middle;
+}
+.ro-answer {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.ro-band .ro-answer {
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 14px;
+}

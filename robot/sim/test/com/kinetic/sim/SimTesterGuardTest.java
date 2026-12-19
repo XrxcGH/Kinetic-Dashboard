@@ -123,10 +123,11 @@ public class SimTesterGuardTest {
         // KineticDeviceTester's texts: "<name> <prop> = <value to 3 decimals>", and its stop reply
         assertEquals(Hardware.INTAKE_MOTOR + " power = 0.500", cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
         assertEquals(Hardware.INTAKE_MOTOR + " power = -0.250", cmd(Hardware.INTAKE_MOTOR, "power", -0.25));
-        assertEquals("the reply echoes the value; the power sent is clamped", Hardware.INTAKE_MOTOR + " power = 1.500",
-                cmd(Hardware.INTAKE_MOTOR, "power", 1.5));
+        // solo-c3: a power above the output cap (0.6, the Kinetic default) is sent at the cap, and the reply says so
+        assertEquals("the reply names the power sent within the output cap",
+                Hardware.INTAKE_MOTOR + " power = 0.600, limited by the output cap", cmd(Hardware.INTAKE_MOTOR, "power", 1.5));
         step(1);
-        assertEquals(1.0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        assertEquals(0.6, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
         assertEquals("flywheel velocity = 1000.000", cmd(Hardware.FLYWHEEL, "velocity", 1000));
         assertEquals("Stopping all motors and continuous servos", cmd(null, "stop", 0));
         step(1);
@@ -242,7 +243,13 @@ public class SimTesterGuardTest {
 
     @Test
     public void statisticsTopicsDuringAHold() {
-        cmd(Hardware.FLYWHEEL, "power", 1.0);
+        // solo-c3: full power needs the team's output cap of 1 (the Kinetic default caps the tester at 0.6)
+        com.kinetic.tuning.TuneLimits.setTeamMax(1.0);
+        try {
+            cmd(Hardware.FLYWHEEL, "power", 1.0);
+        } finally {
+            com.kinetic.tuning.TuneLimits.setTeamMax(Double.NaN);
+        }
         step(10);
         assertNull(trip());
         assertEquals(4.25, ((Number) topic("Tester/flywheel/peakA")).doubleValue(), 1e-9);

@@ -56,6 +56,18 @@ Every guard is enforced on the robot; the page only shows it.
 
 The page also refuses to start a test while it is not connected to the live robot (a replay does not count), while competition mode is on, or while **Kinetic Mechanism Tuning** is not in INIT or running. While **Robot on blocks / mechanism free to move** is not checked, a powered test's Start reads **Free to move: start**: pressing it checks the box and starts the test (with **Require holding the button**, check the box first). A run above the test power cap (**Max speed** at 100%, or a burst with a raised power limit) needs the box checked first, then reads **Allow full power: start** once per app session, and its countdown says **Full power**.
 
+### Solo rules on the robot
+
+With robot library 1.9.7 or later, the robot applies these rules itself to every test one person starts (not to **Jog** or a run you hold):
+
+- **Stall**: 0.3 power or more for 0.75 s while the mechanism turns slower than 2% of the motor's top speed stops the test. The robot reads the top speed from the motor type in its configuration, or from a motor whose free speed you typed in Kinetic; without either, it refuses the test and says so.
+- **A before Max speed**: it waits with the motor off until you press **A**, and the prompt names the power. With no **A** in 30 s, the test ends.
+- **Stops**: **X**, **B**, or **BACK** on either gamepad stops a test.
+- **Review**: after a result of a test you stand back or walk up for, **A** keeps it, **X** runs it again, and **B** discards it (the card shows its previous result, with **Undo**). With no answer in 20 s, the result stands. The sweep, **Jog**, and **Setpoint run** have no review.
+- **Output cap**: no test, the **Burst** feeder included, drives a motor above `Kinetic.tuning.maxPower` (0.6 by default; **Max speed** is exempt from the default only). The tuning OpMode's INIT line shows the cap, and the Device Tester keeps every power within it and says so in its reply.
+
+The run view shows the robot's prompt while it waits, and in the simulator small **A**, **X**, and **B** buttons answer it. These rules are not yet hub-tested.
+
 ## Type
 
 The mechanism's name becomes its Java class, `<Name>Mechanism.java`, so it has no spaces. Then pick its type and units:
