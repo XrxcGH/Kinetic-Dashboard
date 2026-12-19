@@ -18,11 +18,11 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 
 | Setting | What it does |
 |---|---|
-| **Team number** | Your FTC team number, up to 6 digits (anything else you type or paste is dropped, so "Team 12345" becomes 12345). It shows as **Team 12345** in the middle of the status bar, and on exported images. |
+| **Team number** | Your FTC team number, up to 6 digits (anything else you type or paste is dropped, so "Team 12345" becomes 12345). It shows as **Team 12345** in the middle of the status bar, and on exported images. While it is empty and the connected robot has an FTC-style name such as `12345-RC`, a **Use 12345 from the robot name** button fills it in when you click it. |
 | **Team name** | Optional, up to 60 characters. It shows on exported images (for example "Team 12345 Robo Rangers") and in the status bar's tooltip. |
-| **Clear** | Empties both. |
+| **Clear** | Empties both. It shows next to **Team name** once either one has a value. |
 
-The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, the robot name, and then the team label before it shortens the connection or hides the battery; the tooltip of the middle of the status bar still has the team.
+The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, and then the team label, before it shortens the connection; the tooltip of the middle of the status bar still has the team.
 
 | Setting | What it does |
 |---|---|
@@ -84,7 +84,7 @@ One Wi-Fi adapter joins one network at a time, so the laptop's built-in Wi-Fi ca
 
 | Setting | What it does |
 |---|---|
-| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. The **Live hub readings** switch on the card overrides it until you quit Kinetic. |
+| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. Each card's **Live hub readings** switch starts from this setting and can turn the hub readings on or off until you close Kinetic. With them off, the hubs show readings only while **Live readings** (top right of the **Hardware** page) is on. |
 | **Warn above (A)** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
 | **Device Tester current limit (A)** | The Device Tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A), and sets each motor's current alert on its hub to it while the tester runs. The **Current limit** field on the tester starts here; a value typed there lasts until you leave the **Hardware** page. Below 2 A is only for checking the guard on a free-spinning motor. See [Current limit and faults](hardware.md#current-limit-and-faults). |
 
@@ -107,9 +107,10 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
-| **Show grid** | Draws the faint grid lines behind the widgets. |
+| **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the widgets. **Automatic** shows them while you build a new layout, until you first lock it. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
-| **Lock layout** | Widgets stay where they are: no moving or resizing. They still work. Same as **L** on the Dashboard. |
+| **Fit to window** | On (the default): every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
+| **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
 Animations follow the system's reduce motion setting; turn that on to switch them off.

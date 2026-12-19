@@ -65,6 +65,9 @@ import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
 import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
+import { setFreeToMoveHandler } from './mechanisms/TestCard';
+import { useGamepadRemote, useRemoteStatus } from '../tuning/useGamepadRemote';
+import { useStopOnLeave } from '../tuning/useStopOnLeave';
 import { removalNotice, unsavedApplied } from '../mechanisms/ownership';
 import './mechanisms/mechanisms.css';
 
@@ -106,6 +109,10 @@ export const useMechPage = create<MechPageState>(() => ({
   createdHere: [],
   onBlocks: {},
 }));
+
+// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move" (SOLO-TESTING-SPEC
+// §2.11); the tick lives here, so Test Day's mechanism checks share it.
+setFreeToMoveHandler((name) => useMechPage.setState((s) => ({ onBlocks: { ...s.onBlocks, [name]: true } })));
 
 const nowIso = () => new Date().toISOString();
 const projectMechanisms = (p: KProject = useAutoBuilder.getState().project): KMechanism[] => p.robot?.mechanisms ?? [];
@@ -296,7 +303,9 @@ function ProjectBar() {
         </p>
         <p className="mx-project-where" title={none ? undefined : locationLabel(location)}>
           {none
-            ? 'Mechanisms are kept in the Auto Builder project. Open your project folder to see the ones set up before.'
+            ? isElectron
+              ? "Mechanisms are kept in the Auto Builder project. Open your project folder, or the robot's copy, to see the ones set up before."
+              : 'Mechanisms are kept in the Auto Builder project. Open it from the robot to see the ones set up before.'
             : location.kind === 'project'
               ? locationLabel(location)
               : 'Saved with the autos on the robot.'}
@@ -308,7 +317,7 @@ function ProjectBar() {
             <Icon name="folder" size={14} /> Open project folder
           </button>
         )}
-        {none && !isElectron && connected && (
+        {none && connected && (
           <button type="button" className="btn small" onClick={() => void openRobot()} disabled={!!busy}>
             <Icon name="robot" size={14} /> Open from the robot
           </button>
@@ -460,6 +469,8 @@ function Rail({ steps, current }: { steps: RailStep[]; current: MechStepId }) {
 // ------------------------------------------------------------------------------------------------ cards
 
 function MechanismCards({ entries, selected, drafting }: { entries: MechanismEntry[]; selected: string | null; drafting: boolean }) {
+  // With no mechanisms yet, the empty state below has the New mechanism button: no second one up here until a draft starts.
+  if (!entries.length && !drafting) return null;
   return (
     <section className="mx-cards" aria-label="Mechanisms">
       <ul className="mx-card-list">
@@ -543,6 +554,8 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const battery = batteryNote(connected ? volts : undefined);
   const position = kinetic ? isPositionType(kinetic.type) : false;
   const limits = kinetic?.limits ?? null;
+  // The gamepad remote's chip lives here, on the status column, never on a test card.
+  const remote = useRemoteStatus();
 
   return (
     <aside className="mx-side" aria-labelledby={titleId}>
@@ -565,6 +578,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
                   : `${MECHANISM_TUNING_OPMODE} is not in INIT.`}
           </SafetyCheck>
           {connected && <SafetyCheck level={battery.level}>{battery.text}</SafetyCheck>}
+          {remote.chip && <SafetyCheck level={remote.ready ? 'ok' : 'unknown'}>{remote.chip}</SafetyCheck>}
         </ul>
         {connected && op.listed && !op.ready && !op.other && !competition && (
           <button
@@ -713,6 +727,10 @@ export default function MechanismsPage() {
   const page = useMechPage((s) => s);
   const live = useLiveDevices();
   useRestoreProject();
+  // One person (SOLO-TESTING-SPEC §2.7, §4.4.9): the gamepad remote (one lease for the page), and leaving the page stops
+  // a running mechanism test.
+  useGamepadRemote();
+  useStopOnLeave('mechanism');
   const { mech, draft, step } = page;
   const entry = draft ? null : findEntry(mech, mech.selected);
   const kinetic = entry?.kinetic ? toV2(entry.kinetic) : null;
@@ -913,8 +931,21 @@ export default function MechanismsPage() {
               ? 'Choose a mechanism above to continue its setup, or start a new one.'
               : 'Start with the mechanism you want to tune first. Kinetic walks you through its devices, a hand calibration, a direction check, and tuning, then writes the code.'}
           </p>
+          {!mech.entries.length && (
+            <ol className="mx-steps" aria-label="The setup steps">
+              {STEP_ORDER.map((id, i) => (
+                <li key={id} className="mx-steps-item">
+                  <span className="mx-steps-num" aria-hidden>
+                    {i + 1}
+                  </span>
+                  {STEP_LABELS[id]}
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="mx-actions">
-            <button type="button" className="btn primary small" onClick={startDraft}>
+            {/* With no mechanisms there is no New mechanism card above, so this button carries its marker. */}
+            <button type="button" className="btn primary small" onClick={startDraft} data-mech-new={mech.entries.length ? undefined : ''}>
               <Icon name="plus" size={14} /> New mechanism
             </button>
             <button type="button" className="btn small" onClick={() => navigate('hardware')} title="Hardware: the robot's configured devices and the Device Tester">

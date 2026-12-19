@@ -1,7 +1,10 @@
 // The one-time "New default tabs" offer (DEFAULT-TABS-SPEC §8).  A layout an older generation of the default layout
 // generator drew, or one with no record (imported, downloaded, or from the robot), is never redrawn: once per layout
 // name, an info toast offers the new tabs, and its dialog lets the user open them as a new layout, reset to them, or
-// keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.
+// keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.  A layout
+// from the robot or a file is not offered until the user edits it (layoutRev.loadedUntouched).  A layout of the slot
+// tabs (generations 2 and 3) gets its own short copy: generation 4 brings one grid that scales to fit
+// (layoutRev.newDefaultsOfferGen).
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Modal } from '../components/Modal';
@@ -10,7 +13,8 @@ import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { DashIcon } from './icons';
 import { listLayouts, readLayoutAutoRecord, saveNow, storeLayout, switchLayout, useLayout, writeLayoutAutoRecord } from './layoutStore';
-import { freeLayoutName, layoutHasSlots, layoutRevAction, markOffered } from './layoutRev';
+import { freeLayoutName, layoutRevAction, loadedUntouched, markOffered, newDefaultsOfferGen } from './layoutRev';
+import { slotDef } from './defaultTabDefs';
 import { layoutSignature, makeDefaultLayout } from './widgetFactory';
 
 /** The name "Open as a new layout" gives the default tabs ("Kinetic defaults 2" and so on when it is taken). */
@@ -19,15 +23,18 @@ export const DEFAULTS_LAYOUT_NAME = 'Kinetic defaults';
 /** How long after the layout loads (or another layout opens) the offer waits, so it does not land on the first paint. */
 const OFFER_DELAY_MS = 1500;
 
-/**
- * Whether the dialog is open.  Kept outside the page: the toast stays until it is closed, so "See them…" may be
- * pressed on another page, which then opens the Dashboard with the dialog.
- */
-const useDialogOpen = create<{ open: boolean }>(() => ({ open: false }));
+/** Which offer the toast and the dialog make: the slot tabs (2) or the scaled grid (4); see newDefaultsOfferGen. */
+type OfferGen = 2 | 4;
 
-function showDialog() {
+/**
+ * Whether the dialog is open, and for which offer.  Kept outside the page: the toast stays until it is closed, so
+ * "See them…" may be pressed on another page, which then opens the Dashboard with the dialog.
+ */
+const useDialogOpen = create<{ open: boolean; gen: OfferGen }>(() => ({ open: false, gen: 2 }));
+
+function showDialog(gen: OfferGen) {
   if (useNav.getState().page !== 'dashboard') navigate('dashboard');
-  useDialogOpen.setState({ open: true });
+  useDialogOpen.setState({ open: true, gen });
 }
 
 /**
@@ -41,7 +48,7 @@ export async function openDefaultsAsNewLayout(): Promise<boolean> {
     const taken = (await listLayouts()).map((e) => e.name);
     taken.push(useLayout.getState().name);
     const name = freeLayoutName(DEFAULTS_LAYOUT_NAME, taken);
-    // Recorded as the untouched default of that name, so it follows the window and the robot like a first start.
+    // Recorded as the untouched default of that name, so it follows the robot like a first start.
     const layout = makeDefaultLayout(undefined, { name });
     await storeLayout(name, layout);
     return await switchLayout(name);
@@ -60,6 +67,7 @@ export function NewDefaultsOffer({ onReset }: { onReset(): Promise<void> }) {
   const loaded = useLayout((s) => s.loaded);
   const name = useLayout((s) => s.name);
   const open = useDialogOpen((s) => s.open);
+  const gen = useDialogOpen((s) => s.gen);
 
   useEffect(() => {
     if (!loaded) return;
@@ -67,27 +75,38 @@ export function NewDefaultsOffer({ onReset }: { onReset(): Promise<void> }) {
       const l = useLayout.getState();
       if (!l.loaded || l.name !== name) return;
       const rec = readLayoutAutoRecord(name);
-      if (layoutRevAction(rec, layoutSignature(l.layout)) !== 'offer') return;
+      const sig = layoutSignature(l.layout);
+      if (layoutRevAction(rec, sig) !== 'offer') return;
+      // A layout exactly as it came from the robot or a file is the team's own: not offered (nor marked) until the
+      // user edits it; the next load after that offers it.
+      if (loadedUntouched(rec, sig)) return;
       // At most once per layout name, whatever the user does with it.
       writeLayoutAutoRecord(name, markOffered(rec));
-      // An empty layout has its own "Use the default layout" button, and a layout that already has the new cards (a
-      // copy of the defaults saved under another name) needs no offer.
-      if (!l.layout.tabs.length || layoutHasSlots(l.layout)) return;
+      // An empty layout has its own "Use the default layout" button, a layout whose slot cards already match today's
+      // slots (a copy of the current defaults saved under another name) needs no offer, and a layout without slot
+      // cards that was already offered the slot tabs is not offered them again.
+      const gen = newDefaultsOfferGen(l.layout, (slot) => slotDef(slot)?.type, rec?.offeredRev);
+      if (gen === null) return;
       notify(
-        "Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs that find your robot's data by themselves. Your tabs stay as they are.",
+        gen === 4
+          ? "Kinetic's default tabs have a new arrangement: fewer, larger cards on one grid that scales to fit the window. Your tabs stay as they are."
+          : "Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs that find your robot's data by themselves. Your tabs stay as they are.",
         'info',
-        { title: 'New default tabs', action: { label: 'See them…', onClick: showDialog } },
+        { title: 'New default tabs', action: { label: 'See them…', onClick: () => showDialog(gen) } },
       );
     }, OFFER_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [loaded, name]);
 
   if (!open) return null;
-  return <NewDefaultsDialog onClose={() => useDialogOpen.setState({ open: false })} onReset={onReset} />;
+  return <NewDefaultsDialog gen={gen} onClose={() => useDialogOpen.setState({ open: false })} onReset={onReset} />;
 }
 
-/** The offer's three choices: open the new tabs as a new layout, reset to them, or keep the current tabs. */
-export function NewDefaultsDialog({ onClose, onReset }: { onClose(): void; onReset(): Promise<void> }) {
+/**
+ * The offer's three choices: open the new tabs as a new layout, reset to them, or keep the current tabs (Keep my tabs
+ * only closes the dialog: the layout is not changed).  `gen` picks the first paragraph (see OfferGen).
+ */
+export function NewDefaultsDialog({ gen = 2, onClose, onReset }: { gen?: OfferGen; onClose(): void; onReset(): Promise<void> }) {
   const [busy, setBusy] = useState(false);
   // The layout the offer is for (not the one "Open as a new layout" switches to).
   const [name] = useState(() => useLayout.getState().name);
@@ -140,10 +159,17 @@ export function NewDefaultsDialog({ onClose, onReset }: { onClose(): void; onRes
         </>
       }
     >
-      <p>
-        Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs. Each card finds its data by what it means, so they work with any robot,
-        and a card with nothing to show says how to send it.
-      </p>
+      {gen === 4 ? (
+        <p>
+          Kinetic's default tabs have a new arrangement: fewer, larger cards that keep their place from tab to tab, on one grid that scales
+          to fit the window without scrolling.
+        </p>
+      ) : (
+        <p>
+          Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs. Each card finds its data by what it means, so they work with any robot,
+          and a card with nothing to show says how to send it.
+        </p>
+      )}
       <p>
         <strong>Open as a new layout</strong> saves your tabs, then opens the new ones as the layout "{newName}". Switch back any time
         in Settings &gt; Layouts.

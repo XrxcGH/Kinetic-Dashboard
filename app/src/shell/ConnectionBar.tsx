@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+import { isConnecting, useRobot } from '../robot/store';
 import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
@@ -28,6 +28,9 @@ import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
+import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
+import { allianceWord, otherAllianceOf } from '../robot/allianceRule';
+import { linkPracticeAlliance } from '../practice/allianceLink';
 
 // Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
 // battery stay; the robot name, round-trip time, and code build move into the "Robot details" popover.
@@ -36,13 +39,14 @@ const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic
 const LV_SHORT_STATUS = 3; // -> "Connected"
 const LV_COMPACT_ADDR = 4; // the address field shrinks to fit the address
 const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar below still says it in words)
-const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the status bar and the details say it)
+const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the details say it)
 const LV_TIGHT = 7; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
  * and recent addresses, connect / disconnect, link status), robot (active OpMode with a global STOP, battery, build),
- * and tools (recording / replay status and the theme switch).  It degrades by levels as the window narrows (see
+ * and tools (recording / replay status and the theme switch).  It is the one place for the robot name, OpMode, round
+ * trip, and battery: the status bar at the bottom does not repeat them.  It degrades by levels as the window narrows (see
  * useFitLevel): nothing is cut or drawn over something else at any width the app supports.
  */
 export function ConnectionBar() {
@@ -75,6 +79,11 @@ export function ConnectionBar() {
   const detailsRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setAddr(typedAddress(host, port, portAuto)), [host, port, portAuto]);
+  // The match-wide alliance (the chip below): load the saved choice, keep it in step with the robot and Practice.
+  useEffect(() => {
+    startMatchAlliance();
+    linkPracticeAlliance();
+  }, []);
   useEffect(() => {
     void getAppSetting<string[]>('recentHosts').then((r) => Array.isArray(r) && setRecent(r.filter((x) => typeof x === 'string')));
   }, []);
@@ -108,13 +117,15 @@ export function ConnectionBar() {
 
   const replay = source === 'replay';
   const connected = status === 'connected';
+  // The reconnect loop reads as connecting: the bar holds "Connecting…" and Disconnect between tries.
+  const connecting = isConnecting(status);
   const hasRobot = connected || replay;
   // Competition mode keeps Kinetic off the robot on purpose (the app setting, or the robot's announcement): not an error.
   const compOff = competitionOff && !connected && !replay;
   const comp = compOff ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host }) : null;
   // The robot app answered on port 8080 but Kinetic did not: the robot's code has no Kinetic library.
   const missingLib = noLibrary && !connected && !replay && !compOff;
-  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : status === 'connecting' ? 'warn live' : 'err';
+  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
   const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
@@ -160,7 +171,7 @@ export function ConnectionBar() {
         ? comp.full
         : missingLib
         ? `No ${PRODUCT} library on the robot`
-        : status === 'connecting'
+        : connecting
           ? 'Connecting…'
           : 'Not connected';
   const statusText = replay
@@ -211,8 +222,9 @@ export function ConnectionBar() {
       : []),
   ];
 
-  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
-  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
+  // Connecting: the small Kinetic loader (the mark drawing in), in the status's amber.
+  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : connecting ? <span className="spinner" /> : '✕';
+  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || connecting ? 'text-warn' : 'muted';
   // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.
@@ -370,6 +382,7 @@ export function ConnectionBar() {
       )}
       <div className="spacer" />
       <div className="connbar-group">
+        <AllianceChip iconOnly={iconOnly} />
         {recording && <RecIndicator startedAt={recStarted} />}
         {replay && (
           <span className="badge info pulse" title="The data on every page comes from a recording">
@@ -493,6 +506,35 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
       </dl>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The match-wide alliance: a Red or Blue chip (the alliance color, a circle for red and a square for blue, and the
+ * word) that swaps the alliance everywhere: the Field cards, Practice, Shooter, and the robot.  While the connected
+ * robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar the word moves
+ * into the label and the tooltip; the shape still tells the two apart.
+ */
+function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
+  const alliance = useMatchAlliance();
+  const locked = useMatchAllianceLocked();
+  const word = allianceWord(alliance);
+  const other = allianceWord(otherAllianceOf(alliance));
+  const tip = locked
+    ? `${word} alliance. Locked while the OpMode runs: stop it, or change the alliance in INIT.`
+    : `${word} alliance for the Field cards, Practice, Shooter, and the robot. Click to switch to ${other}.`;
+  return (
+    <button
+      type="button"
+      className={`btn small connbar-alliance ${alliance}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`}
+      aria-label={locked ? `${word} alliance, locked while the OpMode runs` : `${word} alliance. Switch to ${other}`}
+      aria-disabled={locked || undefined}
+      title={tip}
+      onClick={() => void swapMatchAlliance()}
+    >
+      <span className="connbar-alliance-mark" aria-hidden />
+      {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+    </button>
   );
 }
 

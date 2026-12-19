@@ -3,7 +3,8 @@
 // page's state on its latest render.  The title bar puts them first, under their heading, above the app-wide items.
 import type { DashboardTab } from './types';
 import { GRID_SIZES, GRID_SIZE_LABELS, copyWidgets, redo, saveNow, setAutoSwitch, setSelection, undo, type GridSize } from './layoutStore';
-import { exportLayoutFile, openLayoutFile, saveLayoutToRobot } from './layoutFiles';
+import { exportLayoutFile, openLayoutFile, promptNewLayout, saveLayoutToRobot } from './layoutFiles';
+import { offerCardsForRobot } from './widgetFactory';
 import { DashIcon } from './icons';
 import type { MenuDef } from '../shell/MenuBar';
 import type { MenuId, PageContribution } from '../shell/titlebar/titlebarStore';
@@ -30,10 +31,13 @@ export interface DashMenuContext {
   panelTab: SidePanelTab;
   showGrid: boolean;
   gridSize: GridSize;
+  /** The Fit to window app setting (layoutSettings FIT_TO_WINDOW_KEY). */
+  fitToWindow: boolean;
   autoSwitch: boolean;
   togglePanelTab(t: SidePanelTab): void;
   setShowGrid(on: boolean): void;
   setGridSize(px: number): void;
+  setFitToWindow(on: boolean): void;
   paste(): void;
   toggleLock(): void;
   importTabs(): Promise<void>;
@@ -55,6 +59,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
       id: 'file',
       label: 'File',
       items: () => [
+        { label: 'New layout…', icon: <DashIcon name="plus" />, shortcut: 'Ctrl+N', desc: 'One empty tab; this layout stays saved', onSelect: () => void promptNewLayout() },
         { label: 'Open from a file…', icon: <DashIcon name="folder" />, shortcut: 'Ctrl+O', desc: 'A layout JSON file on this laptop', onSelect: () => void openLayoutFile() },
         { label: 'Save now', icon: <DashIcon name="save" />, shortcut: 'Ctrl+S', desc: 'Layouts also save by themselves', onSelect: () => void saveNow(false) },
         { label: 'Save a copy as a file…', icon: <DashIcon name="export" />, shortcut: 'Ctrl+Shift+S', onSelect: () => void exportLayoutFile() },
@@ -93,7 +98,8 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
           disabled: !selection.length,
           onSelect: () => tab && copyWidgets(tab.id, selection),
         },
-        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: !c.hasClipboard, onSelect: c.paste },
+        // While locked (run mode) the entries that change the arrangement are disabled, like the locked tab strip and cards.
+        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: c.locked || !c.hasClipboard, onSelect: c.paste },
         {
           label: 'Select all widgets',
           icon: <DashIcon name="selectAll" />,
@@ -113,9 +119,11 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
           onSelect: c.toggleLock,
         },
         { kind: 'sep' },
-        { label: 'New tab…', icon: <DashIcon name="plus" />, onSelect: () => void promptNewTab() },
-        { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
-        { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
+        // The "Cards for this robot" note on demand (it stays away from a layout from the robot or a file until it is edited).
+        { label: 'Cards for this robot…', icon: <DashIcon name="fromRobot" />, desc: 'Add cards for data your tabs do not show yet', disabled: c.locked, onSelect: offerCardsForRobot },
+        { label: 'New tab…', icon: <DashIcon name="plus" />, disabled: c.locked, onSelect: () => void promptNewTab() },
+        { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: c.locked || !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
+        { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.locked || c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
       ],
     },
     {
@@ -127,6 +135,13 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         { label: 'Widgets', text: 'Widgets', shortcut: 'A', checked: c.panelShown && c.panelTab === 'widgets', onSelect: () => c.togglePanelTab('widgets') },
         { kind: 'sep' },
         { label: 'Show grid', text: 'Show grid', checked: c.showGrid, onSelect: () => c.setShowGrid(!c.showGrid) },
+        {
+          label: 'Fit to window',
+          text: 'Fit to window',
+          desc: 'Every layout is scaled to fill the window, with no scrolling',
+          checked: c.fitToWindow,
+          onSelect: () => c.setFitToWindow(!c.fitToWindow),
+        },
         { kind: 'title', label: 'Grid size' },
         ...GRID_SIZES.map((px) => ({
           label: `${GRID_SIZE_LABELS[px]} · ${px} px`,

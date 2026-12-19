@@ -4,18 +4,23 @@
 // `practice` mode imports the feature module practice/clockStore.ts (one practice clock for the whole app), so a
 // Dashboard tab can show the practice match.  clockStore imports nothing from widgets or pages.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { LogLevel, LogMsg, OpModeInfo } from '@shared/protocol';
+import type { LogLevel, LogMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
 import { isIdleOpMode } from '../../robot/opMode';
+import { opModeGroups } from '../../lib/opModeOrder';
 import { notify, notifyError } from '../../components/toast';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
-import { armPracticeClock, useFollowActive, usePracticeClockView } from '../../practice/clockStore';
-import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
+import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
+import { flowFace } from '../../practice/matchFlow';
+import { PICK_UP_LINE, timerCueSchedule, toneName } from '../../practice/soundCues';
+import { useTimerCues } from '../../practice/timerCues';
+import '../../practice/matchRuntime';
+import { Check, Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 
 // ------------------------------------------------------------------------------------------------ match timer
 
@@ -26,6 +31,8 @@ interface TimerCfg {
   autoSec?: number;
   teleopSec?: number;
   endgameSec?: number;
+  /** Mode `robot`: play the endgame and end sounds (practice/timerCues.ts).  Off by default. */
+  cues?: boolean;
 }
 
 type TimerTimes = Pick<TimerCfg, 'autoSec' | 'teleopSec' | 'endgameSec'>;
@@ -104,7 +111,10 @@ function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, 
   );
 }
 
-/** The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`). */
+/**
+ * The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`).  With
+ * `cues` on (mode `robot` only), the endgame and end sounds play as the countdown reaches them.
+ */
 function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const timing = useSeasonTiming();
   const seasonEndgame = matchTimerEndgame(timing);
@@ -133,6 +143,15 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const last = !stopwatch && running && seconds <= 10;
   const endgame = !stopwatch && running && !auto && endgameSec != null && seconds <= endgameSec;
   const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
+  const cueTone = timing.cues.find((c) => c.style === 'endgame')?.tone;
+  const cueSchedule = useMemo(
+    () => timerCueSchedule({ auto, totalS: total, endgameS: endgameSec, endgameLabel, endgameTone: cueTone ? toneName(cueTone) : undefined }),
+    [auto, total, endgameSec, endgameLabel, cueTone],
+  );
+  // Live robot only: a replay or a log scrubbed past 0:00 never sounds.  A practice match plays its own sounds.
+  const live = useRobot((s) => s.source === 'live');
+  const practiceBusy = usePracticeClock((s) => s.clock.status === 'running' || s.flow.phase !== 'idle');
+  useTimerCues(!stopwatch && live && !!config.cues, running ? `${state!.name}:${state!.ts}` : null, elapsed, cueSchedule, practiceBusy);
 
   let phase: string;
   if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
@@ -162,20 +181,36 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
  * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
- * no special case).  While it is on screen, an Autonomous OpMode start on the robot starts the match (Follow the robot),
- * unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows the season.
+ * no special case).  It shares the Practice page's flow: Setup, the 6 s countdown after Ready ("6" to "1", then
+ * "Go"), and the match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
+ * (practice/matchRuntime.ts).  With Follow the robot on (off by default), an Autonomous OpMode start on the robot starts
+ * the match, unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows
+ * the season.
  */
 function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
   const timing = useSeasonTiming();
   const view = usePracticeClockView(timing);
   const follow = useFollowActive();
+  const flow = usePracticeClock((st) => st.flow);
   useEffect(() => armPracticeClock(), []);
+  const face = flowFace(flow, practiceClockNow());
+  const caption = practiceCaption();
+  // The spoken lines are written in the pill (cues are already in the status text).
+  const spokenLine = caption && (caption === PICK_UP_LINE || /^(\d|Go)$/.test(caption)) ? caption : null;
   const running = view.status === 'running';
   const ended = view.status === 'ended';
   const last = running && view.phase !== 'transition' && view.displayS <= 10;
-  const cls = ended ? 'over' : last ? 'last' : view.endgame ? 'endgame' : view.handsOff ? 'init' : running ? 'running' : 'idle';
-  const phase = view.status === 'ready' ? (follow ? 'Ready · Follows the robot' : 'Ready') : view.statusText;
-  const glyph = ended ? '■' : view.handsOff ? '◐' : running ? '●' : '○';
+  const cls = face ? (flow.phase === 'setup' ? 'idle' : 'init') : ended ? 'over' : last ? 'last' : view.endgame ? 'endgame' : view.handsOff ? 'init' : running ? 'running' : 'idle';
+  const phase = face
+    ? face.label
+    : view.status === 'ready'
+      ? follow
+        ? 'Ready · Follows the robot'
+        : 'Ready'
+      : spokenLine && running
+        ? `${view.phaseLabel} · ${spokenLine}`
+        : view.statusText;
+  const glyph = face ? (flow.phase === 'setup' ? '○' : '◐') : ended ? '■' : view.handsOff ? '◐' : running ? '●' : '○';
   const shown = Math.max(0, Math.ceil(view.displayS - 1e-6));
   const m = Math.floor(shown / 60);
   const s = shown % 60;
@@ -184,10 +219,10 @@ function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
       cls={cls}
       phase={phase}
       glyph={glyph}
-      text={view.clockText}
-      left={view.status === 'ready' ? 1 : clamp(1 - view.progress, 0, 1)}
+      text={face?.digits ?? view.clockText}
+      left={view.status === 'ready' || face ? 1 : clamp(1 - view.progress, 0, 1)}
       bar
-      label={`Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
+      label={face?.digits ? `Practice match countdown, ${face.digits}` : `Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
       width={width}
       height={height}
     />
@@ -213,7 +248,7 @@ const ROBOT_MODE_HINT = 'The countdown starts when an OpMode starts; the stopwat
 const MODE_HINTS: Record<TimerCfg['mode'], string> = {
   robot: ROBOT_MODE_HINT,
   stopwatch: ROBOT_MODE_HINT,
-  practice: 'The whole practice match. It starts when an Autonomous OpMode starts, unless competition mode is on.',
+  practice: 'The whole practice match. Start it on the Practice Match page with Set up match and Ready, or turn on Follow the robot there to start it with the robot’s Autonomous START.',
 };
 
 /** "AUTO <n> s, Transition <n> s, and TELEOP <n> s" from the season timing (the period labels and lengths). */
@@ -261,6 +296,14 @@ function MatchTimerSettings({ config, setConfig }: { config: TimerCfg; setConfig
             </Field>
           </FieldGrid>
           <span className="hint bw-field-hint">Leave a number empty to follow the season rules in Settings &gt; Project.</span>
+          {mode === 'robot' && (
+            <>
+              <Check checked={!!config.cues} onChange={(cues) => setConfig({ cues: cues || undefined })}>
+                Play the endgame and end sounds
+              </Check>
+              <span className="hint bw-field-hint">Uses the sound settings of the Practice Match page.</span>
+            </>
+          )}
         </>
       )}
     </>
@@ -294,7 +337,7 @@ function wrapLineCount(text: string, room: number, size: number, weight: number)
 }
 
 /** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
-function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
+function OpModeControl({ width, height, editing }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
@@ -305,15 +348,18 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
   useEffect(() => {
     if (active?.name) setChoice(active.name);
   }, [active?.name]);
-  const groups = useMemo(() => {
-    const out: Record<string, OpModeInfo[]> = {};
-    for (const o of opModes) {
-      if (o.flavor === 'SYSTEM') continue;
-      const key = `${o.flavor === 'AUTONOMOUS' ? 'Autonomous' : 'TeleOp'}${o.group ? ` · ${o.group}` : ''}`;
-      (out[key] ||= []).push(o);
-    }
-    return Object.entries(out).sort(([a], [b]) => a.localeCompare(b));
-  }, [opModes]);
+  // TeleOp, then Autonomous; inside each, the pickers' shared group and name order (lib/opModeOrder).
+  const groups = useMemo(
+    () =>
+      (['TELEOP', 'AUTONOMOUS'] as const).flatMap((fl) =>
+        opModeGroups(opModes.filter((o) => o.flavor === fl)).map((g) => ({
+          key: `${fl}|${g.group}`,
+          label: `${fl === 'AUTONOMOUS' ? 'Autonomous' : 'TeleOp'} · ${g.label}`,
+          items: g.items,
+        })),
+      ),
+    [opModes],
+  );
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
@@ -342,13 +388,17 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
   // The hint under the buttons wraps (an OpMode's name can be long): 18 px lines, beside the 24 px state tile when
   // offline (12.5 px semibold) or across the card (12 px).  Layouts by the room there is: micro (one row), compact
   // (two rows; the hint is the tooltip), or full (two rows and the whole hint).
+  // Run mode: while the layout is locked the connected step hint and the step numbers are left out (the state badge
+  // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
+  const stepHint = editing || !connected;
   const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 12.5, connected ? 400 : 600);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
+  const hintRoom = stepHint ? 8 + hintH : 0;
   const micro = height < 52;
   // Full: the list (36), the buttons (28 or more), and the hint, 8 px apart.
-  const compact = height < 104 || height - 36 - 8 - 8 - hintH < 28;
-  const numbered = !compact && width >= 330;
-  const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - 8 - hintH, 28, 60);
+  const compact = height < 104 || height - 36 - 8 - hintRoom < 28;
+  const numbered = !compact && stepHint && width >= 330;
+  const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - hintRoom, 28, 60);
   const stateWord = !connected ? 'Offline' : isRunning ? 'Running' : isInit ? 'INIT' : 'Stopped';
   const step = (n: number) =>
     numbered ? (
@@ -358,19 +408,21 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
     ) : null;
 
   // The OpMode list gets the room it needs first: "Choose an OpMode…" (or the chosen name) must never be cut off.
-  // The state badge beside it shrinks to its mark, then leaves the row (it stays in the accessibility tree).
+  // The state badge beside it drops its mark and keeps the word, then leaves the row (it stays in the accessibility
+  // tree, and the buttons and the tooltip still say the state).  It never shrinks to a bare mark: a small round shape
+  // with no word read like a button (C12).
   const selFont = compact || micro ? 12 : 13;
   const longPlaceholder = 'Choose an OpMode…';
   // Text, the select's 12 px left padding, about 34 px for its arrow and right padding, and slack for the font.
   const selNeed = (text: string) => measureEm(text, 'ui', 400) * selFont + 60;
   const stepW = numbered ? 26 : 0;
   const wordBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 42;
-  const markBadgeW = 30;
+  const plainBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 26;
   const room = width - stepW;
   const need = selNeed(choice || longPlaceholder);
-  const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= markBadgeW ? 'mark' : 'hidden';
+  const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= plainBadgeW ? 'plain' : 'hidden';
   const microInitW = measureEm('INIT', 'ui', 700, 0.03) * 12 + 18;
-  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : markBadgeW);
+  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : plainBadgeW);
   // Truly too narrow (the smallest grid at the smallest size): a shorter placeholder instead of a cut-off one.
   const placeholder = selNeed(longPlaceholder) <= selRoom ? longPlaceholder : 'OpMode…';
 
@@ -388,9 +440,9 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
         {placeholder}
       </option>
       {choice && !opModes.some((o) => o.name === choice) && <option value={choice}>{choice}</option>}
-      {groups.map(([g, list]) => (
-        <optgroup key={g} label={g}>
-          {list.map((o) => (
+      {groups.map((g) => (
+        <optgroup key={g.key} label={g.label}>
+          {g.items.map((o) => (
             <option key={o.name} value={o.name}>
               {o.name}
             </option>
@@ -491,7 +543,7 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
     );
   }
   return (
-    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact ? hint : undefined}>
+    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint ? hint : undefined}>
       <div className="bw-opmode-top">
         {step(1)}
         {select}
@@ -501,10 +553,10 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
           aria-label={`OpMode state: ${stateWord}`}
           title={`OpMode state: ${stateWord}`}
         >
-          {connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />}
+          {badge === 'word' && (connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />)}
           {/* A live region announces its text, not its aria-label: the word stays in it (read out only) when the badge
-              shrinks to its mark. */}
-          {badge === 'word' ? stateWord : <span className="sr-only">{stateWord}</span>}
+              leaves the row. */}
+          {badge === 'hidden' ? <span className="sr-only">{stateWord}</span> : stateWord}
         </span>
       </div>
       <div className="bw-opmode-steps" role="group" aria-label="OpMode controls" style={{ height: btnH }}>
@@ -513,6 +565,7 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
         {stopBtn}
       </div>
       {!compact &&
+        stepHint &&
         (connected ? (
           <span className="hint bw-opmode-hint">{hint}</span>
         ) : (
@@ -541,9 +594,9 @@ function Telemetry({ config, width }: WidgetProps<{ fontSize?: number }>) {
   const live = useRobotLive();
   if (!tel || tel.items.length === 0)
     return live ? (
-      <WidgetState kind="empty" icon="telemetry" title="No telemetry yet" hint="Start an OpMode to see its telemetry here." />
+      <WidgetState kind="empty" icon="telemetry" title="No telemetry yet" hint="Start an OpMode to see its telemetry." />
     ) : (
-      <WidgetState kind="offline" hint="Connect to the robot, then start an OpMode to see its telemetry here." />
+      <WidgetState kind="offline" hint="Connect to the robot, then start an OpMode." />
     );
   const fontSize = clamp(config.fontSize ?? (width > 500 ? 15 : 13), 11, 48);
   return (
@@ -637,9 +690,9 @@ function LogWidget({ config }: WidgetProps<LogCfg>) {
   }, [shown]);
   if (shown.length === 0)
     return live ? (
-      <WidgetState kind="empty" icon="list" title="No messages yet" hint="Robot messages at this level show up here as they arrive." />
+      <WidgetState kind="empty" icon="list" title="No messages yet" hint="Messages at this level show up here." />
     ) : (
-      <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its messages." />
+      <WidgetState kind="offline" hint="Connect to the robot, or replay a recording." />
     );
   // Robot clock to wall clock, rounded to 100 ms so the memoized rows do not all re-render for clock drift; the time
   // shows whole seconds.
@@ -730,9 +783,9 @@ function Alerts({ id }: WidgetProps<Record<string, never>>) {
   };
   if (alerts.length === 0)
     return live ? (
-      <WidgetState kind="clear" title="All clear" hint="Messages the robot sends with Kinetic.notify(...) stay here until you dismiss them." />
+      <WidgetState kind="clear" title="All clear" hint="Kinetic.notify(...) messages stay here until you dismiss them." />
     ) : (
-      <WidgetState kind="offline" hint="Alerts the robot sends with Kinetic.notify(...) show up here while connected." />
+      <WidgetState kind="offline" hint="Connect to the robot to see its alerts." />
     );
   const offset = Date.now() - robotNowMs();
   return (

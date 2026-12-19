@@ -4,7 +4,7 @@ import type { BuildInfo } from '@shared/protocol';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
-import { robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
+import { isConnecting, robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
 import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
 import { dirName, joinPath } from '../../lib/paths';
@@ -25,7 +25,7 @@ export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void
   const run = async (what: 'fetch' | 'pull') => {
     const r = what === 'fetch' ? await native.git.fetch(dir) : await native.git.pull(dir);
     if (r.ok) notify(`${what === 'fetch' ? 'Fetched' : 'Pulled'}: ${(r.stdout + r.stderr).trim().split('\n').pop() || 'done'}`, 'ok');
-    else notify((r.stderr || r.stdout).trim(), 'err', { title: `git ${what} failed` });
+    else notify((r.stderr || r.stdout).trim(), 'err', { title: `Git ${what} failed` });
     ctx.reload();
   };
   const clone = async () => {
@@ -111,7 +111,7 @@ export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void
           <input
             className="input mono"
             style={{ flex: '0 1 150px' }}
-            placeholder="branch (optional)"
+            placeholder="Branch (optional)"
             aria-label="Branch to clone (optional)"
             value={cloneBranch}
             onChange={(e) => setCloneBranch(e.target.value)}
@@ -207,10 +207,10 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="cd-actions">
-        <span className={`badge ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'off'}`}>
+        <span className={`badge ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`}>
           {status === 'connected'
             ? `✓ Connected to ${host}${overUsb ? ' over USB' : ''}`
-            : status === 'connecting'
+            : isConnecting(status)
               ? `… Connecting to ${host}${overUsb ? ' over USB' : ''}`
               : `✕ Not connected (${host})`}
         </span>
@@ -224,13 +224,13 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
             <dl className="cd-kv">
               <dt>Commit</dt>
               <dd>
-                <code className="chip">{build.commit?.slice(0, 7) ?? 'unknown'}</code> {build.message ?? ''}
+                <code className="chip">{build.commit?.slice(0, 7) ?? 'Unknown'}</code> {build.message ?? ''}
               </dd>
               <dt>Branch</dt>
-              <dd className="mono">{build.branch ?? 'unknown'}</dd>
+              <dd className="mono">{build.branch ?? 'Unknown'}</dd>
               <dt>Built</dt>
               <dd>
-                {build.time ? formatWhen(build.time) : 'unknown'}
+                {build.time ? formatWhen(build.time).replace(/^./, (c) => c.toUpperCase()) : 'Unknown'}
                 {build.user ? ` by ${build.user}` : ''}
                 {build.host ? ` on ${build.host}` : ''}
               </dd>

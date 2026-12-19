@@ -47,7 +47,12 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.8.3";
+    public static final String VERSION = "1.9.6";
+    /**
+     * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
+     * {@code SoloRunFeature}).
+     */
+    public static final int SOLO_RUN_VERSION = 1;
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";
@@ -133,6 +138,16 @@ public final class KineticCore {
     private final AtomicInteger clientIds = new AtomicInteger();
     private final ArrayDeque<String> logRing = new ArrayDeque<String>();
     private static final int LOG_RING_SIZE = 200;
+    /** Number of the last line put in logRing (guarded by logRing): a client skips a broadcast its sync replayed. */
+    private long logSeq;
+    /** A connection is logged once it has lasted this long; shorter ones are only counted (CONNECT_SUMMARY_MS). */
+    static final long CONNECT_LOG_MIN_MS = 2000;
+    /** At most one line per this long sums up the short connections (a browser or capture tool reconnecting). */
+    static final long CONNECT_SUMMARY_MS = 60000;
+    // connection log state (guarded by connLogLock): each WsClient.connLog, and the short connections not yet summed up
+    private final Object connLogLock = new Object();
+    private int shortConnections;
+    private long shortSinceMs;
     private final AutoFiles autoFiles = new AutoFiles(this);
 
     private volatile boolean running;
@@ -180,6 +195,8 @@ public final class KineticCore {
     private volatile WsClient testClient;
     private volatile String lastTestKind;
     private volatile String tuningAdvertised = "";
+    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold (SOLO-TESTING-SPEC §5 Phase C). */
+    private volatile boolean soloRequireHold;
 
     // hello
     private volatile String robotName = "Robot Controller";
@@ -257,12 +274,18 @@ public final class KineticCore {
         final String json;
         final boolean droppable;
         final int sync; // 0 = message, 1 = initial sync, 2 = re-sync
+        final long logSeq; // the line's number in logRing; 0 = not a log line kept in the ring
 
         Out(WsClient target, String json, boolean droppable, int sync) {
+            this(target, json, droppable, sync, 0);
+        }
+
+        Out(WsClient target, String json, boolean droppable, int sync, long logSeq) {
             this.target = target;
             this.json = json;
             this.droppable = droppable;
             this.sync = sync;
+            this.logSeq = logSeq;
         }
     }
 
@@ -1049,13 +1072,15 @@ public final class KineticCore {
             }
             String json = Json.write(Json.obj("t", "log", "ts", round3(now()), "level", lv, "src", s, "msg", m));
             boolean transient_ = "notify".equals(s) || "selectTab".equals(s);
+            long seq = 0;
             if (!transient_) {
                 synchronized (logRing) {
+                    seq = ++logSeq;
                     logRing.addLast(json);
                     while (logRing.size() > LOG_RING_SIZE) logRing.removeFirst();
                 }
             }
-            if (running) outbox.add(new Out(null, json, !transient_, 0));
+            if (running) outbox.add(new Out(null, json, !transient_, 0, seq));
             LogSink sink = logSink;
             if (sink != null) sink.log(lv, s, m);
         } catch (Throwable ignored) {
@@ -1257,6 +1282,7 @@ public final class KineticCore {
         features.put("diag", hardwareMonitor instanceof HubMonitor);
         features.put("logsFull", true);
         features.put("tuning", tuningKinds());
+        features.put("soloRun", Json.obj("version", SOLO_RUN_VERSION, "requireHold", soloRequireHold));
         SimHandler sh = simHandler;
         if (sh != null) {
             features.put("simFaults", safeBool(sh, true));
@@ -1323,7 +1349,13 @@ public final class KineticCore {
             if (a != null) {
                 try {
                     byte[] b = a.read("kinetic/build.json");
-                    if (b != null) buildInfo = Json.parseObject(new String(b, WsCodec.UTF8));
+                    if (b != null) {
+                        Map<String, Object> m = Json.parseObject(new String(b, WsCodec.UTF8));
+                        // an empty user or computer name says nothing: leave it out rather than send ""
+                        if ("".equals(m.get("user"))) m.remove("user");
+                        if ("".equals(m.get("host"))) m.remove("host");
+                        buildInfo = m;
+                    }
                 } catch (Throwable t) {
                     logInternal("warn", "Cannot read kinetic/build.json: " + t.getMessage());
                 }
@@ -1363,6 +1395,7 @@ public final class KineticCore {
             }
             try {
                 tick();
+                connectionLogTick(t0);
                 if (t0 - lastTunablePoll >= 1000) {
                     lastTunablePoll = t0;
                     List<String> changed = tunables.pollChanged();
@@ -1411,7 +1444,8 @@ public final class KineticCore {
                 o.target.send(o.json, o.droppable);
             } else {
                 for (WsClient c : clients) {
-                    if (c.synced) c.send(o.json, o.droppable);
+                    // a log line the client's sync already replayed from the ring is not sent again
+                    if (c.synced && (o.logSeq == 0 || o.logSeq > c.logFloor)) c.send(o.json, o.droppable);
                 }
             }
         }
@@ -1466,6 +1500,7 @@ public final class KineticCore {
             List<String> logs;
             synchronized (logRing) {
                 logs = new ArrayList<String>(logRing);
+                c.logFloor = logSeq;
             }
             for (String l : logs) c.send(l, true);
         }
@@ -1570,7 +1605,7 @@ public final class KineticCore {
         clients.add(c);
         outbox.add(new Out(c, null, false, 1));
         c.startWriter();
-        logInternal("info", "Dashboard connected from " + c.remote);
+        // "Dashboard connected" is logged once the connection lasts CONNECT_LOG_MIN_MS (connectionLogTick)
         c.readLoop(in); // blocks until the connection closes
     }
 
@@ -1583,7 +1618,40 @@ public final class KineticCore {
         synchronized (monitorLock) {
             monitorLeases.remove(c);
         }
-        logInternal("info", "Dashboard disconnected (" + c.remote + ")");
+        // logged under the lock, so a connect line written by connectionLogTick always comes before this one
+        synchronized (connLogLock) {
+            boolean logged = c.connLog == 1;
+            boolean lasted = logged || System.currentTimeMillis() - c.connectedMs >= CONNECT_LOG_MIN_MS;
+            c.connLog = 2;
+            if (!lasted) {
+                if (shortConnections == 0) shortSinceMs = System.currentTimeMillis();
+                shortConnections++;
+                return;
+            }
+            if (!logged) logInternal("info", "Dashboard connected from " + c.remote);
+            logInternal("info", "Dashboard disconnected (" + c.remote + ")");
+        }
+    }
+
+    /**
+     * Logs each connection once it has lasted CONNECT_LOG_MIN_MS, and at most once per CONNECT_SUMMARY_MS the number of
+     * shorter ones, so a browser or capture tool that reconnects often does not fill the log (broadcaster thread).
+     */
+    void connectionLogTick(long nowMs) {
+        synchronized (connLogLock) {
+            for (WsClient c : clients) {
+                if (c.connLog == 0 && !c.isClosed() && nowMs - c.connectedMs >= CONNECT_LOG_MIN_MS) {
+                    c.connLog = 1;
+                    logInternal("info", "Dashboard connected from " + c.remote);
+                }
+            }
+            if (shortConnections > 0 && nowMs - shortSinceMs >= CONNECT_SUMMARY_MS) {
+                int n = shortConnections;
+                shortConnections = 0;
+                logInternal("info", "Dashboard: " + n + (n == 1 ? " short connection" : " short connections")
+                        + " (under " + CONNECT_LOG_MIN_MS / 1000 + " s) in the last minute");
+            }
+        }
     }
 
     private void handleHttp(HttpUtil.Request req, OutputStream out) throws IOException {
@@ -2205,12 +2273,14 @@ public final class KineticCore {
         }
         if (hz <= 0) {
             if (wasOn) {
-                logInternal("info", lapsed ? "Gamepad monitor off: the app stopped renewing it" : "Gamepad monitor off");
+                // a lapse (the app went away without turning it off) stays at info; a page closing it is debug
+                if (lapsed) logInternal("info", "Gamepad monitor off: the app stopped renewing it");
+                else logInternal("debug", "Gamepad monitor off");
             }
             return;
         }
         if (!wasOn) {
-            logInternal("info", "Gamepad monitor on at " + Math.round(hz) + " Hz");
+            logInternal("debug", "Gamepad monitor on at " + Math.round(hz) + " Hz");
             monitorTicks = 0;
             padHasLast[0] = false;
             padHasLast[1] = false;
@@ -2352,7 +2422,7 @@ public final class KineticCore {
             else if (mon instanceof HubMonitor) what = "on at " + hwHz + " Hz: all devices, and the hubs at most "
                     + (int) HUB_MAX_HZ + " Hz";
             else what = "on at " + hwHz + " Hz: all devices";
-            logInternal("info", "Hardware monitor " + what);
+            logInternal("debug", "Hardware monitor " + what);
         }
         hwHubsOnly = hubsOnly;
         hwEnabled = en;
@@ -2565,7 +2635,7 @@ public final class KineticCore {
         String prop = Json.str(m, "prop");
         if (prop == null || prop.isEmpty()) {
             throw new IllegalArgumentException("hwSet needs prop: power, position, velocity, stop, currentLimit,"
-                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable");
+                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch");
         }
         boolean stop = "stop".equals(prop), clear = "clearFault".equals(prop);
         boolean noName = stop || clear || "currentLimit".equals(prop);
@@ -2761,6 +2831,25 @@ public final class KineticCore {
         }
     }
 
+    /**
+     * Sets {@code hello.features.soloRun.requireHold} (robot code's {@code Kinetic.tuning.requireHold}): the app uses the
+     * hold-to-run control for every powered test, and the tuning runner refuses a powered test started any other way.
+     * Connected apps get a fresh hello when it changes.
+     */
+    public void setSoloRequireHold(boolean on) {
+        if (soloRequireHold == on) return;
+        soloRequireHold = on;
+        refreshTuningFeatures();
+    }
+
+    /**
+     * {@code hello.features.soloRun.requireHold}: false unless robot code called
+     * {@code Kinetic.tuning.requireHold(true)}.
+     */
+    public boolean soloRequireHold() {
+        return soloRequireHold;
+    }
+
     /** {@code hello.features.tuning}: the kinds whose handler accepts commands right now, drive first. */
     List<String> tuningKinds() {
         List<String> out = new ArrayList<String>();
@@ -2777,11 +2866,12 @@ public final class KineticCore {
 
     /**
      * Sends a fresh hello (with the initial-sync state, so the app's lists stay whole) to every synced client when
-     * {@code hello.features.tuning} or the simulator features changed since the last advertisement.
+     * {@code hello.features.tuning}, the simulator features, or {@code hello.features.soloRun} changed since the last
+     * advertisement.
      */
     private void refreshTuningFeatures() {
         SimHandler sh = simHandler;
-        String sig = joinList(tuningKinds()) + (sh == null ? "" : "|sim");
+        String sig = joinList(tuningKinds()) + (sh == null ? "" : "|sim") + (soloRequireHold ? "|hold" : "");
         if (sig.equals(tuningAdvertised)) return;
         tuningAdvertised = sig;
         if (!running) return;

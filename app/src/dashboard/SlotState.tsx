@@ -3,6 +3,7 @@
 //   not connected (no replay)                 offline   "Waiting for the robot"      Connect to the robot to see {label}.
 //   connected, topic list not complete yet    waiting   "No value yet"               Connected. Looking for {label}.
 //   list complete, no OpMode has run yet      empty     "{Label} isn't sent yet"     + Show me how
+//   (while the layout is locked, an empty state is its icon and title, without Show me how: WidgetState run mode)
 //   list complete, an OpMode has run          empty     the catalog's not-found title and hint, + Show me how
 // The robot simply lacks this, which is not an error, so it is 'empty' (accent), never 'missing' (that stays for a
 // topic the user chose that is not published).
@@ -57,7 +58,7 @@ export function SlotState({ bind, compact, className }: SlotStateProps) {
     props = {
       kind: 'empty',
       title: notSentTitle(entry),
-      hint: 'Many robots send this only while an OpMode runs. INIT one, or see how to send it.',
+      hint: 'Many robots send this only while an OpMode runs.',
       icon: 'help',
       action: showHow,
     };

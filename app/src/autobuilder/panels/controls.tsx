@@ -678,7 +678,7 @@ export function NameCombo(p: {
                 onClick={() => choose(s)}
               >
                 <span className="menu-label">{s}</span>
-                {p.known && !p.known.has(s) && <span className="menu-shortcut">not on robot</span>}
+                {p.known && !p.known.has(s) && <span className="menu-shortcut">Not on robot</span>}
               </div>
             ))}
           </div>,

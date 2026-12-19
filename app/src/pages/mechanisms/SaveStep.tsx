@@ -586,7 +586,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
               <span className="mx-save-option-text">
                 <span className="mx-save-option-label">
                   {h === 'limitSwitch' ? `Limit switch${kinetic.limitSwitch ? ` (${kinetic.limitSwitch})` : ''}` : h === 'stall' ? 'Stall homing' : 'Zero here'}
-                  {rec && <span className="mx-tag">{h === 'limitSwitch' ? 'default' : 'recommended'}</span>}
+                  {rec && <span className="mx-tag">{h === 'limitSwitch' ? 'Default' : 'Recommended'}</span>}
                 </span>
                 <span className="mx-save-option-hint">
                   {h === 'limitSwitch'
@@ -1152,7 +1152,7 @@ function HubGuardCard({
           <span className="mx-save-option-text">
             <span className="mx-save-option-label">
               Save the values for the hub&rsquo;s PIDF
-              <span className="mx-tag">recommended</span>
+              <span className="mx-tag">Recommended</span>
             </span>
             <span className="mx-save-option-hint">
               A small class, {plan.ok ? plan.className : 'HubPidf'}.java, with {plan.ok && plan.hub ? 'the hub’s F, P, I, and D starting values from Max speed, ' : ''}the named speeds in ticks per
@@ -1514,7 +1514,7 @@ function PathCCard({
   const measureUnit = kinetic.units === 'ticks' ? null : UNIT_NAMES[kinetic.units];
   /** The Motor forms: setters called on a motor variable (no holder, so no method). */
   const setters = form.calls[0]?.kind === 'setter';
-  const gainName = (g: string) => (g === 'kF' ? (isMotorType(kinetic.type) && !isPositionType(kinetic.type) ? 'kV' : 'none (0)') : g);
+  const gainName = (g: string) => (g === 'kF' ? (isMotorType(kinetic.type) && !isPositionType(kinetic.type) ? 'kV' : 'None (0)') : g);
 
   function typeMax(text: string) {
     setMaxText(text);

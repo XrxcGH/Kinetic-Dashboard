@@ -3,8 +3,9 @@
 // the .ts extension.  The Java mirror is com.kinetic.auto (KineticProject, KineticPath, KineticAutoFile).
 import type {
   AllianceColor, AllianceFlip, AllianceScope, AutoFrame, CollisionMode, DrivetrainType, KAuto, KCommandNode, KConstraints,
-  KConstraintZone, KControllerGains, KEventMarker, KKeepOut, KKeepOutShape, KMechanism, KMotionState, KNamedCommandInfo,
-  KPath, KPid, KPoint, KPointTowardsZone, KPose, KProject, KRobotConfig, KRotationTarget, KWaypoint, Provenance,
+  KConstraintZone, KControllerGains, KEnvelopeExtension, KEventMarker, KKeepOut, KKeepOutShape, KMechanism, KMechanismGoal,
+  KMotionState, KNamedCommandInfo, KNamedCommandPieces, KNamedCommandScores, KPath, KPid, KPoint, KPointTowardsZone, KPose,
+  KProject, KRobotConfig, KRobotEnvelope, KRotationTarget, KWaypoint, Provenance,
 } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
 import { isProvenance } from '../mechanisms/types.ts';
@@ -234,14 +235,35 @@ const PROJECT_KEYS = [
 ] as const;
 const ROBOT_KEYS = [
   'widthIn', 'lengthIn', 'bumperIn', 'drivetrain', 'trackWidthIn', 'wheelbaseIn', 'wheelDiameterIn', 'maxWheelSpeedIn', 'motor',
-  'massLb', 'moiLbIn2', 'trackingOffset', 'mechanisms', 'strafeMultiplier', 'provenance',
+  'massLb', 'moiLbIn2', 'trackingOffset', 'mechanisms', 'strafeMultiplier', 'provenance', 'preload', 'envelope',
 ] as const;
+const ROBOT_BASE_KEYS = ROBOT_KEYS.slice(0, ROBOT_KEYS.length - 1);
+/**
+ * The known robot keys of r: envelope counts only when it has the form Kinetic reads (isRobotEnvelope); any other
+ * envelope value is kept as an unknown key, exactly as the file had it, like a mechanism's non-object kinetic value.
+ * preload is always known: a bad preload is dropped with a warning.
+ */
+const robotKeys = (r: object): readonly string[] => {
+  const env = (r as Obj).envelope;
+  return env === null || isRobotEnvelope(env) ? ROBOT_KEYS : ROBOT_BASE_KEYS; // null = absent, like strafeMultiplier
+};
 /** kinetic is the mechanism tools' object (opaque here); a non-object kinetic value is kept as an unknown key. */
 const MECHANISM_KEYS = ['name', 'xIn', 'yIn', 'headingDeg', 'kinetic'] as const;
 const MECHANISM_BASE_KEYS = MECHANISM_KEYS.slice(0, 4);
 /** The known mechanism keys of m: kinetic counts only when it is an object (Java: Mechanism.kinetic is a map). */
 const mechanismKeys = (m: object): readonly string[] => (isObj((m as Obj).kinetic) ? MECHANISM_KEYS : MECHANISM_BASE_KEYS);
 const CONTROLLER_KEYS = ['translation', 'rotation', 'feedforward'] as const;
+/** namedCommands.<name> keys (PRACTICE-MATCH-SPEC §4.11, AUTO-BUILDER-SPEC §1); every level keeps its unknown keys. */
+const NAMED_KEYS = ['previewSeconds', 'description', 'pieces', 'scores', 'mechanismGoal'] as const;
+const PIECES_KEYS = ['in', 'out', 'element'] as const;
+const SCORES_KEYS = ['achievement', 'target'] as const;
+const GOAL_KEYS = ['mechanism', 'goal', 'waitAtGoal'] as const;
+const GOAL_TARGET_KEYS = ['kind', 'preset', 'value', 'units'] as const;
+const ENVELOPE_KEYS = ['longAxis', 'heightIn', 'extensions'] as const;
+const EXTENSION_KEYS = ['name', 'side', 'mechanism', 'mechanicalMaxIn', 'softwareMaxIn', 'inPerUnit', 'baseIn'] as const;
+const GOAL_KINDS = ['preset', 'position', 'velocity'] as const;
+const LONG_AXES = ['length', 'width'] as const;
+const EXTENSION_SIDES = ['front', 'back', 'left', 'right', 'up'] as const;
 
 /** A deep copy of a JSON value (unknown keys are never shared with the caller's object). */
 function jsonCopy(v: unknown): unknown {
@@ -299,6 +321,8 @@ export function parseCommand(v: unknown, where: string): KCommandNode {
       if (seconds < 0) throw new ParseError(`${where}.seconds must not be negative`);
       return { type: 'wait', seconds };
     }
+    case 'pathfind':
+      return { type: 'pathfind', waypoint: strOr(o.waypoint, ''), rotationDeg: numOr(o.rotationDeg, 0, `${where}.rotationDeg`) };
     default:
       throw new ParseError(`${where}.type is not a command type`);
   }
@@ -403,7 +427,7 @@ function parsePid(v: unknown, where: string, def: KPid): KPid {
   return { kP: numOr(o.kP, def.kP, `${where}.kP`), kI: numOr(o.kI, def.kI, `${where}.kI`), kD: numOr(o.kD, def.kD, `${where}.kD`) };
 }
 
-function parseRobot(v: unknown): KRobotConfig {
+function parseRobot(v: unknown, warnings: string[]): KRobotConfig {
   const d = defaultRobot();
   if (v === undefined || v === null) return d;
   const o = obj(v, 'robot');
@@ -438,7 +462,230 @@ function parseRobot(v: unknown): KRobotConfig {
   };
   if (o.strafeMultiplier !== undefined && o.strafeMultiplier !== null) r.strafeMultiplier = pos(o.strafeMultiplier, 'robot.strafeMultiplier');
   if (isObj(o.provenance)) r.provenance = provenanceOf(o.provenance);
-  return copyExtras(r, o, ROBOT_KEYS);
+  if (o.preload !== undefined && o.preload !== null) {
+    if (isCount(o.preload)) r.preload = o.preload;
+    else warnings.push(`robot.preload must be a whole number of game pieces, 0 or more; it was ignored.`);
+  }
+  if (isRobotEnvelope(o.envelope)) r.envelope = parseEnvelope(o.envelope, warnings);
+  else if (o.envelope !== undefined && o.envelope !== null)
+    warnings.push('robot.envelope does not have a long axis, a height, and a list of extensions, so it is kept as is and not checked.');
+  return copyExtras(r, o, robotKeys(o));
+}
+
+// ------------------------------------------------------------------------------------------------ PRACTICE keys
+// TypeScript only (PRACTICE-MATCH-SPEC §4.11 and §4.14, AUTO-BUILDER-SPEC §1): the robot never reads them, so a bad value
+// never fails the file.  It is dropped with a warning that names it, and every other key is kept.
+
+/** A whole number of game pieces, 0 or more. */
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isName = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * True when v has the robot.envelope form Kinetic reads: a long axis ("length" or "width"), a height above 0 in, and a
+ * list of extensions.  Only such a value is parsed and checked; anything else is kept as is (an unknown key).
+ */
+export function isRobotEnvelope(v: unknown): v is KRobotEnvelope {
+  return (
+    isObj(v) &&
+    typeof v.longAxis === 'string' &&
+    (LONG_AXES as readonly string[]).includes(v.longAxis) &&
+    isFiniteNum(v.heightIn) &&
+    v.heightIn > 0 &&
+    Array.isArray(v.extensions)
+  );
+}
+
+/** robot.envelope when it has the form Kinetic reads, else null (the envelope checks use this, never the raw key). */
+export function robotEnvelope(robot: KRobotConfig): KRobotEnvelope | null {
+  return isRobotEnvelope(robot.envelope) ? robot.envelope : null;
+}
+
+function parseEnvelope(o: KRobotEnvelope, warnings: string[]): KRobotEnvelope {
+  const extensions: KEnvelopeExtension[] = [];
+  (o.extensions as unknown[]).forEach((v, i) => {
+    const where = `robot.envelope.extensions[${i}]`;
+    if (!isObj(v) || !isName(v.name) || typeof v.side !== 'string' || !(EXTENSION_SIDES as readonly string[]).includes(v.side)) {
+      warnings.push(`${where} needs a name and a side (front, back, left, right, or up); it was ignored.`);
+      return;
+    }
+    const x: KEnvelopeExtension = { name: v.name, side: v.side as KEnvelopeExtension['side'] };
+    if (v.mechanism !== undefined && v.mechanism !== null) {
+      if (isName(v.mechanism)) x.mechanism = v.mechanism;
+      else warnings.push(`${where}.mechanism must be a mechanism name; it was ignored.`);
+    }
+    for (const k of ['mechanicalMaxIn', 'softwareMaxIn'] as const) {
+      if (v[k] === undefined || v[k] === null) continue;
+      if (isFiniteNum(v[k]) && v[k] >= 0) x[k] = v[k];
+      else warnings.push(`${where}.${k} must be a number of inches, 0 or more; it was ignored.`);
+    }
+    for (const k of ['inPerUnit', 'baseIn'] as const) {
+      if (v[k] === undefined || v[k] === null) continue;
+      if (isFiniteNum(v[k])) x[k] = v[k];
+      else warnings.push(`${where}.${k} is not a number; it was ignored.`);
+    }
+    extensions.push(copyExtras(x, v, EXTENSION_KEYS));
+  });
+  return copyExtras({ longAxis: o.longAxis, heightIn: o.heightIn, extensions }, o, ENVELOPE_KEYS);
+}
+
+function parsePieces(v: unknown, where: string, warnings: string[]): KNamedCommandPieces | undefined {
+  if (!isObj(v)) {
+    warnings.push(`${where} is not an object; it was ignored.`);
+    return undefined;
+  }
+  const pieces: KNamedCommandPieces = {};
+  if (v.in !== undefined && v.in !== null) {
+    if (v.in === 'fill' || isCount(v.in)) pieces.in = v.in;
+    else warnings.push(`${where}.in must be a whole number of game pieces, 0 or more, or "fill"; it was ignored.`);
+  }
+  if (v.out !== undefined && v.out !== null) {
+    if (isCount(v.out)) pieces.out = v.out;
+    else warnings.push(`${where}.out must be a whole number of game pieces, 0 or more; it was ignored.`);
+  }
+  if (v.element !== undefined && v.element !== null) {
+    if (isName(v.element)) pieces.element = v.element;
+    else warnings.push(`${where}.element must be a game piece id from the season pack; it was ignored.`);
+  }
+  return copyExtras(pieces, v, PIECES_KEYS);
+}
+
+function parseScores(v: unknown, where: string, warnings: string[]): KNamedCommandScores | undefined {
+  if (!isObj(v) || !isName(v.achievement)) {
+    warnings.push(`${where} needs an achievement id from the season pack; it was ignored.`);
+    return undefined;
+  }
+  const scores: KNamedCommandScores = { achievement: v.achievement };
+  if (v.target !== undefined && v.target !== null) {
+    if (isName(v.target)) scores.target = v.target;
+    else warnings.push(`${where}.target must be a target name; it was ignored.`);
+  }
+  return copyExtras(scores, v, SCORES_KEYS);
+}
+
+function parseMechanismGoal(v: unknown, where: string, warnings: string[]): KMechanismGoal | undefined {
+  const g = isObj(v) && isObj(v.goal) ? v.goal : null;
+  if (!isObj(v) || !isName(v.mechanism) || !g || typeof g.kind !== 'string' || !(GOAL_KINDS as readonly string[]).includes(g.kind)) {
+    warnings.push(`${where} needs a mechanism name and a goal of kind preset, position, or velocity; it was ignored.`);
+    return undefined;
+  }
+  const kind = g.kind as KMechanismGoal['goal']['kind'];
+  const goal: KMechanismGoal['goal'] = { kind };
+  // the kind's own target (a preset name, else a value) is required: without it the whole goal is dropped, with one reason
+  const has = (x: unknown) => x !== undefined && x !== null;
+  if (kind === 'preset' ? !isName(g.preset) : !isFiniteNum(g.value)) {
+    const bad = kind === 'preset' ? (has(g.preset) ? 'a preset name that is not text' : 'no preset name') : has(g.value) ? 'a value that is not a number' : 'no value';
+    warnings.push(`${where} is a ${kind} goal with ${bad}; it was ignored.`);
+    return undefined;
+  }
+  if (has(g.preset)) {
+    if (isName(g.preset)) goal.preset = g.preset;
+    else warnings.push(`${where}.goal.preset must be a preset name; it was ignored.`);
+  }
+  if (has(g.value)) {
+    if (isFiniteNum(g.value)) goal.value = g.value;
+    else warnings.push(`${where}.goal.value is not a number; it was ignored.`);
+  }
+  if (has(g.units)) {
+    if (typeof g.units === 'string') goal.units = g.units;
+    else warnings.push(`${where}.goal.units must be text; it was ignored.`);
+  }
+  if (has(v.waitAtGoal) && typeof v.waitAtGoal !== 'boolean') warnings.push(`${where}.waitAtGoal must be true or false; it reads as false.`);
+  const out: KMechanismGoal = { mechanism: v.mechanism, goal: copyExtras(goal, g, GOAL_TARGET_KEYS), waitAtGoal: v.waitAtGoal === true };
+  return copyExtras(out, v, GOAL_KEYS);
+}
+
+/** One namedCommands entry: previewSeconds and description as before, the PRACTICE keys, and the unknown keys. */
+function parseNamedCommand(v: Obj, where: string, warnings: string[]): KNamedCommandInfo {
+  const info: KNamedCommandInfo = {};
+  if (typeof v.previewSeconds === 'number' && Number.isFinite(v.previewSeconds) && v.previewSeconds >= 0) info.previewSeconds = v.previewSeconds;
+  if (typeof v.description === 'string') info.description = v.description;
+  if (v.pieces !== undefined && v.pieces !== null) {
+    const pieces = parsePieces(v.pieces, `${where}.pieces`, warnings);
+    if (pieces) info.pieces = pieces;
+  }
+  if (v.scores !== undefined && v.scores !== null) {
+    const scores = parseScores(v.scores, `${where}.scores`, warnings);
+    if (scores) info.scores = scores;
+  }
+  if (v.mechanismGoal !== undefined && v.mechanismGoal !== null) {
+    const goal = parseMechanismGoal(v.mechanismGoal, `${where}.mechanismGoal`, warnings);
+    if (goal) info.mechanismGoal = goal;
+  }
+  return copyExtras(info, v, NAMED_KEYS);
+}
+
+/** The canonical copy of one namedCommands entry (known keys in the interface order, then the unknown keys). */
+export function canonicalNamedCommand(info: KNamedCommandInfo): KNamedCommandInfo {
+  const out: KNamedCommandInfo = {};
+  if (info.previewSeconds !== undefined) out.previewSeconds = info.previewSeconds;
+  if (info.description !== undefined) out.description = info.description;
+  const pc = info.pieces;
+  if (pc) {
+    const pieces: KNamedCommandPieces = {};
+    if (pc.in !== undefined) pieces.in = pc.in;
+    if (pc.out !== undefined) pieces.out = pc.out;
+    if (pc.element !== undefined) pieces.element = pc.element;
+    out.pieces = copyExtras(pieces, pc, PIECES_KEYS);
+  }
+  const sc = info.scores;
+  if (sc) out.scores = copyExtras({ achievement: sc.achievement, ...(sc.target !== undefined ? { target: sc.target } : {}) }, sc, SCORES_KEYS);
+  const mg = info.mechanismGoal;
+  if (mg) {
+    const g = mg.goal;
+    const goal: KMechanismGoal['goal'] = { kind: g.kind };
+    if (g.preset !== undefined) goal.preset = g.preset;
+    if (g.value !== undefined) goal.value = g.value;
+    if (g.units !== undefined) goal.units = g.units;
+    out.mechanismGoal = copyExtras({ mechanism: mg.mechanism, goal: copyExtras(goal, g, GOAL_TARGET_KEYS), waitAtGoal: mg.waitAtGoal === true }, mg, GOAL_KEYS);
+  }
+  return copyExtras(out, info, NAMED_KEYS);
+}
+
+/**
+ * The Project settings edit of a named command's pieces: patch keys set to undefined are removed; a pieces object left
+ * with no keys at all (none known, none unknown) is removed, so a cleared command saves as it did before.
+ */
+export function patchNamedPieces(info: KNamedCommandInfo, patch: Partial<KNamedCommandPieces>): KNamedCommandInfo {
+  const pieces: Obj = { ...(info.pieces ?? {}) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete pieces[k];
+    else pieces[k] = v;
+  }
+  const next: KNamedCommandInfo = { ...info };
+  if (Object.keys(pieces).length) next.pieces = pieces as KNamedCommandPieces;
+  else delete next.pieces;
+  return next;
+}
+
+/** The Project settings edit of a named command's scores: null (or an empty achievement) removes the key. */
+export function patchNamedScores(info: KNamedCommandInfo, scores: KNamedCommandScores | null): KNamedCommandInfo {
+  const next: KNamedCommandInfo = { ...info };
+  if (scores && scores.achievement.trim()) {
+    const out: KNamedCommandScores = { ...(info.scores ?? {}), ...scores, achievement: scores.achievement.trim() };
+    if (!out.target?.trim()) delete out.target;
+    next.scores = out;
+  } else delete next.scores;
+  return next;
+}
+
+function canonicalEnvelope(e: KRobotEnvelope): KRobotEnvelope {
+  const extensions = e.extensions.map((x) =>
+    copyExtras(
+      {
+        name: x.name,
+        side: x.side,
+        ...(x.mechanism !== undefined ? { mechanism: x.mechanism } : {}),
+        ...(x.mechanicalMaxIn !== undefined ? { mechanicalMaxIn: x.mechanicalMaxIn } : {}),
+        ...(x.softwareMaxIn !== undefined ? { softwareMaxIn: x.softwareMaxIn } : {}),
+        ...(x.inPerUnit !== undefined ? { inPerUnit: x.inPerUnit } : {}),
+        ...(x.baseIn !== undefined ? { baseIn: x.baseIn } : {}),
+      },
+      x,
+      EXTENSION_KEYS,
+    ),
+  );
+  return copyExtras({ longAxis: e.longAxis, heightIn: e.heightIn, extensions }, e, ENVELOPE_KEYS);
 }
 
 function parseShape(v: unknown, where: string): KKeepOutShape {
@@ -487,7 +734,7 @@ function parseKeepOut(v: unknown, i: number): KKeepOut {
 function parseProjectObj(o: Obj, warnings: string[]): KProject {
   if (o.version !== 1) throw new ParseError('version must be 1');
   const d = defaultProject();
-  const robot = parseRobot(o.robot);
+  const robot = parseRobot(o.robot, warnings);
   const dc = defaultController();
   const c = isObj(o.controller) ? o.controller : {};
   const ff = isObj(c.feedforward) ? c.feedforward : {};
@@ -497,10 +744,7 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
   if (isObj(o.namedCommands))
     for (const [k, v] of Object.entries(o.namedCommands)) {
       if (!isObj(v)) continue;
-      const info: KNamedCommandInfo = {};
-      if (typeof v.previewSeconds === 'number' && Number.isFinite(v.previewSeconds) && v.previewSeconds >= 0) info.previewSeconds = v.previewSeconds;
-      if (typeof v.description === 'string') info.description = v.description;
-      named[k] = info;
+      define(named, k, parseNamedCommand(v, `namedCommands.${k}`, warnings));
     }
   const keepOut = arr(o.keepOut, 'keepOut').map(parseKeepOut);
   const ids = new Set<string>();
@@ -607,6 +851,8 @@ function cmd(c: KCommandNode): KCommandNode {
       return { type: 'named', name: c.name };
     case 'wait':
       return { type: 'wait', seconds: c.seconds };
+    case 'pathfind':
+      return { type: 'pathfind', waypoint: c.waypoint, rotationDeg: c.rotationDeg };
     default:
       return { type: c.type, children: c.children.map(cmd) };
   }
@@ -707,6 +953,8 @@ export function canonicalProject(p: KProject): KProject {
       ),
       ...(r.strafeMultiplier !== undefined && r.strafeMultiplier !== null ? { strafeMultiplier: r.strafeMultiplier } : {}),
       ...(r.provenance ? { provenance: provenanceOf(r.provenance) } : {}),
+      ...(isCount(r.preload) ? { preload: r.preload } : {}),
+      ...(isRobotEnvelope(r.envelope) ? { envelope: canonicalEnvelope(r.envelope) } : {}),
     },
     holonomic: p.holonomic,
     defaultConstraints: C(p.defaultConstraints),
@@ -736,10 +984,16 @@ export function canonicalProject(p: KProject): KProject {
     })),
     wallMarginIn: p.wallMarginIn,
     collisionMode: p.collisionMode,
-    ...(p.namedCommands && Object.keys(p.namedCommands).length ? { namedCommands: p.namedCommands } : {}),
+    ...(p.namedCommands && Object.keys(p.namedCommands).length ? { namedCommands: canonicalNamedCommands(p.namedCommands) } : {}),
   };
-  copyExtras(out.robot, r, ROBOT_KEYS);
+  copyExtras(out.robot, r, robotKeys(r));
   return copyExtras(out, p, PROJECT_KEYS);
+}
+
+function canonicalNamedCommands(named: Record<string, KNamedCommandInfo>): Record<string, KNamedCommandInfo> {
+  const out: Record<string, KNamedCommandInfo> = {};
+  for (const [k, v] of Object.entries(named)) define(out, k, canonicalNamedCommand(v));
+  return out;
 }
 
 /** robot.provenance with only the vocabulary's tags (AUTO-BUILDER-SPEC, MECHANISM-TOOLS-SPEC §3.8); others are dropped. */

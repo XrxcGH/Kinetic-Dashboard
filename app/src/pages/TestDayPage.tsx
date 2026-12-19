@@ -5,8 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, suggestionCaptureText, type ItemResult, type ItemStatus,
+  type Session,
 } from './testday/session';
+import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
+import { useCheckInput } from './testday/useCheckInput';
 import { useRobot } from '../robot/store';
 import { batteryTopic, useBatteryVolts } from '../robot/selectors';
 import { toNumber } from '../robot/history';
@@ -16,13 +19,15 @@ import { navigate } from '../lib/nav';
 import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
+import { COMPETITION_SETTINGS_PLACE } from '../components/notConnected';
 import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
 import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
 import {
-  AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
+  AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, STARTERS, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
 } from './testday/starter';
+import { COMPETITION_STEP_RE, selfCheckChecklist } from './testday/selfCheck';
 import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksReports, setUpMechanisms } from './testday/MechanismChecks';
 import { useMechCards } from './mechanisms/TestCard';
 import { ItemCard } from './testday/ItemCard';
@@ -141,14 +146,15 @@ export default function TestDayPage() {
     };
   }, [projectDir]);
 
-  // A starter checklist (the test day one, or the mechanism bring-up one with a section per set-up mechanism): written
-  // to its file in the project's docs folder (never over an existing file), or, with no project folder, saved where
-  // the user picks (or opened unsaved when they cancel).
+  // A starter checklist (the test day one, the mechanism bring-up one with a section per set-up mechanism, or the
+  // pre-match self-check with Kinetic's checks on its steps): written to its file in the project's docs folder (never
+  // over an existing file), or, with no project folder, saved where the user picks (or opened unsaved when they cancel).
   const createStarter = async (kind: StarterId = 'testday') => {
     const st = useRobot.getState();
     const live = st.status === 'connected' && st.source === 'live';
     const config = live ? st.devices?.configName : undefined;
-    const text = kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : starterChecklist(live ? st.opModes : [], config);
+    const text =
+      kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : kind === 'selfCheck' ? selfCheckChecklist() : starterChecklist(live ? st.opModes : [], config);
     const name = starterFile(kind);
     const openUnsaved = () => {
       setSource(text);
@@ -156,7 +162,12 @@ export default function TestDayPage() {
       sessionStorage.setItem(UNSAVED_KEY, text);
       sessionStorage.setItem(UNSAVED_NAME_KEY, name);
       setLoadError(null);
-      notify(`Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`, 'info');
+      notify(
+        isElectron
+          ? `Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`
+          : 'Starter checklist opened. In the browser it stays unsaved and exports as a report; the desktop app keeps it in your project.',
+        'info',
+      );
     };
     if (!isElectron) return openUnsaved();
     try {
@@ -299,7 +310,7 @@ export default function TestDayPage() {
         st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : 'OpMode: none',
         Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
-      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(no telemetry: connect to the robot and run the OpMode)'])].join('\n');
+      const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(No telemetry: connect to the robot and run the OpMode)'])].join('\n');
       setSession((s) => {
         if (!s) return s;
         const r = s.results[id];
@@ -333,6 +344,57 @@ export default function TestDayPage() {
     },
     [session, list],
   );
+
+  // Kinetic's suggestions for the steps with auto-checks (DIAGNOSTICS-SPEC §4.8).  Accept, one step or all of them,
+  // sets the status and saves the evidence as a capture through appendCapture, the way addEvidence does (the open
+  // session is written first, then read again); nothing is marked without a click (Q6).
+  const checkIds = useMemo(() => [...new Set(items.flatMap((it) => it.checks ?? []))], [items]);
+  const checkState = useCheckInput(checkIds);
+  const lastSuggestions = useRef<Record<string, Suggestion>>({});
+  const suggestions = useMemo(() => (lastSuggestions.current = keepSameSuggestions(lastSuggestions.current, suggestionsFor(items, checkState.input))), [items, checkState.input]);
+  const acceptable = useMemo(() => (session ? acceptAllIds(items, session.results, suggestions) : []), [items, session, suggestions]);
+  const accept = useCallback(
+    (picks: { id: string; s: Suggestion }[]): number => {
+      if (!session || !list) return 0;
+      const key = session.file;
+      const at = new Date().toISOString();
+      saveSession(session);
+      const kept: { id: string; status: 'pass' | 'fail'; text: string }[] = [];
+      for (const { id, s } of picks) {
+        if (!s.status) continue;
+        if (!acceptSuggestion(key, id, s.status, s.evidence, at, list.title)) kept.push({ id, status: s.status, text: suggestionCaptureText(s.status, s.evidence) });
+      }
+      setSession(loadSession(key, list));
+      if (kept.length) {
+        // the browser storage is full: keep the results in this session (written again when storage has room)
+        setSession((cur) => {
+          if (!cur) return cur;
+          const results = { ...cur.results };
+          for (const k of kept) {
+            const r = results[k.id];
+            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
+          }
+          return { ...cur, results };
+        });
+        notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
+      }
+      return picks.filter((p) => p.s.status).length;
+    },
+    [session, list],
+  );
+  const acceptOne = useCallback((id: string, s: Suggestion) => void accept([{ id, s }]), [accept]);
+  const acceptAll = () => {
+    const n = accept(acceptable.map((id) => ({ id, s: suggestions[id] })));
+    notify(n ? `Accepted ${plural(n, 'suggestion')}. Each one is saved as a capture of its step.` : 'No suggestions to accept.', n ? 'ok' : 'info');
+    // the button goes away with nothing left to accept: keep the focus in the progress panel (next open step) or on
+    // the first accepted step, never lost to the page
+    const first = acceptable[0];
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const to = document.querySelector<HTMLElement>('.td-next-btn') ?? (first ? document.getElementById(`td-${first}`) : null);
+      to?.focus({ preventScroll: true });
+    });
+  };
 
   // A finished mechanism checks report fills the "____ passed, ____ failed" blanks of its step in the open checklist
   // (the bring-up starter's step 4) when it arrives, as a new starter does.  Typed blanks are kept; blanks an earlier
@@ -419,105 +481,150 @@ export default function TestDayPage() {
   // ------------------------------------------------------------------ render
   if (!list || !session) {
     const connected = robotConnected;
-    return (
-      <div className="testday-empty fade-in">
-        <div className="page-header">
-          <h1>Test Day</h1>
-          <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
-        </div>
-        <div className="panel td-welcome">
-          <div className="td-welcome-top">
-            <span className="td-welcome-icon" aria-hidden>
-              <Icon name="clipboard" size={28} />
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
-              <p>
-                Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
-                work through next to the live robot. Results are saved as you go, and they export as a report.
-              </p>
-            </div>
-          </div>
-          <ul className="td-features">
-            {FEATURES.map((f) => (
-              <li key={f.text}>
-                <Icon name={f.icon} />
-                <span>{f.text}</span>
-              </li>
-            ))}
-          </ul>
-          {loadError && (
-            <div className="td-alert" role="alert">
-              <Icon name="alert" />
-              <span>{loadError}</span>
-            </div>
-          )}
-          <div className="row td-welcome-actions">
-            {candidates.length === 0 && (
-              <button
-                className="btn primary"
-                onClick={() => void createStarter()}
-                title={
-                  projectDir
-                    ? `Writes a generic checklist to docs/${AUTO_NAMES[0]} in your project, ready to edit`
-                    : 'Opens a generic checklist: the battery, hardware names, driving, mechanisms, and autonomous'
-                }
-              >
-                <Icon name="plus" /> Create a starter checklist
-              </button>
-            )}
-            {/* hidden only when the project's docs/ already has it (the file createStarter would open) */}
-            {!candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile('mechanisms')}`.toLowerCase()) && (
-              <button
-                className="btn"
-                onClick={() => void createStarter('mechanisms')}
-                title={`A checklist for bringing up each mechanism: devices, calibrate, directions, the mechanism checks, tuning, and saving${
-                  projectDir ? `, written to docs/${starterFile('mechanisms')}` : ''
-                }`}
-                data-testday-starter="mechanisms"
-              >
-                <Icon name="plus" /> Create a mechanism bring-up checklist
-              </button>
-            )}
-            <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
-              <Icon name="folder" /> Open a checklist…
-            </button>
-            <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
-              <Icon name="robot" /> Drive Tuning
-            </button>
-            <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
-              <Icon name="chart" /> Mechanisms
-            </button>
-            {isElectron && !projectDir && (
-              <button className="btn ghost" onClick={() => void chooseProjectDir()}>
-                Choose the project folder
-              </button>
-            )}
-          </div>
+    /** The project's docs/ already has this starter's file (the file createStarter would open). */
+    const hasStarterFile = (id: StarterId) =>
+      candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile(id)}`.toLowerCase());
+    // The starter picker (DIAGNOSTICS-SPEC §4.8, C5): one labeled group with a button per starter in STARTERS, each
+    // hidden when the project already has it (the generic one when the project has any checklist).
+    const starterPicker = STARTERS.some((st) => (st.id === 'testday' ? candidates.length === 0 : !hasStarterFile(st.id))) && (
+      <div className="col td-starters" role="group" aria-labelledby="td-starters-label">
+        <span className="label" id="td-starters-label">
+          Starter checklists
+        </span>
+        <div className="row td-welcome-actions">
           {candidates.length === 0 && (
-            <p className="hint td-welcome-note">
-              {projectDir
-                ? `No checklist in this project yet. The starter covers the battery, hardware names, driving, mechanisms, and autonomous${
-                    connected ? ", and names this robot's OpModes" : ''
-                  }. It is saved as docs/${AUTO_NAMES[0]}, so you can edit it and commit it with your code.`
-                : 'The starter covers the battery, hardware names, driving, mechanisms, and autonomous. Choose the project folder to keep it in docs/TEST_DAY.md.'}
-            </p>
+            <button
+              className="btn primary"
+              onClick={() => void createStarter()}
+              title={
+                projectDir
+                  ? `Writes a generic checklist to docs/${AUTO_NAMES[0]} in your project, ready to edit`
+                  : 'Opens a generic checklist: the battery, hardware names, driving, mechanisms, and autonomous'
+              }
+            >
+              <Icon name="plus" /> Create a starter checklist
+            </button>
           )}
-          {candidates.length > 0 && (
-            <div className="col">
-              <span className="label">Checklists in your project</span>
-              <div className="testday-candidates stagger">
-                {candidates.map((c) => (
-                  <button key={c} className="td-candidate" title={c} onClick={() => void load(c)}>
-                    <Icon name="file" />
-                    <span className="truncate">{c.slice(projectDir.length + 1)}</span>
-                  </button>
-                ))}
+          {/* hidden only when the project's docs/ already has it (the file createStarter would open) */}
+          {!candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile('mechanisms')}`.toLowerCase()) && (
+            <button
+              className="btn"
+              onClick={() => void createStarter('mechanisms')}
+              title={`A checklist for bringing up each mechanism: devices, calibrate, directions, the mechanism checks, tuning, and saving${
+                projectDir ? `, written to docs/${starterFile('mechanisms')}` : ''
+              }`}
+              data-testday-starter="mechanisms"
+            >
+              <Icon name="plus" /> Create a mechanism bring-up checklist
+            </button>
+          )}
+          {/* the pre-match self-check (DIAGNOSTICS-SPEC §4.8), hidden the same way when docs/ already has it */}
+          {!hasStarterFile('selfCheck') && (
+            <button
+              className="btn"
+              onClick={() => void createStarter('selfCheck')}
+              title={`The checks before a match: the steps Kinetic can check from the live robot, the Driver Station, the robot, and competition mode${
+                projectDir ? `, written to docs/${starterFile('selfCheck')}` : ''
+              }`}
+              data-testday-starter="selfCheck"
+            >
+              <Icon name="plus" /> Create a pre-match self-check
+            </button>
+          )}
+        </div>
+      </div>
+    );
+    return (
+      <div className="testday-empty-wrap">
+        <div className="testday-empty fade-in">
+          <div className="page-header">
+            <h1>Test Day</h1>
+            <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
+          </div>
+          <div className="panel td-welcome">
+            <div className="td-welcome-top">
+              <span className="td-welcome-icon" aria-hidden>
+                <Icon name="clipboard" size={28} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
+                <p>
+                  Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
+                  work through next to the live robot. Results are saved as you go, and they export as a report.
+                </p>
               </div>
             </div>
-          )}
+            <ul className="td-features">
+              {FEATURES.map((f) => (
+                <li key={f.text}>
+                  <Icon name={f.icon} />
+                  <span>{f.text}</span>
+                </li>
+              ))}
+            </ul>
+            {loadError && (
+              <div className="td-alert" role="alert">
+                <Icon name="alert" />
+                <span>{loadError}</span>
+              </div>
+            )}
+            {candidates.length === 0 && starterPicker}
+            <div className="row td-welcome-actions">
+              <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
+                <Icon name="folder" /> Open a checklist…
+              </button>
+              <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
+                <Icon name="robot" /> Drive Tuning
+              </button>
+              <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
+                <Icon name="chart" /> Mechanisms
+              </button>
+              {isElectron && !projectDir && (
+                <button className="btn ghost" onClick={() => void chooseProjectDir()}>
+                  Choose the project folder
+                </button>
+              )}
+            </div>
+            {candidates.length === 0 && (
+              <p className="hint td-welcome-note">
+                {projectDir
+                  ? `No checklist in this project yet. The starter covers the battery, hardware names, driving, mechanisms, and autonomous${
+                      connected ? ", and names this robot's OpModes" : ''
+                    }. It is saved as docs/${AUTO_NAMES[0]}, so you can edit it and commit it with your code.`
+                  : isElectron
+                    ? `The starter covers the battery, hardware names, driving, mechanisms, and autonomous. Choose the project folder to keep it in docs/${AUTO_NAMES[0]}.`
+                    : `The starter covers the battery, hardware names, driving, mechanisms, and autonomous. In the browser it opens unsaved and exports as a report; the desktop app keeps it in docs/${AUTO_NAMES[0]} in your project.`}
+              </p>
+            )}
+            {candidates.length > 0 && starterPicker}
+            {candidates.length > 0 && (
+              <div className="col">
+                <span className="label">Checklists in your project</span>
+                <div className="testday-candidates stagger">
+                  {candidates.map((c) => {
+                    // The file name first (it is what tells checklists apart), then its folder, muted.
+                    const rel = c.slice(projectDir.length + 1).replace(/\\/g, '/');
+                    const cut = rel.lastIndexOf('/');
+                    return (
+                      <button key={c} className="td-candidate" title={c} onClick={() => void load(c)}>
+                        <Icon name="file" />
+                        <span className="td-candidate-text">
+                          <span className="td-candidate-name">{rel.slice(cut + 1)}</span>
+                          {cut > 0 && (
+                            <span className="td-candidate-dir truncate" data-audit-allow-truncate="">
+                              {rel.slice(0, cut)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+          <MechanismChecks steps={null} defaultOpen />
         </div>
-        <MechanismChecks steps={null} defaultOpen style={{ marginTop: 'var(--space-4, 16px)' }} />
       </div>
     );
   }
@@ -584,6 +691,17 @@ export default function TestDayPage() {
               >
                 <Icon name="clock" /> Practice Match
               </button>
+              {/* the self-check's last step (DIAGNOSTICS-SPEC §4.8): Settings' competition mode switch and its confirmation */}
+              {items.some((it) => COMPETITION_STEP_RE.test(it.text)) && (
+                <button
+                  className="btn"
+                  onClick={() => navigate('settings', { section: 'competition' })}
+                  title={`${COMPETITION_SETTINGS_PLACE}: turn competition mode on before the match. Kinetic then disconnects from the robot, by design.`}
+                  data-testday-competition
+                >
+                  <Icon name="wifi" /> Open competition mode
+                </button>
+              )}
               <button className="btn primary" onClick={exportReport} title="Write a Markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report
               </button>
@@ -602,6 +720,15 @@ export default function TestDayPage() {
                 <span className={`badge ${counts.fail ? 'err' : 'off'}`}>✕ {counts.fail} failed</span>
                 <span className="badge off">– {counts.skip} skipped</span>
               </div>
+              {acceptable.length > 0 && (
+                <button
+                  className="btn small td-accept-all"
+                  onClick={acceptAll}
+                  title="Marks every step that is not done yet and has a Pass, Warning, or Fail suggestion, and saves each one's evidence as a capture"
+                >
+                  <Icon name="check" size={14} /> Accept all suggestions ({acceptable.length})
+                </button>
+              )}
               {nextTodo ? (
                 <button className="btn primary small td-next-btn" onClick={goToNext} title="Scroll to the next step that is not done yet">
                   Next open step <Icon name="arrowDown" size={14} />
@@ -637,19 +764,19 @@ export default function TestDayPage() {
             </label>
             <span className="td-keys" aria-label="Keyboard shortcuts">
               <span>
-                <span className="kbd">P</span> pass
+                <span className="kbd">P</span> Pass
               </span>
               <span>
-                <span className="kbd">F</span> fail
+                <span className="kbd">F</span> Fail
               </span>
               <span>
-                <span className="kbd">S</span> skip
+                <span className="kbd">S</span> Skip
               </span>
               <span>
-                <span className="kbd">U</span> undo
+                <span className="kbd">U</span> Undo
               </span>
               <span>
-                <span className="kbd">J</span> <span className="kbd">K</span> next, previous
+                <span className="kbd">J</span> <span className="kbd">K</span> Next, previous
               </span>
             </span>
           </div>
@@ -725,6 +852,11 @@ export default function TestDayPage() {
                   onStatus={setStatus}
                   onUpdate={update}
                   onCapture={capture}
+                  suggestion={suggestions[block.id] ?? null}
+                  offerRead={!!suggestions[block.id] && checkState.canRead && wantsHubReading(suggestions[block.id], checkState.input)}
+                  reading={checkState.reading}
+                  onAccept={acceptOne}
+                  onReadNow={checkState.readNow}
                 />
               );
             })}

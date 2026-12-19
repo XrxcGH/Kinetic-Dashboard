@@ -59,6 +59,10 @@ public class LegacyTopicsTest {
             {"Drive/Chassis", "double[]"},
             {"Drive/Command", "double[]"},
             {"Drive/HeadingDeg", "double"},
+            // the Drive mode card's topics (Kinetic.driveMode and Kinetic.driveHeading in the demo's TeleOp code)
+            {"Drive/Mode", "string"},
+            {"Drive/Mode request", "string"},
+            {"Drive/Reset heading", "boolean"},
             {"Drive/Slow mode", "boolean"},
             {"Drive/backLeft/power", "double"},
             {"Drive/backLeft/velocity", "double"},
@@ -90,6 +94,8 @@ public class LegacyTopicsTest {
             {"Limelight/ty", "double"},
             {"Limelight/valid", "boolean"},
             {"Limelight/yawDeg", "double"},
+            // the match-wide alliance (Kinetic.alliance, read by the sim's Auto/Alliance chooser)
+            {"Match/Alliance", "string"},
             {"Robot/Battery", "double"},
             {"Robot/Status", "string"},
             {"Robot/StatusLevel", "string"},
@@ -110,7 +116,10 @@ public class LegacyTopicsTest {
             {"Sim/Fault/hubWarning", "boolean"},
             {"Sim/Fault/oldFirmware", "boolean"},
             {"Sim/Fault/overCurrent", "boolean"},
-            {"Sim/Loop delay ms", "double"}};
+            {"Sim/Loop delay ms", "double"},
+            // DIAGNOSTICS-SPEC §5 (11 S19): the Robot Check's sim sensor inputs
+            {"Sim/Sensor/distance mm", "double"},
+            {"Sim/Sensor/touch", "boolean"}};
 
     /**
      * What the mechanisms profile adds to the demo's topics with its TeleOp running (plan item 7a S2): the Lift and Arm

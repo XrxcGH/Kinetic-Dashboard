@@ -231,3 +231,9 @@
   display: block;
   overflow-wrap: anywhere;
 }
+
+/* While the Freeze in 3 s band is up (RunOverlay, portaled to the body), the dialog's title row sits half under the band's
+   bottom edge: hide it so no half-cut title shows.  It comes back when the band closes. */
+body:has(.ro-band) .modal:has([data-vp='color-tuner']) .modal-head {
+  visibility: hidden;
+}

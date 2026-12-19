@@ -1,9 +1,10 @@
-// The Field widget's settings form (also on the Autos page): topics, frame, field drawing, robot size, view, trail,
-// markers, the vision ghost, and the Auto Builder project's no-go areas.
+// The Field widget's settings form (also on the Autos page): topics and overlay layers, frame, field drawing, robot
+// size, view, tools, trail, what shows (readout, pose box, and more), markers, the vision ghost, and the Auto Builder
+// project's no-go areas.
 import { useMemo, useState } from 'react';
 import type { WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/discover';
+import { pick, useRankedPoseTopics, useRoleGroups, useTopicNamesOfKind } from '../../robot/discover';
 import type { Rotation } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
@@ -11,11 +12,13 @@ import { useAppSetting, useFieldAppDefaults } from '../../lib/appSettings';
 import { plural } from '../../lib/text';
 import { useFieldProject } from '../../field/projectInfo';
 import {
-  COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, keepOutHint, normalizeRobotExtents, projectFootprint,
-  resolveFieldConfig, ROBOT_EXTENTS_SETTING, robotSizeOf, robotSizeText,
-  type CompareMode, type FieldConfig, type FrameSetting, type SourcedFootprint,
+  COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, fieldToolsMode, keepOutHint, normalizeRobotExtents,
+  OVERLAY_LAYER_ROLES, overlayLayerChoices, overlayLayerLabel, overlayLayerShown, projectFootprint, resolveFieldConfig, ROBOT_EXTENTS_SETTING, robotSizeOf,
+  robotSizeText, toggleOverlayLayer, ALLIANCE_VIEWS, fieldViewMode,
+  type CompareMode, type FieldConfig, type FieldToolsMode, type FieldViewMode, type FrameSetting, type SourcedFootprint,
 } from './fieldConfig';
 import type { RobotExtents, RobotFootprint } from '../../field/routePlan';
+import { useMatchAlliance } from '../../robot/alliance';
 
 const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
   { value: 'auto', label: 'Automatic: the frame the robot code names, else Pedro' },
@@ -71,9 +74,16 @@ function ghostHint(mode: CompareMode, topic: string | undefined): string {
     : `Automatic: the vision pose, ${how} None now: the robot publishes no vision pose besides its main one.`;
 }
 
-export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<FieldConfig>) {
+/**
+ * `card`: the form of a dashboard card (FieldCardSettings), with the Tools setting.  Without it (the Autos page, which
+ * always shows its tools) the Tools row is left out.
+ */
+export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSettingsProps<FieldConfig> & { card?: boolean }) {
   const [app] = useFieldAppDefaults();
   const config = { ...FIELD_DEFAULTS, ...raw };
+  // One switch per overlay layer, the same as the Overlays tool's menu (so a card without tools loses none of them).
+  const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
+  const layers = overlayLayerChoices(layerGroups, config.hiddenOverlays);
   // the Auto Builder project (published by autobuilder/fieldBridge.ts): its robot size and no-go areas
   const fp = useFieldProject();
   const appExtents = useAppRobotExtents();
@@ -92,6 +102,9 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
   const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
   const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
+  // A dashboard card follows the match-wide alliance unless pinned to a fixed view (the Autos page has its own views).
+  const alliance = useMatchAlliance();
+  const viewMode = fieldViewMode(config);
   return (
     <div className="form-grid">
       <Row
@@ -105,6 +118,20 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
       </Row>
       <Row label="Overlays">
         <TopicListInput value={config.overlayTopics} onChange={(v) => setConfig({ overlayTopics: v })} autoText="Automatic: every field overlay topic" filter={(t) => t.kind === 'field' || t.type === 'json'} />
+        {layers.length > 0 && (
+          <div className="row" role="group" aria-label="Overlay layers" style={{ gap: 14, flexWrap: 'wrap' }}>
+            {layers.map((g) => (
+              <label key={g} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={overlayLayerShown(config.hiddenOverlays, g)}
+                  onChange={() => setConfig({ hiddenOverlays: toggleOverlayLayer(config.hiddenOverlays, g) })}
+                />{' '}
+                {overlayLayerLabel(g)}
+              </label>
+            ))}
+          </div>
+        )}
       </Row>
       <Row
         label="Routes"
@@ -192,19 +219,55 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
           ))}
         </select>
       </Row>
-      <Row label="View" hint="Rotate and mirror to look at the field from the red or blue driver side.">
-        <div className="row" style={{ gap: 14 }}>
-          <Seg
-            ariaLabel="View rotation"
-            value={config.rotation}
-            onChange={(v) => setConfig({ rotation: v })}
-            options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
-          />
-          <label className="checkbox">
-            <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
-          </label>
+      <Row
+        label="View"
+        hint={
+          card && viewMode === 'alliance'
+            ? `Follows the alliance chip in the connection bar: the field turns to the ${alliance} drivers' side. Choose Fixed to keep one view.`
+            : 'Rotate and mirror to look at the field from the red or blue driver side.'
+        }
+      >
+        <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+          {card && (
+            <Seg
+              ariaLabel="View follows"
+              value={viewMode}
+              onChange={(v: FieldViewMode) => setConfig(v === 'fixed' ? { view: v, ...ALLIANCE_VIEWS[alliance] } : { view: v })}
+              options={[
+                { value: 'alliance', label: 'Alliance side' },
+                { value: 'fixed', label: 'Fixed' },
+              ]}
+            />
+          )}
+          {(!card || viewMode === 'fixed') && (
+            <>
+              <Seg
+                ariaLabel="View rotation"
+                value={config.rotation}
+                onChange={(v) => setConfig({ rotation: v })}
+                options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
+              />
+              <label className="checkbox">
+                <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
+              </label>
+            </>
+          )}
         </div>
       </Row>
+      {card && (
+        <Row label="Tools" hint="Measure, Marker, Zero here, Clear, and Export PNG are only on the tools.">
+          <Seg
+            ariaLabel="Tools"
+            value={fieldToolsMode(config.tools)}
+            onChange={(v: FieldToolsMode) => setConfig({ tools: v })}
+            options={[
+              { value: 'always', label: 'Always' },
+              { value: 'unlocked', label: 'While unlocked' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </Row>
+      )}
       <Row
         label="Robot size (in)"
         hint={
@@ -294,6 +357,12 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
           <label className="checkbox">
             <input type="checkbox" checked={config.showKeepOuts} onChange={(e) => setConfig({ showKeepOuts: e.target.checked })} /> No-go areas
           </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showReadout !== false} onChange={(e) => setConfig({ showReadout: e.target.checked })} /> Text readout
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showPoseBox !== false} onChange={(e) => setConfig({ showPoseBox: e.target.checked })} /> Pose box
+          </label>
         </div>
       </Row>
       <Row label="Markers">
@@ -308,4 +377,9 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
       </Row>
     </div>
   );
+}
+
+/** The Field card's settings (the widget's settings dialog): the form with the Tools setting. */
+export function FieldCardSettings(props: WidgetSettingsProps<FieldConfig>) {
+  return <FieldSettings {...props} card />;
 }

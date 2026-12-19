@@ -58,11 +58,11 @@ export function changeFraction(prev: unknown, next: unknown): number | null {
   return (next - prev) / Math.abs(prev);
 }
 
-/** "+12.5%", "−3.0%", "no change", or "" when it cannot be said. */
+/** "+12.5%", "−3.0%", "No change", or "" when it cannot be said. */
 export function changeText(prev: unknown, next: unknown): string {
   const f = changeFraction(prev, next);
-  if (f == null) return prev == null || prev === '' ? '' : String(prev) === String(next) ? 'no change' : 'changed';
-  if (Math.abs(f) < 0.0005) return 'no change';
+  if (f == null) return prev == null || prev === '' ? '' : String(prev) === String(next) ? 'No change' : 'Changed';
+  if (Math.abs(f) < 0.0005) return 'No change';
   return `${f > 0 ? '+' : '−'}${Math.abs(f * 100).toFixed(1)}%`;
 }
 

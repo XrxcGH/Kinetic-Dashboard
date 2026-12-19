@@ -6,7 +6,7 @@ import type { ControlId } from '@shared/protocol';
 import type { Binding } from './types';
 import type { ControlGeom, FamilyDef } from './families.ts';
 import { comboName, controlName, drawnControl } from './families.ts';
-import { CALLOUT_METRICS, LEADER_STUB, layoutCallouts, type CalloutIn, type CalloutOut } from './calloutLayout.ts';
+import { CALLOUT_METRICS, LEADER_STUB, layoutCallouts, type CalloutIn, type CalloutOut, type Obstacle } from './calloutLayout.ts';
 import { glyphPath } from './geometry/shapes.ts';
 import { actionText } from './text.ts';
 import type { StyleRole } from './diagramStyle.ts';
@@ -50,8 +50,11 @@ export type Measure = (text: string, size: number, weight: number) => number;
 export const COL_W = 300;
 /** Space between two callouts in a column. */
 export const CALLOUT_GAP = 8;
-/** Text sizes in diagram units (section 4.3: names 15, actions 18). */
-export const TEXT_SIZE = { name: 15, action: 18, more: 15, glyph: 16, bumper: 13, value: 14, badge: 14, modifier: 16 } as const;
+/**
+ * Text sizes in diagram units (section 4.3: names 15, actions 18).  placeholder: the unbound "Add action" / "Not used"
+ * line, no larger than the name (compact mode keys off the name, still the smallest callout text).
+ */
+export const TEXT_SIZE = { name: 15, action: 18, placeholder: 15, more: 15, glyph: 16, bumper: 13, value: 14, badge: 14, modifier: 16 } as const;
 /** Compact mode: the radius of a numbered badge. */
 const BADGE_R = 12;
 /** Below this on-screen size (CSS px) for the smallest callout text, the card switches to compact mode. */
@@ -409,11 +412,14 @@ export function buildDiagramScene(family: FamilyDef, bindings: readonly Binding[
         actionLines: Math.min(2, c.actions.length) as 0 | 1 | 2,
         more: !!c.more,
       }));
+    // every drawn control, so no leader runs through another control (a circle around its center)
+    const obstacles = (by: number): Obstacle[] =>
+      family.controls.map((g) => ({ key: g.id, cx: g.box.x + g.box.w / 2 + bodyX, cy: g.box.y + g.box.h / 2 + by, r: (g.round ? g.box.w : Math.min(g.box.w, g.box.h)) / 2 }));
     const o = { bodyX, bodyW, colW: COL_W, gap: CALLOUT_GAP, top: 0 };
-    const first = layoutCallouts(inputs(0), { ...o, bodyH });
+    const first = layoutCallouts(inputs(0), { ...o, bodyH, obstacles: obstacles(0) });
     // center the body when the columns are taller than it
     bodyY = Math.round(Math.max(0, (first.height - bodyH) / 2));
-    const second = bodyY ? layoutCallouts(inputs(bodyY), { ...o, bodyH: bodyY + bodyH }) : first;
+    const second = bodyY ? layoutCallouts(inputs(bodyY), { ...o, bodyH: bodyY + bodyH, obstacles: obstacles(bodyY) }) : first;
     placed = second.items;
     height = Math.max(second.height, bodyY + bodyH);
   }
@@ -438,7 +444,7 @@ export function buildDiagramScene(family: FamilyDef, bindings: readonly Binding[
       ...box,
       rx: 6,
       fill: unbound ? 'calloutBoxUnbound' : 'calloutBox',
-      stroke: 'leader',
+      stroke: unbound ? 'calloutStrokeUnbound' : 'leader',
       width: 1.5,
       ...(unbound ? { dash: [5, 4] } : {}),
       control,
@@ -457,7 +463,7 @@ export function buildDiagramScene(family: FamilyDef, bindings: readonly Binding[
       x: tx,
       y,
       lines: actions,
-      size: TEXT_SIZE.action,
+      size: unbound ? TEXT_SIZE.placeholder : TEXT_SIZE.action,
       weight: 400,
       role: unbound ? 'mutedText' : 'actionText',
       align,

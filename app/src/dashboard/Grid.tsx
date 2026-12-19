@@ -1,10 +1,23 @@
-// The widget grid of one tab: react-grid-layout with square cells whose pitch is the 'gridSize' app setting.  The
-// column count follows the window width but never cuts widgets off (narrow windows scroll sideways instead, so
-// widgets keep their x / y / w / h).
+// The widget grid of one tab: react-grid-layout with square cells whose pitch is the 'gridSize' app setting.  Cards
+// keep their x / y / w / h at every window size.
 //
-// While the side panel is open (it is opened for a moment, to add a widget or drag a topic in), a layout wider than the
-// grid beside it does not scroll sideways: the cards past the visible columns are shown in free cells inside them
-// (reflowIntoCols), near their own rows.  Only the view moves: the saved layout keeps every card's place, so closing
+// Fit to window (the 'fitToWindow' app setting, on by default; user 2026-12-18): every layout (the default tabs, and
+// layouts from the robot or a file) is drawn at one scale, text included, that fills the dashboard area without
+// scrolling: min(area width / layout width, area height / layout height), larger to fill and smaller to fit, with no
+// floor, centered (layoutGeometry.fitScale and fitOffset).  One scale for every tab (the widest and the tallest tab
+// count, layoutGeometry.layoutExtents; a layout smaller than FIT_MIN_EXTENTS counts as that size), so a card keeps its
+// size and place from tab to tab.  Nothing is rearranged, and the side panel lies over the right of the grid instead of
+// narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the columns left of it (the
+// covered width is measured from the panel, `cover`).  It is a CSS transform on .grid-wrap inside a box of the area's
+// size, so the layout, its cells, and the saved positions do not change; it stays while the layout is unlocked (the
+// spare cells right of and under the layout take new cards).  Pointer math measures the wrap on screen (wrapScale, and
+// react-grid-layout's transformScale), so dragging, resizing, and drops from the side panel land on the right cells at
+// any scale; cards that measure themselves on screen (getBoundingClientRect) see the scaled size, and their clicks
+// match what they draw.
+//
+// Fit to window off: the grid at its own size, which scrolls.  While the side panel is open (it is opened for a moment,
+// to add a widget or drag a topic in), a layout wider than the grid beside it does not scroll sideways: the cards past
+// the visible columns are shown in free cells inside them (reflowIntoCols), near their own rows.  Only the view moves: the saved layout keeps every card's place, so closing
 // the panel puts them back.  A card the user moves, resizes, or drops while the panel is open is saved where it is
 // shown, and so is a shown-elsewhere card whose saved cells it then covers (settleOver, which follows on to the cards
 // that one covers), so the saved layout never overlaps.
@@ -32,27 +45,32 @@ import {
   ensureUnlocked,
   findFreeSpot,
   findWidget,
+  fitExtents,
+  fitOffset,
+  fitScale,
   isFree,
+  layoutExtents,
   minCellsOf,
   moveIntoContainer,
   moveOutOfContainer,
   setSelection,
   setVisibleSize,
   updateWidget,
+  useFitToWindow,
   useGridSize,
   useLayout,
   useShowGrid,
 } from './layoutStore';
 import { WidgetFrame, type ChildDrop, type MenuAnchor } from './WidgetFrame';
 import { getDragPayload, onDragPayloadChange, setDragPayload } from './dragState';
-import { fittingWidgets, listLayoutSize, makeInstance, makeListLayout, scheduleDefaultLayoutFit, sizeOf, topicInfoFor } from './widgetFactory';
+import { fittingWidgets, listLayoutSize, makeInstance, makeListLayout, sizeOf, topicInfoFor } from './widgetFactory';
 import { CARD_KEYS_HINT_ID, onGridAnnounce } from '../lib/a11y';
 import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { leafName } from '../lib/format';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../lib/storage';
-import { SIDE_PANEL_VISIBLE_KEY } from './layoutSettings';
+import { SIDE_PANEL_VISIBLE_KEY, onSidePanelChange } from './layoutSettings';
 import { useStableCallback } from '../lib/hooks';
 
 interface Rect {
@@ -190,9 +208,13 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const wrapRef = useRef<HTMLDivElement>(null);
   const cell = useGridSize();
   const [showGrid] = useShowGrid();
+  const [fitOn] = useFitToWindow();
+  const wholeLayout = useLayout((s) => s.layout);
   // The grid's visible size, and whether the side panel is open beside it (read when the size changes: opening or
   // closing the panel is what changes it).
   const [view, setView] = useState({ w: 0, h: 0, panel: false });
+  /** Px of the grid's width (from the right) that the side panel covers while it lies over the grid; 0 otherwise. */
+  const [cover, setCover] = useState(0);
   const selection = useLayout((s) => s.selection);
   const fresh = useLayout((s) => s.fresh);
   const removing = useLayout((s) => s.removing);
@@ -204,6 +226,8 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const [ratio, setRatio] = useState(transformScale);
   const [announce, setAnnounce] = useState('');
   const [relayout, setRelayout] = useState(false);
+  /** The wrap's own height in layout px (its box before the Fit to window scale), for the scaled scroll area. */
+  const [wrapH, setWrapH] = useState(0);
   const editing = !locked;
 
   // Keyboard moves and resizes are announced here (one live region that stays mounted).  Clearing it first lets the
@@ -247,13 +271,53 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     return () => ro.disconnect();
   }, []);
 
-  const fitCols = Math.max(4, Math.floor((view.w - GAP) / cell));
-  const fitRows = Math.max(2, Math.floor((view.h - GAP) / cell));
+  // The side panel over the grid (Fit to window on): how far it reaches over the grid's right side, from the layout
+  // boxes (offsetLeft / offsetTop are not moved by its slide-in transform).  Beside the grid, under it (a narrow
+  // window), hidden, or sliding out, it covers nothing.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const area = el.offsetParent as HTMLElement | null;
+      const p = el.closest('.dash-body')?.querySelector<HTMLElement>('.side-panel:not(.closing)');
+      let c = 0;
+      if (area && p && p.offsetParent === area.offsetParent) {
+        const left = area.offsetLeft + el.offsetLeft;
+        const top = area.offsetTop + el.offsetTop;
+        const overlaps = p.offsetTop < top + el.clientHeight && p.offsetTop + p.offsetHeight > top && p.offsetLeft < left + el.clientWidth;
+        if (overlaps) c = Math.max(0, Math.round(left + el.clientWidth - p.offsetLeft));
+      }
+      setCover((v) => (v === c ? v : c));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const off = onSidePanelChange(measure);
+    return () => {
+      ro.disconnect();
+      off();
+    };
+  }, []);
+
+  // Fit to window: one scale for the whole layout, centered in the area (see the top of this file).  An empty layout is
+  // not scaled (its "This tab is empty" card stays at its own size).
+  const usedExtents = useMemo(() => layoutExtents(wholeLayout), [wholeLayout]);
+  const extents = useMemo(() => fitExtents(usedExtents, cell), [usedExtents, cell]);
+  const scaled = fitOn && view.w > 0 && view.h > 0 && usedExtents.cols > 0;
+  const scale = scaled ? fitScale(extents, view, cell, GAP) : 1;
+  /** The spare room before the scaled layout (layout px), so it is centered; 0 x 0 when not scaled. */
+  const offset = scaled ? fitOffset(extents, view, cell, GAP, scale) : { x: 0, y: 0 };
+
+  // The columns and rows on screen at this scale (where new cards go): right of the centered layout, the spare room
+  // holds more cells, up to the side panel when it lies over the grid.
+  const fitCols = Math.max(4, Math.floor(((view.w - cover) / scale - offset.x - GAP) / cell));
+  const fitRows = Math.max(2, Math.floor((view.h / scale - offset.y - GAP) / cell));
   const savedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
-  // With the side panel open, the cards past the visible columns are shown inside them (see the top of this file).
+  // Fit to window off, with the side panel open: the cards past the visible columns are shown inside them (see the top
+  // of this file).  Scaled, nothing is rearranged.
   const reflowed = useMemo(
-    () => (view.panel && view.w > 0 && savedCols > fitCols ? reflowIntoCols(tab.widgets, fitCols) : null),
-    [view.panel, view.w, savedCols, fitCols, tab.widgets],
+    () => (!scaled && view.panel && view.w > 0 && savedCols > fitCols ? reflowIntoCols(tab.widgets, fitCols) : null),
+    [scaled, view.panel, view.w, savedCols, fitCols, tab.widgets],
   );
   /** The cards where they are shown: the saved places, or the reflowed ones for the cards past the columns. */
   const shown = useMemo(() => (reflowed?.size ? tab.widgets.map((w) => (reflowed.has(w.id) ? { ...w, ...reflowed.get(w.id)! } : w)) : tab.widgets), [reflowed, tab.widgets]);
@@ -265,19 +329,28 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
   useEffect(() => {
     if (view.w <= 0) return;
+    // The grid on screen at this scale: where new cards go.
     setVisibleSize(fitCols, fitRows);
-    // An untouched default layout follows the grid's size, so it never scrolls sideways (a layout the user changed
-    // is never touched).
-    scheduleDefaultLayoutFit();
   }, [fitCols, fitRows, view.w]);
 
-  // Visual px per CSS px (CSS zoom from the UI scale setting); used for drag math.
+  // Visual px per CSS px (CSS zoom from the UI scale setting, times the Fit to window scale); used for drag math.
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el || !el.offsetWidth) return;
     const r = el.getBoundingClientRect().width / el.offsetWidth;
     if (Number.isFinite(r) && r > 0 && Math.abs(r - ratio) > 0.001) setRatio(r);
-  }, [view.w, transformScale, ratio, gridWidth]);
+  }, [view.w, transformScale, ratio, gridWidth, scale]);
+
+  // The wrap's layout height (a transform does not change it), for the scroll area of a scaled grid.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setWrapH((h) => (h === el.offsetHeight ? h : el.offsetHeight));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // The grid lines brighten as soon as something is dragged from the side panel (before it reaches the grid).
   useEffect(() => onDragPayloadChange((p) => setPanelDrag(!!p)), []);
@@ -649,123 +722,155 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     busy ? 'is-arranging' : '',
     active?.blocked ? 'is-blocked' : '',
     active ? `is-${active.mode}` : '',
-    // Room under the last row only while the selection bar floats there (or while arranging, to drop below).
-    editing && selection.length > 0 ? 'has-selection' : '',
     relayout ? 'is-relayout' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  return (
-    <div className="grid-scroll" ref={scrollRef}>
-      <div
-        ref={wrapRef}
-        className={wrapClass}
-        style={{ width: gridWidth, '--cell': `${cell}px`, '--gap': `${GAP}px` } as React.CSSProperties}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        onMouseDown={(e) => {
-          // A click on the empty canvas clears the selection.
-          if (editing && !(e.target as HTMLElement).closest('.react-grid-item, .grid-empty-card')) setSelection([]);
-        }}
-      >
-        <div className="grid-lines" aria-hidden />
-        {view.w > 0 && (
-          <GridLayout
-            className="grid-rgl"
-            layout={layout}
-            cols={cols}
-            width={gridWidth}
-            rowHeight={cell - GAP}
-            margin={[GAP, GAP]}
-            containerPadding={[GAP, GAP]}
-            compactType={null}
-            preventCollision
-            isDraggable={editing}
-            isResizable={editing}
-            isBounded={false}
-            draggableHandle=".wf-drag"
-            draggableCancel=".wf-nodrag"
-            resizeHandles={ALL_HANDLES}
-            transformScale={ratio}
-            onDrag={onRglDrag}
-            onDragStop={onRglDragStop}
-            onResize={onRglResize}
-            onResizeStop={onRglResizeStop}
-            useCSSTransforms
-          >
-            {tab.widgets.map((w) => {
-              const mine = active?.id === w.id ? active : null;
-              const dropState =
-                rglHover === w.id
-                  ? 'accept'
-                  : preview && (preview.widgetId === w.id || preview.containerId === w.id)
-                    ? preview.ok
-                      ? 'accept'
-                      : 'reject'
-                    : null;
-              return (
-                <div key={w.id} className={`grid-item${removing.includes(w.id) ? ' is-removing' : ''}`}>
-                  <WidgetFrame
-                    tabId={tab.id}
-                    inst={w}
-                    editing={editing}
-                    selected={selection.includes(w.id)}
-                    fresh={fresh.includes(w.id)}
-                    removing={removing.includes(w.id)}
-                    drop={dropState}
-                    dropLabel={rglHover === w.id ? 'Move into this list' : dropState ? preview?.label : undefined}
-                    onSettings={stableSettings}
-                    onContextMenu={stableContext}
-                    childDrop={childDrop?.parentId === w.id ? childDrop.drop : undefined}
-                  />
-                  {mine && (mine.mode === 'resize' || mine.blocked) && (
-                    <div className={`size-badge${mine.blocked ? ' bad' : ''}`} role="status">
-                      {mine.mode === 'resize' ? `${mine.blocked ? '✕ No room · ' : ''}${mine.w} × ${mine.h}` : '✕ These cells are taken'}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </GridLayout>
-        )}
-        {active?.blocked && <div className="drop-ghost bad under" style={px(active.blocked)} aria-hidden />}
-        {preview?.rect && (
-          <div className={`drop-ghost ${preview.ok ? 'ok' : 'bad'}`} style={px(preview.rect)} aria-hidden>
-            <span className="drop-ghost-label">
-              {preview.ok ? '✓ ' : '✕ '}
-              {preview.label}
-              {preview.ok && <span className="drop-ghost-size">{` ${preview.rect.w} × ${preview.rect.h}`}</span>}
-            </span>
-          </div>
-        )}
-        {!tab.widgets.length && !preview && (
-          <div className="grid-empty">
-            <div className="grid-empty-card empty">
-              <div className="empty-icon" aria-hidden>
-                <DashIcon name="widgets" size={26} />
+  // Scaled: the wrap starts where the centered layout starts and fills the rest of the view at its scale (its min size
+  // is that rest in layout px), drawn from its top-left corner, inside a box of the view's size that clips its unscaled
+  // layout box.  The grid does not scroll (.grid-scroll.is-fit).
+  const wrapStyle = {
+    width: gridWidth,
+    '--cell': `${cell}px`,
+    '--gap': `${GAP}px`,
+    ...(scaled
+      ? {
+          minWidth: view.w / scale - offset.x,
+          minHeight: view.h / scale - offset.y,
+          transform: `translate(${offset.x * scale}px, ${offset.y * scale}px) scale(${scale})`,
+          transformOrigin: '0 0',
+        }
+      : null),
+  } as React.CSSProperties;
+  const onScreen = (layoutPx: number, viewPx: number) => (layoutPx * scale <= viewPx + 0.5 ? viewPx : Math.ceil(layoutPx * scale));
+  const fitBox: React.CSSProperties | null = scaled
+    ? {
+        width: onScreen(offset.x + Math.max(gridWidth, view.w / scale - offset.x), view.w),
+        height: onScreen(offset.y + Math.max(wrapH, view.h / scale - offset.y), view.h),
+        overflow: 'clip',
+      }
+    : null;
+
+  const wrap = (
+    <div
+      ref={wrapRef}
+      className={wrapClass}
+      style={wrapStyle}
+      data-fit-scale={scaled ? scale : undefined}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onMouseDown={(e) => {
+        // A click on the empty canvas clears the selection.
+        if (editing && !(e.target as HTMLElement).closest('.react-grid-item, .grid-empty-card')) setSelection([]);
+      }}
+    >
+      <div className="grid-lines" aria-hidden />
+      {view.w > 0 && (
+        <GridLayout
+          className="grid-rgl"
+          layout={layout}
+          cols={cols}
+          width={gridWidth}
+          rowHeight={cell - GAP}
+          margin={[GAP, GAP]}
+          containerPadding={[GAP, GAP]}
+          compactType={null}
+          preventCollision
+          isDraggable={editing}
+          isResizable={editing}
+          isBounded={false}
+          draggableHandle=".wf-drag"
+          draggableCancel=".wf-nodrag"
+          resizeHandles={ALL_HANDLES}
+          transformScale={ratio}
+          onDrag={onRglDrag}
+          onDragStop={onRglDragStop}
+          onResize={onRglResize}
+          onResizeStop={onRglResizeStop}
+          useCSSTransforms
+        >
+          {tab.widgets.map((w) => {
+            const mine = active?.id === w.id ? active : null;
+            const dropState =
+              rglHover === w.id
+                ? 'accept'
+                : preview && (preview.widgetId === w.id || preview.containerId === w.id)
+                  ? preview.ok
+                    ? 'accept'
+                    : 'reject'
+                  : null;
+            return (
+              <div key={w.id} className={`grid-item${removing.includes(w.id) ? ' is-removing' : ''}`}>
+                <WidgetFrame
+                  tabId={tab.id}
+                  inst={w}
+                  editing={editing}
+                  selected={selection.includes(w.id)}
+                  fresh={fresh.includes(w.id)}
+                  removing={removing.includes(w.id)}
+                  drop={dropState}
+                  dropLabel={rglHover === w.id ? 'Move into this list' : dropState ? preview?.label : undefined}
+                  onSettings={stableSettings}
+                  onContextMenu={stableContext}
+                  childDrop={childDrop?.parentId === w.id ? childDrop.drop : undefined}
+                />
+                {mine && (mine.mode === 'resize' || mine.blocked) && (
+                  <div className={`size-badge${mine.blocked ? ' bad' : ''}`} role="status">
+                    {mine.mode === 'resize' ? `${mine.blocked ? '✕ No room · ' : ''}${mine.w} × ${mine.h}` : '✕ These cells are taken'}
+                  </div>
+                )}
               </div>
-              <div className="empty-title">This tab is empty</div>
-              <p className="empty-hint">
-                {locked
-                  ? 'The layout is locked. Unlock it (press L) to add widgets to this tab.'
-                  : 'Add a widget from the Widgets tab of the side panel, or drag a robot value from the Topics tab onto the grid. Widgets move by their title bar and resize from any edge.'}
-              </p>
-              <div className="empty-actions">
-                <button className="btn primary" onClick={onAddWidget}>
-                  <DashIcon name="plus" /> Add a widget
-                </button>
-                <button className="btn" onClick={onShowTopics}>
-                  <DashIcon name="topics" /> Show topics
-                </button>
-              </div>
-              <p className="grid-empty-tip hint">
-                Shortcuts: <span className="kbd">A</span> widgets, <span className="kbd">T</span> topics, <span className="kbd">?</span> all shortcuts.
-              </p>
+            );
+          })}
+        </GridLayout>
+      )}
+      {active?.blocked && <div className="drop-ghost bad under" style={px(active.blocked)} aria-hidden />}
+      {preview?.rect && (
+        <div className={`drop-ghost ${preview.ok ? 'ok' : 'bad'}`} style={px(preview.rect)} aria-hidden>
+          <span className="drop-ghost-label">
+            {preview.ok ? '✓ ' : '✕ '}
+            {preview.label}
+            {preview.ok && <span className="drop-ghost-size">{` ${preview.rect.w} × ${preview.rect.h}`}</span>}
+          </span>
+        </div>
+      )}
+      {!tab.widgets.length && !preview && (
+        <div className="grid-empty">
+          <div className="grid-empty-card empty">
+            <div className="empty-icon" aria-hidden>
+              <DashIcon name="widgets" size={26} />
             </div>
+            <div className="empty-title">This tab is empty</div>
+            <p className="empty-hint">
+              {locked
+                ? 'The layout is locked. Unlock it (press L) to add widgets to this tab.'
+                : 'Add a widget from the Widgets tab of the side panel, or drag a robot value from the Topics tab onto the grid. Widgets move by their title bar and resize from any edge.'}
+            </p>
+            <div className="empty-actions">
+              <button className="btn primary" onClick={onAddWidget}>
+                <DashIcon name="plus" /> Add a widget
+              </button>
+              <button className="btn" onClick={onShowTopics}>
+                <DashIcon name="topics" /> Show topics
+              </button>
+            </div>
+            <p className="grid-empty-tip hint">
+              Shortcuts: <span className="kbd">A</span> widgets, <span className="kbd">T</span> topics, <span className="kbd">?</span> all shortcuts.
+            </p>
           </div>
-        )}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={`grid-scroll${scaled ? ' is-fit' : ''}${fitOn ? ' fit-window' : ''}`} ref={scrollRef}>
+      {/* Always rendered (a box of no layout of its own while unscaled), so the cards never mount again when the
+          scale starts or ends (a graph keeps its history). */}
+      <div className="grid-fit" style={fitBox ?? { display: 'contents' }}>
+        {wrap}
       </div>
       {pick && <PopupMenu x={pick.x} y={pick.y} items={pickItems} onClose={() => setPick(null)} label="Choose a widget" minWidth={280} />}
       <div className="sr-only" role="status" aria-live="polite">

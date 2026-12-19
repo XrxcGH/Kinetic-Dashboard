@@ -358,10 +358,10 @@ export function GainEditor({ id, source, quick, onSent, label, units, powerAt12V
         </span>
       )}
       <div className="sp-gain-quick">
-        {quick === 'pid' && chip('×½', value * 0.5, 'halve')}
-        {chip('−10%', value * 0.9, 'minus 10 percent')}
-        {chip('+10%', value === 0 ? step : value * 1.1, 'plus 10 percent')}
-        {quick === 'pid' && chip('×2', value === 0 ? step : value * 2, 'double')}
+        {quick === 'pid' && chip('×½', value * 0.5, 'Halve')}
+        {chip('−10%', value * 0.9, 'Minus 10 percent')}
+        {chip('+10%', value === 0 ? step : value * 1.1, 'Plus 10 percent')}
+        {quick === 'pid' && chip('×2', value === 0 ? step : value * 2, 'Double')}
       </div>
     </div>
   );

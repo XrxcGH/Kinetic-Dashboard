@@ -1120,6 +1120,9 @@ button.ab-cmd-chev:hover {
 .ab-cmd-edit .select {
   width: 100%;
 }
+.ab-cmd-edit .ab-cmd-facing {
+  margin-top: 6px;
+}
 .ab-cmd-hint {
   margin: 2px 0 0 40px;
   color: var(--muted);

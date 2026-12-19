@@ -704,6 +704,40 @@
   min-width: 0;
   --panel-pad: var(--space-5);
 }
+/* The six setup steps, in order, under the empty state's sentence. */
+.mx-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.mx-steps-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.mx-steps-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* An icon plus a sentence: the sentence takes the rest of the row, so a short one does not read as uneven padding. */
 .mx-callout > span,
@@ -1395,4 +1429,96 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* One person (SOLO-TESTING-SPEC §4.4): a test's typed range shows while its input has focus; the inputs most runs leave
+   alone sit under "More"; the Calibrate marks can wait 5 s so the person can hold the mechanism first. */
+.mx-form-grid .mx-field-range-focus {
+  display: none;
+}
+.mx-form-grid .mx-field:focus-within .mx-field-range-focus {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mx-more {
+  min-width: 0;
+}
+.mx-more > summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 3px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-more > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.mx-more[open] > summary {
+  margin-bottom: var(--space-2);
+}
+.mx-mark-pair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.mx-mark-later {
+  font-variant-numeric: tabular-nums;
+}
+/* counting: reads as the active control (a border and weight, not color alone; the label says Cancel) */
+.mx-mark-later-on {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.mx-char-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* "Start all three" matches every card's Start (tuning/testControls.css .tc-start) */
+.mx-char-all {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  font-size: 15px;
+  white-space: normal;
+  text-align: center;
+}
+.mx-char-run > .mx-note {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.mx-char-run > .tc-prompt {
+  flex: 1 1 100%;
+}
+.mx-howto > summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mx-howto > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.mx-howto > p {
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.mx-callout-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-callout-body > p {
+  margin: 0;
 }

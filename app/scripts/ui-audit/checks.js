@@ -3,7 +3,10 @@
 //
 // Coordinates: getBoundingClientRect / Range rects are VISUAL px (they include the CSS zoom the browser build uses for
 // the UI scale); computed styles, clientWidth, and scrollWidth are CSS px.  Z (the zoom on <html>) converts between
-// them.  Every rect in a finding is visual px in the viewport, so it can be outlined on a screenshot.
+// them.  Every rect in a finding is visual px in the viewport, so it can be outlined on a screenshot.  Inside the
+// Dashboard's scaled grid (Fit to window, data-fit-scale) the rects also carry that scale: the clip, spacing, alignment,
+// icon, and canvas label spacing checks measure there in layout px with zAt(el) (Z times the scale); target-small and
+// canvas-label-small stay in screen px, since what they judge is the size the user sees.
 //
 // Checks (ids used in the report; README.md describes each one):
 //   clip-text, clip-text-allowed   text cut by an overflow:hidden/clip ancestor, or ellipsized
@@ -218,6 +221,17 @@ function __kineticAuditClips() {
       return r;
     };
     const px = (v) => parseFloat(v) || 0;
+    /**
+     * The Dashboard's Fit to window scale around `el`: the `data-fit-scale` of the scaled grid (Grid.tsx), as
+     * lib/canvas.ts fitScaleOf reads it, or 1 outside it.  It is a transform, so it scales every rect but no computed
+     * style; zAt(el) is the visual px per layout px there (Z times that scale).  The layout checks measure in layout px
+     * with it, so a card is judged the same at every scale (its layout does not change, only the transform).
+     */
+    const fitK = (el) => {
+      const v = Number(el?.closest?.('[data-fit-scale]')?.dataset.fitScale);
+      return Number.isFinite(v) && v > 0 ? v : 1;
+    };
+    const zAt = (el) => Z * fitK(el);
     const inter = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
     const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
     const empty = (r) => r.right - r.left <= 0.5 || r.bottom - r.top <= 0.5;
@@ -268,7 +282,8 @@ function __kineticAuditClips() {
     const paddingBox = (el) => {
       const r = R(el);
       const s = cs(el);
-      return { left: r.left + px(s.borderLeftWidth) * Z, top: r.top + px(s.borderTopWidth) * Z, right: r.right - px(s.borderRightWidth) * Z, bottom: r.bottom - px(s.borderBottomWidth) * Z };
+      const z = zAt(el);
+      return { left: r.left + px(s.borderLeftWidth) * z, top: r.top + px(s.borderTopWidth) * z, right: r.right - px(s.borderRightWidth) * z, bottom: r.bottom - px(s.borderBottomWidth) * z };
     };
     const labelOf = (el) => {
       const t = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || el.textContent || '';
@@ -494,8 +509,11 @@ function __kineticAuditClips() {
       const seen = new Set();
       for (const t of texts) {
         if (srOnly(t.el) || inkless(t.el)) continue;
-        const fontPx = px(cs(t.el).fontSize) * Z;
-        const tolY = Math.max(2, fontPx * 0.18);
+        // in visual px, as the rects are; the tolerances scale with the Fit to window scale (fitK), so they are the same
+        // in layout px at every scale
+        const fk = fitK(t.el);
+        const fontPx = px(cs(t.el).fontSize) * Z * fk;
+        const tolY = Math.max(2 * fk, fontPx * 0.18);
         let clipper = null;
         let how = '';
         let pbox = null;
@@ -519,7 +537,7 @@ function __kineticAuditClips() {
           if (!cx && !cy) continue;
           const pb = paddingBox(a);
           if (pb.right - pb.left <= 2 || pb.bottom - pb.top <= 2) break; // collapsed (an animation or an sr-only box)
-          const outX = cx && (t.box.right > pb.right + 1 || t.box.left < pb.left - 1);
+          const outX = cx && (t.box.right > pb.right + fk || t.box.left < pb.left - fk);
           const outY = cy && (t.box.bottom > pb.bottom + tolY || t.box.top < pb.top - tolY);
           if (outX || outY) {
             clipper = a;
@@ -556,7 +574,7 @@ function __kineticAuditClips() {
         const key = sel(clipper) + '|' + sel(t.el) + '|' + t.text.slice(0, 40);
         if (seen.has(key)) continue;
         seen.add(key);
-        const needW = ellipsis ? clipper.scrollWidth * Z : t.box.right - t.box.left;
+        const needW = ellipsis ? clipper.scrollWidth * zAt(clipper) : t.box.right - t.box.left;
         const needH = t.box.bottom - t.box.top;
         const visW = pbox.right - pbox.left;
         const visH = pbox.bottom - pbox.top;
@@ -575,7 +593,7 @@ function __kineticAuditClips() {
           clipper,
           inter(pbox, VIEW),
           fullText,
-          `Text cut (${how}${how === 'horizontal' || how === 'both' ? `, ${t.box.right > pbox.right + 1 ? `${Math.round((t.box.right - pbox.right) / Z)} px past the right edge` : `${Math.round((pbox.left - t.box.left) / Z)} px past the left edge`}` : ''}): needs ${Math.round(needW)}x${Math.round(needH)} px, visible box ${Math.round(visW)}x${Math.round(visH)} px` + (clipper !== t.el ? ` (cut by ${sel(clipper).split(' > ').pop()})` : ''),
+          `Text cut (${how}${how === 'horizontal' || how === 'both' ? `, ${t.box.right > pbox.right + fk ? `${Math.round((t.box.right - pbox.right) / zAt(clipper))} px past the right edge` : `${Math.round((pbox.left - t.box.left) / zAt(clipper))} px past the left edge`}` : ''}): needs ${Math.round(needW)}x${Math.round(needH)} px, visible box ${Math.round(visW)}x${Math.round(visH)} px` + (clipper !== t.el ? ` (cut by ${sel(clipper).split(' > ').pop()})` : ''),
           { how, need: [Math.round(needW), Math.round(needH)], visible: [Math.round(visW), Math.round(visH)], textEl: sel(t.el) },
         );
       }
@@ -815,6 +833,14 @@ function __kineticAuditClips() {
         for (const toast of toastBoxes) {
           const tr = inter(R(toast), clipFor(toast));
           if (empty(tr)) continue;
+          // A toast under a full-window layer drawn above it (the run view, .ro-full) is hidden, not covering: it
+          // shows when that layer closes.  Judge it by what is on top at five points inside it.
+          const pts = [[0.5, 0.5], [0.15, 0.25], [0.85, 0.25], [0.15, 0.75], [0.85, 0.75]];
+          const onTop = pts.some(([fx, fy]) => {
+            const hit = document.elementFromPoint(tr.left + (tr.right - tr.left) * fx, tr.top + (tr.bottom - tr.top) * fy);
+            return !!hit && toast.contains(hit);
+          });
+          if (!onTop) continue;
           const hits = [];
           for (const el of targets) {
             if (el.contains(toast)) continue;
@@ -982,11 +1008,13 @@ function __kineticAuditClips() {
       if (!lines) return false;
       const tops = lines.map((l) => l.top);
       for (const k of kids) if (cs(k).display.startsWith('inline')) for (const r of k.getClientRects()) if (r.width > 0.5) tops.push(r.top);
-      return Math.max(...tops) - Math.min(...tops) > 4 * Z;
+      return Math.max(...tops) - Math.min(...tops) > 4 * zAt(el);
     };
     {
       for (const b of boxes) {
         if (covered(b) || b.ownerSVGElement) continue;
+        // layout px inside a scaled Dashboard grid (zAt): every row of a box shares its Fit to window scale
+        const Z = zAt(b);
         const s = cs(b);
         const kids = inFlowKids(b);
         if (!kids.length) continue;
@@ -1153,7 +1181,9 @@ function __kineticAuditClips() {
                 ink = union(rs);
               } else ink = inkOf(x.r);
               if (!ink) return null;
-              const C = painted ? contentBox(x.r) : !placed && fillsParent(x.r) ? R(x.r) : bc;
+              // A list's left padding holds its markers, so its text is judged inside its content box (a wrapped
+              // numbered list would otherwise read as centered: 18 px indent on the left, wrap slack on the right).
+              const C = painted || x.r.matches('ol, ul') ? contentBox(x.r) : !placed && fillsParent(x.r) ? R(x.r) : bc;
               const lg = (ink.left - C.left) / Z;
               const rg = (C.right - ink.right) / Z;
               const w = (C.right - C.left) / Z;
@@ -1194,7 +1224,7 @@ function __kineticAuditClips() {
       const isIcon = (c) => {
         if (c.tagName === 'svg' || c.tagName === 'SVG' || c.tagName === 'IMG') return true;
         const r = R(c);
-        if (r.width > 48 * Z || r.height > 48 * Z) return false;
+        if (r.width > 48 * zAt(c) || r.height > 48 * zAt(c)) return false;
         if ((c.textContent || '').trim().replace(/[^\p{L}\p{N}]/gu, '').length) return false;
         return !!c.querySelector('svg, img') || /icon|chip|dot|glyph/i.test(c.className?.baseVal ?? c.className ?? '');
       };
@@ -1203,6 +1233,7 @@ function __kineticAuditClips() {
         const s = cs(el);
         const rowFlex = (s.display === 'flex' || s.display === 'inline-flex') && !s.flexDirection.startsWith('column');
         if (!rowFlex) continue;
+        const Z = zAt(el); // layout px inside a scaled Dashboard grid
         const kids = [...el.children].filter((c) => allSet.has(c) && cs(c).position !== 'absolute');
         const icon = kids.find(isIcon);
         if (!icon) continue;
@@ -1328,6 +1359,7 @@ function __kineticAuditClips() {
         stats.canvases++;
         stats.canvasItems += e.items.length;
         const cr = R(c);
+        const Z = zAt(c); // visual px per layout px (CSS px), with the Dashboard's Fit to window scale
         const k = cr.width / c.width; // backing px -> visual px
         const kc = (c.clientWidth || cr.width / Z) / c.width; // backing px -> CSS px
         const toV = (it) => ({ left: cr.left + it.x * k, top: cr.top + it.y * k, right: cr.left + (it.x + it.w) * k, bottom: cr.top + (it.y + it.h) * k });

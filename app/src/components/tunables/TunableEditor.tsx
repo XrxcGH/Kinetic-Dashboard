@@ -1,5 +1,6 @@
 // Per-type inline editor for one tunable field (used by the Tunables page and the dashboard "tunable" widget).
 //   <TunableEditor field={field} />            commits with useRobot.getState().tune(field.id, value)
+//   <TunableEditor field={field} unitHint="s" />  a unit read from the name, shown after a number that sends no units
 // Numbers: typed entry (Enter / leaving the box commits, Esc cancels) and step buttons (Shift = x10, Alt = /10).
 // Booleans: switch.  Strings / chars: text box.  Enums: dropdown.  1-D arrays: one box per element (+ / x; a field with
 // fixedLength offers neither and says "Fixed length: N values" instead).
@@ -216,14 +217,17 @@ interface EditorProps {
   field: TunableField;
   disabled: boolean;
   compact: boolean;
+  /** A unit read from the field name (tunableMeta.unitFromName), shown after the number when the robot sends none. */
+  unitHint: string;
   commit(v: unknown): Promise<boolean>;
 }
 
-function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
+function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
   const value = typeof field.value === 'number' ? field.value : Number(field.value);
   const title = tunableTitle(field);
-  const units = unitsOf(field);
+  const declaredUnits = unitsOf(field);
+  const units = declaredUnits || unitHint;
   // A declared step wins; an undeclared field keeps the app's step from the magnitude of its default.
   const declStep = declaredStep(field);
   const step = useMemo(() => declStep ?? stepFor(field), [declStep, field.id, field.type, field.defaultValue]);
@@ -283,7 +287,7 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
       <div className="tn-num-line">
         {control}
         {units && (
-          <span className="tn-units" aria-hidden="true">
+          <span className="tn-units" aria-hidden="true" title={declaredUnits ? undefined : 'Unit read from the name (the robot sends no units)'}>
             {units}
           </span>
         )}
@@ -499,7 +503,7 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           + Add
         </button>
       ) : (
-        <span className="tn-array-empty tn-fixed-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} title="The robot keeps this array at its length: edit the values, not how many there are.">
+        <span className="tn-array-empty tn-fixed-note" title="The robot keeps this array at its length: edit the values, not how many there are.">
           <LineIcon d={LINE_ICONS.info} size={12} className="tn-ic" /> {note}
         </span>
       )}
@@ -584,7 +588,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
 
 // ------------------------------------------------------------------------------------------------ public editor
 
-export function TunableEditor({ field, compact }: { field: TunableField; compact?: boolean }): JSX.Element {
+export function TunableEditor({ field, compact, unitHint }: { field: TunableField; compact?: boolean; unitHint?: string }): JSX.Element {
   const connected = useRobot((s) => s.status === 'connected');
   const { pending, commit } = useCommit(field);
   const ref = useRef<HTMLDivElement>(null);
@@ -607,7 +611,7 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
       : lockReason
         ? `${lockReason}.`
         : undefined;
-  const props: EditorProps = { field, disabled, compact: !!compact, commit };
+  const props: EditorProps = { field, disabled, compact: !!compact, unitHint: unitHint ?? '', commit };
 
   const depth = tunableArrayDepth(field.type);
   let body: JSX.Element;

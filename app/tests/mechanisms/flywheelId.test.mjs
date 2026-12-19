@@ -380,7 +380,7 @@ function render(k, runs, open = null, name = NAME) {
   }
 }
 
-test('a flywheel gets the card under Measure automatically: not run yet, and the hold-to-run COAST card', () => {
+test('a flywheel gets the card under Measure automatically: not run yet, and the one-click COAST card', () => {
   const html = render(flywheel(), {});
   assert.match(html, /data-mech-flyid/);
   assert.match(html, /Flywheel speed-up \(first order\)/);
@@ -390,7 +390,7 @@ test('a flywheel gets the card under Measure automatically: not run yet, and the
   assert.ok(html.indexOf('data-mech-test="charDynR"') < html.indexOf('data-mech-flyid'), 'after the three panel cards');
   assert.doesNotMatch(html, /data-mech-flyid-coast=/);
   const open = render(flywheel(), {}, M.cardKey(NAME, 'flyCoast'));
-  assert.match(open, /Hold to spin up and coast/);
+  assert.match(open, /Spin up and coast/);
   assert.match(open, /Coast time \(s\)/);
 });
 

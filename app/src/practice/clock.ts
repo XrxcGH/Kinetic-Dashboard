@@ -10,6 +10,10 @@
 //                  (AUTO starts when an AUTONOMOUS OpMode enters RUNNING).  After the start the clock is the authority,
 //                  like the field timer: a TELEOP OpMode started late is a mark, never a clock shift.
 //   No pause       The field never pauses.  `abortClock` ends a match early (the page asks for confirmation first).
+//   START marks    The first Autonomous START against the start of AUTO (an early one before a manual "Go" comes with
+//                  the start), and the first TeleOp START against the start of TELEOP.  Kinetic's own marks (a STOP it
+//                  sent, hands-off checks) come in through `noteClock`.  The setup and the countdown before the start
+//                  are practice/matchFlow.ts.
 //
 // Every function returns a new state and the events that happened, in time order, each stamped with the exact local
 // time it belongs to (a period boundary, not the tick that noticed it).  `clockView` turns a state into what a clock
@@ -49,14 +53,24 @@ export interface ClockState {
   autoTransition: string | null;
   /** The first TELEOP OpMode start in this match, or null. */
   teleopOpMode: { name: string; lt: number; delayS: number } | null;
+  /** The first AUTONOMOUS OpMode start of this match (the one that started it, with Follow the robot), or null. */
+  autoStart: { name: string; lt: number; delayS: number } | null;
 }
+
+/** What the start of an Autonomous OpMode is measured against: the start of AUTO, or "Go" (Follow the robot). */
+export type AutoStartRef = 'auto' | 'go';
+
+/** A mark Kinetic adds while it watches a match (practice/enforcement.ts decides them). */
+export type ClockNoteCode = 'stopAuto' | 'stopEnd' | 'transitionOpMode' | 'transitionMove' | 'afterEnd';
 
 export type ClockEvent =
   | { type: 'start'; lt: number; matchId: string; source: ClockStartSource; opMode: string | null }
   | { type: 'phase'; lt: number; phase: PeriodKind; period: TimingPeriod; index: number }
   | { type: 'cue'; lt: number; cue: TimingCue }
   | { type: 'end'; lt: number; aborted: boolean; matchS: number }
-  | { type: 'teleopOpMode'; lt: number; name: string; delayS: number; label: string };
+  | { type: 'teleopOpMode'; lt: number; name: string; delayS: number; label: string }
+  | { type: 'autoOpMode'; lt: number; name: string; delayS: number; ref: AutoStartRef; label: string }
+  | { type: 'note'; lt: number; code: ClockNoteCode; label: string; data?: Record<string, unknown> };
 
 export interface ClockStep {
   state: ClockState;
@@ -70,6 +84,10 @@ export interface StartOptions {
   opMode?: string | null;
   /** The robot's `autoTransition` for that OpMode, when its OpMode list carries one (INTEROP-SPEC). */
   autoTransition?: string | null;
+  /** A manual start ("Go"): an Autonomous OpMode that started before it (practice/matchFlow.ts), marked as early. */
+  earlyAuto?: { name: string; lt: number } | null;
+  /** A start by the robot after a countdown (Follow the robot): local ms of "Go", so the START is marked against it. */
+  goLt?: number | null;
 }
 
 /** An OpMode that just entered RUNNING (the store detects the change; this module only decides what it means). */
@@ -109,6 +127,16 @@ export function teleopOpModeLabel(delayS: number): string {
   return `TeleOp OpMode started ${secText(delayS)} ${delayS > 0 ? 'after' : 'before'} TELEOP began`;
 }
 
+/**
+ * The mark label of an Autonomous OpMode start: "Autonomous OpMode started 0.6 s after AUTO began" (or before, or
+ * with), or against "Go" when Follow the robot started the match after a countdown.
+ */
+export function autoOpModeLabel(delayS: number, ref: AutoStartRef = 'auto'): string {
+  const what = ref === 'go' ? 'Go' : 'AUTO';
+  if (Math.abs(delayS) < TELEOP_ON_TIME_S) return `Autonomous OpMode started with ${what}`;
+  return `Autonomous OpMode started ${secText(delayS)} ${delayS > 0 ? 'after' : 'before'} ${ref === 'go' ? 'Go' : 'AUTO began'}`;
+}
+
 /** The first TELEOP-kind period of a timing, or null. */
 export function firstTeleop(timing: SeasonTiming): TimingPeriod | null {
   return timing.periods.find((p) => p.kind === 'teleop') ?? null;
@@ -131,6 +159,7 @@ export function readyClock(timing: SeasonTiming): ClockState {
     autoOpMode: null,
     autoTransition: null,
     teleopOpMode: null,
+    autoStart: null,
   };
 }
 
@@ -156,7 +185,21 @@ export function startClock(state: ClockState, timing: SeasonTiming, lt: number, 
   };
   const first: ClockEvent = { type: 'start', lt, matchId: opts.matchId, source: opts.source, opMode: opts.opMode ?? null };
   const step = advanceClock(started, lt);
-  return { state: step.state, events: [first, ...step.events] };
+  const events: ClockEvent[] = [first, ...step.events];
+  let next = step.state;
+  // The Autonomous START against the start: an early one before a manual "Go", or the robot's against "Go".
+  const early = opts.source === 'manual' ? opts.earlyAuto : null;
+  if (early && Number.isFinite(early.lt)) {
+    const delayS = Math.round(early.lt - lt) / 1000;
+    next = { ...next, autoStart: { name: early.name, lt: early.lt, delayS } };
+    events.push({ type: 'autoOpMode', lt: early.lt, name: early.name, delayS, ref: 'auto', label: autoOpModeLabel(delayS, 'auto') });
+  } else if (opts.source === 'robot' && opts.opMode) {
+    const goLt = opts.goLt;
+    const delayS = goLt != null && Number.isFinite(goLt) ? Math.round(lt - goLt) / 1000 : 0;
+    next = { ...next, autoStart: { name: opts.opMode, lt, delayS } };
+    if (goLt != null && Number.isFinite(goLt)) events.push({ type: 'autoOpMode', lt, name: opts.opMode, delayS, ref: 'go', label: autoOpModeLabel(delayS, 'go') });
+  }
+  return { state: next, events };
 }
 
 /** Event order at the same instant: a cue at the very end of its period, then the next phase, other cues, the end. */
@@ -215,14 +258,25 @@ export function abortClock(state: ClockState, lt: number): ClockStep {
 
 /**
  * An OpMode entered RUNNING.  With `follow` on and the clock ready (or showing an ended match), an AUTONOMOUS OpMode
- * starts a new match (source `robot`).  While a match runs, the first TELEOP OpMode start is noted with how late (or
- * early) it was against the start of TELEOP; the clock itself never moves.
+ * starts a new match (source `robot`; after a countdown, `goLt` marks the START against "Go").  While a match runs,
+ * the first AUTONOMOUS OpMode start of a manual match is noted against the start of AUTO, and the first TELEOP OpMode
+ * start against the start of TELEOP (how late, or early); the clock itself never moves.
  */
-export function observeOpMode(state: ClockState, timing: SeasonTiming, op: OpModeRunning, opts: { follow: boolean; matchId: string }): ClockStep {
+export function observeOpMode(state: ClockState, timing: SeasonTiming, op: OpModeRunning, opts: { follow: boolean; matchId: string; goLt?: number | null }): ClockStep {
   if (!Number.isFinite(op.lt)) return { state, events: [] };
   if (state.status !== 'running') {
     if (!opts.follow || op.flavor !== 'AUTONOMOUS') return { state, events: [] };
-    return startClock(state, timing, op.lt, { source: 'robot', matchId: opts.matchId, opMode: op.name, autoTransition: op.autoTransition ?? null });
+    return startClock(state, timing, op.lt, { source: 'robot', matchId: opts.matchId, opMode: op.name, autoTransition: op.autoTransition ?? null, goLt: opts.goLt ?? null });
+  }
+  if (op.flavor === 'AUTONOMOUS' && !state.autoStart && state.startLt != null) {
+    // A manual start: the first Autonomous START is marked against the start of AUTO (late, or exactly with it).
+    const step = advanceClock(state, op.lt);
+    if (step.state.status !== 'running') return step;
+    const delayS = Math.round(op.lt - state.startLt) / 1000;
+    return {
+      state: { ...step.state, autoStart: { name: op.name, lt: op.lt, delayS } },
+      events: [...step.events, { type: 'autoOpMode', lt: op.lt, name: op.name, delayS, ref: 'auto', label: autoOpModeLabel(delayS, 'auto') }],
+    };
   }
   if (op.flavor !== 'TELEOP' || state.teleopOpMode || state.startLt == null) return { state, events: [] };
   const teleop = firstTeleop(state.timing);
@@ -236,6 +290,18 @@ export function observeOpMode(state: ClockState, timing: SeasonTiming, op: OpMod
     state: { ...step.state, teleopOpMode: { name: op.name, lt: op.lt, delayS } },
     events: [...step.events, { type: 'teleopOpMode', lt: op.lt, name: op.name, delayS, label }],
   };
+}
+
+/**
+ * A mark Kinetic adds at `lt` (a STOP it sent, movement in the transition, an OpMode running after 0:00).  A running
+ * clock is moved to `lt` first, so the mark comes after the phase it belongs to; an ended match takes it as it is (a
+ * check after 0:00).  Nothing before the start.
+ */
+export function noteClock(state: ClockState, lt: number, code: ClockNoteCode, label: string, data?: Record<string, unknown>): ClockStep {
+  if (state.status === 'ready' || !state.matchId || !Number.isFinite(lt)) return { state, events: [] };
+  const step = state.status === 'running' ? advanceClock(state, lt) : { state, events: [] as ClockEvent[] };
+  const note: ClockEvent = data ? { type: 'note', lt, code, label, data } : { type: 'note', lt, code, label };
+  return { state: step.state, events: [...step.events, note] };
 }
 
 /**
@@ -402,5 +468,9 @@ export function clockEventMark(ev: ClockEvent, state: Pick<ClockState, 'matchId'
       return phaseMark(ev.aborted ? 'aborted' : 'ended', ev.aborted ? 'Match aborted' : 'Match ended', { matchId, matchS: Math.round(ev.matchS * 10) / 10 });
     case 'teleopOpMode':
       return { kind: 'practice', label: ev.label, data: { matchId, opMode: ev.name, delayS: ev.delayS } };
+    case 'autoOpMode':
+      return { kind: 'practice', label: ev.label, data: { matchId, opMode: ev.name, delayS: ev.delayS, ref: ev.ref } };
+    case 'note':
+      return { kind: 'practice', label: ev.label, data: { matchId, note: ev.code, ...(ev.data ?? {}) } };
   }
 }

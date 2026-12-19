@@ -1,13 +1,14 @@
 // The Kinetic log tab: live messages from the robot code and Kinetic, with level, source, and text filters.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LogLevel, LogMsg } from '@shared/protocol';
-import { useRobot } from '../../robot/store';
+import { isReplaying, robotNowMs, useRobot } from '../../robot/store';
 import { notify, notifyError } from '../../components/toast';
 import { saveTextFile, fileStamp } from '../../lib/files';
 import { Icon } from '../../components/icons';
 import { EmptyState, SearchInput } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE, useCompetitionOffKind } from '../../components/notConnected';
 import { highlight, useStickToBottom } from './logView';
+import { PRODUCT } from '@shared/names';
 
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
 const LEVEL_LABEL: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' };
@@ -21,6 +22,31 @@ function logId(m: LogMsg): number {
     logIds.set(m, id);
   }
   return id;
+}
+
+/**
+ * The laptop's clock time (ms) of a line, fixed the first time it is shown: the robot stamps each line with its own
+ * uptime.  Null in a replay, or before the robot's clock is known (the uptime is shown then).
+ */
+const logWall = new WeakMap<LogMsg, number>();
+function logWallMs(m: LogMsg): number | null {
+  let w = logWall.get(m);
+  if (w == null) {
+    const now = isReplaying() ? 0 : robotNowMs();
+    if (now <= 0) return null;
+    w = Date.now() - (now - m.ts);
+    logWall.set(m, w);
+  }
+  return w;
+}
+const uptimeText = (m: LogMsg) => (m.ts / 1000).toFixed(3);
+/** Local HH:MM:SS.mmm of the line, or the robot uptime in seconds when the clock time is not known. */
+function timeText(m: LogMsg): string {
+  const w = logWallMs(m);
+  if (w == null) return uptimeText(m);
+  const d = new Date(w);
+  const p = (n: number, width = 2) => String(n).padStart(width, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
 }
 
 /** store.logs, re-read at most every 150 ms (logs can arrive in bursts); frozen while paused. */
@@ -93,7 +119,7 @@ export function LiveLog() {
     });
 
   const exportLog = async () => {
-    const lines = filtered.map((m) => `${(m.ts / 1000).toFixed(3)}\t${m.level.toUpperCase()}\t${m.src}\t${m.msg.replace(/\n/g, ' | ')}`);
+    const lines = filtered.map((m) => `${timeText(m)}\t${m.level.toUpperCase()}\t${m.src}\t${m.msg.replace(/\n/g, ' | ')}`);
     try {
       const path = await saveTextFile(`kinetic-log-${fileStamp()}.txt`, lines.join('\n') + '\n', [{ name: 'Text', extensions: ['txt', 'log'] }]);
       if (path) notify(`Exported ${lines.length.toLocaleString()} messages${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
@@ -134,15 +160,16 @@ export function LiveLog() {
         <div className="spacer" />
         {paused && (
           <span className="log-paused-banner" role="status">
-            <Icon name="pause" size={12} /> Paused
+            <Icon name="pause" size={12} /> Frozen
           </span>
         )}
+        {/* Freeze, not Pause (as on the Graph card): next to live robot data "Pause" reads like pausing the robot. */}
         <button
           className={`btn small ${paused ? 'go' : ''}`}
           onClick={() => setPaused(!paused)}
           title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
         >
-          <Icon name={paused ? 'play' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause'}
+          {paused ? 'Unfreeze' : 'Freeze'}
         </button>
         <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
           <Icon name="download" size={14} /> Export
@@ -187,8 +214,8 @@ export function LiveLog() {
           const nl = m.src === 'notify' ? m.msg.indexOf('\n') : -1;
           return (
             <div key={id} className={`log-row ${m.level} ${id > (firstId.current ?? 0) ? 'new' : ''}`}>
-              <span className="log-ts" title="Robot time (seconds since the Kinetic server started)">
-                {(m.ts / 1000).toFixed(3)}
+              <span className="log-ts" title={`Robot time ${uptimeText(m)} s (seconds since the ${PRODUCT} server started)`}>
+                {timeText(m)}
               </span>
               <span className="log-lvl">{LEVEL_LABEL[m.level] ?? m.level}</span>
               <span className="log-src" title={m.src}>

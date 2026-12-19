@@ -7,7 +7,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
-import { askText } from '../../components/Modal';
+import { askConfirm, askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
 import { pick, useRankedPoseTopics, useRoleGroups, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
@@ -18,9 +18,13 @@ import {
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
+import { auditText } from '../../lib/canvasAudit';
+import { drawEnvelopeOutline } from '../../field/envelopeDraw';
+import { currentPathfind, drawPathfindLive, pathfindTrail, usePathfindText } from '../../field/pathfindDraw';
+import { PATHFIND_PATH_TOPIC, pathfindText, plannedPath } from '../../field/pathfindLive';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
-import { palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
+import { fitScaleOf, palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
@@ -43,12 +47,13 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
-  keepOutsFit, inchesText, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
+  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, fieldToolsShown, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
+  keepOutsFit, inchesText, NEW_FIELD_TOOLS, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
-import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
-import { FieldSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
+import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
+import { useAllianceView } from './useAllianceView';
+import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
 
@@ -76,6 +81,8 @@ const FADE_MS = 200;
 const INFO_POSE_FIELD = 300;
 /** Space (px) between the field (with its tools) and the state line and readout under it (.sp-field gap). */
 const FOOT_GAP = 6;
+/** The tool plan of a card whose tools are hidden: no chips and no More tools menu. */
+const NO_TOOLS: ReturnType<typeof splitTools> = { direct: [], overflow: [], plan: { side: false, iconOnly: false, rows: 0, field: 0 } };
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
 /** The info box's corners, in order of preference (bottom right first, as before). */
 const INFO_CORNERS: readonly Corner[] = ['br', 'bl', 'tr', 'tl'];
@@ -341,12 +348,30 @@ export function FieldView({
   setConfig,
   compact,
   flush,
+  hideTools,
+  locked,
+  briefState,
+  omitTools,
 }: {
   config: FieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
   compact?: boolean;
   /** Inside a widget card without body padding: the view keeps its own small inset. */
   flush?: boolean;
+  /**
+   * No tool chips (the card's Tools setting with the layout's lock, fieldToolsShown): they reserve no room, and an
+   * active tool and its menus close.  Only the dashboard card sets it; the Autos page keeps its tools.
+   */
+  hideTools?: boolean;
+  /** On a dashboard card while the layout is locked: the empty state shows its title without the hint. */
+  locked?: boolean;
+  /**
+   * A page that explains pose publishing in a card of its own (the Autos page's Robot pose): the no-pose state under
+   * the field gives a one-line hint instead of POSE_HINT, so the long paragraph is not shown twice.
+   */
+  briefState?: boolean;
+  /** Tool keys to leave out ('export' on the Autos page, whose header already has Export PNG). */
+  omitTools?: readonly string[];
 }) {
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
@@ -440,6 +465,11 @@ export function FieldView({
   const sizeRef = useRef({ width: 0, height: 0 });
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  /** Screen px per CSS px of the drawing at `el`: the UI zoom times the Dashboard's Fit to window scale (read now: it
+   * changes without a resize). */
+  const screenZoom = (el: Element | null) => zoomRef.current * fitScaleOf(el);
+  /** The screen zoom the canvas was last drawn at, so a new Fit to window scale redraws it sharp. */
+  const drawnZoomRef = useRef(0);
   const projectRef = useRef(fp.project);
   projectRef.current = fp.project;
 
@@ -479,9 +509,11 @@ export function FieldView({
     const canvas = canvasRef.current;
     const { width: w, height: h } = sizeRef.current;
     if (!canvas || w < 4 || h < 4) return;
-    // Backing store at full screen resolution; the context draws in CSS px (the zoom folded into its transform).
-    const z = zoomRef.current;
-    const ctx = prepCanvas(canvas, w * z, h * z);
+    // Backing store at full screen resolution; the context draws in CSS px (the zoom folded into its transform, so the
+    // backing store takes the device pixel ratio alone: the Fit to window scale is in z already).
+    const z = screenZoom(canvas);
+    drawnZoomRef.current = z;
+    const ctx = prepCanvas(canvas, w * z, h * z, window.devicePixelRatio || 1);
     if (!ctx) return;
     if (z !== 1) ctx.scale(z, z);
     const c = cfgRef.current;
@@ -735,6 +767,15 @@ export function FieldView({
       });
     });
 
+    // runtime pathfinding (field/pathfindDraw.ts): the leg's driven trail and goal; its planned path is a path above,
+    // drawn here only when the widget's path list leaves Field/AutoTrajectory out
+    const pf = currentPathfind(S);
+    if (pf) {
+      const planned = paths.includes(PATHFIND_PATH_TOPIC) ? undefined : plannedPath(st, S);
+      drawPathfindLive(ctx, v, pf, { P, goalInk: P.text, trailInk: P.text2, plannedInk: P.text2, planned, trail: pathfindTrail(S), placer, label: fieldPx >= LABEL_FIELD });
+      if (pf.status === 'failed') info.push({ text: pathfindText(pf), color: P.text });
+    }
+
     // trails + robots
     const now = robotNowMs();
     const trailMs = Math.max(0, c.trailSeconds) * 1000;
@@ -785,7 +826,7 @@ export function FieldView({
             l: rs.l,
             center,
             ghost: true,
-            label: c.showLabels ? 'start' : undefined,
+            label: c.showLabels ? 'Start' : undefined,
             labelBelow: true,
             placer,
             labelPrio: 50,
@@ -904,9 +945,31 @@ export function FieldView({
         const gs = small ? 7 : 9;
         tagGlyph(ctx, rsx + halfDiag * v.scale * 0.72 + gs * 0.3, rsy + halfDiag * v.scale * 0.72 + gs * 0.3, gs, drawColor, P.panel, P.bg);
       }
+      // S55: the open project's expansion check (PRACTICE-MATCH-SPEC §4.14, FieldProject.envelope from practice/legality.ts
+      // envelopeCheck): while it says "risk", a dashed outline of the extensions' reach around this robot with a "!" badge
+      // and the check's words (field/envelopeDraw.ts draws nothing for inside, unknown, or none).
+      const env = projectRef.current?.envelope;
+      if (env?.status === 'risk')
+        drawEnvelopeOutline(
+          ctx,
+          { x: sh.x, y: sh.y, headingRad: sh.h, frame: 'pedro', fieldSizeIn: S, robot: { w: rs.w, l: rs.l }, center, sides: env.sides, status: env.status, text: env.text, shortText: env.shortText },
+          {
+            toScreen: (x, y) => toScreen(v, x, y),
+            placer,
+            measure: (text) => chipBox(ctx, chipFont, text, 4, 1),
+            around: (cx, cy, r, bw, bh) => aroundCands(cx, cy, r, bw, bh, 3, placer),
+            chip: (text, box) => drawChipText(ctx, text, box, { font: chipFont, color: P.text, bg: P.panel, border: P.warn, padX: 4, padY: 1, radius: 4, src: 'field:envelope' }),
+            onText: (text, x, y) => auditText(ctx, text, x, y, 'field:envelope'),
+            colors: { line: P.warn, fill: P.panel, glyph: P.text },
+            badgeFont: uiFont(LABEL_MIN_PX, 800),
+            badgeR: small ? 6 : 7,
+            maxTextW: w - 16,
+            short: small,
+          },
+        );
       // In the info box from INFO_POSE_FIELD up; on smaller fields the box would sit on the robot, and the robot's label
       // ("· tags 2", "· odometry 1.4 s") and the readout row under the field already say it.
-      if (line && fieldPx >= INFO_POSE_FIELD) info.push({ text: line, color: target });
+      if (line && fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false) info.push({ text: line, color: target });
     });
     if (!mainShown) poseSrc.current.text = '';
 
@@ -1014,7 +1077,7 @@ export function FieldView({
         // In the info box from INFO_POSE_FIELD up, like the pose source line: on smaller fields the box would crowd the
         // field and its tile labels.  The rows under the field and the canvas's accessible name always have the
         // comparison and its age (ghostText).
-        const boxed = fieldPx >= INFO_POSE_FIELD;
+        const boxed = fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false;
         const mainName = poses[0];
         const main = mainName ? numArray(st.values[mainName]) : undefined;
         if (mainName && main && main.length >= 2) {
@@ -1047,7 +1110,7 @@ export function FieldView({
     ghostShown.current = ghostOn;
     ghostText.current = ghostLine;
 
-    if (c.reference && mainShown) {
+    if (c.reference && mainShown && c.showPoseBox !== false) {
       const m = mainShown as Shown;
       // pedro displacement, shown in the readout frame
       const [dx, dy] = pedroVectorToFrame(disp, m.x - c.reference.x, m.y - c.reference.y);
@@ -1209,11 +1272,11 @@ export function FieldView({
     const el = boxRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const z = zoomRef.current;
+    const z = screenZoom(el);
     const width = r.width / z;
     const height = r.height / z;
     const s = sizeRef.current;
-    if (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5) return;
+    if (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5 && Math.abs(drawnZoomRef.current - z) < 0.001) return;
     sizeRef.current = { width, height };
     if (drawFrame()) markDirty();
   };
@@ -1225,7 +1288,14 @@ export function FieldView({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => fitRef.current());
     ro.observe(el);
-    return () => ro.disconnect();
+    // A new Fit to window scale is a transform (no resize): redraw at the new screen resolution.
+    const grid = el.closest('.grid-wrap');
+    const mo = grid && typeof MutationObserver !== 'undefined' ? new MutationObserver(() => fitRef.current()) : null;
+    if (grid) mo?.observe(grid, { attributes: true, attributeFilter: ['data-fit-scale'] });
+    return () => {
+      ro.disconnect();
+      mo?.disconnect();
+    };
   }, []);
 
   // Redraw on data, config, and trail changes (a new size is drawn by fitCanvas).  Only this widget's own topics count: the store's values
@@ -1375,12 +1445,23 @@ export function FieldView({
     return () => window.removeEventListener('keydown', onKey);
   }, [tool, markDirty]);
 
+  // The tools hide (the layout was locked, or the Tools setting changed): the active tool stops, its measure line and
+  // tip go, and the More tools and Overlays menus close.
+  useEffect(() => {
+    if (!hideTools) return;
+    setTool('none');
+    measure.current = { a: null, b: null };
+    setMoreAt(null);
+    setLayersAt(null);
+    markDirty();
+  }, [hideTools, markDirty]);
+
   function fieldPoint(e: React.PointerEvent | React.MouseEvent): [number, number] | null {
     const v = viewRef.current;
     const el = canvasRef.current;
     if (!v || !el) return null;
     const r = el.getBoundingClientRect();
-    const z = zoomRef.current; // screen px -> the drawing's CSS px
+    const z = screenZoom(el); // screen px -> the drawing's CSS px
     return toField(v, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
   }
 
@@ -1418,11 +1499,19 @@ export function FieldView({
     }
   }
 
-  function zeroHere() {
-    const st = useRobot.getState();
+  async function zeroHere() {
     if (!mainTopic) return;
-    const pose = numArray(st.values[mainTopic]);
-    if (!pose || pose.length < 2) return;
+    const posed = () => {
+      const p = numArray(useRobot.getState().values[mainTopic]);
+      return p && p.length >= 2 ? p : null;
+    };
+    if (!posed()) return;
+    // Asks first (Escape cancels) only when it would replace a reference point, then reads the pose of the moment OK
+    // is pressed; the first one is set at once.
+    if (config.reference && !(await askConfirm(ZERO_HERE_CONFIRM))) return;
+    const st = useRobot.getState();
+    const pose = posed();
+    if (!pose) return;
     const tf = frameOf(st.topics[mainTopic]);
     const [x, y] = fromFrame(tf, fieldSizeOf(config), pose[0], pose[1]);
     // stored in the pedro (drawing) frame, like markers
@@ -1444,8 +1533,13 @@ export function FieldView({
     if (!live) chip = { kind: 'offline', title: 'Waiting for the robot', hint: 'Connect to the robot, or replay a recording, to see it on the field.' };
     else if (!poseTopics.length)
       chip = opModeSeen
-        ? { kind: 'empty', title: 'This robot publishes no pose', hint: POSE_HINT, icon: 'field' }
-        : { kind: 'waiting', title: 'No robot pose yet', hint: `Poses usually appear once an OpMode runs. ${POSE_HINT}`, icon: 'field' };
+        ? { kind: 'empty', title: 'This robot publishes no pose', hint: briefState ? 'The Robot pose card says how to publish one.' : POSE_HINT, icon: 'field' }
+        : {
+            kind: 'waiting',
+            title: 'No robot pose yet',
+            hint: briefState ? 'Poses appear once an OpMode runs.' : `Poses usually appear once an OpMode runs. ${POSE_HINT}`,
+            icon: 'field',
+          };
     else
       chip = {
         kind: 'waiting',
@@ -1460,7 +1554,8 @@ export function FieldView({
   const keepOutsFitHere = !!fp.project && keepOutsFit(fp.project, fieldSizeOf(config));
   const keepOutsShown = config.showKeepOuts && keepOutsFitHere ? enabledKeepOuts : 0;
   const keepOutCount = keepOutsShown ? `, ${plural(keepOutsShown, 'no-go area')} shown` : '';
-  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
+  const pathfindLine = usePathfindText(fieldSizeOf(config));
+  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${pathfindLine ? ` ${pathfindLine}.` : ''}${chip ? ` ${chip.hint}` : ''}`;
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];
@@ -1493,7 +1588,7 @@ export function FieldView({
       label: 'Zero here',
       title: "Remember the robot's pose now; the readout shows how far it is from here (drift check)",
       disabled: !mainTopic,
-      onClick: zeroHere,
+      onClick: () => void zeroHere(),
     },
   ];
   if (config.reference) tools.push({ key: 'clearRef', icon: 'x', label: 'Clear ref', title: 'Forget the reference point', onClick: () => setConfig({ reference: null }) });
@@ -1539,13 +1634,14 @@ export function FieldView({
       },
     });
   }
-  tools.push({
-    key: 'export',
-    icon: 'download',
-    label: 'Export PNG',
-    title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
-    onClick: exportPng,
-  });
+  if (!omitTools?.includes('export'))
+    tools.push({
+      key: 'export',
+      icon: 'download',
+      label: 'Export PNG',
+      title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
+      onClick: exportPng,
+    });
   if (!compact) {
     tools.push({
       key: 'rotate',
@@ -1569,13 +1665,17 @@ export function FieldView({
   const pad = flush ? 8 : 0;
   const innerW = Math.max(0, root.width - pad * 2);
   const innerH = Math.max(0, root.height - pad * 2);
-  const showReadout = innerH >= 300 && innerW >= 240;
+  // The readout and the state hint need a large card; the readout can also be turned off in the settings (the screen
+  // reader rows below and the canvas's accessible name keep the text either way).
+  const roomy = innerH >= 300 && innerW >= 240;
+  const showReadout = roomy && config.showReadout !== false;
   // Under the field, across the whole card (also beside a tool rail, so its width never depends on where the tools
   // go): the state line while there is no pose, then the readout rows.  Both wrap instead of being cut; the tools plan
   // with the height the browser measured (a ResizeObserver, not a read per frame).
   const visibleRows = showReadout ? readoutRows : [];
   const footShown = !!chip || visibleRows.length > 0;
-  const stateHint = !!chip && showReadout && innerW >= 320;
+  // While the layout is locked an empty state is its title alone; offline and waiting keep the hint (it says what to do).
+  const stateHint = !!chip && roomy && innerW >= 320 && !(locked && chip.kind === 'empty');
   const footH = footShown ? Math.ceil(foot.height) + FOOT_GAP : 0;
   const moreTool: ToolSpec = {
     key: 'more',
@@ -1589,7 +1689,8 @@ export function FieldView({
       if (r) setMoreAt({ x: r.left, y: r.bottom + 4 });
     },
   };
-  const { direct, overflow, plan } = splitTools(innerW, innerH - footH, tools, moreTool);
+  // Hidden tools are not planned at all: splitTools would still reserve a row (or a rail) for an empty list.
+  const { direct, overflow, plan } = hideTools ? NO_TOOLS : splitTools(innerW, innerH - footH, tools, moreTool);
   const overflowItems: MenuEntry[] = overflow.map((t) => ({
     label: t.ariaLabel ?? t.label,
     text: t.ariaLabel ?? t.label,
@@ -1627,55 +1728,57 @@ export function FieldView({
   return (
     <div ref={rootRef} className={`sp-field ${plan.side ? 'side' : ''} ${flush ? 'pad' : ''}`}>
       <div className="sp-field-main">
-        <div
-          className={`sp-tools ${plan.side ? 'rail' : ''}`}
-          role="group"
-          aria-label="Field tools"
-          style={plan.side ? { gridTemplateRows: `repeat(${plan.rows}, ${CHIP}px)` } : undefined}
-        >
-          {direct.map((t) =>
-            t.key === 'more' ? (
-              <Tool
-                key={t.key}
-                ref={moreBtnRef}
-                icon={t.icon}
-                label={t.label}
-                title={t.title}
-                aria-haspopup="menu"
-                aria-expanded={!!moreAt}
-                on={!!moreAt}
-                iconOnly={plan.iconOnly}
-                onClick={t.onClick}
-              />
-            ) : t.key === 'layers' ? (
-              <Tool
-                key={t.key}
-                ref={layersBtnRef}
-                icon={t.icon}
-                label={t.label}
-                title={t.title}
-                aria-haspopup="menu"
-                aria-expanded={!!layersAt}
-                on={!!layersAt}
-                iconOnly={plan.iconOnly}
-                onClick={t.onClick}
-              />
-            ) : (
-              <Tool
-                key={t.key}
-                icon={t.icon}
-                label={t.label}
-                title={t.title}
-                aria-label={t.ariaLabel}
-                aria-pressed={t.pressed}
-                on={!!t.pressed}
-                iconOnly={plan.iconOnly}
-                disabled={t.disabled}
-                onClick={t.onClick}
-              />
-            ),
-          )}
-        </div>
+        {!hideTools && (
+          <div
+            className={`sp-tools ${plan.side ? 'rail' : ''}`}
+            role="group"
+            aria-label="Field tools"
+            style={plan.side ? { gridTemplateRows: `repeat(${plan.rows}, ${CHIP}px)` } : undefined}
+          >
+            {direct.map((t) =>
+              t.key === 'more' ? (
+                <Tool
+                  key={t.key}
+                  ref={moreBtnRef}
+                  icon={t.icon}
+                  label={t.label}
+                  title={t.title}
+                  aria-haspopup="menu"
+                  aria-expanded={!!moreAt}
+                  on={!!moreAt}
+                  iconOnly={plan.iconOnly}
+                  onClick={t.onClick}
+                />
+              ) : t.key === 'layers' ? (
+                <Tool
+                  key={t.key}
+                  ref={layersBtnRef}
+                  icon={t.icon}
+                  label={t.label}
+                  title={t.title}
+                  aria-haspopup="menu"
+                  aria-expanded={!!layersAt}
+                  on={!!layersAt}
+                  iconOnly={plan.iconOnly}
+                  onClick={t.onClick}
+                />
+              ) : (
+                <Tool
+                  key={t.key}
+                  icon={t.icon}
+                  label={t.label}
+                  title={t.title}
+                  aria-label={t.ariaLabel}
+                  aria-pressed={t.pressed}
+                  on={!!t.pressed}
+                  iconOnly={plan.iconOnly}
+                  disabled={t.disabled}
+                  onClick={t.onClick}
+                />
+              ),
+            )}
+          </div>
+        )}
         <div ref={stageRef} className={`sp-field-stage ${tool === 'none' ? '' : 'tool'}`}>
           <div ref={boxRef} className="sp-abs">
             <canvas
@@ -1738,8 +1841,10 @@ export function FieldView({
   );
 }
 
-function FieldWidget({ config, setConfig }: WidgetProps<FieldConfig>) {
-  return <FieldView config={config} setConfig={setConfig} compact={false} flush />;
+function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
+  // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
+  const [config, setConfig] = useAllianceView(stored, setStored);
+  return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} />;
 }
 
 export const fieldWidget: WidgetDefinition<FieldConfig> = {
@@ -1752,17 +1857,20 @@ export const fieldWidget: WidgetDefinition<FieldConfig> = {
   minSize: { w: 3, h: 3 },
   bodyPadding: 0,
   icon: '🗺️',
+  // A new card (the gallery, the Topics panel) shows its tools only while the layout is unlocked; saved layouts without
+  // the key, and the default tabs (their slot config sets 'always'), keep them.
   defaultConfig(topic) {
-    if (!topic) return { ...FIELD_DEFAULTS };
-    if (topic.kind === 'path') return { ...FIELD_DEFAULTS, pathTopics: [topic.name] };
-    if (topic.kind === 'field') return { ...FIELD_DEFAULTS, overlayTopics: [topic.name] };
-    if (topic.kind === 'route') return { ...FIELD_DEFAULTS, routeTopics: [topic.name] };
-    return { ...FIELD_DEFAULTS, poseTopics: [topic.name] };
+    const base: FieldConfig = { ...FIELD_DEFAULTS, tools: NEW_FIELD_TOOLS };
+    if (!topic) return base;
+    if (topic.kind === 'path') return { ...base, pathTopics: [topic.name] };
+    if (topic.kind === 'field') return { ...base, overlayTopics: [topic.name] };
+    if (topic.kind === 'route') return { ...base, routeTopics: [topic.name] };
+    return { ...base, poseTopics: [topic.name] };
   },
   fit(topic) {
     if (topic.kind === 'pose' || topic.kind === 'path' || topic.kind === 'field' || topic.kind === 'route') return 10;
     return 0;
   },
   component: FieldWidget,
-  settings: FieldSettings,
+  settings: FieldCardSettings,
 };

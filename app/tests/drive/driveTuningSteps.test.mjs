@@ -271,10 +271,10 @@ test("a test's params add the variant, the student's settings, and earlier resul
 test('change words, same-value checks, and "changed outside Kinetic"', () => {
   assert.equal(changeText(0.0125, 0.015), '+20.0%');
   assert.equal(changeText(2, 1.5), '−25.0%');
-  assert.equal(changeText(3, 3), 'no change');
+  assert.equal(changeText(3, 3), 'No change');
   assert.equal(changeText(undefined, 3), '');
-  assert.equal(changeText('FORWARD', 'REVERSE'), 'changed');
-  assert.equal(changeText('FORWARD', 'FORWARD'), 'no change');
+  assert.equal(changeText('FORWARD', 'REVERSE'), 'Changed');
+  assert.equal(changeText('FORWARD', 'FORWARD'), 'No change');
   assert.equal(sameValue(1, 1 + 1e-9), true);
   assert.equal(sameValue('DcMotorSimple.Direction.REVERSE', 'REVERSE'), true);
   assert.equal(changedOutside(0.02, 0.0153), true);

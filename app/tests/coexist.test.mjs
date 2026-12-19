@@ -106,7 +106,7 @@ test('FTCLib, SolversLib, and Pedro AutoTune rows', () => {
     assert.equal(r.ports, 'None');
     assert.match(r.kinetic, /Kinetic\.motor/);
   }
-  assert.equal(pedro.ports, '10158 and 12649, only while its AutoTune OpMode runs.');
+  assert.equal(pedro.ports, '10158 and 12649, while the Robot Controller app runs.');
 });
 
 test('an unknown id gets a generic row, after the known tools', () => {
@@ -180,7 +180,7 @@ test('Robot Web Apps renders the card between "On the robot" and "Tools and docs
   const page = read('../src/pages/IntegrationsPage.tsx');
   assert.match(page, /import \{ RunningAlongside \} from '\.\/integrations\/RunningAlongside';/);
   assert.match(page, /<\/section>\s*<RunningAlongside \/>\s*<ToolsSection libs=\{libs\} \/>/);
-  assert.match(page, /AutoTune OpMode runs, on ports 10158 and 12649/);
+  assert.match(page, /\(AutoTune\), served on ports 10158 and 12649 from when the Robot Controller app starts/);
   assert.match(page, /or by Panels’ or FTC Dashboard’s Limelight proxy when those run/);
   // Item 7 owns these: untouched here.
   assert.match(page, /const LIB_PATTERNS: \[Exclude<Lib, 'limelight'>, RegExp\]\[\] = \[/);

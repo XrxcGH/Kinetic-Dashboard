@@ -1,0 +1,88 @@
+/* Wiring hints card (pages/hardware/WiringHints.tsx): suggestions grouped by hub.  Every text wraps between words, so a
+   long device name or sentence never runs out of a narrow card. */
+.wh-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.wh-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.wh-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.wh-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.wh-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--inner-radius, var(--radius-sm));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.badge.wh-badge {
+  white-space: normal;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.wh-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.wh-title {
+  font-weight: 600;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+.wh-text {
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+.wh-devices {
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.wh-link {
+  max-width: 100%;
+}
+.wh-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.wh-note > span:last-child,
+.wh-unchecked {
+  overflow-wrap: break-word;
+  min-width: 0;
+}

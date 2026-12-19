@@ -548,8 +548,11 @@ export function TimeChart({
       raf = requestAnimationFrame(draw);
       const p = props.current;
       const { width, height } = size.current;
-      // Resize the backing store only when it really changes (assigning canvas.width clears it).
-      const dpr = window.devicePixelRatio || 1;
+      // Resize the backing store only when it really changes (assigning canvas.width clears it).  It has a pixel for every
+      // screen pixel: the device pixel ratio times the Dashboard's Fit to window scale (as lib/canvas fitScaleOf, read
+      // here, not imported, so this file keeps its few imports), read every frame, since a new scale is no resize.
+      const fit = Number((canvas.closest?.('[data-fit-scale]') as HTMLElement | null | undefined)?.dataset.fitScale);
+      const dpr = (window.devicePixelRatio || 1) * (Number.isFinite(fit) && fit > 0 ? fit : 1);
       const backW = Math.max(1, Math.round(width * dpr));
       const backH = Math.max(1, Math.round(height * dpr));
       if (canvas.width !== backW || canvas.height !== backH) {
@@ -874,7 +877,7 @@ export function TimeChart({
           ctx.textBaseline = 'top';
           for (let s = 0; s <= windowSecs + 1e-9; s += tStep) {
             const x = left + w - (s / windowSecs) * w;
-            const label = s === 0 ? 'now' : `-${formatNumber(s, tStep < 1 ? 1 : 0)} s`;
+            const label = s === 0 ? 'Now' : `-${formatNumber(s, tStep < 1 ? 1 : 0)} s`;
             const half = ctx.measureText(label).width / 2;
             if (s !== 0 && x - half < 0) continue;
             ctx.textAlign = s === 0 ? 'right' : 'center';

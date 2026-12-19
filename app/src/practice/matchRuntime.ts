@@ -1,0 +1,81 @@
+// The practice match's run-time watch (practice-real plan, decisions 1 and 2), loaded by everything that shows the
+// practice clock (the Practice page's ClockPanel and the Dashboard Match timer in practice mode), so every match gets it.
+//
+//   Guard    practice/enforcement.ts decides, about 10 times a second while a match runs and shortly after its end:
+//            the STOPs go through robot/stopOpMode.ts `sendStop` (the connection bar's STOP path), and the marks go
+//            through clockStore `notePracticeMatch` (event list and recording).  Kinetic never sends INIT or START.
+//            Competition mode reads and sends nothing (enforcement.ts `linkAllowed`).
+//   Audio    Sounds are on by default, and audio may only start from a user gesture: the first click or key press
+//            while the practice clock is on screen, or a Match timer with its sounds on (practice/timerCues.ts), and
+//            sounds are on, gets the AudioContext, Kinetic's recordings, and the speech voice ready, so a match that
+//            Follow the robot starts from a Dashboard tab still plays its sounds.
+//   Files    practice/soundFiles.ts registers how to read the team's own sound files.
+import { useRobot } from '../robot/store';
+import { sendStop } from '../robot/stopOpMode';
+import { mainPoseTopic } from '../robot/poseRank';
+import { notePracticeMatch, practiceClockArmed, practiceClockNow, usePracticeClock } from './clockStore';
+import { freshGuard, guardBusy, guardStep, linkAllowed, type GuardState, type RobotSnap } from './enforcement';
+import { getSoundSettings, prepareSounds, soundContextReady } from './tones';
+import { soundsArmed } from './timerCues';
+import './soundFiles';
+
+// ------------------------------------------------------------------------------------------------ guard
+
+let guard: GuardState = freshGuard();
+let timer: ReturnType<typeof setInterval> | null = null;
+
+/** What the guard reads from the robot now (nothing at all unless the link is allowed). */
+function robotSnap(): RobotSnap {
+  const r = useRobot.getState();
+  if (!linkAllowed(r)) return { allowed: false, opMode: null, state: null, flavor: undefined, pose: null };
+  const st = r.opModeState;
+  const name = st?.name ?? null;
+  const poseName = mainPoseTopic(r.topics);
+  const v = poseName ? r.values[poseName] : undefined;
+  const pose = Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as number[]) : null;
+  return { allowed: true, opMode: name, state: st?.state ?? null, flavor: r.opModes.find((o) => o.name === name)?.flavor, pose };
+}
+
+/** One look at the match: send the STOPs and add the marks the guard decided. */
+export function tickMatchGuard(): void {
+  const { clock } = usePracticeClock.getState();
+  const step = guardStep(guard, clock, practiceClockNow(), robotSnap());
+  guard = step.state;
+  for (const a of step.actions) {
+    if (a.kind === 'stop') void sendStop();
+    notePracticeMatch(a.code, a.label, a.data);
+  }
+  syncGuardTimer();
+}
+
+function syncGuardTimer() {
+  const busy = guardBusy(guard, usePracticeClock.getState().clock);
+  if (busy && timer == null) {
+    timer = setInterval(tickMatchGuard, 100);
+    (timer as unknown as { unref?: () => void }).unref?.();
+  } else if (!busy && timer != null) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+usePracticeClock.subscribe((s, prev) => {
+  if (s.clock !== prev.clock) syncGuardTimer();
+});
+syncGuardTimer();
+
+// ------------------------------------------------------------------------------------------------ audio from a gesture
+
+function onGesture() {
+  // Only while something shows the practice clock, so the rest of the app never opens audio.
+  if (!(practiceClockArmed() || soundsArmed()) || !getSoundSettings().on) return;
+  if (prepareSounds() && soundContextReady()) {
+    window.removeEventListener('pointerdown', onGesture, true);
+    window.removeEventListener('keydown', onGesture, true);
+  }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pointerdown', onGesture, true);
+  window.addEventListener('keydown', onGesture, true);
+}

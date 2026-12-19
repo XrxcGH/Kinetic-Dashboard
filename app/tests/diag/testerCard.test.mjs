@@ -1,6 +1,6 @@
 // The Device tester card (DIAGNOSTICS plan T13, spec §4.5): the current limit (default from Settings, the low-limit hint,
 // Off only after a confirmation that names the risk), the fault banner bound to Tester/Fault with Clear (hwSet
-// clearFault), the hold buttons blocked with the reason while a fault shows, each motor's last-hold statistics, nothing
+// clearFault), the Run buttons blocked with the reason while a fault shows, each motor's last-run statistics, nothing
 // sent in competition mode (R704), and the Settings "Device tester current limit (A)" row.  The page is bundled with
 // esbuild into a fresh OS temp folder and rendered with react-dom/server; a fake WebSocket stands in for the robot.
 // Nothing is written inside the repository.  Fixtures are generic device names; no team's names.
@@ -106,6 +106,7 @@ before(async () => {
         `export { DeviceTester } from ${src('src/pages/HardwarePage.tsx')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
         `export { DIAG_SETTING_DEFAULTS } from ${src('src/robot/powerLimits.ts')};`,
+        `export { useRunSession } from ${src('src/tuning/runSettings.ts')};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
       ].join('\n'),
@@ -163,13 +164,13 @@ async function connect({ state = 'RUNNING', values = {}, diag = true } = {}) {
 }
 
 function render() {
-  return withServerState([M.useRobot], () => M.renderToStaticMarkup(M.createElement(M.DeviceTester, { devices: DEVICES })));
+  return withServerState([M.useRobot, M.useRunSession], () => M.renderToStaticMarkup(M.createElement(M.DeviceTester, { devices: DEVICES })));
 }
 
 /** The <button> tags whose markup contains `text`. */
 const buttonsWith = (html, text) => [...html.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/gs)].map((m) => m[0]).filter((b) => b.includes(text));
 
-test('a latched fault shows its message and Clear; every hold button is blocked with the reason', async () => {
+test('a latched fault shows its message and Clear; every Run button is blocked with the reason', async () => {
   await connect({ values: { 'Tester/Fault': TRIP, 'Tester/lift/peakA': 11.24, 'Tester/lift/meanA': 7.38 } });
   const html = render();
   assert.match(html, /class="sp-banner err sp-tester-fault" role="alert"/);
@@ -180,22 +181,27 @@ test('a latched fault shows its message and Clear; every hold button is blocked 
   const id = /<span class="sp-tester-fault-text" id="([^"]+)"/.exec(html)?.[1];
   assert.ok(id, 'the message has an id');
   const blocked = buttonsWith(html, 'Clear the fault to run again');
-  assert.equal(blocked.length, 2, 'the motor and the continuous servo; the servo card has no hold button');
+  assert.equal(blocked.length, 2, 'the motor and the continuous servo; the servo card has no Run button');
   for (const b of blocked) {
     assert.match(b, /disabled=""/);
     assert.ok(b.includes(`aria-describedby="${id}"`), 'the blocked button points at the reason');
   }
-  assert.equal(buttonsWith(html, 'Hold to run').length, 0);
-  assert.match(html, /Last hold: peak 11\.2 A, average 7\.4 A/);
+  assert.equal(buttonsWith(html, 'Run 3 s').length, 0);
+  assert.match(html, /Last run: peak 11\.2 A, average 7\.4 A/);
 });
 
-test('no fault: no banner, the hold buttons run, and the limit starts at the Settings value', async () => {
+test('no fault: no banner, the Run buttons run once Practice stop passed, and the limit starts at the Settings value', async () => {
   await connect({ values: { 'Tester/Fault': '' } });
+  M.useRunSession.setState({ practicedThisSession: false });
+  const first = buttonsWith(render(), 'Run 3 s');
+  assert.equal(first.length, 2, 'lift and spinner');
+  for (const b of first) assert.match(b, /disabled=""[^>]*title="Practice stopping once on the laptop first\."/, 'the first run waits for Practice stop');
+  M.useRunSession.setState({ practicedThisSession: true });
   const html = render();
   assert.doesNotMatch(html, /sp-tester-fault/);
-  const hold = buttonsWith(html, 'Hold to run');
-  assert.equal(hold.length, 2, 'lift and spinner');
-  for (const b of hold) assert.doesNotMatch(b, /disabled/);
+  const run = buttonsWith(html, 'Run 3 s');
+  assert.equal(run.length, 2, 'lift and spinner');
+  for (const b of run) assert.doesNotMatch(b, /disabled/);
   const def = M.DIAG_SETTING_DEFAULTS.testerLimitAmps;
   assert.match(html, new RegExp(`<input[^>]*class="input mono sp-limit-input"[^>]*value="${def}"`));
   assert.match(html, /<label class="sp-limit-label" for="([^"]+)">Current limit<\/label>/);
@@ -230,7 +236,7 @@ test('a robot library without the guard gets a note, and the card still works', 
   await connect({ diag: false, values: { 'Tester/Fault': '' } });
   const html = render();
   assert.match(html, /has no current limit or fault guard/);
-  assert.equal(buttonsWith(html, 'Hold to run').length, 2);
+  assert.equal(buttonsWith(html, 'Run 3 s').length, 2);
 });
 
 test('competition mode: the tester cannot start and nothing is sent', async () => {

@@ -1,7 +1,7 @@
 // Dashboard layout state: tabs of widgets, the layout lock, selection, clipboard, undo, and autosave.
 // The geometry (layoutGeometry.ts), the grid and side panel settings (layoutSettings.ts), and reading and writing
 // layouts (layoutPersistence.ts) live in their own files; this file re-exports them, so importers use layoutStore.
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
@@ -11,12 +11,15 @@ import { plural } from '../lib/text';
 import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
-import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY } from './layoutSettings';
+import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSettings';
+import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
   clearPending,
   deleteLayout,
+  listLayouts,
   parseLayoutJson,
+  patchLayoutAutoRecord,
   readLayout,
   readLayoutAutoRecord,
   uid,
@@ -90,7 +93,7 @@ export function getVisibleSize(): { cols: number; rows: number; measured: boolea
 
 export interface LayoutState {
   layout: DashboardLayout;
-  /** Name of the layout file being edited ('default' unless the user loaded another one). */
+  /** Name of the layout file being edited (DEFAULT_LAYOUT_NAME unless the user loaded another one). */
   name: string;
   loaded: boolean;
   activeTabId: string;
@@ -118,7 +121,7 @@ const initialLocked = peekAppSetting(LAYOUT_LOCKED_KEY) === true;
 
 export const useLayout = create<LayoutState>(() => ({
   layout: { version: 1, tabs: [] },
-  name: readLS(LS_CURRENT) || 'default',
+  name: readLS(LS_CURRENT) || DEFAULT_LAYOUT_NAME,
   loaded: false,
   activeTabId: readLS(ACTIVE_TAB_KEY) || '',
   locked: initialLocked,
@@ -195,6 +198,7 @@ let loadPromise: Promise<void> | null = null;
 export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<void> {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
+    if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
     const name = get().name;
     const raw = await readLayout(name);
     if (!raw || !raw.tabs.length) {
@@ -217,7 +221,8 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   return loadPromise;
 }
 
-export async function switchLayout(name: string): Promise<boolean> {
+/** Opens the layout `name` (saving the current one first), with a fresh undo history.  `note`: the toast it shows. */
+export async function switchLayout(name: string, note = `Loaded layout "${name}".`): Promise<boolean> {
   if (get().dirty) await saveNow(true);
   const raw = await readLayout(name);
   if (!raw) {
@@ -229,8 +234,24 @@ export async function switchLayout(name: string): Promise<boolean> {
   writeLS(LS_CURRENT, name);
   set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 });
   if (fit.grown) scheduleSave();
-  notify(`Loaded layout "${name}".`, 'ok');
+  notify(note, 'ok');
   noteGrown(fit.grown, fit.moved, true);
+  return true;
+}
+
+/**
+ * File > New layout…: stores a blank layout named `name` (one empty tab, FIRST_TAB_NAME) and opens it unlocked, set up
+ * from blank, so with Show grid on Automatic the faint grid shows until its first lock (layoutRev.newLayoutRecord).
+ * Like every layout switch, the current layout is saved first and stays in Settings > Layouts, and the new one starts
+ * a fresh undo history.  Its record keeps the robot features the current layout knows, as Clear layout… does, so no
+ * "Cards for this robot" note comes for them.  `name` must be free (layoutRev.layoutNameProblem).
+ */
+export async function newLayout(name: string): Promise<boolean> {
+  if (get().dirty) await saveNow(true);
+  await writeLayout(name, blankLayout(uid('tab')));
+  writeLayoutAutoRecord(name, newLayoutRecord(readLayoutAutoRecord(get().name)?.features));
+  if (!(await switchLayout(name, `Started the new layout "${name}".`))) return false;
+  setLocked(false);
   return true;
 }
 
@@ -243,14 +264,40 @@ export async function saveLayoutAs(name: string): Promise<void> {
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
   const layout = oldName === get().name ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
-  await writeLayout(newName, layout);
   // The generated-layout record follows the layout (deleteLayout removes the old one).
   const auto = readLayoutAutoRecord(oldName);
+  if (oldName.toLowerCase() === newName.toLowerCase()) {
+    // A change of case only: on Windows and macOS both names are the same file, so writing first and then deleting
+    // the old name would delete the layout.  Delete first; the layout is in memory.
+    await deleteLayout(oldName);
+    await writeLayout(newName, layout);
+  } else {
+    await writeLayout(newName, layout);
+    await deleteLayout(oldName);
+  }
   if (auto) writeLayoutAutoRecord(newName, auto);
-  await deleteLayout(oldName);
   if (get().name === oldName) {
     writeLS(LS_CURRENT, newName);
     set({ name: newName });
+  }
+}
+
+/**
+ * Earlier versions named the first-start layout "default".  It becomes DEFAULT_LAYOUT_NAME once, before it loads,
+ * unless a separate layout already has that name (then nothing changes).
+ */
+async function renameOldDefault(): Promise<void> {
+  try {
+    const names = (await listLayouts()).map((e) => e.name);
+    if (names.includes(DEFAULT_LAYOUT_NAME) && names.includes(OLD_DEFAULT_LAYOUT_NAME)) return;
+    if (names.includes(OLD_DEFAULT_LAYOUT_NAME) || (await readLayout(OLD_DEFAULT_LAYOUT_NAME))) {
+      await renameLayout(OLD_DEFAULT_LAYOUT_NAME, DEFAULT_LAYOUT_NAME);
+    } else {
+      writeLS(LS_CURRENT, DEFAULT_LAYOUT_NAME);
+      set({ name: DEFAULT_LAYOUT_NAME });
+    }
+  } catch {
+    /* keep the old name; the layout still loads */
   }
 }
 
@@ -411,6 +458,33 @@ export function useLayoutLocked(): boolean {
   return locked;
 }
 
+// ------------------------------------------------------------------------------------------------ the faint grid
+
+/** The layout on screen is being set up from blank (layoutRev LayoutAutoRecord.settingUp), until it is first locked. */
+function markSettingUp() {
+  patchLayoutAutoRecord(get().name, { settingUp: true });
+}
+
+/**
+ * React hook: [shown, setShowGrid] for the faint grid (View > Show grid, Settings > Appearance; user 2026-12-18).
+ * The user's own choice always wins and is kept; with none it shows only while the layout on screen is being set up
+ * from blank and is unlocked (layoutRev.gridShown).  Locking such a layout ends that for good, wherever it is locked
+ * (the menu, L, or Settings), as this hook runs on the Dashboard and in Settings.
+ */
+export function useShowGrid(): [boolean, (on: boolean) => void] {
+  const [choice, setChoice] = useShowGridChoice();
+  const [lockedRaw] = useAppSetting<boolean>(LAYOUT_LOCKED_KEY, false);
+  const locked = lockedRaw === true;
+  const name = useLayout((s) => s.name);
+  // Read again on every layout change: clearing the layout or adding its first tab writes the record first.
+  const layout = useLayout((s) => s.layout);
+  const rec = useMemo(() => readLayoutAutoRecord(name), [name, layout, locked]);
+  useEffect(() => {
+    if (locked && rec?.settingUp) patchLayoutAutoRecord(name, { settingUp: undefined });
+  }, [locked, rec, name]);
+  return [gridShown(choice, rec, locked), setChoice];
+}
+
 void getAppSetting<boolean>(LAYOUT_LOCKED_KEY).then(
   (v) => syncLocked(v === true),
   () => {},
@@ -432,6 +506,8 @@ export function ensureUnlocked(what = 'change the layout'): boolean {
 export function addTab(name: string, widgets: WidgetInstance[] = [], mode?: TabMode): string {
   const tab: DashboardTab = { id: uid('tab'), name, widgets };
   if (mode && mode !== 'none') tab.mode = mode;
+  // The first tab of a layout with no tabs starts a layout from blank (the faint grid helps until it is locked).
+  if (!get().layout.tabs.length) markSettingUp();
   commit((l) => ({ ...l, tabs: [...l.tabs, tab] }));
   selectTab(tab.id, false);
   markFresh(widgets.map((w) => w.id));
@@ -596,6 +672,8 @@ export function clearTab(tabId: string) {
  * names, and modes.  Nothing happens (no undo step) when the layout is already empty.
  */
 export function clearLayout() {
+  // A layout made blank is set up again from the start (the faint grid helps until it is locked).
+  if (get().layout.tabs.some((t) => t.widgets.length)) markSettingUp();
   commit((l) => ({ ...l, tabs: l.tabs.map((t) => (t.widgets.length ? { ...t, widgets: [] } : t)) }));
   set({ selection: [] });
 }

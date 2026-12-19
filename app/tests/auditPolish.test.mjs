@@ -2,7 +2,8 @@
 //   Drive Station  the Telemetry header's OpMode chip shortens any team's OpMode name with an ellipsis (an inner
 //                  .truncate: the chip is a flex box, so text-overflow on the chip itself clipped without one), may
 //                  take the header's whole row first, and keeps the full name in its tooltip and for screen readers
-//   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip
+//   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip;
+//                  the title is centered on the card with the buttons over its end, and locking hides them (1.9.1 B2, B3)
 //   Logs           the info pill on a hovered row has no accent tint, so its text reads at 4.5:1 for every theme in
 //                  both modes (the tint over --panel-hover gave 4.46:1)
 //   Settings       the Developer tab's banner text fills the banner's row (even left and right padding)
@@ -20,6 +21,15 @@ function rule(css, selector) {
   const i = css.indexOf(`${selector} {`);
   assert.ok(i >= 0, `no rule for ${selector}`);
   return css.slice(i, css.indexOf('}', i));
+}
+/** A font-size in px: a number, or one of the card size tokens of brand.css (--t-label, --t-body, --t-title). */
+function fontPx(decls) {
+  const m = /font-size:\s*(?:var\((--[\w-]+)(?:,\s*[\d.]+px)?\)|(\d+(?:\.\d+)?)px)/.exec(decls);
+  assert.ok(m, 'a font-size in px or a size token');
+  if (m[2]) return Number(m[2]);
+  const t = new RegExp(`${m[1]}:\\s*([\\d.]+)px;`).exec(src('styles/brand.css'));
+  assert.ok(t, `${m[1]} is set in brand.css`);
+  return Number(t[1]);
 }
 
 test('Drive Station: the OpMode chip ellipsizes inside, with the full name in its tooltip and for screen readers', () => {
@@ -63,7 +73,7 @@ test('Dashboard: a nested widget title stays on one line inside its 28 px bar, w
   const css = src('dashboard/dashboard.css');
   const bar = rule(css, '.wf.wf-nested > .wf-title');
   const height = Number(/height:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
-  const font = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
+  const font = fontPx(bar);
   const lineHeight = Number(/line-height:\s*(\d+(?:\.\d+)?)/.exec(rule(css, '.wf-name'))?.[1]);
   assert.ok(height && font && lineHeight);
   assert.ok(2 * font * lineHeight > height, 'two lines would not fit the nested bar, so it must hold one');
@@ -74,6 +84,55 @@ test('Dashboard: a nested widget title stays on one line inside its 28 px bar, w
   assert.match(name, /overflow:\s*hidden/);
   assert.match(name, /-webkit-line-clamp:\s*none/);
   assert.match(name, /display:\s*block/, 'the two-line box is turned off, so the ellipsis shows on the first line');
+});
+
+/** Every rule of `css` (comments out) as { sel: [selectors], body }, @container and @media blocks included. */
+function rules(css) {
+  const out = [];
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    out.push({ sel: m[1].split(',').map((x) => x.trim().replace(/^@[^{]*\{\s*/, '')), body: m[2] });
+  }
+  return out;
+}
+
+test('Dashboard B3: the title is centered on the card; the buttons float over its end with a fade, on every width', () => {
+  const css = src('dashboard/dashboard.css');
+  const bar = rule(css, '\n.wf-title'); // the rule at the start of a line (not a dragging card's cursor rule)
+  assert.match(bar, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'start side, title, and its mirror');
+  assert.match(bar, /position: relative;/);
+  assert.match(bar, /background: var\(--wf-bar\);/);
+  assert.match(rule(css, '.wf-title-mirror'), /visibility: hidden;/, 'the start side copy keeps the title centered, unseen');
+  const actions = rule(css, '.wf-actions');
+  assert.match(actions, /position: absolute;/, 'the buttons never take room from the title');
+  assert.match(actions, /visibility: hidden;/, 'hidden with visibility: the buttons keep their size (the audit picks them by width)');
+  assert.match(actions, /linear-gradient\(to right, transparent, var\(--wf-bar\) 14px\)/, 'a short fade from the bar color');
+  // No width turns the title back to the left (2-wide cards center too), and no width puts the buttons back in a column.
+  for (const r of rules(css)) {
+    if (r.sel.some((x) => /\.wf-name$/.test(x))) assert.doesNotMatch(r.body, /text-align:\s*left/, `${r.sel.join(', ')} keeps the title centered`);
+    if (r.sel.some((x) => /\.wf-actions$/.test(x))) assert.doesNotMatch(r.body, /position:\s*(static|relative)/, `${r.sel.join(', ')}`);
+  }
+  const tsx = src('dashboard/WidgetFrame.tsx');
+  assert.match(tsx, /<span className="wf-title-side wf-title-mirror" aria-hidden>\s*\{titleStart\(true\)\}/);
+  assert.match(tsx, /\$\{renaming \? ' wf-renaming' : ''\}/, 'renaming hides the buttons, so the field has the whole track');
+  assert.match(rule(css, '.wf.editing > .wf-title.wf-renaming .wf-actions'), /visibility: hidden;/);
+});
+
+test('Dashboard B2: locked, the card buttons and the Found automatically marker are hidden on every screen', () => {
+  const css = src('dashboard/dashboard.css');
+  // Every rule that shows the buttons needs an unlocked card, touch screens (hover: none) included.
+  const shows = rules(css).filter((r) => /visibility:\s*visible/.test(r.body) && r.sel.some((x) => /\.wf-actions$/.test(x)));
+  assert.ok(shows.length >= 2, 'a hover rule and a touch rule');
+  for (const r of shows) for (const x of r.sel) assert.match(x, /^\.wf\.editing\b/, `${x} shows the buttons only while unlocked`);
+  assert.ok(
+    shows.some((r) => r.sel.includes('.wf.editing > .wf-title .wf-actions')),
+    'touch screens show them while unlocked (no hover to reveal them)',
+  );
+  const tsx = src('dashboard/WidgetFrame.tsx');
+  assert.match(tsx, /const found = editing && guessed\.length > 0 \?/, 'the marker shows only while unlocked');
+  assert.match(tsx, /\{editing && <TitleButton className="wf-btn wf-nodrag danger" icon="close"/, 'the close button only while unlocked');
+  // Locked, the card menu (with Settings) still opens: right-click or a long press on the card, Shift+F10, ContextMenu.
+  assert.match(tsx, /onContextMenu=\{\(e\) => \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*onContextMenu\(e, inst\);/);
+  assert.match(tsx, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
 });
 
 test('Logs: the hovered info pill drops its tint and draws an outline in --info', () => {

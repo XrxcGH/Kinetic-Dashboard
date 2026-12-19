@@ -164,7 +164,7 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
                       {d.model ?? d.serial}
                     </span>
                   </label>
-                  <span className={`badge ${d.state === 'device' ? 'ok' : 'warn'}`}>{d.state === 'device' ? '✓ Ready' : `! ${d.state}`}</span>
+                  <span className={`badge ${d.state === 'device' ? 'ok' : 'warn'}`}>{d.state === 'device' ? '✓ Ready' : `! ${d.state.charAt(0).toUpperCase() + d.state.slice(1)}`}</span>
                 </li>
               ))}
             </ul>

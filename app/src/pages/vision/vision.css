@@ -73,13 +73,26 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* a long list scrolls inside the card instead of filling the page */
+  max-height: 340px;
+  overflow: auto;
+}
+.vp-pipes-more {
+  align-self: flex-start;
+}
+.vp-pipes-chev {
+  transform: rotate(90deg);
+  transition: transform var(--dur) var(--ease);
+}
+.vp-pipes-more[aria-expanded='true'] .vp-pipes-chev {
+  transform: rotate(-90deg);
 }
 .vp-pipe {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--panel-2);
@@ -94,8 +107,9 @@
 }
 .vp-pipe-text {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   min-width: 0;
 }
 .vp-pipe-desc {
@@ -136,11 +150,17 @@
   }
 }
 
-/* Tools card */
+/* Tools card: at the top of the page, across the full width (SOLO-TESTING-SPEC §4.7) */
+.vp-tools-top {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .vp-tools {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 280px));
+  justify-content: start;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -267,6 +287,10 @@
 .vp-focus:focus-visible {
   box-shadow: var(--focus-ring);
 }
+/* The Limelight card's status and result tiles keep a readable width instead of stretching across a wide card. */
+.vp-ll .sp-stats.dense {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 200px));
+}
 /* The S17 cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
 .sp-stats.dense.vp-stats {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
@@ -303,6 +327,9 @@
   width: 100%;
   min-width: 0;
 }
+.vp-acc-details > summary {
+  overflow-wrap: anywhere;
+}
 .vp-acc-topic {
   font-size: 13px;
   line-height: var(--control-h-sm, 28px);
@@ -337,6 +364,22 @@
   font-size: 15px;
   line-height: 1.4;
 }
+/* The marks heading with More marks at its right (it wraps under the heading when narrow). */
+.vp-acc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.vp-acc-head .vp-acc-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vp-acc-span {
+  grid-column: 1 / -1;
+}
 .vp-acc-tagpos {
   font-size: 13px;
   font-weight: 400;
@@ -344,9 +387,10 @@
 .vp-acc-table {
   max-height: 300px;
 }
+/* The same cell padding as the other Vision tables (.vp-table), so the last row keeps 8 px above the box edge. */
 .vp-acc-grid th,
 .vp-acc-grid td {
-  padding: 6px 8px;
+  padding: 8px 10px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -359,6 +403,44 @@
 }
 .vp-acc-current td {
   background: var(--panel-2);
+}
+/* Record in 5 s, and why it is off while no fresh vision pose arrives (the selected mark only). */
+.vp-acc-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.vp-acc-wait {
+  overflow-wrap: normal;
+  transition: opacity var(--dur-fast) var(--ease), visibility var(--dur-fast) var(--ease);
+}
+/* A current pose hides the reason but keeps its space, so the column does not jump as the tag comes and goes. */
+.vp-acc-wait[aria-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+}
+/* Off (aria-disabled, so a focused Record keeps the focus): the look of a disabled button, with no hover lift. */
+.vp-acc-action .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.vp-acc-action .btn[aria-disabled='true']:hover,
+.vp-acc-action .btn[aria-disabled='true']:active {
+  background: var(--panel-2);
+  border-color: var(--border-strong);
+  transform: none;
+  box-shadow: none;
+}
+.vp-acc-action .btn.primary[aria-disabled='true']:hover,
+.vp-acc-action .btn.primary[aria-disabled='true']:active {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-acc-wait {
+    transition: none;
+  }
 }
 .vp-acc-here {
   display: inline-flex;

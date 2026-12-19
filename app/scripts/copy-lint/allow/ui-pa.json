@@ -46,5 +46,11 @@
     "rule": "sentence-case",
     "text": "X this session Make rate: X",
     "reason": "Not one label: two badges (the shot count and the make rate), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Make starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/PracticePage.tsx",
+    "rule": "sentence-case",
+    "text": "Starts on Go",
+    "reason": "Go is the name of the match moment the clock starts on (the spoken 3-2-1, Go), written as the Practice Match page and its guide name it"
   }
 ]

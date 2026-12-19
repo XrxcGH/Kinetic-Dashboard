@@ -118,7 +118,7 @@ test("SPIN_OFFSETS on Pedro two-wheel: replaying Pedro's TwoWheelLocalizer with 
     assert.ok(f.truth.forwardPodY > 0);
     assert.ok(Math.abs(x.value + f.truth.forwardPodY) <= 0.01, `${f.file}: xPodOffset ${x.value} vs −${f.truth.forwardPodY}`);
     assert.ok(Math.abs(yv.value - f.truth.strafePodX) <= 0.01, `${f.file}: yPodOffset ${yv.value} vs ${f.truth.strafePodX}`);
-    assert.equal(x.inches, 'positive = right of center');
+    assert.equal(x.inches, 'Positive = right of center');
     assert.ok(a.notes.some((n) => /Pedro's two-wheel localizer subtracts the forward pod offset/.test(n)), `${f.file}: the note`);
     assert.equal(a.canon.xPodOffset, -x.value, 'canon keeps the meaning (left of center positive)');
 
@@ -140,7 +140,7 @@ test('SPIN_OFFSETS on Pedro Pinpoint and on the other profiles keeps left of cen
       assert.ok(a.ok, `${f.file} ${profile} ${localizer}: ${a.reason ?? ''}`);
       const x = a.values.find((v) => v.key === 'xPodOffset');
       assert.ok(Math.abs(x.value - f.truth.forwardPodY) <= 0.01, `${f.file} ${profile} ${localizer}: ${x.value}`);
-      assert.equal(x.inches, 'positive = left of center');
+      assert.equal(x.inches, 'Positive = left of center');
       assert.ok(!a.notes.some((n) => /Pedro's two-wheel localizer/.test(n)));
     }
   }

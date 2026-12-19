@@ -1,4 +1,4 @@
-/* Autos & Field page (pages/AutosPage.tsx): the telemetry lines.  sp-tele prefix.
+/* Autos & Field page (pages/AutosPage.tsx): the telemetry lines (sp-tele prefix) and the wide-window layout.
    Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
    after components/panelKit.css (the shared sp- kit). */
 
@@ -31,4 +31,17 @@
   background: var(--warn-soft, rgba(255, 184, 28, 0.13));
   color: var(--warn, #ffb81c);
   font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------------ layout */
+/* Very wide windows give the Planned route card a full-height column of its own (panelKit.css) only when the robot
+   publishes a route; with none, the empty card stays above the other cards, as on narrower windows. */
+@media (min-width: 1800px) {
+  .sp-autos:not(.has-route) {
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'field route'
+      'field side';
+  }
 }

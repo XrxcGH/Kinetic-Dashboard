@@ -1,12 +1,30 @@
 // Project settings (kinetic.project.json): robot configuration with a live top-view diagram, global movement
 // constraints with physical cap warnings and the battery-safe scale, field frame / preset / alliance flip, controller
-// defaults and named commands, and the no-go areas.  Every change goes through store.editProject (undoable).
-import { useId, useState, type KeyboardEvent } from 'react';
-import type { AllianceColor, AllianceFlip, AutoFrame, CollisionMode, DrivetrainType, KMechanism, KNamedCommandInfo, KPid, KProject, KRobotConfig } from '@shared/protocol';
+// defaults and named commands, the robot's extensions (S55: robot.envelope, after the named commands), and the no-go
+// areas.  Every change goes through store.editProject (undoable).
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type {
+  AllianceColor,
+  AllianceFlip,
+  AutoFrame,
+  CollisionMode,
+  DrivetrainType,
+  KEnvelopeExtension,
+  KMechanism,
+  KNamedCommandInfo,
+  KPid,
+  KProject,
+  KRobotConfig,
+  KRobotEnvelope,
+} from '@shared/protocol';
 import { Modal } from '../../components/Modal';
 import { redoKeys, shortcutLabel } from '../../lib/platform';
 import { FIELD_PRESETS } from '../../field/presets';
-import { motorWheelSpeedIn } from '../model';
+import type { SeasonPack } from '@shared/season';
+import { useActiveSeason } from '../../lib/season';
+import { motorWheelSpeedIn, patchNamedPieces, patchNamedScores, robotEnvelope } from '../model';
+import { envelopeBoxFor, envelopeCheck, extensionReach, type EnvelopeBox, type EnvelopeResult } from '../../practice/legality';
+import { useNav } from '../../lib/nav';
 import { canRedo, canUndo, useAutoBuilder, type ProjectTab } from '../store';
 import { ConstraintsEditor } from './ConstraintsEditor';
 import { Msg, NumberField, Segmented, SelectField, SwitchRow, TextField, newGesture } from './controls';
@@ -15,6 +33,7 @@ import { KeepOutPanel } from './KeepOutPanel';
 import { changeProjectFrame, formatNumber, patchRobot, robotWarnings } from './logic';
 import { RobotDiagram } from './RobotDiagram';
 import './panels.css';
+import './envelope.css';
 
 export interface ProjectSettingsDialogProps {
   open: boolean;
@@ -556,6 +575,7 @@ function ControllerTab() {
   // controller.feedforward.units: 'power' (the default) or 'volts' (plan P13: the hint and the kStatic cap follow it)
   const volts = c.feedforward.units === 'volts';
   const named = project.namedCommands ?? {};
+  const pack = useActiveSeason().pack;
   const [draft, setDraft] = useState('');
   const draftId = useId();
   const setNamed = (name: string, info: KNamedCommandInfo | null, g: string) =>
@@ -567,101 +587,691 @@ function ControllerTab() {
     }, g);
   const draftError = !draft.trim() ? null : named[draft.trim()] ? 'That command is already listed' : !/^[\w .:/-]{1,64}$/.test(draft.trim()) ? 'Use letters, digits, spaces, and _ . : / -' : null;
   return (
-    <div className="ab-ps-cols">
-      <div>
-        <h3 className="ab-ps-h">Path follower defaults</h3>
-        <p className="hint">The robot starts with these gains; tune them live on the robot under Auto/Controller.</p>
-        <PidRow label="Translation" unit="(in/s) per inch of error" value={c.translation} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, translation: v } }), g)} onDone={done} />
-        <PidRow label="Rotation" unit="(rad/s) per radian of error" value={c.rotation} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, rotation: v } }), g)} onDone={done} />
-        <fieldset className="ab-fs">
-          <legend>Feedforward</legend>
+    <>
+      <div className="ab-ps-cols">
+        <div>
+          <h3 className="ab-ps-h">Path follower defaults</h3>
+          <p className="hint">The robot starts with these gains; tune them live on the robot under Auto/Controller.</p>
+          <PidRow label="Translation" unit="(in/s) per inch of error" value={c.translation} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, translation: v } }), g)} onDone={done} />
+          <PidRow label="Rotation" unit="(rad/s) per radian of error" value={c.rotation} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, rotation: v } }), g)} onDone={done} />
+          <fieldset className="ab-fs">
+            <legend>Feedforward</legend>
+            <p className="hint">
+              {volts
+                ? 'For KineticMecanum: volts per in/s, per in/s², and the static volts (power = volts / battery volts).'
+                : 'For KineticMecanum: motor power per in/s, per in/s², and the static power.'}
+            </p>
+            <div className="ab-grid3">
+              <NumberField label="kV" value={c.feedforward.kV} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kV: v! } } }), g)} onDone={done} />
+              <NumberField label="kA" value={c.feedforward.kA} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kA: v! } } }), g)} onDone={done} />
+              <NumberField label="kStatic" value={c.feedforward.kStatic} min={0} max={volts ? KSTATIC_MAX_VOLTS : 1} step={0.01} decimals={4} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kStatic: v! } } }), g)} onDone={done} />
+            </div>
+          </fieldset>
+        </div>
+        <div>
+          <h3 className="ab-ps-h">Named commands</h3>
           <p className="hint">
-            {volts
-              ? 'For KineticMecanum: volts per in/s, per in/s², and the static volts (power = volts / battery volts).'
-              : 'For KineticMecanum: motor power per in/s, per in/s², and the static power.'}
+            List the commands your robot code registers to check names while offline. Each one can have a preview time and the game pieces it takes in, puts
+            out, and scores; Fill takes pieces in up to the season's possession limit.
           </p>
-          <div className="ab-grid3">
-            <NumberField label="kV" value={c.feedforward.kV} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kV: v! } } }), g)} onDone={done} />
-            <NumberField label="kA" value={c.feedforward.kA} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kA: v! } } }), g)} onDone={done} />
-            <NumberField label="kStatic" value={c.feedforward.kStatic} min={0} max={volts ? KSTATIC_MAX_VOLTS : 1} step={0.01} decimals={4} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kStatic: v! } } }), g)} onDone={done} />
-          </div>
-        </fieldset>
-      </div>
-      <div>
-        <h3 className="ab-ps-h">Named commands</h3>
-        <p className="hint">List the commands your robot code registers to check names while offline and to give them a preview time.</p>
-        {Object.keys(named).length === 0 && <p className="ab-empty">No commands listed.</p>}
-        <ul className="ab-named-list">
-          {Object.entries(named)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([name, info]) => (
-              <li key={name} className="ab-named">
-                <span className="ab-named-name mono truncate" title={name}>
-                  {name}
-                </span>
-                <NumberField
-                  label={`${name} preview time`}
-                  hideLabel
-                  unit="s"
-                  value={info.previewSeconds ?? 0}
-                  min={0}
-                  max={30}
-                  step={0.1}
-                  decimals={2}
-                  onChange={(v, g) => setNamed(name, { ...info, previewSeconds: v! }, g)}
-                  onDone={done}
-                />
-                <button
-                  type="button"
-                  className="btn ghost icon small"
-                  aria-label={`Remove ${name}`}
-                  onClick={() => {
+          {Object.keys(named).length === 0 && <p className="ab-empty">No commands listed.</p>}
+          <ul className="ab-named-list">
+            {Object.entries(named)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([name, info]) => (
+                <NamedCommandItem
+                  key={name}
+                  name={name}
+                  info={info}
+                  pack={pack}
+                  onChange={(next, g) => setNamed(name, next, g)}
+                  onRemove={() => {
                     setNamed(name, null, newGesture('named-remove'));
                     done();
                   }}
-                >
-                  <span aria-hidden>×</span>
-                </button>
-              </li>
-            ))}
-        </ul>
-        <form
-          className="ab-named-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!draft.trim() || draftError) return;
-            setNamed(draft.trim(), { previewSeconds: 0 }, newGesture('named-add'));
-            done();
-            setDraft('');
+                  onDone={done}
+                />
+              ))}
+          </ul>
+          <form
+            className="ab-named-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!draft.trim() || draftError) return;
+              setNamed(draft.trim(), { previewSeconds: 0 }, newGesture('named-add'));
+              done();
+              setDraft('');
+            }}
+          >
+            <div className="ab-text">
+              <label className="ab-field-label" htmlFor={`${draftId}-in`}>
+                Command name
+              </label>
+              <input
+                id={`${draftId}-in`}
+                className="input small ab-text-input"
+                value={draft}
+                placeholder="intake"
+                maxLength={64}
+                spellCheck={false}
+                aria-invalid={draftError ? true : undefined}
+                aria-describedby={draftError ? `${draftId}-err` : undefined}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              {draftError && (
+                <div id={`${draftId}-err`} className="ab-msg error" role="alert">
+                  <span aria-hidden>✕</span>
+                  <span>{draftError}</span>
+                </div>
+              )}
+            </div>
+            <button type="submit" className="btn small" disabled={!draft.trim() || !!draftError}>
+              Add
+            </button>
+          </form>
+        </div>
+      </div>
+      <ExtensionsSection />
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ named commands
+
+type PiecesInMode = 'none' | 'count' | 'fill';
+
+/** Letters, digits, and _ . - (season pack ids), typed when no season pack lists them. */
+const PACK_ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * A season pack id (a game piece or an achievement): a list of the active pack's entries, or a text field when no pack
+ * lists any.  An id the pack does not have stays listed, so it is never changed by opening the dialog.
+ */
+function PackIdField(p: {
+  label: string;
+  value: string;
+  noneLabel: string;
+  entries: { id: string; label: string }[];
+  onChange(v: string, g: string): void;
+  onDone(): void;
+}) {
+  if (!p.entries.length)
+    return (
+      <TextField
+        label={p.label}
+        value={p.value}
+        placeholder={p.noneLabel}
+        validate={(v) => (!v.trim() || PACK_ID_RE.test(v.trim()) ? null : 'Use letters, digits, and _ . - (no spaces)')}
+        onChange={(v, g) => p.onChange(v.trim(), g)}
+        onDone={p.onDone}
+      />
+    );
+  const options = [{ value: '', label: p.noneLabel }, ...p.entries.map((e) => ({ value: e.id, label: e.label }))];
+  if (p.value && !p.entries.some((e) => e.id === p.value)) options.push({ value: p.value, label: `${p.value} (not in the season)` });
+  return (
+    <SelectField
+      label={p.label}
+      value={p.value}
+      options={options}
+      onChange={(v) => {
+        p.onChange(v, newGesture(`named-${p.label}`));
+        p.onDone();
+      }}
+    />
+  );
+}
+
+/** One named command: its preview time, the game pieces it takes in and puts out, and what it scores. */
+function NamedCommandItem({
+  name,
+  info,
+  pack,
+  onChange,
+  onRemove,
+  onDone,
+}: {
+  name: string;
+  info: KNamedCommandInfo;
+  pack: SeasonPack | null;
+  onChange(next: KNamedCommandInfo, g: string): void;
+  onRemove(): void;
+  onDone(): void;
+}) {
+  const nameId = useId();
+  const pin = info.pieces?.in;
+  const inMode: PiecesInMode = pin === 'fill' ? 'fill' : typeof pin === 'number' ? 'count' : 'none';
+  const elements = (pack?.elements ?? []).map((e) => ({ id: e.id, label: e.label }));
+  const achievements = (pack?.achievements ?? []).map((a) => ({ id: a.id, label: a.label }));
+  const scores = info.scores;
+  return (
+    <li className="ab-mech">
+      <div className="ab-named">
+        <span id={nameId} className="ab-named-name mono truncate" title={name}>
+          {name}
+        </span>
+        <NumberField
+          label={`${name} preview time`}
+          hideLabel
+          unit="s"
+          value={info.previewSeconds ?? 0}
+          min={0}
+          max={30}
+          step={0.1}
+          decimals={2}
+          onChange={(v, g) => onChange({ ...info, previewSeconds: v! }, g)}
+          onDone={onDone}
+        />
+        <button type="button" className="btn ghost icon small" aria-label={`Remove ${name}`} onClick={onRemove}>
+          <span aria-hidden>×</span>
+        </button>
+      </div>
+      <div className="ab-grid2" role="group" aria-labelledby={nameId}>
+        <SelectField<PiecesInMode>
+          label="Takes in"
+          value={inMode}
+          options={[
+            { value: 'none', label: 'No pieces' },
+            { value: 'count', label: 'A number of pieces' },
+            { value: 'fill', label: 'Fill' },
+          ]}
+          onChange={(m) => {
+            onChange(patchNamedPieces(info, { in: m === 'none' ? undefined : m === 'fill' ? 'fill' : 1 }), newGesture('named-in-mode'));
+            onDone();
           }}
-        >
-          <div className="ab-text">
-            <label className="ab-field-label" htmlFor={`${draftId}-in`}>
-              Command name
-            </label>
-            <input
-              id={`${draftId}-in`}
-              className="input small ab-text-input"
-              value={draft}
-              placeholder="intake"
-              maxLength={64}
-              spellCheck={false}
-              aria-invalid={draftError ? true : undefined}
-              aria-describedby={draftError ? `${draftId}-err` : undefined}
-              onChange={(e) => setDraft(e.target.value)}
+        />
+        {inMode === 'count' && (
+          <NumberField
+            label="Pieces in"
+            value={typeof pin === 'number' ? pin : 1}
+            min={0}
+            max={99}
+            integer
+            step={1}
+            decimals={0}
+            onChange={(v, g) => onChange(patchNamedPieces(info, { in: v! }), g)}
+            onDone={onDone}
+          />
+        )}
+        <NumberField
+          label="Pieces out"
+          value={info.pieces?.out ?? null}
+          optional
+          placeholder="None"
+          min={0}
+          max={99}
+          integer
+          step={1}
+          decimals={0}
+          onChange={(v, g) => onChange(patchNamedPieces(info, { out: v ?? undefined }), g)}
+          onDone={onDone}
+        />
+        <PackIdField
+          label="Game piece"
+          value={info.pieces?.element ?? ''}
+          noneLabel="Any game piece"
+          entries={elements}
+          onChange={(v, g) => onChange(patchNamedPieces(info, { element: v || undefined }), g)}
+          onDone={onDone}
+        />
+        <PackIdField
+          label="Scores"
+          value={scores?.achievement ?? ''}
+          noneLabel="Nothing"
+          entries={achievements}
+          onChange={(v, g) => onChange(patchNamedScores(info, v ? { achievement: v, target: scores?.target } : null), g)}
+          onDone={onDone}
+        />
+        {scores && (
+          <TextField
+            label="Target"
+            value={scores.target ?? ''}
+            placeholder="Optional"
+            onChange={(v, g) => onChange(patchNamedScores(info, { achievement: scores.achievement, target: v.trim() }), g)}
+            onDone={onDone}
+          />
+        )}
+      </div>
+    </li>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ extensions (S55)
+// robot.envelope (PRACTICE-MATCH-SPEC §4.14; item 10 plan S55): which way the box's long side points, the robot height,
+// and the parts that reach out of the robot after the start.  A part's reach comes from a robot.mechanisms[] entry (its
+// calibration and soft limit, read only here: nothing is copied) or from typed mechanical and software reaches.  The
+// live result under the list is practice/legality.ts envelopeCheck, the one R105 function, with the envelope read
+// through model.ts robotEnvelope; its words say "risk of" a rule, never "legal".  Lint rows and the Calibrate step open
+// the dialog here with the nav param projectSettings: 'extensions'.
+
+type ExtensionSide = KEnvelopeExtension['side'];
+const EXTENSION_SIDES: { value: ExtensionSide; label: string }[] = [
+  { value: 'front', label: 'Front' },
+  { value: 'back', label: 'Back' },
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'up', label: 'Up' },
+];
+/** The robot height a new envelope starts with (in): the start size, until the team types its own. */
+const NEW_ENVELOPE_HEIGHT_IN = 18;
+/** A mechanism unit as a word, for "Inches per ...". */
+const UNIT_ONE: Record<string, string> = {
+  in: 'inch',
+  deg: 'degree',
+  rev: 'revolution',
+  ticks: 'tick',
+};
+const inchText = (v: number | null) => (v === null ? 'Not known' : `${formatNumber(v, 2)} in`);
+
+/** The words for one envelope size against its limit: "26 in (limit 24 in)". */
+function sizeText(v: number | null, limit: number): string {
+  return v === null ? `Not known (limit ${formatNumber(limit, 2)} in)` : `${formatNumber(v, 2)} in (limit ${formatNumber(limit, 2)} in)`;
+}
+
+function ExtensionsSection() {
+  const id = useId();
+  const project = useAutoBuilder((s) => s.project);
+  const { edit, done } = useProjectEditor();
+  const pack = useActiveSeason().pack;
+  const r = project.robot;
+  const env = robotEnvelope(r);
+  const foreign = !env && r.envelope != null;
+  const box = useMemo(() => envelopeBoxFor(pack), [pack]);
+  const result = useMemo(() => envelopeCheck(env, r, r.mechanisms, box), [env, r, box]);
+  const headRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+
+  // Opened at Extensions (an envelope row in Rules, or the Calibrate step's link): scroll here and move the focus.
+  const wanted = useNav((s) => s.params.projectSettings === 'extensions');
+  useEffect(() => {
+    if (!wanted) return;
+    const h = headRef.current;
+    h?.scrollIntoView({ block: 'start' });
+    h?.focus();
+    useNav.setState((s) => {
+      const params = { ...s.params };
+      delete params.projectSettings;
+      return { params };
+    });
+  }, [wanted]);
+
+  const setEnvelope = (next: KRobotEnvelope | null, g: string) =>
+    edit((p) => {
+      const robot: KRobotConfig = { ...p.robot };
+      if (next) robot.envelope = next;
+      else delete robot.envelope;
+      return { ...p, robot };
+    }, g);
+  const base = (): KRobotEnvelope =>
+    env ?? {
+      longAxis: 'length',
+      heightIn: NEW_ENVELOPE_HEIGHT_IN,
+      extensions: [],
+    };
+  const setExtension = (i: number, x: KEnvelopeExtension, g: string) => {
+    const e = base();
+    const extensions = e.extensions.slice();
+    extensions[i] = x;
+    setEnvelope({ ...e, extensions }, g);
+  };
+  const add = () => {
+    const e = base();
+    const names = new Set(e.extensions.map((x) => x.name));
+    let n = e.extensions.length + 1;
+    while (names.has(`Extension ${n}`)) n++;
+    setEnvelope(
+      {
+        ...e,
+        extensions: [...e.extensions, { name: `Extension ${n}`, side: 'front' }],
+      },
+      newGesture('ext-add'),
+    );
+    done();
+  };
+  const extensions = env?.extensions ?? [];
+
+  return (
+    <section className="ab-env" aria-labelledby={`${id}-h`} data-ab-extensions>
+      <h3 id={`${id}-h`} ref={headRef} tabIndex={-1} className="ab-ps-h ab-env-h">
+        Extensions
+      </h3>
+      <p className="hint">
+        Parts that reach out of the robot after the start: an arm, a lift, or an intake. Kinetic checks them against the {formatNumber(box.shortIn, 2)} ×{' '}
+        {formatNumber(box.longIn, 2)} in footprint and {formatNumber(box.heightIn, 2)} in height of {box.rule}, from the hard stops.
+        Software stops do not count for {box.rule}.
+      </p>
+      {foreign && (
+        <div className="ab-env-foreign">
+          <Msg kind="warn">The project has an envelope Kinetic cannot read, so it is kept as is and not checked.</Msg>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              setEnvelope(base(), newGesture('ext-replace'));
+              done();
+            }}
+          >
+            Replace it
+          </button>
+        </div>
+      )}
+      {/* an envelope Kinetic cannot read changes only through "Replace it" */}
+      {!foreign && (
+        <>
+          <div className="ab-env-grid">
+            <SelectField<KRobotEnvelope['longAxis']>
+              label="Long side of the box"
+              value={env?.longAxis ?? 'length'}
+              options={[
+                {
+                  value: 'length',
+                  label: `Front to back (${formatNumber(box.longIn, 2)} in)`,
+                },
+                {
+                  value: 'width',
+                  label: `Side to side (${formatNumber(box.longIn, 2)} in)`,
+                },
+              ]}
+              onChange={(v) => {
+                setEnvelope({ ...base(), longAxis: v }, newGesture('ext-axis'));
+                done();
+              }}
             />
-            {draftError && (
-              <div id={`${draftId}-err`} className="ab-msg error" role="alert">
-                <span aria-hidden>✕</span>
-                <span>{draftError}</span>
-              </div>
+            <NumberField
+              label="Robot height"
+              unit="in"
+              value={env?.heightIn ?? null}
+              optional={!env}
+              placeholder="Not set"
+              min={0}
+              minExclusive
+              max={60}
+              step={0.5}
+              decimals={2}
+              hint="With nothing raised"
+              onChange={(v, g) => v !== null && setEnvelope({ ...base(), heightIn: v }, g)}
+              onDone={done}
+            />
+          </div>
+          {extensions.length === 0 && <p className="ab-empty">No extensions listed.</p>}
+          <ul className="ab-env-list">
+            {extensions.map((x, i) => (
+              <ExtensionItem
+                key={i}
+                index={i}
+                ext={x}
+                all={extensions}
+                mechanisms={r.mechanisms}
+                box={box}
+                onChange={(next, g) => setExtension(i, next, g)}
+                onRemove={() => {
+                  const e = base();
+                  setEnvelope({ ...e, extensions: e.extensions.filter((_, j) => j !== i) }, newGesture('ext-remove'));
+                  done();
+                  // the removed item took the focus with it: keep it in the section
+                  addRef.current?.focus();
+                }}
+                onDone={done}
+              />
+            ))}
+          </ul>
+          <div className="ab-env-actions">
+            <button ref={addRef} type="button" className="btn small" onClick={add}>
+              <span aria-hidden>+</span> Add extension
+            </button>
+            {env && (
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => {
+                  setEnvelope(null, newGesture('ext-off'));
+                  done();
+                }}
+              >
+                Stop checking extensions
+              </button>
             )}
           </div>
-          <button type="submit" className="btn small" disabled={!draft.trim() || !!draftError}>
-            Add
-          </button>
-        </form>
-      </div>
+        </>
+      )}
+      <EnvelopeResultView result={result} />
+    </section>
+  );
+}
+
+/** One line of the check: a glyph and the words (the glyph is decoration; the words say the state). */
+function EnvLine({ kind, children }: { kind: 'warn' | 'ok' | 'info'; children: string }) {
+  return (
+    <p className={`ab-env-line ${kind}`}>
+      <span aria-hidden>{kind === 'warn' ? '⚠' : kind === 'ok' ? '✓' : '?'}</span>
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** The live check under the list: its status line, the three sizes against the box, and the issues the sizes do not say. */
+function EnvelopeResultView({ result }: { result: EnvelopeResult }) {
+  const kind = result.status === 'risk' ? 'warn' : result.status === 'inside' ? 'ok' : 'info';
+  const rows: {
+    key: 'length' | 'width' | 'height';
+    label: string;
+    value: number | null;
+    limit: number;
+  }[] = [
+    {
+      key: 'length',
+      label: 'Front to back',
+      value: result.lengthIn,
+      limit: result.limits.lengthIn,
+    },
+    {
+      key: 'width',
+      label: 'Side to side',
+      value: result.widthIn,
+      limit: result.limits.widthIn,
+    },
+    {
+      key: 'height',
+      label: 'Height',
+      value: result.heightIn,
+      limit: result.limits.heightIn,
+    },
+  ];
+  // an "over" issue is its size row below (with the rule); the others are listed under the sizes
+  const notes = result.issues.filter((i) => i.kind !== 'over');
+  return (
+    <div className="ab-env-result" role="status" aria-live="polite" data-envelope-status={result.status}>
+      <EnvLine kind={kind}>{result.text}</EnvLine>
+      {result.status !== 'none' && (
+        <dl className="ab-env-sizes">
+          {rows.map((s) => (
+            <div key={s.key} className={result.over[s.key] ? 'over' : undefined}>
+              <dt>{s.label}</dt>
+              <dd>
+                {result.over[s.key] && (
+                  <span className="ab-env-over">
+                    <span aria-hidden>⚠</span> Over, risk of {result.box.rule}:{' '}
+                  </span>
+                )}
+                <span className="mono">{sizeText(s.value, s.limit)}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {notes.length > 0 && (
+        <ul className="ab-env-notes">
+          {notes.map((n, i) => (
+            <li key={i}>
+              <EnvLine kind={n.kind === 'software' ? 'warn' : 'info'}>{n.text}</EnvLine>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/** One extension: its name and side, where its reach comes from, and that reach (read only for a mechanism). */
+function ExtensionItem({
+  index,
+  ext: x,
+  all,
+  mechanisms,
+  box,
+  onChange,
+  onRemove,
+  onDone,
+}: {
+  index: number;
+  ext: KEnvelopeExtension;
+  all: KEnvelopeExtension[];
+  mechanisms: KMechanism[];
+  box: EnvelopeBox;
+  onChange(next: KEnvelopeExtension, g: string): void;
+  onRemove(): void;
+  onDone(): void;
+}) {
+  const groupId = useId();
+  const reach = extensionReach(x, mechanisms, box);
+  const mech = x.mechanism ? (mechanisms.find((m) => m.name === x.mechanism) ?? null) : null;
+  const units = mech && typeof (mech.kinetic as { units?: unknown } | undefined)?.units === 'string' ? (mech.kinetic as { units: string }).units : null;
+  const sourceOptions = [
+    { value: '', label: 'Typed reach' },
+    ...mechanisms.map((m) => ({
+      value: `m:${m.name}`,
+      label: `Mechanism: ${m.name}`,
+    })),
+  ];
+  if (x.mechanism && !mech)
+    sourceOptions.push({
+      value: `m:${x.mechanism}`,
+      label: `Mechanism: ${x.mechanism} (not on the robot)`,
+    });
+  const fromUp = x.side === 'up';
+  const reachHint = fromUp ? 'From the floor' : 'Past the bumper';
+  const setSource = (v: string) => {
+    const next: KEnvelopeExtension = { ...x };
+    delete next.mechanism;
+    delete next.mechanicalMaxIn;
+    delete next.softwareMaxIn;
+    delete next.inPerUnit;
+    delete next.baseIn;
+    if (v.startsWith('m:')) next.mechanism = v.slice(2);
+    onChange(next, newGesture('ext-source'));
+    onDone();
+  };
+  const optional = (k: 'mechanicalMaxIn' | 'softwareMaxIn' | 'inPerUnit' | 'baseIn', v: number | null, g: string) => {
+    const next: KEnvelopeExtension = { ...x };
+    if (v === null) delete next[k];
+    else next[k] = v;
+    onChange(next, g);
+  };
+  return (
+    <li className="ab-env-item" role="group" aria-labelledby={`${groupId}-t`}>
+      <div className="ab-env-head">
+        <span id={`${groupId}-t`} className="ab-env-title truncate" title={x.name}>
+          Extension {index + 1}: {x.name}
+        </span>
+        <button type="button" className="btn ghost icon small" aria-label={`Remove extension ${x.name}`} onClick={onRemove}>
+          <span aria-hidden>×</span>
+        </button>
+      </div>
+      <div className="ab-env-grid">
+        <TextField
+          label="Name"
+          value={x.name}
+          maxLength={64}
+          validate={(v) => (!v.trim() ? 'Enter a name' : all.some((o, j) => j !== index && o.name === v.trim()) ? 'That name is already used' : null)}
+          onChange={(v, g) => onChange({ ...x, name: v.trim() }, g)}
+          onDone={onDone}
+        />
+        <SelectField<ExtensionSide>
+          label="Side"
+          value={x.side}
+          options={EXTENSION_SIDES}
+          onChange={(v) => {
+            onChange({ ...x, side: v }, newGesture('ext-side'));
+            onDone();
+          }}
+        />
+        <SelectField<string> label="Reach from" value={x.mechanism ? `m:${x.mechanism}` : ''} options={sourceOptions} onChange={setSource} />
+      </div>
+      {x.mechanism ? (
+        <>
+          <div className="ab-env-grid">
+            {/* a mechanism that already works in inches needs no scale (shown again only to clear an old value) */}
+            {(units !== 'in' || x.inPerUnit !== undefined) && (
+              <NumberField
+                label={`Inches per ${UNIT_ONE[units ?? ''] ?? 'unit'}`}
+                value={x.inPerUnit ?? null}
+                optional
+                placeholder={units === 'in' ? '1' : 'Not set'}
+                step={0.01}
+                decimals={4}
+                onChange={(v, g) => optional('inPerUnit', v, g)}
+                onDone={onDone}
+              />
+            )}
+            <NumberField
+              label="Reach at zero"
+              unit="in"
+              value={x.baseIn ?? null}
+              optional
+              placeholder="0"
+              step={0.5}
+              decimals={2}
+              hint={reachHint}
+              onChange={(v, g) => optional('baseIn', v, g)}
+              onDone={onDone}
+            />
+          </div>
+          <dl className="ab-env-reach">
+            <div>
+              <dt>Hard stops</dt>
+              <dd>
+                <span className="mono">{inchText(reach.mechanicalIn)}</span>
+                {reach.mechanicalIn !== null && <span className="ab-env-src"> (from the calibration of {x.mechanism})</span>}
+              </dd>
+            </div>
+            <div>
+              <dt>Software stop</dt>
+              <dd>
+                <span className="mono">{inchText(reach.softwareIn)}</span>
+                {reach.softwareIn !== null && <span className="ab-env-src"> (from the soft limit of {x.mechanism})</span>}
+              </dd>
+            </div>
+          </dl>
+        </>
+      ) : (
+        <div className="ab-env-grid">
+          <NumberField
+            label="Mechanical reach"
+            unit="in"
+            value={x.mechanicalMaxIn ?? null}
+            optional
+            placeholder="Not set"
+            min={0}
+            step={0.5}
+            decimals={2}
+            hint={`${reachHint}, at the hard stop`}
+            onChange={(v, g) => optional('mechanicalMaxIn', v, g)}
+            onDone={onDone}
+          />
+          <NumberField
+            label="Software stop"
+            unit="in"
+            value={x.softwareMaxIn ?? null}
+            optional
+            placeholder="Not set"
+            min={0}
+            step={0.5}
+            decimals={2}
+            hint={`${reachHint}, where the code stops it`}
+            onChange={(v, g) => optional('softwareMaxIn', v, g)}
+            onDone={onDone}
+          />
+        </div>
+      )}
+    </li>
   );
 }

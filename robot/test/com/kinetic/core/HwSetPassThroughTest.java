@@ -121,7 +121,7 @@ public class HwSetPassThroughTest {
     @Test
     public void aMissingPropListsEveryProp() {
         String all = "hwSet needs prop: power, position, velocity, stop, currentLimit, clearFault, signCheck,"
-                + " pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
+                + " pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch";
         assertEquals(all, refusal("t", "hwSet", "name", "lift", "value", 1));
         assertEquals(all, refusal("t", "hwSet", "prop", ""));
         assertTrue(tester.calls.isEmpty());
@@ -157,8 +157,8 @@ public class HwSetPassThroughTest {
 
     @Test
     public void unknownPropsAreTheTestersToRefuse() {
-        // "watch" (DIAGNOSTICS T24) is not built yet: the tester refuses it as an unknown property
-        assertEquals("Unknown property 'watch'", refusal("t", "hwSet", "name", "imu", "prop", "watch", "value", 1));
+        // The core passes any prop through; the tester refuses one it does not know
+        assertEquals("Unknown property 'brightness'", refusal("t", "hwSet", "name", "imu", "prop", "brightness", "value", 1));
     }
 
     @Test

@@ -9,7 +9,7 @@
 //                  label as its accessible name and tooltip, so 3 x 2 default cards reach Show me how
 //   Readouts       the rows' scroll box keeps at least two rows (48 px); a fixed footer that would squeeze it more
 //                  scrolls with the rows
-//   Grid           with the side panel open, cards past the visible columns are shown inside them (reflowIntoCols)
+//   Grid           Fit to window off, with the side panel open, cards past the visible columns are shown inside them (reflowIntoCols)
 //                  without touching the saved layout; an edit there saves only what moved (settleOver)
 //   Shot table     the speed header may break after its slash, and the live strip spreads its wrapped lines
 // The modules are .tsx, so this bundles them with esbuild into a fresh OS temp folder; nothing is written inside the
@@ -275,7 +275,8 @@ const LEGACY = [
 test('TimeChart: charts without the line options draw exactly what the base commit drew', (t) => {
   if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
   for (const props of LEGACY) {
-    const before = draw(props, BASE);
+    // The base commit labeled the right edge "now"; the lowercase pass (2026-12-18) made it "Now".
+    const before = JSON.parse(JSON.stringify(draw(props, BASE)).replaceAll('"now"', '"Now"'));
     assert.ok(before.length > 10, `the base drew ${JSON.stringify(props)}`);
     assert.deepEqual(draw(props), before, `same canvas calls for ${JSON.stringify(props)}`);
   }
@@ -495,9 +496,9 @@ test('Grid reflow and settle: any drop or move on free shown cells leaves a save
   }
 });
 
-test('Grid: the reflow is for the side panel only, and an edit saves only the card that moved', () => {
+test('Grid: the reflow is for the side panel with Fit to window off only, and an edit saves only the card that moved', () => {
   const tsx = read('src/dashboard/Grid.tsx');
-  assert.match(tsx, /view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
+  assert.match(tsx, /!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
   assert.match(tsx, /const panel = readLS\(SIDE_PANEL_VISIBLE_KEY\) === '1';/);
   assert.match(tsx, /else if \(!sameRect\(item, o\)\) applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
   assert.match(tsx, /if \(!reflowed\?\.size\) applyPositions\(tab\.id, l\);/, 'without a reflow, the grid saves as before');
@@ -505,9 +506,9 @@ test('Grid: the reflow is for the side panel only, and an edit saves only the ca
 
 // ------------------------------------------------------------------------------------------------ Shot table
 
-test('Shot table: the speed header may break after its slash, and the live strip spreads its lines in a narrow card', () => {
+test('Shot table: the speed header keeps its unit whole, and the live strip spreads its lines in a narrow card', () => {
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(tsx, /Speed \(ticks\/\s*\{narrow && <wbr \/>\}\s*s\)/, 'only in a narrow card (beside the chart the header keeps its unit whole)');
+  assert.match(tsx, /Speed <span className="th-unit">ticks\/s<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
   assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} \/>/);
   assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

@@ -31,6 +31,17 @@
 }
 .sp-field-main > .sp-tools {
   flex: none;
+  /* The tools come back when the layout unlocks (Tools: While unlocked): a short fade instead of a pop.  Reduced
+     motion turns it off with every other animation (styles/theme.css). */
+  animation: sp-field-tools-in var(--dur, 180ms) var(--ease, ease-out);
+}
+@keyframes sp-field-tools-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .sp-field-stage {
   flex: 1;
@@ -84,7 +95,7 @@
   flex: 1 1 220px;
   min-width: 0;
   color: var(--muted, #aa9fc2);
-  font-size: 12px;
+  font-size: var(--t-body, 13px);
   line-height: 18px;
   overflow-wrap: anywhere;
 }
@@ -99,7 +110,7 @@
   flex-direction: column;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--t-body, 13px);
   line-height: 18px;
   color: var(--muted, #aa9fc2);
   padding: 0 4px;

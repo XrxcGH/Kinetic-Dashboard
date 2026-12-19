@@ -92,7 +92,7 @@
   border: 1px solid var(--border, #3b2f58);
   color: var(--text, #f5f1fb);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--t-body, 13px);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -118,10 +118,12 @@ button.sp-cam-chip:active {
   padding: 0;
   justify-content: center;
 }
+/* Bottom-right: the top-left corner is where a camera draws its own overlay (the Limelight's fps), top-right holds
+   .sp-cam-bar, and bottom-left holds .sp-cam-stale. */
 .sp-cam-status {
   position: absolute;
-  left: 8px;
-  top: 8px;
+  right: 8px;
+  bottom: 8px;
   z-index: 2;
 }
 /* "No new detections": the tags and boxes are hidden because the camera's data is old (icon plus text; icon only in a

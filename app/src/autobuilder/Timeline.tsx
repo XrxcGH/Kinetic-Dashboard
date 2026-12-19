@@ -2,14 +2,21 @@
 // season's AUTO period from lib/season.ts), event marker ticks (paths), and the command lanes (autos; click a block, or
 // next to it, to select its command).  The preview clock lives here (one requestAnimationFrame loop while playing);
 // the canvas draws the robot at store.preview.timeS.
+//
+// Autos also get (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51): the held-count step line above the lanes (pieces held
+// along the auto, the season's possession limit as a dashed line with its rule in words, and a step above the limit
+// marked with a warning sign and words), and the "Estimated AUTO" chip next to the AUTO fit chip (EstimateChip.tsx).
 import { useEffect, useId, useMemo, useRef, type MouseEvent } from 'react';
 import type { KPath } from '@shared/protocol';
 import { useAutoTimeline, usePathTrajectory } from './derived';
+import { EstimateChip, useOpenAutoEstimate } from './EstimateChip';
 import { AbIcon } from './icons';
 import { formatClockSeconds } from './ioCore';
 import { secondsLabel, useSeasonTiming } from '../lib/season';
 import { timeAtT } from './math/trajectory';
+import { formatSeconds } from './panels/logic';
 import { parseFileKey, useAutoBuilder, type PreviewState } from './store';
+import { heldAt, type HeldLine } from './useAutoEstimate';
 
 const SPEEDS: PreviewState['speed'][] = [0.5, 1, 2];
 /** How far (px) from a step's block a click on the lanes still picks it. */
@@ -54,7 +61,7 @@ function useActiveSchedule(): { total: number; marks: Mark[]; error: string | nu
         t0: it.t0,
         t1: it.t1,
         lane: it.type === 'named' ? 1 : 0,
-        kind: it.type,
+        kind: it.type === 'pathfind' ? 'path' : it.type,
         node: it.node,
         interrupted: it.interrupted,
       }));
@@ -88,10 +95,65 @@ function usePreviewClock(total: number) {
   }, [playing, total]);
 }
 
+/** Width of the held line's drawing (viewBox units; the SVG stretches to the track). */
+const HELD_W = 1000;
+const HELD_H = 20;
+
+/**
+ * The held-count step line of an auto: the count at the preview time, the possession limit (dashed line, its rule in
+ * words), and each step above the limit (a thick line, a warning sign over it, and words in the head).  The whole line
+ * is also one accessible name, so a screen reader hears it without the drawing.
+ */
+function HeldStrip({ line, total, timeS }: { line: HeldLine; total: number; timeS: number }) {
+  const span = Math.max(total, line.totalS, 1e-6);
+  const x = (t: number) => (Math.max(0, Math.min(span, t)) / span) * HELD_W;
+  // 1 px of room at the top and bottom, so a 1.5 px line at 0 or at the top is not cut
+  const y = (h: number) => 1.5 + (1 - h / line.yMax) * (HELD_H - 3);
+  const pts = line.segments.flatMap((s) => [`${x(s.t0)},${y(s.held)}`, `${x(s.t1)},${y(s.held)}`]).join(' ');
+  const over = line.segments.filter((s) => s.over);
+  const now = heldAt(line, timeS);
+  const firstOver = over[0];
+  return (
+    <div className="ab-held" role="img" aria-label={line.summary}>
+      <div className="ab-held-head" aria-hidden>
+        <span className="ab-held-now">
+          Pieces held <b>{now}</b>
+        </span>
+        {firstOver && (
+          <span className="ab-held-over-note">
+            <AbIcon name="warn" size={12} />
+            {`${firstOver.held} held at ${formatSeconds(firstOver.t0)}, above the limit`}
+          </span>
+        )}
+        {line.maxText && <span className="ab-held-limit">{line.maxText}</span>}
+      </div>
+      <div className="ab-held-plot" aria-hidden>
+        <svg className="ab-held-svg" viewBox={`0 0 ${HELD_W} ${HELD_H}`} preserveAspectRatio="none" focusable="false">
+          <polyline className="ab-held-line" points={pts} vectorEffect="non-scaling-stroke" />
+          {over.map((s, i) => (
+            <polyline key={i} className="ab-held-line-over" points={`${x(s.t0)},${y(s.held)} ${x(s.t1)},${y(s.held)}`} vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+        {line.max !== null && <div className="ab-held-max" style={{ top: `${(y(line.max) / HELD_H) * 100}%` }} />}
+        <div className="ab-held-now-line" style={{ left: `${(x(timeS) / HELD_W) * 100}%` }} />
+        {over.map((s, i) => (
+          <span key={i} className="ab-held-mark" style={{ left: `${((x(s.t0) + x(s.t1)) / 2 / HELD_W) * 100}%` }}>
+            <AbIcon name="warn" size={12} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Timeline() {
   const { autoS } = useSeasonTiming();
   const autoText = secondsLabel(autoS);
   const sched = useActiveSchedule();
+  const active = useAutoBuilder((s) => s.active);
+  const activeFile = active ? parseFileKey(active) : null;
+  const est = useOpenAutoEstimate(activeFile?.kind === 'auto' ? activeFile.name : null);
+  const held = sched?.kind === 'auto' ? est.view?.held ?? null : null;
   const preview = useAutoBuilder((s) => s.preview);
   const setPreview = useAutoBuilder((s) => s.setPreview);
   const select = useAutoBuilder((s) => s.select);
@@ -173,6 +235,7 @@ export function Timeline() {
       </div>
 
       <div className="ab-tl-track" ref={trackRef}>
+        {held && total > 0 && <HeldStrip line={held} total={total} timeS={time} />}
         {sched && sched.marks.length > 0 && (
           // A pointer shortcut to the step list (which has the same steps, times, and selection for the keyboard and
           // screen readers): a whole lane is the click area, so a short step is as easy to hit as a long one.
@@ -241,6 +304,7 @@ export function Timeline() {
             <span className="ab-chip-text">{`Fits in ${autoText}`}</span>
           </span>
         ) : null}
+        {sched?.kind === 'auto' && <EstimateChip est={est} />}
       </div>
     </div>
   );

@@ -267,3 +267,43 @@ test('helpers: match clock text and match ids', () => {
   assert.equal(C.formatMatchClock(-3), '0:00');
   assert.equal(C.practiceMatchId(new Date(2026, 11, 2, 9, 5, 7)), 'practice-20261202-090507');
 });
+
+test('Autonomous START marks: late after a manual start, early before "Go", and against "Go" with Follow the robot', () => {
+  // A manual start at T0; the Autonomous OpMode starts 0.6 s later: a late START, marked once.
+  const s = start(BIOBUZZ).state;
+  const late = C.observeOpMode(s, BIOBUZZ, { name: 'Left auto', flavor: 'AUTONOMOUS', lt: at(0.6) }, { follow: false, matchId: 'x' });
+  assert.equal(late.events.at(-1).type, 'autoOpMode');
+  assert.equal(late.events.at(-1).label, 'Autonomous OpMode started 0.6 s after AUTO began');
+  assert.deepEqual(late.state.autoStart, { name: 'Left auto', lt: at(0.6), delayS: 0.6 });
+  assert.deepEqual(C.observeOpMode(late.state, BIOBUZZ, { name: 'Left auto', flavor: 'AUTONOMOUS', lt: at(5) }, { follow: false, matchId: 'x' }).events, [], 'the first START only');
+  // Started 0.4 s before "Go" (the flow kept it): marked with the start, at its own time.
+  const early = C.startClock(C.readyClock(BIOBUZZ), BIOBUZZ, T0, { source: 'manual', matchId: 'm', earlyAuto: { name: 'Left auto', lt: at(-0.4) } });
+  const ev = early.events.find((e) => e.type === 'autoOpMode');
+  assert.equal(ev.label, 'Autonomous OpMode started 0.4 s before AUTO began');
+  assert.equal(ev.lt, at(-0.4));
+  assert.equal(early.state.autoStart.delayS, -0.4);
+  assert.equal(C.clockEventMark(ev, early.state).data.ref, 'auto');
+  // Follow the robot after a countdown: the robot's START starts the clock and is marked against "Go".
+  const follow = C.observeOpMode(C.readyClock(BIOBUZZ), BIOBUZZ, { name: 'Left auto', flavor: 'AUTONOMOUS', lt: at(0) }, { follow: true, matchId: 'f', goLt: at(-0.5) });
+  assert.equal(follow.events.at(-1).label, 'Autonomous OpMode started 0.5 s after Go');
+  assert.equal(follow.state.source, 'robot');
+  // Follow the robot without a countdown: no START mark (the START is the start).
+  const plain = C.observeOpMode(C.readyClock(BIOBUZZ), BIOBUZZ, { name: 'Left auto', flavor: 'AUTONOMOUS', lt: at(0) }, { follow: true, matchId: 'f' });
+  assert.equal(plain.events.some((e) => e.type === 'autoOpMode'), false);
+  assert.equal(plain.state.autoStart.name, 'Left auto');
+  assert.equal(C.autoOpModeLabel(0.02), 'Autonomous OpMode started with AUTO');
+  assert.equal(C.autoOpModeLabel(0, 'go'), 'Autonomous OpMode started with Go');
+});
+
+test("Kinetic's own marks: after the phase they belong to, also just after the end; none before a start", () => {
+  const s = start(BIOBUZZ).state;
+  const n = C.noteClock(s, at(30.2), 'stopAuto', 'Kinetic sent STOP: Left auto was still running when AUTO ended', { opMode: 'Left auto' });
+  assert.deepEqual(brief(n.events), ['phase:transition@30', 'note']);
+  const mark = C.clockEventMark(n.events.at(-1), n.state);
+  assert.equal(mark.kind, 'practice');
+  assert.deepEqual(mark.data, { matchId: 'practice-test', note: 'stopAuto', opMode: 'Left auto' });
+  const ended = C.advanceClock(n.state, at(200)).state;
+  assert.equal(ended.status, 'ended');
+  assert.deepEqual(brief(C.noteClock(ended, at(160), 'afterEnd', 'Drive was still running 2 s after 0:00').events), ['note']);
+  assert.deepEqual(C.noteClock(C.readyClock(BIOBUZZ), at(1), 'afterEnd', 'x').events, []);
+});

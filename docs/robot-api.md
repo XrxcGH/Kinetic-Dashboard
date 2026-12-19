@@ -735,11 +735,50 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 | `command(forward, strafe, turn)` | `Command` = the commanded powers, −1 to 1 (`chassisCommand`) |
 | `send()` | Publishes what was set since the last `send()`, then forgets it |
 
+## Match alliance
+
+`Kinetic.alliance()` is the match-wide alliance: `"red"`, `"blue"`, or `null` while none is known. It lasts for the robot app's session, so the alliance picked for AUTO is still there in TeleOp. It is published on `Match/Alliance` (role `matchAlliance`).
+
+| Who sets it | When |
+|---|---|
+| The dashboard's alliance chip in the connection bar | While no OpMode runs (stopped or INIT). A change sent while an OpMode runs is refused, and the topic goes back to the current alliance. |
+| Your code: `Kinetic.setAlliance("blue")` (any case; `null` forgets it), for example a gamepad picker in INIT | Any time, competition mode included |
+| `KineticAuto.setAlliance(...)`, a pick on the "Auto/Alliance" chooser while no auto runs, and an auto that starts with no alliance known | The same as your code |
+
+`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then the match-wide alliance, then the "Auto/Alliance" chooser, then the project's default alliance. The chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
+
+## Drive mode
+
+Kinetic does not drive your robot in TeleOp; it gives your code a drive mode the dashboard can switch, and a heading for field-centric driving. The **Drive mode** card on the TeleOp tab switches between field-centric and robot-centric, shows the mode your code really uses, and has a **Reset heading** button.
+
+```java
+if (gamepad1.back) Kinetic.resetHeading();
+double h = Kinetic.driveHeading(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS));
+double x = -gamepad1.left_stick_y, y = -gamepad1.left_stick_x;
+if (Kinetic.driveMode() == Kinetic.DriveMode.FIELD) {
+    double c = Math.cos(-h), s = Math.sin(-h);
+    double fx = x * c - y * s;
+    y = x * s + y * c;
+    x = fx;
+}
+```
+
+| Call | Does |
+|---|---|
+| `Kinetic.driveMode()` / `driveMode(Kinetic.DriveMode.FIELD)` | Returns `FIELD` or `ROBOT`: the default (`ROBOT`, or the one you pass) until the dashboard, `setDriveMode`, or `toggleDriveMode` picks one; a pick lasts for the session. Call it every loop: it applies the dashboard's request and publishes the mode it returns on `Drive/Mode` (role `driveMode`, read-only), so the card never shows a stale mode after a gamepad toggle. |
+| `Kinetic.setDriveMode(mode)`, `Kinetic.toggleDriveMode()` | Switch from your code, for example a gamepad button. They work in competition mode too. |
+| `Kinetic.driveHeading(headingRad)` | The robot's heading relative to field forward, in radians: turn the stick by minus this value. Pass the heading you drive with, counter-clockwise. The first call adds the card's **Reset heading** button (`Drive/Reset heading`). |
+| `Kinetic.resetHeading()` | The next `driveHeading` takes the robot's heading at that moment as forward, like the card's button. A reset lasts until the OpMode ends (a reset in INIT carries into the run). |
+
+Before a reset, forward is away from your alliance wall when `Kinetic.alliance()` is known and the heading is in the field frame (a pose carried over from AUTO, for example): 0 for red and π for blue in the Pedro frame, π/2 for red and −π/2 for blue in the FTC frame. With no alliance, forward is heading 0. An IMU yaw that starts at 0 with the OpMode is not in the field frame, so reset the heading once at the start.
+
+The card asks through `Drive/Mode request` (named in the `Drive/Mode` topic's `meta.request`); the robot applies it at the next `driveMode()` call and clears it. The dashboard can switch at any time, except in competition mode, which turns the dashboard off: map a gamepad button to `toggleDriveMode()` for matches. None of these calls allocates in your loop.
+
 ## Status, battery, and logs
 
 | Call | On the laptop |
 |---|---|
-| `Kinetic.status("Ready to shoot")` | One line of robot status in the status bar (topic `Robot/Status`, role `status`). |
+| `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) (topic `Robot/Status`, role `status`). |
 | `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
 | `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
@@ -787,7 +826,7 @@ The library sends these by itself:
 | `HW/<hub>/auxV`, `/gpioA`, `/i2cA`, `/tempC`, `/notResponding`, `/bulkMode` | V, A, A, °C | The 5 V rail, the GPIO and I2C bus currents, the temperature, whether the SDK says the hub stopped responding, and its bulk caching mode. Sent every fourth hub reading. |
 | `HW/<analog>/voltage` | V | Each analog input's voltage (for example a feedback servo's wire), at most 5 times a second while the hardware monitor reads every device. |
 
-`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs, which the **Hardware** page and the **Hub health** widget turn on while they need it. In competition mode, none of these is sent and nothing reads the hubs.
+`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs: **Live readings** on the **Hardware** page turns it on for every device, and **Live hub readings** on the Hubs card and the **Hub health** widget turns it on for the hubs only (it starts from **Settings > Network > Robot health > Read hub health automatically**). In competition mode, none of these is sent and nothing reads the hubs.
 
 ## Adapters for libraries you already use
 
@@ -1045,14 +1084,16 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
 | `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
 | `commandEvent` (`COMMAND_EVENT`) | text, the latest event (`start Name`) | `KineticFtcLib.commandScheduler` → `Commands/Event` | Any text widget; no widget looks for this role yet |
-| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
-| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
-| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, Test Day, battery widgets |
+| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | **Robot status** card (**Robot says**), **Readouts** on Setup |
+| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | The mark and color of the status line on the **Robot status** card and **Readouts** on Setup (✓ for `ok`, ! for `warn`, ✕ for `error`; `info` is plain text) |
 | `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | `Robot/LoopMs`, sent by the library (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)) | The default tabs' **Loop time** gauge and the **Robot status** card |
 | `gamePiece` (`GAME_PIECE`) | boolean, true while the robot holds a game piece | your own topic (a touch, distance, color, or beam-break sensor) | The default tabs' **Game piece** card |
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
+| `matchAlliance` (`MATCH_ALLIANCE`) | text: `red`, `blue`, or empty while none is known; writable while no OpMode runs | [`Kinetic.alliance()`](#match-alliance) → `Match/Alliance` | The connection bar's alliance chip, which sets the alliance for the Field cards, Practice, Shooter, and the robot |
+| `driveMode` (`DRIVE_MODE`) | text: `field` or `robot` (`meta.request`, `meta.reset`) | [`Kinetic.driveMode()`](#drive-mode) → `Drive/Mode` | The **Drive mode** card on the TeleOp tab |
 
 `KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
 
@@ -1457,6 +1498,8 @@ The Camera widget's **Robot camera** source lists the robot's cameras under **Ca
 
 **What the robot reports about its cameras.** `hello` and `GET /api/info` list each camera with its `name` and `url`. For a camera the robot serves itself they also carry `live`: `fps` (the highest frame rate among the viewers), `kbps` (the viewers' data rates added up), and `viewers` (the open pictures, Kinetic's own included), counted over the last second. `hello` is a snapshot from when the app connected; `GET /api/info` is current. The Vision page's **Cameras** card reads them (see [Streams and bandwidth](vision.md#streams-and-bandwidth)). View each camera in one tool at a time.
 
+**Fewer frames for one viewer.** The Limelight and a camera added with `Kinetic.camera(name, url)` accept `?fps=N` on the stream address, for example `http://192.168.43.1:5810/camera/limelight?fps=10`: that picture gets at most N whole frames a second, and the robot drops the others for it. Other viewers keep the full rate. Without `fps` every frame is sent, as before.
+
 **Changing the Limelight forwarding.** `Kinetic.limelightHost` is the Limelight's address on the hub's USB network. Set it to another address to forward a Limelight there even when the configuration does not list one, or to `null` to turn the Limelight camera and the forwarded ports off even when the configuration has one. Kinetic checks it about once a second and at every INIT, so any place in your code works, for example an `@OnCreateEventLoop` method.
 
 ### Limelight REST proxy
@@ -1489,8 +1532,8 @@ The widget's settings show what it found under **Data source** (for example "Aut
 
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
-| **Battery** (with no topic chosen), the default tabs' battery cards, the connection bar, and the status bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
-| **Robot status**, **Readouts** on Setup, and the status bar | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
+| **Battery** (with no topic chosen), the default tabs' **Battery** cards, and the connection bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
+| **Robot status** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
 | **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels is a two-sided drive, which the card names but does not draw. |
@@ -1522,19 +1565,19 @@ Many robots send a value only while an OpMode runs, so press INIT before you add
 
 | Data | Cards | Role | Usual name | Last resort |
 |---|---|---|---|---|
-| [Battery](#default-tabs-battery) | Battery (Setup, Autonomous, and Testing), the battery gauge (TeleOp) | `batteryVolts` | `Robot/Battery` | |
+| [Battery](#default-tabs-battery) | Battery (Setup and TeleOp) | `batteryVolts` | `Robot/Battery` | |
 | [Loop time](#default-tabs-loop-time) | Loop time, Robot status | `loopTime` | `Robot/LoopMs` | |
-| [Status](#default-tabs-status) | Robot status, Readouts | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
+| [Status](#default-tabs-status) | Robot status | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
 | [Heading](#default-tabs-heading) | Heading, Readouts | `heading` | `Drive/HeadingDeg` | A number named `heading` or `yaw`; the main pose |
 | [Speed](#default-tabs-speed) | Speed | `chassisSpeeds` | | The main pose |
 | [Game piece](#default-tabs-game-piece) | Game piece, Readouts | `gamePiece` | | A boolean named like "has sample" or "beam break" |
-| [Vision](#default-tabs-vision) | Target in view, Readouts, Position | `visionValid`, `tagCount` | `Limelight/valid`, `Limelight/tagCount` | |
-| [Position](#default-tabs-position) | Position, Readouts, Field | (the main pose) | `Field/Robot` | |
+| [Vision](#default-tabs-vision) | Target in view, Readouts | `visionValid`, `tagCount` | `Limelight/valid`, `Limelight/tagCount` | |
+| [Position](#default-tabs-position) | Readouts, Field | (the main pose) | `Field/Robot` | |
 | [Mechanisms](#default-tabs-mechanisms) | Mechanisms, Target vs. actual | `measured`, `setpoint`, `atTarget` | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` | |
 
 ### Default tabs: battery
 
-The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
+The default **Setup** and **TeleOp** tabs have a **Battery** card (the connection bar shows the volts on every tab): the volts over a bar with a scale, plus a trend when the card is tall enough. The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
 
 ```java
 Kinetic.battery(voltageSensor.getVoltage());
@@ -1609,7 +1652,7 @@ Without the roles, the cards take `Limelight/valid` and `Limelight/tagCount`. Se
 
 ### Default tabs: position
 
-Where the robot thinks it is. The Field and Position cards read the [main pose](#how-widgets-find-your-data), so they never disagree:
+Where the robot thinks it is. The Field cards and the Position row of **Readouts** read the [main pose](#how-widgets-find-your-data), so they never disagree:
 
 ```java
 Kinetic.odometry("Drive").pose(x, y, heading).send();
@@ -1996,6 +2039,10 @@ You can build your own command tree from Auto Builder files and start it with `K
 
 The `pathfindTo` goal is in the project frame, for the project's drawn alliance, and is flipped like the paths for the other alliance. A goal that cannot be reached is reported as a warning and the command ends without moving; a goal the robot is already at is skipped. Read the path files during INIT (`pathCommand` and `autoCommand` read them when called).
 
+An auto file can do the same with a **Pathfind to waypoint** step (`{ "type": "pathfind", "waypoint": "Launch spot", "rotationDeg": 90 }`): the goal is the project's linked waypoint of that name, read when the step starts, and the step uses the AUTO-only no-go areas too (see [Pathfind to a waypoint](auto-builder.md#pathfind-to-a-waypoint)). A missing waypoint is an error when the auto loads.
+
+While a pathfind leg runs, the dashboard's fields show the planned path (`Field/AutoTrajectory`), the goal, and the trail driven since the leg started, from the `Kinetic/Auto/Pathfind/*` topics below. Call `KineticAuto.update()` every loop, as in the example, so the pose and the trail are published.
+
 ```java
 // Auto: run an auto file, then drive to the park spot around anything in the way
 KineticAuto.start(KineticCommands.sequential(
@@ -2032,6 +2079,10 @@ Points are in the robot code's field frame (`Kinetic.setFieldFrame`, else Pedro)
 | `Kinetic/Auto/Error/X`, `/Y`, `/Rotation`, `/Distance` | number | Following error (in, in, degrees, in). |
 | `Kinetic/Auto/Commands`, `Kinetic/Auto/Autos` | text list | Registered named commands, and the autos on the robot. |
 | `Kinetic/Auto/Warnings` | text list | Unknown commands, collisions, and load errors. |
+| `Kinetic/Auto/Pathfind/Goal` | number list | The running pathfind leg's goal, `[x, y, headingRad]`, flipped for the alliance; empty when the goal is unknown. |
+| `Kinetic/Auto/Pathfind/Status` | text | `running`, `finished`, `failed`, `interrupted`, or `idle` (a new OpMode). |
+| `Kinetic/Auto/Pathfind/Error`, `Kinetic/Auto/Pathfind/Name` | text | Why the leg failed (else empty), and the linked waypoint of a **Pathfind to waypoint** step (empty for `pathfindTo`). |
+| `Kinetic/Auto/Pathfind/Run` | number | Counts pathfind legs, so a new leg to the same goal starts a new trail. |
 | `Auto/Routine`, `Auto/Alliance` | chooser | The auto and alliance choosers. |
 
 ### Where the robot finds the files

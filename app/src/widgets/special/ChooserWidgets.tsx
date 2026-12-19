@@ -1,5 +1,6 @@
-// Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown, with a
-// green check once the robot reports the chosen option (like the Auto Mode chooser of an FRC dashboard).
+// Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown (like the
+// Auto Mode chooser of an FRC dashboard).  The control always shows the option the robot reports, so it needs no
+// round mark beside it (C12): a pick moves only once the robot has taken it, and while it is sent the buttons dim.
 import { useState } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot, useTopicInfo } from '../../robot/store';
@@ -8,8 +9,8 @@ import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import { Row, TopicListInput } from '../../components/pickers';
-import { Icon, InlineState } from '../../components/panelKit';
-import { shortName, WidgetState } from '../basic/common';
+import { InlineState } from '../../components/panelKit';
+import { shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
 import './chooser.css';
 
@@ -33,7 +34,6 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   };
   const title = label ?? shortName(name);
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
-  const confirmed = !busy && cur !== '' && (options.length === 0 || options.includes(cur));
   const readOnly = !!info && !info.writable;
   // A chosen topic that this robot does not publish (its full topic list arrived without it).
   const missing = useRobot((s) => !info && s.topicsListed && s.values[name] === undefined && s.source === 'live');
@@ -85,19 +85,9 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
             ))}
           </select>
         )}
-        {busy ? (
-          <span className="sp-confirm wait" role="status" aria-label="Sending to the robot">
-            <span className="spinner" aria-hidden />
-          </span>
-        ) : confirmed ? (
-          <span className="sp-confirm pop-in" role="img" aria-label={`The robot uses ${cur}`} title={`The robot reports: ${cur}`}>
-            <Icon name="check" size={15} />
-          </span>
-        ) : (
-          <span className="sp-confirm wait" role="img" aria-label="Nothing chosen yet" title="Nothing chosen yet">
-            –
-          </span>
-        )}
+        <span className="sr-only" role="status">
+          {busy ? 'Sending to the robot' : ''}
+        </span>
       </div>
     </div>
   );
@@ -117,12 +107,16 @@ export function ChooserGroup({ topics, compact }: { topics: string[] | null; com
   const list = pick(topics, auto);
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
+  const opModeSeen = useOpModeSeen();
   const State = compact ? InlineState : WidgetState;
   const offlineHint = 'Connect to the robot to choose its route, alliance, and other options.';
   // Both forms say so when the robot answers without the Kinetic library (WidgetState's own offline title, or InlineState's).
   if (!live) return compact ? <InlineState kind="offline" what="its choosers" title="Waiting for the robot" hint={offlineHint} /> : <WidgetState kind="offline" hint={offlineHint} />;
   if (!list.length)
-    return listed ? (
+    // Robot code usually offers its choosers in an Autonomous OpMode's INIT, so before one runs the list says "yet".
+    return listed && !opModeSeen ? (
+      <State kind="waiting" icon="list" title="No choosers yet" hint="Choosers usually appear when an Autonomous OpMode is in INIT." />
+    ) : listed ? (
       <State
         kind="empty"
         icon="list"

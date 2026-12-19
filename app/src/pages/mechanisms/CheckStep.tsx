@@ -24,6 +24,7 @@ import {
 } from '../../mechanisms/mechanismStore';
 import { Issues } from './DevicesStep';
 import { TestCard, Verdict, cardKey, clearCardRun, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
+import { useRunSettings } from '../../tuning/runSettings';
 
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
 const nowIso = () => new Date().toISOString();
@@ -42,6 +43,11 @@ export function directionQuestion(type: MechanismType): { q: string; right: stri
     default:
       return { q: 'Did it turn the way it should (for an intake: pulling game pieces in)?', right: 'Yes, the right way', wrong: 'No, backward' };
   }
+}
+
+/** How long the checks take and how to stop them (one click starts them; "Require holding the button" keeps the hold). */
+export function checksDuration(requireHold: boolean): string {
+  return requireHold ? 'About 20 to 40 seconds. Keep holding; letting go stops it.' : 'About 20 to 40 seconds.';
 }
 
 /** A signature of the devices: a nudge answer belongs to the devices it was given for. */
@@ -74,6 +80,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
   const verdict = nudge && shown ? directionVerdict(nudge.direction, shown) : null;
   const dq = directionQuestion(k.type);
   const checks = checksRun?.values ? readChecks(checksRun.values) : null;
+  const { requireHold } = useRunSettings();
 
   // The first card to do opens when the step opens; a finished run keeps its card open so its result stays in view.
   const [first] = useState(() => (!modeRun ? keys.mode : !session.directionsConfirmed ? keys.nudge : keys.checks));
@@ -128,7 +135,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         cap={TEST_POWER_CAP}
         capText="None: no motor is driven"
         onBlocks={onBlocks}
-        startLabel="Hold to read the modes"
+        startLabel="Read the modes"
         blockedReason={noMotors}
         params={() => testParams(name, k, { checks: ['runMode'] })}
         setup={<p className="mx-note"><span>Run your own OpMode once first if you want to see the mode it leaves; then INIT Kinetic Mechanism Tuning.</span></p>}
@@ -149,7 +156,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         howFar={position ? 'A few ticks: at most 5% of the travel.' : 'A fraction of a turn.'}
         cap={NUDGE_POWER_CAP}
         onBlocks={onBlocks}
-        startLabel="Hold to nudge"
+        startLabel="Nudge"
         blockedReason={noMotors ?? needsCalibration}
         params={() => testParams(name, k, { sequence: 'both', direction: 1 }, NUDGE_POWER_CAP)}
         setup={
@@ -259,10 +266,10 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         howFar={position ? 'Up to each soft limit, slowly; it stops inside them.' : 'About a second of spinning.'}
         cap={TEST_POWER_CAP}
         onBlocks={onBlocks}
-        startLabel="Hold to run the checks"
+        startLabel="Run the checks"
         blockedReason={noMotors ?? needsCalibration ?? (session.directionsConfirmed ? null : 'Confirm the directions with the nudge first.')}
         params={() => testParams(name, k)}
-        setup={<p className="mx-note"><span>About 20 to 40 seconds. Keep holding; letting go stops it.</span></p>}
+        setup={<p className="mx-note"><span>{checksDuration(requireHold)}</span></p>}
         result={(run) => {
           const c = readChecks(run.values);
           return (
@@ -328,7 +335,7 @@ function NudgeTable({ reading }: { reading: NudgeReading }) {
                 {r.motors.join(' + ') || '—'}
               </th>
               <td>{r.moved ? `Yes, ${fmt(r.upTicks, 4)} ticks` : 'No'}</td>
-              <td className="mono">{r.breakawayPower == null ? '—' : `power ${fmt(r.breakawayPower, 2)}`}</td>
+              <td className="mono">{r.breakawayPower == null ? '—' : `Power ${fmt(r.breakawayPower, 2)}`}</td>
               <td>{r.direction === 'up' ? 'Right way' : r.direction === 'reversed' ? 'Wrong way' : 'No move'}</td>
             </tr>
           ))}

@@ -230,7 +230,7 @@ test('a recording with a missed pong, a fault, and a lost link keeps the latency
   // the link drops on its own, then the app reconnects
   clock += 400;
   sock.drop();
-  assert.equal(M.useRobot.getState().status, 'disconnected');
+  assert.equal(M.useRobot.getState().status, 'reconnecting');
   assert.equal(M.linkStats.outages().length, 1);
   clock += 3000;
   const sock2 = connect();

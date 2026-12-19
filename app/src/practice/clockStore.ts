@@ -6,10 +6,21 @@
 //   Marks      every phase change, cue, the end, and a late TELEOP OpMode go to the open recording through `addMark`
 //              (robot/recorder.ts) and to the live mark source `practice-clock` (`registerMarkSource` in
 //              robot/events.ts), so live graphs and replays show them.
-//   Tones      practice/tones.ts, off by default; the Start click creates the AudioContext.
-//   Follow     While something shows the clock (`armPracticeClock()`; the Match timer's practice mode and the Practice
-//              page), an AUTONOMOUS OpMode entering RUNNING on the live robot starts a match.  Off in competition mode
-//              (the app setting; R704/R904): manual Start still works there, because it needs no radio.
+//   Setup      practice/matchFlow.ts before the start: Setup (the checklist; its INIT item ticks by itself while the
+//              live robot reports an Autonomous OpMode in INIT), Ready, the 6 s countdown, and "Go", where the clock
+//              starts.
+//   Sounds     practice/soundCues.ts says what plays when; this store fires the moments of the countdown and of the
+//              running match from its ticker (practice/tones.ts plays them; on by default).  A moment older than
+//              1.5 s when it is reached (a tab that slept) is skipped, and FIRST's countdown reached late starts that
+//              much later into its file, so its words stay on the beats.  Abort cuts every sound; a running match that
+//              is aborted then plays the abort sound.
+//   Follow     Off by default.  While something shows the clock (`armPracticeClock()`; the Match timer's practice mode
+//              and the Practice page), an AUTONOMOUS OpMode entering RUNNING on the live robot starts a match (after a
+//              countdown, marked against "Go").  Off in competition mode (the app setting; R704/R904): the manual
+//              start still works there, because it needs no radio.
+//   STARTs     With Follow off, an Autonomous START before "Go" (kept by the flow) or after it, and a TeleOp START
+//              against TELEOP, become marks (practice/clock.ts).  Kinetic's STOPs and hands-off marks come from
+//              practice/matchRuntime.ts through `notePracticeMatch`.
 //   Shot log   `practiceShotMatch()` and `usePracticeShotLink()` give the shot log the running match (id, match time,
 //              and period).  The Practice page's scorer attaches `onShot` and `addAchievement` with
 //              `attachPracticeScorer()`; until then the shot log offers no "+1" button.
@@ -31,6 +42,7 @@ import {
   clockEventMark,
   clockView,
   jumpClock,
+  noteClock,
   observeOpMode,
   periodAt,
   practiceMatchId,
@@ -38,17 +50,23 @@ import {
   resetClock,
   startClock,
   type ClockEvent,
+  type ClockNoteCode,
   type ClockState,
   type ClockStep,
   type ClockView,
 } from './clock';
-import { playEventTone, prepareTones } from './tones';
+import { abortFlow, beginSetup, idleFlow, noteEarlyAuto, readyFlow, setCheck, setRobotInit, tickFlow, type ChecklistId, type FlowState } from './matchFlow';
+import { SOUND_FRESH_S, abortMoment, captionAt, countdownSchedule, dueMoments, lateMoment, matchSoundSchedule, type SoundMoment } from './soundCues';
+import { linkAllowed } from './enforcement';
+import { playMoment, stopSounds } from './tones';
 
 // ------------------------------------------------------------------------------------------------ store
 
 export interface PracticeClockStore {
   clock: ClockState;
-  /** Follow the robot: an AUTONOMOUS OpMode start starts a match (default on). */
+  /** Before the start: Setup, the countdown, or waiting for the robot's START (practice/matchFlow.ts). */
+  flow: FlowState;
+  /** Follow the robot: an AUTONOMOUS OpMode start starts a match (default off: the countdown starts it). */
   follow: boolean;
   /** The alliance of the match (the Practice page sets it); null = not chosen. */
   alliance: AllianceId | null;
@@ -59,7 +77,8 @@ export interface PracticeClockStore {
 /** The practice clock (zustand). Read `clock` for the state; use `usePracticeClockView()` to show it. */
 export const usePracticeClock = create<PracticeClockStore>(() => ({
   clock: readyClock(getSeasonTiming()),
-  follow: true,
+  flow: idleFlow(),
+  follow: false,
   alliance: null,
   scorer: false,
 }));
@@ -76,8 +95,13 @@ export function setPracticeClockNow(fn: (() => number) | null): void {
 }
 const now = () => nowFn();
 
-/** Events older than this when they are dispatched (a tab that slept) still get marks but no tone. */
-const TONE_FRESH_MS = 1500;
+/** Sound moments older than this when they are reached (a tab that slept) are skipped. */
+const SOUND_FRESH_MS = SOUND_FRESH_S * 1000;
+
+/** The local time now on the clock's time source (for practice/matchRuntime.ts). */
+export function practiceClockNow(): number {
+  return now();
+}
 
 type EventListener = (ev: ClockEvent, state: ClockState) => void;
 const eventListeners = new Set<EventListener>();
@@ -95,12 +119,10 @@ function dispatch(step: ClockStep) {
   if (step.state !== prev) usePracticeClock.setState({ clock: step.state });
   if (!step.events.length) return;
   if (!unregister) unregister = registerMarkSource(markSource);
-  const t = now();
   for (const ev of step.events) {
     const mark = clockEventMark(ev, step.state);
     markSource.add(mark, ev.lt);
     addMark(mark, ev.lt);
-    if (t - ev.lt <= TONE_FRESH_MS) playEventTone(ev);
     for (const l of Array.from(eventListeners)) {
       try {
         l(ev, step.state);
@@ -112,12 +134,44 @@ function dispatch(step: ClockStep) {
   syncTicker();
 }
 
+// ------------------------------------------------------------------------------------------------ sounds
+
+/** The run the sound cursor follows (a countdown or a match) and the last second it played up to. */
+let soundRun: { key: string; lastS: number } | null = null;
+
+function playDue(key: string, schedule: readonly SoundMoment[], originLt: number, t: number, uptoS: number) {
+  if (soundRun?.key !== key) soundRun = { key, lastS: -Infinity };
+  const due = dueMoments(schedule, soundRun.lastS, uptoS);
+  soundRun.lastS = Math.max(soundRun.lastS, uptoS);
+  for (const m of due) {
+    const lateMs = t - (originLt + m.atS * 1000);
+    if (lateMs > SOUND_FRESH_MS) continue;
+    playMoment(lateMoment(m, lateMs / 1000));
+  }
+}
+
+/** Plays the countdown's moments up to `t` (up to "Go" at most). */
+function countdownSounds(flow: FlowState, t: number) {
+  if (flow.readyLt == null || flow.goLt == null) return;
+  const s = Math.min((t - flow.readyLt) / 1000, (flow.goLt - flow.readyLt) / 1000);
+  playDue(`countdown:${flow.readyLt}`, countdownSchedule(), flow.readyLt, t, s);
+}
+
+/** Plays the running match's moments up to `t` (the end's buzzer included; nothing after an abort). */
+function matchSounds(clock: ClockState, t: number) {
+  if (clock.startLt == null || !clock.matchId || clock.aborted) return;
+  const endS = clock.endLt != null ? (clock.endLt - clock.startLt) / 1000 : Infinity;
+  const s = Math.min((t - clock.startLt) / 1000, endS, clock.timing.totalS);
+  playDue(`match:${clock.matchId}:${clock.startLt}`, matchSoundSchedule(clock.timing), clock.startLt, t, s);
+}
+
 // ------------------------------------------------------------------------------------------------ ticker
 
 let ticker: ReturnType<typeof setInterval> | null = null;
 
 function syncTicker() {
-  const running = usePracticeClock.getState().clock.status === 'running';
+  const st = usePracticeClock.getState();
+  const running = st.clock.status === 'running' || st.flow.phase === 'countdown';
   if (running && ticker == null) {
     ticker = setInterval(tickPracticeClock, 100);
     (ticker as unknown as { unref?: () => void }).unref?.();
@@ -127,31 +181,94 @@ function syncTicker() {
   }
 }
 
-/** Advances the clock to now (the ticker calls it every 100 ms while a match runs). */
+/** Advances the countdown and the clock to now (the ticker calls it every 100 ms while either runs). */
 export function tickPracticeClock(): void {
-  dispatch(advanceClock(usePracticeClock.getState().clock, now()));
+  const t = now();
+  const { flow } = usePracticeClock.getState();
+  if (flow.phase === 'countdown') {
+    countdownSounds(flow, t);
+    const step = tickFlow(flow, t, followActive());
+    if (step.go) {
+      if (step.state.phase === 'waiting') usePracticeClock.setState({ flow: step.state });
+      else startAt(step.state.goLt ?? t, step.state.earlyAuto);
+    }
+  }
+  const clock = usePracticeClock.getState().clock;
+  if (clock.status === 'running') dispatch(advanceClock(clock, t));
+  const after = usePracticeClock.getState().clock;
+  if (after.status !== 'ready') matchSounds(after, t);
+  syncTicker();
 }
 
 // ------------------------------------------------------------------------------------------------ commands
 
-/** Starts a match now (the Start button: call it from the click, so the tones can start their audio). */
-export function startPracticeMatch(): boolean {
-  const { clock } = usePracticeClock.getState();
+/** Starts a manual match at `lt` ("Go"), with an Autonomous START the flow saw before it. */
+function startAt(lt: number, earlyAuto: FlowState['earlyAuto']): boolean {
+  const { clock, flow } = usePracticeClock.getState();
   if (clock.status === 'running') return false;
-  prepareTones();
   markSource.clear();
-  dispatch(startClock(clock, getSeasonTiming(), now(), { source: 'manual', matchId: practiceMatchId() }));
+  usePracticeClock.setState({ flow: abortFlow({ ...flow, phase: 'idle' }) });
+  dispatch(startClock(clock, getSeasonTiming(), lt, { source: 'manual', matchId: practiceMatchId(), earlyAuto }));
+  if (usePracticeClock.getState().clock.status === 'running') matchSounds(usePracticeClock.getState().clock, now());
   return usePracticeClock.getState().clock.status === 'running';
 }
 
-/** Ends the running match now (after the page's confirmation). */
+/** Starts a match now, without Setup or the countdown (tests, and the UI audit). */
+export function startPracticeMatch(): boolean {
+  return startAt(now(), usePracticeClock.getState().flow.earlyAuto);
+}
+
+/** Opens Setup (the checklist) before a match.  Returns false while a match or a countdown runs. */
+export function setupPracticeMatch(): boolean {
+  const { clock, flow } = usePracticeClock.getState();
+  if (clock.status === 'running' || flow.phase !== 'idle') return false;
+  usePracticeClock.setState({ flow: beginSetup(flow) });
+  return true;
+}
+
+/** Ticks or unticks a Setup checklist item. */
+export function setPracticeCheck(id: ChecklistId, on: boolean): void {
+  const { flow } = usePracticeClock.getState();
+  usePracticeClock.setState({ flow: setCheck(flow, id, on) });
+}
+
+/** Ready: the countdown starts now (call it from the click, so the sounds can start their audio). */
+export function readyPracticeMatch(): boolean {
+  const { flow } = usePracticeClock.getState();
+  const next = readyFlow(flow, now());
+  if (next === flow) return false;
+  usePracticeClock.setState({ flow: next });
+  countdownSounds(next, now());
+  syncTicker();
+  return true;
+}
+
+/**
+ * Abort, in any phase: Setup, the countdown, and waiting go back to idle; a running match ends now (after the page's
+ * confirmation) and plays the abort sound.  Every sound still playing stops first.
+ */
 export function abortPracticeMatch(): void {
-  dispatch(abortClock(usePracticeClock.getState().clock, now()));
+  const { flow, clock } = usePracticeClock.getState();
+  stopSounds();
+  if (flow.phase !== 'idle') {
+    usePracticeClock.setState({ flow: abortFlow(flow) });
+    syncTicker();
+    return;
+  }
+  const t = now();
+  const wasRunning = clock.status === 'running' && clock.startLt != null;
+  dispatch(abortClock(clock, t));
+  if (wasRunning && usePracticeClock.getState().clock.aborted) playMoment(abortMoment((t - (clock.startLt ?? t)) / 1000));
+}
+
+/** Adds one of Kinetic's own marks to the running (or just ended) match: practice/matchRuntime.ts. */
+export function notePracticeMatch(code: ClockNoteCode, label: string, data?: Record<string, unknown>, lt: number = now()): void {
+  dispatch(noteClock(usePracticeClock.getState().clock, lt, code, label, data));
 }
 
 /** Back to Ready with the season timing now (drops a running match without marks; abort it first to mark the end). */
 export function resetPracticeClock(): void {
-  usePracticeClock.setState({ clock: resetClock(getSeasonTiming()) });
+  usePracticeClock.setState({ clock: resetClock(getSeasonTiming()), flow: idleFlow() });
   syncTicker();
 }
 
@@ -205,10 +322,22 @@ function stateAge(robotTs: number): number {
   return Number.isFinite(ago) ? Math.max(0, ago) : 0;
 }
 
+/** The Autonomous OpMode the live robot reports in INIT now (Setup's INIT item), or null; nothing in competition mode. */
+function robotAutoInit(s: ReturnType<typeof useRobot.getState>): string | null {
+  const st = s.opModeState;
+  if (!st || st.state !== 'INIT' || isIdleOpMode(st.name) || !linkAllowed(s)) return null;
+  return s.opModes.find((o) => o.name === st.name)?.flavor === 'AUTONOMOUS' ? st.name : null;
+}
+
 function watchRobot() {
   robotUnsub = useRobot.subscribe((s, prev) => {
+    if (s.opModeState !== prev.opModeState || s.opModes !== prev.opModes || s.status !== prev.status || s.competitionLocal !== prev.competitionLocal) {
+      const { flow } = usePracticeClock.getState();
+      const init = robotAutoInit(s);
+      if (init !== flow.robotInit) usePracticeClock.setState({ flow: setRobotInit(flow, init) });
+    }
     const st = s.opModeState;
-    if (!st || st.state !== 'RUNNING' || isIdleOpMode(st.name) || s.source !== 'live') return;
+    if (!st || st.state !== 'RUNNING' || isIdleOpMode(st.name) || s.source !== 'live' || s.competitionLocal) return;
     const was = prev.opModeState;
     if (was && was.state === 'RUNNING' && was.name === st.name && was.ts === st.ts) return;
     // Only an OpMode that just entered RUNNING counts.  A state that began earlier (the current state the robot sends
@@ -216,20 +345,38 @@ function watchRobot() {
     const ago = stateAge(st.ts);
     if (ago > FOLLOW_MAX_AGE_MS) return;
     const info = s.opModes.find((o) => o.name === st.name);
-    const { clock } = usePracticeClock.getState();
+    const { clock, flow } = usePracticeClock.getState();
     const follow = followActive();
+    const lt = now() - ago;
+    if (clock.status !== 'running' && info?.flavor === 'AUTONOMOUS' && !follow) {
+      // Follow the robot off: an Autonomous START before "Go" is kept for the start's mark.
+      const next = noteEarlyAuto(flow, st.name ?? '', lt);
+      if (next !== flow) usePracticeClock.setState({ flow: next });
+      return;
+    }
     if (clock.status !== 'running' && (!follow || info?.flavor !== 'AUTONOMOUS')) return;
-    if (clock.status !== 'running') markSource.clear();
+    const goLt = clock.status !== 'running' && (flow.phase === 'countdown' || flow.phase === 'waiting') ? flow.goLt : null;
+    if (clock.status !== 'running') {
+      markSource.clear();
+      usePracticeClock.setState({ flow: abortFlow(flow) });
+    }
     dispatch(
       observeOpMode(
         clock,
         getSeasonTiming(),
         // C7: `autoTransition` arrives with INTEROP-SPEC; read it defensively until the protocol type carries it.
-        { name: st.name ?? '', flavor: info?.flavor, lt: now() - ago, autoTransition: (info as { autoTransition?: string } | undefined)?.autoTransition ?? null },
-        { follow, matchId: practiceMatchId() },
+        { name: st.name ?? '', flavor: info?.flavor, lt, autoTransition: (info as { autoTransition?: string } | undefined)?.autoTransition ?? null },
+        { follow, matchId: practiceMatchId(), goLt },
       ),
     );
+    const started = usePracticeClock.getState().clock;
+    if (started.status === 'running') matchSounds(started, now());
   });
+}
+
+/** Something shows the practice clock now (the Practice page, or a Match timer in practice mode). */
+export function practiceClockArmed(): boolean {
+  return armed > 0;
 }
 
 /**
@@ -258,17 +405,30 @@ export function practiceClockView(readyTiming: SeasonTiming): ClockView {
   return clockView(usePracticeClock.getState().clock, readyTiming, now());
 }
 
-/** React hook: the clock view, redrawn 10 times a second while a match runs. */
+/** React hook: the clock view, redrawn 10 times a second while a match or the countdown runs. */
 export function usePracticeClockView(readyTiming: SeasonTiming): ClockView {
   const clock = usePracticeClock((s) => s.clock);
+  const counting = usePracticeClock((s) => s.flow.phase === 'countdown');
   const [, tick] = useState(0);
-  const running = clock.status === 'running';
+  const running = clock.status === 'running' || counting;
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => tick((t) => t + 1), 100);
     return () => clearInterval(id);
   }, [running]);
   return clockView(clock, readyTiming, now());
+}
+
+/**
+ * The words of the sound moment on screen now (every cue is also written): "3", "Go", "Drivers, pick up your
+ * controllers", "Final 20 seconds", ...; null when none.  Read it in a component that redraws with the clock view.
+ */
+export function practiceCaption(): string | null {
+  const { clock, flow } = usePracticeClock.getState();
+  const t = now();
+  if (flow.phase === 'countdown' && flow.readyLt != null) return captionAt(countdownSchedule(), (t - flow.readyLt) / 1000);
+  if (clock.status !== 'running' || clock.startLt == null) return null;
+  return captionAt(matchSoundSchedule(clock.timing), (t - clock.startLt) / 1000);
 }
 
 /** The running match at this moment, for the shot log (match id, match time in s, period id), or null. */

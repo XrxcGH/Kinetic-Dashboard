@@ -1,8 +1,11 @@
 package com.kinetic.tuning;
 
+import com.kinetic.KineticTestGuard;
+import com.kinetic.core.GamepadFeedback;
 import com.kinetic.core.GamepadSource;
 import com.kinetic.core.HubReader;
 import com.kinetic.core.Json;
+import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.TestHandler;
 
@@ -12,6 +15,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The shared tuning engine (MECHANISM-TOOLS-SPEC §3.6, DRIVE-TUNING-SPEC §4, DIAGNOSTICS-SPEC §3.4): one active
@@ -28,6 +32,20 @@ import java.util.Map;
  * app's Run control is released); the runner's own time cap (the test's {@code limits.timeoutS} plus a grace, a backstop
  * behind the procedure's own cap); the {@link PowerGuard}; and a NaN or infinity guard on every motor power (a non-finite
  * power is replaced by zero, never sent, and stops the test).
+ *
+ * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C; a testStart whose params carry {@code run}, which the app sends only
+ * to a robot with {@code hello.features.soloRun}): each test gets a {@link KineticTestGuard} (the class teams use in
+ * their own OpModes), armed at the start with the test's time cap and {@code limits.powerCap}, refused in competition
+ * mode. Every step, after the runner's time cap, the guard stops the test on X, B, or BACK on either Driver Station
+ * gamepad (other keys stay free for the procedures, which read A, Y, and the D-pad; FF_CHECK's B resume moves to A in
+ * lane solo-c2a, SOLO-TESTING-SPEC §5 Phase C), and, for a procedure that reports its power and speed
+ * ({@link GuardFeed}), on power above the cap and on a stall. With
+ * {@code Kinetic.tuning.requireHold(true)}, a powered test the app starts any other way than the hold-to-run control is
+ * refused, and so is a powered test from an app that sends no {@code run} (it cannot say how the test was started).
+ * Rumble and light cues ({@link GamepadFeedback}) mark the start and the end of a powered solo run.
+ *
+ * <p><b>Output cap note.</b> When {@code limits.powerCap} is above the team's output cap ({@code Kinetic.tuning.maxPower},
+ * 0.6 by default), the test runs at the team's cap, and the start note says so (after a battery warning).
  *
  * <p><b>Power guard.</b> One {@link PowerGuard} per test: {@code start} and {@code preRun} (no battery refuses the test)
  * at the start, then every {@link #GUARD_EVERY}th loop the input of every hub the {@link HubReader} names, the current
@@ -66,6 +84,46 @@ public final class KineticTestRunner implements TestHandler {
             + " were stopped.";
     /** The stop reason when the hold-to-run control is released. */
     public static final String RELEASED = "The Run control was released, so the test stopped.";
+    /** The refusal of a powered solo run that does not use the hold-to-run control when the team's code requires it. */
+    public static final String HOLD_REQUIRED = "This robot's code requires holding the button for powered tests"
+            + " (Kinetic.tuning.requireHold).";
+    /**
+     * The same refusal for an app that sends no {@code params.run} (older than the solo rules), which cannot show that the
+     * test is held.
+     */
+    public static final String HOLD_REQUIRED_UPDATE = "This robot's code requires holding the button for powered tests"
+            + " (Kinetic.tuning.requireHold): update the Kinetic app to run them.";
+
+    /**
+     * A procedure that reports what the solo guard checks every step (Phase C; drive and mechanism procedures implement
+     * it in lanes solo-c2a and solo-c2b). Without it the guard checks only the keys, competition mode, and the time.
+     */
+    interface GuardFeed {
+        /** The largest |power| the procedure commanded in its last step (after its cap), or 0. */
+        double guardPower();
+
+        /** The measured speed: in/s for drive tests, encoder ticks/s for mechanism tests; NaN when unknown. */
+        double guardSpeed();
+
+        /**
+         * Drive tests: the measured turn rate in rad/s (either sign; NaN when unknown or for mechanism tests), so a
+         * turn in place counts as moving ({@link KineticTestGuard#mustStop(Object, Object, double, double, double)}).
+         */
+        double guardTurnRate();
+
+        /**
+         * Mechanism tests: the top encoder speed for the 2% stall rule (ticks/s), above 0: the measured top speed, or,
+         * before one is measured (MAX_SPEED), the motor's rated maximum. A mechanism test that reports 0 or less is
+         * refused in a solo run. Drive tests: ignored (the guard form follows {@link Family#kind()}).
+         */
+        double guardTopSpeed();
+
+        /**
+         * True for a test whose power rises slowly from 0 (the ramps): the stall rule starts after the first motion
+         * ({@link KineticTestGuard#stallAfterMotion(boolean)}). Read once at the start.
+         */
+        boolean guardStallAfterMotion();
+    }
 
     /** The robot side's clock for one family (the IO's clock: System.nanoTime on a robot, simulated time in the sim). */
     public interface Clock {
@@ -141,6 +199,13 @@ public final class KineticTestRunner implements TestHandler {
     private volatile long lastBeat;
     private volatile boolean held;
     private volatile String stopRequest;
+    /** The running test's solo guard (null unless its testStart carried params.run). Guarded by lock. */
+    private KineticTestGuard soloGuard;
+    /**
+     * A cue to play at the next step (set at a solo start and end), or by {@link #stopNow} when the OpMode ends and no
+     * step follows. Taken with getAndSet, so it plays once.
+     */
+    private final AtomicReference<GamepadFeedback.Cue> pendingCue = new AtomicReference<GamepadFeedback.Cue>();
 
     KineticTestRunner(Family family, String opModeName, HubReader hubs) {
         if (family == null) throw new IllegalArgumentException("KineticTestRunner needs a test family");
@@ -258,6 +323,13 @@ public final class KineticTestRunner implements TestHandler {
         } catch (Throwable ignored) {
             // never throws
         }
+        playPendingCue(); // the OpMode may never step again: the end cue must not leave the green "running" light on
+    }
+
+    /** Plays the pending cue, if any, on both Driver Station gamepads (an event: never per loop). Never throws. */
+    private void playPendingCue() {
+        GamepadFeedback.Cue cue = pendingCue.getAndSet(null);
+        if (cue != null) GamepadFeedback.cueBoth(cue);
     }
 
     // ------------------------------------------------------------------------------------------------ engine
@@ -305,24 +377,36 @@ public final class KineticTestRunner implements TestHandler {
             double volts = family.batteryVolts();
             String note = null;
             String[] cols = p0.columns();
+            double cap = TuneLimits.timeCapS(limits, family.defaultTimeCapS());
+            Map<String, Object> run = p.get("run") instanceof Map ? map(p.get("run")) : null;
+            KineticTestGuard sg;
             try {
                 if (pw && TuneLimits.batteryBlocks(volts)) {
                     throw new IllegalStateException(TuneLimits.batteryBlockMessage(volts));
                 }
+                if (pw && KineticCore.get().soloRequireHold()) {
+                    if (run == null) throw new IllegalStateException(HOLD_REQUIRED_UPDATE);
+                    if (!"hold".equals(Json.str(run, "attend"))) throw new IllegalStateException(HOLD_REQUIRED);
+                }
+                sg = soloGuard(run, p0, limits, cap);
                 samples.begin(cols);
             } catch (RuntimeException e) {
                 safeStop(p0);
                 throw e;
             }
             if (pw && TuneLimits.batteryWarns(volts)) note = TuneLimits.batteryWarnMessage(volts);
+            String capNote = pw ? TuneLimits.capNote(limits, exemptFromDefaultCap(p0)) : null;
+            if (capNote != null) note = note == null ? capNote : note + " " + capNote;
 
             proc = p0;
             test = testKind;
             target = t;
             lastTarget = t;
             startNanos = now;
-            capS = TuneLimits.timeCapS(limits, family.defaultTimeCapS());
+            capS = cap;
             powered = pw;
+            soloGuard = sg;
+            if (sg != null && pw) pendingCue.set(GamepadFeedback.Cue.RUNNING);
             motors.clear();
             family.drivenMotors(p, motors);
             guard = g;
@@ -352,6 +436,7 @@ public final class KineticTestRunner implements TestHandler {
 
     /** One loop at {@code nowNanos} (the family's clock). Never throws. */
     void step(long nowNanos) {
+        playPendingCue(); // on the OpMode thread; a cue is an event, never per loop
         synchronized (lock) {
             if (proc == null) return;
             try {
@@ -373,6 +458,20 @@ public final class KineticTestRunner implements TestHandler {
                     end(FAULT, "The time cap (" + Math.round(capS) + " s) was reached; the test stopped.", null,
                             nowNanos);
                     return;
+                }
+                KineticTestGuard sg = soloGuard;
+                if (sg != null) {
+                    double gp = 0, gs = Double.NaN, gt = Double.NaN;
+                    if (proc instanceof GuardFeed) {
+                        GuardFeed f = (GuardFeed) proc;
+                        gp = f.guardPower();
+                        gs = f.guardSpeed();
+                        gt = f.guardTurnRate();
+                    }
+                    if (sg.mustStop(GamepadFeedback.pad(1), GamepadFeedback.pad(2), gp, gs, gt)) {
+                        end(STOPPED, sg.reason(), null, nowNanos);
+                        return;
+                    }
                 }
                 if (loops % GUARD_EVERY == 0) {
                     PowerGuard.Trip trip = feedGuard(nowNanos);
@@ -523,6 +622,12 @@ public final class KineticTestRunner implements TestHandler {
         double elapsed = Math.max(0, (nowNanos - startNanos) / 1e9);
         proc = null;
         stopRequest = null;
+        KineticTestGuard sg = soloGuard;
+        soloGuard = null;
+        if (sg != null) {
+            sg.disarm();
+            if (powered) pendingCue.set(DONE.equals(state) ? GamepadFeedback.Cue.DONE : GamepadFeedback.Cue.STOPPED);
+        }
         safeStop(p);
         if (!DONE.equals(state)) {
             try {
@@ -567,6 +672,59 @@ public final class KineticTestRunner implements TestHandler {
         } catch (Throwable ignored) {
             // stopOutputs never throws
         }
+    }
+
+    /** True for a test the Kinetic default output cap does not apply to (Max speed; user decision 2026-12-14). */
+    private static boolean exemptFromDefaultCap(TestProcedure p) {
+        return p instanceof MechanismTests.Proc && ((MechanismTests.Proc) p).exemptFromDefaultCap();
+    }
+
+    /**
+     * The solo guard of a testStart with {@code params.run} (null without it), armed now: the tier from
+     * {@code run.attend} ("hold" runs on the app's hold-to-run control, so it is guarded as STAND), the time cap,
+     * {@code limits.powerCap} when given and otherwise full power (so the team's output cap and the procedure's own
+     * cap govern, never the tier's default: the app sends the Walk-up 0.5 limit as {@code limits.powerCap} where it
+     * applies), and every key but X, B, and BACK exempt (the procedures read the others). The guard form follows the
+     * family: a mechanism test that reports its power and speed ({@link GuardFeed}) gets the mechanism form (2% of its
+     * top speed; refused without one), a drive test the drive form, and a procedure without a feed the drive form (it
+     * reports no power, so only the keys, competition mode, and the time apply). Throws the guard's refusal
+     * (competition mode, no top speed). Lock held.
+     */
+    private KineticTestGuard soloGuard(Map<String, Object> run, TestProcedure p0, Map<String, Object> limits,
+            double cap) {
+        if (run == null) return null;
+        String attend = Json.str(run, "attend");
+        KineticTestGuard.Tier tier = KineticTestGuard.Tier.STAND;
+        if ("read".equals(attend)) tier = KineticTestGuard.Tier.READ;
+        else if ("hand".equals(attend)) tier = KineticTestGuard.Tier.HAND;
+        else if ("walk".equals(attend)) tier = KineticTestGuard.Tier.WALK;
+        double top = 0;
+        boolean afterMotion = false;
+        boolean feed = p0 instanceof GuardFeed;
+        if (feed) {
+            try {
+                top = ((GuardFeed) p0).guardTopSpeed();
+                afterMotion = ((GuardFeed) p0).guardStallAfterMotion();
+            } catch (Throwable ignored) {
+                top = 0;
+                afterMotion = false;
+            }
+        }
+        KineticTestGuard g = feed && KIND_MECHANISM.equals(family.kind()) ? KineticTestGuard.mechanism(tier, top)
+                : KineticTestGuard.drive(tier);
+        g.clock(new KineticTestGuard.Clock() {
+            @Override
+            public long nanoTime() {
+                return family.nanoTime();
+            }
+        });
+        g.timeLimit(cap).exemptKeys(KineticTestGuard.ALL_KEYS & ~KineticTestGuard.STOP_KEYS)
+                .stallAfterMotion(afterMotion);
+        double pc = TuneLimits.number(limits, "powerCap", Double.NaN);
+        g.maxPower(TuneLimits.finite(pc) ? pc : TuneLimits.MAX_POWER_CAP)
+                .exemptFromDefaultCap(exemptFromDefaultCap(p0));
+        if (!g.arm()) throw new IllegalStateException(g.reason());
+        return g;
     }
 
     /** Feeds the power guard once; returns a trip or null. Lock held. */

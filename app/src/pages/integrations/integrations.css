@@ -31,8 +31,26 @@
 }
 .wa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: var(--space-4, 16px);
+}
+/* auto-fit stretches a lone card across the row: keep it card-sized */
+.wa-grid > .wa-card:only-child {
+  max-width: 560px;
+}
+/* the status badge stays beside the title instead of dropping under it: the title wraps to a second line instead of
+   being cut (pageKit keeps card titles on one line) */
+.wa-card .pg-head {
+  flex-wrap: nowrap;
+}
+.wa-card .pg-head-text {
+  flex: 1 1 0;
+}
+.wa-card .pg-head-text > h3 {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 .wa-card {
   display: flex;
@@ -350,6 +368,10 @@
 }
 .ra-table thead th:nth-child(3) {
   width: 31%;
+}
+/* no What to do column: the What Kinetic does column takes the rest */
+.ra-table.no-advice thead th:nth-child(3) {
+  width: auto;
 }
 .ra-table td,
 .ra-table tbody th {

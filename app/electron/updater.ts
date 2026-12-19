@@ -27,7 +27,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryVersions, UpdateStatus } from '../shared/ipc';
-import { LIB, PRODUCT } from '../shared/names';
+import { LIB, PRODUCT, RELEASES_URL } from '../shared/names';
 import { compareVersions, extractVersion, isVersion } from '../shared/semver';
 import { broadcast } from './ipc/events';
 import { TEAMCODE_JAVA } from './ipc/project';
@@ -36,7 +36,6 @@ import { UpdateController, type UpdateInfoLike } from './lib/updateLogic';
 import { isDeveloperIdSigned, isHttpsUrl, macBundlePath, macDownloadUrl, macManualInstallNote, MAC_PENDING_NOTE, type MacUpdateInfoLike } from './lib/macUpdate';
 import { errText, optStr, readTextSafe } from './ipc/util';
 
-export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
 const FIRST_CHECK_MS = 10_000;
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 const LOG_MAX_BYTES = 1_000_000;

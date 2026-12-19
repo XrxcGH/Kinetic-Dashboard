@@ -73,6 +73,11 @@ test('adb devices parser', () => {
   ]);
 });
 
+test('adb devices parser: the model version keeps its dot', () => {
+  const text = 'XYZ789                 device usb:1-2 product:ch model:Control_Hub_v1_0 device:ch transport_id:4';
+  assert.deepEqual(parseDevices(text), [{ serial: 'XYZ789', state: 'device', model: 'Control Hub v1.0', transport: 'usb' }]);
+});
+
 test('JDK ranking: 17 first, vendor JDKs before Android Studio, then 21', () => {
   const list = sortJdks([
     { path: 'as', version: '21.0.6', major: 21, source: 'Android Studio' },

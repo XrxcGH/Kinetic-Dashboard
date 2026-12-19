@@ -20,7 +20,7 @@ import { BIND_HELP } from '../../dashboard/slotHelp';
 import type { CoverageSummary } from '../../dashboard/slotCoverage';
 import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { useRobot, type RobotStore } from '../../robot/store';
+import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { notify } from '../../components/toast';
 import { formatNumber } from '../../lib/format';
@@ -96,7 +96,7 @@ export function connectionLine(f: ConnFacts): Line {
     return { text: `Connected to ${name}`, tone: 'ok', tip: `Connected to ${addr}` };
   }
   if (f.noLibrary) return { text: "Kinetic isn't in the robot's code", tone: 'warn', tip: `The robot at ${addr} answers, but its code has no Kinetic library.` };
-  if (f.status === 'connecting') return { text: `Connecting to ${addr}`, tone: 'off' };
+  if (isConnecting(f.status)) return { text: `Connecting to ${addr}`, tone: 'off' };
   return { text: 'Not connected', tone: 'off', tip: `Kinetic connects to ${addr}.` };
 }
 
@@ -272,7 +272,7 @@ function useConnFacts(): ConnFacts {
   return { status, source, replayName, robotName, sim, host, port, noLibrary, competition };
 }
 
-function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusConfig>) {
+function RobotStatusWidget({ config, width, height, editing }: WidgetProps<RobotStatusConfig>) {
   const facts = useConnFacts();
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
@@ -307,7 +307,8 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
       const mark = levelMark(statusLevelOf(level));
       return { text: mark.glyph ? `${mark.glyph} ${text}` : text, tone: mark.tone };
     }
-    if (listed && !statusTopic) return { text: 'No status line yet', tone: 'off', tip: BIND_HELP.status.hint };
+    // Before any OpMode has run there is nothing to miss yet: the row says where the line comes from.
+    if (listed && !statusTopic) return { text: opModeSeen ? 'No status line yet' : 'Set by your OpMode', tone: 'off', tip: BIND_HELP.status.hint };
     return { text: '–', tone: 'off' };
   };
 
@@ -361,8 +362,9 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
                   <Value line={sayLine()} />
                 </Row>
               );
-            // One What's missing? per card: when it is the next step, the footer has the button.
-            const missingBtn = live && coverage.missing.length > 0 && step.kind !== 'missing';
+            // One What's missing? per card: when it is the next step, the footer has the button.  It is a setup helper:
+            // none while the layout is locked (run mode); the count stays.
+            const missingBtn = editing && live && coverage.missing.length > 0 && step.kind !== 'missing';
             return (
               // The count never truncates: What's missing? wraps under it when the row is too narrow for both, and the
               // label stays level with the count.
@@ -380,13 +382,14 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
           })}
         </dl>
       </div>
-      <NextStepView step={step} mode={tier.footer} onMissing={showMissing} />
+      <NextStepView step={step} mode={tier.footer} onMissing={editing ? showMissing : undefined} />
       {missingOpen && <SlotHelpDialog list onClose={() => setMissingOpen(false)} />}
     </div>
   );
 }
 
-function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; onMissing(): void }) {
+/** `onMissing` opens What's missing?; without it (the layout is locked) the step shows no button for it. */
+function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; onMissing?: () => void }) {
   const ready = step.kind === 'ready';
   const tone = ready ? 'ok' : step.kind === 'library' ? 'warn' : 'info';
   if (mode === 'icon')
@@ -397,7 +400,7 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
           className={`btn small icon rstat-step-btn tone-${tone}`}
           aria-label={`Next step: ${step.text}`}
           title={step.text}
-          onClick={() => (step.kind === 'missing' ? onMissing() : notify(step.text, ready ? 'ok' : 'info'))}
+          onClick={() => (step.kind === 'missing' && onMissing ? onMissing() : notify(step.text, ready ? 'ok' : 'info'))}
         >
           <StateIcon name={STEP_ICON[step.kind]} size={15} />
         </button>
@@ -407,7 +410,7 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
     <div className={`rstat-step rstat-step-${mode} tone-${tone}`} role="status" aria-live="polite">
       {!ready && <StateIcon name={STEP_ICON[step.kind]} size={15} className="rstat-step-icon-mark" />}
       <StepText text={step.text} clamp={mode === 'line'} />
-      {step.kind === 'missing' && (
+      {step.kind === 'missing' && onMissing && (
         <button type="button" className="btn small rstat-link" onClick={onMissing}>
           What's missing?
         </button>

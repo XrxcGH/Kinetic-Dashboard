@@ -78,6 +78,10 @@
      --font-head Archivo 800 (headings), --font-ui Inter (body 14 px / 1.5; buttons, tabs, and badges are Inter 600
      in sentence case), --font-mono Spline Sans Mono (live numbers, code, and small eyebrow labels only: .label and
      table headers are 11 px capitals with tracking).  Tabular numbers for live values.
+     Dashboard cards use three text sizes: --t-label 11 px (small labels, scale ticks, and times), --t-body 13 px
+     (rows, values in lists, hints, and chips), and --t-title 13.5 px (the card title bar).  Big live numbers fit the
+     card but snap down to a display step (18, 24, 32, 44, 60, or 80 px: widgets/basic/textFit.ts DISPLAY_STEPS), so
+     similar cards match.  Icon glyphs in fixed discs keep their own sizes.
 
    MEASURED CONTRAST (WCAG 2.1 relative luminance, computed from the values below; AA needs 4.5:1 for text and
    3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the other
@@ -325,6 +329,10 @@
   --font-ui: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Arial, sans-serif;
   --font-head: 'Archivo', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Helvetica Neue', sans-serif;
   --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  /* Card text sizes (see TYPE above). */
+  --t-label: 11px;
+  --t-body: 13px;
+  --t-title: 13.5px;
 
   /* Shape */
   --radius-xs: 6px;

@@ -50,9 +50,15 @@
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   }
 }
+/* From 1040 px the top row uses the lower grid's columns, so the cards line up, and the setup card is as tall as the
+   clock card. */
 @container (min-width: 1040px) {
+  .pm-top,
   .pm-layout {
     grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  }
+  .pm-top {
+    align-items: stretch;
   }
 }
 
@@ -212,6 +218,13 @@
   gap: var(--space-2) var(--space-4);
   font-size: 13px;
 }
+/* Test sounds and Sound files sit together at the right end of the row. */
+.pm-tones .pm-sound-test {
+  margin-left: auto;
+}
+.pm-tones .pm-sound-test + .pm-sound-files {
+  margin-left: calc(var(--space-2) - var(--space-4));
+}
 .pm-volume {
   display: inline-flex;
   align-items: center;
@@ -224,6 +237,110 @@
 .pm-volume-num {
   min-width: 4ch;
   text-align: right;
+}
+/* One line under the sound controls: sound ready, waiting for a click, or the fallback in use (nothing while off). */
+.pm-sound-status {
+  margin-top: calc(var(--space-1) - var(--space-3));
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-sound-status:empty {
+  display: none;
+}
+/* The 3-2-1 before AUTO (and "Go" while waiting for the robot's START). */
+.pm-digits.countdown {
+  color: var(--accent);
+}
+.pm-phase.countdown {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+/* Every sound moment in words; the line keeps its height while a match runs, so nothing jumps. */
+.pm-caption {
+  min-height: 1.5em;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pm-clock.full .pm-caption {
+  font-size: clamp(16px, 2.2vw, 32px);
+}
+.pm-setup-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pm-setup-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-setup-head {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-check {
+  align-items: flex-start;
+  max-width: 100%;
+}
+.pm-check > input {
+  flex: none;
+  margin-top: 2px;
+}
+.pm-check-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-check-hint {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.pm-sound-list {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-sound-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.pm-sound-row:first-child {
+  border-top: 0;
+}
+.pm-sound-text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-sound-name {
+  font-weight: 600;
+}
+.pm-sound-error {
+  color: var(--stop);
+  font-size: 12px;
+}
+.pm-sound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* ------------------------------------------------------------------------------------------------ setup */
@@ -239,6 +356,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-width: 0;
+  font-size: 13px;
 }
 .pm-field {
   display: inline-flex;
@@ -316,7 +434,7 @@
 }
 .pm-items {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   align-items: start;
   gap: var(--space-3);
   min-width: 0;

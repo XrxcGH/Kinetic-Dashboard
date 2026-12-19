@@ -295,8 +295,9 @@ public class GamepadMonitorTest {
         assertEquals("lapsed 5 s after the last renewal", 3, src.calls[0]);
         assertFalse(core.isGamepadMonitorOn());
         boolean logged = false;
-        for (String l : logs) logged |= l.contains("stopped renewing");
-        assertTrue(logs.toString(), logged);
+        for (String l : logs) logged |= l.equals("info Gamepad monitor off: the app stopped renewing it");
+        assertTrue("a lapse stays at info: " + logs, logged);
+        assertTrue("turning it on is debug: " + logs, logs.contains("debug Gamepad monitor on at 50 Hz"));
         monitor(client, true, 50, 2 * lease + 20);
         core.gamepadMonitorTick(2 * lease + 20);
         assertEquals("a new request starts it again", 4, src.calls[0]);

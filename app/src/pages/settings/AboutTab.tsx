@@ -7,6 +7,7 @@ import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
 import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { KineticMark } from '../../components/brand/KineticMark';
 
 export function AboutTab() {
   const hello = useRobot((s) => s.hello);
@@ -18,7 +19,7 @@ export function AboutTab() {
       <Card id="about" title="About Kinetic" icon={IC.info} wide>
         <div className="settings-about">
           <div className="settings-about-mark" aria-hidden="true">
-            ◢◤
+            <KineticMark tight />
           </div>
           <div className="settings-about-text">
             <div className="settings-about-name">Kinetic</div>
@@ -43,7 +44,7 @@ export function AboutTab() {
             {hello ? (
               <>
                 <strong>{hello.robot.name}</strong>
-                {hello.robot.sim ? ' · simulator' : ''}
+                {hello.robot.sim ? ' · Simulator' : ''}
                 {hello.robot.sdk ? ` · SDK ${hello.robot.sdk}` : ''}
                 {hello.robot.device ? ` · ${hello.robot.device}` : ''}
               </>
@@ -53,7 +54,7 @@ export function AboutTab() {
           </span>
           <span>Code on the robot</span>
           <span className="mono settings-break">
-            {hello?.build?.commit ? `${buildLabel(hello.build)} · ${hello.build.time ?? ''}` : '—'}
+            {hello?.build?.commit ? [buildLabel(hello.build), hello.build.time].filter(Boolean).join(' · ') : '—'}
           </span>
           {info && (
             <>

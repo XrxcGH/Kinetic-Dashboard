@@ -895,15 +895,21 @@
 
 /* ------------------------------------------------------------------------------------------ first run and empty */
 
+/* The page header on top, as on every page; the card under it, centered across the page. */
 .ab-firstrun {
   height: 100%;
   overflow: auto;
   display: grid;
-  place-items: center;
+  align-content: start;
+  justify-items: center;
   padding: var(--page-pad);
+}
+.ab-firstrun > .page-header {
+  justify-self: stretch;
 }
 .ab-firstrun-card {
   width: min(640px, 100%);
+  margin-top: var(--space-3);
   padding: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1000,6 +1006,18 @@
   color: var(--muted);
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+/* A Windows or macOS folder path: wraps after a separator (the <wbr> after each \ and /), never inside a name. */
+.ab-option-path {
+  font-size: 12px;
+}
+/* The browser build only: why the project folder options are missing. */
+.ab-firstrun-note {
+  max-width: 60ch;
+  margin: var(--space-3) auto 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .ab-firstrun-more {
   display: flex;

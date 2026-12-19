@@ -1,8 +1,10 @@
 // Hub health (DIAGNOSTICS-SPEC §4.2, §4.10): one row per REV hub with its input voltage and verdict, current, 5 V rail,
 // temperature, bulk read mode, firmware, and how it is connected (HubTable), and the Motor current bars
 // (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
-// input, current, temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
-// (components/diag/useHubSampling.ts).  Every state is an icon and words, never color alone.
+// input, current, temperature, state), a firmware note with the "Update with REV Hardware Client 2" hand-off when a hub
+// is below 1.8.2 or the hubs differ (DIAGNOSTICS-SPEC §4.9), and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
+// (components/diag/useHubSampling.ts); the widget's one control is Live hub readings, hub readings only (C8).
+// Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -16,17 +18,19 @@ import { MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
 import { useDiagSettings } from '../../lib/appSettings';
 import { formatNumber } from '../../lib/format';
 import { useBoxSize } from '../../components/diag/useBoxSize';
-import { Switch } from '../../components/Switch';
 import { Row } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
 import { WidgetState } from '../basic/common';
 import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
+import { Switch } from '../../components/Switch';
+import { Rhc2Handoff } from '../../components/diag/Rhc2Handoff';
 import { useHubSampling } from '../../components/diag/useHubSampling';
 import { hubLinkText } from '../../robot/deviceLinks';
 import {
   BULK_SET_BY_OPMODE,
   bulkModeActive,
   firmwareNote,
+  firmwareWarnings,
   hubTopicNames,
   motorCurrentTopics,
   NOT_REPORTED_AFTER_MS,
@@ -84,7 +88,7 @@ function Reading({ row, prop, value, format, missing }: { row: HubRow; prop: Hub
 
 function hubRole(row: HubRow): string | null {
   if (row.parent == null) return null;
-  return row.parent ? 'parent' : 'child (RS485)';
+  return row.parent ? 'Parent' : 'Child (RS485)';
 }
 
 function Verdict({ v }: { v: { icon: string; text: string; tone: string } }) {
@@ -134,37 +138,54 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
   const brownoutAt = (hub: string) => faults.find((f) => f.kind === 'brownout' && f.what === hub)?.at ?? null;
 
   if (compact) {
+    const firmware = firmwareWarnings(status);
     return (
-      <ul className="diag-hub-list" aria-label="Hub health">
-        {rows.map((r) => {
-          const v = hubVerdict(r, opRunning, brownoutAt(r.name));
-          return (
-            <li key={r.name} className="diag-hub-item">
-              <div className="diag-hub-item-head">
-                <span className="diag-hub-name" title={r.name}>
-                  {r.name}
-                </span>
-                <Verdict v={v} />
-              </div>
-              {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} className="diag-hub-item-led" />}
-              <div className="diag-hub-item-vals">
-                <span>
-                  <span className="hint">Input </span>
-                  <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
-                </span>
-                <span>
-                  <span className="hint">Current </span>
-                  <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
-                </span>
-                <span>
-                  <span className="hint">Temp. </span>
-                  <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        <ul className="diag-hub-list" aria-label="Hub health">
+          {rows.map((r) => {
+            const v = hubVerdict(r, opRunning, brownoutAt(r.name));
+            return (
+              <li key={r.name} className="diag-hub-item">
+                <div className="diag-hub-item-head">
+                  <span className="diag-hub-name" title={r.name}>
+                    {r.name}
+                  </span>
+                  <Verdict v={v} />
+                </div>
+                {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} className="diag-hub-item-led" />}
+                <div className="diag-hub-item-vals">
+                  <span>
+                    <span className="hint">Input </span>
+                    <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
+                  </span>
+                  <span>
+                    <span className="hint">Current </span>
+                    <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
+                  </span>
+                  <span>
+                    <span className="hint">Temp. </span>
+                    <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {firmware.length > 0 && (
+          <div className="sp-warn" data-firmware-note>
+            <span aria-hidden>!</span>
+            <span className="diag-stack">
+              {/* The live region holds only the words; the button sits outside it, so a screen reader announces the warning, not the button. */}
+              <span className="diag-stack" role="status">
+                {firmware.map((w) => (
+                  <span key={w.text}>{w.text}</span>
+                ))}
+              </span>
+              <Rhc2Handoff small />
+            </span>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -206,7 +227,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
         <span className="diag-hub-name" title={r.name}>
           {r.name}
         </span>
-        <span className="hint">{[role, r.address != null ? `address ${r.address}` : null, blink].filter(Boolean).join(' · ') || 'Not reported'}</span>
+        <span className="hint">{[role, r.address != null ? `Address ${r.address}` : null, blink].filter(Boolean).join(' · ') || 'Not reported'}</span>
         {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} />}
       </div>
     );
@@ -214,7 +235,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
   const inputCell = (r: HubRow) => (
     <div className="diag-stack">
       <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
-      {r.minInputV != null && <span className="hint">min {volts(r.minInputV)} since INIT</span>}
+      {r.minInputV != null && <span className="hint">Min {volts(r.minInputV)} since INIT</span>}
       <Verdict v={hubVerdict(r, opRunning, brownoutAt(r.name))} />
     </div>
   );
@@ -351,14 +372,22 @@ const MOTOR_CURRENT_MAX_HZ = 5;
 /**
  * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
- * the monitor reads every device at 5 Hz or slower; otherwise a hint says how to turn it on.
+ * the Hardware page's Live readings run at 5 Hz or slower; otherwise one line says so.  With `page` (the Hardware
+ * page itself) the line points to the control at the top of this page instead of naming the page.
  */
-export function MotorCurrentTable({ title }: { /** A heading over the bars or the hint (the Hubs card). */ title?: string }) {
+export function MotorCurrentTable({
+  title,
+  page,
+}: {
+  /** A heading over the bars or the hint (the Hubs card). */
+  title?: string;
+  /** Shown on the Hardware page, where its Live readings control is. */
+  page?: boolean;
+}) {
   const live = useRobotLive();
   const replay = useRobot((s) => s.source === 'replay');
-  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
-  const { enabled, hz, busy } = useHwMonitor();
+  const { enabled, hz } = useHwMonitor();
   const { motorWarnAmps } = useDiagSettings();
   const faults = useDiagFaults((s) => s.faults);
   const names = useMemo(() => motorCurrentTopics(devices), [devices]);
@@ -384,13 +413,10 @@ export function MotorCurrentTable({ title }: { /** A heading over the bars or th
         <span aria-hidden>ⓘ</span>
         <span>
           {fast
-            ? `Motor current is read only at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
-            : `Turn on Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current. They use some of the robot's bus time.`}{' '}
-          {connected && (
-            <button type="button" className="diag-link" disabled={busy} onClick={() => void useHwMonitor.getState().set(true, fast ? MOTOR_CURRENT_MAX_HZ : 2)}>
-              {fast ? `Set ${MOTOR_CURRENT_MAX_HZ} Hz` : 'Turn on at 2 Hz'}
-            </button>
-          )}
+            ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
+            : page
+              ? `Motor current needs Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Turn them on at the top of this page.`
+              : `Turn on the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
         </span>
       </div>
     );

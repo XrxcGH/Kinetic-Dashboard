@@ -1,0 +1,153 @@
+# Runs the full UI layout audit (app/scripts/ui-audit) on GitHub's runners instead of a laptop: one job per window size,
+# in parallel, each with its own Vite dev server and Kinetic simulator, then one summary that adds up the findings.
+# Start it from the Actions tab or with:
+#   gh workflow run ui-audit.yml --ref <branch> [-f sizes=min,s,m,w,l,xl,xxl] [-f audit_args="--pages dashboard"] [-f sim_args="--profile mechanisms"]
+# It fails when any size has a high or medium finding. Reports (report.md, report.json, screenshots) are kept as artifacts.
+name: UI audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: Window sizes to audit, one job each (min, s, m, w, l, xl, xxl)
+        default: min,s,m,w,l,xl,xxl
+      audit_args:
+        description: Extra audit options, for example --pages dashboard,field3d or --states connected
+        default: ''
+      sim_args:
+        description: Extra simulator options, for example --profile mechanisms
+        default: ''
+      jobs:
+        description: Browser pages each size job audits at once (1 for the 3D Field page)
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-audit-${{ github.ref }}-${{ inputs.sim_args }}-${{ inputs.audit_args }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sizes: ${{ steps.sizes.outputs.list }}
+    steps:
+      - id: sizes
+        env:
+          SIZES: ${{ inputs.sizes }}
+        run: |
+          list=$(printf '%s' "$SIZES" | tr -d ' ' | awk -F, '{printf "["; for (i = 1; i <= NF; i++) if ($i != "") printf "%s\"%s\"", (n++ ? "," : ""), $i; printf "]"}')
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  audit:
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ${{ fromJSON(needs.plan.outputs.sizes) }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Audit at ${{ matrix.size }}
+        # The simulator, Vite, and the audit run in one step: Windows runners end a step's background processes with it.
+        env:
+          SIM_ARGS: ${{ inputs.sim_args }}
+          AUDIT_ARGS: ${{ inputs.audit_args }}
+          JOBS: ${{ inputs.jobs }}
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP 'servers'; New-Item -ItemType Directory -Force $logs | Out-Null
+          $store = Join-Path $env:RUNNER_TEMP 'simstore'
+          $simArgs = @('-NoProfile', '-File', 'robot/sim/run-sim.ps1', '--port', '5810', '--storage', $store)
+          if ($env:SIM_ARGS) { $simArgs += $env:SIM_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
+          Start-Process pwsh -ArgumentList $simArgs -RedirectStandardOutput (Join-Path $logs 'sim.log') -RedirectStandardError (Join-Path $logs 'sim.err.log')
+          $vite = Join-Path $PWD 'app/node_modules/vite/bin/vite.js'
+          Start-Process node -WorkingDirectory app -ArgumentList @($vite, '--host', '127.0.0.1', '--port', '5180', '--strictPort') -RedirectStandardOutput (Join-Path $logs 'vite.log') -RedirectStandardError (Join-Path $logs 'vite.err.log')
+          foreach ($port in 5180, 5810) {
+            $up = $false
+            for ($i = 0; $i -lt 360; $i++) {
+              if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { $up = $true; break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $up) { Get-ChildItem $logs | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }; throw "Nothing is listening on port $port" }
+            "Port $port is up"
+          }
+          # The first page load makes Vite pre-bundle dependencies; wait until the app answers before the audit starts.
+          for ($i = 0; $i -lt 120; $i++) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 http://127.0.0.1:5180/; if ($r.StatusCode -eq 200) { 'The app answers'; break } } catch { Start-Sleep -Seconds 1 }
+          }
+
+          Push-Location app
+          $out = Join-Path $env:RUNNER_TEMP 'audit'
+          $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
+          if ($env:AUDIT_ARGS) { $a += $env:AUDIT_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
+          node @a
+          if ($LASTEXITCODE -ne 0) { throw "The audit exited with $LASTEXITCODE" }
+
+          Pop-Location
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-audit-${{ matrix.size }}
+          path: |
+            ${{ runner.temp }}/audit
+            ${{ runner.temp }}/servers
+          retention-days: 14
+
+  summary:
+    needs: audit
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ui-audit-*
+          path: reports
+
+      - name: Add up the findings
+        run: |
+          node - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          const fs = require('fs'), path = require('path');
+          const files = [];
+          (function walk(d) { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'report.json') files.push(p); } })('reports');
+          const sev = { 3: 'high', 2: 'medium', 1: 'low' };
+          let bad = 0;
+          console.log('## UI audit\n\n| Size | High | Medium | Low | Errors | Minutes |\n|---|---|---|---|---|---|');
+          const rows = [];
+          for (const f of files.sort()) {
+            const r = JSON.parse(fs.readFileSync(f, 'utf8'));
+            const size = f.split(path.sep)[1].replace('ui-audit-', '');
+            const n = [3, 2, 1].map((s) => (r.findings || []).filter((g) => g.sev === s).length);
+            bad += n[0] + n[1];
+            console.log(`| ${size} | ${n[0]} | ${n[1]} | ${n[2]} | ${(r.errors || []).length} | ${Math.round(r.minutes || 0)} |`);
+            for (const g of (r.findings || []).filter((g) => g.sev >= 2)) rows.push(`- **${sev[g.sev]}** ${size} · ${g.pageLabel || g.page} · ${g.check}: ${String(g.text || '').slice(0, 120)}`);
+          }
+          if (!files.length) console.log('\nNo reports were found.');
+          if (rows.length) console.log('\n### High and medium findings\n\n' + rows.join('\n'));
+          fs.writeFileSync('bad.txt', String(files.length ? bad : 1));
+          EOF
+          test "$(cat bad.txt)" = "0"

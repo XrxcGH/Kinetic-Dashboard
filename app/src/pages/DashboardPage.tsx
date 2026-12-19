@@ -5,7 +5,7 @@
 //   canvas     the purple tab strip (tabs, then the tools: Auto tabs, Lock, Saved, and the side-panel toggle) on top
 //              of the widget grid
 //   side panel Topics and Widgets tabs (hideable, resizable)
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
 import { widgetDef } from '../dashboard/registry';
 import {
@@ -30,6 +30,7 @@ import {
   setLocked,
   setSelection,
   toggleLocked,
+  useFitToWindow,
   useGridSizeSetting,
   useLayout,
   useLayoutLocked,
@@ -43,7 +44,16 @@ import { useTitleBarContribution } from '../shell/titlebar/titlebarStore';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
-import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAsConfig, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
+import {
+  currentLayoutLoadedUntouched,
+  fittingWidgets,
+  makeDefaultLayout,
+  makeInstance,
+  makeListLayout,
+  showAsConfig,
+  topicInfoFor,
+  widgetTopics,
+} from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
 import { modeForOpMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
@@ -53,13 +63,14 @@ import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { Switch } from '../components/Switch';
 import { askConfirm } from '../components/Modal';
-import { notify, notifyError } from '../components/toast';
+import { dismissToast, notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
 import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
-import { readLS, writeLS } from '../lib/storage';
+import { readLS, removeLS, writeLS } from '../lib/storage';
+import { KineticLoader } from '../components/brand/KineticMark';
 import '../dashboard/dashboard.css';
 
 /**
@@ -95,29 +106,78 @@ function removeKeepingFocus(tabId: string, ids: string[]) {
 
 /** localStorage key: the one-time "getting started" tip was shown. */
 const DASH_TIP_KEY = 'kinetic.dashTipSeen';
+/** How long the tip stays on screen. */
+const DASH_TIP_MS = 30000;
+/** The tip on screen (its toast id and when it showed), so a layout from the robot or a file can take it away. */
+let tipShown: { id: number; at: number } | null = null;
 
 /** The one-time tip: how to move, resize, and bind a widget (the default layout is full, so no empty-tab hint shows). */
 function showGettingStartedTip() {
   writeLS(DASH_TIP_KEY, '1');
-  notify(
+  const id = notify(
     'Drag a title bar to move a widget, or an edge or corner to resize it. The gear on a title bar picks its robot value. Press A for widgets and T for topics.',
     'info',
-    { title: 'Getting started', timeoutMs: 30000, action: { label: 'Got it', onClick: () => {} } },
+    {
+      title: 'Getting started',
+      timeoutMs: DASH_TIP_MS,
+      action: {
+        label: 'Got it',
+        // Dismissed by the user: a layout from the robot or a file does not bring it back.
+        onClick: () => {
+          tipShown = null;
+        },
+      },
+    },
+  );
+  tipShown = { id, at: Date.now() };
+}
+
+/**
+ * The selected cards' actions (Duplicate, Copy, Remove, and clear), docked in the tab strip's tools while a selection
+ * exists, so they never cover a card at any Fit to window scale (user 2026-12-18).  From fit level 2 the three actions
+ * are icons, named by aria-label with the words they show at the other levels.
+ */
+function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void; onRemove(): void; onClear(): void }) {
+  const iconOnly = useDashToolsLevel() >= 2;
+  const cls = `dash-stool${iconOnly ? ' icon-only' : ''}`;
+  return (
+    <div className="dash-selection" role="group" aria-label="Selected widgets">
+      <span className="dash-selection-count">{p.count} selected</span>
+      <button type="button" className={cls} onClick={p.onDuplicate} aria-label={iconOnly ? 'Duplicate' : undefined} title="Duplicate the selected widgets">
+        <DashIcon name="duplicate" />
+        {!iconOnly && 'Duplicate'}
+      </button>
+      <button type="button" className={cls} onClick={p.onCopy} aria-label={iconOnly ? 'Copy' : undefined} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
+        <DashIcon name="copy" />
+        {!iconOnly && 'Copy'}
+      </button>
+      <button type="button" className={cls} onClick={p.onRemove} aria-label={iconOnly ? 'Remove' : undefined} title="Remove the selected widgets (Delete)">
+        <DashIcon name="trash" />
+        {!iconOnly && 'Remove'}
+      </button>
+      <button type="button" className="dash-stool icon-only" onClick={p.onClear} aria-label="Clear the selection" title="Clear the selection (Esc)">
+        <DashIcon name="close" size={14} />
+      </button>
+    </div>
   );
 }
 
 /**
- * The tools at the right end of the tab strip: Auto tabs, Lock, the save state, and the side-panel toggle.  They give
- * way by the strip's fit level (TabBar, TITLEBAR-SPEC section 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes
- * the save state an icon, and 3 drops the Auto tabs label (the switch and the pause mark stay).
+ * The tools at the right end of the tab strip: the selected cards' actions (while a selection exists), Auto tabs, Lock,
+ * the save state, and the side-panel toggle.  They give way by the strip's fit level (TabBar, TITLEBAR-SPEC section
+ * 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons, and 3
+ * drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is paused (a tab picked by hand
+ * during an OpMode) a Resume button beside it, at every level, turns it back on at once.
  */
 function DashTools(p: {
+  selection?: ReactNode;
   locked: boolean;
   dirty: boolean;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
   panelShown: boolean;
+  onResumeAuto(): void;
   onToggleLock(): void;
   onTogglePanel(): void;
 }) {
@@ -126,9 +186,16 @@ function DashTools(p: {
   const saveIconOnly = level >= 2;
   const autoLabel = level < 3;
   const saveText = p.dirty ? 'Saving…' : 'Saved';
+  const autoRef = useRef<HTMLSpanElement>(null);
+  const resume = () => {
+    p.onResumeAuto();
+    // The button leaves with the pause: the focus goes to the Auto tabs switch beside it, not to the page.
+    autoRef.current?.querySelector('input')?.focus();
+  };
   return (
     <>
-      <span className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
+      {p.selection}
+      <span ref={autoRef} className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
         <Switch
           checked={p.autoSwitch}
           onChange={setAutoSwitch}
@@ -146,7 +213,7 @@ function DashTools(p: {
                 )}
                 {autoLabel && (
                   <span className="dash-tool-label" aria-hidden>
-                    Auto tabs{p.autoPaused ? <span className="dash-auto-paused"> · paused</span> : null}
+                    Auto tabs{p.autoPaused ? <span className="dash-auto-paused"> · Paused</span> : null}
                   </span>
                 )}
               </>
@@ -154,6 +221,11 @@ function DashTools(p: {
           }
         />
       </span>
+      {p.autoPaused && (
+        <button type="button" className="dash-stool dash-auto-resume fade-in" aria-label="Resume automatic tabs" title="Tabs follow the robot again now" onClick={resume}>
+          Resume
+        </button>
+      )}
       <button
         type="button"
         className={`dash-stool dash-lock${lockIconOnly ? ' icon-only' : ''}`}
@@ -204,6 +276,7 @@ export default function DashboardPage() {
   const locked = useLayoutLocked();
   const [showGrid, setShowGrid] = useShowGrid();
   const [gridSize, setGridSize] = useGridSizeSetting();
+  const [fitToWindow, setFitToWindow] = useFitToWindow();
   // The CSS zoom on <html> (1 in the desktop app, which zooms the whole page instead): what pointer math divides by.
   const cssZoom = useUiScale((s) => s.cssZoom);
   const tab = tabs.find((t) => t.id === activeId) ?? tabs[0];
@@ -219,10 +292,26 @@ export default function DashboardPage() {
     void ensureLayoutLoaded(makeDefaultLayout);
   }, []);
 
-  // First use: one short tip on moving, resizing, and binding widgets (only while the layout can be changed).
+  // First use: one short tip on moving, resizing, and binding widgets (only while the layout can be changed).  A layout
+  // exactly as it came from the robot or a file gets no tip until the user edits it, and a tip still on screen when such
+  // a layout arrives goes away (and comes back after the first edit).  Checked after every layout change: the
+  // origin is recorded right after the layout is applied.
+  const layoutNow = useLayout((s) => s.layout);
   useEffect(() => {
-    if (loaded && !locked && readLS(DASH_TIP_KEY) !== '1') showGettingStartedTip();
-  }, [loaded, locked]);
+    if (!loaded) return;
+    const onScreen = !!tipShown && Date.now() - tipShown.at < DASH_TIP_MS;
+    const unseen = readLS(DASH_TIP_KEY) !== '1';
+    if (!onScreen && !(unseen && !locked)) return;
+    if (currentLayoutLoadedUntouched()) {
+      if (onScreen && tipShown) {
+        dismissToast(tipShown.id);
+        removeLS(DASH_TIP_KEY);
+      }
+      tipShown = null;
+      return;
+    }
+    if (unseen && !locked) showGettingStartedTip();
+  }, [loaded, locked, layoutNow]);
 
   // If the stored active tab vanished, show the first one.
   useEffect(() => {
@@ -348,8 +437,8 @@ export default function DashboardPage() {
 
   /**
    * Replaces the tabs with the default layout (one undo step).  makeDefaultLayout() remembers the result as the
-   * untouched current default, so it follows the window, and the Tuning cards for what the robot sends later are added
-   * by themselves (widgetFactory.adaptLayoutToRobot).
+   * untouched current default, so the Tuning cards for what the robot sends later are added by themselves
+   * (widgetFactory.adaptLayoutToRobot).
    */
   const applyDefaultLayout = () => replaceLayout(makeDefaultLayout());
 
@@ -417,10 +506,12 @@ export default function DashboardPage() {
     panelTab,
     showGrid,
     gridSize,
+    fitToWindow,
     autoSwitch,
     togglePanelTab,
     setShowGrid,
     setGridSize,
+    setFitToWindow,
     paste,
     toggleLock,
     importTabs,
@@ -457,17 +548,28 @@ export default function DashboardPage() {
   const autoTitle = !autoSwitch
     ? 'Off: tabs change only when you pick one.'
     : pausedKey
-      ? 'Paused: you picked a tab by hand. Tabs follow the robot again when the next OpMode starts or stops.'
+      ? 'Paused: you picked a tab by hand. Tabs follow the robot again with Resume, or when the next OpMode starts or stops.'
       : autoTarget
         ? `On: the "${autoTarget.name}" tab opens for the current robot state.`
         : 'On: right-click a tab to choose when it opens (Autonomous, TeleOp, Testing, or Setup).';
   const autoPaused = !!pausedKey && autoSwitch;
+  // The selected cards' actions show in the tab strip while cards are selected (editing only).
+  const showSelection = !locked && selection.length > 0;
+  // Resume (the paused chip): Auto tabs follows the robot again at once and opens the tab for the robot's state now, as
+  // robotEvents does when the next OpMode starts or stops.
+  const resumeAutoTabs = () => {
+    useLayout.setState({ autoSwitchPausedKey: null });
+    const r = useRobot.getState();
+    const l = useLayout.getState();
+    const target = l.layout.tabs.find((t) => t.mode === modeForOpMode(r.opModeState, r.opModes));
+    if (target && target.id !== l.activeTabId) selectTab(target.id, false);
+  };
 
   if (!loaded) {
     return (
       <div className="dash">
         <div className="dash-loading" role="status">
-          <span className="spinner lg" />
+          <KineticLoader size={32} />
           <div>Loading the dashboard layout…</div>
         </div>
       </div>
@@ -483,15 +585,27 @@ export default function DashboardPage() {
       <div className="dash-body">
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
-            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}`}
+            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
             tools={
               <DashTools
+                selection={
+                  showSelection && tab ? (
+                    <SelectionTools
+                      count={selection.length}
+                      onDuplicate={() => duplicateWidgets(tab.id, selection)}
+                      onCopy={() => copyWidgets(tab.id, selection)}
+                      onRemove={() => removeKeepingFocus(tab.id, selection)}
+                      onClear={() => setSelection([])}
+                    />
+                  ) : null
+                }
                 locked={locked}
                 dirty={dirty}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}
                 panelShown={panelShown}
+                onResumeAuto={resumeAutoTabs}
                 onToggleLock={toggleLock}
                 onTogglePanel={() => (panelShown ? closePanel() : openPanel(panelTab))}
               />
@@ -509,25 +623,6 @@ export default function DashboardPage() {
                 onShowTopics={() => openPanel('topics', true)}
                 onWidgetCreated={onWidgetCreated}
               />
-              {!locked && selection.length > 0 && (
-                <div className="dash-selection" role="group" aria-label="Selected widgets">
-                  <span className="dash-selection-count">
-                    {selection.length} selected
-                  </span>
-                  <button className="btn small ghost" onClick={() => duplicateWidgets(tab.id, selection)} title="Duplicate the selected widgets">
-                    <DashIcon name="duplicate" /> Duplicate
-                  </button>
-                  <button className="btn small ghost" onClick={() => copyWidgets(tab.id, selection)} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
-                    <DashIcon name="copy" /> Copy
-                  </button>
-                  <button className="btn small ghost dash-selection-remove" onClick={() => removeKeepingFocus(tab.id, selection)} title="Remove the selected widgets (Delete)">
-                    <DashIcon name="trash" /> Remove
-                  </button>
-                  <button className="btn small ghost icon" onClick={() => setSelection([])} aria-label="Clear the selection" title="Clear the selection (Esc)">
-                    <DashIcon name="close" size={14} />
-                  </button>
-                </div>
-              )}
             </div>
           ) : (
             <div className="dash-grid-area">

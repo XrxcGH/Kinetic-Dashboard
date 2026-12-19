@@ -1,5 +1,5 @@
 // Hardware page quick wins (MECHANISM-TOOLS-SPEC §4.8 (a) to (c), item 7a A1; schedule-2 §5 amendment 7): the motor
-// card's hold-to-run velocity control in ticks/s with an RPM view (counts per revolution from the catalog motor picked on
+// card's velocity control (a timed run, or hold-to-run) in ticks/s with an RPM view (counts per revolution from the catalog motor picked on
 // the card, or typed for "Other"), Identify (a 0.3 s, 15% power nudge, or a ±0.02 servo wiggle and back), disabled with
 // the reason when it cannot run, Copy device report, and the one-line link to the Mechanisms page.  Nothing is sent in
 // competition mode (R704).  The pure helpers are tested directly; the page is bundled with esbuild into a fresh OS temp
@@ -261,7 +261,7 @@ test('each motor, continuous servo, and servo card has Identify; only a motor ca
   assert.match(card(html, 'lift'), /role="radiogroup" aria-label="lift control"/);
   assert.match(card(html, 'lift'), />Velocity<\/button>/);
   assert.doesNotMatch(card(html, 'spinner'), /radiogroup/, 'a continuous servo has no velocity control');
-  assert.equal(buttonsWith(html, 'Hold to run').length, 2, 'still one hold button per motor card');
+  assert.equal(buttonsWith(html, 'Run 3 s').length, 2, 'still one Run button per motor card');
 });
 
 test('a servo nobody moved yet cannot be identified (it would jump), and says why', async () => {
@@ -289,7 +289,7 @@ test('velocity mode: ticks/s with the RPM of the picked catalog motor, presets i
   assert.match(lift, /class="sp-dev-rpm"[^>]*>\+94 RPM</);
   assert.match(lift, /aria-label="lift velocity in ticks per second"/);
   assert.match(lift, /aria-valuetext="840 ticks per second, \+94 RPM"/);
-  assert.match(lift, /aria-label="Hold to run lift at 840 ticks per second \(\+94 RPM\)"/);
+  assert.match(lift, /aria-label="Run lift at 840 ticks per second \(\+94 RPM\) for 3 s"/);
   for (const p of ['−80%', '−50%', '−20%', '+20%', '+50%', '+80%']) assert.ok(lift.includes(`>${p}</button>`), p);
   assert.doesNotMatch(lift, />Power<\/span>/, 'the power slider is not shown in velocity mode');
 });
@@ -357,12 +357,13 @@ test('the tester card links to the Mechanisms page in one line', async () => {
 
 // ------------------------------------------------------------------------------------------------ source wiring
 
-test('velocity holds use sendSet(name, velocity) with the 200 ms dead-man resend, and stop what they started', () => {
+test('velocity runs use sendSet(name, velocity) with the 200 ms dead-man resend, and stop what they started', () => {
   const src = read('pages/HardwarePage.tsx');
   assert.match(src, /timer\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/);
   assert.match(src, /request\(\{ t: 'hwSet', name, prop: p, value: valueRef\.current \}, 2000\)/);
   assert.match(src, /const p = propRef\.current;\n\s+sendSet\(name, p, 0\);/, 'the release sends 0 with the prop the press used');
-  assert.match(src, /<HoldButton\s+name=\{d\.name\}\s+prop="velocity"\s+value=\{ticks\}/);
+  assert.match(src, /<MotorRun\s+name=\{d\.name\}\s+prop="velocity"\s+value=\{ticks\}/);
+  assert.match(src, /resend\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/, 'the timed run resends too');
   assert.match(src, /countsPerRev\(choice, CATALOG\)/);
   assert.match(src, /parseMotorCatalog\(catalogJson\)/);
 });

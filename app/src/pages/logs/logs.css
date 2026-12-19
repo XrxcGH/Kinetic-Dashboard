@@ -205,7 +205,7 @@
 }
 .log-row {
   display: grid;
-  grid-template-columns: 82px 74px minmax(70px, 140px) minmax(0, 1fr);
+  grid-template-columns: 100px 74px minmax(70px, 140px) minmax(0, 1fr);
   gap: var(--space-3, 12px);
   padding: 6px 14px;
   border-bottom: 1px solid var(--border);
@@ -1190,7 +1190,7 @@
     grid-template-rows: minmax(180px, 34vh) minmax(260px, 1fr);
   }
   .log-row {
-    grid-template-columns: 74px 74px minmax(0, 1fr);
+    grid-template-columns: 100px 74px minmax(0, 1fr);
   }
   .log-row .log-msg {
     grid-column: 1 / -1;

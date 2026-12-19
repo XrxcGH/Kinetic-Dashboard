@@ -134,6 +134,10 @@
   flex: 1 1 200px;
   font-size: 12.5px;
 }
+.doc-crumb .pg-path-tail {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 /* "This is an example" note above a team's notes (Help > Examples). */
 .docs-example-note {
   margin: calc(-1 * var(--space-2, 8px)) 0 var(--space-5, 20px);
@@ -147,7 +151,7 @@
 .doc-toc {
   display: none;
 }
-@container docs (min-width: 1020px) {
+@container docs (min-width: 880px) {
   .doc-body.has-toc {
     grid-template-columns: minmax(0, 1fr) minmax(170px, 230px);
   }
@@ -384,6 +388,11 @@
   height: auto;
   border-radius: var(--radius, 12px);
   border: 1px solid var(--border);
+}
+/* The Kinetic logo is its own rounded tile: no frame around it. */
+.doc-article img[src$='kinetic-icon.svg'] {
+  border: 0;
+  border-radius: 0;
 }
 .doc-article hr {
   border: none;

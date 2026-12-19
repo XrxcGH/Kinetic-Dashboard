@@ -263,7 +263,7 @@ function UnitsAndGravity({
               {/* a unit from a newer file stays selectable */}
               {(units.includes(kinetic.units) ? units : [kinetic.units, ...units]).map((u) => (
                 <option key={u} value={u}>
-                  {position ? UNIT_NAMES[u] : `${UNIT_NAMES[u]} per second`}
+                  {(position ? UNIT_NAMES[u] : `${UNIT_NAMES[u]} per second`).replace(/^./, (c) => c.toUpperCase())}
                 </option>
               ))}
             </select>

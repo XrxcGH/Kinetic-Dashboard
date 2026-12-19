@@ -43,6 +43,12 @@ export interface FieldConfig {
   rotation: Rotation;
   mirror: boolean;
   /**
+   * A dashboard card's view: 'alliance' turns the field to the match-wide alliance's driver side (robot/alliance.ts),
+   * 'fixed' keeps `rotation` and `mirror`.  Absent: 'alliance' while the rotation and mirror are the defaults (0, no
+   * mirror), else 'fixed' (a saved card someone turned keeps its view).  See fieldViewMode.
+   */
+  view?: FieldViewMode;
+  /**
    * Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the Auto
    * Builder project's, else the app default, else 18 × 18.
    */
@@ -77,6 +83,77 @@ export interface FieldConfig {
    * meta.group of topics with role fieldOverlay).  Absent or empty = every overlay shows.
    */
   hiddenOverlays?: string[];
+  /**
+   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'always' (the
+   * default, also for saved layouts without the key and the default tabs), 'unlocked' (only while the layout is
+   * unlocked; new cards from the gallery or the Topics panel, NEW_FIELD_TOOLS), or 'off'.  Every view toggle and the
+   * overlay layers are in the settings too, so 'off' loses only Measure, Marker, Zero here, Clear, and Export PNG.
+   */
+  tools?: FieldToolsMode;
+  /** The text readout under the field (poses, pose source, routes; only on large cards).  Absent = on. */
+  showReadout?: boolean;
+  /** The info box in a field corner (pose source, vision ghost, reference).  Absent = on. */
+  showPoseBox?: boolean;
+}
+
+// ------------------------------------------------------------------------------------------------ alliance view
+
+/** A Field card's view setting (FieldConfig.view). */
+export type FieldViewMode = 'alliance' | 'fixed';
+
+/** Where each alliance's drivers look from: the Autos page's "Red side" and "Blue side" views. */
+export const ALLIANCE_VIEWS: Readonly<Record<'red' | 'blue', { rotation: Rotation; mirror: boolean }>> = {
+  red: { rotation: 90, mirror: false },
+  blue: { rotation: 270, mirror: false },
+};
+
+/** The card's view: its setting, else 'alliance' while it has the default rotation and no mirror, else 'fixed'. */
+export function fieldViewMode(c: Pick<Partial<FieldConfig>, 'view' | 'rotation' | 'mirror'>): FieldViewMode {
+  if (c.view === 'alliance' || c.view === 'fixed') return c.view;
+  return (c.rotation ?? 0) === 0 && !c.mirror ? 'alliance' : 'fixed';
+}
+
+/** The config as the card shows it: following the alliance, the alliance's rotation and no mirror. */
+export function withAllianceView<C extends Pick<FieldConfig, 'view' | 'rotation' | 'mirror'>>(c: C, alliance: 'red' | 'blue'): C {
+  if (fieldViewMode(c) !== 'alliance') return c;
+  const v = ALLIANCE_VIEWS[alliance];
+  return c.rotation === v.rotation && c.mirror === v.mirror ? c : { ...c, rotation: v.rotation, mirror: v.mirror };
+}
+
+/**
+ * A change from the card (its rotate and mirror tools) while it follows the alliance: the view it turns to becomes
+ * fixed, starting from what the card shows (`shown`), so a rotate or a mirror never jumps.  Other changes pass as they
+ * are.
+ */
+export function pinViewPatch(
+  c: Pick<FieldConfig, 'view' | 'rotation' | 'mirror'>,
+  shown: Pick<FieldConfig, 'rotation' | 'mirror'>,
+  patch: Partial<FieldConfig>,
+): Partial<FieldConfig> {
+  if (fieldViewMode(c) !== 'alliance' || (patch.rotation === undefined && patch.mirror === undefined) || patch.view) return patch;
+  return { ...patch, view: 'fixed', rotation: patch.rotation ?? shown.rotation, mirror: patch.mirror ?? shown.mirror };
+}
+
+// ------------------------------------------------------------------------------------------------ tools and readout
+
+/** When a Field card shows its tool chips (FieldConfig.tools). */
+export type FieldToolsMode = 'always' | 'unlocked' | 'off';
+
+/** The Tools setting of a new Field card added from the gallery or the Topics panel (saved layouts keep 'always'). */
+export const NEW_FIELD_TOOLS: FieldToolsMode = 'unlocked';
+
+/** A stored Tools setting, cleaned: anything but 'unlocked' or 'off' (absent, an old or a bad value) is 'always'. */
+export function fieldToolsMode(v: unknown): FieldToolsMode {
+  return v === 'unlocked' || v === 'off' ? v : 'always';
+}
+
+/**
+ * Whether a Field card shows its tools: always, only while the layout is unlocked, or never.  `locked` is false off
+ * the dashboard (the Autos page has no lock), so only 'off' hides them there.
+ */
+export function fieldToolsShown(v: unknown, locked: boolean): boolean {
+  const mode = fieldToolsMode(v);
+  return mode === 'always' || (mode === 'unlocked' && !locked);
 }
 
 // ------------------------------------------------------------------------------------------------ overlay layers
@@ -111,6 +188,24 @@ export function toggleOverlayLayer(hidden: readonly string[] | undefined, prefix
   const key = overlayLayerKey(prefix);
   const list = Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === 'string') : [];
   return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+/**
+ * The overlay layers the settings list: the ones the robot announces now (overlayLayerPrefixes), then any layer turned
+ * off in this card that is not announced now (by its key's prefix, lowercase), so it can always be turned back on.
+ */
+export function overlayLayerChoices(groups: readonly string[], hidden: readonly string[] | undefined): string[] {
+  const out = overlayLayerPrefixes(groups);
+  const seen = new Set(out.map(overlayLayerKey));
+  if (!Array.isArray(hidden)) return out;
+  for (const k of hidden) {
+    if (typeof k !== 'string' || !k.startsWith('overlay:') || seen.has(k)) continue;
+    const prefix = k.slice('overlay:'.length);
+    if (!prefix.trim()) continue;
+    seen.add(k);
+    out.push(prefix);
+  }
+  return out;
 }
 
 /** The overlay prefixes that get a toggle: blank ones dropped, one per layer key (the first spelling kept). */
@@ -317,6 +412,9 @@ export const FIELD_DEFAULTS: FieldConfig = {
   poseSource: 'auto',
   tagsTopic: '',
   showKeepOuts: false,
+  tools: 'always',
+  showReadout: true,
+  showPoseBox: true,
 };
 
 /** A field config with the app defaults filled in (the robot size stays an override; see robotSizeOf). */

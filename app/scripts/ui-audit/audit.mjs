@@ -1241,6 +1241,144 @@ async function visitAutoBuilder(page, combo, p) {
   });
 }
 
+// --- p2-lint ---
+/**
+ * The AUTO estimate of the Auto Builder (item 10 plan S51, PRACTICE-MATCH-SPEC §4.11), in the deep combos after
+ * visitAutoBuilder added the example autos: the example named commands get pieces and a score in Project settings >
+ * Controller and commands ("intake" takes in 5 pieces, more than the season allows, and "score" scores the season's
+ * first counted achievement), the "Two cycle" example auto opens (the held-count line with a step above the limit,
+ * and the "Estimated AUTO" chip), the chip's popover opens, and the Issues panel's Rules group shows.  The commands are
+ * put back afterward.  With no season pack the chip's empty state is captured instead and the Rules group is skipped.
+ */
+async function visitAutoEstimate(page, combo, p) {
+  const openCommands = async () => {
+    await closeDialogs(page);
+    const ok = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar button[aria-label="Project settings"]');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('Project settings button not found in the Auto Builder toolbar');
+    await page.waitForSelector('[aria-modal="true"] .ab-ps-tabs [role="tab"]', { timeout: 3000 });
+    const tab = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('[aria-modal="true"] .ab-ps-tabs [role="tab"]')].find((x) => /^controller and commands/i.test(x.textContent.trim()));
+      t?.click();
+      return !!t;
+    });
+    if (!tab) throw new Error('"Controller and commands" tab not found in Project settings');
+    await page.waitForSelector('[aria-modal="true"] .ab-named-list', { timeout: 3000 });
+  };
+  /** Sets a field of a named command's editor by its label: a select (by value) or a text field. */
+  const setNamed = async (name, label, value) => {
+    const res = await page.evaluate(
+      (n, l, v) => {
+        const item = [...document.querySelectorAll('[aria-modal="true"] .ab-named-list li.ab-mech')].find((li) => li.querySelector('.ab-named-name')?.textContent.trim() === n);
+        if (!item) return `command "${n}" not listed`;
+        const lab = [...item.querySelectorAll('label')].find((x) => x.textContent.trim() === l);
+        const el = lab && document.getElementById(lab.htmlFor);
+        if (!el) return `field "${l}" of "${n}" not found`;
+        if (el.tagName === 'SELECT') {
+          if (v && ![...el.options].some((o) => o.value === v)) v = [...el.options].find((o) => o.value && !/not in the season/.test(o.textContent))?.value ?? v;
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v);
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('blur', { bubbles: true }));
+        }
+        return '';
+      },
+      name,
+      label,
+      value,
+    );
+    if (res) throw new Error(`Project settings: ${res}`);
+    await sleep(150);
+  };
+  const narrow = () => page.evaluate(() => !!document.querySelector('.ab-page.ab-narrow'));
+  const openAuto = async (name) => {
+    if (!(await page.evaluate(() => !!document.querySelector('.ab-page .ab-col-browser')))) {
+      await page.evaluate(() => document.querySelector('.ab-toolbar button[aria-label="File list"]')?.click());
+      await page.waitForSelector('.ab-page .ab-col-browser', { timeout: 3000 });
+    }
+    const tab = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('#ab-browser [role="tab"]')].find((x) => /^autos/i.test(x.textContent.trim()));
+      t?.click();
+      return !!t;
+    });
+    if (!tab) throw new Error('Autos tab not found in the Auto Builder file list');
+    await sleep(150);
+    const picked = await page.evaluate((n) => {
+      const b = [...document.querySelectorAll('#ab-browser li.ab-row > button.ab-row-main')].find((x) => x.textContent.trim().startsWith(n));
+      b?.click();
+      return !!b;
+    }, name);
+    if (!picked) throw new Error(`Auto "${name}" not found in the Auto Builder file list`);
+    await sleep(200);
+    if ((await narrow()) && (await page.evaluate(() => !!document.querySelector('.ab-page .ab-col-browser')))) {
+      await page.keyboard.press('Escape');
+      await sleep(150);
+    }
+  };
+
+  let edited = false;
+  const ok = await step(combo, p, 'AUTO estimate', async () => {
+    await openCommands();
+    // set before the first edit, so a step that fails halfway still puts the commands back
+    edited = true;
+    await setNamed('intake', 'Takes in', 'count');
+    await setNamed('intake', 'Pieces in', '5');
+    await setNamed('score', 'Scores', 'hiveTip');
+    await closeDialogs(page);
+    await openAuto('Two cycle');
+    await page.waitForSelector('.ab-timeline .ab-est-chip', { timeout: 5000 });
+    await settle(page);
+    await capture(page, combo, p, 'AUTO estimate', { shotAlways: true });
+  });
+  if (ok) {
+    await step(combo, p, 'AUTO estimate popover', async () => {
+      await page.evaluate(() => document.querySelector('.ab-timeline .ab-est-chip')?.click());
+      await page.waitForFunction(() => {
+        const pop = document.querySelector('.ab-est-pop');
+        return !!pop && getComputedStyle(pop).visibility !== 'hidden';
+      }, { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'AUTO estimate popover', { shotAlways: true });
+      await page.keyboard.press('Escape');
+      await sleep(150);
+      if (await page.evaluate(() => !!document.querySelector('.ab-est-pop'))) throw new Error('Escape did not close the AUTO estimate popover');
+    });
+    await step(combo, p, 'Rules rows', async () => {
+      const hasPack = await page.evaluate(() => !document.querySelector('.ab-timeline .ab-est-chip.ab-est-empty'));
+      if (!hasPack) return; // no season pack: no Rules rows to show beyond the AUTO length
+      // Scroll the inspector only (scrollIntoView would also scroll the page frame, which hides the toolbar).
+      const found = await page.evaluate(() => {
+        const g = document.querySelector('.ab-col-inspector .ab-issue-group[data-group="rules"]');
+        if (!g) return false;
+        for (let e = g.parentElement; e && !e.classList.contains('ab-page'); e = e.parentElement) {
+          const s = getComputedStyle(e).overflowY;
+          if ((s === 'auto' || s === 'scroll') && e.scrollHeight > e.clientHeight) {
+            e.scrollTop += g.getBoundingClientRect().top - e.getBoundingClientRect().top - 8;
+            break;
+          }
+        }
+        return true;
+      });
+      if (!found) throw new Error('The Rules group is not in the Issues panel of the "Two cycle" auto');
+      await settle(page, 300);
+      await capture(page, combo, p, 'Rules rows', { shotAlways: true });
+    });
+  }
+  await step(combo, p, 'AUTO estimate: commands put back', async () => {
+    if (!edited) return;
+    await openCommands();
+    await setNamed('intake', 'Takes in', 'none');
+    await setNamed('score', 'Scores', '');
+    await closeDialogs(page);
+  });
+}
+// --- end p2-lint ---
+
 // ------------------------------------------------------------------------------------------------ Controllers and PNG export
 // The PNG export entry points of the Autos & Field page and the Dashboard Field widget (CONTROLLERS-SPEC section 8.1).
 // They land in a parallel lane; until they exist, those steps are skipped cleanly (main() adds a note).
@@ -1508,7 +1646,8 @@ async function visitFieldExport(page, combo, p) {
 const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
 
 /**
- * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked, the Run
+ * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked (by the
+ * real Practice stop, its run view counting and stopped; the checkbox with "Require holding the button"), the Run
  * tests step with the forward ramp's test card and its Space card (before and after "The space is clear"), then, through
  * the dev-only seed (src/pages/drivetuning/auditSeed.dev.ts: a made-up session, nothing sent to the robot), the result
  * card, Apply, and Confirm with its before and after table.  No test is started: the audit's combos share one simulator.
@@ -1523,11 +1662,17 @@ async function visitDriveTuning(page, combo, p) {
       return !!r;
     });
     if (!picked) throw new Error('The Kinetic follower profile is not in the Setup step');
-    await page.waitForSelector('[data-safety-check]', { timeout: 3000 });
-    await page.evaluate(() => {
-      const c = document.querySelector('[data-safety-check]');
-      if (c && !c.checked) c.click();
-    });
+    // solo-hw: the Safety card is checked the way a person checks it: the real Practice stop in click mode (the
+    // default), the checkbox only with "Require holding the button"
+    await page.waitForSelector('[data-safety-card] [data-practice-stop], [data-safety-check]', { timeout: 3000 });
+    if (await page.$('[data-safety-check]')) {
+      await page.evaluate(() => {
+        const c = document.querySelector('[data-safety-check]');
+        if (c && !c.checked) c.click();
+      });
+    } else if (!(await practiceStopIn(page, combo, p, '[data-safety-card]', 'Setup: Practice stop'))) {
+      throw new Error('The Safety card has no Practice stop button to press');
+    }
     await settle(page, 250);
     await capture(page, combo, p, 'Setup: Kinetic follower');
   });
@@ -2130,7 +2275,7 @@ async function visitFlywheelId(page, combo, p) {
 }
 
 /**
- * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
+ * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then Setup, AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
  * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
@@ -2146,6 +2291,16 @@ async function visitPractice(page, combo, p) {
   try {
     // Seconds left in each period for its capture: mid-AUTO, mid-transition, and TELEOP after a cue (BIOBUZZ unlocks
     // FLOWERS at 1:00 left, so the stack buttons are enabled there).
+    // Setup (the checklist before Ready); nothing is sent to the robot, and it is closed again before the jumps.
+    if (await page.evaluate(() => typeof window.__kineticPractice.setup === 'function')) {
+      await step(combo, p, 'Setup', async () => {
+        if (!(await page.evaluate(() => window.__kineticPractice.setup(true)))) throw new Error('Setup did not open');
+        await page.waitForSelector('.pm-setup-list', { timeout: 3000 });
+        await settle(page, 300);
+        await capture(page, combo, p, 'Setup');
+        await page.evaluate(() => window.__kineticPractice.setup(false));
+      });
+    }
     const shots = [
       ['AUTO', 'auto', 12],
       ['Transition', 'transition', 4],
@@ -2486,8 +2641,9 @@ const TESTER_CARD = 'section[aria-label="Device Tester"]';
  * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
  * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
  * when no fault latches), (4) the Loop time card, (5) the Device Tester on the simulator: started, the current limit
- * set to 0.1 A (its "free-spinning motor" hint), the first motor held until the guard trips, the latched fault banner
- * and the motor cards with the hold buttons blocked and the last-hold statistics, the "Turn off the current limit?"
+ * set to 0.1 A (its "free-spinning motor" hint), Practice stop (its run view counting and stopped), the first motor's
+ * timed run until the guard trips (its run view counting and with the fault), the latched fault banner and the motor
+ * cards with the Run buttons blocked and the last-run statistics, the "Turn off the current limit?"
  * confirmation (cancelled), and Clear (the card and its motor cards again); then the tester is stopped.  One combo at a time runs the tester, and only in the idle state
  * with no other OpMode active.  (6) Settings > Network > Robot health.
  */
@@ -2586,8 +2742,13 @@ async function visitDeviceTester(page, combo, p) {
     });
     if (!ok) return;
     const tripped = await step(combo, p, 'Device Tester: fault latched', async () => {
+      // solo-hw: the first timed run of the app session waits for Practice stop (its run view is checked as it shows);
+      // the page keeps focus emulated, so the countdown's focus check and blur stop see a focused window
+      await focusPage(page);
+      await practiceStopIn(page, combo, p, TESTER_CARD, 'Device Tester: Practice stop');
       let latched = false;
       for (let attempt = 0; attempt < 2 && !latched; attempt++) {
+        await closeRunView(page);
         await setLimit('0.2');
         await setLimit('0.1');
         await sleep(300);
@@ -2598,19 +2759,31 @@ async function visitDeviceTester(page, combo, p) {
           const r = b.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         }, TESTER_CARD);
-        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device Tester');
-        await page.mouse.move(box.x, box.y);
-        await page.mouse.down();
-        try {
-          latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 5000 }).then(
-            () => true,
-            () => false,
-          );
-        } finally {
-          await page.mouse.up();
+        if (!box) throw new Error('No enabled Run button on a motor card of the Device Tester');
+        // the timed run (solo-hw): one click, the 3 s countdown, then the motor runs until the guard trips (no key or
+        // click while it runs: either would stop it)
+        await page.mouse.click(box.x, box.y);
+        await page.waitForSelector(RUN_VIEW, { timeout: 3000 });
+        if (attempt === 0 && (await page.$(`${RUN_VIEW}.ro-t-count`))) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, counting');
         }
+        latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 10000 }).then(
+          () => true,
+          () => false,
+        );
+        if (!latched) {
+          const why = await page.evaluate((s) => document.querySelector(`${s} .ro-instruction`)?.textContent ?? '', RUN_VIEW);
+          if (attempt === 1) throw new Error(`A timed run with a 0.1 A current limit did not latch a fault in the Device Tester${why ? ` (${why})` : ''}`);
+          continue;
+        }
+        if (await page.waitForSelector(`${RUN_VIEW}.ro-t-fault`, { timeout: 2000 }).then(() => true, () => false)) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, fault');
+        }
+        await closeRunView(page);
       }
-      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device Tester');
+      if (!latched) throw new Error('A timed run with a 0.1 A current limit did not latch a fault in the Device Tester');
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 500);
       await captureHere(page, combo, p, 'Device Tester: fault latched');
@@ -2948,7 +3121,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           if (sw && !sw.checked) sw.click();
         }, monitorSwitch);
         await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '5');
+        await page.select('select[aria-label="Live readings rate"]', '5');
         await idle();
         const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
         await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
@@ -2973,7 +3146,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         const sw = 'main.page .page-header [role="switch"]';
         const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, sw);
         await idle();
-        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '10');
+        await page.select('select[aria-label="Live readings rate"]', '10');
         await idle();
         await page.evaluate((s) => {
           const el = document.querySelector(s);
@@ -3126,7 +3299,18 @@ async function visitFaultChip(page, combo, p) {
         await page.setViewport({ ...size, width });
         await settle(page, 60);
       }
-      if (!(await short())) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+      if (!(await short())) {
+        // Since 1.9.1 the status bar holds less (the connection bar has the robot, OpMode, latency, and battery), so the
+        // full chip may fit even at the narrowest window. That is fine as long as nothing in the bar is cut off.
+        const fits = await page.evaluate((s) => {
+          const chip = document.querySelector(s);
+          const bar = chip?.closest('.statusbar') || chip?.parentElement;
+          return !!chip && !!bar && chip.scrollWidth <= chip.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1;
+        }, FAULT_CHIP);
+        if (!fits) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+        runNotes.add(`The full fault chip fits the status bar even at ${width} px wide (${combo.label}).`);
+        return;
+      }
       await settle(page, 200);
       const chip = await captureStatusBar(page, combo, p, 'Status bar: fault chip, shortened to Fault', { chipOnly: true });
       if (chip?.text !== 'Fault') throw new Error(`The shortened fault chip says "${chip?.text}"`);
@@ -3221,6 +3405,9 @@ async function visitPage(page, combo, p, holder) {
     return;
   }
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
+  // --- p2-lint ---
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoEstimate(page, combo, p);
+  // --- end p2-lint ---
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
@@ -3250,6 +3437,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'settings') await visitWindowCard(page, combo, p);
     if (p.id === 'hardware') await visitHardware(page, combo, p);
     if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
+    if (p.id === 'hardware') await visitRobotCheck(page, combo, p); // dg-check
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
@@ -3267,6 +3455,9 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'vision' || (p.id === 'settings' && combo.conn === 'competition')) await visitVision(page, combo, p);
   if (p.id === 'vision') await visitVisionCards(page, combo, p);
   if (combo.deep && (p.id === 'dashboard' || p.id === 'shooter')) await visitCameraOverlays(page, combo, p);
+  // --- dg-chips ---
+  if (p.id === 'testday') await visitTestDaySuggestions(page, combo, p);
+  // --- end dg-chips ---
 }
 
 async function pool(items, n, fn) {
@@ -4105,11 +4296,11 @@ async function visitShotTable(page, combo, p) {
     await step(combo, p, 'Shot table: hardware setup', async () => {
       await fitTo('Off');
       const ok = await page.evaluate(() => {
-        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Setup');
+        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Hardware');
         b?.click();
         return !!b;
       });
-      if (!ok) throw new Error('The shot table has no Setup button');
+      if (!ok) throw new Error('The shot table has no Hardware button');
       await page.waitForSelector('[data-shot-setup]', { timeout: 3000 });
       await settle(page, 250);
       await capture(page, combo, p, 'Shot table: hardware setup', { shotAlways: true });
@@ -5333,3 +5524,350 @@ async function visitCameraOverlays(page, combo, p) {
     await closeDialogs(page);
   }
 }
+
+// --- dg-chips ---
+/**
+ * Test Day suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15, dg-chips): opens a made-up "Pre-match self-check"
+ * checklist whose steps carry indented kinetic-check comments (as an unsaved starter, the way the browser opens one),
+ * lays the chips out through the dev-only seed (src/pages/testday/useCheckInput.ts, window.__kineticTestDaySeed) in
+ * their pass and unknown states, then their warning state, then clicks "Accept all suggestions" and captures its toast
+ * and the accepted steps.  The checklist, its session, and the seed are removed afterward, so Test Day is back on its
+ * welcome card.  Generic names and made-up values only.
+ */
+const TD_UNSAVED = 'kinetic.testday.unsaved';
+const TD_UNSAVED_NAME = 'kinetic.testday.unsavedName';
+const TD_AUDIT_TITLE = 'Pre-match self-check (audit)';
+const TD_AUDIT_MD = [
+  `# ${TD_AUDIT_TITLE}`,
+  '',
+  '## 1. Power and versions',
+  '',
+  '- [ ] **1.1** The battery reads at least 12.6 V at rest',
+  '  <!-- kinetic-check: battery-rest -->',
+  '- [ ] **1.2** The SDK and RC app versions are current, and the active configuration is the competition one',
+  '  <!-- kinetic-check: versions -->',
+  '  <!-- kinetic-check: config-name -->',
+  '- [ ] **1.3** The Robot Controller name is the team number followed by -RC',
+  '  <!-- kinetic-check: rc-name -->',
+  '',
+  '## 2. Hubs',
+  '',
+  '- [ ] **2.1** The hubs report no warnings',
+  '  <!-- kinetic-check: hub-warnings -->',
+  '- [ ] **2.2** Every hub responds',
+  '  <!-- kinetic-check: hubs-responding -->',
+  '- [ ] **2.3** A step whose check id has a typo',
+  '  <!-- kinetic-check: battery-rset -->',
+  '- [ ] **2.4** The grounding strap is fitted (no check: look at the robot)',
+  '',
+].join('\n');
+const TD_SEED_BASE = {
+  connected: true,
+  opModeRunning: false,
+  robot: { name: 'Practice Robot', sdk: '10.1', rcApp: '10.1' },
+  team: null,
+  minVersions: null,
+  minVersionsSource: null,
+  configName: 'CompetitionBot',
+  faults: [],
+};
+
+async function visitTestDaySuggestions(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticTestDaySeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › suggestions seed`, message: 'window.__kineticTestDaySeed is missing (a production build?): the suggestion chips were not laid out' });
+    return;
+  }
+  const other = readPages().find((x) => x.id === 'dashboard' && x.id !== p.id);
+  const reopen = async () => {
+    if (other) await goPage(page, other);
+    await goPage(page, p);
+  };
+  const seed = (o) => page.evaluate((x) => window.__kineticTestDaySeed(x), o);
+  try {
+    await step(combo, p, 'Suggestions: pass and unknown', async () => {
+      await closeDialogs(page);
+      await page.evaluate(
+        (k, n, title, md) => {
+          localStorage.removeItem(`kinetic.testday.session.${title}`);
+          sessionStorage.setItem(k, md);
+          sessionStorage.removeItem(n);
+        },
+        TD_UNSAVED,
+        TD_UNSAVED_NAME,
+        TD_AUDIT_TITLE,
+        TD_AUDIT_MD,
+      );
+      await seed({ ...TD_SEED_BASE, batteryV: 12.71, hubWarnings: [] });
+      await reopen();
+      await page.waitForSelector('.td-suggest.v-pass', { timeout: 5000 });
+      if (!(await page.$('.td-suggest.v-unknown'))) throw new Error('No unknown chip (the rc-name step without a team number)');
+      if (!(await page.$('.td-accept-all'))) throw new Error('No "Accept all suggestions" button');
+      await dismissToasts(page);
+      await settle(page, 350);
+      await capture(page, combo, p, 'Suggestions: pass and unknown', { shotAlways: true });
+    });
+    await step(combo, p, 'Suggestions: warning', async () => {
+      await seed({ ...TD_SEED_BASE, batteryV: 12.31, hubWarnings: ['Expansion Hub 2 saw low battery voltage'] });
+      await page.waitForSelector('.td-suggest.v-warn', { timeout: 4000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Suggestions: warning', { shotAlways: true });
+    });
+    await step(combo, p, 'Accept all suggestions: toast', async () => {
+      await page.click('.td-accept-all');
+      await page.waitForSelector('[class*="toast"]', { timeout: 3000 });
+      await page.waitForFunction(() => !document.querySelector('.td-accept-all'), { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Accept all suggestions: toast', { shotAlways: true });
+      if (await dismissToasts(page)) await settle(page, 250);
+      await page.evaluate(() => document.querySelector('.testday-list')?.scrollIntoView({ block: 'start' }));
+      await settle(page, 250);
+      await capture(page, combo, p, 'Accept all suggestions: accepted steps');
+    });
+  } finally {
+    await seed('reset').catch(() => {});
+    await page
+      .evaluate(
+        (k, n, title) => {
+          sessionStorage.removeItem(k);
+          sessionStorage.removeItem(n);
+          localStorage.removeItem(`kinetic.testday.session.${title}`);
+        },
+        TD_UNSAVED,
+        TD_UNSAVED_NAME,
+        TD_AUDIT_TITLE,
+      )
+      .catch(() => {});
+    await dismissToasts(page);
+    await reopen().catch(() => {});
+  }
+}
+// --- end dg-chips ---
+
+// --- dg-check ---
+/**
+ * Hardware page, Robot check card (DIAGNOSTICS-SPEC §4.11; item 11 S20, dg-check), in the deep combos after the quick
+ * wins: (1) the card idle (the tester off); then, connected and idle, on the simulator under the OpMode lock (it starts
+ * the Device Tester): (2) the card reading the simulator's IMU, touch sensor, and distance sensor (SimTesterSensors.java,
+ * synthetic names), (3) the switch test running, then passed after Sim/Sensor/touch on and off, (4) the distance test
+ * passed after Sim/Sensor/distance mm went from 300 to 80, (5) the IMU sign test running, then finished with Done (the
+ * robot was not turned: "Try again"), (6) the drift test running, then its information, (7) the report with Save to Test
+ * Day (into a made-up unsaved checklist with a robot-check step) and its toast; then, after the tester stops, (8) Test
+ * Day shows that step's chip from the report.  The simulator's inputs go back to off and 300 mm, and the checklist, its
+ * session, and the results are removed.  Generic names only.
+ */
+const RC_CARD = 'section[aria-label="Robot check"]';
+const RC_TOUCH = 'Sim/Sensor/touch';
+const RC_DISTANCE = 'Sim/Sensor/distance mm';
+const RC_TD_UNSAVED = 'kinetic.testday.unsaved';
+const RC_TD_TITLE = 'Robot check (audit)';
+const RC_TD_MD = [`# ${RC_TD_TITLE}`, '', '## 1. Sensors', '', '- [ ] **1.1** The Robot check on the Hardware page passed this session', '  <!-- kinetic-check: robot-check -->', ''].join('\n');
+
+async function visitRobotCheck(page, combo, p) {
+  await step(combo, p, 'Robot check: idle', async () => {
+    await closeDialogs(page);
+    if (!(await scrollToEl(page, RC_CARD))) throw new Error('The Robot check card is not on the Hardware page');
+    await settle(page, 300);
+    await captureHere(page, combo, p, 'Robot check: idle');
+  });
+  if (combo.conn !== 'connected' || combo.run) return;
+  /** Clicks the button of one test whose screen-reader name starts with `start` ("Start", "Done"); false when it cannot. */
+  const press = (test, start) =>
+    page.evaluate(
+      (card, t, l) => {
+        const b = [...document.querySelectorAll(`${card} [data-rc-test="${t}"] button`)].find((x) => (x.getAttribute('aria-label') || '').startsWith(l));
+        if (!b || b.disabled) return false;
+        b.scrollIntoView({ block: 'center' });
+        b.click();
+        return true;
+      },
+      RC_CARD,
+      test,
+      start,
+    );
+  const result = (test, badge, timeout) => page.waitForSelector(`${RC_CARD} [data-rc-result="${test}"] .badge${badge}`, { timeout });
+  const showTest = async (test) => {
+    await page.evaluate((card, t) => document.querySelector(`${card} [data-rc-test="${t}"]`)?.scrollIntoView({ block: 'center' }), RC_CARD, test);
+    await settle(page, 300);
+  };
+  let reported = false;
+  await withOpModeLock(async () => {
+    const st = await simState();
+    const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
+    if (!tester || activeName(st?.state)) return; // an older simulator, or another OpMode runs: left alone
+    let started = false;
+    try {
+      const ok = await step(combo, p, 'Robot check: reading sensors', async () => {
+        await simSet(RC_TOUCH, false);
+        await simSet(RC_DISTANCE, 300);
+        await simOp('init', tester.name);
+        started = true;
+        await sleep(400);
+        await simOp('start', tester.name);
+        await page.waitForSelector(`${RC_CARD} [data-rc-status="on"]`, { timeout: 12000 });
+        await page.waitForSelector(`${RC_CARD} [data-rc-sensor="distanceSensor"] [data-rc-reading="yes"]`, { timeout: 8000 });
+        await scrollToEl(page, RC_CARD);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Robot check: reading sensors');
+      });
+      if (!ok) return;
+      const imu = await page.evaluate((card) => document.querySelector(`${card} [data-rc-test^="imuSign:"]`)?.getAttribute('data-rc-test') ?? null, RC_CARD);
+      const drift = imu ? imu.replace(/^imuSign:/, 'imuDrift:') : null;
+      await step(combo, p, 'Robot check: switch test', async () => {
+        if (!(await press('switch:touchSensor', 'Start'))) throw new Error('No enabled Start for the switch test on touchSensor');
+        await result('switch:touchSensor', '.off', 3000);
+        await showTest('switch:touchSensor');
+        await captureHere(page, combo, p, 'Robot check: switch test running');
+        await simSet(RC_TOUCH, true);
+        await sleep(700);
+        await simSet(RC_TOUCH, false);
+        await result('switch:touchSensor', '.ok', 6000);
+        await showTest('switch:touchSensor');
+        await captureHere(page, combo, p, 'Robot check: switch test passed');
+      });
+      await step(combo, p, 'Robot check: distance test', async () => {
+        if (!(await press('distance:distanceSensor', 'Start'))) throw new Error('No enabled Start for the distance test on distanceSensor');
+        await sleep(400);
+        await simSet(RC_DISTANCE, 80);
+        await result('distance:distanceSensor', '.ok', 6000);
+        await showTest('distance:distanceSensor');
+        await captureHere(page, combo, p, 'Robot check: distance test passed');
+      });
+      if (imu) {
+        // A stalled IMU step leaves its test running (step() does not cancel it), so the drift Start stays disabled;
+        // skip the drift step then instead of logging a second error for the same stall.
+        const signOk = await step(combo, p, 'Robot check: IMU sign test', async () => {
+          if (!(await press(imu, 'Start'))) throw new Error(`No enabled Start for the IMU sign test (${imu})`);
+          await result(imu, '.off', 3000);
+          await sleep(800);
+          await showTest(imu);
+          await captureHere(page, combo, p, 'Robot check: IMU sign test running');
+          if (!(await press(imu, 'Done'))) throw new Error('The IMU sign test has no Done button');
+          await result(imu, ':not(.off)', 3000);
+          await showTest(imu);
+          await captureHere(page, combo, p, 'Robot check: IMU sign test finished');
+        });
+        if (signOk) await step(combo, p, 'Robot check: drift test', async () => {
+          if (!(await press(drift, 'Start'))) throw new Error(`No enabled Start for the drift test (${drift})`);
+          await sleep(1500);
+          await showTest(drift);
+          await captureHere(page, combo, p, 'Robot check: drift test running');
+          await result(drift, ':not(.off)', 14000);
+          await showTest(drift);
+          await captureHere(page, combo, p, 'Robot check: drift test finished');
+        });
+      }
+      await step(combo, p, 'Robot check: saved to Test Day', async () => {
+        await dismissToasts(page);
+        await page.evaluate(
+          (k, title, md) => {
+            localStorage.removeItem(`kinetic.testday.session.${title}`);
+            sessionStorage.setItem(k, md);
+          },
+          RC_TD_UNSAVED,
+          RC_TD_TITLE,
+          RC_TD_MD,
+        );
+        if (!(await scrollToEl(page, `${RC_CARD} [data-rc-report]`))) throw new Error('The Robot check shows no report');
+        reported = true;
+        await page.click(`${RC_CARD} [data-rc-save]`);
+        await page.waitForSelector('[class*="toast"]', { timeout: 3000 });
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Robot check: saved to Test Day');
+        await dismissToasts(page);
+      });
+    } finally {
+      await simSet(RC_TOUCH, false).catch(() => {});
+      await simSet(RC_DISTANCE, 300).catch(() => {});
+      if (started) {
+        await simOp('stop', tester.name).catch(() => {});
+        await page.waitForSelector(`${RC_CARD} [data-rc-status="off"]`, { timeout: 4000 }).catch(() => {});
+      }
+    }
+  });
+  const td = readPages().find((x) => x.id === 'testday');
+  try {
+    if (reported && td) {
+      await step(combo, td, 'Robot check suggestion', async () => {
+        await goPage(page, td);
+        await page.waitForSelector('.td-suggest', { timeout: 5000 });
+        await page.evaluate(() => document.querySelector('.td-suggest')?.scrollIntoView({ block: 'center' }));
+        await settle(page, 350);
+        await capture(page, combo, td, 'Robot check suggestion', { shotAlways: true });
+      });
+    }
+  } finally {
+    await page
+      .evaluate(
+        (k, title) => {
+          sessionStorage.removeItem(k);
+          localStorage.removeItem(`kinetic.testday.session.${title}`);
+        },
+        RC_TD_UNSAVED,
+        RC_TD_TITLE,
+      )
+      .catch(() => {});
+    await goPage(page, p).catch(() => {});
+    await page.evaluate((card) => document.querySelector(`${card} [data-rc-clear]`)?.click(), RC_CARD).catch(() => {});
+    await dismissToasts(page).catch(() => {});
+  }
+}
+// --- end dg-check ---
+
+// --- solo-hw ---
+/**
+ * The run view (SOLO-TESTING-SPEC §2.8) and Practice stop (§2.11) in the audit (solo Phase B, §4.6).  Practice stop is
+ * done for real (its button, then Esc, the way a person stops it), so the Drive Tuning Safety card and the Device
+ * Tester's first timed run need no dev-only path.  Each run view is checked as it shows: while it counts, and as it
+ * ended.  Nothing here starts an OpMode; the Device Tester's timed run stays inside visitDeviceTester (the tester lock).
+ */
+const RUN_VIEW = '[data-run-overlay]';
+
+/**
+ * Emulates a focused page (CDP Emulation.setFocusEmulationEnabled): the combos run side by side, and a run's start gate
+ * asks for a focused window and stops on blur.
+ */
+async function focusPage(page) {
+  try {
+    const cdp = await page.createCDPSession();
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  } catch {
+    await page.bringToFront().catch(() => {});
+  }
+}
+
+/** Closes an ended run view with its Close button (armed a moment after the end); quiet when none shows. */
+async function closeRunView(page) {
+  if (!(await page.$(RUN_VIEW))) return;
+  await sleep(400);
+  await page.evaluate((s) => document.querySelector(`${s} .ro-close`)?.click(), RUN_VIEW);
+  await page.waitForFunction((s) => !document.querySelector(s), { timeout: 5000 }, RUN_VIEW).catch(() => {});
+}
+
+/**
+ * Practice stop for real inside `scope`: its button starts the dry countdown (nothing moves), the run view is checked
+ * while it counts, Esc stops it, and the ended view ("Stopped with Esc. You are ready.") is checked and closed.  False
+ * when `scope` shows no Practice stop button to press (the Device Tester hides its drill once it passed this session).
+ */
+async function practiceStopIn(page, combo, p, scope, label) {
+  const btn = `${scope} [data-practice-stop] .ps-start`;
+  const ready = await page.evaluate((s) => {
+    const b = document.querySelector(s);
+    if (!b || b.disabled) return false;
+    b.scrollIntoView({ block: 'center' });
+    return true;
+  }, btn);
+  if (!ready) return false;
+  await focusPage(page);
+  await page.click(btn);
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-count`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, counting`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, stopped`);
+  await closeRunView(page);
+  return true;
+}
+// --- end solo-hw ---

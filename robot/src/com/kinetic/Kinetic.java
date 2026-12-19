@@ -6,6 +6,7 @@ import com.kinetic.core.LimelightLink;
 import com.kinetic.core.Topic;
 import com.kinetic.core.TopicStore;
 import com.kinetic.core.Tunables;
+import com.kinetic.tuning.TuneLimits;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -1428,6 +1429,350 @@ public final class Kinetic {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ match
+
+    /**
+     * The match-wide alliance: "red", "blue", or "" while none is known (role {@link KineticRoles#MATCH_ALLIANCE}).
+     * The dashboard's alliance chip writes it while no OpMode runs; see {@link #alliance()}.
+     */
+    public static final String ALLIANCE_TOPIC = "Match/Alliance";
+    /**
+     * The drive mode the robot code uses: "field" or "robot" (role {@link KineticRoles#DRIVE_MODE}); see
+     * {@link #driveMode()}. Its meta names the request topic ({@code request}) and, once {@link #driveHeading(double)}
+     * runs, the Reset heading button ({@code reset}).
+     */
+    public static final String DRIVE_MODE_TOPIC = "Drive/Mode";
+    /** The dashboard's drive mode request: "field" or "robot", cleared to "" once {@link #driveMode()} applies it. */
+    public static final String DRIVE_MODE_REQUEST_TOPIC = "Drive/Mode request";
+    /** The dashboard's Reset heading button (defined by {@link #driveHeading(double)}). */
+    public static final String RESET_HEADING_TOPIC = "Drive/Reset heading";
+
+    /** How the team's TeleOp drives: field-centric (the stick is relative to the field) or robot-centric. */
+    public enum DriveMode {
+        FIELD("field"), ROBOT("robot");
+
+        private final String wire;
+
+        DriveMode(String wire) {
+            this.wire = wire;
+        }
+
+        /** "field" or "robot": the value of {@link #DRIVE_MODE_TOPIC}. */
+        public String wire() {
+            return wire;
+        }
+
+        /** FIELD or ROBOT for "field" or "robot" (any case, spaces trimmed); null for anything else. */
+        public static DriveMode parse(String s) {
+            if (s == null) return null;
+            String t = s.trim();
+            if (t.equalsIgnoreCase("field")) return FIELD;
+            if (t.equalsIgnoreCase("robot")) return ROBOT;
+            return null;
+        }
+    }
+
+    private static final Object MATCH_LOCK = new Object();
+    private static final Map<String, Object> ALLIANCE_META = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_ROLE, KineticRoles.MATCH_ALLIANCE, KineticRoles.META_LABEL, "Alliance"));
+    private static final Map<String, Object> MODE_META = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_ROLE, KineticRoles.DRIVE_MODE, KineticRoles.META_LABEL, "Drive mode",
+                    "request", DRIVE_MODE_REQUEST_TOPIC));
+    private static final Map<String, Object> MODE_META_RESET = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_ROLE, KineticRoles.DRIVE_MODE, KineticRoles.META_LABEL, "Drive mode",
+                    "request", DRIVE_MODE_REQUEST_TOPIC, "reset", RESET_HEADING_TOPIC));
+    private static final Map<String, Object> REQUEST_META = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_LABEL, "Drive mode request"));
+
+    // all guarded by MATCH_LOCK (the volatile ones are also read without it in competition mode)
+    private static volatile String matchAlliance; // "red", "blue", or null
+    private static long allianceSetsSeen = -1; // the dashboard set count of ALLIANCE_TOPIC last handled
+    private static volatile DriveMode chosenMode; // null until the dashboard, setDriveMode, or toggleDriveMode picks one
+    private static volatile DriveMode lastMode; // the mode driveMode last returned (null = never called)
+    private static boolean headingUsed; // driveHeading was called: the Reset heading button exists
+    private static boolean resetPending; // resetHeading() or the dashboard's button, applied by the next driveHeading
+    private static boolean hasReset;
+    private static double resetHeadingRad;
+    private static long resetRun = Long.MIN_VALUE; // the OpMode transition count when the reset was taken
+    private static boolean resetInInit;
+
+    /** "red" or "blue" (the same String constants every time), or null. */
+    private static String normAlliance(Object a) {
+        if (!(a instanceof String)) return null;
+        String s = ((String) a).trim();
+        if (s.equalsIgnoreCase("red")) return "red";
+        if (s.equalsIgnoreCase("blue")) return "blue";
+        return null;
+    }
+
+    private static boolean opModeRunning() {
+        return "RUNNING".equals(core().opModeState());
+    }
+
+    /**
+     * Handles the dashboard's alliance edits on the broadcaster thread too, so an edit made while no OpMode runs is taken
+     * then, even when robot code first reads {@link #alliance()} after START (and one made while an OpMode runs is
+     * refused at once).
+     */
+    static final Runnable ALLIANCE_HOOK = new Runnable() {
+        @Override
+        public void run() {
+            if (!off() && store().get(ALLIANCE_TOPIC) != null) alliance(); // never defines the topic itself
+        }
+    };
+
+    /** The match topic, defined on first use (so the dashboard can write it only once robot code reads it). */
+    private static Topic allianceTopic() {
+        Topic t = store().get(ALLIANCE_TOPIC);
+        if (t != null && t.writable() && Topic.STRING.equals(t.type()) && t.meta() == ALLIANCE_META) return t;
+        String a = matchAlliance;
+        t = store().define(ALLIANCE_TOPIC, Topic.STRING, "text", true, ALLIANCE_META, a == null ? "" : a);
+        core().addCycleHook(ALLIANCE_HOOK);
+        return t;
+    }
+
+    /**
+     * The match-wide alliance, "red" or "blue", or null while none is known. It lasts for the robot app's session, so
+     * the alliance picked for AUTO is still there in TeleOp. Set it from robot code with {@link #setAlliance(String)}
+     * (a gamepad picker in INIT, for example) or from the dashboard's alliance chip, which writes
+     * {@link #ALLIANCE_TOPIC} while no OpMode runs: a change sent while an OpMode runs is refused and the topic goes
+     * back to the current alliance. {@code KineticAuto} reads it (after its own {@code setAlliance} and
+     * {@code Options.alliance}), and {@link #driveHeading(double)} uses it for field-centric "forward". In competition
+     * mode only robot code sets it. No allocation.
+     */
+    public static String alliance() {
+        if (off()) return matchAlliance;
+        try {
+            synchronized (MATCH_LOCK) {
+                Topic t = allianceTopic();
+                long sets = t.dashboardSetCount();
+                if (sets != allianceSetsSeen) {
+                    boolean first = allianceSetsSeen < 0;
+                    allianceSetsSeen = sets;
+                    String asked = normAlliance(t.value());
+                    if (!first || sets > 0) {
+                        if (opModeRunning()) {
+                            logOnce("alliance-running", "warn",
+                                    "The alliance cannot change while an OpMode runs; stop it or change it in INIT");
+                        } else if (asked != null) {
+                            matchAlliance = asked;
+                        }
+                    }
+                }
+                String a = matchAlliance;
+                String want = a == null ? "" : a;
+                if (!want.equals(t.value())) store().setValue(t, want, KineticCore.now());
+                return a;
+            }
+        } catch (Throwable e) {
+            failOnce("alliance", ALLIANCE_TOPIC, e);
+            return matchAlliance;
+        }
+    }
+
+    /**
+     * Sets the match-wide alliance from robot code: "red" or "blue" in any case; null (or anything else) = not known.
+     * Robot code may set it at any time (a gamepad picker in INIT, for example); only the dashboard is locked out while an
+     * OpMode runs. Works in competition mode too (nothing is published then).
+     */
+    public static void setAlliance(String alliance) {
+        String n = normAlliance(alliance);
+        synchronized (MATCH_LOCK) {
+            matchAlliance = n;
+            if (off()) return;
+            try {
+                Topic t = allianceTopic();
+                allianceSetsSeen = t.dashboardSetCount(); // robot code wins over an edit it did not read yet
+                String want = n == null ? "" : n;
+                if (!want.equals(t.value())) store().setValue(t, want, KineticCore.now());
+            } catch (Throwable e) {
+                failOnce("setAlliance", ALLIANCE_TOPIC, e);
+            }
+        }
+    }
+
+    /** {@link #driveMode(DriveMode)} with robot-centric as the default. */
+    public static DriveMode driveMode() {
+        return driveMode(DriveMode.ROBOT);
+    }
+
+    /**
+     * The drive mode for the team's TeleOp: {@code def} until the dashboard's Drive mode card,
+     * {@link #setDriveMode(DriveMode)}, or {@link #toggleDriveMode()} picks one; a pick lasts for the robot app's
+     * session. Call it every loop: it applies the dashboard's request ({@link #DRIVE_MODE_REQUEST_TOPIC}) and publishes
+     * the mode it returns on {@link #DRIVE_MODE_TOPIC}, so the dashboard always shows the mode the robot really uses.
+     * Team code still does the driving; see {@link #driveHeading(double)}. In competition mode the dashboard is off and
+     * only robot code switches the mode (a gamepad button). No allocation.
+     *
+     * <pre>
+     *   if (gamepad1.back) Kinetic.resetHeading();
+     *   double h = Kinetic.driveHeading(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS));
+     *   double x = -gamepad1.left_stick_y, y = -gamepad1.left_stick_x;
+     *   if (Kinetic.driveMode(Kinetic.DriveMode.FIELD) == Kinetic.DriveMode.FIELD) {
+     *       double c = Math.cos(-h), s = Math.sin(-h);
+     *       double fx = x * c - y * s;
+     *       y = x * s + y * c;
+     *       x = fx;
+     *   }
+     * </pre>
+     */
+    public static DriveMode driveMode(DriveMode def) {
+        if (def == null) def = DriveMode.ROBOT;
+        if (off()) {
+            DriveMode c = chosenMode;
+            DriveMode cur = c != null ? c : def;
+            lastMode = cur; // toggleDriveMode switches from the mode in use, in competition mode too
+            return cur;
+        }
+        try {
+            synchronized (MATCH_LOCK) {
+                Topic req = store().get(DRIVE_MODE_REQUEST_TOPIC);
+                if (req == null || !req.writable() || !Topic.STRING.equals(req.type())) {
+                    req = store().define(DRIVE_MODE_REQUEST_TOPIC, Topic.STRING, "text", true, REQUEST_META, "");
+                }
+                Object rv = req.value();
+                if (rv instanceof String && !((String) rv).isEmpty()) {
+                    DriveMode m = DriveMode.parse((String) rv);
+                    if (m != null) chosenMode = m;
+                    else logOnce("drive-mode-request", "warn", "Drive mode request '" + rv + "' is not field or robot");
+                    store().setValue(req, "", KineticCore.now());
+                }
+                DriveMode c = chosenMode;
+                DriveMode cur = c != null ? c : def;
+                lastMode = cur;
+                publishMode(cur);
+                return cur;
+            }
+        } catch (Throwable e) {
+            failOnce("driveMode", DRIVE_MODE_TOPIC, e);
+            DriveMode c = chosenMode;
+            return c != null ? c : def;
+        }
+    }
+
+    /** Picks the drive mode from robot code (a gamepad toggle, for example); null is ignored. Lasts for the session. */
+    public static void setDriveMode(DriveMode mode) {
+        if (mode == null) return;
+        synchronized (MATCH_LOCK) {
+            chosenMode = mode;
+            lastMode = mode;
+            if (off()) return;
+            try {
+                publishMode(mode);
+            } catch (Throwable e) {
+                failOnce("setDriveMode", DRIVE_MODE_TOPIC, e);
+            }
+        }
+    }
+
+    /** Switches between field-centric and robot-centric (from the mode in use) and returns the new mode. */
+    public static DriveMode toggleDriveMode() {
+        DriveMode cur;
+        synchronized (MATCH_LOCK) {
+            DriveMode c = chosenMode;
+            cur = c != null ? c : (lastMode != null ? lastMode : DriveMode.ROBOT);
+        }
+        DriveMode next = cur == DriveMode.FIELD ? DriveMode.ROBOT : DriveMode.FIELD;
+        setDriveMode(next);
+        return next;
+    }
+
+    /** Caller holds MATCH_LOCK and checked off(). */
+    private static void publishMode(DriveMode m) {
+        Map<String, Object> meta = headingUsed ? MODE_META_RESET : MODE_META;
+        Topic t = store().get(DRIVE_MODE_TOPIC);
+        if (t == null || t.writable() || !Topic.STRING.equals(t.type()) || t.meta() != meta) {
+            t = store().define(DRIVE_MODE_TOPIC, Topic.STRING, null, false, meta, m.wire());
+        }
+        if (!m.wire().equals(t.value())) store().setValue(t, m.wire(), KineticCore.now());
+    }
+
+    /**
+     * Resets the field-centric heading from robot code (a gamepad button): the next {@link #driveHeading(double)} takes
+     * the robot's heading at that moment as "forward". The dashboard's Reset heading button does the same.
+     */
+    public static void resetHeading() {
+        synchronized (MATCH_LOCK) {
+            resetPending = true;
+        }
+    }
+
+    /** How many OpMode transitions the core has published (one per INIT, START, and STOP); -1 when unknown. */
+    private static long opModeTransitions() {
+        Topic t = store().get("Robot/OpModeState");
+        return t == null ? -1 : t.writeCount();
+    }
+
+    /**
+     * The robot's heading relative to field "forward", in radians (-pi to pi), for field-centric driving: rotate the
+     * driver's stick by minus this value (see {@link #driveMode(DriveMode)}). Pass the heading the robot code drives
+     * with, in radians, counter-clockwise.
+     *
+     * <p>"Forward" is the heading at the last reset ({@link #resetHeading()} or the dashboard's Reset heading button)
+     * during this OpMode. Before a reset it is away from the team's alliance wall when {@link #alliance()} is known,
+     * for a heading in the field frame ({@link #fieldFrame()}: 0 for red and pi for blue in the Pedro frame, pi/2 for
+     * red and -pi/2 for blue in the FTC frame), as a pose carried over from AUTO is; else heading 0. A heading that is
+     * not in the field frame (an IMU yaw zeroed when the OpMode starts) should be reset once at the start. A reset ends
+     * with the OpMode. The first call defines the dashboard's Reset heading button. Works in competition mode (only robot
+     * code resets then). No allocation.
+     */
+    public static double driveHeading(double headingRad) {
+        if (Double.isNaN(headingRad) || Double.isInfinite(headingRad)) return 0;
+        try {
+            synchronized (MATCH_LOCK) {
+                boolean live = !off();
+                if (live) {
+                    if (!headingUsed) {
+                        headingUsed = true;
+                        DriveMode m = lastMode;
+                        if (m != null) publishMode(m);
+                    }
+                    Topic b = input(RESET_HEADING_TOPIC, Topic.BOOLEAN, "button", Boolean.FALSE);
+                    if (store().consumeButton(b)) resetPending = true;
+                }
+                long run = opModeTransitions();
+                boolean init = "INIT".equals(core().opModeState());
+                if (hasReset && run != resetRun && !(resetInInit && run == resetRun + 1 && !init)) hasReset = false;
+                if (resetPending) {
+                    resetPending = false;
+                    hasReset = true;
+                    resetHeadingRad = headingRad;
+                    resetRun = run;
+                    resetInInit = init;
+                }
+                double fwd = hasReset ? resetHeadingRad : allianceForward(live ? alliance() : matchAlliance);
+                return Units.wrapRadians(headingRad - fwd);
+            }
+        } catch (Throwable e) {
+            failOnce("driveHeading", RESET_HEADING_TOPIC, e);
+            return Units.wrapRadians(headingRad);
+        }
+    }
+
+    /** The field heading that points away from an alliance's wall in the field frame; 0 for no alliance. */
+    static double allianceForward(String alliance) {
+        if (alliance == null) return 0;
+        boolean red = "red".equals(alliance);
+        if ("ftc".equals(fieldFrame)) return red ? Math.PI / 2 : -Math.PI / 2;
+        return red ? 0 : Math.PI;
+    }
+
+    /** Forgets the match alliance, the drive mode, and the heading reset (tests). */
+    static void resetMatchForTests() {
+        synchronized (MATCH_LOCK) {
+            matchAlliance = null;
+            allianceSetsSeen = -1;
+            chosenMode = null;
+            lastMode = null;
+            headingUsed = false;
+            resetPending = false;
+            hasReset = false;
+            resetHeadingRad = 0;
+            resetRun = Long.MIN_VALUE;
+            resetInInit = false;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ tuning
 
     /**
@@ -1833,6 +2178,95 @@ public final class Kinetic {
             failOnce("camera", name, e);
         }
     }
+
+    // ------------------------------------------------------------------------------------------------ test settings
+
+    // --- solo-c1 --- Kinetic.tuning: the team's output cap and requireHold (SOLO-TESTING-SPEC §5 Phase C)
+    /**
+     * Settings for Kinetic's own tests (the Drive Tuning and Mechanism Tuning OpModes, the Device Tester) and for
+     * {@link KineticTestGuard}. Set them once in an {@code @OnCreateEventLoop} method, so they apply before Kinetic's
+     * tuning OpModes run (a static block or the INIT of your own OpMode runs only when that OpMode does):
+     *
+     * <pre>
+     *   &#64;OnCreateEventLoop
+     *   public static void register(Context context, FtcEventLoop eventLoop) {
+     *       Kinetic.tuning.maxPower(0.8);       // no Kinetic test drives a motor above 0.8
+     *       Kinetic.tuning.requireHold(true);   // every powered test runs only while the button is held in the app
+     *   }
+     * </pre>
+     */
+    public static final Tuning tuning = new Tuning();
+
+    /** The type of {@link Kinetic#tuning}. Thread-safe; both settings also apply while competition mode is on. */
+    public static final class Tuning {
+        /**
+         * The output cap when your code sets none (the tuning OpModes show "Output cap 0.6 (Kinetic default)"). The
+         * flywheel and roller Max speed test is exempt from it: it spins in place and runs up to its mentor power.
+         */
+        public static final double DEFAULT_MAX_POWER = TuneLimits.KINETIC_DEFAULT_MAX_POWER;
+        /** The lowest and highest output cap {@link #maxPower(double)} accepts. */
+        public static final double MIN_MAX_POWER = TuneLimits.TEAM_MAX_MIN, MAX_MAX_POWER = TuneLimits.TEAM_MAX_MAX;
+
+        Tuning() {
+        }
+
+        /**
+         * Your robot's output cap for every Kinetic test: no test drives a motor above it, whatever the app asks (each
+         * test's own cap can only be lower). Accepts 0.1 to 1.0; a value outside that range is clamped into it (a
+         * warning goes to the robot log), and NaN is ignored. Without this call the cap is {@link #DEFAULT_MAX_POWER},
+         * except for the flywheel and roller Max speed test, which runs up to its mentor power; a cap you set here
+         * applies to every test, Max speed included. {@link KineticTestGuard} uses the same cap.
+         */
+        public Tuning maxPower(double max) {
+            try {
+                if (Double.isNaN(max)) {
+                    logOnce("tuning.maxPower.nan", "warn", "Kinetic.tuning.maxPower(NaN) was ignored.");
+                    return this;
+                }
+                double v = TuneLimits.setTeamMax(max);
+                if (v != max) {
+                    logOnce("tuning.maxPower.range", "warn", "Kinetic.tuning.maxPower takes 0.1 to 1.0, so "
+                            + max + " was set as " + v + ".");
+                }
+            } catch (Throwable t) {
+                failOnce("tuning.maxPower", "", t);
+            }
+            return this;
+        }
+
+        /**
+         * The output cap in effect: the value from {@link #maxPower(double)}, or {@link #DEFAULT_MAX_POWER} (which the
+         * Max speed test is exempt from).
+         */
+        public double maxPower() {
+            return TuneLimits.teamMax();
+        }
+
+        /**
+         * True: every powered Kinetic test runs only while the person holds the button in the app (no countdown
+         * start), and the robot refuses a test the app starts any other way, including every powered test from an app
+         * too old to say how it started one. The app reads it when it connects.
+         */
+        public Tuning requireHold(boolean on) {
+            try {
+                core().setSoloRequireHold(on);
+            } catch (Throwable t) {
+                failOnce("tuning.requireHold", "", t);
+            }
+            return this;
+        }
+
+        /** The value from {@link #requireHold(boolean)} (false by default). */
+        public boolean requireHold() {
+            return core().soloRequireHold();
+        }
+
+        /** The tuning OpModes' INIT line: "Output cap 0.8", or "Output cap 0.6 (Kinetic default)" with no call. */
+        public String outputCapLine() {
+            return TuneLimits.outputCapLine();
+        }
+    }
+    // --- end solo-c1 ---
 
     // ------------------------------------------------------------------------------------------------ competition mode
 

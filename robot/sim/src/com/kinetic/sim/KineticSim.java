@@ -318,6 +318,9 @@ public final class KineticSim {
     final Map<String, double[]> testerSavedPwm = new LinkedHashMap<String, double[]>();
     /** The tester's last result or refusal on the sim thread (the robot's "Last" telemetry line), or null. */
     volatile String testerLast;
+    // --- dg-robot --- (DIAGNOSTICS-SPEC §4.11 and §5: the Robot Check's sensor watch and the simulated sensors)
+    final SimTesterSensors testerSensors = new SimTesterSensors(this);
+    // --- end dg-robot ---
     /** The hubs, their readings, and the fault toggles (the hardware monitor the core calls); --hubs replaces it. */
     SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
     /** --profile drive: the drive plant, its IO, faults, and the Drive Tuning runner (null for the demo). */
@@ -391,6 +394,22 @@ public final class KineticSim {
      */
     boolean interopDemo;
     // --- end i2-sim ---
+    // --- p2-sim --- (plan item 10 S52: --season, --season-param, and the demo scoring model)
+    /** --season: the season pack (null: no pack, and the simulator behaves as it did before season packs). */
+    SeasonPack season;
+    /** With --season: Sim/Held and, when the pack's tipThreshold is set, the demo CELL model (null without a pack). */
+    SimCellModel cellModel;
+
+    /** The AUTO period's length (s): the pack's AUTO seconds, else the demo's 30 s. */
+    double autoSeconds() {
+        return season != null ? season.autoSeconds() : DemoConstants.Auto.AUTO_DURATION_SEC;
+    }
+
+    /** {@link #autoSeconds()} for messages ("30"). */
+    String autoSecondsText() {
+        return SeasonPack.secondsText(autoSeconds());
+    }
+    // --- end p2-sim ---
 
     // ---- Kinetic API handles (set up in run() before the server starts). The topic NAMES are the ones the sim published
     // before roles existed (saved layouts depend on them); the builders only add roles, groups, units, and a few
@@ -456,16 +475,51 @@ public final class KineticSim {
             new OpModeInfo(PATH_STRAFE, "Autonomous", "AUTONOMOUS", "ANDROID_STUDIO")};
 
     static final String[] ROUTES = {"shoot_only", "shoot_and_leave", "shoot_and_park", "shoot_pickup_shoot"};
-    static final String[] ALLIANCES = {"RED", "BLUE"};
+    static final String[] ALLIANCES = {"Red", "Blue"};
+    /** The match-wide alliance last copied into the "Auto/Alliance" chooser (static: the chooser is too). */
+    private static String allianceMirrored;
+    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet). */
+    private static long allianceChooserSets = -1;
 
     /** The "Auto/Route" chooser: which sim route the Route Chooser Auto runs. */
     static String route() {
         return Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
     }
 
-    /** The "Auto/Alliance" chooser (RED or BLUE). */
+    /**
+     * The "Auto/Alliance" chooser (Red or Blue, like KineticAuto's), kept in step with the match-wide
+     * {@link Kinetic#alliance()}: a pick on the chooser while no OpMode runs becomes the match-wide alliance, and a new
+     * match-wide alliance (the app's alliance chip) is copied into the chooser.
+     */
     static String alliance() {
-        return Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String v = Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String match = Kinetic.alliance();
+        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get("Auto/Alliance");
+        if (t == null) return v;
+        long sets = t.dashboardSetCount();
+        if (allianceChooserSets >= 0 && sets != allianceChooserSets
+                && !"RUNNING".equals(KineticCore.get().opModeState())) {
+            String picked = isBlue(v) ? "blue" : "red";
+            if (!picked.equals(match)) {
+                Kinetic.setAlliance(picked);
+                match = picked;
+            }
+        }
+        allianceChooserSets = sets;
+        if (match != null && !match.equals(allianceMirrored)) {
+            allianceMirrored = match;
+            String option = "blue".equals(match) ? ALLIANCES[1] : ALLIANCES[0];
+            if (!option.equalsIgnoreCase(v)) {
+                KineticCore.get().topics().setValue(t, option, KineticCore.now());
+                v = option;
+            }
+        }
+        return v;
+    }
+
+    /** True for the blue alliance's chooser option (any case). */
+    static boolean isBlue(String alliance) {
+        return "blue".equalsIgnoreCase(alliance);
     }
 
     public static void main(String[] args) throws Exception {
@@ -497,6 +551,10 @@ public final class KineticSim {
         // --- i2-sim ---
         boolean interopDemo = false;
         // --- end i2-sim ---
+        // --- p2-sim ---
+        String seasonArg = null;
+        Map<String, String> seasonParams = new LinkedHashMap<String, String>();
+        // --- end p2-sim ---
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             // --- i2-sim ---
@@ -540,6 +598,16 @@ public final class KineticSim {
                 }
             }
             // --- end m2-sim ---
+            // --- p2-sim ---
+            else if (a.equals("--season") && i + 1 < args.length) seasonArg = args[++i];
+            else if (a.equals("--season-param") && i + 1 < args.length) {
+                String err = SeasonPack.addParam(args[++i], seasonParams);
+                if (err != null) {
+                    System.err.println(err);
+                    System.exit(2);
+                }
+            }
+            // --- end p2-sim ---
             else if (a.equals("--seed") && i + 1 < args.length) {
                 String s = args[++i];
                 try {
@@ -564,6 +632,10 @@ public final class KineticSim {
                     System.err.println(e.getMessage());
                     System.exit(2);
                 }
+            // --- p2-envsim --- (plan item 10 S56: --fault envelope)
+            } else if (a.equals("--fault") && i + 1 < args.length) {
+                HandLift.readFault(args[++i]);
+            // --- end p2-envsim ---
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
@@ -577,6 +649,11 @@ public final class KineticSim {
                         // --- end v1-simll ---
                 );
                 System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
+                System.out.println("       [--season FILE|none] [--season-param NAME=VALUE]"); // --- p2-sim ---
+                // --- p2-envsim ---
+                System.out.println("       [--fault envelope] (with --profile mechanisms): the lift's upper hard stop"
+                        + " moves to " + fmt0(HandLift.ENVELOPE_FAULT_TOP_IN) + " in, past the 29 in expansion height");
+                // --- end p2-envsim ---
                 usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
@@ -635,8 +712,24 @@ public final class KineticSim {
                         + " and \"" + com.kinetic.sim.interop.InteropDemo.THEN_TELEOP + "\" as the TeleOp that \""
                         + com.kinetic.sim.interop.InteropDemo.AUTO + "\" selects when it ends");
                 // --- end i2-sim ---
+                // --- p2-sim ---
+                usage("--season F", "a season pack (" + SeasonPack.FORMAT + ", app/shared/seasons/*.season.json):"
+                        + " the AUTO notices and auto-stop use its AUTO seconds, the Kinetic Auto robot holds at most"
+                        + " its possession max and starts with its preload, Sim/Held is published, and Shooter/Shots"
+                        + " gets the launchCount role; none runs without a pack, as when --season is not given (the"
+                        + " run-sim scripts pass the BIOBUZZ pack by default)");
+                usage("--season-param P", "NAME=VALUE sets a pack param (repeatable; a later one wins; null clears"
+                        + " it): " + SeasonPack.TIP_THRESHOLD + "=N turns on the demo CELL model (Sim/Score/Tips and"
+                        + " Sim/Score/CellCount), and " + SeasonPack.FIRST_TIP_LAUNCHES + "=N sets the pieces for the"
+                        + " first tip (default: " + SeasonPack.TIP_THRESHOLD + ")");
+                // --- end p2-sim ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
+                // --- dg-robot ---
+                System.out.println("  The Robot Check's sensors: \"" + SimTesterSensors.TOUCH_TOGGLE + "\" presses \""
+                        + SimTesterSensors.TOUCH + "\", and \"" + SimTesterSensors.DISTANCE_NUMBER + "\" sets what \""
+                        + SimTesterSensors.DISTANCE + "\" reads.");
+                // --- end dg-robot ---
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
@@ -669,6 +762,9 @@ public final class KineticSim {
                     + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
             // --- end m2-turret ---
         }
+        // --- p2-envsim --- (plan item 10 S56: --fault envelope raises the lift's upper hard stop; null: no lift)
+        HandLift.applyFault(sim.mechRig);
+        // --- end p2-envsim ---
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
         if (PROFILE_DRIVE.equals(profile)) {
@@ -720,6 +816,21 @@ public final class KineticSim {
         // --- i2-sim ---
         sim.interopDemo = interopDemo;
         // --- end i2-sim ---
+        // --- p2-sim ---
+        if (seasonArg != null && !SeasonPack.NONE.equalsIgnoreCase(seasonArg.trim())) {
+            List<String> notes = new ArrayList<String>();
+            sim.season = SeasonPack.load(new File(seasonArg), seasonParams, notes);
+            for (String n : notes) System.err.println(n);
+            if (sim.season != null) {
+                sim.simAuto.useSeason(sim.season);
+                sim.cellModel = new SimCellModel(sim.season, seed);
+                System.out.println(sim.season.summary());
+                System.out.println(sim.cellModel.summary());
+            }
+        } else if (!seasonParams.isEmpty()) {
+            System.err.println("--season-param needs a season pack (--season FILE), so it is ignored.");
+        }
+        // --- end p2-sim ---
         sim.run(port, source, storage);
     }
 
@@ -798,6 +909,11 @@ public final class KineticSim {
         final SimpleDateFormat logFmt = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
 
         core.setRobotInfo("Kinetic Simulator", "12.0", "sim", "Simulator", true);
+        // --- p2-sim --- (the hello names the demo model while it runs)
+        if (cellModel != null && cellModel.cellOn) {
+            core.setRobotInfo("Kinetic Simulator", "12.0", "sim", "Simulator (demo model)", true);
+        }
+        // --- end p2-sim ---
         core.setLogSink(new LogSink() {
             @Override
             public void log(String level, String src, String msg) {
@@ -860,6 +976,7 @@ public final class KineticSim {
         alliance();
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
+        Kinetic.driveMode(); // the Drive mode card: robot-centric until the app picks field-centric
         Kinetic.number("Shooter/Offset tps", 0);
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
@@ -1033,6 +1150,7 @@ public final class KineticSim {
             core.setHwSetHandler(null);
             testerCmds.clear();
             testerRestore();
+            testerSensors.clear(); // --- dg-robot --- (every watch ends with the OpMode)
             // the latch ends with this run (the next INIT has a new guard), and Clear is refused once the OpMode stops
             testerFaultSent = "";
             Kinetic.put("Tester/Fault", "");
@@ -1058,6 +1176,9 @@ public final class KineticSim {
 
     void onInit() {
         shots = 0;
+        // --- p2-sim --- (the tip count restarts with the shot count; an autonomous starts a new match)
+        if (cellModel != null) cellModel.opModeInit(isAuto(active) || isKineticAuto(active));
+        // --- end p2-sim ---
         if (physicsFlywheel != null) physicsFlywheel.teamInit(); // --- m2-sim ---
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
@@ -1073,7 +1194,7 @@ public final class KineticSim {
         }
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
-            blue = "BLUE".equals(alliance());
+            blue = isBlue(alliance());
             simAuto.init(blue);
             simAuto.initLoop(blue);
             return;
@@ -1110,11 +1231,16 @@ public final class KineticSim {
         if (isKineticAuto(active)) {
             simAuto.start();
             String name = com.kinetic.auto.KineticAuto.loadedAuto();
-            Kinetic.notify("info", "Autonomous started", active + ": " + (name.isEmpty() ? "no auto" : name) + ", 30 s");
+            // --- p2-sim --- (the pack's AUTO seconds)
+            Kinetic.notify("info", "Autonomous started", active + ": " + (name.isEmpty() ? "no auto" : name) + ", "
+                    + autoSecondsText() + " s");
+            // --- end p2-sim ---
             Kinetic.selectTab("Auto");
         } else if (isAuto(active)) {
             String r = route();
-            Kinetic.notify("info", "Autonomous started", active + ": route " + r + ", 30 s");
+            // --- p2-sim --- (the pack's AUTO seconds)
+            Kinetic.notify("info", "Autonomous started", active + ": route " + r + ", " + autoSecondsText() + " s");
+            // --- end p2-sim ---
             Kinetic.selectTab("Auto");
         } else {
             Kinetic.notify("info", active + " started", "Hold the right trigger on gamepad 1 to spin up the shooter.");
@@ -1133,7 +1259,8 @@ public final class KineticSim {
                 .driver("right_trigger", "Spin up flywheel").hold()
                 .driver("a", "Shoot (when up to speed)").hold()
                 .driver("right_bumper", "Intake").hold()
-                .driver("left_bumper", "Reverse intake").hold();
+                .driver("left_bumper", "Reverse intake").hold()
+                .driver("back", "Reset heading");
     }
 
     /** An autonomous that follows one of the sim's own routes (not "Kinetic Auto", which runs Auto Builder autos). */
@@ -1374,7 +1501,7 @@ public final class KineticSim {
     void syncRoutePlan(boolean autoLive) {
         String route = route();
         String alliance = alliance();
-        blue = "BLUE".equals(alliance);
+        blue = isBlue(alliance);
         String opMode = autoLive ? active : ROUTE_AUTO;
         String key = opMode + "|" + route + "|" + alliance;
         if (key.equals(planKey)) return;
@@ -1455,7 +1582,7 @@ public final class KineticSim {
         if (kineticAuto) {
             // init_loop(): the alliance stays open until START, like the sim's own routes
             if (!running) {
-                blue = "BLUE".equals(alliance);
+                blue = isBlue(alliance);
                 simAuto.initLoop(blue);
             }
         } else if (!(autoLive && running)) {
@@ -1467,6 +1594,11 @@ public final class KineticSim {
             driveStep(driveTuning); // after the toggles: the brownout fault joins Sim/Fault/brownout
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
+        // field-centric like a team TeleOp: the heading relative to "forward" (away from the alliance wall, or the heading
+        // at the last Reset heading: the app's button or gamepad 1's Back button), and the mode the app picked
+        if (running && g1.back) Kinetic.resetHeading();
+        double driveH = Kinetic.driveHeading(heading);
+        boolean fieldCentric = Kinetic.driveMode() == Kinetic.DriveMode.FIELD;
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         double offset = Kinetic.number("Shooter/Offset tps", 0);
@@ -1487,8 +1619,10 @@ public final class KineticSim {
         feeding = false;
         double tableTps = shotTable(range) + offset;
         if (running && kineticAuto) {
-            if (now - stateT0 > DemoConstants.Auto.AUTO_DURATION_SEC) {
-                stopOpMode("finished: the 30 s autonomous period ended");
+            // --- p2-sim --- (the pack's AUTO seconds)
+            if (now - stateT0 > autoSeconds()) {
+                stopOpMode("finished: the " + autoSecondsText() + " s autonomous period ended");
+            // --- end p2-sim ---
             } else {
                 // loop(): KineticAuto.update() drives SimDrivetrain; the physics below integrates what it reaches
                 simAuto.update(DT);
@@ -1505,6 +1639,13 @@ public final class KineticSim {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
+            if (fieldCentric) {
+                // the stick is relative to the driver: turn it into the robot frame
+                double c = Math.cos(-driveH), sn = Math.sin(-driveH);
+                double fx = vx * c - vy * sn;
+                vy = vx * sn + vy * c;
+                vx = fx;
+            }
             if (TUNER.equals(active)) {
                 wantSpin = true;
                 targetTps = tableTps;
@@ -1516,8 +1657,10 @@ public final class KineticSim {
             motors.get(Hardware.INTAKE_MOTOR)[0] = g1.right_bumper ? 1.0 : g1.left_bumper ? -0.5 : 0;
         } else if (running && isAuto(active) && simRoute != null) {
             double autoT = now - stateT0;
-            if (autoT > DemoConstants.Auto.AUTO_DURATION_SEC) {
-                stopOpMode("finished: the 30 s autonomous period ended");
+            // --- p2-sim --- (the pack's AUTO seconds)
+            if (autoT > autoSeconds()) {
+                stopOpMode("finished: the " + autoSecondsText() + " s autonomous period ended");
+            // --- end p2-sim ---
             } else {
                 double[] cmd = followRoute(tableTps, now);
                 vx = cmd[0];
@@ -1712,6 +1855,7 @@ public final class KineticSim {
                 .output(motors.get("flywheel")[0]).send();
         shooterRangeTopic.put(range);
         shotsTopic.put(shots);
+        if (cellModel != null) cellModel.step(this, kineticAuto); // --- p2-sim --- (Sim/Held and the CELL model)
         // bearing (+ = left, FTC SDK) and yaw of the nearest tag, from the true geometry (before the 180-degree roll flip)
         double bearingDeg = Math.toDegrees(wrap(bearing - camH));
         double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
@@ -1795,6 +1939,9 @@ public final class KineticSim {
         // --- i2-sim ---
         if (interopDemo) com.kinetic.sim.interop.InteropDemo.loop(simTime);
         // --- end i2-sim ---
+        // --- dg-robot --- (the Robot Check's sim sensors: inputs every step, watched sensors while the tester runs)
+        testerSensors.step(tester && active_ && !core.off(), heading, clockMs());
+        // --- end dg-robot ---
 
         // ---- telemetry (like telemetry.update() in the OpMode loop)
         if (active_) publishTelemetry(g1, range, route, alliance);
@@ -1980,6 +2127,13 @@ public final class KineticSim {
         drive = Kinetic.drive("Drive").velocityUnits("ticks/s");
         shooterRangeTopic = Kinetic.topic("Shooter/RangeIn").role(KineticRoles.TARGET_RANGE).group("Shooter").units("in");
         shotsTopic = Kinetic.topic("Shooter/Shots").group("Shooter");
+        // --- p2-sim --- (with a season pack only: the shot count is the launch count, and the demo model's topics)
+        if (season != null) {
+            shotsTopic.role(KineticRoles.LAUNCH_COUNT);
+            if (season.preloadElement != null) shotsTopic.meta(KineticRoles.META_ELEMENT, season.preloadElement);
+        }
+        if (cellModel != null) cellModel.setUpTopics();
+        // --- end p2-sim ---
         aimPid = Kinetic.pidf("Aim", 3, 0, 0, 0).range(0, 20).step(0.05)
                 .description("Heading controller of the sim's autonomous routes (turn rate capped at 3 rad/s).");
         aimMech = Kinetic.mechanism("Aim").units("deg");
@@ -2550,6 +2704,9 @@ public final class KineticSim {
                 "Ethernet over USB, 172.29.0.1", null));
         l.add(new DeviceInfo(Hardware.IMU, "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl",
                 "Control Hub, I2C bus 0, address 0x28", null));
+        // --- dg-robot --- (the Robot Check's touch and distance sensors, after every other device)
+        l.addAll(SimTesterSensors.devices());
+        // --- end dg-robot ---
         return l;
     }
 
@@ -3019,10 +3176,10 @@ public final class KineticSim {
     static final String TESTER_COMPETITION = "Competition mode is on: the Device Tester sends no device commands (R704)";
     /** Every hwSet prop the Device Tester takes, for the unknown-prop error. */
     static final String TESTER_PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch"; // --- dg-robot ---
     /** The props that name a device. */
     static final Set<String> TESTER_DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
-            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"));
+            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch")); // --- dg-robot ---
 
     /** A sign check ({@code b} null) or a pair nudge in progress: its motors, power, and start (sim thread). */
     static final class TesterRun {
@@ -3096,6 +3253,9 @@ public final class KineticSim {
             throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + TESTER_PROPS + ")");
         }
         if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Value must be finite");
+        // --- dg-robot --- (watch: reads a sensor, drives nothing)
+        if ("watch".equals(prop)) return testerSensors.watchCommand(name, value, clockMs());
+        // --- end dg-robot ---
         if ("signCheck".equals(prop)) return testerSignCheckCommand(name, value);
         if ("pairNudge".equals(prop)) return testerPairNudgeCommand(name, value);
         if ("servoMin".equals(prop) || "servoMax".equals(prop)) return testerClampCommand(name, prop, value);
@@ -5389,6 +5549,62 @@ public final class KineticSim {
         protected double externalTorque(double position, double velocity) {
             return hand.torque(super.externalTorque(position, velocity), position, velocity);
         }
+
+        // --- p2-envsim --- (plan item 10 S56: --fault envelope, PRACTICE-MATCH-SPEC §4.14)
+        /** The one name --fault knows: the lift's upper hard stop moves past the 29 in expansion height. */
+        public static final String FAULT_ENVELOPE = "envelope";
+        /** The lift's upper hard stop with --fault envelope, in inches above the bottom (normally LIFT_TRAVEL_M). */
+        public static final double ENVELOPE_FAULT_TOP_IN = 32;
+        /** True after --fault envelope (main() reads its arguments before it builds the rig). */
+        static volatile boolean envelopeFault;
+
+        /**
+         * Reads one --fault NAME: {@link #FAULT_ENVELOPE} turns {@link #envelopeFault} on and returns true; any other name
+         * prints one line and is ignored (returns false).
+         */
+        static boolean readFault(String name) {
+            String n = name == null ? "" : name.trim();
+            if (FAULT_ENVELOPE.equalsIgnoreCase(n)) {
+                envelopeFault = true;
+                return true;
+            }
+            System.err.println("Unknown --fault \"" + n + "\" (the simulator knows " + FAULT_ENVELOPE + "), so it is"
+                    + " ignored.");
+            return false;
+        }
+
+        /** Moves the upper hard stop to {@link #ENVELOPE_FAULT_TOP_IN} inches above the bottom (the lower one stays). */
+        public HandLift breakEnvelope() {
+            limits(lowerStop(), ENVELOPE_FAULT_TOP_IN * MechanismRig.IN / MechanismRig.SPOOL_RADIUS_M);
+            return this;
+        }
+
+        /** The upper hard stop in inches above the bottom. */
+        public double upperStopIn() {
+            return upperStop() * MechanismRig.SPOOL_RADIUS_M / MechanismRig.IN;
+        }
+
+        /**
+         * main()'s step after the rig is built: with --fault envelope, breaks the envelope of {@code rig}'s lift and
+         * says so in one line; with no rig (a profile other than mechanisms), says the fault needs that profile. Returns
+         * true when the stop moved.
+         */
+        static boolean applyFault(MechanismRig rig) {
+            if (!envelopeFault) return false;
+            if (rig == null) {
+                System.err.println("--fault envelope needs --profile mechanisms (the demo lift is in that profile), so it"
+                        + " is ignored.");
+                return false;
+            }
+            synchronized (rig.lock) {
+                rig.lift.breakEnvelope();
+            }
+            System.out.println("Fault envelope: the lift's upper hard stop is " + fmt0(rig.lift.upperStopIn())
+                    + " in above the bottom (normally " + fmt0(MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN)
+                    + " in), so the lift can reach past the 29 in expansion height.");
+            return true;
+        }
+        // --- end p2-envsim ---
     }
 
     /** The mechanisms profile's arm, with a {@link Hand} for simDrag. */

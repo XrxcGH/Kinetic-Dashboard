@@ -331,19 +331,36 @@ test('readItems and bindsByRow tolerate older and hand-edited configs', () => {
   ]);
   assert.deepEqual(M.readItems({}), []);
   const b = M.bindsByRow(M.readoutsDefaults());
-  assert.deepEqual([...b.keys()], [0, 1, 2, 3, 4, 5]);
-  assert.equal(b.get(4).bind, 'gamePiece');
+  assert.deepEqual([...b.keys()], [0, 1, 2, 3, 4]);
+  assert.equal(b.get(3).bind, 'gamePiece');
+});
+
+test('readItems keeps a row look of beside or under and drops anything else (older rows have none: beside)', () => {
+  const items = M.readItems({
+    items: [
+      { label: 'A', topic: 'A/a', format: 'text', look: 'under' },
+      { label: 'B', topic: 'B/b', format: 'number', look: 'beside' },
+      { label: 'C', topic: 'C/c', format: 'number', look: 'large' },
+      { label: 'D', topic: 'D/d', format: 'text', look: 3 },
+      { label: 'E', topic: 'E/e', format: 'text' },
+    ],
+  });
+  assert.deepEqual(items.map((it) => it.look), ['under', 'beside', undefined, undefined, undefined]);
+  assert.ok(!('look' in items[2]) && !('look' in items[3]) && !('look' in items[4]));
+  assert.deepEqual(items.map((it) => M.lookOf(it)), ['under', 'beside', 'beside', 'beside', 'beside']);
+  // The gallery and Setup rows keep today's look.
+  for (const it of M.readoutsDefaults().items) assert.equal(it.look, undefined, it.label);
 });
 
 test('the Setup readouts resolve on a simulator-shaped robot: heading by name, position from the main pose', () => {
   const eff = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM });
   const items = eff.config.items;
-  assert.equal(items[0].topic, 'Robot/Status');
-  assert.equal(items[1].topic, 'Drive/HeadingDeg');
-  assert.equal(items[2].topic, 'Field/Robot');
+  // No Status row (Robot status shows it).
+  assert.equal(items[0].topic, 'Drive/HeadingDeg');
+  assert.equal(items[1].topic, 'Field/Robot');
+  assert.equal(items[2].topic, '');
   assert.equal(items[3].topic, '');
-  assert.equal(items[4].topic, '');
-  assert.equal(items[5].topic, 'Limelight/valid');
+  assert.equal(items[4].topic, 'Limelight/valid');
   assert.equal(eff.state, 'resolved');
 });
 
@@ -364,8 +381,8 @@ function withRobot(state, fn) {
   }
 }
 
-function render(def, config, state, size) {
-  const props = { id: 'w1', config, setConfig() {}, width: size.width, height: size.height, editing: false };
+function render(def, config, state, size, editing = false) {
+  const props = { id: 'w1', config, setConfig() {}, width: size.width, height: size.height, editing };
   return withRobot(state, () => M.renderToStaticMarkup(M.createElement(def.component, props)));
 }
 
@@ -482,7 +499,8 @@ test('render Robot status: the Dashboard data row and next step read the real co
   // The numbers the card must show, from slotCoverage.ts itself.
   const sum = M.summarizeCoverage(M.coverageOf(layout, { topics: state.topics, topicsListed: true, source: 'live', hello: state.hello }));
   assert.ok(sum.total > 5 && sum.found > 0 && sum.missing.length > 0, 'the simulator-shaped robot finds some and misses some');
-  const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
+  // Unlocked: the setup helper What's missing? shows (run mode hides it while the layout is locked; see below).
+  const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }, true));
   assert.match(html, /class="rstat-label-text">Dashboard data</);
   assert.match(html, new RegExp(`tone-warn"[^>]*>${sum.found} of ${sum.total} found<`));
   // The count never truncates: it wraps (no truncation marker), and What's missing? wraps under it (rstat-cov).
@@ -491,6 +509,11 @@ test('render Robot status: the Dashboard data row and next step read the real co
   assert.match(html, new RegExp(n === 1 ? '1 card is waiting for data\\.' : `${n} cards are waiting for data\\.`));
   // One What's missing? button: the footer's, since missing data is the next step.
   assert.equal(html.match(/What&#x27;s missing\?/g)?.length, 1);
+  // Locked (run mode): the count and the next step stay, What's missing? does not.
+  const locked = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
+  assert.match(locked, new RegExp(`${sum.found} of ${sum.total} found<`));
+  assert.match(locked, /waiting for data\./);
+  assert.doesNotMatch(locked, /What&#x27;s missing\?/);
 
   // The topic list not complete yet: Checking…, and no missing-data step.
   const checking = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), connected({ topicsListed: false }), { width: 286, height: 250 }));
@@ -503,12 +526,13 @@ test('render Robot status: the Dashboard data row and next step read the real co
   assert.doesNotMatch(render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }), /Dashboard data/);
 });
 
-test('render Readouts: values, the status glyph, and unresolved rows folded into the footer', () => {
+test('render Readouts: values, the yes glyph, and unresolved rows folded into the footer', () => {
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM }).config;
-  const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
+  const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 }, true);
   assert.match(html, /<dl class="rdout-rows"/);
-  assert.match(html, /Ready to run/);
-  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Ready to run<\/span>/);
+  // No Status row: Robot status shows it.
+  assert.doesNotMatch(html, /Ready to run/);
+  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Yes<\/span>/);
   // Nothing truncates (§6.4): the value wraps, the units join its last number, and a position breaks only between x
   // and y (non-breaking spaces everywhere else).
   assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
@@ -521,6 +545,68 @@ test('render Readouts: values, the status glyph, and unresolved rows folded into
   // The rows scroll in a named region that takes the keyboard focus; at this height the footer stays below it.
   assert.match(html, /class="rdout-scroll" tabindex="0" role="group" aria-label="Readouts"/);
   assert.match(html, /<\/dl><\/div><div class="rdout-foot">/);
+  // Locked (run mode): Show how is a setup helper and leaves; the Not sent line stays.
+  const locked = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
+  assert.match(locked, /Not sent: Tags seen, Game piece/);
+  assert.doesNotMatch(locked, /Show how/);
+});
+
+test('render Readouts: numbers and positions in mono, words in the UI font; values stay bold (.rdout-value)', () => {
+  assert.equal(M.monoValue('number'), true);
+  assert.equal(M.monoValue('pose'), true);
+  assert.equal(M.monoValue('text'), false);
+  assert.equal(M.monoValue('bool'), false);
+  const cfg = {
+    items: [
+      { label: 'Status', topic: 'Robot/Status', format: 'text' },
+      { label: 'Heading', topic: 'Drive/HeadingDeg', format: 'number', units: 'deg', precision: 1 },
+      { label: 'Position', topic: 'Field/Robot', format: 'pose' },
+      { label: 'Target', topic: 'Limelight/valid', format: 'bool' },
+    ],
+  };
+  const html = render(READOUTS(), cfg, connected(), SIZE_4x4);
+  // The status line (with its level's glyph) and the yes or no word: no mono.
+  assert.match(html, /<span class="rdout-value tone-ok" title="✓ Ready to run/);
+  assert.match(html, /<span class="rdout-value tone-ok" title="✓ Yes/);
+  // The number and the position: mono.
+  assert.match(html, /<span class="rdout-value mono" title="90\.0 deg/);
+  assert.match(html, /<span class="rdout-value mono" title="x 12\.3, y 45\.6 in/);
+  const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/robotStatus.css'), 'utf8');
+  assert.match(css, /\n\.rdout-value \{[^}]*font-weight: 600;/);
+});
+
+test('render Readouts: a row set to Under the label stacks the label over the centered value; others stay beside', () => {
+  const cfg = {
+    items: [
+      { label: 'Status', topic: 'Robot/Status', format: 'text', look: 'under' },
+      { label: 'Heading', topic: 'Drive/HeadingDeg', format: 'number', units: 'deg', precision: 1 },
+    ],
+  };
+  const html = render(READOUTS(), cfg, connected(), SIZE_4x4);
+  assert.match(html, /<div class="rdout-row rdout-under"><dt class="rdout-label">Status<\/dt><dd class="rdout-dd"><span class="rdout-value tone-ok"/);
+  assert.match(html, /<div class="rdout-row"><dt class="rdout-label">Heading<\/dt>/);
+  // Nothing truncates in either look.
+  assert.doesNotMatch(html, /class="rdout-(value|text|label)[^"]*"[^>]*data-audit-allow-truncate/);
+  // The look's CSS: a column, the value centered and balanced, no width cap on the label.
+  const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/robotStatus.css'), 'utf8');
+  const rule = (sel) => {
+    const i = css.indexOf(`\n${sel} {`);
+    assert.ok(i >= 0, sel);
+    return css.slice(i, css.indexOf('}', i));
+  };
+  assert.match(rule('.rdout-row.rdout-under'), /flex-direction: column;/);
+  assert.match(rule('.rdout-under .rdout-dd'), /text-align: center;/);
+  assert.match(rule('.rdout-under .rdout-value'), /text-wrap: balance;/);
+  assert.match(rule('.rdout-under .rdout-label'), /max-width: none;/);
+});
+
+test('Readouts settings: each row has a Look choice, Beside the label or Under the label', () => {
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/ReadoutsWidget.tsx'), 'utf8');
+  assert.match(src, /\{ value: 'beside', label: 'Beside the label' \}/);
+  assert.match(src, /\{ value: 'under', label: 'Under the label' \}/);
+  assert.match(src, /<Field label="Look" group>/);
+  // Beside the label is saved as no field at all, so a row set back reads like an older row.
+  assert.match(src, /setItem\(i, \{ look: look === 'under' \? 'under' : undefined \}\)/);
 });
 
 test('render Readouts at 3×2: the Not sent footer scrolls with the rows instead of taking a fixed line', () => {
@@ -535,7 +621,7 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   const empty = render(READOUTS(), M.readoutsDefaults(), connected({ topics: {}, values: {} }), SIZE_4x4);
   assert.match(empty, /No readouts yet/);
   // The hint lists the rows with the Oxford comma.
-  assert.match(empty, /these rows yet: Status, Heading, Position, Tags seen, Game piece, and Target in view\./);
+  assert.match(empty, /these rows yet: Heading, Position, Tags seen, Game piece, and Target in view\./);
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
   // A topic the user chose that the robot does not publish: a warning word with its glyph.

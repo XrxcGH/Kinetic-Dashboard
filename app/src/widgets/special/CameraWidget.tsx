@@ -31,7 +31,7 @@ import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
-import { camerasChanged, parseCameraList } from '../../pages/vision/streamStats';
+import { BANDWIDTH_WARN_KBPS, bandwidthWarning, camerasChanged, kbpsText, parseCameraList, totalKbps } from '../../pages/vision/streamStats';
 import { cameraTargetTopics, isLimelightName, targetGroup, targetOnCamera, type TargetTopics } from './visionTopics';
 import { intrinsicsFromFov, txTyToPixel, type CameraPose } from '../../field/cameraModel';
 import {
@@ -535,11 +535,25 @@ function useReplayVideo(on: boolean, name: string | null): { video: RecordingVid
 
 type Status = 'connecting' | 'live' | 'error';
 
+/** The frame rate a small view (a dashboard card) asks a robot camera for; the Vision page keeps the full rate. */
+export const SMALL_VIEW_FPS = 10;
+
+function subscribeVisibility(l: () => void) {
+  document.addEventListener('visibilitychange', l);
+  return () => document.removeEventListener('visibilitychange', l);
+}
+/** document.hidden as React state: a stream stops while the window is hidden or minimized. */
+function useDocumentHidden(): boolean {
+  return useSyncExternalStore(subscribeVisibility, () => document.hidden);
+}
+
 export function CameraView({
   config: raw,
   compact,
   flush,
   onSettings,
+  maxFps,
+  warnBandwidth,
 }: {
   config: CameraConfig;
   compact?: boolean;
@@ -547,6 +561,13 @@ export function CameraView({
   flush?: boolean;
   /** Opens the camera settings (pages); on a dashboard card the card's own settings are used. */
   onSettings?: () => void;
+  /**
+   * The highest frame rate to ask a robot camera for (?fps=N; a robot library without it ignores the parameter).
+   * Absent: the full rate.  Only robot cameras get it; a direct port or a custom URL is not the robot's proxy.
+   */
+  maxFps?: number;
+  /** Read the robot's live stream counters and mark the status chip when the streams pass BANDWIDTH_WARN_KBPS. */
+  warnBandwidth?: boolean;
 }) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
   const fromRobot = config.source === 'robot';
@@ -557,7 +578,10 @@ export function CameraView({
   const replay = useRobot((s) => s.source === 'replay');
   // Competition mode: no stream from the robot (robot cameras, its port 5800, or a custom URL on the robot's address).
   const blocked = useRobot(robotRequestsBlocked);
-  const cameras = useRobotCameras(fromRobot && connected && !replay);
+  const hidden = useDocumentHidden();
+  const cameras = useRobotCameras(fromRobot && connected && !replay, !!warnBandwidth && !blocked && !hidden);
+  const totalRate = warnBandwidth && !blocked ? totalKbps(cameras) : null;
+  const overRate = bandwidthWarning(totalRate);
   const candidates = fromRobot ? cameraCandidates(cameras, config.camera) : [];
   const candKey = candidates.map((c) => `${c.name}|${c.url}`).join('\n');
   const [attempt, setAttempt] = useState(0);
@@ -667,6 +691,13 @@ export function CameraView({
     wasConnected.current = connected;
   }, [connected, config.source]);
 
+  // The window shows again: a fresh stream (status back to connecting) rather than the stopped one.
+  const wasHidden = useRef(hidden);
+  useEffect(() => {
+    if (wasHidden.current && !hidden) setNonce((n) => n + 1);
+    wasHidden.current = hidden;
+  }, [hidden]);
+
   const reconnect = () => {
     setAttempt(0);
     setNonce((n) => n + 1);
@@ -675,7 +706,9 @@ export function CameraView({
   const blockedHere = blocked && (config.source !== 'custom' || isRobotUrl(url, host));
   const waitingRobot = (config.source !== 'custom' && (!connected || replay)) || blockedHere;
   const noCamera = fromRobot && connected && !replay && candidates.length === 0;
-  const src = url && !waitingRobot && !noCamera ? `${url}${url.includes('?') ? '&' : '?'}k=${nonce}` : '';
+  // A robot camera in a small view asks for fewer frames; a hidden window stops the stream (no src) until it shows again.
+  const fps = fromRobot && maxFps ? `fps=${maxFps}&` : '';
+  const src = url && !waitingRobot && !noCamera && !hidden ? `${url}${url.includes('?') ? '&' : '?'}${fps}k=${nonce}` : '';
 
   function snapshot() {
     const img = imgRef.current;
@@ -886,7 +919,7 @@ export function CameraView({
         action={openSettings ? { label: 'Camera settings', onClick: openSettings, icon: 'gear' } : null}
       />
     );
-  else if (!src && config.source === 'custom')
+  else if (!src && config.source === 'custom' && !hidden)
     state = (
       <WidgetState
         kind="unbound"
@@ -950,9 +983,24 @@ export function CameraView({
       )}
       {live && (
         <>
-          <div className="sp-cam-chip sp-cam-status icon-only" title={playing ? `${camName}: recorded video` : `${cam?.name ?? 'Camera'}: live`} aria-hidden>
-            <span className="dot ok" />
+          <div
+            className="sp-cam-chip sp-cam-status icon-only"
+            title={
+              playing
+                ? `${camName}: recorded video`
+                : overRate
+                  ? `The streams use ${kbpsText(totalRate ?? 0)} in total, above ${kbpsText(BANDWIDTH_WARN_KBPS)}. That much video can slow the robot's Wi-Fi: close a viewer.`
+                  : `${cam?.name ?? 'Camera'}: live`
+            }
+            aria-hidden
+          >
+            <span className={`dot ${overRate && !playing ? 'warn' : 'ok'}`} />
           </div>
+          {overRate && !playing && (
+            <span className="sp-sr-only" role="status">
+              The streams use {kbpsText(totalRate ?? 0)} in total, above {kbpsText(BANDWIDTH_WARN_KBPS)}.
+            </span>
+          )}
           <div className="sp-cam-bar">
             {!playing && (
               <button type="button" className="sp-cam-chip icon-only" onClick={reconnect} aria-label="Reconnect the stream" title="Reconnect">
@@ -1030,7 +1078,7 @@ function TargetMarker({ config, tx, ty, ox, oy, dw, dh }: { config: CameraConfig
 }
 
 function CameraWidget({ config }: WidgetProps<CameraConfig>) {
-  return <CameraView config={config} flush />;
+  return <CameraView config={config} flush maxFps={SMALL_VIEW_FPS} warnBandwidth />;
 }
 
 const ROI_LABELS = { x: 'Region left (%)', y: 'Region top (%)', w: 'Region width (%)', h: 'Region height (%)' } as const;

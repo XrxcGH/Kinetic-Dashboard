@@ -1,7 +1,9 @@
 // Readouts ('readouts', DEFAULT-TABS-SPEC §6.4): a short list of labeled values (a <dl>: the label left, the value right
-// in mono with muted units).  Each row reads one topic as a number, a yes or no, text, or a position; a row may carry a
-// role bind on items.N.topic, so the default tabs' rows find the status line, the heading, the position, the tags seen,
-// the game piece, and the camera target on any team's robot.  Rows that the robot does not send (once its topic list is
+// with muted units; numbers and positions in mono, words in the UI font).  A row may set its look to Under the label:
+// the label on its own line and the value centered under it in balanced lines (long status text).  Each row reads one
+// topic as a number, a yes or no, text, or a position; a row may carry a role bind on items.N.topic, so the default
+// tabs' rows find the status line, the heading, the position, the tags seen, the game piece, and the camera target on
+// any team's robot.  Rows that the robot does not send (once its topic list is
 // complete) fold into one footer, "Not sent: Tags seen, Game piece", with Show how.  Rows scroll inside the card when
 // it is shorter than its rows; nothing clips: a value too wide for its row wraps (a position between x and y, its units
 // always with the last number), and a long label wraps too.
@@ -23,6 +25,9 @@ import './robotStatus.css';
 
 export type ReadoutFormat = 'number' | 'bool' | 'text' | 'pose';
 
+/** Where a row's value sits: beside its label (today's look, and the look of a row without the field) or under it. */
+export type ReadoutLook = 'beside' | 'under';
+
 export interface ReadoutItem {
   label: string;
   /** '' = automatic (the row's role bind) or not chosen. */
@@ -34,6 +39,8 @@ export interface ReadoutItem {
   falseText?: string;
   /** Set by a heading bind that fell back to the robot's pose: the value is the pose's heading (radians). */
   fromPose?: boolean;
+  /** Absent (older layouts) is 'beside'. */
+  look?: ReadoutLook;
 }
 
 export interface ReadoutsConfig {
@@ -43,12 +50,12 @@ export interface ReadoutsConfig {
 }
 
 const FORMATS: readonly ReadoutFormat[] = ['number', 'bool', 'text', 'pose'];
+const LOOKS: readonly ReadoutLook[] = ['beside', 'under'];
 
-/** The Setup tab's rows (§6.4), each with an optional bind: the gallery card starts the same way. */
+/** The Setup tab's rows (§6.4; no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
 export function readoutsDefaults(): ReadoutsConfig {
   return {
     items: [
-      { label: 'Status', topic: '', format: 'text' },
       { label: 'Heading', topic: '', format: 'number', units: 'deg', precision: 1 },
       { label: 'Position', topic: '', format: 'pose' },
       { label: 'Tags seen', topic: '', format: 'number', precision: 0 },
@@ -56,12 +63,11 @@ export function readoutsDefaults(): ReadoutsConfig {
       { label: 'Target in view', topic: '', format: 'bool', trueText: 'Yes', falseText: 'No' },
     ],
     roles: [
-      { key: 'items.0.topic', bind: 'status', role: 'status', optional: true },
-      { key: 'items.1.topic', bind: 'heading', optional: true },
-      { key: 'items.2.topic', bind: 'position', optional: true },
-      { key: 'items.3.topic', bind: 'tagCount', optional: true },
-      { key: 'items.4.topic', bind: 'gamePiece', optional: true },
-      { key: 'items.5.topic', bind: 'vision', optional: true },
+      { key: 'items.0.topic', bind: 'heading', optional: true },
+      { key: 'items.1.topic', bind: 'position', optional: true },
+      { key: 'items.2.topic', bind: 'tagCount', optional: true },
+      { key: 'items.3.topic', bind: 'gamePiece', optional: true },
+      { key: 'items.4.topic', bind: 'vision', optional: true },
     ],
   };
 }
@@ -83,19 +89,30 @@ export function itemFor(t: TopicInfo): ReadoutItem {
   return { label, topic: t.name, format, ...(units ? { units } : {}) };
 }
 
-/** The items of a saved config, each with the fields the card needs (older or hand-edited rows are tolerated). */
+/**
+ * The items of a saved config, each with the fields the card needs (older or hand-edited rows are tolerated).  A look
+ * that is not one of LOOKS is dropped, so the row shows beside its label.
+ */
 export function readItems(config: Partial<ReadoutsConfig> | undefined): ReadoutItem[] {
   const raw = Array.isArray(config?.items) ? config.items : [];
   return raw.map((it) => {
     const o = (it && typeof it === 'object' ? it : {}) as Partial<ReadoutItem>;
-    return {
+    const item: ReadoutItem = {
       ...o,
       label: typeof o.label === 'string' ? o.label : '',
       topic: typeof o.topic === 'string' ? o.topic.trim() : '',
       format: FORMATS.includes(o.format as ReadoutFormat) ? (o.format as ReadoutFormat) : 'number',
     };
+    if ('look' in item && !LOOKS.includes(item.look as ReadoutLook)) delete item.look;
+    return item;
   });
 }
+
+/** A row's look: 'beside' unless it was set to 'under'. */
+export const lookOf = (item: ReadoutItem): ReadoutLook => (item.look === 'under' ? 'under' : 'beside');
+
+/** true for the formats whose values are numbers (set in mono so digits line up); words use the UI font. */
+export const monoValue = (format: ReadoutFormat): boolean => format === 'number' || format === 'pose';
 
 /** The row index of an items.N.topic key, or -1. */
 function indexOfKey(key: unknown): number {
@@ -267,7 +284,7 @@ function ReadoutValue({ row }: { row: RowView }) {
     return (
       // Nothing truncates: a value too wide for its row wraps, with the glyph on its first word and the units on its
       // last (non-breaking spaces join them).
-      <span className={`rdout-value mono${tone}`} title={`${full}\n${item.topic}`}>
+      <span className={`rdout-value${monoValue(item.format) ? ' mono' : ''}${tone}`} title={`${full}\n${item.topic}`}>
         {shown.glyph && (
           <span className="rdout-glyph" aria-hidden>
             {shown.glyph}
@@ -320,7 +337,7 @@ export function footSqueezesRows(boxH: number, footH: number): boolean {
   return boxH > 0 && footH > 0 && boxH - footH - FOOT_GAP_PX < MIN_ROWS_PX;
 }
 
-function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
+function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>) {
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
   const topics = useRobot((s) => s.topics);
@@ -416,10 +433,13 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
       <span className="rdout-foot-text" title={`Not sent: ${notSent}`} data-audit-allow-truncate>
         Not sent: {notSent}
       </span>
-      <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
-        <StateIcon name="help" size={14} />
-        Show how
-      </button>
+      {/* A setup helper: none while the layout is locked (run mode); the Not sent line stays. */}
+      {editing && (
+        <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
+          <StateIcon name="help" size={14} />
+          Show how
+        </button>
+      )}
     </div>
   );
   return (
@@ -429,7 +449,7 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
       <div className="rdout-scroll" tabIndex={0} role="group" aria-label="Readouts">
         <dl className="rdout-rows">
           {shownRows.map((r) => (
-            <div key={r.i} className="rdout-row">
+            <div key={r.i} className={lookOf(r.item) === 'under' ? 'rdout-row rdout-under' : 'rdout-row'}>
               <dt className="rdout-label">{r.item.label || 'Unnamed'}</dt>
               <dd className="rdout-dd">
                 <ReadoutValue row={r} />
@@ -452,6 +472,11 @@ const FORMAT_OPTIONS: { value: ReadoutFormat; label: string }[] = [
   { value: 'bool', label: 'Yes or no' },
   { value: 'text', label: 'Text' },
   { value: 'pose', label: 'Position' },
+];
+
+const LOOK_OPTIONS: { value: ReadoutLook; label: string }[] = [
+  { value: 'beside', label: 'Beside the label' },
+  { value: 'under', label: 'Under the label' },
 ];
 
 const TYPES_OF: Record<ReadoutFormat, ('double' | 'boolean' | 'string' | 'double[]')[] | undefined> = {
@@ -607,6 +632,9 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
                     </Field>
                   </FieldGrid>
                 ) : null}
+                <Field label="Look" group>
+                  <Seg label={`${name} look`} value={lookOf(it)} options={LOOK_OPTIONS} onChange={(look) => setItem(i, { look: look === 'under' ? 'under' : undefined })} />
+                </Field>
               </div>
             );
           })}

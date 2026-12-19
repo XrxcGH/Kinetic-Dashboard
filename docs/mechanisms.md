@@ -9,7 +9,7 @@ Kinetic is a practice and pit tool. Mechanism tests run only from a laptop on th
 - The Kinetic robot library that ships with this app, deployed to the robot. It adds the OpMode **Kinetic Mechanism Tuning** (TeleOp, group "Kinetic"). Tests run only while that OpMode is in INIT or running; the page has an **INIT Mechanism Tuning** button for it. With an older library, the Safety card says the robot code does not list it.
 - The robot's configuration names for the mechanism's motors (and its limit switch or servo, if any). The [Hardware](hardware.md) page lists them and can check each motor first.
 - A charged battery: tests do not start below 12.0 V, and the robot warns below 12.5 V.
-- The mechanism free to move through its whole travel, the robot on blocks for anything that spins, and one person at the laptop with a hand near **STOP** or **Esc**.
+- The mechanism free to move through its whole travel, the robot on blocks for anything that spins, and the Driver Hub in your hand while tests run.
 - The desktop app and your project folder, to write the class into your code. In a web browser you can run every step and copy the class instead.
 
 To try it without a robot, run the simulator with its mechanisms (`--profile mechanisms`; see **Simulator** in the Kinetic repository's `robot/README.md`). It has a two-motor lift with a limit switch, an arm, a wrist servo, a launcher flywheel, and a turret on a slip ring. Add `--physics-flywheel` and the launcher takes a game-piece load, so a burst shows speed dips.
@@ -31,11 +31,11 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 
 | Part | What it shows |
 |---|---|
-| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. |
-| Mechanism cards | One card per mechanism with its type and status (calibrated, checked, tuned, saved), plus **New mechanism**. |
+| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. With nothing open yet, **Open project folder** (desktop app only) and **Open from the robot** (while a robot is connected) open the project with the mechanisms set up before. |
+| Mechanism cards | One card per mechanism with its type and status (calibrated, checked, tuned, saved), plus **New mechanism**. With no mechanisms yet, the page shows the six steps and a **New mechanism** button instead. |
 | Steps (left) | **Type**, **Devices**, **Calibrate**, **Check**, **Tune**, and **Save**, each with an icon and words: done, needs attention, blocked, to do, not needed for this type, or locked. |
-| Step body (middle) | The step's cards. A robot test is a card: what will move and how far, the power cap, the inputs with their limits, a hold-to-run button, then the result with the values it found, or the reason it stopped and a fix. |
-| Safety (right) | Competition mode, the robot connection, whether **Kinetic Mechanism Tuning** is ready, the battery, the power cap, the soft limits, and **Robot on blocks / mechanism free to move**. |
+| Step body (middle) | The step's cards. A robot test is a card: what will move and how far, the power cap, the inputs with their limits, its **Start** (and its own **STOP** while its countdown or run is going), then the result with the values it found, or the reason it stopped and a fix. |
+| Safety (right) | Competition mode, the robot connection, whether **Kinetic Mechanism Tuning** is ready, the battery, the gamepad remote, the power cap, the soft limits, and **Robot on blocks / mechanism free to move**. |
 | STOP and status | **STOP** is always on screen, with what the robot is doing and any fault (with **Clear**). |
 | Live | The mechanism's position, velocity, and applied volts, from the running test or from the hardware monitor. |
 | Live view (Calibrate) | A drawing of the mechanism that follows the robot (see [The mechanism view](#the-mechanism-view)). |
@@ -44,7 +44,7 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 
 Every guard is enforced on the robot; the page only shows it.
 
-- **Hold to run.** Every powered test runs only while you hold its button (or hold **Enter** on it). Letting go, **STOP**, or **Esc** anywhere on the page stops it. Space never stops a test.
+- **Start and stop.** One click starts a test. A test that moves starts after a short countdown, then runs until it ends; any key, a click, **STOP**, or gamepad **X** stops it, and **STOP** on the Driver Hub always works. The sweep stops with **Esc** or **STOP**, so its Mark buttons stay usable, and **Jog** still runs only while you hold it. The first test that moves in each app session asks you to practice stopping once. See [Starting and stopping a test](tuning.md#starting-and-stopping-a-test). With **Require holding the button** on in **Run options**, every powered test runs only while you hold its button (or **Enter**).
 - **Heartbeat.** The app tells the robot every 100 ms that it is still there. With no word for 250 ms, the robot sets every output to zero.
 - **Power cap.** Tests use at most 40% of full power (or the lower **Max power in your code** from Calibrate). The nudge uses at most 35%, and jogging at most 20%.
 - **Soft limits.** A lift, arm, or turret needs soft limits before it is driven under closed-loop control, and no test drives past them. A limit switch blocks its end too.
@@ -54,7 +54,7 @@ Every guard is enforced on the robot; the page only shows it.
 - **Time cap.** Every test has one; a step on a mechanism with hard stops gets 4 s.
 - **Restore.** Each test records every motor's run mode, direction, and zero-power behavior, sets RUN_WITHOUT_ENCODER and BRAKE (FLOAT while the mechanism is moved by hand), and puts all three back when the test ends, faults, or the OpMode stops. Nothing on the robot changes for good.
 
-The page also refuses to start a test while it is not connected to the live robot (a replay does not count), while competition mode is on, while **Kinetic Mechanism Tuning** is not in INIT or running, or while **Robot on blocks / mechanism free to move** is not checked.
+The page also refuses to start a test while it is not connected to the live robot (a replay does not count), while competition mode is on, or while **Kinetic Mechanism Tuning** is not in INIT or running. While **Robot on blocks / mechanism free to move** is not checked, a powered test's Start reads **Free to move: start**: pressing it checks the box and starts the test (with **Require holding the button**, check the box first). A run above the test power cap (**Max speed** at 100%, or a burst with a raised power limit) needs the box checked first, then reads **Allow full power: start** once per app session, and its countdown says **Full power**.
 
 ## Type
 
@@ -88,12 +88,12 @@ Calibrate finds where zero and the far end are, so positions can be in inches or
 
 | Card | What you do |
 |---|---|
-| **Sweep by hand** | Nothing is powered: the motors float while you move the mechanism from end stop to end stop. Press **Mark zero** at the bottom (or start), **Mark top** at the far end (**Mark far end** on a turret), and, on an arm, **Mark horizontal** with the arm level and pointing forward. The marks come from the encoder's live reading. |
+| **Sweep by hand** | Nothing is powered: press **Start the sweep**, and the motors float while you move the mechanism from end stop to end stop. Press **Mark zero** at the bottom (or start), **Mark top** at the far end (**Mark far end** on a turret), and, on an arm, **Mark horizontal** with the arm level and pointing forward. Each Mark button has a timed twin, such as **Mark zero in 5 s**, that marks after a countdown so you can get to the mechanism first. The marks come from the encoder's live reading. The sweep shows as a band at the top, so the page stays usable; press **STOP** when you are done. |
 | **Can't move it by hand: jog it with the motors at low power** | Hold to jog it slowly up or down (at most 20% power) and mark zero and the top as you reach them. Until both are marked, it stays inside a window of 300 ticks either side of where the first jog started (you can widen it). |
 | **Marks and travel** | Type how far it moved from Zero to Top (for example 27 in, or 120°). Kinetic works out the ticks per unit. Sweep twice: the two sweeps must agree within 3%. |
 | **Soft limits** | The lower and upper limits, and **Max power in your code**. Kinetic proposes limits 3% inside each end stop (**Use the proposal**). Tests and the generated code never drive past them. |
 
-A lift or arm under gravity falls when its power is cut: hold it while you sweep.
+A lift or arm under gravity falls when its power is cut: hold it while you sweep, and use the timed Mark buttons to reach it first.
 
 For **servo positions**, Calibrate uses the **Kinetic Device Tester** OpMode instead (the card has the button that INITs it): find the servo's safe range with the [servo range finder](hardware.md#servo-range-finder), and name the positions your code uses (they become the class's setpoints). You can also type the range.
 
@@ -101,9 +101,9 @@ For **servo positions**, Calibrate uses the **Kinetic Device Tester** OpMode ins
 
 Check confirms every direction before any tuning. Directions are never flipped for you: **Reverse** is a button you press.
 
-1. **Run mode**: nothing moves. Kinetic reads the run mode your code left on each motor. Kinetic's gains need RUN_WITHOUT_ENCODER (see [Run mode](#run-mode)). Run your own OpMode once first to see the mode it leaves, then INIT **Kinetic Mechanism Tuning**.
-2. **Nudge**: each motor alone, then all of them together, until the encoder moves a little (at most 35% power and 5% of the travel). A lift or arm starts at its lower stop, records half a second of drift, and nudges upward only. Then answer the question (for example **Did the lift move up?**). When your eyes and the encoder disagree, the card shows both and asks for a new nudge after you fix it. A follower that turns the other way alone is named, with **Reverse**.
-3. **Checks**: the self-test suite, about 20 to 40 seconds of holding. Each line is pass, warning, fail, or skipped, with a fix:
+1. **Run mode**: **Read the modes** starts at once, and nothing moves. Kinetic reads the run mode your code left on each motor. Kinetic's gains need RUN_WITHOUT_ENCODER (see [Run mode](#run-mode)). Run your own OpMode once first to see the mode it leaves, then INIT **Kinetic Mechanism Tuning**.
+2. **Nudge**: press **Nudge**, and it moves each motor alone, then all of them together, until the encoder moves a little (at most 35% power and 5% of the travel). A lift or arm starts at its lower stop, records half a second of drift, and nudges upward only. Then answer the question (for example **Did the lift move up?**). When your eyes and the encoder disagree, the card shows both and asks for a new nudge after you fix it. A follower that turns the other way alone is named, with **Reverse**.
+3. **Checks**: **Run the checks** runs the self-test suite, about 20 to 40 seconds. Each line is pass, warning, fail, or skipped, with a fix:
 
 | Check | What it checks |
 |---|---|
@@ -147,7 +147,7 @@ A lift, arm, turret, or flywheel also gets **Measure automatically** and a flywh
 | **Run 2 of 3: quick step up (dynamic)** | A sudden constant push. **Volts** (4 V for a flywheel, 3.5 V for a lift or an arm, and 2 V for a turret) and **Duration** (1 s, 2 s for a flywheel). On a lift, arm, or turret, Kinetic lowers the volts so it travels less than 40% of the way to the soft limit. | How fast it gathers speed: kA. |
 | **Run 3 of 3: quick step down (dynamic)** | The same push the other way. A turret or flywheel says "forward" and "in reverse". | Both directions in the fit, so friction and gravity can be told apart. |
 
-Hold the button through each run; letting go, **Esc**, or **STOP** ends it, and every [safety guard](#safety) applies. Each run waits for the one before it ("Run the slow ramp first."), and each runs once until you press **Reset**, which forgets the runs so each can run again. The list under the title says, for each of the four parts, **Not run yet**, how many samples were used ("120 of 150 samples used"), or **No usable samples**.
+**Start all three** (**Free to move: start all three** while the box is not checked) runs them in order, with a short countdown before each; each run also has its own Start (**Slow ramp** and the two **Quick step** buttons). Any key, a click, **STOP**, or gamepad **X** ends a run, and every [safety guard](#safety) applies. On an arm under gravity, which falls back to its lower soft limit after the quick step up, the sequence pauses before run 3: raise the arm, then press **Continue**, and run 3 starts after its countdown. **STOP** or **Esc** during the pause ends the sequence. Each run waits for the one before it ("Run the slow ramp first."), and each runs once until you press **Reset**, which forgets the runs so each can run again. The list under the title says, for each of the four parts, **Not run yet**, how many samples were used ("120 of 150 samples used"), or **No usable samples**.
 
 **Measured values** appears when a run has samples:
 
@@ -168,7 +168,7 @@ For a flywheel, two more cards sit under the panel.
 
 **kP starting point (heuristic)** is kP = τ·α²/K for a **Speed-up α** you type (a range is shown; the default is the middle). It is a heuristic to start from, not a measured value: tune kP live with a game piece loaded. **Use this kP** sets it.
 
-**Spin-down (coast)** spins the wheel up (**Spin-up volts**, **Spin-up time**), cuts the power with the motors floating, and records the spin-down (**Coast time**). Keep holding the button while it coasts. The **Spin-down** card then fits slowing = a·v + b·v² and says how long the wheel takes to reach half speed and a tenth of its speed, and how many turns it makes on the way, next to the times it measured. A verdict flags a poor fit, or a run that ended before a tenth of the speed.
+**Spin-down (coast)** spins the wheel up (**Spin-up volts**, **Spin-up time**), cuts the power with the motors floating, and records the spin-down (**Coast time**). Press **Spin up and coast**, and keep hands and game pieces clear of the wheel until it reads **Done**. The **Spin-down** card then fits slowing = a·v + b·v² and says how long the wheel takes to reach half speed and a tenth of its speed, and how many turns it makes on the way, next to the times it measured. A verdict flags a poor fit, or a run that ended before a tenth of the speed.
 
 ## Save
 
@@ -289,20 +289,20 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 
 ## Flywheel tools
 
-**Flywheel tools (optional)** is a group of cards at the bottom of a flywheel's Tune step. They shoot a burst of game pieces and show how far the wheel dips and how fast it recovers, check that your shot counter counted every piece, watch the wheel move between speeds, and find the hub's PIDF starting point from its top speed. The burst and max speed spin the wheel fast: put the robot on blocks or aim the wheel into a net, and have a mentor set the **Power cap** each one asks for. Every card needs the motors and the encoder ticks per wheel turn, and most need kV or kP from the ramp first.
+**Flywheel tools (optional)** is a group of cards at the bottom of a flywheel's Tune step. They shoot a burst of game pieces and show how far the wheel dips and how fast it recovers, check that your shot counter counted every piece, watch the wheel move between speeds, and find the hub's PIDF starting point from its top speed. The burst and max speed spin the wheel fast: put the robot on blocks or aim the wheel into a net, and start with a low **Power limit**. A run above the 40% test cap asks for **Allow full power: start** once per app session. Every card needs the motors and the encoder ticks per wheel turn, and most need kV or kP from the ramp first.
 
 | Card | What it does |
 |---|---|
-| **Burst (dip, recovery, and shot detection)** | Holds the **Shot speed**, feeds the **Game pieces** (3 by default) one every **Time between feeds** (1 s), and measures each dip and recovery. **At-speed band** (±5%) is what counts as at speed, and **Feeder push** is how long the feeder runs for each piece. The **Feeder** is its motor, its servo, or **By hand** (the progress line says when to feed). |
-| **Counted versus fed** | After a burst, compares what you fed with your shot counter (a topic with the `launchCount` role). Nothing moves. The same check is **Counted versus fed** in the [Check step](#check). |
-| **Exercise (the scripted pattern)** | Ramps up to the **Top speed** you type, coasts, ramps down, then steps among 60%, 80%, and 100% of it (**Hold at each**), timing every move. It takes about 20 seconds and uses the live gains, so change a gain between runs and compare the tables. |
-| **Two targets (near and far shot)** | One button switches the wheel between a **Near shot speed** and a **Far shot speed** you type, so you see how fast it recovers between a near and a far shot. |
-| **Max speed (hub PIDF starting point)** | Runs at the power you type until the speed is steady (at most 5 s), then coasts. |
+| **Burst (dip, recovery, and shot detection)** | **Run the burst** holds the **Shot speed**, feeds the **Game pieces** (3 by default) one every **Time between feeds** (1 s), and measures each dip and recovery. **At-speed band** (±5%) is what counts as at speed, and **Feeder push** is how long the feeder runs for each piece. The **Feeder** is its motor, its servo, or **By hand (the progress line says when)**; fed by hand, the countdown is longer so you can walk to the robot. |
+| **Counted versus fed** | **Check the count**, after a burst, compares what you fed with your shot counter (a topic with the `launchCount` role). Nothing moves. The same check is **Counted versus fed** in the [Check step](#check). |
+| **Exercise (the scripted pattern)** | **Exercise** ramps up to the **Top speed** you type, coasts, ramps down, then steps among 60%, 80%, and 100% of it (**Hold at each**), timing every move. It takes about 20 seconds and uses the live gains, so change a gain between runs and compare the tables. |
+| **Two targets (near and far shot)** | **Switch between them** switches the wheel between a **Near shot speed** and a **Far shot speed** you type, so you see how fast it recovers between a near and a far shot. |
+| **Max speed (hub PIDF starting point)** | **Find max speed** runs at the **Power (start low)** you type (100% by default) until the speed is steady (at most 5 s), then coasts. |
 
 **Burst results.** The card lists the time to the at-speed band, the time to the first shot, the mean and worst dip, the mean recovery, shots per second, the first-shot overshoot, and the shot speed, then a table, **Each dip the encoder saw**, with how long the wheel took to get back in band after each piece. Two cards follow:
 
 - **Suggested at-speed band** gives the band below and above the target, and a floor in the mechanism's units per second, as twice the ripple the wheel showed while it held the speed before the first feed, kept between 2% and 15%. These are Kinetic design values, not sourced. **Copy** puts a line such as `.atSpeedBand(0.05, 0.1, 20)` on the clipboard to add to your `KineticMechanismControl` setup.
-- **Shot detection (dip calibration)** suggests a **Dip threshold** (about half the median dip), a **Refractory time** (about 0.7 × the time between feeds), and a **Spin-up ignore window** (1.5 × the time to the band), for a shot counter that counts dips. These too are Kinetic design values. The card says what a counter with these values would have counted on this burst. **Write into your code** shows the `@KineticTunable` number fields the robot sends, lets you pick the field that holds each value, and then writes through [Write to code](tuning.md#keep-or-undo), which shows each line first and keeps a backup. Without such fields it says to mark your counter's values `@KineticTunable`.
+- **Shot detection (dip calibration)** suggests a **Dip threshold** (about half the median dip), a **Time between shots** (about 0.7 × the time between feeds), and a window to **Ignore shots while it spins up** (1.5 × the time to the band), for a shot counter that counts dips. These too are Kinetic design values. The card says what a counter with these values would have counted on this burst. **Write into your code** shows the `@KineticTunable` number fields the robot sends, lets you pick the field that holds each value, and then writes through [Write to code](tuning.md#keep-or-undo), which shows each line first and keeps a backup. Without such fields it says to mark your counter's values `@KineticTunable`.
 
 **Max speed** shows **Hub PIDF starting point (hub units, not Kinetic volts gains)**: **F**, **P** (F ÷ 10), **I** (P ÷ 10), **D** (0), the max speed used, and the battery volts. F is 32,767 ÷ the max ticks per second, as inferred from FIRST Global's worked example, not verified as a formula, and whether the hub's F compensates for the battery voltage is not verified either. A run below full power says F comes out too high. Hub PIDF changes do not last through a hub power cycle: set them in every OpMode. Kinetic never turns its volts gains into these.
 
@@ -330,9 +330,9 @@ On the [Test Day](test-day.md) page, the **Mechanism checks** card runs the same
 | **Encoder alive** fails | The encoder cable is unplugged, or the wrong motor is marked **Encoder**. | Check the cable is in the same port number as the motor, and mark the motor whose encoder measures the mechanism. |
 | The hold probe says it never drifted down | Friction, a spring, or surgical tubing holds it up. | Check it moves freely by hand, then probe again. |
 | The hold volts change along the travel | A spring or surgical tubing pulls on it. | Tune at the height you score from, or remove the spring and probe again. |
-| A test stops with "released" | You let go of the hold button. | Keep holding the button (or **Enter**) until the test finishes. |
+| A test stops with "released" | You let go of the hold button (**Jog**, or any test with **Require holding the button** on). | Keep holding the button (or **Enter**) until the test finishes. |
 | Measure automatically says kA is unreliable | The mechanism reaches speed too fast for the 50 ms velocity windows, or a belt or string is loose. | Check for a loose belt or string, then run the three runs again. |
 | Measure automatically says the travel was too short | Fewer than 30 samples could be fitted. | Run the three runs again with more travel; until then, kS and kG come from the hold probe. |
-| A test does not start | See the Safety card: the robot is not connected, **Kinetic Mechanism Tuning** is not in INIT, the battery is below 12.0 V, or the on-blocks box is not checked. | Fix what the card names. |
+| A test does not start | See the Safety card: the robot is not connected, **Kinetic Mechanism Tuning** is not in INIT, the battery is below 12.0 V, or (with **Require holding the button** on) the on-blocks box is not checked. | Fix what the card names. |
 
 For the robot's own messages, see [Troubleshooting](troubleshooting.md).

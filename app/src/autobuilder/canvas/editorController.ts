@@ -44,6 +44,8 @@ import {
 import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan, type RoutePlanView } from '../../field/routePlan';
+import { currentPathfind, drawPathfindLive, pathfindTrail } from '../../field/pathfindDraw';
+import { PATHFIND_TOPICS, pathfindText, plannedPath } from '../../field/pathfindLive';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { cssVar, useTheme } from '../../lib/theme';
 import { numArray } from '../../lib/num';
@@ -353,7 +355,7 @@ export class FieldEditorController {
     this.unsub.push(
       useRobot.subscribe((s, prev) => {
         if (s.values === prev.values && s.status === prev.status && s.topics === prev.topics) return;
-        const keys = [AUTO_TOPICS.pose, AUTO_TOPICS.target, AUTO_TOPICS.status, AUTO_TOPICS.name, AUTO_TOPICS.path];
+        const keys = [AUTO_TOPICS.pose, AUTO_TOPICS.target, AUTO_TOPICS.status, AUTO_TOPICS.name, AUTO_TOPICS.path, AUTO_TOPICS.trajectory, PATHFIND_TOPICS.status, PATHFIND_TOPICS.goal, PATHFIND_TOPICS.run];
         if (s.status !== prev.status || keys.some((k) => s.values[k] !== prev.values[k])) this.schedule();
       }),
     );
@@ -1250,7 +1252,10 @@ export class FieldEditorController {
         // the route layer already numbers every step (drives included) and names the paths; hovering a path shows
         // its name and time next to the pointer
         const hovered = this.hover?.kind === 'autoPath' && this.hover.path === d.path && this.hover.node.join('.') === d.node.join('.');
-        if (hovered) this.autoHoverText = `Path ${k + 1}: ${d.path} · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s · double-click to edit`;
+        if (hovered)
+          this.autoHoverText = d.pathfind
+            ? `${d.path} · a preview: the robot plans this path when the step starts · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s`
+            : `Path ${k + 1}: ${d.path} · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s · double-click to edit`;
       });
     this.autoKinds = kinds;
     // explicit starting pose: draggable, with a rotation knob when selected
@@ -1417,11 +1422,18 @@ export class FieldEditorController {
   private drawLive(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors) {
     const r = useRobot.getState();
     if (r.status !== 'connected' && r.source !== 'replay') return;
+    // a pathfind leg the robot planned (pathfindTo or a Pathfind to step) shows whatever file is open: its path has no
+    // file of its own; a failed one shows its goal until the next leg or OpMode
+    const pf = currentPathfind(m.S);
+    if (pf) {
+      const planned = pf.status === 'running' ? plannedPath(r, m.S) : [];
+      drawPathfindLive(ctx, m.view, pf, { P: C.P, goalInk: C.P.text, trailInk: C.live, plannedInk: C.P.text2, planned, trail: pathfindTrail(m.S) });
+    }
     const status = r.values[AUTO_TOPICS.status];
     if (status !== 'running') return;
     const name = m.am ? r.values[AUTO_TOPICS.name] : r.values[AUTO_TOPICS.path];
     const mine = m.am ? m.am.name : m.pm?.name;
-    if (!mine || name !== mine) return;
+    if (!(pf && pf.status === 'running') && (!mine || name !== mine)) return;
     const rw = m.project.robot.widthIn + 2 * m.project.robot.bumperIn;
     const rl = m.project.robot.lengthIn + 2 * m.project.robot.bumperIn;
     const draw = (topic: string, label: string, ghost: boolean) => {
@@ -1440,6 +1452,8 @@ export class FieldEditorController {
     const P = C.P;
     const notes: NoteLine[] = [];
     if (m.pm?.trajError) notes.push({ text: `Cannot build the trajectory: ${m.pm.trajError}`, color: P.text, icon: 'warn' });
+    const pf = currentPathfind(m.S);
+    if (pf?.status === 'failed') notes.push({ text: pathfindText(pf), color: P.text, icon: 'warn' });
     if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
     const hint = TOOL_HINT[m.s.tool];
     if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. Esc to stop.`, color: P.text });
@@ -1960,7 +1974,7 @@ export class FieldEditorController {
         const dx = q.x - a.x;
         const dy = q.y - a.y;
         const heading = wrapDeg(Math.atan2(dy, dx) * (180 / Math.PI) + (d.which === 'prev' ? 180 : 0));
-        this.dragReadout = `heading ${fmt(heading, 0)}° · ${fmt(Math.sqrt(dx * dx + dy * dy))} in${mv.alt ? ' · free' : ''}`;
+        this.dragReadout = `Heading ${fmt(heading, 0)}° · ${fmt(Math.sqrt(dx * dx + dy * dy))} in${mv.alt ? ' · free' : ''}`;
         return;
       }
       case 'rotKnob':
@@ -1983,7 +1997,7 @@ export class FieldEditorController {
           const i = d.which === 'start' ? 0 : pm.doc.waypoints.length - 1;
           this.edit('path', pm.name, (p) => (p[key].rotationDeg === r ? p : { ...p, [key]: { ...p[key], rotationDeg: r } }), { ...g, select: { kind: 'waypoint', index: i, handle: 'anchor' } });
         }
-        this.dragReadout = `rotation ${fmt(r, 0)}°`;
+        this.dragReadout = `Rotation ${fmt(r, 0)}°`;
         return;
       }
       case 'rotTarget':
@@ -2027,7 +2041,7 @@ export class FieldEditorController {
         let q = this.toDoc(pm, { x: disp.x - d.dx, y: disp.y - d.dy });
         q = mv.shift ? this.snapDoc(m, pm, q, -1).p : { x: round3(q.x), y: round3(q.y) };
         this.edit('path', pm.name, (p) => updateItem(p, 'pointTowardsZones', d.index, { x: q.x, y: q.y }), { ...g, select: { kind: 'pointTowardsZone', index: d.index } });
-        this.dragReadout = `aim (${fmt(q.x)}, ${fmt(q.y)}) in`;
+        this.dragReadout = `Aim (${fmt(q.x)}, ${fmt(q.y)}) in`;
         return;
       }
       case 'startPose':
@@ -2044,12 +2058,12 @@ export class FieldEditorController {
           const raw = { x: p.x - d.dx, y: p.y - d.dy };
           const q = this.snapProject(m, raw, mv.shift);
           next = { ...shown, x: q.x, y: q.y };
-          this.dragReadout = `start (${fmt(q.x)}, ${fmt(q.y)}) in`;
+          this.dragReadout = `Start (${fmt(q.x)}, ${fmt(q.y)}) in`;
         } else {
           let r = angleBetween(shown, p);
           r = mv.shift ? snapAngleDeg(r) : Math.round(wrapDeg(r) * 10) / 10;
           next = { ...shown, rotationDeg: r };
-          this.dragReadout = `rotation ${fmt(r, 0)}°`;
+          this.dragReadout = `Rotation ${fmt(r, 0)}°`;
         }
         const stored = flip ? flipPose(flip, m.project.frame, S, next) : next;
         const rounded = { x: round3(stored.x), y: round3(stored.y), rotationDeg: Math.round(stored.rotationDeg * 10) / 10 };
@@ -2091,7 +2105,7 @@ export class FieldEditorController {
         d.end = this.snapProject(m, m.pinv(mv.x, mv.y), mv.shift);
         const dx = d.end.x - d.start.x;
         const dy = d.end.y - d.start.y;
-        this.dragReadout = d.kind === 'draftRect' ? `${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))} in` : `radius ${fmt(Math.sqrt(dx * dx + dy * dy))} in`;
+        this.dragReadout = d.kind === 'draftRect' ? `${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))} in` : `Radius ${fmt(Math.sqrt(dx * dx + dy * dy))} in`;
         return;
       }
       case 'measure': {
@@ -2559,7 +2573,7 @@ function roundWaypoint(p: KPath, i: number): KPath {
 }
 
 function shapeReadout(shape: KKeepOut['shape']): string {
-  if (shape.type === 'circle') return `center (${fmt(shape.cx)}, ${fmt(shape.cy)}) · radius ${fmt(shape.r)} in`;
+  if (shape.type === 'circle') return `Center (${fmt(shape.cx)}, ${fmt(shape.cy)}) · radius ${fmt(shape.r)} in`;
   if (shape.type === 'rect') return `${fmt(shape.w)} × ${fmt(shape.h)} in · ${fmt(shape.rotationDeg, 0)}°`;
   return `${shape.points.length} corners`;
 }
