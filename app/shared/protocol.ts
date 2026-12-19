@@ -693,7 +693,10 @@ export type KCommandNode =
   | { type: KGroupType; children: KCommandNode[] } // deadline: the first child is the deadline
   | { type: 'path'; path: string }
   | { type: 'named'; name: string }
-  | { type: 'wait'; seconds: number };
+  | { type: 'wait'; seconds: number }
+  // plan a path at run time from where the robot is to KProject.linkedWaypoints[waypoint] facing rotationDeg (project
+  // frame, the drawn alliance; flipped like the paths), around the AUTO no-go areas, and follow it
+  | { type: 'pathfind'; waypoint: string; rotationDeg: number };
 
 /** <name>.kauto */
 export interface KAuto {

@@ -48,7 +48,9 @@
     "rotation": { "kP": 3, "kI": 0, "kD": 0 },
     "feedforward": { "kV": 0, "kA": 0, "kStatic": 0 }
   },
-  "linkedWaypoints": {},
+  "linkedWaypoints": {
+    "Launch spot": { "x": 57.924, "y": 18 }
+  },
   "keepOut": [
     {
       "id": "preset-hive",

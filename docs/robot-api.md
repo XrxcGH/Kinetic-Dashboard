@@ -1996,6 +1996,10 @@ You can build your own command tree from Auto Builder files and start it with `K
 
 The `pathfindTo` goal is in the project frame, for the project's drawn alliance, and is flipped like the paths for the other alliance. A goal that cannot be reached is reported as a warning and the command ends without moving; a goal the robot is already at is skipped. Read the path files during INIT (`pathCommand` and `autoCommand` read them when called).
 
+An auto file can do the same with a **Pathfind to waypoint** step (`{ "type": "pathfind", "waypoint": "Launch spot", "rotationDeg": 90 }`): the goal is the project's linked waypoint of that name, read when the step starts, and the step uses the AUTO-only no-go areas too (see [Pathfind to a waypoint](auto-builder.md#pathfind-to-a-waypoint)). A missing waypoint is an error when the auto loads.
+
+While a pathfind leg runs, the dashboard's fields show the planned path (`Field/AutoTrajectory`), the goal, and the trail driven since the leg started, from the `Kinetic/Auto/Pathfind/*` topics below. Call `KineticAuto.update()` every loop, as in the example, so the pose and the trail are published.
+
 ```java
 // Auto: run an auto file, then drive to the park spot around anything in the way
 KineticAuto.start(KineticCommands.sequential(
@@ -2032,6 +2036,10 @@ Points are in the robot code's field frame (`Kinetic.setFieldFrame`, else Pedro)
 | `Kinetic/Auto/Error/X`, `/Y`, `/Rotation`, `/Distance` | number | Following error (in, in, degrees, in). |
 | `Kinetic/Auto/Commands`, `Kinetic/Auto/Autos` | text list | Registered named commands, and the autos on the robot. |
 | `Kinetic/Auto/Warnings` | text list | Unknown commands, collisions, and load errors. |
+| `Kinetic/Auto/Pathfind/Goal` | number list | The running pathfind leg's goal, `[x, y, headingRad]`, flipped for the alliance; empty when the goal is unknown. |
+| `Kinetic/Auto/Pathfind/Status` | text | `running`, `finished`, `failed`, `interrupted`, or `idle` (a new OpMode). |
+| `Kinetic/Auto/Pathfind/Error`, `Kinetic/Auto/Pathfind/Name` | text | Why the leg failed (else empty), and the linked waypoint of a **Pathfind to waypoint** step (empty for `pathfindTo`). |
+| `Kinetic/Auto/Pathfind/Run` | number | Counts pathfind legs, so a new leg to the same goal starts a new trail. |
 | `Auto/Routine`, `Auto/Alliance` | chooser | The auto and alliance choosers. |
 
 ### Where the robot finds the files
