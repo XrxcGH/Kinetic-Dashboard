@@ -128,7 +128,11 @@ export function validationPaths(follower: ValidationFollower, drive: DriveKind):
   return follower === 'kinetic' ? validationRuns(drive) : [...TEAM_FOLLOWER_PATHS[follower]];
 }
 
-/** The validation run's own params: the path, and the team's follower when it is not the Kinetic follower. */
+/**
+ * The validation run's own params: the path, and the team's follower when it is not the Kinetic follower.  The page
+ * keeps the path in params.run; a robot that reads the solo run descriptor (library 1.9.3 or later) gets it as
+ * params.path instead, with params.run the descriptor (tuning/soloRun.ts soloStartParams, DriveFollowTests.pathName).
+ */
 export function validationParams(follower: ValidationFollower, path: ValidationRun): Record<string, unknown> {
   return follower === 'kinetic' ? { run: path } : { run: path, follower };
 }

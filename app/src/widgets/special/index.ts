@@ -18,9 +18,11 @@ import { mechanismViewWidget } from './MechanismViewWidget';
 import { hubHealthWidget } from './HubHealthWidget';
 import { linkPowerWidget } from './LinkPowerWidget';
 import { wheelVectorsWidget } from './WheelVectorsWidget';
+import { field3dWidget } from './Field3dWidget';
 
 export const specialWidgets: WidgetDefinition[] = [
   fieldWidget,
+  field3dWidget,
   cameraWidget,
   limelightWidget,
   shotTableWidget,

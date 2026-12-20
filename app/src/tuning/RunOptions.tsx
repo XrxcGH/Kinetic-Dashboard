@@ -1,9 +1,12 @@
 // "Run options" on a test card (SOLO-TESTING-SPEC §2.10): the app setting `tests.run`, so no Settings page edit is
 // needed.  A disclosure button opens a small panel in place (no floating layer, so nothing clips).  It is disabled while
-// a countdown or a run is active, so nothing can change the kind of a run under way.
+// a countdown or a run is active, so nothing can change the kind of a run under way.  When the robot's code calls
+// Kinetic.tuning.requireHold(true), "Require holding the button" shows on and locked with one line saying why; the stored
+// setting stays as it was (SOLO-TESTING-SPEC §5 Phase C).
 import { useId, useState } from 'react';
-import { RUN_DEFAULTS, STAND_BACK_CHOICES, WALK_UP_RANGE, setRunSettings, useRunSettings, type RunSettings } from './runSettings';
+import { RUN_DEFAULTS, STAND_BACK_CHOICES, WALK_UP_RANGE, setRunSettings, useRobotHoldRequired, useStoredRunSettings, type RunSettings } from './runSettings';
 import { prepareCues } from './runCues';
+import { ROBOT_REQUIRES_HOLD } from './soloRun';
 
 export interface RunOptionsProps {
   /** A countdown or a run is active. */
@@ -11,7 +14,8 @@ export interface RunOptionsProps {
 }
 
 export function RunOptions({ disabled }: RunOptionsProps) {
-  const s = useRunSettings();
+  const s = useStoredRunSettings();
+  const robotHold = useRobotHoldRequired();
   const [open, setOpen] = useState(false);
   const id = useId();
   const set = (patch: Partial<RunSettings>) => void setRunSettings(patch);
@@ -34,10 +38,15 @@ export function RunOptions({ disabled }: RunOptionsProps) {
       {shown && (
         <div className="tc-opts-panel" id={`${id}-panel`} role="group" aria-label="Run options">
           <label className="tc-opt">
-            <input type="checkbox" checked={s.requireHold} onChange={(e) => set({ requireHold: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={s.requireHold || robotHold}
+              disabled={robotHold}
+              onChange={(e) => set({ requireHold: e.target.checked })}
+            />
             <span>
               Require holding the button
-              <span className="tc-opt-hint">Tests that move run only while you hold Start; letting go stops them.</span>
+              <span className="tc-opt-hint">{robotHold ? ROBOT_REQUIRES_HOLD : 'Tests that move run only while you hold Start; letting go stops them.'}</span>
             </span>
           </label>
           <label className="tc-opt">

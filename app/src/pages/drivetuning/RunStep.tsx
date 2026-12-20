@@ -30,7 +30,7 @@ import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveDa
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
 import { drivePage, useDrivePage, type RunRecord } from './pageStore';
 import { DRIVE_TUNING_PAGE, driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
-import { baseParams, hardwareCheck, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
+import { baseParams, hardwareCheck, laneDistanceFor, laneDistanceReason, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
 import { SpaceCard, SpaceGlance } from './SpaceCard';
 import { isFullPower, isPowered, requiredVariants, rrGainProblems, runCardParams, spaceArea, spaceText, TEST_INFO, variantsFor } from './testPlan';
 import {
@@ -304,7 +304,10 @@ function TestCard({
   const ffTurn = isFfTurnVariant(test, variant);
   const ffTurnLibrary = useRobot((s) => s.hello?.features?.driveFfTurn === true);
   // --- end d3-ff ---
-  const [distance, setDistance] = useState('');
+  const [typedDistance, setDistance] = useState('');
+  // Setup's clear floor answer sets the lane distance while the field is empty; a typed value still wins (SOLO §4.3).
+  const laneIn = laneDistanceFor(test, variant, setup?.clearFloorIn);
+  const distance = typedDistance.trim() === '' && typeof laneIn === 'number' ? String(laneIn) : typedDistance;
   const [powerCap, setPowerCap] = useState('');
   const [tape, setTape] = useState(() => tapePrefill(test));
   const [windowS, setWindowS] = useState('5');
@@ -401,7 +404,9 @@ function TestCard({
       ? `The power cap must be above 0 and at most ${capMax}.`
       : numOrUndef(distance) !== undefined && !((numOrUndef(distance) as number) > 0)
         ? 'The clear floor ahead must be above 0.'
-        : null;
+        : laneIn === null && !typedDistance.trim()
+          ? laneDistanceReason(test, variant, setup?.clearFloorIn)
+          : null;
   const turnReason = ffTurn ? ffTurnBlocked({ libraryHasTurn: ffTurnLibrary, kALinear: known['kA.Vin2'] }) : null; // d3-ff
   const blockedReason = gateReason ?? turnReason ?? nameProblem ?? fieldProblem;
   const powered = isPowered(test, variant);
@@ -516,7 +521,7 @@ function TestCard({
             <div className="dt-form-grid">
               <label className="dt-field">
                 <span>Clear floor ahead (in)</span>
-                <input className="input small" inputMode="decimal" placeholder={`${info.defaultDistanceIn} (default)`} value={distance} onChange={(e) => setDistance(e.target.value)} disabled={locked} />
+                <input className="input small" inputMode="decimal" placeholder={typeof laneIn === 'number' ? `${laneIn} (fits your floor)` : `${info.defaultDistanceIn} (default)`} value={typedDistance} onChange={(e) => setDistance(e.target.value)} disabled={locked} />
               </label>
             </div>
           )}

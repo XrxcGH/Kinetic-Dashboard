@@ -1,0 +1,199 @@
+/* 3D Field page sources (G47, SourceBar.tsx): one row of source chips and Run sim in the page header, the drop target,
+   the wrong-season line, and the sim command fields in Settings > Project. Theme tokens only, so both modes and custom
+   theme colors follow. A chip's state is its word; the dot only repeats it. */
+.f3-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.f3-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-sm, 28px);
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+.f3-src[data-tone='none'] {
+  padding-left: 11px;
+}
+.f3-src:hover:not(:disabled) {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+.f3-src:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.f3-src:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.f3-src.busy {
+  cursor: progress;
+}
+.f3-src[aria-current='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.f3-src-word {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.f3-src-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  background: transparent;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.f3-src[data-tone='on'] .f3-src-dot {
+  border-color: var(--go);
+  background: var(--go);
+}
+.f3-src[data-tone='busy'] .f3-src-dot {
+  border-color: var(--warn);
+  background: var(--warn);
+  animation: f3-src-breathe 1.2s var(--ease-in-out, ease-in-out) infinite;
+}
+.f3-src[data-tone='found'] .f3-src-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+@keyframes f3-src-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .f3-src[data-tone='busy'] .f3-src-dot {
+    animation: none;
+  }
+}
+
+/* The Last sim run item of the Log… menu: its name under the words. */
+.f3-src-last {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.f3-src-last-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+/* Run sim: the button, the "Set a sim command" link, or the running state with Stop, a little apart from the chips. */
+.f3-run-btn,
+.f3-run-set,
+.f3-run {
+  margin-left: 6px;
+}
+.f3-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+.f3-run-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  animation: f3-src-breathe 1.2s var(--ease-in-out, ease-in-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .f3-run-dot {
+    animation: none;
+  }
+}
+.f3-run-text .mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The first-run question: the command and folder, each on its own line, never cut. */
+.f3-run-confirm p {
+  margin: 0 0 10px;
+}
+.f3-run-confirm dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.f3-run-confirm dt {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.f3-run-confirm dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+/* The wrong-season line under the header. */
+.f3-season .cd-callout-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+}
+.f3-season .cd-callout-body > span {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* Dropping a file on the window: the page dims under one line that says what happens. */
+.f3-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg-2) 72%, transparent);
+  animation: f3-drop-in var(--dur-fast) var(--ease);
+}
+.f3-drop-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: var(--shadow-3);
+}
+@keyframes f3-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Settings > Project: the sim command fields. */
+.f3-set-input {
+  width: min(360px, 100%);
+}

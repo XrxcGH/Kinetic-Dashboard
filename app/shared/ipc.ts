@@ -868,6 +868,30 @@ export interface KineticNativeApi {
     cacheInfo(): Promise<CadCacheInfo>;
     /** Deletes every cached import. */
     cacheClear(): Promise<void>;
+    /**
+     * Imports FIRST's official field CAD for a season preset (item 8 S29, ROBOT3D-SPEC §3c), on this computer only: the
+     * zip from FIRST's download page or the STEP file inside it (absolute path) goes through the same utility process
+     * as cad.import and lands in <userData>/field-cad/official-field-<presetId>-<sha8>.glb and .json.  Kinetic never
+     * ships the CAD.  Progress arrives as 'cad.progress' events with options.jobId; cad.cancel(jobId) stops it.
+     */
+    importOfficialField(path: string, presetId: string, options: OfficialFieldImportOptions): Promise<OfficialFieldImportResult>;
+    /** Whether a preset's official field is imported on this computer, with its size and date. */
+    officialFieldInfo(presetId: string): Promise<OfficialFieldInfo>;
+    /** Deletes a preset's imported official field (its GLB and .json). */
+    officialFieldClear(presetId: string): Promise<void>;
+    /**
+     * Imports an AdvantageScope robot folder (item 8 S25; Robot_<Name>/ with config.json, model.glb, and model_<n>.glb)
+     * in the same utility process: the parts go into the cache like cad.import (preview, Align and save, and Save then
+     * work by its key), and the answer adds the camera points and components to start the robot3d.json with.
+     */
+    importAdvantageScope(folder: string, options: AdvantageScopeImportOptions): Promise<AdvantageScopeImportResult>;
+    /**
+     * Writes the saved model (robot.glb and robot3d.json in options.sourceDir) as an AdvantageScope robot folder,
+     * Robot_<Name>/, into destDir: config.json, model.glb, and model_<n>.glb per component, uncompressed.  An existing
+     * folder of that name is replaced only with options.replace (else the answer is 'confirmReplace' and nothing is
+     * written).  Never writes the official field CAD.
+     */
+    exportAdvantageScope(options: AdvantageScopeExportOptions, destDir: string): Promise<AdvantageScopeExportResult>;
   };
 
   // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
@@ -1056,7 +1080,7 @@ export interface KineticNativeEvents {
   /** The client's connection state changed. */
   'pedroAutoTune.state': PedroAutoTuneState;
   // --- cad --- (events; item 8 S9)
-  /** A stage of a cad.import, cad.reprocess, or cad.export job. */
+  /** A stage of a cad.import, cad.reprocess, cad.export, or cad.importOfficialField job. */
   'cad.progress': CadProgressEvent;
 }
 
@@ -1263,7 +1287,21 @@ export interface CadExportOptions {
   compression?: 'meshopt' | 'none';
   /** The GLB file name (default robot.glb); robot3d.json is written next to it. */
   fileName?: string;
+  /**
+   * Parts that stay their own nodes instead of joining their color (the components' parts of the sidecar being saved;
+   * an existing robot3d.json's component parts stay their own nodes too).
+   */
+  keepParts?: string[];
+  /**
+   * The align step's choices (item 8 S16, W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
+   * import.  Absent: the default alignment (the file's units or a guess, its up axis, +X forward, the lowest point as
+   * the floor, and the frame center at the origin).
+   */
+  alignment?: CadExportAlignment;
 }
+/** CadExportOptions.alignment: alignModel's input (shared/cad/align.ts AlignInput) without the geometry the worker reads. */
+export type CadExportAlignment = Partial<Pick<import('./cad/align').AlignInput, 'units' | 'upAxis'>> &
+  Pick<import('./cad/align').AlignInput, 'forward' | 'floorOffsetIn' | 'trackingOffset' | 'centerIn'>;
 export interface CadExportResult {
   status: 'ok' | 'canceled';
   glbPath?: string;
@@ -1296,6 +1334,77 @@ export interface CadProgressEvent {
   /** Simplifying: which try. */
   attempt?: number;
 }
+/** cad.importOfficialField's options. */
+export interface OfficialFieldImportOptions {
+  /** The caller's id for this import: cad.cancel(jobId) and the 'cad.progress' events use it. */
+  jobId: string;
+  /** The user accepted the memory warning of an earlier 'confirmMemory' result. */
+  allowLowMemory?: boolean;
+}
+/**
+ * The end of cad.importOfficialField.  confirmMemory: as for cad.import (nothing ran; call again with allowLowMemory).
+ * Refusals (not a field CAD zip or STEP file, a destination inside a project or repository) are thrown errors.
+ */
+export type OfficialFieldImportResult =
+  | { status: 'ok'; info: OfficialFieldInfo }
+  | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
+  | { status: 'canceled' };
+/** A preset's official field on this computer (cad.officialFieldInfo). */
+export interface OfficialFieldInfo {
+  presetId: string;
+  /** True when the GLB and its .json are in <userData>/field-cad. */
+  cached: boolean;
+  /** The GLB (meters, in the official CAD's own frame; the renderer places it with the preset's officialCad map). */
+  glbPath?: string;
+  /** The GLB and the .json together. */
+  bytes?: number;
+  /** When it was imported (ms since the epoch). */
+  modified?: number;
+  triangles?: number;
+  /** The imported file's name (the zip or the STEP file). */
+  sourceName?: string;
+  /** The first 8 hex digits of the STEP file's sha256. */
+  sha8?: string;
+}
+/** cad.importAdvantageScope's options. */
+export interface AdvantageScopeImportOptions {
+  /** The caller's id for this import: cad.cancel(jobId) and the 'cad.progress' events use it. */
+  jobId: string;
+  /** Default 'medium'; the folder's disableSimplification makes it 'original'. */
+  quality?: CadQuality;
+  /** The user accepted the memory warning of an earlier 'confirmMemory' result. */
+  allowLowMemory?: boolean;
+}
+/**
+ * What an AdvantageScope folder brings besides the parts, in its own robot frame (inches from the published pose on the
+ * floor, +X forward, +Y left, +Z up): its cameras as camera points, and its components (each "Component <n>", turning
+ * about +Z through its zeroed origin, with no robot value yet), in the folder's order.
+ */
+export interface AdvantageScopeSeed {
+  name: string;
+  pois: import('./robot3d').Poi[];
+  components: import('./robot3d').Component[];
+  /** Plain sentences about values the folder had wrong (a default was used for each). */
+  warnings: string[];
+}
+/** The end of cad.importAdvantageScope: as cad.import, plus the seed and the quality used. */
+export type AdvantageScopeImportResult =
+  | (Extract<CadJobResult, { status: 'ok' }> & { quality: CadQuality; seed: AdvantageScopeSeed })
+  | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
+  | { status: 'canceled' };
+/** cad.exportAdvantageScope's options. */
+export interface AdvantageScopeExportOptions {
+  jobId: string;
+  /** The folder of the saved model (robot.glb and robot3d.json; modelStore.ts saveFolderFor). */
+  sourceDir: string;
+  /** Replace an existing Robot_<Name> folder (the user said yes to 'confirmReplace'). */
+  replace?: boolean;
+}
+/** The end of cad.exportAdvantageScope: the folder written and its files, or the question before a replace. */
+export type AdvantageScopeExportResult =
+  | { status: 'ok'; folder: string; files: string[]; bytes: number }
+  | { status: 'confirmReplace'; folder: string }
+  | { status: 'canceled' };
 
 // --- template --- (types; item 9 S14)
 
@@ -1366,4 +1475,132 @@ export interface VideoSidecarInfo {
   indexFile: string;
   bytes: number;
   frames: number;
+}
+
+// --- g47-play --- (G47 Run sim on the 3D Field page; electron/ipc/simRun.ts builds it, registered in ipc/index.ts)
+// The project's sim command (Settings > Project, saved on this laptop per project folder) runs in the project folder as
+// an argument list: never a shell string. A Gradle wrapper named first (gradlew, ./gradlew, or gradlew.bat) runs the
+// platform's wrapper with the build's JDK; on Windows a .bat or .cmd runs through cmd.exe, so its arguments must be
+// plain words (SIM_CMD_ARG_RE). One run at a time; Stop and quitting Kinetic end its whole process tree. When it ends,
+// the newest .wpilog that appeared in the named log folder after the start is its "Last sim run".
+// The namespace is added to KineticNativeApi by declaration merging, so the contract stays one block.
+
+/** What the renderer asks to run: the project folder, the command as arguments, and the log folder inside it. */
+export interface SimRunStart {
+  /** Absolute project folder: the working folder of the run. */
+  dir: string;
+  /** The command and its arguments, as the user wrote them (parseSimCommand). */
+  argv: string[];
+  /** Folder of the run's .wpilog files, relative to `dir` ('' = none). */
+  logDir?: string;
+}
+
+/** A .wpilog the run wrote. */
+export interface SimRunLog {
+  path: string;
+  name: string;
+  size: number;
+  /** Modification time (ms). */
+  modified: number;
+}
+
+export interface SimRunStatus {
+  /** idle = never ran since Kinetic started; exited = the last run ended (by itself or by Stop). */
+  state: 'idle' | 'running' | 'exited';
+  dir: string;
+  argv: string[];
+  /** Wall-clock ms. */
+  startedAt: number | null;
+  endedAt: number | null;
+  /** Exit code once ended (null while running or when it never started). */
+  exitCode: number | null;
+  /** The run ended because of Stop (or Kinetic quitting). */
+  stopped: boolean;
+  /** Why the run could not start or failed to run, in plain words. */
+  error: string | null;
+  /** The run's log (set when it ends and a new .wpilog is in the log folder). */
+  lastLog: SimRunLog | null;
+}
+
+export interface KineticNativeApi {
+  simRun: {
+    /** Starts the run (rejects while one is running, or when the command or folder is not valid). */
+    start(opts: SimRunStart): Promise<SimRunStatus>;
+    /** Stops the run and its process tree (no-op when none runs). */
+    stop(): Promise<SimRunStatus>;
+    status(): Promise<SimRunStatus>;
+    /** The last `lines` lines the run printed (stdout and stderr together; default 40, at most 300). */
+    output(lines?: number): Promise<string[]>;
+    /** The local port where a Kinetic host answers /api/info (5810, then 5812), or null. */
+    probe(): Promise<number | null>;
+  };
+}
+
+/** Arguments a cmd.exe run (.bat or .cmd) may take: plain words, paths, and Gradle -P/-D flags, nothing cmd.exe expands. */
+export const SIM_CMD_ARG_RE = /^[A-Za-z0-9_:.\-=/@+,\\]+$/;
+/** A file older than the run's start by up to this much still counts (file system clock rounding). */
+export const SIM_LOG_SLACK_MS = 2000;
+/** Lines of output kept for status and errors. */
+export const SIM_OUTPUT_LINES = 300;
+
+/**
+ * A command line as arguments: split at spaces; "double" or 'single' quotes keep spaces in one argument (backslashes
+ * stay as written, for Windows paths). An error for an empty command or an unclosed quote.
+ */
+export function parseSimCommand(text: string): { argv: string[] } | { error: string } {
+  const argv: string[] = [];
+  let cur = '';
+  let inArg = false;
+  let quote: '"' | "'" | null = null;
+  for (const ch of text.trim()) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      inArg = true;
+    } else if (/\s/.test(ch)) {
+      if (inArg) argv.push(cur);
+      cur = '';
+      inArg = false;
+    } else {
+      cur += ch;
+      inArg = true;
+    }
+  }
+  if (quote) return { error: `The command has an unclosed ${quote === '"' ? 'double' : 'single'} quote.` };
+  if (inArg) argv.push(cur);
+  if (!argv.length || !argv[0]) return { error: 'The command is empty.' };
+  if (argv.some((a) => a.includes('\0') || /[\r\n]/.test(a))) return { error: 'The command has a character that is not allowed.' };
+  return { argv };
+}
+
+/** The arguments as one line for people (an argument with a space is shown in double quotes). */
+export function simCommandText(argv: readonly string[]): string {
+  return argv.map((a) => (a === '' || /\s/.test(a) ? `"${a}"` : a)).join(' ');
+}
+
+/** true when the first argument names the project's Gradle wrapper (gradlew, ./gradlew, .\gradlew, or gradlew.bat). */
+export function isGradleWrapperArg(a: string): boolean {
+  return /^(\.[\\/])?gradlew(\.bat)?$/i.test(a);
+}
+
+/** The log folder as a relative path inside the project ('' for none), or an error for one that leaves the project. */
+export function checkSimLogDir(v: unknown): { dir: string } | { error: string } {
+  const s = typeof v === 'string' ? v.trim().replace(/\\/g, '/').replace(/\/+$/, '') : '';
+  if (!s) return { dir: '' };
+  if (s.startsWith('/') || /^[A-Za-z]:/.test(s) || s.split('/').some((p) => p === '..') || s.includes('\0')) {
+    return { error: 'The log folder must be a folder inside the project folder, such as build/sim-runs.' };
+  }
+  return { dir: s };
+}
+
+/** The run's log: the newest .wpilog of `files` changed at or after the run started (null when none). */
+export function pickSimRunLog<T extends { name: string; modified: number }>(files: readonly T[], startedAt: number): T | null {
+  let best: T | null = null;
+  for (const f of files) {
+    if (!/\.wpilog$/i.test(f.name) || !(f.modified >= startedAt - SIM_LOG_SLACK_MS)) continue;
+    if (!best || f.modified > best.modified) best = f;
+  }
+  return best;
 }

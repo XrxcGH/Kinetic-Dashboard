@@ -28,6 +28,7 @@ import {
   type Field3dPrimitive, type Field3dScene, type Plate3d, type Prism3d, type Tag3d,
 } from './fieldModel';
 import { frameToWorldMatrix } from './sceneFrame';
+import { activeFieldComponents, addFieldComponentsDriver, foundKey, frameToPedroMatrix } from './fieldComponents';
 import { disposeObject, type RenderProfile, type ShadowQuality } from './renderer';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -170,6 +171,14 @@ export function buildFieldMesh(scene: Field3dScene, opts: FieldMeshOptions = {})
   field.matrixAutoUpdate = false;
   field.matrix.fromArray(frameToWorldMatrix(scene.frame, scene.size));
   root.add(field);
+  // QB-G43: the season's field components move these primitives by their ids (first child, so it runs before them)
+  addFieldComponentsDriver({
+    root: field,
+    rootToPedro: frameToPedroMatrix(scene.frame, scene.size),
+    size: scene.size,
+    components: () => activeFieldComponents(scene.presetId, 'generic'),
+    foundKey: foundKey(scene.presetId, 'generic'),
+  });
 
   const partGroups = new Map<FieldMeshPart, Group>();
   const groupFor = (part: FieldMeshPart): Group => {

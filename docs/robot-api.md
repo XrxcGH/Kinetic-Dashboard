@@ -458,6 +458,58 @@ Without lambdas (OnBot Java), pass anonymous `KineticDoubleGetter` and `KineticD
 
 `Kinetic.liveTuning(false)` makes the robot refuse every change from the laptop (numbers, switches, text, choosers, buttons, and tunables, including save and revert) with "Live tuning is locked by the robot code"; inputs keep returning their current values. `Kinetic.liveTuning(true)` unlocks it (the default), and `Kinetic.isLiveTuning()` reads it. The state is published as the read-only topic `Kinetic/LiveTuning` once your code calls `liveTuning`.
 
+### Output cap and hold to run
+
+`Kinetic.tuning` holds two settings for Kinetic's own tests (Drive Tuning, Mechanism Tuning, and the Device Tester) and for [`KineticTestGuard`](#kinetictestguard). Set them once in an `@OnCreateEventLoop` method, so they apply before a tuning OpMode runs:
+
+```java
+@OnCreateEventLoop
+public static void register(Context context, FtcEventLoop eventLoop) {
+    Kinetic.tuning.maxPower(0.8);       // no Kinetic test drives a motor above 0.8
+    Kinetic.tuning.requireHold(true);   // powered tests run only while the button is held in the app
+}
+```
+
+| Call | Does |
+|---|---|
+| `maxPower(x)` | Your robot's output cap: no Kinetic test drives a motor above it, whatever the app asks. Takes 0.1 to 1.0 (a value outside is clamped into it, with a warning in the robot log; `NaN` is ignored). Without it the cap is 0.6. Each test's own cap can only be lower. **Max speed** is exempt from the 0.6 default, not from a cap you set, and the **Burst** feeder stays within the cap. `maxPower()` reads the cap in effect. |
+| `requireHold(true)` | Every powered test runs only while the person holds the button in the app, and the robot refuses a test started any other way (an app too old to say how it started one included). The app shows **Require holding the button** on and locked. |
+| `outputCapLine()` | The line the tuning OpModes show in INIT: "Output cap 0.8", or "Output cap 0.6 (Kinetic default)" with no call. |
+
+### KineticTestGuard
+
+`KineticTestGuard` brings the rules of Kinetic's one-person tests to your own test OpMode. Build one guard per run, wait for A with `confirmed(gamepad1, gamepad2)`, call `arm()`, then call `mustStop(...)` every loop and stop the motors the first time it returns true.
+
+```java
+KineticTestGuard guard = KineticTestGuard.drive(KineticTestGuard.Tier.STAND).timeLimit(8);
+while (opModeIsActive() && !guard.confirmed(gamepad1, gamepad2)) {
+    telemetry.addLine("Stand back, then press A");
+    telemetry.update();
+}
+if (guard.arm()) {
+    while (opModeIsActive()) {
+        double power = guard.clamp(0.4);
+        if (guard.mustStop(gamepad1, gamepad2, power, speedInPerS)) break;
+        drive.setPower(power);
+    }
+}
+drive.setPower(0);
+guard.disarm();
+telemetry.addLine(guard.reason());   // why it stopped or was refused
+```
+
+| Call | Does |
+|---|---|
+| `drive(tier)`, `mechanism(tier, topEncoderSpeed)` | A guard for a drive (speeds in in/s) or a mechanism (encoder ticks/s, with the motor's top speed). The tier sets the default cap: `READ` and `HAND` 0, `WALK` 0.5, `STAND` and `HOLD` the output cap. |
+| `maxPower(p)`, `timeLimit(s)` | A lower cap for this run, and the time limit (10 s by default, at most 600). |
+| `exemptKeys(keys)` | Buttons that do not stop the run (for example `KineticTestGuard.DPAD`). X, B, and BACK always stop it. |
+| `confirmed(g1, g2)` | True once a person presses A. A Kinetic virtual gamepad can stop a run but never confirm one. |
+| `arm()`, `disarm()`, `reason()` | Start the run, end it, and say why it stopped or was refused. `arm()` refuses in competition mode, for a mechanism guard without a top speed, and after a stop until A is pressed again. |
+| `mustStop(g1, g2, power, speed)` | True when the run must stop: X, B, or BACK on either gamepad, another new button press, a power above the cap, the time limit, competition mode, or a stall. A drive test that turns also passes its turn rate. |
+| `clamp(power)` | The power within the cap (0 while not armed). |
+
+A stall is power of 0.3 or more for 0.75 s while a drive moves slower than 1 in/s, or a mechanism turns slower than 2% of its top encoder speed. `confirmed` and `mustStop` allocate nothing and never throw. Use one guard from the OpMode thread.
+
 ## Vision
 
 `Kinetic.vision(name)` returns a `KineticVision`: stage what the camera sees each loop, then `send()`. Each value becomes `<name>/<leaf>` with its role and `meta.group = name`. Only the values you set are published. The [Vision guide](vision.md) covers the rules, the Vision page, MegaTag, and the AprilTag frames.
@@ -1077,6 +1129,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `visionStdDevs` (`VISION_STDDEVS`) | `[x, y, heading]`, inches, inches, and radians | `vision(n).stdDevs` → `n/stdDevs` | Limelight widget's std devs row |
 | `visionCaptureAge` (`VISION_CAPTURE_AGE`) | ms | `vision(n).captureAgeMs` → `n/captureAgeMs` | Field widget's vision ghost (fades by it); Camera widget overlays and Vision page (stale rule); Vision page's Health card |
 | `pipelineIndex` (`PIPELINE_INDEX`) | number | `vision(n).pipeline` → `n/pipeline` | Vision page's Limelight card |
+| `cameraPose` (`CAMERA_POSE`) | `[x, y, z, yaw, pitch]` or `[x, y, z, yaw, pitch, roll]`: a camera's pose relative to the robot, in inches and degrees on the robot frame of [Points of interest](#points-of-interest-kineticrobot); `meta.group` names the camera point when there are several. The layout may still change | your own topic (no builder sets it) | The 3D Field page: places a moving camera (a turret camera) for the Robot camera view and the Camera check |
 | `fusedPose` (`FUSED_POSE`) | pose, in inches and radians, with `meta.frame` | `KineticPoseEstimator.send()` → `Field/<name>` | Field widget: its own labeled trace and marker, never the main pose; Vision page's Fusion card |
 | `visionDecision` (`VISION_DECISION`) | text: `accepted`, or the reason a vision frame was refused | `KineticPoseEstimator.send()` → `<name>/decision` | Vision page's Fusion card; Field widget (what the pose source says) |
 | `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `Kinetic.targetPose` → `Field/Target` (or `Field/<name>`); `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
@@ -1094,6 +1147,8 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
 | `matchAlliance` (`MATCH_ALLIANCE`) | text: `red`, `blue`, or empty while none is known; writable while no OpMode runs | [`Kinetic.alliance()`](#match-alliance) → `Match/Alliance` | The connection bar's alliance chip, which sets the alliance for the Field cards, Practice, Shooter, and the robot |
 | `driveMode` (`DRIVE_MODE`) | text: `field` or `robot` (`meta.request`, `meta.reset`) | [`Kinetic.driveMode()`](#drive-mode) → `Drive/Mode` | The **Drive mode** card on the TeleOp tab |
+
+**Roles for 3D logs.** The 3D Field page also reads the roles `truthPose`, `gamePieces` (with `element` and `alliance`), `fieldComponent` (with `component`), `shotPath`, and `matchPhase` from entry metadata, in place of its log names. They have no `KineticRoles` constant yet; set them with `.role("truthPose")`, or in a WPILOG entry's JSON metadata. See [Log names](field-3d.md#log-names) and [Roles instead of names](field-3d.md#roles-instead-of-names).
 
 `KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
 
@@ -1469,6 +1524,49 @@ public class LiftTestOnBot extends LinearOpMode {
 
 The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too, so its commands can be anonymous classes, but its OpMode is built from Android Studio with the library; writing it in OnBot Java has not been tested.
 
+## Points of interest: KineticRobot
+
+`com.kinetic.KineticRobot` reads the points of interest your team measured on the robot's CAD model on the [3D Field](field-3d.md#points-of-interest) page: the camera, the intake, the shooter exit, the center of mass, and any others. Use them instead of hand-measured constants:
+
+```java
+KineticRobot.Poi cam = KineticRobot.poi("Camera");
+if (cam != null) {
+    cameraForwardIn = cam.xIn;
+    cameraLeftIn = cam.yIn;
+    cameraHeightIn = cam.zIn;
+    cameraPitchDeg = cam.pitchDeg;
+}
+```
+
+| Call | Returns |
+|---|---|
+| `KineticRobot.poi(name)` | The point with this name, or `null` when there is none (or no file). The name matches exactly first, then ignoring case and spaces at either end, then as the point's id. |
+| `KineticRobot.pois()` | Every point, in file order (an empty list when there is no file). |
+| `KineticRobot.reload()` | Reads the file again, for example after a new copy was saved to the robot. |
+| `KineticRobot.parse(json)` | Reads `robot3d.json` text with no robot, for a desktop (JVM) test: a `Parsed` with `ok()`, `error()`, `problemCount()`, `firstProblem()`, `pois()`, and `poi(name)`. It never throws, logs nothing, and does not change what `poi` returns. |
+
+A `KineticRobot.Poi` has `id`, `name`, `type` (`Poi.CAMERA`, `INTAKE`, `SHOOTER_EXIT`, `SENSOR`, `WHEEL`, `CENTER_OF_MASS`, or `CUSTOM`), the position `xIn`, `yIn`, and `zIn`, the direction `yawDeg`, `pitchDeg`, and `rollDeg`, and, for a camera, the field of view `hfovDeg` and `vfovDeg` (`hasFov()` is true; other points have 0 there).
+
+**The file.** The points come from `robot3d.json` (format `kinetic.robot3d/1`), which the 3D Field page saves next to the robot model. Two copies can exist:
+
+| Copy | Where |
+|---|---|
+| Built into the robot app | `TeamCode/src/main/assets/kinetic/robot/robot3d.json` in your project (the APK asset `kinetic/robot/robot3d.json`) |
+| On the robot's storage | `robot/robot3d.json` in Kinetic's storage folder (`/sdcard/FIRST/kinetic/robot/robot3d.json`) |
+
+The storage copy is used when it is newer than the installed robot app (or the app has no copy); otherwise the built-in copy is used. This is the same rule as the [Auto Builder files](#where-the-robot-finds-the-files).
+
+**Units.** Inches and degrees, as stored, in the robot frame: the origin at the tracking point (the point your odometry reports), +X forward, +Y left, and +Z up from the floor. Yaw is counter-clockwise from +X (left positive), pitch is up positive, and roll turns about the point's forward axis.
+
+**Rules.**
+
+- The file is read once, on the first call, and kept; later calls allocate nothing. `reload()` reads it again.
+- A missing file is normal: `poi` returns `null` and nothing is logged.
+- A file that cannot be used (not JSON, not a robot3d file, or a newer format) or that has bad values gives one log line per read. Bad values take their defaults, so one bad value never hides the other points, and unknown keys are ignored.
+- It never throws and is thread-safe.
+- Competition mode reads the same files (matches need the measurements) and sends nothing to the app; its log line goes only to the robot log.
+- The offsets are fixed. A point on a moving part (a camera on a turret, for example) gives its place with that part at its zero. A camera that moves can tell the 3D view where it is now with a topic in the role `cameraPose` (see [Roles](#roles)).
+
 ## Other
 
 | Call | Purpose |
@@ -1477,6 +1575,7 @@ The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too, so 
 | `Kinetic.camera("Arena cam", "http://10.0.0.20:8080/stream.mjpg")` | Adds a camera that already serves an MJPEG stream at an HTTP address, proxied at `/camera/arena-cam`. See [Cameras](#cameras). |
 | `Kinetic.removeCamera("Arena cam")` | Removes a camera added with `camera`; `false` if there was none with that name. |
 | `Kinetic.limelightHost` | The Limelight's address on the hub's USB network (default `172.29.0.1`). See [Cameras](#cameras). |
+| `KineticRobot.parse(json)` | Reads `robot3d.json` text with no robot, for a desktop test of the 3D Field page's points of interest: `ok()`, `error()`, `pois()`, `poi(name)`, and `problemCount()`. Never throws. See [Points of interest: KineticRobot](#points-of-interest-kineticrobot). |
 
 ## Cameras
 

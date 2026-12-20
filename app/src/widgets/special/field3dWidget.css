@@ -1,0 +1,167 @@
+/* 3D Field card (item 8 plan S30, widgets/special/Field3dWidget.tsx). A toolbar row (camera view and the layer menu)
+   over the 3D view, which fills the rest of the card; the layer menu and the notes sit over the view. The label chips
+   repeat the page's .f3-label rules (pages/field3d/field3d.css loads only with the page). Theme tokens only, so both
+   modes and custom theme colors follow. */
+.f3w {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+.f3w-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.f3w-select {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 220px;
+}
+.f3w-layers-btn {
+  flex: none;
+  gap: 6px;
+}
+
+/* ---------------------------------------------------------------- the view */
+.f3w-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.f3w-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--field-bg, var(--bg-2));
+}
+.f3w-view[hidden] {
+  display: none;
+}
+.f3w-view > canvas {
+  position: absolute;
+  inset: 0;
+}
+/* the card's content box hides overflow, so the focus ring is drawn inside the canvas edge */
+.f3w-view > canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.f3w-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.f3w-labels .f3-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: var(--radius-sm);
+  font: 600 var(--t-label, 11px)/1 var(--font-ui, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.f3w-labels .f3-label[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- notes over the view */
+.f3w-notes {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+.f3w-notes:empty {
+  display: none;
+}
+.f3w-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--t-label, 11px);
+  line-height: 1.35;
+  pointer-events: auto;
+}
+.f3w-note svg {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- the layer menu */
+.f3w-menu {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 12px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-2);
+}
+.f3w-layer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--t-body, 13px);
+  cursor: pointer;
+}
+.f3w-layer:hover {
+  background: var(--bg-2);
+}
+.f3w-layer input {
+  flex: none;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- WebGL2 missing */
+.f3w-missing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.f3w-missing > .ws {
+  flex: 1 1 auto;
+}

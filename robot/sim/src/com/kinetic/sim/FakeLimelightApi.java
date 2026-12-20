@@ -71,9 +71,16 @@ final class FakeLimelightApi implements Closeable {
         final double[][] tags;
         /** The robot pose the Limelight reports (FTC frame: x, y in inches, heading in degrees), or null. */
         final double[] robotPose;
+        /** The field's side, inches: {@code botpose_wpiblue} and {@code botpose_wpired} measure from its corners. */
+        final double fieldIn;
 
         Snapshot(long timeMs, boolean valid, double tx, double ty, double ta, double latencyMs, int imageW, int imageH,
                 int[] ids, double[][] tags, double[] robotPose) {
+            this(timeMs, valid, tx, ty, ta, latencyMs, imageW, imageH, ids, tags, robotPose, KineticSim.FIELD);
+        }
+
+        Snapshot(long timeMs, boolean valid, double tx, double ty, double ta, double latencyMs, int imageW, int imageH,
+                int[] ids, double[][] tags, double[] robotPose, double fieldIn) {
             this.timeMs = timeMs;
             this.valid = valid;
             this.tx = tx;
@@ -85,12 +92,16 @@ final class FakeLimelightApi implements Closeable {
             this.ids = ids;
             this.tags = tags;
             this.robotPose = robotPose;
+            this.fieldIn = fieldIn;
         }
     }
 
-    /** Indexes into a {@link Snapshot#tags} row. */
+    /**
+     * Indexes into a {@link Snapshot#tags} row; {@link #ROW_RANGE} is the camera to the tag center (inches) and
+     * {@link #ROW_FIELD_X} to {@code ROW_FIELD_X + 2} the tag center in the sim's field frame (inches).
+     */
     static final int ROW_TX = 0, ROW_TY = 1, ROW_AREA_PX = 2, ROW_X = 3, ROW_Y = 4, ROW_Z = 5, ROW_YAW = 6,
-            ROW_PITCH = 7, ROW_ROLL = 8, ROW_CORNERS = 9, ROW_LENGTH = 17;
+            ROW_PITCH = 7, ROW_ROLL = 8, ROW_CORNERS = 9, ROW_RANGE = 17, ROW_FIELD_X = 18, ROW_LENGTH = 21;
 
     /** Where the server reads the simulator's latest {@link Snapshot}. */
     interface Source {
@@ -307,34 +318,59 @@ final class FakeLimelightApi implements Closeable {
     }
 
     /**
-     * The Limelight's results, with Limelight's JSON key names: {@code pID}, {@code tl}, {@code ts}, {@code v},
-     * {@code tx}, {@code ty}, {@code ta}, {@code botpose} (meters and degrees, FTC frame) with
-     * {@code botpose_tagcount}, and one {@code Fiducial} entry per reported tag ({@code fID}, {@code fam}, {@code tx},
-     * {@code ty}, {@code ta}, {@code txp}, {@code typ}, {@code pts} in image pixels, and {@code t6t_cs}: the tag in
-     * camera space, meters, x right, y down, z forward, then pitch, yaw, and roll in degrees).
+     * The Limelight's results, with Limelight's JSON key names: {@code pID}, {@code pTYPE}, {@code tl},
+     * {@code ts}, {@code v}, {@code tx}, {@code ty}, {@code txnc}, {@code tync}, {@code ta}; {@code botpose} (meters
+     * and degrees, FTC frame: x, y, z, roll, pitch, yaw) with {@code botpose_wpiblue} and {@code botpose_wpired} (the
+     * same pose measured from the field's corners, as Limelight does for its field map: blue from the corner at
+     * negative x and y, red from the opposite corner and turned a half turn), {@code botpose_tagcount},
+     * {@code botpose_span} (meters between the farthest two tags), {@code botpose_avgdist} (meters, camera to tag), and
+     * {@code botpose_avgarea} (percent of the image); and one {@code Fiducial} entry per reported tag ({@code fID},
+     * {@code fam}, {@code tx}, {@code ty}, {@code tx_nocross}, {@code ty_nocross}, {@code ta}, {@code txp},
+     * {@code typ}, {@code pts} in image pixels, and {@code t6t_cs}: the tag in camera space, meters, x right, y down,
+     * z forward, then pitch, yaw, and roll in degrees). The crosshair is the image center (the principal point), so the
+     * no-crosshair angles equal tx and ty.
      */
     Map<String, Object> results(Snapshot s) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
-        m.put("pID", pipeline);
+        int p = pipeline;
+        m.put("pID", p);
+        m.put("pTYPE", PIPELINES[p][1]);
         boolean valid = s != null && s.valid;
         m.put("ts", s == null ? 0 : s.timeMs);
         m.put("tl", s == null ? 0.0 : s.latencyMs);
         m.put("v", valid ? 1 : 0);
         m.put("tx", valid ? round3(s.tx) : 0.0);
         m.put("ty", valid ? round3(s.ty) : 0.0);
+        m.put("txnc", valid ? round3(s.tx) : 0.0);
+        m.put("tync", valid ? round3(s.ty) : 0.0);
         m.put("ta", valid ? round3(s.ta) : 0.0);
         List<Object> fiducials = new ArrayList<Object>();
         if (valid) {
             double imageArea = Math.max(1, (double) s.imageW * s.imageH);
+            double distSum = 0, areaSum = 0, spanIn = 0;
+            int measured = 0;
             for (int i = 0; i < s.ids.length; i++) {
                 double[] r = i < s.tags.length ? s.tags[i] : null;
                 Map<String, Object> f = new LinkedHashMap<String, Object>();
                 f.put("fID", s.ids[i]);
                 f.put("fam", "36H11");
                 if (r != null) {
+                    double ta = 100 * r[ROW_AREA_PX] / imageArea;
+                    measured++;
+                    distSum += r[ROW_RANGE];
+                    areaSum += ta;
+                    for (int j = 0; j < i; j++) {
+                        double[] q = j < s.tags.length ? s.tags[j] : null;
+                        if (q == null) continue;
+                        spanIn = Math.max(spanIn, Math.sqrt(sq(r[ROW_FIELD_X] - q[ROW_FIELD_X])
+                                + sq(r[ROW_FIELD_X + 1] - q[ROW_FIELD_X + 1])
+                                + sq(r[ROW_FIELD_X + 2] - q[ROW_FIELD_X + 2])));
+                    }
                     f.put("tx", round3(r[ROW_TX]));
                     f.put("ty", round3(r[ROW_TY]));
-                    f.put("ta", round3(100 * r[ROW_AREA_PX] / imageArea));
+                    f.put("tx_nocross", round3(r[ROW_TX]));
+                    f.put("ty_nocross", round3(r[ROW_TY]));
+                    f.put("ta", round3(ta));
                     double u = 0, v = 0;
                     List<Object> pts = new ArrayList<Object>();
                     for (int k = 0; k < 4; k++) {
@@ -353,14 +389,36 @@ final class FakeLimelightApi implements Closeable {
                 fiducials.add(f);
             }
             if (s.robotPose != null) {
-                m.put("botpose", new double[]{round3(s.robotPose[0] * METERS_PER_INCH),
-                        round3(s.robotPose[1] * METERS_PER_INCH), 0, 0, 0, round1(s.robotPose[2])});
+                double x = s.robotPose[0], y = s.robotPose[1], yaw = s.robotPose[2], half = s.fieldIn / 2;
+                m.put("botpose", botpose(x, y, yaw));
+                m.put("botpose_wpiblue", botpose(x + half, y + half, yaw));
+                m.put("botpose_wpired", botpose(half - x, half - y, wrapDeg(yaw + 180)));
                 m.put("botpose_tagcount", s.ids.length);
+                m.put("botpose_span", round3(spanIn * METERS_PER_INCH));
+                m.put("botpose_avgdist", measured > 0 ? round3(distSum / measured * METERS_PER_INCH) : 0.0);
+                m.put("botpose_avgarea", measured > 0 ? round3(areaSum / measured) : 0.0);
             }
         }
         m.put("Fiducial", fiducials);
         m.put("simulated", true);
         return m;
+    }
+
+    /** A Limelight botpose array: x, y, z (meters, from inches), roll, pitch, yaw (degrees); the robot is level. */
+    private static double[] botpose(double xIn, double yIn, double yawDeg) {
+        return new double[]{round3(xIn * METERS_PER_INCH), round3(yIn * METERS_PER_INCH), 0, 0, 0, round1(yawDeg)};
+    }
+
+    /** An angle wrapped into (-180, 180], degrees. */
+    static double wrapDeg(double deg) {
+        double d = deg % 360;
+        if (d > 180) d -= 360;
+        if (d <= -180) d += 360;
+        return d;
+    }
+
+    private static double sq(double v) {
+        return v * v;
     }
 
     private static double round1(double v) {

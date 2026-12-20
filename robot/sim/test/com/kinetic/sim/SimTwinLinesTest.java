@@ -40,7 +40,8 @@ public class SimTwinLinesTest {
     public void theLastLineNamesTheDeviceAndThenTheDeadManStop() throws Exception {
         KineticSim s = tester();
         s.testerCommand(Hardware.INTAKE_MOTOR, "power", 1.5);
-        assertEquals("the robot shows the clamped power", Hardware.INTAKE_MOTOR + ": power 1.000", s.testerLast);
+        // solo-c3: the power sent stays within the output cap (0.6, the Kinetic default), as the robot's tester
+        assertEquals("the robot shows the clamped power", Hardware.INTAKE_MOTOR + ": power 0.600", s.testerLast);
         s.testerCommand(Hardware.FLYWHEEL, "velocity", 1000);
         assertEquals(Hardware.FLYWHEEL + ": velocity 1000 ticks/s", s.testerLast);
         s.testerCommand(Hardware.FLYWHEEL, "velocity", 0);

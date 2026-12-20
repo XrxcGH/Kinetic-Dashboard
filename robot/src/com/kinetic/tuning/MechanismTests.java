@@ -4,6 +4,8 @@ import com.kinetic.Kinetic;
 import com.kinetic.KineticGains;
 import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticRoles;
+import com.kinetic.KineticTestGuard;
+import com.kinetic.core.GamepadFeedback;
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
@@ -70,6 +72,31 @@ import java.util.Map;
  * <p><b>Restore.</b> {@code start} calls {@link TuneIO#prepareForTest} on every motor (RUN_WITHOUT_ENCODER, BRAKE, the
  * params' directions); the end of a test (done, fault, or {@code stopOutputs}) zeroes the motors and calls
  * {@link TuneIO#restore} exactly once.
+ *
+ * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C, lane solo-c2b; only when the testStart params carry {@code run},
+ * which the app sends to a robot with {@code hello.features.soloRun}). Without {@code run} nothing below applies.
+ * <ul>
+ *   <li>Each procedure reports its power and encoder speed to the runner's {@link KineticTestGuard}
+ *       ({@link KineticTestRunner.GuardFeed}), which stops a stall: 0.3 power or more for 0.75 s while the encoder
+ *       turns slower than 2% of the motor's top speed. The power reported is the power beyond the gravity hold, and only
+ *       while the test's own stall rule is armed (commanded motion, not stopped by a soft limit or the limit switch), so
+ *       holding a lift or arm still, and the searches for where motion starts (HOLD PROBE, the slow start of RAMP), never
+ *       read as a stall.</li>
+ *   <li>The top speed (encoder ticks/s at the encoder motor) is {@code limits.topTps} when the app sends it, else the
+ *       typed motor's {@code physics.motorOther} free speed times its counts per turn, else the robot configuration's
+ *       motor type ({@link #ratedSpeeds(RatedSpeeds)}, set by the tuning OpMode). A test that drives motors without
+ *       one is refused ({@link #REFUSED_TOP_SPEED}).</li>
+ *   <li>Max speed (the full-power test) waits for a person's A before it spins, and its prompt names the power; the
+ *       wait does not count toward its time cap, and 30 s without A ends the test. Not on held runs.</li>
+ *   <li>After a result, A keeps it ({@code review: "keep"}), X stops the run with {@code review: "again"}, and B or
+ *       BACK with {@code review: "discard"}; with no answer in 20 s the result stands with no review. Only on runs
+ *       started to stand back or walk up, never for SWEEP, JOG, or SETPOINT RUN (their people are at the laptop or
+ *       using A for something else).</li>
+ *   <li>X, B, or BACK on either gamepad stops the run (the runner's guard, and read here too). Only a person's gamepad
+ *       confirms: input from a Kinetic virtual gamepad counts as a stop only.</li>
+ *   <li>SWEEP reads no gamepad at all: in Calibrate, gamepad A marks Zero, Top, and Horizontal in the app.</li>
+ * </ul>
+ * None of this allocates per loop, and none of it acts in competition mode (a solo run stops).
  */
 public final class MechanismTests {
     /** Test kinds this robot runs: Phase 1, then the Phase 2 flywheel and roller tests. */
@@ -200,6 +227,58 @@ public final class MechanismTests {
     public static final double DEFAULT_ALERT_AMPS = PowerGuard.DEFAULT_MOTOR_AMPS;
     /** The current alert must be flagged on this many reads in a row (read every {@link #BATTERY_EVERY} loops). */
     static final int ALERT_READS = 2;
+
+    // ---------------------------------------------------------------- solo rules (SOLO-TESTING-SPEC §5 Phase C)
+
+    /** {@code limits.topTps}: the motor's top encoder speed (ticks/s at the encoder motor) for the solo stall rule. */
+    public static final String TOP_TPS = "topTps";
+    /** A solo run of a test that drives motors is refused without a top speed (see the class comment). */
+    public static final String REFUSED_TOP_SPEED = "Not started: the stall check needs the motor's top speed. Pick "
+            + "the motor model in Kinetic, or set the motor type in the robot's configuration.";
+
+    /**
+     * The rated top encoder speed of a configured motor: ticks/s at its encoder, from the robot configuration's motor
+     * type, or NaN when unknown. The mechanism tuning OpMode sets one over its hardware map; the simulator sets none.
+     */
+    public interface RatedSpeeds {
+        double ratedTicksPerSecond(String motor);
+    }
+
+    private static volatile RatedSpeeds ratedSpeeds;
+
+    /**
+     * Sets the source of rated motor speeds the solo stall rule falls back on ({@link RatedSpeeds}); null clears it. The
+     * mechanism tuning OpMode sets it while it runs.
+     */
+    public static void ratedSpeeds(RatedSpeeds r) {
+        ratedSpeeds = r;
+    }
+
+    /**
+     * The top encoder speed (ticks/s) of {@code c}'s encoder motor for the solo stall rule, or NaN when unknown: the
+     * app's {@code limits.topTps}, else the typed motor's free speed times its counts per output turn
+     * ({@code physics.motorOther}), else the configured motor type ({@link #ratedSpeeds(RatedSpeeds)}).
+     */
+    static double topTps(Config c) {
+        double t = num(c.limits, TOP_TPS, Double.NaN);
+        if (t > 0 && finite(t)) return t;
+        Map<String, Object> other = DriveTests.obj(DriveTests.obj(c.params, "physics"), "motorOther");
+        double rpm = num(other, "freeRpm", Double.NaN), counts = num(other, "encoderCountsPerRev", Double.NaN);
+        if (rpm > 0 && counts > 0) {
+            double v = rpm * counts / 60;
+            if (finite(v)) return v;
+        }
+        RatedSpeeds r = ratedSpeeds;
+        if (r != null && c.motors.length > 0) {
+            try {
+                double v = r.ratedTicksPerSecond(c.motors[c.encoder]);
+                if (v > 0 && finite(v)) return v;
+            } catch (Throwable ignored) {
+                // an unknown rating: the run is refused
+            }
+        }
+        return Double.NaN;
+    }
 
     // ---------------------------------------------------------------- devices
 
@@ -888,7 +967,7 @@ public final class MechanismTests {
      * Shared per-loop machinery for every mechanism test: reads, guards, power cap, sample row, restore, and result. A
      * kind sets {@link #cmd} (per motor channel, power) in {@link #tick()} and returns RUNNING, DONE, or FAULT.
      */
-    abstract static class Proc implements TestProcedure {
+    abstract static class Proc implements TestProcedure, KineticTestRunner.GuardFeed {
         final MechanismTests owner;
         final String kind;
         Map<String, Object> params = Collections.emptyMap();
@@ -939,6 +1018,32 @@ public final class MechanismTests {
         // samples
         final double[] row = new double[COLUMNS.length];
         boolean rowFresh;
+
+        // solo run (params.run): see the class comment; everything below stays idle without it
+        boolean solo;
+        String attend = "";
+        /** The top encoder speed for the stall rule (ticks/s), or NaN; read at the start of a solo run. */
+        double topTps = Double.NaN;
+        /** The runner's time cap less 1 s: the A gate and the review never run into it (solo only). */
+        double wallCapS = Double.POSITIVE_INFINITY;
+        /** Time spent waiting at the A gate (s), not counted toward the test's own time cap. */
+        double pausedS;
+        /** The power the guard sees: the last step's power beyond the gravity hold while the stall rule is armed. */
+        private double feedPower;
+        /** New presses on a person's gamepad this step, and the keys held on any gamepad (KineticTestGuard bits). */
+        int pressed, held;
+        private int personHeld, padPrev1, padPrev2;
+        private boolean padSeeded, cuePending;
+        /** The A gate: waiting, and since when. */
+        boolean gateWaiting;
+        private double gateT0;
+        /** The prompt the progress message shows instead of the phase (the gate, the review), or null. */
+        String prompt;
+        /** After a result: waiting for A, X, or B, since when, the result as it stood, and the answer. */
+        boolean reviewing;
+        private double reviewT0;
+        private Map<String, Object> frozen;
+        String review;
 
         Proc(MechanismTests owner, String kind) {
             this.owner = owner;
@@ -1038,6 +1143,29 @@ public final class MechanismTests {
             return "running";
         }
 
+        /** False for a test that ignores {@code params.run} (SWEEP: in Calibrate, gamepad A belongs to the app's marks). */
+        boolean soloRules() {
+            return true;
+        }
+
+        /** True for a full-power test that waits for a person's A in a solo run before it powers anything (Max speed). */
+        boolean gatedTrials() {
+            return false;
+        }
+
+        /** True when a solo result waits for keep, again, or discard (false for JOG and SETPOINT RUN). */
+        boolean reviewed() {
+            return true;
+        }
+
+        /**
+         * True when this test drives motors, so a solo run needs the top speed for its stall rule. Read after
+         * {@link #begin()}.
+         */
+        boolean movesMotors() {
+            return powered() && cfg != null && cfg.hasMotors();
+        }
+
         // ---------------------------------------------------------------- TestProcedure
 
         @Override
@@ -1063,6 +1191,12 @@ public final class MechanismTests {
                 }
                 parse();
                 timeoutS = cfg.timeoutS > 0 ? Math.min(cfg.timeoutS, TuneLimits.MAX_TIME_CAP_S) : defaultTimeoutS();
+                solo = soloRules() && params.get("run") instanceof Map;
+                if (solo) {
+                    attend = str(DriveTests.obj(params, "run"), "attend", "");
+                    wallCapS = TuneLimits.timeCapS(cfg.limits, LONGEST_DEFAULT_TIMEOUT_S) - 1; // the runner's cap
+                    readPads(); // a button already held at the start is not a press
+                }
                 io = owner.bind(cfg);
                 n = cfg.motors.length;
                 feedCh = cfg.useFeeder && cfg.feederMotor != null ? n : -1;
@@ -1086,6 +1220,10 @@ public final class MechanismTests {
                     hi = cfg.softMax;
                 }
                 begin();
+                if (solo) {
+                    topTps = topTps(cfg);
+                    if (movesMotors() && !(topTps > 0)) throw new IllegalStateException(REFUSED_TOP_SPEED);
+                }
                 zeroAll();
             } catch (Exception e) {
                 safeZero();
@@ -1106,14 +1244,20 @@ public final class MechanismTests {
                 t = nt;
                 loops++;
                 sense();
+                if (reviewing) return reviewStep();
                 if (needsEncoder() && !finite(pos)) {
                     return fail("The encoder on " + cfg.motors[cfg.encoder] + " stopped giving readings; the test "
                             + "stopped.");
                 }
-                if (t >= timeoutS) {
+                if (solo) {
+                    String s = soloStep();
+                    if (s != null) return fail(s);
+                    if (gateWaiting) return gateStep();
+                }
+                if (t - pausedS >= timeoutS || t >= wallCapS) {
                     int r = onTimeout();
                     fillRow();
-                    return finish(r);
+                    return conclude(r);
                 }
                 Arrays.fill(cmd, 0);
                 motion = false;
@@ -1130,8 +1274,11 @@ public final class MechanismTests {
                 } else {
                     zeroAll();
                 }
+                // the guard sees power only where this test's own stall rule is armed, beyond the gravity hold
+                feedPower = r == RUNNING && motion && guardStall && !blockedNow
+                        ? Math.min(Math.abs(power - pw(holdVolts)), Math.abs(power)) : 0;
                 fillRow();
-                if (r != RUNNING) return finish(r);
+                if (r != RUNNING) return conclude(r);
                 return RUNNING;
             } catch (Throwable e) {
                 return fail("The test stopped on an error: " + e);
@@ -1142,7 +1289,13 @@ public final class MechanismTests {
         public synchronized void stopOutputs() {
             safeZero();
             if (started && state == RUNNING) {
-                if (stopIsDone()) {
+                if (reviewing) {
+                    // the runner's guard saw X, B, or BACK first: the key is still held, so it gives the answer
+                    readPads();
+                    review = stopAnswer();
+                    message = null;
+                }
+                if (stopIsDone() && !reviewing) {
                     state = DONE;
                 } else {
                     stopped = true;
@@ -1156,17 +1309,24 @@ public final class MechanismTests {
         @Override
         public synchronized Map<String, Object> result() {
             if (result != null) return result;
-            Map<String, Object> r = Json.obj("test", kind, "mechanism", cfg == null ? null : cfg.name,
-                    "durationS", t, "batteryStartV", d(vStart), "batteryEndV", d(vbatt), "startTicks", d(startRaw),
-                    "endTicks", d(raw));
-            try {
-                if (cfg != null) addResult(r);
-            } catch (Throwable e) {
-                r.put("resultError", String.valueOf(e));
+            Map<String, Object> r;
+            if (frozen != null) { // the result as it stood when the review began
+                r = Json.obj();
+                r.putAll(frozen);
+            } else {
+                r = Json.obj("test", kind, "mechanism", cfg == null ? null : cfg.name, "durationS", t,
+                        "batteryStartV", d(vStart), "batteryEndV", d(vbatt), "startTicks", d(startRaw), "endTicks",
+                        d(raw));
+                try {
+                    if (cfg != null) addResult(r);
+                } catch (Throwable e) {
+                    r.put("resultError", String.valueOf(e));
+                }
             }
             if (message != null) r.put(state == FAULT ? "error" : "note", message);
             if (stopped) r.put("stopped", Boolean.TRUE);
             if (currentOn) r.put("currentAlertA", alertAmps);
+            if (review != null) r.put("review", review);
             if (state != RUNNING) result = r;
             return r;
         }
@@ -1182,11 +1342,13 @@ public final class MechanismTests {
 
         @Override
         public synchronized Map<String, Object> progress() {
-            String name;
-            try {
-                name = phaseName();
-            } catch (Throwable e) {
-                name = "running";
+            String name = prompt;
+            if (name == null) {
+                try {
+                    name = phaseName();
+                } catch (Throwable e) {
+                    name = "running";
+                }
             }
             Map<String, Object> m = Json.obj("message", name, "phase", (double) phase, "positionTicks", raw,
                     "velocityTps", rawVel, "power", power);
@@ -1205,6 +1367,177 @@ public final class MechanismTests {
 
         synchronized boolean isActive() {
             return started && state == RUNNING;
+        }
+
+        // ---------------------------------------------------------------- solo rules (SOLO-TESTING-SPEC §5 Phase C)
+
+        @Override
+        public double guardPower() {
+            return solo && !gateWaiting && !reviewing ? feedPower : 0;
+        }
+
+        @Override
+        public double guardSpeed() {
+            return Math.abs(vel); // encoder ticks/s; NaN (unknown) stays NaN, which the guard counts as not moving
+        }
+
+        @Override
+        public double guardTurnRate() {
+            return Double.NaN;
+        }
+
+        /**
+         * The top encoder speed for the 2% stall rule. A test that drives no motors (an unpowered SWEEP, a servo, the
+         * read-only checks) never feeds a power, so it reports a placeholder above 0 rather than be refused.
+         */
+        @Override
+        public double guardTopSpeed() {
+            return topTps > 0 ? topTps : 1;
+        }
+
+        @Override
+        public boolean guardStallAfterMotion() {
+            return false; // the feed already starts only where this test's own stall rule is armed
+        }
+
+        /** True when a person newly pressed {@code key} (a {@link KineticTestGuard} key bit) on either gamepad this step. */
+        boolean pressedNow(int key) {
+            return (pressed & key) != 0;
+        }
+
+        /**
+         * The A gate (solo runs of a {@link #gatedTrials()} test, not held): the test waits with the motors at zero until
+         * a person presses A, and its phase timer starts then. Call it right after entering the first powered phase, from
+         * {@link #begin()}. The prompt names the power ({@code "at full power"} at 1).
+         */
+        void gateTrial(String label, double atPower) {
+            if (!solo || "hold".equals(attend) || !gatedTrials()) return;
+            gateWaiting = true;
+            gateT0 = t;
+            prompt = "press A to start " + label + (Math.abs(atPower) >= 1 - 1e-9 ? " at full power"
+                    : " at power " + TuneLimits.capText(Math.abs(atPower)));
+            cue();
+        }
+
+        /** Asks for the confirm cue (an event); played on the next solo step, after the runner's own start cue. */
+        void cue() {
+            cuePending = true;
+        }
+
+        private void playCue() {
+            if (!cuePending) return;
+            cuePending = false;
+            try {
+                if (!Kinetic.isCompetitionMode()) GamepadFeedback.cueBoth(GamepadFeedback.Cue.CONFIRM);
+            } catch (Throwable ignored) {
+                // a cue never stops a test
+            }
+        }
+
+        /**
+         * Reads both Driver Station gamepads once: {@link #held} (keys down on any gamepad, a virtual one too) and
+         * {@link #pressed} (new presses on a gamepad a person holds, none while a stop key is down). The first read only
+         * remembers the keys. No allocation.
+         */
+        void readPads() {
+            int b1 = GamepadFeedback.buttons(GamepadFeedback.pad(1)), b2 = GamepadFeedback.buttons(GamepadFeedback.pad(2));
+            int k1 = b1 & KineticTestGuard.ALL_KEYS, k2 = b2 & KineticTestGuard.ALL_KEYS;
+            held = k1 | k2;
+            personHeld = (person(b1) ? k1 : 0) | (person(b2) ? k2 : 0);
+            if (!padSeeded) {
+                padSeeded = true;
+                pressed = 0;
+            } else {
+                pressed = (person(b1) ? k1 & ~padPrev1 : 0) | (person(b2) ? k2 & ~padPrev2 : 0);
+                if ((held & KineticTestGuard.STOP_KEYS) != 0) pressed = 0;
+            }
+            padPrev1 = k1;
+            padPrev2 = k2;
+        }
+
+        private static boolean person(int bits) {
+            return (bits & (GamepadFeedback.NOT_A_PERSON | GamepadFeedback.UNREADABLE)) == 0;
+        }
+
+        /**
+         * The review answer a held stop key gives: a person's B or BACK discards, a person's X runs again; else null (a
+         * Kinetic virtual gamepad's key stops only).
+         */
+        private String stopAnswer() {
+            if ((personHeld & (KineticTestGuard.B | KineticTestGuard.BACK)) != 0) return DriveTests.Proc.REVIEW_DISCARD;
+            if ((personHeld & KineticTestGuard.X) != 0) return DriveTests.Proc.REVIEW_AGAIN;
+            return null;
+        }
+
+        /** The per-loop solo checks before the test's own step; returns a stop reason or null. */
+        private String soloStep() {
+            if (Kinetic.isCompetitionMode()) return KineticTestGuard.STOP_COMPETITION;
+            readPads();
+            if ((held & KineticTestGuard.STOP_KEYS) != 0) return KineticTestGuard.STOP_KEY;
+            playCue();
+            return null;
+        }
+
+        /** One loop of the A gate: motors stay at zero; A starts the test; 30 s without A ends it. */
+        private int gateStep() {
+            if (pressedNow(KineticTestGuard.A)) {
+                gateWaiting = false;
+                pausedS += t - gateT0;
+                prompt = null;
+                phaseT0 = t; // the phase starts now
+            } else if (t - gateT0 >= DriveTests.Proc.GATE_WAIT_S || t >= wallCapS) {
+                message = DriveTests.Proc.GATE_TIMEOUT;
+                return finish(FAULT);
+            }
+            safeZero(); // the motors stay at zero while the gate waits
+            fillRow();
+            return RUNNING;
+        }
+
+        /**
+         * True when a solo result is offered for review on the gamepad: a run started to stand back or walk up (not held,
+         * not a reading, not by hand), with time left before the runner's cap.
+         */
+        private boolean reviewAllowed() {
+            return solo && reviewed() && !"hold".equals(attend) && !"read".equals(attend) && !"hand".equals(attend)
+                    && wallCapS - t >= DriveTests.Proc.REVIEW_MIN_S && !Kinetic.isCompetitionMode();
+        }
+
+        /** Ends the test with {@code r}, or, for a solo result, stops the motors and waits for A, X, or B first. */
+        int conclude(int r) {
+            if (r != DONE || !reviewAllowed()) return finish(r);
+            safeZero();
+            frozen = result(); // still running: not cached; later calls copy it and add the answer
+            restoreOnce(); // the motors are put back as the team's code left them while the person answers
+            reviewing = true;
+            reviewT0 = t;
+            prompt = DriveTests.Proc.REVIEW_PROMPT;
+            cue();
+            return RUNNING;
+        }
+
+        /** One loop of the review: A keeps the result; X, B, or BACK stop with their answer; 20 s keeps it unreviewed. */
+        private int reviewStep() {
+            if (!Kinetic.isCompetitionMode()) {
+                readPads();
+                playCue();
+            }
+            if ((held & KineticTestGuard.STOP_KEYS) != 0) {
+                review = stopAnswer();
+                stopped = true;
+                message = KineticTestGuard.STOP_KEY;
+                return finish(FAULT);
+            }
+            if (pressedNow(KineticTestGuard.A)) {
+                review = DriveTests.Proc.REVIEW_KEEP;
+                return finish(DONE);
+            }
+            if (t - reviewT0 >= DriveTests.Proc.REVIEW_S || t >= wallCapS || Kinetic.isCompetitionMode()) {
+                return finish(DONE);
+            }
+            power = 0; // the motors were zeroed and put back when the review began
+            fillRow();
+            return RUNNING;
         }
 
         // ---------------------------------------------------------------- helpers for the kinds
@@ -1887,6 +2220,11 @@ public final class MechanismTests {
         }
 
         @Override
+        boolean soloRules() {
+            return false; // no gate, no review, no gamepad read: in Calibrate, gamepad A marks in the app
+        }
+
+        @Override
         boolean floatAtStart() {
             return true;
         }
@@ -1972,6 +2310,11 @@ public final class MechanismTests {
         @Override
         double maxCap() {
             return JOG_POWER_CAP;
+        }
+
+        @Override
+        boolean reviewed() {
+            return false; // a positioning move, held at the laptop
         }
 
         @Override
@@ -2828,6 +3171,11 @@ public final class MechanismTests {
         }
 
         @Override
+        boolean reviewed() {
+            return false; // a live-tuning run: the person edits the gains at the laptop between passes
+        }
+
+        @Override
         double defaultTimeoutS() {
             double per = (setpoints == null ? 1 : setpoints.length) * (holdS + 3);
             return Math.min(60, Math.max(TuneLimits.DEFAULT_TIME_CAP_S, per));
@@ -3210,6 +3558,11 @@ public final class MechanismTests {
         }
 
         @Override
+        boolean gatedTrials() {
+            return true; // the full-power test
+        }
+
+        @Override
         void parse() {
             requireMentorAndBlocks();
             parseDirection();
@@ -3234,6 +3587,7 @@ public final class MechanismTests {
         void begin() {
             enter(SPIN);
             resetSteady();
+            gateTrial(shown(), spinPower);
         }
 
         @Override
@@ -3926,6 +4280,16 @@ public final class MechanismTests {
         @Override
         public boolean powered() {
             return cfg == null || cfg.hasMotors();
+        }
+
+        /** Only the checks with a powered move need the top speed (Run mode only reads; Counted vs. fed is no step). */
+        @Override
+        boolean movesMotors() {
+            if (plan == null) return super.movesMotors();
+            for (int s : plan) {
+                if (s != RUN_MODE) return true;
+            }
+            return false;
         }
 
         @Override
