@@ -53,12 +53,15 @@ $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -F
     Where-Object { $_.FullName -notmatch '[\\/]com[\\/]kinetic[\\/]ftc[\\/]' }
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 $sources += Get-ChildItem $tests -Filter *.java -File -Recurse
+# the template profile's RobotConstants (the fixture copy), against the FTC SDK stubs it imports (TemplateProfileTest)
+$constants = Join-Path (Split-Path -Parent $robot) 'app\tests\fixtures\template\RobotConstants.java'
+if (Test-Path $constants) { $sources += Get-Item $constants }
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 $argFile = Join-Path $out 'sources.txt'
 $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
 
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp $cp -d $out "@$argFile"
+& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp $cp -sourcepath (Join-Path $robot 'sdkstubs') -d $out "@$argFile"
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
 if ($fixtures) {

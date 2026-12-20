@@ -1,6 +1,7 @@
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
 # Usage: .\run-sim.ps1 [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
-#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
+#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms|template]
+#          [--motor-catalog <file>]
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
 #          [--headless] [--speed max|<n>] [--physics-flywheel]
@@ -17,6 +18,12 @@
 # simulated lift (liftLeft, liftRight, limit switch liftDown), arm, wrist servo, and launcher on three hubs (the
 # mechanism tests end to end, simFault, and simDrag). --motor-catalog is the motor catalog the physics profiles read
 # (passed automatically as app/shared/motorCatalog.json when that file exists).
+# --profile template is the Kinetic starter template's robot in place of the demo robot: the drive profile's mecanum
+# plant with no game mechanisms, the template's topic names, its OpModes ("TeleOp", "Auto", "Vision check", and
+# "Kinetic Drive Tuning"), and its tunables from app/tests/fixtures/template/RobotConstants.java, which this script then
+# compiles against the FTC SDK stubs in robot/sdkstubs. Its Auto Builder files (robot/sim/assets/template/kinetic) are
+# the default --examples, its default --storage is robot/sim/data/template (so its autos are installed apart from the
+# demo's), and it gets no season pack unless --season is given.
 # The fake team classes in robot/sim/test/com/kinetic/sim/fakes (synthetic, no JUnit) are compiled in too, so a drive
 # test's testRebuild can build them (the app's synthetic projects in app/tests/fixtures/drive/projects hold copies).
 # --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
@@ -117,22 +124,39 @@ $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\adapt') -Filter *.j
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 $fakes = Join-Path $here 'test\com\kinetic\sim\fakes'
 if (Test-Path $fakes) { $sources += Get-ChildItem $fakes -Filter *.java -File -Recurse }
+# --profile template: the template's RobotConstants (the fixture copy), against the FTC SDK stubs it imports
+$simProfile = $null
+for ($i = 0; $i -lt $args.Count - 1; $i++) { if ($args[$i] -eq '--profile') { $simProfile = $args[$i + 1] } }
+$stubArgs = @()
+if ($simProfile -eq 'template') {
+    $constants = Join-Path (Split-Path -Parent $robot) 'app\tests\fixtures\template\RobotConstants.java'
+    if (Test-Path $constants) {
+        $sources += Get-Item $constants
+        $stubArgs = @('-sourcepath', (Join-Path $robot 'sdkstubs'))
+    } else {
+        Write-Host "No $constants here: the template profile runs without the template's tunables."
+    }
+}
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 $argFile = Join-Path $out 'sources.txt'
 $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
 
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d $out "@$argFile"
+& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options @stubArgs -d $out "@$argFile"
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
 $simArgs = @($args)
 # the season pack (one file, read in place) and the demo model's made-up tip counts, unless --season is given; they go
 # first, so a --season-param of the caller's wins
 $season = Join-Path (Split-Path -Parent $robot) 'app\shared\seasons\ftc-2026-biobuzz.season.json'
-if ((-not ($simArgs -contains '--season')) -and (Test-Path $season)) {
+if ((-not ($simArgs -contains '--season')) -and ($simProfile -ne 'template') -and (Test-Path $season)) {
     $simArgs = @('--season', $season, '--season-param', 'firstTipLaunches=5', '--season-param', 'tipThreshold=10') + $simArgs
 }
-if (-not ($simArgs -contains '--storage')) { $simArgs += @('--storage', (Join-Path $here 'data')) }
+if (-not ($simArgs -contains '--storage')) {
+    $data = Join-Path $here 'data'
+    if ($simProfile -eq 'template') { $data = Join-Path $data 'template' }
+    $simArgs += @('--storage', $data)
+}
 $catalog = Join-Path (Split-Path -Parent $robot) 'app\shared\motorCatalog.json'
 if ((-not ($simArgs -contains '--motor-catalog')) -and (Test-Path $catalog)) { $simArgs += @('--motor-catalog', $catalog) }
 & $java -cp $out com.kinetic.sim.KineticSim @simArgs
