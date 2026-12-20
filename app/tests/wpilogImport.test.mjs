@@ -294,19 +294,22 @@ test("another tool's file: the entries Kinetic reads are kept, the rest skipped 
     startRecord(40, '/RealOutputs/Odometry/Robot', 'struct:Pose2d', ''),
     rawRecord(40, 2_000_000, new Uint8Array(24)),
     startRecord(41, '/Camera/Raw', 'raw', ''),
+    startRecord(42, '/RealOutputs/Modules', 'struct:SwerveModuleState[]', ''),
   );
   const rec = wpilogToRecording('other.wpilog', bytes);
-  assert.deepEqual(rec.wpilog.kept, ['/RealOutputs/Flywheel/RPM', 'DS:enabled']);
+  // a WPILib Pose2d struct is imported as a Kinetic pose (G47); other structs and raw are still skipped
+  assert.deepEqual(rec.wpilog.kept, ['/RealOutputs/Flywheel/RPM', 'DS:enabled', '/RealOutputs/Odometry/Robot']);
   assert.deepEqual(
     rec.wpilog.skipped.map((x) => x.name),
-    ['/RealOutputs/Odometry/Robot', '/Camera/Raw'],
+    ['/Camera/Raw', '/RealOutputs/Modules'],
   );
   for (const x of rec.wpilog.skipped) assert.match(x.reason, /Kinetic does not read type/);
   assert.equal(rec.wpilog.extraHeader, 'AdvantageKit');
-  const topics = rec.entries[0].m.topics.map((t) => [t.name, t.type]);
+  const topics = rec.entries[0].m.topics.map((t) => [t.name, t.type, t.kind]);
   assert.deepEqual(topics, [
-    ['RealOutputs/Flywheel/RPM', 'double'],
-    ['DS:enabled', 'boolean'],
+    ['RealOutputs/Flywheel/RPM', 'double', undefined],
+    ['DS:enabled', 'boolean', undefined],
+    ['RealOutputs/Odometry/Robot', 'double[]', 'pose'],
   ]);
   // the recording starts at the first sample (2 s into the file), not at the file's 0
   assert.equal(rec.entries[0].lt, 2000);

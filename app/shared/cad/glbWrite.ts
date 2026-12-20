@@ -9,6 +9,11 @@
  *   back and AdvantageScope's convention still holds.
  * - Every component part (`components`: the parts that move, for articulation) as its own node at the scene's top level,
  *   under its own name.
+ * - Every component of `componentGroups` (item 8 S24, K12-04) as ONE node at the scene's top level, named after the
+ *   component, with its parts joined: one mesh whose parts keep their colors as vertex colors (`COLOR_0`, linear, on a
+ *   white material), or with `componentColors: 'perColor'` one primitive per color with that color's material (the
+ *   AdvantageScope export, S25). The node's extras carry `kineticComponent` (the name) and `parts`, so the 3D view finds
+ *   it whatever the loader does to node names. A part in two components belongs to the first.
  * - One material per color: base color converted from the document's sRGB to glTF's linear values, not metallic,
  *   roughness 0.8 (`fieldcad/tool/glb.mjs`), double-sided so a model with a few flipped triangles shows no holes.
  * - Positions scaled to meters (glTF's unit) from `MeshDoc.units` unless `scale` is given. Normals are written for every
@@ -47,9 +52,19 @@ export function metersPerUnit(units: LengthUnits | null): number {
   return units ? METERS_PER[units] : 1;
 }
 
+/** One articulated component for `GlbWriteOptions.componentGroups`: its name and its parts (`MeshPart.name`). */
+export interface GlbComponentGroup {
+  name: string;
+  parts: readonly string[];
+}
+
 export interface GlbWriteOptions {
   /** Part names that move (articulated components): each becomes its own top-level node. */
   components?: Iterable<string>;
+  /** Components written as one node each, their parts joined (see the file comment). */
+  componentGroups?: readonly GlbComponentGroup[];
+  /** How a component group keeps its parts' colors: vertex colors (default) or one primitive per color. */
+  componentColors?: 'vertex' | 'perColor';
   /** Quantize and meshopt-compress (C8). Default true. */
   compress?: boolean;
   /** Factor applied to every position. Default `metersPerUnit(doc.units)`. */
@@ -93,12 +108,23 @@ export async function writeGlb(doc: MeshDoc, options: GlbWriteOptions = {}): Pro
   const components = new Set(options.components ?? []);
   // Decided for the whole model before merging: mergeByColor drops normals from the parts it joins.
   const writeNormals = options.normals ?? doc.parts.some((p) => p.normals !== undefined);
+  // Which group each grouped part belongs to (the first group that lists it).
+  const groupOf = new Map<string, number>();
+  const groups = options.componentGroups ?? [];
+  groups.forEach((g, k) => {
+    for (const name of g.parts) if (!groupOf.has(name)) groupOf.set(name, k);
+  });
 
   // Static parts of one color join; NOSIMPLIFY parts and components stay whole.
-  const grouped = mergeByColor(doc, { keep: components });
+  const grouped = mergeByColor(doc, { keep: [...components, ...groupOf.keys()] });
   const statics: MeshPart[] = [];
   const moving: MeshPart[] = [];
-  for (const p of grouped.parts) (components.has(p.name) ? moving : statics).push(p);
+  const members: MeshPart[][] = groups.map(() => []);
+  for (const p of grouped.parts) {
+    const k = groupOf.get(p.name);
+    if (k !== undefined) members[k].push(p);
+    else (components.has(p.name) ? moving : statics).push(p);
+  }
 
   const gltf = new Document();
   gltf.setLogger(new Logger(Logger.Verbosity.ERROR));
@@ -157,6 +183,50 @@ export async function writeGlb(doc: MeshDoc, options: GlbWriteOptions = {}): Pro
     scene.addChild(nodeFor(p));
     nodes.push(info(p, 'component'));
   }
+  const perColor = options.componentColors === 'perColor';
+  let white: Material | null = null;
+  const vertexMaterial = (): Material => {
+    white ??= gltf.createMaterial('Vertex colors').setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(0.8).setDoubleSided(true);
+    return white;
+  };
+  const primitiveFor = (list: readonly MeshPart[], colors: boolean) => {
+    const g = joinGeometry(list, scale, writeNormals, colors);
+    const prim = gltf
+      .createPrimitive()
+      .setMaterial(colors ? vertexMaterial() : material(list[0].color))
+      .setAttribute('POSITION', gltf.createAccessor().setType('VEC3').setArray(g.positions).setBuffer(buffer))
+      .setIndices(gltf.createAccessor().setType('SCALAR').setArray(g.indices).setBuffer(buffer));
+    if (g.normals) prim.setAttribute('NORMAL', gltf.createAccessor().setType('VEC3').setArray(g.normals).setBuffer(buffer));
+    if (g.colors) prim.setAttribute('COLOR_0', gltf.createAccessor().setType('VEC3').setArray(g.colors).setBuffer(buffer));
+    return prim;
+  };
+  groups.forEach((g, k) => {
+    const list = members[k];
+    if (!list.length) return;
+    const mesh = gltf.createMesh(g.name);
+    if (perColor) {
+      const byColor = new Map<string, MeshPart[]>();
+      for (const p of list) {
+        const key = colorKey(p.color);
+        const same = byColor.get(key);
+        if (same) same.push(p);
+        else byColor.set(key, [p]);
+      }
+      for (const same of byColor.values()) mesh.addPrimitive(primitiveFor(same, false));
+    } else mesh.addPrimitive(primitiveFor(list, true));
+    const sources = list.flatMap((p) => p.sources ?? [p.name]);
+    scene.addChild(gltf.createNode(g.name).setMesh(mesh).setExtras({ kineticComponent: g.name, parts: sources }));
+    let triangles = 0;
+    for (const p of list) triangles += partTriangles(p);
+    nodes.push({
+      name: g.name,
+      kind: 'component',
+      color: [list[0].color[0], list[0].color[1], list[0].color[2]],
+      triangles,
+      noSimplify: list.some((p) => p.noSimplify),
+      sources,
+    });
+  });
 
   const io = new WebIO().setLogger(new Logger(Logger.Verbosity.ERROR));
   if (compress) {
@@ -172,6 +242,43 @@ export async function writeGlb(doc: MeshDoc, options: GlbWriteOptions = {}): Pro
   let triangles = 0;
   for (const n of nodes) triangles += n.triangles;
   return { bytes, size: bytes.byteLength, large: bytes.byteLength > GLB_WARN_BYTES, triangles, nodes, compressed: compress };
+}
+
+/**
+ * Several parts as one geometry: positions scaled, indices moved past the parts before, normals (each part's own, or
+ * computed) when `normals`, and each vertex's part color in linear values when `colors`.
+ */
+function joinGeometry(list: readonly MeshPart[], scale: number, normals: boolean, colors: boolean): { positions: Float32Array; indices: Uint32Array; normals: Float32Array | null; colors: Float32Array | null } {
+  let nv = 0;
+  let ni = 0;
+  for (const p of list) {
+    nv += p.positions.length;
+    ni += p.indices.length;
+  }
+  const positions = new Float32Array(nv);
+  const indices = new Uint32Array(ni);
+  const outNormals = normals ? new Float32Array(nv) : null;
+  const outColors = colors ? new Float32Array(nv) : null;
+  let vo = 0;
+  let io = 0;
+  for (const p of list) {
+    const pos = scaled(p.positions, scale);
+    positions.set(pos, vo);
+    const base = vo / 3;
+    for (let k = 0; k < p.indices.length; k++) indices[io + k] = p.indices[k] + base;
+    if (outNormals) outNormals.set(p.normals ?? computeNormals(pos, p.indices), vo);
+    if (outColors) {
+      const [r, g, b] = colorSrgbToLinear(p.color);
+      for (let k = vo; k < vo + p.positions.length; k += 3) {
+        outColors[k] = r;
+        outColors[k + 1] = g;
+        outColors[k + 2] = b;
+      }
+    }
+    vo += p.positions.length;
+    io += p.indices.length;
+  }
+  return { positions, indices, normals: outNormals, colors: outColors };
 }
 
 function scaled(positions: Float32Array, scale: number): Float32Array {

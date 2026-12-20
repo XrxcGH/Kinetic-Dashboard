@@ -297,6 +297,18 @@ export function fieldPoseTopics(
   return compare ? list.filter((n) => n !== compare) : [...list];
 }
 
+/**
+ * The actual pose and its estimate among the poses a field draws (f-pose, field/poseStyle.ts): the actual pose
+ * (robot/poseRank.ts truthPoseTopic) when the list has it, and the first other pose of the list as its estimate (the
+ * ranked main pose in an automatic list).  Null when the list has no actual pose or nothing beside it, and the estimate
+ * is then drawn solid as before.
+ */
+export function fieldPosePair(poses: readonly string[], truth: string | undefined): { truth: string; estimate: string } | null {
+  if (!truth || !poses.includes(truth)) return null;
+  const estimate = poses.find((n) => n !== truth);
+  return estimate ? { truth, estimate } : null;
+}
+
 /** The validity topic of the ghost's camera (role visionValid in the pose's meta.group), when the robot publishes one. */
 export function ghostValidTopic(topics: Record<string, TopicInfo>, compare: string): string | undefined {
   const g = topics[compare]?.meta?.group;

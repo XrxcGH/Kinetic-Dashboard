@@ -1,0 +1,182 @@
+/* 3D Field page, Camera view panel (item 8 plan S21; VirtualCameraView.tsx). Theme tokens only, so both modes and custom
+   theme colors follow. The picture keeps the camera point's aspect at the side column's width; the feed, the 3D view,
+   and the outlines stack in it at the same size, so a pixel of one is a pixel of the others. Every message wraps (never
+   clipped); states are an icon and words, never color alone. */
+.vc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vc p {
+  margin: 0;
+}
+.vc .hint {
+  overflow-wrap: anywhere;
+}
+.vc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vc-field > label {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.vc-field .select {
+  width: 100%;
+  min-width: 0;
+}
+.vc-add {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+.vc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.vc-line > span {
+  min-width: 0;
+}
+.vc-line svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- the picture */
+.vc-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--field-bg, var(--bg-2));
+  isolation: isolate;
+}
+.vc-feed,
+.vc-view,
+.vc-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vc-feed {
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+.vc-view {
+  overflow: hidden;
+  transition: opacity var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.vc-view > canvas {
+  position: absolute;
+  inset: 0;
+}
+.vc-canvas {
+  pointer-events: none;
+}
+.vc-labels {
+  display: none;
+}
+.vc-marks {
+  z-index: 1;
+  pointer-events: none;
+}
+.vc-feed[hidden],
+.vc-view[hidden],
+.vc-marks[hidden] {
+  display: none;
+}
+.vc-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.vc-state svg {
+  flex: none;
+}
+.vc-spec {
+  margin-top: -4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.vc-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+/* an empty live region stays in the accessibility tree; the negative margin takes back the column gap */
+.vc-notes:empty {
+  margin-top: -10px;
+}
+
+/* ---------------------------------------------------------------- overlay controls */
+.vc-overlay {
+  align-self: flex-start;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 13.5px;
+}
+.vc-overlay > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vc-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vc-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.vc-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.vc-range-value {
+  flex: none;
+  min-width: 40px;
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.vc-wrap {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vc-view {
+    transition: none;
+  }
+}

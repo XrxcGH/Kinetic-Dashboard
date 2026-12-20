@@ -2,8 +2,9 @@
 // imported model when there is one, else a box from the robot configuration.
 //
 // - Model: the optimized GLB from the import (`shared/cad/glbWrite.ts`: meters, `EXT_meshopt_compression` and
-//   `KHR_mesh_quantization`), read with three's `GLTFLoader` and meshoptimizer's `MeshoptDecoder` (registered the same
-//   way `shared/cad/formats/gltf.ts` registers it for glTF Transform). The sidecar's alignment matrix takes model
+//   `KHR_mesh_quantization`), read with three's `GLTFLoader` and meshoptimizer's pure JavaScript decoder
+//   (`meshopt_decoder_reference.js`, see `meshoptDecoder` below: the app's Content-Security-Policy refuses WebAssembly
+//   in the renderer, so the package's WebAssembly `MeshoptDecoder` cannot start there). The sidecar's alignment matrix takes model
 //   coordinates in its `units` to robot-frame inches, so the model's meters are scaled to those units first
 //   (`modelToRobotMatrix`). A GLB that cannot be read falls back to the box with a plain message (`createRobotMesh`).
 // - Box: the frame (`FieldProject.frameIn`) plus bumpers on every side (`bumperIn`), centered on the frame center, which
@@ -21,7 +22,10 @@ import {
   MeshStandardMaterial, type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'meshoptimizer/decoder';
+// A type only (erased): importing the WebAssembly decoder's module would start its WebAssembly, which the CSP refuses.
+import type { MeshoptDecoder as MeshoptDecoderApi } from 'meshoptimizer/decoder';
+// @ts-expect-error meshoptimizer ships no types for its JavaScript decoder (it has the same interface; see meshoptDecoder)
+import { MeshoptDecoder as MeshoptDecoderJs } from '../../../node_modules/meshoptimizer/meshopt_decoder_reference.js';
 import type { Alignment, Vec3 } from '../../../shared/robot3d.ts';
 import { INCHES_PER, mat4Multiply, mat4Scale } from '../../../shared/robot3dFrames.ts';
 import { DEFAULT_ROBOT_SIZE_IN } from '../../lib/fieldDefaults.ts';
@@ -322,13 +326,24 @@ export interface RobotModelSource {
   hidden?: Iterable<string>;
 }
 
+/**
+ * The meshopt decoder robot GLBs are read with (item 8 C8; S3W14 amendment W14-d): meshoptimizer's own pure JavaScript
+ * decoder (`meshopt_decoder_reference.js`, the same package and license, MIT), a drop-in for its WebAssembly
+ * `MeshoptDecoder` with the same interface and the same bytes out (`tests/robot3d/demoDecode.test.mjs`,
+ * `robotMeshDecode.test.mjs`). The WebAssembly one cannot run in the app: the renderer's Content-Security-Policy has no
+ * 'wasm-unsafe-eval' (`scripts/csp.mjs`, pinned by `tests/cspBuild.test.mjs`), and even a guarded attempt logs a CSP
+ * violation, so it is never tried. The JavaScript one is slower, which only matters for a model far past the import's
+ * triangle budget; it decodes the demo robot in a few milliseconds.
+ */
+export const meshoptDecoder = MeshoptDecoderJs as typeof MeshoptDecoderApi;
+
 let loader: GLTFLoader | null = null;
 
 async function gltfLoader(): Promise<GLTFLoader> {
-  await MeshoptDecoder.ready;
+  await meshoptDecoder.ready;
   if (!loader) {
     loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder as Parameters<GLTFLoader['setMeshoptDecoder']>[0]);
+    loader.setMeshoptDecoder(meshoptDecoder as Parameters<GLTFLoader['setMeshoptDecoder']>[0]);
   }
   return loader;
 }

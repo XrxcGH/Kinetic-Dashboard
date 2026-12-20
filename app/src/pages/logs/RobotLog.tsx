@@ -1,7 +1,8 @@
 // The Robot log tab: the robot controller log (robotControllerLog.txt on the Control Hub) over Wi-Fi, its last 512 KB or
 // the whole file, with saved searches, previous and next match (F3, Shift+F3), a severity filter, a time window, and the
 // OpMode runs found from Kinetic's [opmode] lines. navigate('logs', {tab: 'robot', at: wallMs}) opens it at a robot time
-// (a recording's "Show in robot log"). The parsing is in robotLogParse.ts, the saved-search rules in savedSearches.ts.
+// (a recording's "Show in robot log"); navigate('logs', {tab: 'robot', source: 'usb', replayOn: 'field3d'}) opens the USB
+// list, whose data logs then play on that page. The parsing is in robotLogParse.ts, the saved-search rules in savedSearches.ts.
 // Other sources (UsbLogs.tsx): the robot's log files over Wi-Fi (HTTP_ENDPOINTS.logsList), and in the desktop app the files
 // of a device on a USB cable (adb), opened in the same viewer.  LogsPage keeps this tab mounted while another tab shows, so
 // the loaded log, filters, and search survive a tab switch; `active` is false then.
@@ -60,6 +61,8 @@ const RESTORE_SAVED = '\u0000restore';
  * back to it must not jump to the same time again (each navigate() call makes a new params object).
  */
 let consumedNav: unknown = null;
+/** The nav params whose `source: 'usb'` was already used (the same rule as consumedNav). */
+let consumedUsbNav: unknown = null;
 
 /**
  * Where the log comes from: the robot log over Wi-Fi (its tail or the whole file), one of the robot's log files over
@@ -218,6 +221,16 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
     if (!competition && src !== wanted) setSource(src);
     if (!replaying && status === 'connected') void load(src);
   }, [navParams]);
+
+  // navigate('logs', {tab: 'robot', source: 'usb', replayOn: page}): the USB list, open (the 3D Field page's "Hub logs…").
+  // Its data logs then play on `page` (UsbLogs replayOn) instead of opening in Recordings.
+  useEffect(() => {
+    if (navParams.source !== 'usb' || consumedUsbNav === navParams) return;
+    consumedUsbNav = navParams;
+    setSource('usb');
+    setListOpen(true);
+  }, [navParams]);
+  const replayOn = typeof navParams.replayOn === 'string' ? navParams.replayOn : undefined;
 
   const lines = useMemo(() => (loaded ? parseRobotLog(loaded.text) : []), [loaded]);
   const runs = useMemo(() => splitRuns(lines), [lines]);
@@ -539,6 +552,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
           listOpen={listOpen}
           onListOpen={setListOpen}
           onOpen={openUsbFile}
+          replayOn={replayOn}
         />
       )}
       <div className="logs-toolbar rl-filters" hidden={listShown}>

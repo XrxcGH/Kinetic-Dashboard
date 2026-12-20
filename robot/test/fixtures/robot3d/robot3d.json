@@ -1,0 +1,126 @@
+{
+  "format": "kinetic.robot3d/1",
+  "name": "Synthetic test robot",
+  "model": "robot.glb",
+  "alignment": {
+    "matrix": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "units": "in",
+    "upAxis": "z",
+    "forward": [
+      1,
+      0,
+      0
+    ],
+    "floorOffsetIn": 0
+  },
+  "quality": {
+    "preset": "medium",
+    "triangles": 2400,
+    "originalTriangles": 9600
+  },
+  "parts": [
+    {
+      "name": "Frame",
+      "color": "#a0a4a8",
+      "triangles": 1200,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Camera mount",
+      "color": "#30343a",
+      "triangles": 1200,
+      "hidden": false,
+      "noSimplify": true
+    }
+  ],
+  "pois": [
+    {
+      "id": "camera",
+      "name": "Camera",
+      "type": "camera",
+      "color": "#2f80ed",
+      "label": "",
+      "xIn": 6.5,
+      "yIn": -3.25,
+      "zIn": 9.75,
+      "yawDeg": -12.5,
+      "pitchDeg": 20,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": "",
+      "camera": {
+        "hfovDeg": 54.5,
+        "vfovDeg": 42,
+        "resolution": [
+          640,
+          480
+        ],
+        "preset": "limelight3a"
+      }
+    },
+    {
+      "id": "intake",
+      "name": "Intake",
+      "type": "intake",
+      "color": "#27ae60",
+      "label": "",
+      "xIn": 9,
+      "yIn": 0,
+      "zIn": 2.5,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    },
+    {
+      "id": "shooter-exit",
+      "name": "Shooter exit",
+      "type": "shooterExit",
+      "color": "#eb5757",
+      "label": "",
+      "xIn": -2.25,
+      "yIn": 1.5,
+      "zIn": 13.125,
+      "yawDeg": 180,
+      "pitchDeg": 35,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    },
+    {
+      "id": "center-of-mass",
+      "name": "Center of mass",
+      "type": "centerOfMass",
+      "color": "#f2c94c",
+      "label": "",
+      "xIn": -0.5,
+      "yIn": 0.25,
+      "zIn": 4.75,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    }
+  ],
+  "components": []
+}

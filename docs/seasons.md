@@ -66,6 +66,7 @@ A pack is one JSON file. The keys Kinetic reads:
 | `valueModels` | no | `[{ id, label, perPiece: [{ achievement, factor }] }]`: points per piece, where `factor` is a number, `{ "param": id }`, or `{ "per": id }` (1 ÷ the param). The tip assist reads its "pieces per tip" count from the `per` param here. |
 | `importMap` | no | `{ ftcScout?, ftcEventsApi? }`: outside stats field names mapped to metrics. Checked; Kinetic does not import stats yet. |
 | `matchSetup` | no | `[{ id, label, choices }]`: a random choice made before START (a pattern to match, for example). Each choice is `{ id, label, pattern? }`. |
+| `fieldComponents` | no | Parts of the field that turn or slide in the [3D Field](field-3d.md#field-components) view, keyed by component id: `{ label?, parts, kind?, pivotIn?, axis?, frame?, units?, scale?, offset?, min?, max?, drawnAt?, topic?, parent? }`. `parts` names Kinetic's own field shapes (such as `cell.<id>` or `tag.<n>`). A robot value named `Field/Elements/<id>` moves them. |
 
 Any other key (such as `note`, which the BIOBUZZ pack uses to cite the manual's sections) is kept and ignored.
 
