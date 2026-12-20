@@ -3488,6 +3488,7 @@ async function visitPage(page, combo, p, holder) {
   // --- end p2-lint ---
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderImport(page, combo, p); // i3-dlg
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderChoreo(page, combo, p); // i3-choreo2
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderPathPlannerExport(page, combo, p); // i3-export
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
@@ -6086,3 +6087,41 @@ async function visitAutoBuilderChoreo(page, combo, p) {
   await closeDialogs(page).catch(() => {});
 }
 // --- end i3-choreo2 ---
+
+// --- i3-export ---
+// Export for PathPlanner (item 11 S7): the field step with the three file switches, then the report (after the Choreo
+// visit, so a read-only sampled path shows its refusal).  The folder step needs the desktop app, so it is not opened.
+async function visitAutoBuilderPathPlannerExport(page, combo, p) {
+  const DIALOG = '[aria-modal="true"] .ab-import';
+  const clickButton = (re) =>
+    page.evaluate((src) => {
+      const rx = new RegExp(src, 'i');
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => rx.test((x.textContent || '').trim()));
+      if (b && !b.disabled) b.click();
+      return !!b && !b.disabled;
+    }, re.source);
+  const opened = await step(combo, p, 'Dialog: Export for PathPlanner, field', async () => {
+    await closeDialogs(page);
+    const menu = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+    if (!menu) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^Export for PathPlanner/))) throw new Error('"Export for PathPlanner…" not found in the Location menu');
+    await page.waitForSelector(`${DIALOG}[data-export-stage="field"]`, { timeout: 8000 });
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Export for PathPlanner, field', { shotAlways: true });
+  });
+  if (!opened) return;
+  await step(combo, p, 'Dialog: Export for PathPlanner, report', async () => {
+    if (!(await clickButton(/^continue$/))) throw new Error('"Continue" is missing or off in the export dialog');
+    await page.waitForSelector(`${DIALOG}[data-export-stage="report"]`, { timeout: 3000 });
+    await page.evaluate(() => document.querySelector('[aria-modal="true"] .ab-import-converted')?.setAttribute('open', ''));
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Export for PathPlanner, report', { shotAlways: true });
+  });
+  await closeDialogs(page).catch(() => {});
+}
+// --- end i3-export ---

@@ -12,12 +12,19 @@
 // a path re-fit to editable anchors (the dialog's choice, with the largest distance from Choreo's samples shown), one
 // path per split plus a sequential auto for a split trajectory.  A PathPlanner auto with choreoAuto: true names Choreo
 // trajectories ("<name>", or "<name>.<k>" for split k), so it is imported only together with its .traj files.
+//
+// Export for PathPlanner (item 11 S7, INTEROP Q6): planPathPlannerExport turns the project and its paths into the files
+// of a PathPlanner folder (settings.json, paths/<name>.path, and navgrid.json), each with its report; io.ts writes them.
+// Autos are not exported (Q6 default).  A read-only sampled path (a Choreo trajectory's samples, item 11 plan C2) is
+// refused with a plain sentence: the spec names no export for it, and its samples are not a path to edit in PathPlanner.
 import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/protocol';
+import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
 import { baseName } from '../../lib/paths.ts';
 import { listText } from '../../lib/text.ts';
-import type { FileKind } from '../model.ts';
+import { isSampledPath, pathSource, type FileKind } from '../model.ts';
 import { MECANUM_WARNING, importChor, importTraj } from './choreo.ts';
 import { importAuto, importNavgrid, importPath, importSettings, type PPFieldOptions, type PPOriginCorner } from './pathplanner.ts';
+import { exportNavgrid, exportPath, exportSettings } from './pathplannerExport.ts';
 import { emptyReport, InteropError, plural, type ImportReport } from './report.ts';
 
 // ------------------------------------------------------------------------------------------------ detection
@@ -404,4 +411,135 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   if (keepOutsAdded) parts.push(plural(keepOutsAdded, 'no-go area'));
   const notes: ImportNote[] = mecanum ? [{ level: 'warn', text: MECANUM_WARNING }] : [];
   return { paths, autos, project: changed ? project : null, files: sources.map((s) => outcomes.get(s)!), summary: listText(parts), notes, choreoMaxDeviationIn };
+}
+
+// ------------------------------------------------------------------------------------------------ export plan
+
+/** The export dialog's answers: the PathPlanner field (as on import) and which files to write. */
+export interface ExportChoice {
+  /** PathPlanner's field side, inches. */
+  sourceFieldSizeIn: number;
+  originCorner: PPOriginCorner;
+  /** settings.json from the robot settings. */
+  settings: boolean;
+  /** paths/<name>.path for every path. */
+  paths: boolean;
+  /** navgrid.json from the no-go areas. */
+  navgrid: boolean;
+}
+
+/** One file of an export: its place in the PathPlanner folder, its text, and its report; error set = not written. */
+export interface ExportFileOutcome {
+  /** Relative to the chosen folder, with "/" ("settings.json", "paths/Left 1.path"). */
+  fileName: string;
+  /** What it holds, in plain words, or null when it is not written. */
+  target: string | null;
+  report: ImportReport;
+  notes: ImportNote[];
+  error: string | null;
+  /** The file text (2-space JSON, as PathPlanner writes it), or null when it is not written. */
+  text: string | null;
+}
+
+export interface ExportPlan {
+  /** settings.json first, then the paths by name, then navgrid.json. */
+  files: ExportFileOutcome[];
+  /** "the robot settings, 3 paths, and the no-go areas"; empty when nothing would be written. */
+  summary: string;
+}
+
+/** The PathPlanner file name of a path (PathPlanner names a path by its file). */
+export const exportPathFileName = (name: string) => `paths/${name}.path`;
+
+const jsonText = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+
+/** Why a sampled path is not exported, in one plain sentence (with what to do instead). */
+export function sampledExportProblem(p: KPath): string {
+  const tool = pathSource(p)?.tool === 'choreo' ? 'Choreo' : 'another tool';
+  return `This path is read-only: its waypoints are the samples of a ${tool} trajectory. Choose Make editable (re-fit) in the Inspector to export it.`;
+}
+
+/**
+ * The files an export writes, from the project as it is in the editor (unsaved changes included): settings.json from
+ * the robot block, one .path per path (sampled paths refused), and navgrid.json from the no-go areas, each with its
+ * report.  The PathPlanner folder names are added to settings.json's pathFolders.  Nothing is written here.
+ */
+export function planPathPlannerExport(project: KProject, paths: readonly KPath[], choice: ExportChoice, motors: readonly CatalogMotor[]): ExportPlan {
+  const files: ExportFileOutcome[] = [];
+  const outcome = (fileName: string): ExportFileOutcome => ({ fileName, target: null, report: emptyReport(), notes: [], error: null, text: null });
+  const sorted = [...paths].sort((a, b) => a.name.localeCompare(b.name));
+  const exported = choice.paths ? sorted.filter((p) => !isSampledPath(p)) : [];
+  let written = 0;
+  let pathsWritten = 0;
+  let settings = false;
+  let navgrid = false;
+
+  if (choice.settings) {
+    const o = outcome('settings.json');
+    try {
+      const r = exportSettings(project.robot, { motors, defaultConstraints: project.defaultConstraints, holonomic: project.holonomic, batteryScale: project.batteryScale });
+      const folders = [...new Set(exported.map((p) => p.folder).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b));
+      if (folders.length) {
+        r.json.pathFolders = folders;
+        r.report.converted.push(`${plural(folders.length, 'path folder')} to pathFolders.`);
+      }
+      o.report = r.report;
+      o.text = jsonText(r.json);
+      o.target = 'Robot settings';
+      settings = true;
+      written++;
+    } catch (e) {
+      o.error = errText(e);
+    }
+    files.push(o);
+  }
+
+  if (choice.paths) {
+    for (const p of sorted) {
+      const o = outcome(exportPathFileName(p.name));
+      if (isSampledPath(p)) {
+        o.error = sampledExportProblem(p);
+        files.push(o);
+        continue;
+      }
+      try {
+        const r = exportPath(p, { fieldSizeIn: project.fieldSizeIn, sourceFieldSizeIn: choice.sourceFieldSizeIn, originCorner: choice.originCorner, batteryScale: project.batteryScale });
+        o.report = r.report;
+        o.text = jsonText(r.json);
+        o.target = `Path “${p.name}”`;
+        pathsWritten++;
+        written++;
+      } catch (e) {
+        o.error = errText(e);
+      }
+      files.push(o);
+    }
+  }
+
+  if (choice.navgrid) {
+    const o = outcome('navgrid.json');
+    try {
+      const r = exportNavgrid(project.keepOut, project.robot, {
+        frame: project.frame,
+        fieldSizeIn: project.fieldSizeIn,
+        sourceFieldSizeIn: choice.sourceFieldSizeIn,
+        originCorner: choice.originCorner,
+      });
+      o.report = r.report;
+      o.text = jsonText(r.json);
+      const used = project.keepOut.filter((k) => k.enabled).length;
+      o.target = used ? `${plural(used, 'no-go area')}` : 'An open field (no no-go areas)';
+      navgrid = true;
+      written++;
+    } catch (e) {
+      o.error = errText(e);
+    }
+    files.push(o);
+  }
+
+  const parts: string[] = [];
+  if (settings) parts.push('the robot settings');
+  if (pathsWritten) parts.push(plural(pathsWritten, 'path'));
+  if (navgrid) parts.push('the no-go areas');
+  return { files, summary: written ? listText(parts) : '' };
 }

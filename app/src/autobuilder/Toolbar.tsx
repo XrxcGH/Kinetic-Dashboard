@@ -1,6 +1,7 @@
 // Auto Builder header toolbar: location menu, the open file's name with its unsaved and robot states, undo/redo,
 // editing tools, alliance preview and view options, project settings, Save, and Send to robot.  The location menu also
-// exports route sheets (CONTROLLERS-SPEC 8.1): the open auto or path as a PNG, and every auto of the project at once.
+// exports route sheets (CONTROLLERS-SPEC 8.1): the open auto or path as a PNG, and every auto of the project at once;
+// and it opens "Export for PathPlanner" (INTEROP Q6).
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AllianceColor } from '@shared/protocol';
@@ -17,6 +18,7 @@ import {
   exportFile,
   importFile,
   openOtherFolder,
+  openPathPlannerExport,
   openProjectFolder,
   openRobot,
   refreshRobot,
@@ -158,6 +160,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
       desc: 'A route sheet to print or share: the field, the route, and its numbered steps',
     },
     { label: 'Export all autos as PNG…', onSelect: () => setExportAll(true) },
+    { label: 'Export for PathPlanner…', onSelect: openPathPlannerExport, desc: 'Robot settings, paths, and no-go areas as PathPlanner files' },
   ];
 
   const setView = (patch: Partial<ViewState>) => s.setView(patch);

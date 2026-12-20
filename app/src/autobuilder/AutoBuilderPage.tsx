@@ -26,10 +26,11 @@ import {
   saveAll,
   startDraftKeeper,
   startUnsaved,
+  useExportRequest,
   useImportRequest,
   useShell,
 } from './io';
-import { FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
+import { ExportDialogSlot, FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';
 import { canRedo, canUndo, parseFileKey, useAutoBuilder, type DocEntry, type EditorTool, type HistoryKey } from './store';
@@ -375,6 +376,7 @@ export function AutoBuilderPage() {
 
   const started = useShell((s) => s.started);
   const importOpen = useImportRequest((s) => !!s.sources);
+  const exportOpen = useExportRequest((s) => s.open);
   const firstRun = !started && location.kind === 'none' && fileCount === 0 && !projectDirty;
 
   if (firstRun) {
@@ -431,6 +433,7 @@ export function AutoBuilderPage() {
       )}
       <ConflictHost />
       {importOpen && <ImportDialogSlot />}
+      {exportOpen && <ExportDialogSlot />}
     </div>
   );
 }

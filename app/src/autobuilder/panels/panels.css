@@ -1732,3 +1732,13 @@ button.ab-cmd-chev:hover {
   padding: 0;
   border: 0;
 }
+
+/* ---------------------------------------------------------------- export for PathPlanner (item 11 S7) */
+.ab-export-what {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
