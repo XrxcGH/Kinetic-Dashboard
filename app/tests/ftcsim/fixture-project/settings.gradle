@@ -1,0 +1,10 @@
+// A small FTC project for the Run in simulator tests (app/tests/ftcsim): TeamCode alone, on FIRST's SDK from the
+// Gradle cache, with Kinetic's kinetic.gradle copied in by the test.  Generic: FIRST-style sample code, no team data.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+include ':TeamCode'

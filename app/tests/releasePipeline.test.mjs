@@ -87,12 +87,27 @@ test('Mac entitlements: only what Electron needs under the hardened runtime, plu
   ]);
 });
 
-test('extraResources (robot library, docs, and license notices) are shared by both platforms', () => {
+test('extraResources (robot library, the simulator jar and its sources, docs, and license notices) are shared by both platforms', () => {
   assert.deepEqual(
     build.extraResources.map((r) => r.to),
-    ['robot-lib', 'docs', 'licenses'],
+    ['robot-lib', 'robot-desktop', 'robot-desktop/src', 'docs', 'licenses'],
   );
   assert.ok(!build.mac.extraResources && !build.win.extraResources);
+});
+
+test('release.yml: both builds compile the FTC simulator jar with JDK 17 and check that the app ships it', () => {
+  for (const id of ['build-windows', 'build-mac']) {
+    const j = job(id);
+    assert.match(j, /java-version: '?17'?/, `${id} has JDK 17`);
+    assert.match(j, /robot\/desktop\/build\.sh --jar-only/, `${id} builds the simulator jar`);
+    assert.ok(j.indexOf('build.sh --jar-only') < j.indexOf('npx electron-builder'), `${id} builds the jar before packaging`);
+    assert.match(j, /robot-desktop\/kinetic-desktop\.jar/, `${id} checks the packaged jar`);
+  }
+  const desktop = build.extraResources.find((r) => r.to === 'robot-desktop');
+  assert.equal(desktop.from, '../robot/desktop/out/dist');
+  assert.deepEqual(desktop.filter, ['kinetic-desktop.jar', 'kinetic-desktop.json', 'motorCatalog.json']);
+  const src = build.extraResources.find((r) => r.to === 'robot-desktop/src');
+  assert.ok(!src.filter.some((f) => /firstinspires|qualcomm|\.aar|\.jar$/.test(f)), "FIRST's SDK is never bundled");
 });
 
 test('release.yml: test, both builds, then one publish job that needs both', () => {

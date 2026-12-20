@@ -787,3 +787,52 @@
 .cd-diff .diff-before {
   box-shadow: inset 3px 0 var(--stop);
 }
+
+/* ================================================================ Simulator tab (SimTab.tsx, FS6) */
+/* The run's state as a badge with words (never color alone), centered on the Run button's row. */
+.sim-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  align-self: center;
+}
+.sim-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  margin-top: var(--space-3, 12px);
+}
+.sim-run p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* The notices, errors, and unsupported files: plain lists that wrap long paths instead of cutting them. */
+.sim-list {
+  margin: var(--space-2, 8px) 0 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.sim-notices {
+  margin-top: var(--space-3, 12px);
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.sim-notices summary {
+  cursor: pointer;
+  color: var(--text);
+  border-radius: var(--radius-xs, 4px);
+}
+.sim-notices summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.cd-sim-setup {
+  min-width: 0;
+}

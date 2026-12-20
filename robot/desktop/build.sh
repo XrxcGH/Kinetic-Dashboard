@@ -11,10 +11,12 @@
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
 #      loads them (the desktop SDK shadows a real class of the same name).
 #   5. Compiles the OpMode host (robot/desktop/host/src) and its tests (robot/desktop/host/test).
-#   6. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
+#   6. Packs the desktop jar the app ships for Run in simulator (out/dist, see below), with no FIRST class in it.
+#   7. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
 #      as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
-# Usage: ./build.sh [--verbose] [--sdk-version 12.0.0]
+# Usage: ./build.sh [--verbose] [--sdk-version 12.0.0] [--jar-only]
+# --jar-only stops after step 6 (the release jobs use it; the tests run in CI).
 # KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by the platform's path separator (for example a
 # project's Pedro Pathing, NextFTC, or Sloth jars). The drift tests scan them for references into the desktop SDK and
 # check the desktop SDK's library replacements against them, and the tests run with them on the class path, as a
@@ -24,11 +26,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/out"
 VERSION="${KINETIC_FTC_SDK_VERSION:-12.0.0}"
 VERBOSE=""
+JAR_ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --verbose) VERBOSE=1; shift ;;
+    --jar-only) JAR_ONLY=1; shift ;;
     --sdk-version) [ $# -ge 2 ] || { echo "FAIL: --sdk-version needs a version such as 12.0.0"; exit 2; }; VERSION="$2"; shift 2 ;;
-    *) echo "FAIL: unknown argument $1 (use --verbose or --sdk-version <version>)"; exit 2 ;;
+    *) echo "FAIL: unknown argument $1 (use --verbose, --sdk-version <version>, or --jar-only)"; exit 2 ;;
   esac
 done
 fail() { echo "$1"; echo "FAIL"; exit 1; }
@@ -108,7 +112,7 @@ done
 TESTCP="$(wp "$JUNIT")$SEP$(wp "$HAMCREST")"
 
 LOG="$OUT/test.log"
-for d in r-src r config physics sdk fixtures kinetic test host host-test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
+for d in r-src r config physics sdk fixtures kinetic test host host-test sim-root dist; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
 : > "$LOG"
 
 # javac over every .java file under a folder (quoted: a folder name may contain spaces)
@@ -151,6 +155,35 @@ compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$PHYSICSOUT$SEP$CONFIGOUT$SEP$
 # the OpMode host (FS2) and its tests, which also use the desktop SDK's test helpers
 compile host "$HERE/host/src" "$OUT/host" "$SDKOUT$SEP$PHYSICSOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "the OpMode host did not compile (log: $LOG)"; }
 compile host-test "$HERE/host/test" "$OUT/host-test" "$HOSTOUT$SEP$TESTOUT$SEP$SDKOUT$SEP$PHYSICSOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "the OpMode host tests did not compile (log: $LOG)"; }
+
+# ---- the desktop jar for Run in simulator (the app ships out/dist in its robot-desktop folder)
+# kinetic-desktop.jar: the configuration reader, Kinetic's physics (with Kinetic's own Json and SimHandler, which load
+# ahead of a project's copy), the desktop SDK, and the host; never a FIRST class (those come from the team's own Gradle
+# cache).  motorCatalog.json: the catalog the sim file's motors name.  kinetic-desktop.json: the library version the jar
+# was built from (the app warns when a project's copy differs), the SDK version, and the Android classes the desktop SDK
+# stands in for (the app's unsupported-code report lists files that use any other Android class).
+DIST="$OUT/dist"
+DESKTOP_JAR="$DIST/kinetic-desktop.jar"
+echo "== jar $DESKTOP_JAR" >> "$LOG"
+"$JAR" --create --file "$(wp "$DESKTOP_JAR")" -C "$CONFIGOUT" . -C "$PHYSICSOUT" . -C "$SDKOUT" . -C "$HOSTOUT" . >> "$LOG" 2>&1 \
+  || { tail -n 30 "$LOG"; fail "the desktop jar could not be written (log: $LOG)"; }
+cp "$(dirname "$ROBOT")/app/shared/motorCatalog.json" "$DIST/motorCatalog.json" || fail "app/shared/motorCatalog.json was not found"
+LIB_VERSION="$(sed -n 's/.*public[[:space:]]*static[[:space:]]*final[[:space:]]*String[[:space:]]*VERSION[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$ROBOT/src/com/kinetic/core/KineticCore.java" | head -n 1)"
+ANDROID_LIST="$(cd "$OUT/sdk" && find android -name '*.class' ! -name '*$*' | sed -e 's#\.class$##' -e 's#/#.#g' | LC_ALL=C sort)"
+{
+  printf '{\n  "format": 1,\n  "kineticVersion": "%s",\n  "ftcSdk": "%s",\n  "jar": "kinetic-desktop.jar",\n' "$LIB_VERSION" "$VERSION"
+  printf '  "motorCatalog": "motorCatalog.json",\n  "android": ['
+  first=1
+  for c in $ANDROID_LIST; do
+    if [ -n "$first" ]; then first=""; printf '\n    "%s"' "$c"; else printf ',\n    "%s"' "$c"; fi
+  done
+  printf '\n  ]\n}\n'
+} > "$DIST/kinetic-desktop.json"
+if [ -n "$JAR_ONLY" ]; then
+  echo "desktop jar: $(wp "$DESKTOP_JAR")"
+  echo "OK"
+  exit 0
+fi
 
 CLASSES="$(for d in "$HERE/test" "$HERE/host/test"; do (cd "$d" && find . -name '*Test.java'); done | sed -e 's#^\./##' -e 's#\.java$##' -e 's#/#.#g' | sort)"
 [ -n "$CLASSES" ] || fail "no *Test classes under $HERE/test"

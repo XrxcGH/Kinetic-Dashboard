@@ -31,6 +31,7 @@ import { useFitLevel } from './useFitLevel';
 import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
 import { allianceWord, otherAllianceOf } from '../robot/allianceRule';
 import { linkPracticeAlliance } from '../practice/allianceLink';
+import { SimBar } from './SimBar';
 
 // Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
 // battery stay; the robot name, round-trip time, and code build move into the "Robot details" popover.
@@ -247,7 +248,7 @@ export function ConnectionBar() {
       ]
     : [];
 
-  return (
+  const bar = (
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
       <div className="connbar-group">
@@ -400,6 +401,13 @@ export function ConnectionBar() {
         <DetailsPopover anchor={detailsRef.current} rows={detailRows} onClose={() => setDetailsOpen(false)} />
       )}
     </section>
+  );
+  // the sim bar sits right under this bar while connected to a simulator
+  return (
+    <>
+      {bar}
+      <SimBar />
+    </>
   );
 }
 

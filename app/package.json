@@ -58,6 +58,26 @@
         ]
       },
       {
+        "from": "../robot/desktop/out/dist",
+        "to": "robot-desktop",
+        "filter": [
+          "kinetic-desktop.jar",
+          "kinetic-desktop.json",
+          "motorCatalog.json"
+        ]
+      },
+      {
+        "from": "../robot",
+        "to": "robot-desktop/src",
+        "filter": [
+          "desktop/sdk/src/**/*",
+          "desktop/host/src/**/*",
+          "desktop/host/README.md",
+          "desktop/config/src/**/*",
+          "sim/src/com/kinetic/sim/physics/**/*"
+        ]
+      },
+      {
         "from": "../docs",
         "to": "docs",
         "filter": [
