@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { readZip } from '../electron/lib/zip.ts';
 
 /** The template commit the app ships (Kinetic-FTC-Template main, B1 competition defaults; item 9 S13). */
-export const PINNED_COMMIT = '2e770b50c41e6dfb77e6ed728f6a470a6fdc2842';
+export const PINNED_COMMIT = 'bdc7b247a74c9889e0ec7c44438400f92e1d5e0b';
 export const TEMPLATE_REPO_NAME = 'Kinetic-FTC-Template';
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';

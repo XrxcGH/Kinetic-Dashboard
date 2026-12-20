@@ -3,7 +3,7 @@
   "template": {
     "name": "Kinetic FTC Template",
     "version": "1.0.0",
-    "kineticVersion": "1.8.3"
+    "kineticVersion": "1.9.8"
   },
   "placeholders": [
     {
@@ -4811,30 +4811,6 @@
         "RIGHT_STICK_BUTTON",
         "BACK",
         "START"
-      ]
-    },
-    {
-      "id": "Auto.CHOOSER_ALLIANCE",
-      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
-      "classChain": [
-        "RobotConstants",
-        "Auto"
-      ],
-      "member": "CHOOSER_ALLIANCE",
-      "shape": "staticField",
-      "units": "",
-      "applies": "immediate",
-      "runtime": {
-        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Auto.CHOOSER_ALLIANCE",
-        "kind": "staticField"
-      },
-      "group": "Auto",
-      "label": "Chooser alliance",
-      "valueKind": "enum",
-      "enumType": "Alliance",
-      "enumValues": [
-        "RED",
-        "BLUE"
       ]
     }
   ]

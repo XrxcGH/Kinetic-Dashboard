@@ -21,10 +21,10 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *       (subsystems/mechanisms, Robot, and Superstructure).</li>
  *   <li>{@link Vision}: camera backend, pipeline, camera position on the robot, and pose fusion
  *       (subsystems/vision and subsystems/localization).</li>
- *   <li>{@link Field}: the field preset and the default alliance (Robot and RobotState).</li>
+ *   <li>{@link Field}: the field preset and the default alliance (Robot, RobotState, and opmodes/AutoMain).</li>
  *   <li>{@link Controls}: deadbands and the driver and operator buttons (opmodes/TeleOp; matches
  *       docs/CONTROLS.md).</li>
- *   <li>{@link Auto}: the auto and alliance to run when nobody picks one (opmodes/AutoMain).</li>
+ *   <li>{@link Auto}: the auto to run when nobody picks one (opmodes/AutoMain).</li>
  * </ul>
  *
  * <p>Not here: the Kinetic follower's gains and constraints, robot size, track width, wheelbase, max wheel speed, and
@@ -198,7 +198,8 @@ public final class RobotConstants {
                 description = "Drive and turn powers are multiplied by this while slow mode is held.")
         public static double SLOW_MODE_SCALE = 0.4;
         @KineticTunable(label = "Field-centric drive",
-                description = "True: the sticks drive relative to the field; false: relative to the robot.")
+                description = "The TeleOp drive mode until the driver's toggle or the app's Drive mode card picks one. "
+                        + "True: the sticks drive relative to the field; false: relative to the robot.")
         public static boolean FIELD_CENTRIC = true;
     }
 
@@ -836,8 +837,14 @@ public final class RobotConstants {
         @KineticTunable(label = "Field preset", whileRunning = false,
                 description = "The id of the field preset the robot's field drawings use.")
         public static String PRESET = KineticProject.DEFAULT_FIELD_PRESET;
+        /**
+         * The alliance when nobody picks one: the auto runs for it (KineticAuto.Options.defaultAlliance), and the robot
+         * uses it until the match-wide alliance is known (Kinetic.alliance(): a pick in INIT, the app's alliance chip,
+         * or the alliance an auto ran for, which TeleOp keeps).
+         */
         @KineticTunable(label = "Default alliance", whileRunning = false,
-                description = "The alliance used until an auto or the chooser picks one (for example, TeleOp alone).")
+                description = "The alliance when nobody picks one: the auto's, and the robot's until an alliance is "
+                        + "picked or an auto runs.")
         public static Alliance ALLIANCE = Alliance.RED;
     }
 
@@ -887,10 +894,10 @@ public final class RobotConstants {
     // ------------------------------------------------------------------------------------------------ Auto
 
     /**
-     * The auto and alliance to run when nobody picks one, in the app or (in competition mode) with gamepad 1 during
-     * INIT. The app's choosers also start on them.
+     * The auto to run when nobody picks one, in the app or (in competition mode) with gamepad 1 during INIT. The app's
+     * auto chooser also starts on it. The alliance to run when nobody picks one is {@link Field#ALLIANCE}.
      */
-    @KineticTunable(label = "Auto", description = "The auto and alliance to run when nobody picks one.")
+    @KineticTunable(label = "Auto", description = "The auto to run when nobody picks one.")
     public static final class Auto {
         private Auto() {
         }
@@ -898,8 +905,5 @@ public final class RobotConstants {
         @KineticTunable(label = "Default auto",
                 description = "The Auto Builder auto to run when nobody picks one; empty runs the first auto.")
         public static String DEFAULT_AUTO = "";
-        @KineticTunable(label = "Chooser alliance",
-                description = "The alliance to run when nobody picks one.")
-        public static Alliance CHOOSER_ALLIANCE = Alliance.RED;
     }
 }

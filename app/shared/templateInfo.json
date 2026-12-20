@@ -1,7 +1,7 @@
 {
   "name": "Kinetic FTC Template",
   "version": "1.0.0",
-  "commit": "2e770b50c41e6dfb77e6ed728f6a470a6fdc2842",
-  "kineticVersion": "1.8.3",
-  "sha256": "e05bdfceee9d1657eadf42fe92cbe81fc80cf5a4367f01b1c146dd4d8ea3e7fe"
+  "commit": "bdc7b247a74c9889e0ec7c44438400f92e1d5e0b",
+  "kineticVersion": "1.9.8",
+  "sha256": "2bfd87ce0d9ddf27606de6b4b00700a6690b2eccf3f35733364c22fbce00c5fc"
 }
