@@ -1,6 +1,9 @@
-// The Iris ladder (THEME-SPEC section 2.2): a TS copy of the brand.css value of every color token the theme engine
-// derives, per mode, with its class (section 2.3).  CSS cannot import TS, so tests/themeEngine.test.mjs compares this
-// copy to brand.css (the same pattern as TITLEBAR_COLORS).  Pure data, no runtime imports.
+// The Iris Ink ladder (THEME-SPEC section 2.2): the value of every color token the theme engine derives, per mode, with
+// its class (section 2.3).  These are the Iris Ink preset's colors (the purple-tinted Ink and lavender Paper that were
+// Kinetic's default until 1.9.10); every theme but the default derives from them.  The default, Groundwork, is not
+// derived: it is the Groundwork product tokens of brand.css as they are, and GROUNDWORK_TOKENS below is their TS copy
+// (tests/themeEngine.test.mjs compares it to brand.css, the same pattern as TITLEBAR_COLORS).  Pure data, no runtime
+// imports.
 //
 //   S       primary ladder: the token's own lightness, its chroma scaled by the primary (never above Iris's), its hue
 //           turned by the primary's hue offset from Iris
@@ -21,7 +24,7 @@ export type TokenClass = 'S' | 'R' | 'AS' | 'AR' | 'ink' | 'shadow' | 'icon' | '
 export interface ThemeToken {
   name: string;
   cls: TokenClass;
-  /** The brand.css value in Ink (dark) and Paper (light): '#rrggbb', 'rgba(r, g, b, a)', or the full shadow / url(). */
+  /** The Iris Ink value in dark and light: '#rrggbb', 'rgba(r, g, b, a)', or the full shadow / url(). */
   dark: string;
   light: string;
 }
@@ -97,7 +100,137 @@ export const THEME_INKS: Record<ThemeName, { paper: string; ink: string }> = {
 /** Iris, the reference every offset is measured from. */
 export const IRIS_REF = '#6b4a94';
 
-/** Fixed tokens the engine checks on derived surfaces (THEME-SPEC 2.4 row 14) and never changes; brand.css values. */
+/**
+ * The default theme, Groundwork (the Groundwork product tokens, Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): a copy
+ * of the brand.css :root values of every token the engine derives for the other themes (except --bg-glow: Groundwork
+ * has no glow), plus --focus and the primary button edge.  The Settings gallery tile, the export tables, and the title
+ * bar mark read it; brand.css itself applies it on screen.
+ */
+export const GROUNDWORK_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {
+  dark: {
+    '--bg': '#1c2126',
+    '--bg-2': '#161a1e',
+    '--panel': '#222830',
+    '--panel-2': '#282f36',
+    '--panel-hover': '#313941',
+    '--border': 'rgba(122, 117, 108, 0.35)',
+    '--border-strong': 'rgba(122, 117, 108, 0.6)',
+    '--border-input': '#99948a',
+    '--text': '#f7f4ef',
+    '--text-2': '#d6d1c8',
+    '--muted': '#b3ada4',
+    '--tab-text': '#e9e0f7',
+    '--tab-active-bg': '#f7f4ef',
+    '--tab-active-text': '#4e356e',
+    '--tab-chip-bg': 'rgba(10, 12, 14, 0.28)',
+    '--card-head-hover': 'rgba(17, 20, 24, 0.24)',
+    '--titlebar-bg': '#111418',
+    '--titlebar-text': '#f7f4ef',
+    '--titlebar-muted': '#d6d1c8',
+    '--titlebar-text-dim': '#b3ada4',
+    '--titlebar-hover': '#1f2429',
+    '--titlebar-divider': '#545350',
+    '--field-bg': '#191d22',
+    '--field-tile': '#222830',
+    '--field-line': '#4b4b49',
+    '--overlay': 'rgba(10, 12, 14, 0.62)',
+    '--scroll-thumb': '#3d454e',
+    '--scroll-thumb-hover': '#59626c',
+    '--iris-light': '#a98cd1',
+    '--card-head-bg': '#4e356e',
+    '--card-head-bg-active': '#6b4a94',
+    '--tabstrip-bg': '#4e356e',
+    '--iris': '#6b4a94',
+    '--iris-deep': '#4e356e',
+    '--accent': '#b79ce0',
+    '--accent-strong': '#cbb6ee',
+    '--info': '#b79ce0',
+    '--accent-soft': 'rgba(183, 156, 224, 0.12)',
+    '--info-soft': 'rgba(183, 156, 224, 0.12)',
+    '--grid-line': 'rgba(122, 117, 108, 0.1)',
+    '--grid-line-strong': 'rgba(122, 117, 108, 0.22)',
+    '--btn-primary-bg': '#4e356e',
+    '--btn-primary-hover': '#6b4a94',
+    '--card-head-text': '#f7f4ef',
+    '--btn-primary-text': '#f7f4ef',
+    '--accent-text': '#1c2126',
+    '--shadow-1': '0 0 0 0 transparent',
+    '--shadow-2': '0 0 0 0 transparent',
+    '--shadow-3': '0 12px 32px rgba(8, 10, 12, 0.5)',
+    '--titlebar-mark': '#a98cd1',
+    '--icon-check': iconCheck('#1c2126'),
+    '--focus': '#a98cd1',
+    '--btn-primary-border': '#a98cd1',
+    '--btn-primary-border-hover': '#a98cd1',
+  },
+  light: {
+    '--bg': '#f7f4ef',
+    '--bg-2': '#efebe4',
+    '--panel': '#fbf9f6',
+    '--panel-2': '#f1ede6',
+    '--panel-hover': '#e8e3d9',
+    '--border': '#dcd6ca',
+    '--border-strong': '#c2bbae',
+    '--border-input': '#7a756c',
+    '--text': '#1c2126',
+    '--text-2': '#3a4047',
+    '--muted': '#575d63',
+    '--tab-text': '#efe8f9',
+    '--tab-active-bg': '#fbf9f6',
+    '--tab-active-text': '#4e356e',
+    '--tab-chip-bg': 'rgba(10, 12, 14, 0.28)',
+    '--card-head-hover': 'rgba(17, 20, 24, 0.2)',
+    '--titlebar-bg': '#eae5dc',
+    '--titlebar-text': '#1c2126',
+    '--titlebar-muted': '#3a4047',
+    '--titlebar-text-dim': '#575d63',
+    '--titlebar-hover': '#ddd7cc',
+    '--titlebar-divider': '#c2bbae',
+    '--field-bg': '#efebe4',
+    '--field-tile': '#e4dfd4',
+    '--field-line': '#c2bbae',
+    '--overlay': 'rgba(28, 33, 38, 0.4)',
+    '--scroll-thumb': '#c9c2b6',
+    '--scroll-thumb-hover': '#a39c90',
+    '--iris-light': '#a98cd1',
+    '--card-head-bg': '#4e356e',
+    '--card-head-bg-active': '#6b4a94',
+    '--tabstrip-bg': '#4e356e',
+    '--iris': '#6b4a94',
+    '--iris-deep': '#4e356e',
+    '--accent': '#6b4a94',
+    '--accent-strong': '#4e356e',
+    '--info': '#6b4a94',
+    '--accent-soft': 'rgba(107, 74, 148, 0.11)',
+    '--info-soft': 'rgba(107, 74, 148, 0.1)',
+    '--grid-line': 'rgba(122, 117, 108, 0.1)',
+    '--grid-line-strong': 'rgba(122, 117, 108, 0.24)',
+    '--btn-primary-bg': '#4e356e',
+    '--btn-primary-hover': '#6b4a94',
+    '--card-head-text': '#f7f4ef',
+    '--btn-primary-text': '#f7f4ef',
+    '--accent-text': '#f7f4ef',
+    '--shadow-1': '0 0 0 0 transparent',
+    '--shadow-2': '0 0 0 0 transparent',
+    '--shadow-3': '0 12px 32px rgba(28, 33, 38, 0.18)',
+    '--titlebar-mark': '#6b4a94',
+    '--icon-check': iconCheck('#f7f4ef'),
+    '--focus': '#6b4a94',
+    '--btn-primary-border': '#4e356e',
+    '--btn-primary-border-hover': '#6b4a94',
+  },
+};
+
+/** The two inks of Groundwork in each mode: Paper (light text on chrome) and Graphite (dark text). */
+export const GROUNDWORK_INKS: Record<ThemeName, { paper: string; ink: string }> = {
+  dark: { paper: '#f7f4ef', ink: '#1c2126' },
+  light: { paper: '#f7f4ef', ink: '#1c2126' },
+};
+
+/**
+ * Fixed tokens the engine checks on derived surfaces (THEME-SPEC 2.4 row 14) and never changes.  brand.css values, as a
+ * derived theme sees them (the dark --stop-soft is Iris Ink's 0.15; Groundwork's own is 0.13, brand.css).
+ */
 export const FIXED_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {
   dark: {
     '--gold': '#ffb81c',

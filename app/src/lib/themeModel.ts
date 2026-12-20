@@ -24,7 +24,7 @@ export interface ThemeColorsSetting {
 export const THEME_COLORS_KEY = 'themeColors';
 /** The old "Team color" setting: read when `themeColors` is missing, never written. */
 export const LEGACY_ACCENT_KEY = 'accentColor';
-/** Iris, the Kinetic purple: the default primary and accent. */
+/** Iris, the Kinetic purple: the primary and accent of Iris Ink and Groundwork's chrome. */
 export const IRIS_HEX = '#6b4a94';
 
 export const DEFAULT_THEME_COLORS: ThemeColorsSetting = { preset: 'iris', primary: '', accent: '', linkAccent: false, from: 'iris' };
@@ -36,7 +36,10 @@ export interface ResolvedThemeColors {
   /** What the engine derives from: lowercase '#rrggbb'. */
   primary: string;
   accent: string;
-  /** primary === accent === '#6b4a94': no overrides at all (brand.css as is).  A custom Iris/Iris counts as default. */
+  /**
+   * The Groundwork default: no overrides at all (brand.css as is).  The preset 'iris', or an empty custom slot seeded from
+   * it.  Decided by the id, not the colors: Iris Ink and a custom Iris / Iris share Groundwork's Iris pair but derive.
+   */
   isDefault: boolean;
 }
 
@@ -81,7 +84,7 @@ export function normalizeThemeColors(raw: unknown, legacyAccent?: unknown): Them
 /**
  * What a (normalized) setting draws with.  A preset gives its primary and accent.  Custom gives `primary` and
  * (linkAccent ? primary : accent); a custom slot with no primary resolves as its `from` preset (the screen is never
- * broken), and an unlinked custom slot with no accent resolves as linked.  `isDefault` compares the hexes, not the id.
+ * broken), and an unlinked custom slot with no accent resolves as linked.  `isDefault` follows the id (see above).
  */
 export function resolveThemeColors(s: ThemeColorsSetting): ResolvedThemeColors {
   const n = normalizeThemeColors(s);
@@ -90,11 +93,13 @@ export function resolveThemeColors(s: ThemeColorsSetting): ResolvedThemeColors {
   let name: string;
   let primary: string;
   let accent: string;
+  let isDefault = false;
   if (n.preset === 'custom') {
     name = 'Custom';
     if (!n.primary) {
       primary = fromPreset.primary;
       accent = fromPreset.accent;
+      isDefault = fromPreset.id === DEFAULT_THEME_ID;
     } else {
       primary = n.primary;
       accent = n.linkAccent || !n.accent ? n.primary : n.accent;
@@ -105,8 +110,9 @@ export function resolveThemeColors(s: ThemeColorsSetting): ResolvedThemeColors {
     name = p.name;
     primary = p.primary;
     accent = p.accent;
+    isDefault = p.id === DEFAULT_THEME_ID;
   }
-  return { id, name, primary, accent, isDefault: primary === IRIS_HEX && accent === IRIS_HEX };
+  return { id, name, primary, accent, isDefault };
 }
 
 /** Both steps at once: the resolved theme of the raw `themeColors` and `accentColor` values. */
@@ -114,5 +120,5 @@ export function resolveThemeSetting(raw: unknown, legacyAccent?: unknown): Resol
   return resolveThemeColors(normalizeThemeColors(raw, legacyAccent));
 }
 
-/** The default theme, resolved (Groundwork: Iris / Iris). */
+/** The default theme, resolved (Groundwork). */
 export const DEFAULT_RESOLVED_THEME: ResolvedThemeColors = resolveThemeColors(DEFAULT_THEME_COLORS);

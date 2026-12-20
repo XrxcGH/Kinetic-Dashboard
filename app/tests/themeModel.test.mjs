@@ -23,14 +23,18 @@ import {
 
 const HEX = /^#[0-9a-f]{6}$/;
 
-test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
+test('presets: Groundwork (Iris) first, then Iris Ink, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
   assert.deepEqual(
     THEME_PRESETS.map((p) => p.id),
-    ['iris', 'violet', 'orchid', 'indigo', 'teal', 'moss', 'ember', 'gold', 'slate'],
+    ['iris', 'ink', 'violet', 'orchid', 'indigo', 'teal', 'moss', 'ember', 'gold', 'slate'],
   );
   assert.equal(DEFAULT_THEME_ID, 'iris');
-  assert.equal(THEME_PRESETS.length, ACCENT_PRESETS.length);
-  THEME_PRESETS.forEach((p, i) => {
+  // Iris Ink is the Iris pair again (the purple look Groundwork replaced as the default); the rest follow ACCENT_PRESETS
+  const ink = themePreset('ink');
+  assert.deepEqual([ink.name, ink.primary, ink.accent], ['Iris Ink', IRIS_HEX, IRIS_HEX]);
+  const table = THEME_PRESETS.filter((p) => p.id !== 'ink');
+  assert.equal(table.length, ACCENT_PRESETS.length);
+  table.forEach((p, i) => {
     // The default is named Groundwork (Kinetic is a Groundwork Robotics project); its colors keep the name Iris.
     assert.equal(p.name, p.id === 'iris' ? 'Groundwork' : ACCENT_PRESETS[i].name, `${p.id} name`);
     assert.equal(p.accent, ACCENT_PRESETS[i].hex, `${p.id} accent`);
@@ -48,6 +52,7 @@ test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal AC
     THEME_PRESETS.map((p) => [p.id, p.primary]),
     [
       ['iris', '#6b4a94'],
+      ['ink', '#6b4a94'],
       ['violet', '#634d99'],
       ['orchid', '#81417e'],
       ['indigo', '#4956a0'],
@@ -73,7 +78,8 @@ test('migration (1.4): missing, empty, bad, and Iris are the default; a preset a
     assert.deepEqual(fromLegacyAccent(v), DEFAULT_THEME_COLORS, JSON.stringify(v));
     assert.deepEqual(normalizeThemeColors(undefined, v), DEFAULT_THEME_COLORS, JSON.stringify(v));
   }
-  for (const p of THEME_PRESETS.slice(1)) {
+  // (Iris Ink shares Iris's accent, so an old Iris team color is the default, Groundwork, as before)
+  for (const p of THEME_PRESETS.slice(2)) {
     const s = fromLegacyAccent(p.accent.toUpperCase());
     assert.deepEqual(s, { preset: p.id, primary: '', accent: '', linkAccent: false, from: p.id }, p.id);
     const r = resolveThemeColors(s);
@@ -124,7 +130,7 @@ test('normalize: unknown preset -> iris, bad hexes -> "", 3-digit hexes refused 
   assert.deepEqual(normalizeThemeColors(s), s);
 });
 
-test('resolve: custom with no primary is its `from` preset; unlinked with no accent is linked; isDefault compares hexes', () => {
+test('resolve: custom with no primary is its `from` preset; unlinked with no accent is linked; isDefault follows the id', () => {
   const teal = themePreset('teal');
   assert.deepEqual(resolveThemeColors({ preset: 'custom', primary: '', accent: '#ffffff', linkAccent: false, from: 'teal' }), {
     id: 'custom',
@@ -139,8 +145,9 @@ test('resolve: custom with no primary is its `from` preset; unlinked with no acc
   const unlinked = resolveThemeColors({ preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false, from: 'iris' });
   assert.equal(unlinked.accent, '#e0a040');
   assert.equal(resolveThemeColors({ preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: true, from: 'iris' }).accent, '#2f6f8f');
-  // a custom Iris / Iris is the default; a preset keeps the custom slot but draws its own colors
-  assert.equal(resolveThemeColors({ preset: 'custom', primary: '#6B4A94', accent: '#6b4a94', linkAccent: false, from: 'iris' }).isDefault, true);
+  // a custom Iris / Iris is derived (it looks like Iris Ink), not the default; a preset keeps the custom slot but draws its own colors
+  assert.equal(resolveThemeColors({ preset: 'custom', primary: '#6B4A94', accent: '#6b4a94', linkAccent: false, from: 'iris' }).isDefault, false);
+  assert.equal(resolveThemeColors({ preset: 'custom', primary: '', accent: '', linkAccent: false, from: 'ink' }).isDefault, false);
   assert.deepEqual(resolveThemeColors({ preset: 'iris', primary: '#123456', accent: '#654321', linkAccent: false, from: 'teal' }), DEFAULT_RESOLVED_THEME);
   assert.deepEqual(DEFAULT_RESOLVED_THEME, { id: 'iris', name: 'Groundwork', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: true });
   for (const p of THEME_PRESETS) {
@@ -148,4 +155,23 @@ test('resolve: custom with no primary is its `from` preset; unlinked with no acc
     assert.equal(r.name, p.name);
     assert.equal(r.isDefault, p.id === 'iris');
   }
+});
+
+test('migration to the Groundwork colors (1.9.10): every saved setting keeps working, and a default user keeps the default', () => {
+  const r = (raw, legacy) => resolveThemeSetting(raw, legacy);
+  // no setting, the default preset, an old Iris team color, and an empty custom slot seeded from it: Groundwork
+  for (const [raw, legacy] of [[undefined, undefined], [{ preset: 'iris' }, undefined], [undefined, '#6b4a94'], [{ preset: 'custom', primary: '', accent: '', linkAccent: false, from: 'iris' }, undefined]]) {
+    const t = r(raw, legacy);
+    assert.equal(t.isDefault, true, JSON.stringify([raw, legacy]));
+    assert.equal(t.name, raw?.preset === 'custom' ? 'Custom' : 'Groundwork');
+  }
+  // Iris Ink: the Iris pair, derived (not the default)
+  const ink = r({ preset: 'ink' });
+  assert.deepEqual(ink, { id: 'ink', name: 'Iris Ink', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: false });
+  // every other preset, a legacy team color, and Custom are unchanged
+  for (const p of THEME_PRESETS.slice(2)) assert.deepEqual([r({ preset: p.id }).primary, r({ preset: p.id }).isDefault], [p.primary, false], p.id);
+  assert.equal(r(undefined, '#c58a0a').id, 'gold');
+  assert.deepEqual(r({ preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false, from: 'teal' }), { id: 'custom', name: 'Custom', primary: '#2f6f8f', accent: '#e0a040', isDefault: false });
+  // an older Kinetic reading 'ink' falls back to its default (Iris, which was the purple look then)
+  assert.equal(normalizeThemeColors({ preset: 'ink' }).preset, 'ink');
 });

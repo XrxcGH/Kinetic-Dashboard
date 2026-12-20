@@ -12,10 +12,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { contrast, parseHex, toHex } from '../shared/colorMath.ts';
 import { DEFAULT_ACCENT } from '../src/lib/accentPresets.ts';
 import { EXPORT_THEMES, exportAccent, exportMode, exportSurfaces, exportThemeTokens } from '../src/lib/accent.ts';
-import { EXPORT_SERIES, EXPORT_TOKENS, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
+import { EXPORT_SERIES, EXPORT_TOKENS, GROUNDWORK_PRINT_SURFACES, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
 import { deriveTheme } from '../src/lib/themeEngine.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
-import { THEME_INKS } from '../src/lib/themeTokens.ts';
+import { GROUNDWORK_INKS } from '../src/lib/themeTokens.ts';
 
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
@@ -70,13 +70,22 @@ const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v);
 const CHROME = [
   '--card-head-bg', '--card-head-bg-active', '--card-head-text', '--card-head-hover', '--tabstrip-bg', '--tab-active-bg', '--tab-active-text',
   '--accent', '--accent-strong', '--accent-soft', '--accent-text', '--btn-primary-bg', '--btn-primary-hover', '--btn-primary-text', '--info',
-  '--info-soft', '--grid-line', '--grid-line-strong', '--bg-glow', '--iris', '--iris-light', '--iris-deep',
+  '--info-soft', '--grid-line', '--grid-line-strong', '--iris', '--iris-light', '--iris-deep',
 ];
 const surfaces = (T) => [T['--bg'], T['--bg-2'], T['--panel'], T['--panel-2']];
 
 // ------------------------------------------------------------------------------------------------ drift guard
 
 const sheet = stylesheetTokens(['styles/brand.css', 'styles/theme.css']);
+
+/** A translucent brand.css color laid over an opaque one, as #rrggbb (what a sheet strokes). */
+function flatten(rgba, under) {
+  const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
+  assert.ok(m, rgba);
+  const b = parseHex(under);
+  const a = Number(m[4]);
+  return toHex(b.map((u, i) => Math.round(u + (m[i + 1] - u) * a)));
+}
 
 test('drift guard: ink and paper tables equal the brand.css defaults', () => {
   const exportOnly = new Set(['--export-accent-fill', '--export-accent-fill-text', '--export-accent-line']);
@@ -87,7 +96,9 @@ test('drift guard: ink and paper tables equal the brand.css defaults', () => {
     for (const [k, v] of Object.entries(EXPORT_TOKENS[theme])) {
       if (exportOnly.has(k)) continue;
       assert.ok(k in sheetTheme, `${theme} ${k} is not defined in brand.css or theme.css`);
-      assert.equal(v.toLowerCase(), sheetTheme[k], `${theme} ${k}`);
+      // the dark rules are translucent on screen; the table holds them laid over --panel, where a sheet draws them
+      if (theme === 'ink' && (k === '--border' || k === '--border-strong')) assert.equal(v, flatten(sheetTheme[k], sheetTheme['--panel']), `${theme} ${k}`);
+      else assert.equal(v.toLowerCase(), sheetTheme[k], `${theme} ${k}`);
     }
   }
 });
@@ -110,7 +121,7 @@ test('drift guard: export series equal SERIES_COLORS_INK and SERIES_COLORS_PAPER
 
 test('print is paper on white; exportSurfaces of the default matches the tables', () => {
   for (const [k, v] of Object.entries(EXPORT_TOKENS.print)) {
-    if (k in PRINT_SURFACES) assert.equal(v, PRINT_SURFACES[k], k);
+    if (k in GROUNDWORK_PRINT_SURFACES) assert.equal(v, GROUNDWORK_PRINT_SURFACES[k], k);
     else assert.equal(v, EXPORT_TOKENS.paper[k], `print ${k} stays paper`);
   }
   assert.equal(EXPORT_TOKENS.print['--bg'], '#ffffff');
@@ -121,8 +132,8 @@ test('print is paper on white; exportSurfaces of the default matches the tables'
     assert.equal(toHex(s.bg), T['--bg'], `${t} bg`);
     assert.equal(toHex(s.panel), T['--panel'], `${t} panel`);
     assert.equal(toHex(s.fieldBg), T['--field-bg'], `${t} field bg`);
-    assert.equal(toHex(s.paper), THEME_INKS[exportMode(t)].paper, `${t} paper ink`);
-    assert.equal(toHex(s.ink), THEME_INKS[exportMode(t)].ink, `${t} ink`);
+    assert.equal(toHex(s.paper), GROUNDWORK_INKS[exportMode(t)].paper, `${t} paper ink`);
+    assert.equal(toHex(s.ink), GROUNDWORK_INKS[exportMode(t)].ink, `${t} ink`);
   }
   assert.equal(EXPORT_TOKENS.ink['--radius-sm'], '8px');
 });

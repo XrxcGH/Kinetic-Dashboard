@@ -6,7 +6,7 @@
 // ./themeEngine.ts.
 import { create } from 'zustand';
 import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting } from './appSettings';
-import { deriveTheme, isDefaultInput, themeColorsAttr, themeCss, type DerivedTheme, type ThemeInput, type ThemeMode } from './themeEngine';
+import { deriveTheme, groundworkTheme, isDefaultInput, themeColorsAttr, themeCss, type DerivedTheme, type ThemeInput, type ThemeMode } from './themeEngine';
 import {
   DEFAULT_RESOLVED_THEME,
   LEGACY_ACCENT_KEY,
@@ -76,9 +76,9 @@ export function peekResolvedThemeColors(): ResolvedThemeColors {
   return preview ? previewResolved(preview) : peekSavedThemeColors();
 }
 
-/** The derived tokens of a resolved theme in one mode (the default: the brand.css values, nothing is written). */
+/** The tokens of a resolved theme in one mode (the Groundwork default: the brand.css values, nothing is written). */
 export function derivedFor(resolved: ResolvedThemeColors, mode: ThemeMode): DerivedTheme {
-  return deriveTheme({ primary: resolved.primary, accent: resolved.accent }, mode);
+  return resolved.isDefault ? groundworkTheme(mode) : deriveTheme({ primary: resolved.primary, accent: resolved.accent }, mode);
 }
 
 // ------------------------------------------------------------------------------------------------ the document
@@ -89,8 +89,8 @@ let appliedKey: string | null = null;
 
 /**
  * Writes a theme into the document: one <style id="kinetic-theme"> with both mode blocks and <html
- * data-theme-colors="<primary>-<accent>">.  The default (null, or Iris / Iris) removes both, so brand.css applies as
- * is.  Idempotent.  The attribute changes last, so the style-version watcher (lib/canvas.ts) sees the new values.
+ * data-theme-colors="<primary>-<accent>">.  The Groundwork default (null) removes both, so brand.css applies as is
+ * (Iris Ink is the pair Iris / Iris, written like any other theme).  Idempotent.  The attribute changes last, so the style-version watcher (lib/canvas.ts) sees the new values.
  */
 export function applyThemeToDocument(input: ThemeInput | null): void {
   if (typeof document === 'undefined') return;

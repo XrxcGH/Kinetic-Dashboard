@@ -593,7 +593,7 @@
 }
 .grid-rgl > .react-grid-item.resizing > .wf {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), var(--shadow-2);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-3);
 }
 /* Over taken cells: the card will not go there. */
 .grid-wrap.is-blocked .grid-rgl > .react-grid-item.react-draggable-dragging > .wf,
@@ -1395,7 +1395,7 @@
     top: 61px;
     right: 19px;
     bottom: 19px;
-    box-shadow: var(--shadow-2);
+    box-shadow: var(--shadow-3);
   }
   .dash-body:has(.grid-scroll.fit-window) .sd-resize {
     left: -14px;
@@ -1793,7 +1793,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
 }
 .wg-group-count {

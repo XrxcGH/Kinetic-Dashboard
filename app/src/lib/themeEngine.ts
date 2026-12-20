@@ -11,8 +11,10 @@
 //   AR  (La + s (L_T - L0), Ca x C_T / C0, Ha + H_T - H0)   primary buttons: the accent's own hex
 // s is +1 when the light ink (PAPER) reads better on the anchor (Iris's case), -1 when the dark ink (INK) does, so a
 // state shade always moves away from its text; the tab strip always uses +1 (it is darker, under light tab text).
-// Iris in, brand.css out: every formula is the identity for Iris and no check moves anything, so the default writes
-// nothing at all (themeCss gives '') and tests/themeEngine.test.mjs compares every derived value to brand.css.
+// Iris in, the Iris Ink ladder out: every formula is the identity for Iris and no check moves anything, so the Iris Ink
+// preset (Iris / Iris) writes exactly ./themeTokens.ts.  The default theme, Groundwork, is not derived: it is brand.css
+// as it is (the Groundwork product tokens), so it writes nothing at all (themeCss(null) gives ''); groundworkTheme()
+// gives its values in DerivedTheme form for the previews, exports, and the title bar.
 //
 // AA enforcement (section 2.4) runs on the written values (rounded #rrggbb; rgba composited over its rounded base):
 //   1-2   --card-head-text on the title bar, active, and with --card-head-hover on top ............ 4.5
@@ -33,11 +35,11 @@
 import { contrast, fromOklch, oklabDistance, over, parseHex, toHex, toOklch, type Oklch, type Rgb } from '../../shared/colorMath.ts';
 import { TITLEBAR_COLORS, titlebarAccent } from '../../shared/titlebar.ts';
 import { PRINT_SURFACES } from './exportTokens.ts';
-import { FIXED_TOKENS, IRIS_REF, THEME_INKS, THEME_TOKENS, iconCheck } from './themeTokens.ts';
+import { FIXED_TOKENS, GROUNDWORK_INKS, GROUNDWORK_TOKENS, IRIS_REF, THEME_INKS, THEME_TOKENS, iconCheck } from './themeTokens.ts';
 
 export type ThemeMode = 'dark' | 'light';
 
-/** What the engine derives from: lowercase '#rrggbb' (anything else falls back to Iris). */
+/** What the engine derives from: lowercase '#rrggbb' (anything else falls back to Iris).  null is the Groundwork default. */
 export interface ThemeInput {
   primary: string;
   accent: string;
@@ -128,9 +130,12 @@ function inputHex(v: unknown): string {
   return c ? toHex(c) : IRIS_REF;
 }
 
-/** True when the input is Iris / Iris (brand.css as is). */
+/**
+ * True for no input: the Groundwork default (brand.css as is).  Any pair of colors, Iris / Iris included (the Iris Ink
+ * preset), is derived.
+ */
 export function isDefaultInput(input: ThemeInput | null | undefined): boolean {
-  return !input || (inputHex(input.primary) === IRIS_REF && inputHex(input.accent) === IRIS_REF);
+  return !input;
 }
 
 /**
@@ -425,8 +430,8 @@ export const THEME_SELECTORS: Record<ThemeMode, string> = {
 };
 
 /**
- * Both mode blocks as CSS for the <style id="kinetic-theme"> element (section 2.6), so switching Ink and Paper needs no
- * re-derivation.  '' for the default (Iris / Iris) and for null: then nothing is written and brand.css applies as is.
+ * Both mode blocks as CSS for the <style id="kinetic-theme"> element (section 2.6), so switching dark and light needs no
+ * re-derivation.  '' for null (the Groundwork default): then nothing is written and brand.css applies as is.
  */
 export function themeCss(input: ThemeInput | null): string {
   if (!input || isDefaultInput(input)) return '';
@@ -468,8 +473,33 @@ export function previewSwatches(input: ThemeInput): Record<ThemeMode, { head: Sw
   return { dark: one('dark'), light: one('light') };
 }
 
-/** The Iris title bar palette of a mode (TITLEBAR_COLORS), in DerivedTheme['titleBar'] form. */
+/** The Groundwork title bar palette of a mode (TITLEBAR_COLORS), in DerivedTheme['titleBar'] form. */
 export function defaultTitleBar(mode: ThemeMode): DerivedTheme['titleBar'] {
   const p = TITLEBAR_COLORS[mode];
   return { bg: p.bg, text: p.text, dim: p.dim, hover: p.hover };
+}
+
+const groundworkCache: Partial<Record<ThemeMode, DerivedTheme>> = {};
+
+/**
+ * The default theme, Groundwork, in DerivedTheme form: the brand.css values (GROUNDWORK_TOKENS), nothing adjusted, no
+ * look-alikes, and the TITLEBAR_COLORS bar.  Its --titlebar-mark is Iris Light in dark and Iris in light (the guide's
+ * values, at least 3:1 on the bar and its hover fill).
+ */
+export function groundworkTheme(mode: ThemeMode): DerivedTheme {
+  const m: ThemeMode = mode === 'light' ? 'light' : 'dark';
+  return (groundworkCache[m] ??= {
+    mode: m,
+    vars: { ...GROUNDWORK_TOKENS[m] },
+    adjusted: [],
+    internal: [],
+    lookalike: [],
+    titleBar: defaultTitleBar(m),
+    inks: { ...GROUNDWORK_INKS[m] },
+  });
+}
+
+/** The tokens of a theme in one mode: Groundwork for null, the derivation for a pair of colors. */
+export function themeFor(input: ThemeInput | null | undefined, mode: ThemeMode): DerivedTheme {
+  return input ? deriveTheme(input, mode) : groundworkTheme(mode);
 }

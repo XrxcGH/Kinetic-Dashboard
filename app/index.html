@@ -7,8 +7,8 @@
     <meta name="color-scheme" content="dark light" />
     <title>Kinetic</title>
     <!-- Apply the saved theme before the first paint, so the window never flashes the other theme while the app
-         loads.  background-color is --bg of the ink and paper themes (styles/brand.css; INK_BG and PAPER_BG in
-         shared/names.ts).  The top 40 px (TITLEBAR_HEIGHT) are --titlebar-bg (TITLEBAR_COLORS in shared/titlebar.ts,
+         loads.  background-color is --bg of the default theme in dark and light (Graphite and Paper,
+         styles/brand.css; INK_BG and PAPER_BG in shared/names.ts).  The top 40 px (TITLEBAR_HEIGHT) are --titlebar-bg (TITLEBAR_COLORS in shared/titlebar.ts,
          copied in brand.css), so the title bar strip under the window buttons has its color before React mounts.  A
          sized image, not a gradient with stops, because the root box has no height yet.  tests/prepaint.test.mjs
          checks every copy. -->
@@ -20,14 +20,14 @@
     </script>
     <style>
       html {
-        background-color: #15101f;
-        background-image: linear-gradient(#0d0914, #0d0914);
+        background-color: #1c2126;
+        background-image: linear-gradient(#111418, #111418);
         background-size: 100% 40px;
         background-repeat: no-repeat;
       }
       html[data-theme='light'] {
-        background-color: #f6f2fb;
-        background-image: linear-gradient(#e7def3, #e7def3);
+        background-color: #f7f4ef;
+        background-image: linear-gradient(#eae5dc, #eae5dc);
       }
       /* The startup screen (#boot): the Kinetic wordmark and the Groundwork line (brand brief 4.6) while the app
          loads, under the title bar strip.  It never blocks input or delays the app: src/lib/boot.ts fades it out
@@ -46,7 +46,7 @@
         justify-content: center;
         gap: 20px;
         pointer-events: none;
-        color: var(--muted, #aa9fc2);
+        color: var(--muted, #b3ada4);
         transition: opacity 180ms cubic-bezier(0.22, 0.8, 0.36, 1);
       }
       #boot.is-leaving {
@@ -54,14 +54,14 @@
       }
       .boot-word,
       .boot-gw svg {
-        color: var(--text, #f5f1fb);
+        color: var(--text, #f7f4ef);
       }
       html[data-theme='light'] #boot {
-        color: var(--muted, #5f5378);
+        color: var(--muted, #575d63);
       }
       html[data-theme='light'] .boot-word,
       html[data-theme='light'] .boot-gw svg {
-        color: var(--text, #1e1530);
+        color: var(--text, #1c2126);
       }
       .boot-word {
         font-family: 'Archivo', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -92,9 +92,9 @@
         }
       }
     </style>
-    <!-- Theme colors other than the default Iris (THEME-SPEC 2.8): lib/themeColors.ts saves the window and title bar
+    <!-- Theme colors other than the default Groundwork (THEME-SPEC 2.8): lib/themeColors.ts saves the window and title bar
          colors of both modes as kinetic.themePaint; when every one is a 6-digit hex, a later style with the same
-         selectors overrides the Iris defaults above (sanitizeThemePaint in shared/titlebar.ts is the same rule). -->
+         selectors overrides the Groundwork defaults above (sanitizeThemePaint in shared/titlebar.ts is the same rule). -->
     <script>
       try {
         var p = JSON.parse(localStorage.getItem('kinetic.themePaint') || 'null');

@@ -1,7 +1,7 @@
 // Appearance settings applied to the whole app: the theme colors (app setting `themeColors`, THEME-SPEC section 2.6;
 // the old `accentColor` is mapped at read time by ./themeModel.ts) and the card corner radius (app setting
-// `cornerRadius`).  brand.css holds the defaults (Iris, 12 px).
-//   Theme  the default (Iris / Iris) writes nothing: brand.css as is, so the default look is pixel-identical by
+// `cornerRadius`).  brand.css holds the defaults (Groundwork, 12 px).
+//   Theme  the default (Groundwork) writes nothing: brand.css as is, so the default look is pixel-identical by
 //          construction.  Any other theme is one <style id="kinetic-theme"> with both mode blocks (derived by
 //          ./themeEngine.ts, every pair pushed to WCAG AA) and <html data-theme-colors>, so switching Ink and Paper
 //          needs no re-derivation; a picker drag shows its preview the same way.

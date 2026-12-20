@@ -23,9 +23,9 @@ const both = (input) => [...deriveTheme(input, 'dark').adjusted, ...deriveTheme(
 test('the adjusted notice: a light-olive primary in Paper names both hexes and says darker', () => {
   const input = { primary: '#73804d', accent: '#73804d' };
   const lines = adjustmentNotice(both(input), input);
-  const paper = lines.find((s) => s.startsWith('Primary in Paper: title bars use #'));
+  const paper = lines.find((s) => s.startsWith('Primary in light mode: title bars use #'));
   assert.ok(paper, lines.join('\n'));
-  assert.match(paper, /^Primary in Paper: title bars use #[0-9a-f]{6}, a little darker than #73804d, so their text stays readable\.$/);
+  assert.match(paper, /^Primary in light mode: title bars use #[0-9a-f]{6}, a little darker than #73804d, so their text stays readable\.$/);
   assert.equal(lines.at(-1), NOTICE_TAIL);
   assert.equal(lines.filter((s) => s === NOTICE_TAIL).length, 1, 'the tail once');
 });
@@ -33,7 +33,7 @@ test('the adjusted notice: a light-olive primary in Paper names both hexes and s
 test('the adjusted notice: an olive accent in Ink moves the primary buttons lighter', () => {
   const input = { primary: '#6b4a94', accent: '#808000' };
   const lines = adjustmentNotice(both(input), input);
-  const ink = lines.find((s) => s.startsWith('Accent in Ink: primary buttons use #'));
+  const ink = lines.find((s) => s.startsWith('Accent in dark mode: primary buttons use #'));
   assert.ok(ink, lines.join('\n'));
   assert.match(ink, /a little lighter than (#808000|your color), so their text stays readable\.$/);
 });
@@ -48,7 +48,7 @@ test('the adjusted notice is empty for Iris, and says nothing of title bars that
 
 test('adjustmentSentence: "your color" when the engine did not start from the user hex; unknown tokens say nothing', () => {
   const a = { token: '--btn-primary-bg', mode: 'dark', from: '#7a7a00', to: '#868600', role: 'accent' };
-  assert.equal(adjustmentSentence(a, '#808000'), 'Accent in Ink: primary buttons use #868600, a little lighter than your color, so their text stays readable.');
+  assert.equal(adjustmentSentence(a, '#808000'), 'Accent in dark mode: primary buttons use #868600, a little lighter than your color, so their text stays readable.');
   assert.equal(adjustmentSentence({ ...a, token: '--accent' }, '#808000'), null);
   assert.equal(adjustmentSentence({ ...a, role: null }, '#808000'), null);
 });
@@ -56,9 +56,9 @@ test('adjustmentSentence: "your color" when the engine did not start from the us
 test('look-alike notes: Moss, Ember, and Gold in Paper; never for the others', () => {
   assert.equal(
     lookalikeSentence('light', 'warn'),
-    'In Paper, this accent looks like the warning color. Status buttons and chips keep their icons and labels, so they stay clear.',
+    'In light mode, this accent looks like the warning color. Status buttons and chips keep their icons and labels, so they stay clear.',
   );
-  assert.equal(lookalikeSentence('dark', 'go'), 'In Ink, this accent looks like the Go color. Status buttons and chips keep their icons and labels, so they stay clear.');
+  assert.equal(lookalikeSentence('dark', 'go'), 'In dark mode, this accent looks like the Go color. Status buttons and chips keep their icons and labels, so they stay clear.');
   const notes = (id, mode) => {
     const p = THEME_PRESETS.find((x) => x.id === id);
     return lookalikeNotes(mode, deriveTheme(p, mode).lookalike);
@@ -71,7 +71,8 @@ test('look-alike notes: Moss, Ember, and Gold in Paper; never for the others', (
 });
 
 test('gallery names: presets name both colors; Custom names its hexes or invites a choice', () => {
-  assert.equal(presetCardName(THEME_PRESETS[0]), 'Groundwork, the default: Iris primary and Iris accent');
+  assert.equal(presetCardName(THEME_PRESETS[0]), 'Groundwork, the default: Iris Deep primary and Iris accent');
+  assert.equal(presetCardName(THEME_PRESETS[1]), 'Iris Ink: Iris primary and Iris accent');
   assert.equal(presetCardName(THEME_PRESETS.find((p) => p.id === 'teal')), 'Teal: Deep teal primary and Teal accent');
   assert.equal(customCardName({ primary: '', accent: '', linkAccent: false }), 'Custom: choose your own colors');
   assert.equal(customCardName({ primary: '#2f6f8f', accent: '#e0a040', linkAccent: false }), 'Custom: #2f6f8f primary and #e0a040 accent');
@@ -82,7 +83,7 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   const src = read('src/pages/settings/ThemeCard.tsx');
   assert.match(src, /id="theme"/);
   assert.match(src, /title="Theme"/);
-  assert.match(src, /Groundwork, in Iris purple, is the default\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
+  assert.match(src, /Groundwork, in Graphite and Paper with Iris chrome, is the default, and Iris Ink is the purple Kinetic look\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
   assert.match(src, /role="radiogroup" aria-label="Theme presets"/);
   assert.match(src, /rovingKeyDown\(e, CARD_IDS, selected, onSelect\)/);
   assert.match(src, /role="radio"/);
@@ -92,19 +93,20 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   assert.match(src, /Title bars, the tab strip, and the window tint\./);
   assert.match(src, /Links, focus rings, selections, and primary buttons\./);
   assert.match(src, /The accent follows the primary\./);
-  assert.match(src, /Reset to \$\{fromPreset\.name\}/);
+  // "Reset to <preset>", except the Groundwork seed, which Custom derives as the Iris pair: "Reset to Iris"
+  assert.match(src, /Reset to \$\{fromPreset\.id === 'iris' \? 'Iris' : fromPreset\.name\}/);
   assert.match(src, /previewThemeColors\(/);
   assert.match(src, /commitThemeColors\(/);
   assert.match(src, /role="status"/);
   assert.match(src, /Revert to default/);
-  assert.match(src, /title="Back to Groundwork, the Iris purple"/);
+  assert.match(src, /title="Back to Groundwork, the default"/);
   assert.match(src, /'Theme set back to Groundwork\.'/);
   assert.match(src, /label: 'Undo'/);
   // the old Team color card and its key are gone from Settings (the migration stays in lib/themeModel.ts)
   const tab = read('src/pages/settings/AppearanceTab.tsx');
   assert.doesNotMatch(tab, /TeamColorCard|accentColor|Team color/);
   assert.match(tab, /title="Mode and size"/);
-  assert.match(tab, /label="Mode" hint="Ink is dark, Paper is light\. Every theme has both\."/);
+  assert.match(tab, /label="Mode" hint="Every theme has a dark and a light mode\."/);
   assert.match(read('src/pages/SettingsPage.tsx'), /theme: 'appearance'/);
 });
 

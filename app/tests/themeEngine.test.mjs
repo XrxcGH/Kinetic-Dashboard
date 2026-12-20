@@ -1,8 +1,9 @@
 // The theme engine (THEME-SPEC sections 2 and 5.1): src/lib/themeEngine.ts, src/lib/themeTokens.ts, the OKLCH helpers of
 // shared/colorMath.ts, and the export side in src/lib/accent.ts.
 //   round trip   every color of brand.css, EXPORT_TOKENS, and TITLEBAR_COLORS survives hex -> OKLCH -> hex exactly
-//   parity       Iris in, brand.css out: every derived token in both modes, nothing adjusted, nothing written
-//   exports      the default export tables are unchanged; Print derives from the white surfaces
+//   parity       Iris in, the Iris Ink ladder out: every derived token in both modes, nothing adjusted
+//   Groundwork   the default is brand.css as it is (GROUNDWORK_TOKENS is its copy): every pair AA, no glow, flat
+//   exports      the default export tables are Groundwork's; Print derives from the white surfaces
 //   AA           every pair of section 2.4 (rows 1 to 14) for every preset in both modes, and over a custom sweep
 //                (linked and unlinked pairs, black, white, pure yellow, green, and cyan)
 //   behavior     chroma scaling, the adjustment report, look-alikes, and memoization
@@ -13,8 +14,8 @@ import { readFileSync } from 'node:fs';
 import { contrast, fromOklch, oklabDistance, over, parseHex, toHex, toOklch } from '../shared/colorMath.ts';
 import { TITLEBAR_COLORS, titlebarAccent } from '../shared/titlebar.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
-import { FIXED_TOKENS, THEME_INKS, THEME_TOKENS, iconCheck } from '../src/lib/themeTokens.ts';
-import { deriveTheme, isDefaultInput, previewSwatches, themeColorsAttr, themeCss, THEME_SELECTORS, VISIBLE_DELTA_E } from '../src/lib/themeEngine.ts';
+import { FIXED_TOKENS, GROUNDWORK_INKS, GROUNDWORK_TOKENS, THEME_INKS, THEME_TOKENS, iconCheck } from '../src/lib/themeTokens.ts';
+import { deriveTheme, groundworkTheme, isDefaultInput, previewSwatches, themeColorsAttr, themeCss, themeFor, THEME_SELECTORS, VISIBLE_DELTA_E } from '../src/lib/themeEngine.ts';
 import { EXPORT_THEMES, exportAccent, exportInput, exportMode, exportThemeTokens } from '../src/lib/accent.ts';
 import { EXPORT_TOKENS, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
 import { resolveThemeColors, DEFAULT_THEME_COLORS } from '../src/lib/themeModel.ts';
@@ -41,6 +42,12 @@ const routeDark = cssBlock(brand.slice(brand.indexOf('--route-red') - 200), /:ro
 const routeLight = cssBlock(brand.slice(brand.indexOf('--route-red') - 200), /:root\[data-theme='light'\]\s*\{/);
 /** The brand.css value of every token per mode (Paper inherits what its block does not set, like --iris). */
 const BRAND = { dark: { ...darkBlock, ...routeDark }, light: { ...darkBlock, ...lightBlock, ...routeLight } };
+/** What a derived theme (<html data-theme-colors>) sees of the tokens the engine does not write. */
+const colorsBlock = cssBlock(brand, /:root\[data-theme-colors\]\s*\{/);
+const colorsLightBlock = cssBlock(brand, /:root\[data-theme='light'\]\[data-theme-colors\]\s*\{/);
+const DERIVED_VIEW = { dark: { ...BRAND.dark, ...colorsBlock }, light: { ...BRAND.light, ...colorsBlock, ...colorsLightBlock } };
+/** The Iris Ink ladder (lib/themeTokens.ts): what Iris / Iris derives to. */
+const INK = Object.fromEntries(MODES.map((m) => [m, Object.fromEntries(THEME_TOKENS.map((t) => [t.name, t[m]]))]));
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -63,8 +70,11 @@ function hsv(h, s, v) {
   return toHex([f(5) * 255, f(3) * 255, f(1) * 255]);
 }
 
-/** Every derived pair of THEME-SPEC 2.4 (rows 1 to 13) and the brand.css MEASURED CONTRAST groups; [] when all hold. */
-function aaFailures(v, mode, accentHex) {
+/**
+ * Every derived pair of THEME-SPEC 2.4 (rows 1 to 13) and the brand.css MEASURED CONTRAST groups; [] when all hold.
+ * `gw` checks the Groundwork default instead: no glow, the --focus ring, the primary button edge, and --iris fixed.
+ */
+function aaFailures(v, mode, accentHex, gw = false) {
   const fails = [];
   const need = (min, fg, bg, what) => {
     const r = contrast(fg, bg);
@@ -74,7 +84,7 @@ function aaFailures(v, mode, accentHex) {
   const a = (k) => color(v[k], k).a;
   const S5 = ['--bg', '--bg-2', '--panel', '--panel-2', '--panel-hover'];
   const F4 = ['--bg', '--bg-2', '--panel', '--panel-2'];
-  const six = [...S5.map((k) => [k, c(k)]), ['--bg under --bg-glow', over(c('--bg-glow'), a('--bg-glow'), c('--bg'))]];
+  const six = [...S5.map((k) => [k, c(k)]), ...(gw ? [] : [['--bg under --bg-glow', over(c('--bg-glow'), a('--bg-glow'), c('--bg'))]])];
   // 1-2 title bars, with the hover veil on top
   for (const head of ['--card-head-bg', '--card-head-bg-active']) {
     need(4.5, c('--card-head-text'), c(head), `1-2 --card-head-text on ${head}`);
@@ -105,7 +115,8 @@ function aaFailures(v, mode, accentHex) {
   // 9 input borders, focus rings, the switch
   for (const sk of [...S5, '--field-bg', '--field-tile']) need(3, c('--border-input'), c(sk), `9 --border-input on ${sk}`);
   for (const sk of S5) {
-    need(3, c('--accent'), c(sk), `focus ring --accent on ${sk}`);
+    need(3, c(gw ? '--focus' : '--accent'), c(sk), `focus ring on ${sk}`);
+    if (gw) need(3, c('--btn-primary-border'), c(sk), `the primary button edge on ${sk}`);
     need(3, rgb(FIXED_TOKENS[mode]['--go-btn']), c(sk), `switch on-track on ${sk}`);
   }
   need(3, c('--text-2'), c('--panel-hover'), 'switch thumb on its off track');
@@ -125,8 +136,8 @@ function aaFailures(v, mode, accentHex) {
   need(3, c('--titlebar-mark'), c('--titlebar-hover'), '13 --titlebar-mark on the hover fill');
   if (accentHex && v['--titlebar-mark'] !== titlebarAccent(accentHex, mode, { bg: v['--titlebar-bg'], text: v['--titlebar-text'], hover: v['--titlebar-hover'] }))
     fails.push('13 --titlebar-mark is not titlebarAccent on the derived bar');
-  // --iris and --iris-deep copy the final chrome
-  if (v['--iris'] !== v['--card-head-bg']) fails.push('--iris is not --card-head-bg');
+  // --iris and --iris-deep copy the final chrome (Groundwork: --iris stays Iris, under Iris Deep chrome)
+  if (!gw && v['--iris'] !== v['--card-head-bg']) fails.push('--iris is not --card-head-bg');
   if (v['--iris-deep'] !== v['--tabstrip-bg']) fails.push('--iris-deep is not --tabstrip-bg');
   return fails;
 }
@@ -185,19 +196,23 @@ test('OKLCH round trip: every color of brand.css, EXPORT_TOKENS, and TITLEBAR_CO
 
 // ------------------------------------------------------------------------------------------------ 2. default parity
 
-test('themeTokens.ts is a copy of brand.css (every derived token and every fixed token, both modes)', () => {
+test('GROUNDWORK_TOKENS is a copy of brand.css, and FIXED_TOKENS is what a derived theme sees (both modes)', () => {
   for (const mode of MODES) {
-    for (const t of THEME_TOKENS) {
-      assert.ok(t.name in BRAND[mode], `${mode}: brand.css has no ${t.name}`);
-      assert.equal(t[mode], BRAND[mode][t.name], `${mode} ${t.name}`);
+    for (const [k, v] of Object.entries(GROUNDWORK_TOKENS[mode])) {
+      assert.ok(k in BRAND[mode], `${mode}: brand.css has no ${k}`);
+      assert.equal(v, BRAND[mode][k], `${mode} ${k}`);
     }
-    for (const [k, v] of Object.entries(FIXED_TOKENS[mode])) assert.equal(v, BRAND[mode][k], `${mode} fixed ${k}`);
-    assert.equal(THEME_INKS[mode].paper, BRAND[mode]['--card-head-text'], `${mode} PAPER ink`);
-    assert.equal(THEME_INKS[mode].ink, mode === 'dark' ? BRAND.dark['--accent-text'] : BRAND.light['--text'], `${mode} INK ink`);
+    // every token the engine derives has a Groundwork value (except the glow, which Groundwork does not have)
+    for (const t of THEME_TOKENS) if (t.name !== '--bg-glow') assert.ok(t.name in GROUNDWORK_TOKENS[mode], `${mode}: Groundwork has no ${t.name}`);
+    for (const [k, v] of Object.entries(FIXED_TOKENS[mode])) assert.equal(v, DERIVED_VIEW[mode][k], `${mode} fixed ${k}`);
+    assert.equal(THEME_INKS[mode].paper, INK[mode]['--card-head-text'], `${mode} PAPER ink`);
+    assert.equal(THEME_INKS[mode].ink, mode === 'dark' ? INK.dark['--accent-text'] : '#1e1530', `${mode} INK ink`);
+    assert.equal(GROUNDWORK_INKS[mode].paper, BRAND[mode]['--card-head-text'], `${mode} Groundwork paper ink`);
+    assert.equal(GROUNDWORK_INKS[mode].ink, BRAND[mode]['--graphite'], `${mode} Groundwork graphite ink`);
   }
   // every color token brand.css defines is either derived or fixed (a new token must be classed)
-  const classed = new Set([...THEME_TOKENS.map((t) => t.name), ...Object.keys(FIXED_TOKENS.dark)]);
-  const brandOnly = new Set(['--moss', '--ember', '--go-btn-hover', '--stop-btn-hover', '--warn-btn-hover', '--on-go', '--on-stop', '--on-warn']);
+  const classed = new Set([...THEME_TOKENS.map((t) => t.name), ...Object.keys(GROUNDWORK_TOKENS.dark), ...Object.keys(FIXED_TOKENS.dark)]);
+  const brandOnly = new Set(['--moss', '--ember', '--go-btn-hover', '--stop-btn-hover', '--warn-btn-hover', '--on-go', '--on-stop', '--on-warn', '--graphite', '--paper', '--stone', '--hairline', '--alliance-red', '--alliance-blue']);
   for (const mode of MODES) {
     for (const [k, v] of Object.entries(BRAND[mode])) {
       if (!/^(#[0-9a-f]{6}|rgba\()/i.test(v)) continue;
@@ -206,25 +221,89 @@ test('themeTokens.ts is a copy of brand.css (every derived token and every fixed
   }
 });
 
-test('default parity: Iris derives exactly brand.css in both modes, with nothing adjusted and nothing written', () => {
+test('Iris Ink parity: Iris / Iris derives exactly the Iris Ink ladder in both modes, with nothing adjusted', () => {
   for (const mode of MODES) {
     const d = deriveTheme(IRIS, mode);
     assert.deepEqual(Object.keys(d.vars), THEME_TOKENS.map((t) => t.name), `${mode} key order`);
-    for (const t of THEME_TOKENS) assert.equal(d.vars[t.name], BRAND[mode][t.name], `${mode} ${t.name}`);
+    for (const t of THEME_TOKENS) assert.equal(d.vars[t.name], INK[mode][t.name], `${mode} ${t.name}`);
     assert.deepEqual(d.internal, [], `${mode} internal`);
     assert.deepEqual(d.adjusted, [], `${mode} adjusted`);
     assert.deepEqual(d.lookalike, [], `${mode} look-alikes`);
-    const p = TITLEBAR_COLORS[mode];
-    assert.deepEqual(d.titleBar, { bg: p.bg, text: p.text, dim: p.dim, hover: p.hover }, `${mode} title bar`);
-    assert.equal(d.vars['--titlebar-mark'], BRAND[mode]['--titlebar-mark']);
-    assert.equal(d.vars['--titlebar-mark'], titlebarAccent('#6b4a94', mode));
+    const bar = { bg: INK[mode]['--titlebar-bg'], text: INK[mode]['--titlebar-text'], dim: INK[mode]['--titlebar-text-dim'], hover: INK[mode]['--titlebar-hover'] };
+    assert.deepEqual(d.titleBar, bar, `${mode} title bar`);
+    assert.equal(d.vars['--titlebar-mark'], titlebarAccent('#6b4a94', mode, bar));
     assert.deepEqual(d.inks, THEME_INKS[mode]);
   }
-  assert.equal(themeCss(IRIS), '');
-  assert.equal(themeCss({ primary: '#6B4A94', accent: ' #6b4a94 ' }), '');
+  // Iris Ink is written like any theme; only null (Groundwork) writes nothing
+  assert.ok(themeCss(IRIS).includes("  --bg: #15101f;"));
   assert.equal(themeCss(null), '');
-  assert.ok(isDefaultInput(IRIS) && isDefaultInput(null));
-  assert.ok(!isDefaultInput({ primary: '#6b4a94', accent: '#237f86' }));
+  assert.ok(isDefaultInput(null) && isDefaultInput(undefined));
+  assert.ok(!isDefaultInput(IRIS) && !isDefaultInput({ primary: '#6b4a94', accent: '#237f86' }));
+});
+
+test('Groundwork default: brand.css as it is, every pair AA in both modes, no glow, flat cards and buttons', () => {
+  for (const mode of MODES) {
+    const g = groundworkTheme(mode);
+    assert.equal(themeFor(null, mode), g);
+    assert.equal(themeFor(IRIS, mode), deriveTheme(IRIS, mode));
+    for (const [k, v] of Object.entries(g.vars)) assert.equal(v, BRAND[mode][k], `${mode} ${k}`);
+    assert.deepEqual([g.adjusted, g.internal, g.lookalike], [[], [], []]);
+    const p = TITLEBAR_COLORS[mode];
+    assert.deepEqual(g.titleBar, { bg: p.bg, text: p.text, dim: p.dim, hover: p.hover }, `${mode} title bar`);
+    for (const k of ['bg', 'text', 'muted', 'dim', 'hover']) assert.equal(p[k], BRAND[mode][{ bg: '--titlebar-bg', text: '--titlebar-text', muted: '--titlebar-muted', dim: '--titlebar-text-dim', hover: '--titlebar-hover' }[k]]);
+    // the mark: Iris Light on dark, Iris on light, and what titlebarAccent gives for that color
+    assert.equal(BRAND[mode]['--titlebar-mark'], mode === 'dark' ? '#a98cd1' : '#6b4a94');
+    assert.equal(titlebarAccent(BRAND[mode]['--titlebar-mark'], mode), BRAND[mode]['--titlebar-mark']);
+    // every pair of rows 1 to 13, on Groundwork's own surfaces (no glow), with its --focus ring and button edge
+    assert.deepEqual(aaFailures(BRAND[mode], mode, null, true), [], `Groundwork ${mode}`);
+    // fixed colors on Groundwork's surfaces, with Groundwork's own soft fills (the dark --stop-soft is 0.13)
+    const gwFixed = { ...FIXED_TOKENS[mode], '--stop-soft': BRAND[mode]['--stop-soft'] };
+    const f = [];
+    const c = (k) => rgb(BRAND[mode][k], k);
+    for (const st of ['--go', '--stop', '--warn']) {
+      for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2', '--panel-hover']) if (contrast(rgb(gwFixed[st]), c(sk)) < 4.5) f.push(`${st} on ${sk}`);
+      const soft = color(gwFixed[`${st}-soft`]);
+      for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2']) {
+        const back = over(soft.rgb, soft.a, c(sk));
+        if (contrast(rgb(gwFixed[st]), back) < 4.5) f.push(`${st} on its tint over ${sk}`);
+        if (contrast(c('--text'), back) < 4.5) f.push(`--text on ${st}-soft over ${sk}`);
+      }
+    }
+    for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2', '--field-bg', '--field-tile']) {
+      for (const [k, val] of Object.entries(gwFixed)) {
+        if (k.startsWith('--series-') && contrast(rgb(val), c(sk)) < 3) f.push(`${k} on ${sk}`);
+        if ((k.startsWith('--route-') || k.startsWith('--pose-')) && contrast(rgb(val), c(sk)) < 4.5) f.push(`${k} on ${sk}`);
+      }
+    }
+    // the status buttons' own inks (brand.css --on-go, --on-stop, --on-warn) on the fills and their hovers
+    for (const st of ['go', 'stop', 'warn']) for (const fill of [`--${st}-btn`, `--${st}-btn-hover`]) if (contrast(c(`--on-${st}`), c(fill)) < 4.5) f.push(`--on-${st} on ${fill}`);
+    assert.deepEqual(f, [], `Groundwork ${mode} fixed colors`);
+    // Groundwork's chrome: Iris Deep heads, strip, and buttons; Paper text on them
+    assert.equal(BRAND[mode]['--card-head-bg'], '#4e356e');
+    assert.equal(BRAND[mode]['--btn-primary-bg'], '#4e356e');
+    assert.equal(BRAND[mode]['--card-head-text'], '#f7f4ef');
+  }
+  // the dark primary button has the 1 px Iris Light edge (Iris Deep is under 2:1 on Graphite); light has none to see
+  assert.equal(BRAND.dark['--btn-primary-border'], '#a98cd1');
+  assert.ok(contrast(rgb(BRAND.dark['--btn-primary-bg']), rgb(BRAND.dark['--bg'])) < 2);
+  assert.equal(BRAND.light['--btn-primary-border'], BRAND.light['--btn-primary-bg']);
+  // no glow: no --bg-glow, and the body image is none; the derived themes get theirs back from the attribute block
+  assert.equal(BRAND.dark['--paper-grain'], 'none');
+  assert.ok(!('--bg-glow' in BRAND.dark) && !('--bg-glow' in BRAND.light));
+  assert.match(colorsBlock['--paper-grain'], /^radial-gradient\(.*var\(--bg-glow\)/);
+  // flat: cards, buttons, and toasts (--shadow-1 and --shadow-2) draw nothing; menus and modals keep one soft shadow
+  for (const mode of MODES) {
+    for (const k of ['--shadow-1', '--shadow-2']) assert.equal(BRAND[mode][k], '0 0 0 0 transparent', `${mode} ${k}`);
+    assert.match(BRAND[mode]['--shadow-3'], /^0 12px 32px rgba\(\d+, \d+, \d+, [\d.]+\)$/, `${mode} --shadow-3 is one layer`);
+  }
+  // the derived themes keep their own edge, focus color, and status inks (as Iris Ink always had them)
+  assert.equal(colorsBlock['--btn-primary-border'], 'var(--btn-primary-bg)');
+  assert.equal(colorsBlock['--focus'], 'var(--accent)');
+  assert.deepEqual([colorsBlock['--on-go'], colorsBlock['--on-stop'], colorsBlock['--on-warn']], ['#10201a', '#fbf8ff', '#1a1228']);
+  assert.deepEqual([colorsLightBlock['--on-go'], colorsLightBlock['--on-stop'], colorsLightBlock['--on-warn']], ['#fbf8ff', '#fbf8ff', '#1e1530']);
+  // label tracking is the brand's 0.15em
+  const root = cssBlock(brand, /:root\s*\{\s*--font-ui/);
+  assert.equal(root['--track-label'], '0.15em');
 });
 
 // ------------------------------------------------------------------------------------------------ 3. exports
@@ -232,7 +311,7 @@ test('default parity: Iris derives exactly brand.css in both modes, with nothing
 test('export parity: the default reads exactly EXPORT_TOKENS; Print derives the white surfaces through the S formula', () => {
   const irisResolved = resolveThemeColors(DEFAULT_THEME_COLORS);
   for (const t of EXPORT_THEMES) {
-    for (const colors of ['', null, undefined, '#6b4a94', 'nope', irisResolved, IRIS]) {
+    for (const colors of ['', null, undefined, '#6b4a94', 'nope', irisResolved]) {
       const x = exportThemeTokens(t, colors);
       assert.deepEqual(x.tokens, { ...EXPORT_TOKENS[t] }, `${t} ${JSON.stringify(colors)}`);
       assert.equal(x.accent, '');
@@ -242,9 +321,17 @@ test('export parity: the default reads exactly EXPORT_TOKENS; Print derives the 
     const iris = exportAccent('#6b4a94', t);
     for (const k of ['--export-accent-fill', '--export-accent-fill-text', '--export-accent-line']) assert.equal(EXPORT_TOKENS[t][k], iris[k], `${t} ${k}`);
   }
+  // the default tables are Groundwork's (brand.css), and a bare Iris pair is Iris Ink, derived
+  for (const [t, mode] of [['ink', 'dark'], ['paper', 'light']]) {
+    // (the dark rules are the one difference: opaque in the table, laid over --panel; export-contrast checks them)
+    for (const [k, v] of Object.entries(EXPORT_TOKENS[t])) if (k in GROUNDWORK_TOKENS[mode] && !(t === 'ink' && /^--border(-strong)?$/.test(k))) assert.equal(v, GROUNDWORK_TOKENS[mode][k], `${t} ${k}`);
+    const ink = exportThemeTokens(t, IRIS);
+    assert.equal(ink.tokens['--bg'], INK[mode]['--bg'], `${t} Iris Ink`);
+    assert.equal(ink.accent, '#6b4a94');
+  }
   const print = deriveTheme(IRIS, 'light', 'print');
   for (const [k, v] of Object.entries(PRINT_SURFACES)) assert.equal(print.vars[k], v, `print ${k}`);
-  for (const [k, v] of Object.entries(EXPORT_TOKENS.print)) if (k in print.vars && k !== '--titlebar-mark') assert.equal(print.vars[k], v, `print ${k}`);
+  for (const t of THEME_TOKENS) if (!(t.name in PRINT_SURFACES) && t.name !== '--titlebar-mark') assert.equal(print.vars[t.name], INK.light[t.name], `print ${t.name}`);
   assert.deepEqual(print.internal, []);
   // a theme's white stays white in Print
   const teal = deriveTheme({ primary: '#006a71', accent: '#237f86' }, 'light', 'print');
@@ -278,7 +365,7 @@ test('exports follow the theme: derived surfaces and chrome, the chosen accent f
 // ------------------------------------------------------------------------------------------------ 4. AA, presets
 
 test('AA for every preset in both modes: rows 1 to 13 of 2.4 and the brand.css groups, on the written values', () => {
-  assert.equal(THEME_PRESETS.length, 9);
+  assert.equal(THEME_PRESETS.length, 10);
   for (const p of THEME_PRESETS) {
     for (const mode of MODES) {
       const d = deriveTheme(p, mode);
@@ -445,7 +532,7 @@ test('memoization: the same input, mode, and surface give the same object', () =
   assert.notEqual(deriveTheme({ primary: '#237f86', accent: '#c58a0a' }, 'light'), a);
   assert.notEqual(deriveTheme({ primary: '#237f86', accent: '#c58a0a' }, 'light', 'print'), deriveTheme({ primary: '#237f86', accent: '#c58a0a' }, 'light'));
   // a bad color falls back to Iris instead of throwing
-  assert.equal(deriveTheme({ primary: 'nope', accent: '' }, 'dark').vars['--bg'], BRAND.dark['--bg']);
+  assert.equal(deriveTheme({ primary: 'nope', accent: '' }, 'dark').vars['--bg'], INK.dark['--bg']);
 });
 
 test('themeCss: one block per mode above brand.css, every derived token in each; the attribute names both colors', () => {
@@ -477,16 +564,21 @@ test('a linked custom theme keeps the exact color on its title bars and primary 
   }
 });
 
-test('a panel head subtitle (.sp-panel-sub, 0.88 opacity) keeps its fade only for Iris, where it still reads', () => {
-  // The engine promises 4.5:1 for the full head text only, so under a theme the subtitle is drawn at full strength.
+test('a panel head subtitle (.sp-panel-sub, 0.88 opacity) keeps its fade only for Groundwork and Iris Ink, where it still reads', () => {
+  // The engine promises 4.5:1 for the full head text only, so under another theme the subtitle is drawn at full strength.
   const kit = readFileSync(new URL('../src/components/panelKit.css', import.meta.url), 'utf8');
-  assert.match(kit, /:root\[data-theme-colors\] \.sp-panel-sub \{\s*opacity: 1;/, 'panelKit.css drops the subtitle fade under a theme');
-  assert.match(kit, /\.sp-panel-sub \{[^}]*opacity: 0\.88;/, 'Iris keeps the 0.88 subtitle');
+  assert.match(kit, /:root\[data-theme-colors\]:not\(\[data-theme-colors='6b4a94-6b4a94'\]\) \.sp-panel-sub \{\s*opacity: 1;/, 'panelKit.css drops the subtitle fade under a theme');
+  assert.match(kit, /\.sp-panel-sub \{[^}]*opacity: 0\.88;/, 'Groundwork and Iris Ink keep the 0.88 subtitle');
+  assert.equal(themeColorsAttr(IRIS), '6b4a94-6b4a94');
   for (const mode of MODES) {
-    const v = deriveTheme(IRIS, mode).vars;
-    const bg = parseHex(v['--card-head-bg']);
-    const r = contrast(over(parseHex(v['--card-head-text']), 0.88, bg), bg);
-    assert.ok(r >= 4.5, `Iris ${mode} subtitle ${r.toFixed(2)}:1`);
+    for (const [what, v] of [['Iris Ink', deriveTheme(IRIS, mode).vars], ['Groundwork', BRAND[mode]]]) {
+      // (Iris Ink's subtitle was always measured on the resting head, as before; Groundwork's holds on the active one too)
+      for (const head of what === 'Groundwork' ? ['--card-head-bg', '--card-head-bg-active'] : ['--card-head-bg']) {
+        const bg = parseHex(v[head]);
+        const r = contrast(over(parseHex(v['--card-head-text']), 0.88, bg), bg);
+        assert.ok(r >= 4.5, `${what} ${mode} subtitle on ${head} ${r.toFixed(2)}:1`);
+      }
+    }
   }
   // the override is load-bearing: a real custom color would fail with the fade (the UI audit found #2f6f8f in Paper)
   const v = deriveTheme({ primary: '#2f6f8f', accent: '#e0a040' }, 'light').vars;

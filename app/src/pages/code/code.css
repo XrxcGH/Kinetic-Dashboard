@@ -105,7 +105,7 @@
   font-weight: 500;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label);
 }
 
 /* key / value facts in a soft well */
@@ -290,7 +290,7 @@
 }
 .cd-choice.active .cd-choice-mark {
   background: var(--btn-primary-bg, var(--accent));
-  border-color: var(--btn-primary-bg, var(--accent));
+  border-color: var(--btn-primary-border, var(--accent));
   color: var(--btn-primary-text, var(--accent-text));
 }
 
