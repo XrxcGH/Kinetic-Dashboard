@@ -126,7 +126,7 @@ Pick one of the presets. Each pairs an accent with a matching primary:
 
 | Preset | Primary | Accent |
 |---|---|---|
-| **Iris** (the default, the Kinetic purple) | Iris `#6b4a94` | Iris `#6b4a94` |
+| **Groundwork** (the default, in Iris purple) | Iris `#6b4a94` | Iris `#6b4a94` |
 | **Violet** | Amethyst `#634d99` | Violet `#7a4fd0` |
 | **Orchid** | Plum `#81417e` | Orchid `#a2509e` |
 | **Indigo** | Deep indigo `#4956a0` | Indigo `#4a57b8` |
@@ -148,7 +148,7 @@ Text stays readable on any choice, in both modes. When Kinetic has to make a tit
 
 The green, red, and yellow of go, stop, and warnings never change with the theme, and neither do the graph, path, and pose colors. When an accent looks like one of the status colors (for example **Moss** and go), a note says so; status buttons and chips keep their icons and labels, so they stay clear.
 
-**Revert to default** goes back to Iris; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
+**Revert to default** goes back to Groundwork; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
 
 ### Window
 
@@ -222,7 +222,7 @@ Advanced settings. The defaults are right for most teams.
 
 ## Shortcuts and about
 
-**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
+**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot. Kinetic is a Groundwork Robotics project: the line at the foot of **About** opens groundworkrobotics.org in your browser.
 
 ### Updates
 

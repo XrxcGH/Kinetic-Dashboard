@@ -2,6 +2,11 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.9
+
+- **Groundwork Robotics**: Kinetic is a Groundwork Robotics project. The default theme is now called **Groundwork** in **Settings > Appearance > Theme**; its colors are the same Iris purple, and a saved theme keeps working. The startup screen, the foot of **Settings > About** (a link to groundworkrobotics.org), the macOS About panel, and the foot of the README and of the help home show the Groundwork mark with the line "A Groundwork Robotics project".
+- **License**: Kinetic is now licensed under the Apache License 2.0 (it was MIT). The app and the robot library ship a `LICENSE` and a `NOTICE` file, and each robot library source file starts with an `SPDX-License-Identifier: Apache-2.0` line. Code you already have under the MIT license stays under MIT; this release and later ones are Apache 2.0.
+
 ## 1.9.8
 
 - **3D Field**: a new page under **Tune** draws the field, the robot, its ghosts and trail, the planned routes, the no-go areas, and the shot arc in 3D, live from the robot or the simulator, or from a recording. The robot is a box the size of the robot configuration, the demo robot, or your own model. Six camera views (**Orbit field**, **Orbit robot**, **Top**, **Alliance station**, **Follow**, and **Robot camera**) have the keys 1 to 6, and the view moves with the mouse or with W, A, S, D, Q, E, and I, J, K, L. It also has a field of view slider, a **View cone** for each camera, saved views, **Layers**, and labels that never overlap. **Render mode** picks **Cinematic**, **Standard**, or **Low power** (used by itself on battery), with the frame rate beside it. The page is for practice and the pit only (see [Match rules](controllers.md#match-rules)).

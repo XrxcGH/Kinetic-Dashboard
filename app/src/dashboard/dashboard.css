@@ -1219,6 +1219,21 @@
 .wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) {
   opacity: 0.92;
 }
+/* A status badge's text keeps AA under that dim: the dim takes about 0.7 off a status color on its tint (go on Paper is
+   4.98:1, and 4.28:1 dimmed), so in a dimmed card the text moves 15% toward --text, which gives that back.  The tint
+   and the dim stay as they are.  tests/offlineDimBadges.test.mjs checks every theme preset in both modes. */
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.ok {
+  color: color-mix(in srgb, var(--go) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.warn {
+  color: color-mix(in srgb, var(--warn) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.err {
+  color: color-mix(in srgb, var(--stop) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.info {
+  color: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
 
 .wf-drop-tag {
   position: absolute;

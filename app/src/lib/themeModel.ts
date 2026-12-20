@@ -31,7 +31,7 @@ export const DEFAULT_THEME_COLORS: ThemeColorsSetting = { preset: 'iris', primar
 
 export interface ResolvedThemeColors {
   id: ThemePresetId | 'custom';
-  /** "Iris", "Custom" */
+  /** "Groundwork" (the default), "Violet", "Custom" */
   name: string;
   /** What the engine derives from: lowercase '#rrggbb'. */
   primary: string;
@@ -114,5 +114,5 @@ export function resolveThemeSetting(raw: unknown, legacyAccent?: unknown): Resol
   return resolveThemeColors(normalizeThemeColors(raw, legacyAccent));
 }
 
-/** The default theme, resolved (Iris / Iris). */
+/** The default theme, resolved (Groundwork: Iris / Iris). */
 export const DEFAULT_RESOLVED_THEME: ResolvedThemeColors = resolveThemeColors(DEFAULT_THEME_COLORS);
