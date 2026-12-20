@@ -10,7 +10,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildRequest,
+  chosenKit,
   defaults,
+  driveMotorGroups,
+  driveMotorLabel,
+  editDrive,
+  pickKit,
   DEFAULT_ROBOT_NAME,
   editForm,
   firstProblem,
@@ -108,7 +113,7 @@ test('buildRequest matches TemplateCreateRequest: javaPackage only when set, git
   const ipc = read('shared/ipc.ts');
   const body = ipc.slice(ipc.indexOf('export interface TemplateCreateRequest {'));
   const keys = [...body.slice(0, body.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(keys, ['folderName', 'gitInit', 'javaPackage', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
+  assert.deepEqual(keys, ['chassisPreset', 'driveMotor', 'drivetrain', 'folderName', 'gitInit', 'javaPackage', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
 
   const plain = buildRequest(editForm(good(), { teamName: '  Example Robotics ', robotName: ' Robot ' }));
   assert.deepEqual(Object.keys(plain).sort(), ['folderName', 'gitInit', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
@@ -191,4 +196,54 @@ test('the renderer’s template-missing and target-not-empty sentences are the m
   const seed = read('src/pages/code/newProjectAuditSeed.dev.ts');
   assert.ok(seed.includes(`error: '${constant('TARGET_NOT_EMPTY')}'`), 'the seed’s error state uses TARGET_NOT_EMPTY');
   assert.match(read('src/pages/code/NewProjectDialog.tsx'), /<Callout kind="info">\{TEMPLATE_MISSING_TEXT\}<\/Callout>/);
+});
+
+// ------------------------------------------------------------------------------------------------ the drive (FB-L7)
+
+/** Drive choices as template.info reads them (generic kit names). */
+const DRIVE = {
+  drivetrain: 'mecanum',
+  drivetrains: ['mecanum', 'tank'],
+  driveMotor: { value: 'gobilda-5203-312', choices: ['gobilda-5203-435', 'gobilda-5203-312', 'rev-hd-hex-up-20', 'sdk', 'custom'] },
+  chassisPresets: [{ name: 'kit-a', label: 'Kit A', description: 'A tank kit.', drivetrain: 'tank', values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' } }],
+};
+
+test('the drive: defaults as shipped and no kit; a kit fills in its drivetrain and motor; a change away from it clears it', () => {
+  const f = defaults({ number: '12345', name: 'Example Robotics' }, '', DRIVE);
+  assert.deepEqual([f.drivetrain, f.driveMotor, f.chassisPreset], ['mecanum', 'gobilda-5203-312', '']);
+  const kit = pickKit(editDrive(f, { driveMotor: 'gobilda-5203-435' }, DRIVE), DRIVE, 'kit-a');
+  assert.deepEqual([kit.drivetrain, kit.driveMotor, kit.chassisPreset], ['tank', 'gobilda-5203-312', 'kit-a']);
+  assert.equal(chosenKit(kit, DRIVE).label, 'Kit A');
+  assert.equal(editDrive(kit, { drivetrain: 'tank' }, DRIVE).chassisPreset, 'kit-a', 'the same value keeps the kit');
+  assert.equal(editDrive(kit, { drivetrain: 'mecanum' }, DRIVE).chassisPreset, '');
+  assert.equal(editDrive(kit, { driveMotor: 'sdk' }, DRIVE).chassisPreset, '');
+  const none = pickKit(kit, DRIVE, '');
+  assert.deepEqual([none.drivetrain, none.driveMotor, none.chassisPreset], ['tank', 'gobilda-5203-312', ''], 'No kit leaves the fields as they are');
+  // No drive questions (a template without them): nothing in the request, and no plan line.
+  const plain = defaults({ number: '12345', name: 'Example Robotics' }, 'C:\\Robotics\\Robot', null);
+  assert.deepEqual([plain.drivetrain, plain.driveMotor], ['', '']);
+  const req = buildRequest(plain);
+  assert.equal('drivetrain' in req || 'driveMotor' in req || 'chassisPreset' in req, false);
+  assert.ok(!planLines(plain, null).some((l) => l.id === 'drive'));
+});
+
+test('the drive in the request and the plan, and the motor list by vendor in the catalog’s words', () => {
+  const f = pickKit(defaults({ number: '12345', name: 'Example Robotics' }, 'C:\\Robotics\\Robot', DRIVE), DRIVE, 'kit-a');
+  const req = buildRequest(f);
+  assert.deepEqual([req.chassisPreset, req.drivetrain, req.driveMotor], ['kit-a', 'tank', 'gobilda-5203-312']);
+  assert.deepEqual(checkTemplateRequest(req), []);
+  const lines = planLines(f, { version: '1.0.0' });
+  assert.deepEqual(lines.map((l) => l.id), ['target', 'template', 'placeholders', 'drive', 'package', 'library', 'git']);
+  assert.equal(lines[3].text, 'Set the drivetrain to tank and the drive motor to goBILDA 5203 Series Yellow Jacket, 19.2:1, 312 RPM');
+  assert.equal(planLines(editDrive(f, { driveMotor: 'sdk' }, DRIVE), null)[3].text, 'Set the drivetrain to tank and the drive motor to the motor type in the robot configuration');
+  assert.deepEqual(
+    driveMotorGroups(DRIVE).map((g) => [g.label, g.options.map((o) => o.value)]),
+    [
+      ['goBILDA', ['gobilda-5203-435', 'gobilda-5203-312']],
+      ['REV Robotics', ['rev-hd-hex-up-20']],
+      ['Other', ['sdk', 'custom']],
+    ],
+  );
+  assert.equal(driveMotorGroups(DRIVE)[0].options[1].label, 'goBILDA 5203 Series Yellow Jacket, 19.2:1, 312 RPM');
+  assert.equal(driveMotorLabel('custom'), 'Another motor (type its ticks per revolution)');
 });

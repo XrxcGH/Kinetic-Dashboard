@@ -1418,6 +1418,29 @@ export interface TemplateInfo {
   /** The Kinetic library version the template was built against. */
   kineticVersion?: string;
   sha256?: string;
+  /** The drive questions New project asks, read from the bundled template (absent when it has none, or it is unreadable). */
+  newProject?: TemplateNewProjectChoices;
+}
+/** The drive choices of the bundled template (FTC backends design FB-L7, 2.8; electron/lib/templateCreate.ts). */
+export interface TemplateNewProjectChoices {
+  /** kinetic.project.json robot.drivetrain as the template ships it. */
+  drivetrain: string;
+  /** The drivetrains New project offers, the shipped one first. */
+  drivetrains: string[];
+  /** Setup.DRIVE_MOTOR as shipped and its choices (catalog ids, then sdk and custom); null when the map has none. */
+  driveMotor: { value: string; choices: string[] } | null;
+  /** The chassis presets New project offers, in file order: only those whose every value the map lists. */
+  chassisPresets: TemplateChassisPreset[];
+}
+/** One chassis preset (kinetic.template.json chassisPresets.<name>): written once as literals, ids only. */
+export interface TemplateChassisPreset {
+  name: string;
+  label: string;
+  description: string | null;
+  /** robot.drivetrain, or null when the preset leaves it. */
+  drivetrain: string | null;
+  /** Target id to the id it writes, e.g. {"Setup.DRIVE_MOTOR": "gobilda-5203-312"}. */
+  values: Record<string, string>;
 }
 export interface TemplateCreateRequest {
   /** Absolute folder the project folder goes in. */
@@ -1430,6 +1453,15 @@ export interface TemplateCreateRequest {
   robotName: string;
   /** Moves the team's Java packages (item 9 C14; the Android namespace stays); omitted: unchanged. */
   javaPackage?: string;
+  /**
+   * A chassis preset of the template (TemplateChassisPreset.name), written once as literals (FB-L7); drivetrain and
+   * driveMotor below win over its values.  Omitted: none.
+   */
+  chassisPreset?: string;
+  /** kinetic.project.json robot.drivetrain: mecanum, xdrive, or tank.  Omitted: as the template ships it. */
+  drivetrain?: string;
+  /** Setup.DRIVE_MOTOR: one of its map choices that Kinetic's motor catalog has, sdk, or custom.  Omitted: as shipped. */
+  driveMotor?: string;
   /** git init, git add -A, and a first commit when git has a user identity (otherwise init only). */
   gitInit: boolean;
 }

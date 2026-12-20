@@ -15,17 +15,23 @@ import { ipcErrorText, native } from '../../lib/ipc';
 import { useTeamIdentity } from '../../lib/appSettings';
 import { Modal } from '../../components/Modal';
 import { Switch } from '../../components/Switch';
+import { Seg } from '../../components/pickers';
 import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
 import { CardHead, Callout, PathText } from '../../components/pageKit';
 import '../../components/panelKit.css';
 import {
   buildRequest,
+  chosenKit,
   defaults,
   docPaths,
+  driveMotorGroups,
+  drivetrainWord,
+  editDrive,
   editForm,
   firstProblem,
   hasProblems,
+  pickKit,
   planLines,
   problems as formProblems,
   resultActions,
@@ -164,6 +170,9 @@ export interface NewProjectDialogProps {
   preview?: NewProjectPreview | null;
 }
 
+/** The kit row's hint before a kit is picked. */
+const KIT_HINT = 'Optional. A kit fills in its drivetrain and drive motor.';
+
 const RUNNING_TITLE = 'Creating the project cannot be stopped partway, so this dialog stays open until it finishes';
 
 export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProject, preview }: NewProjectDialogProps) {
@@ -171,7 +180,7 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
   const [identity] = useTeamIdentity();
   const gitMissing = !!tools && !tools.git;
   const [form, setForm] = useState<NewProjectForm>(() => {
-    const f = preview?.form ?? defaults(identity, currentDir);
+    const f = preview?.form ?? defaults(identity, currentDir, info.newProject);
     return gitMissing ? { ...f, gitInit: false } : f;
   });
   const [touched, setTouched] = useState<Partial<Record<NewProjectField, boolean>>>(() =>
@@ -194,6 +203,8 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
   const blocked = hasProblems(all);
   const running = phase === 'running';
   const set = (patch: Partial<NewProjectForm>) => setForm((f) => editForm(f, patch));
+  const drive = info.newProject ?? null;
+  const kit = chosenKit(form, drive);
   const leave = (field: NewProjectField) => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
   const close = () => {
     if (!running) onClose();
@@ -378,6 +389,69 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                   onBlur={() => leave('robotName')}
                 />
               </TextField>
+              {drive && (
+                <>
+                  {drive.chassisPresets.length > 0 && (
+                    // The hint sits between the label and the list (it says what picking a kit does, then what the kit is).
+                    <div className="cd-field np-field">
+                      <label htmlFor={`${id}-kit`}>Start from a kit</label>
+                      <span className="hint" id={`${id}-kit-hint`} data-np-kit-hint>
+                        {kit?.description ?? KIT_HINT}
+                      </span>
+                      <select
+                        id={`${id}-kit`}
+                        className="select"
+                        value={form.chassisPreset}
+                        aria-describedby={`${id}-kit-hint`}
+                        onChange={(e) => setForm((f) => pickKit(f, drive, e.target.value))}
+                        data-np-kit
+                      >
+                        <option value="">No kit</option>
+                        {drive.chassisPresets.map((p) => (
+                          <option key={p.name} value={p.name}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="cd-field np-field">
+                    <span className="cd-field-label" aria-hidden="true">
+                      Drivetrain
+                    </span>
+                    <div className="np-seg" data-np-drivetrain>
+                      <Seg
+                        value={form.drivetrain}
+                        ariaLabel="Drivetrain"
+                        options={drive.drivetrains.map((d) => ({ value: d, label: d === 'xdrive' ? drivetrainWord(d) : d.charAt(0).toUpperCase() + d.slice(1) }))}
+                        onChange={(v) => setForm((f) => editDrive(f, { drivetrain: v }, drive))}
+                        disabled={running}
+                      />
+                    </div>
+                  </div>
+                  {drive.driveMotor && (
+                    <TextField label="Drive motor" ids={{ id: `${id}-motor` }}>
+                      <select
+                        id={`${id}-motor`}
+                        className="select"
+                        value={form.driveMotor}
+                        onChange={(e) => setForm((f) => editDrive(f, { driveMotor: e.target.value }, drive))}
+                        data-np-motor
+                      >
+                        {driveMotorGroups(drive).map((g) => (
+                          <optgroup key={g.label} label={g.label}>
+                            {g.options.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </TextField>
+                  )}
+                </>
+              )}
               <details className="sp-details np-advanced" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)} data-np-advanced>
                 <summary>Advanced</summary>
                 <div className="sp-details-body np-advanced-body">
@@ -455,6 +529,7 @@ const PLAN_ICONS: Record<PlanLine['id'], IconName> = {
   target: 'folder',
   template: 'box',
   placeholders: 'pencil',
+  drive: 'robot',
   package: 'code',
   library: 'download',
   git: 'branch',
