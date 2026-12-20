@@ -5,26 +5,27 @@
 // a file and never edits Superstructure, Robot, or any file the map does not list: it lists the lines to paste instead.
 //
 // This module holds the pure parts the Save step's path A card (pages/mechanisms/PathACard.tsx) shows and acts on: the
-// map reader (over targetMap.ts loadTemplateTargetMap; lib/templateProject.ts is tpl-profile's and may point here), the
-// section match, the wizard-value to template-member table, the unit conversions (exact factors only; anything else is
+// map as path A reads it (over lib/templateProject.ts, the one loader for every page that reads a template project), the
+// Devices step's names from the map's hardware roles (templateDevices, item 9 S17c), the section match, the wizard-value to template-member table, the unit conversions (exact factors only; anything else is
 // a "needs a manual edit" row), the writer's TargetEdits, the lines to paste, the missing-class plan (codegen.ts
 // generateTemplateClass), and the `output.pathA` state.  Pure and test-importable (node --test): no React, no IPC.
 import type { TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
-import { checkValue, loadTemplateTargetMap, type DriveTarget } from '../tuning/drive/targetMap.ts';
+import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { listText } from '../lib/text.ts';
+import { TEMPLATE_MAP_PATH, mechanismHardware, parseTemplateProject, type TemplateProject, type TemplateTarget } from '../lib/templateProject.ts';
 import {
   HOMING, TEMPLATE_SETPOINTS, constantValues, generateTemplateClass, hardwareConstant, homeTimeout, javaNumber, templateSetpointNames,
   type TemplateClassResult, type TemplateSection,
 } from './codegen.ts';
 import { withHoming } from './ownership.ts';
-import { MECHANISM_TYPE_LABELS, encoderMotor, parentArm, ticksToUnits } from './types.ts';
-import type { AnyKineticMechanism, GainKey, MechMotor, MechOutput, MechanismType, MechanismUnits } from './types.ts';
+import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, parentArm, ticksToUnits } from './types.ts';
+import type { AnyKineticMechanism, GainKey, KineticMechanism, MechMotor, MechOutput, MechanismType, MechanismUnits } from './types.ts';
 
 // ------------------------------------------------------------------------------------------------ the map
 
-/** Where the starter template keeps its map, from the project folder. */
-export const TEMPLATE_MAP_FILE = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
+/** Where the starter template keeps its map, from the project folder (lib/templateProject.ts TEMPLATE_MAP_PATH). */
+export const TEMPLATE_MAP_FILE = TEMPLATE_MAP_PATH;
 
 /** The template section each wizard type writes into (a roller is the Intake, servo positions the Claw). */
 export const SECTION_FOR_TYPE: Record<MechanismType, TemplateSection> = {
@@ -36,11 +37,8 @@ export const SECTION_FOR_TYPE: Record<MechanismType, TemplateSection> = {
   servo: 'Claw',
 };
 
-/** A target-map entry as the template writes it (the in-app extras `mechanism` and `group`, TEMPLATE-SPEC C2). */
-export interface TemplateEntry extends DriveTarget {
-  mechanism?: string;
-  group?: string;
-}
+/** A target-map entry as the template writes it (the in-app extras `mechanism`, `group`, and `poi`, TEMPLATE-SPEC C2). */
+export type TemplateEntry = TemplateTarget;
 
 /** The starter template's map as path A uses it. */
 export interface TemplateMapRead {
@@ -60,36 +58,26 @@ export interface TemplateMapRead {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Reads kinetic.template.json's text.  Never throws: a map with errors keeps its valid entries. */
-export function readTemplateMap(text: string): TemplateMapRead {
-  const empty: TemplateMapRead = { ok: false, templateVersion: null, hardware: {}, entries: [], errors: [], bad: [] };
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return { ...empty, errors: ['kinetic.template.json is not valid JSON.'] };
-  }
-  const r = loadTemplateTargetMap(data);
-  if (!r.map) return { ...empty, errors: r.errors };
-  const hardware: Record<string, string> = {};
-  if (isRecord(data) && isRecord(data.hardware)) {
-    for (const [k, v] of Object.entries(data.hardware)) if (typeof v === 'string' && v) hardware[k] = v;
-  }
-  const tpl = isRecord(data) && isRecord(data.template) ? data.template : null;
+const NOT_READ: TemplateMapRead = { ok: false, templateVersion: null, hardware: {}, entries: [], errors: [], bad: [] };
+
+/** The map as path A uses it, from the loader's project (lib/templateProject.ts); null reads as "path A is off". */
+export function templateMapReadOf(p: TemplateProject | null): TemplateMapRead {
+  if (!p) return { ...NOT_READ, errors: ['kinetic.template.json has no target list.'] };
   const bad: string[] = [];
-  for (const e of r.errors) {
+  for (const e of p.errors) {
     const m = /^Entry (\d+)(?: \(([^)]*)\))?:/.exec(e);
     const name = m ? m[2] || `Entry ${m[1]}` : null;
     if (name && !bad.includes(name)) bad.push(name);
   }
-  return {
-    ok: true,
-    templateVersion: tpl && typeof tpl.version === 'string' ? tpl.version : null,
-    hardware,
-    entries: r.map.targets as TemplateEntry[],
-    errors: r.errors,
-    bad,
-  };
+  return { ok: true, templateVersion: p.template.version, hardware: { ...p.hardware }, entries: p.targets, errors: p.errors, bad };
+}
+
+/** Reads kinetic.template.json's text through the project loader.  Never throws: a map with errors keeps its valid entries. */
+export function readTemplateMap(text: string): TemplateMapRead {
+  const p = parseTemplateProject(text);
+  // the loader says only "not a map"; targetMap.ts names why (not JSON, or no target list), in one sentence
+  if (!p) return { ...NOT_READ, errors: loadTemplateTargetMap(text.replace(/^\uFEFF/, '')).errors.slice(0, 1) };
+  return templateMapReadOf(p);
 }
 
 /** One plain line about a map that is not read whole (null when every entry loaded). */
@@ -134,6 +122,78 @@ export function matchSection(name: string, m: Pick<AnyKineticMechanism, 'type' |
   for (const e of entries) if (!files.includes(e.file)) files.push(e.file);
   const constantsFile = files.find((f) => /(^|\/)RobotConstants\.java$/.test(f)) ?? files[0];
   return { ok: true, match: { section, entries, constantsFile, files } };
+}
+
+// ------------------------------------------------------------------------------------------------ device names (S17c)
+
+/**
+ * The `hardware` roles (`<Section>.<device>`) the Devices step fills, in its order: the motors (the first one's encoder
+ * measures the mechanism, except an intake's; the rest follow), the limit switch, and the servo.  The same roles path A
+ * compares in planValues.
+ */
+const DEVICE_ROLES: Record<TemplateSection, { motors: string[]; limit?: string; servo?: string }> = {
+  Lift: { motors: ['left', 'right'], limit: 'limit' },
+  Arm: { motors: ['motor'], limit: 'limit' },
+  Turret: { motors: ['motor'] },
+  Flywheel: { motors: ['motor', 'follower'] },
+  Intake: { motors: ['motor'] },
+  Claw: { servo: 'servo', motors: [] },
+};
+
+export interface TemplateDevices {
+  section: TemplateSection;
+  /** The configuration names the map gives this mechanism's devices, in the Devices step's order. */
+  names: string[];
+  /** The edit that fills the device fields that are still empty; null when the map has nothing more to fill. */
+  patch: Partial<KineticMechanism> | null;
+}
+
+/**
+ * The device names the starter template's map gives a mechanism (item 9 S17c): its `hardware` roles
+ * `<Section>.<device>` (lib/templateProject.ts mechanismHardware), for a mechanism that matches a section the way path A
+ * does (the section's name in any case, a type that fits it, not a wrist).  The patch only fills what is empty: no
+ * motors yet (the map's motors, directions forward for the Check step to confirm), a motor with no name, no limit
+ * switch, or no servo.  Null when the project has no map, the mechanism matches no section, or the map names none of
+ * its devices.
+ */
+export function templateDevices(
+  name: string,
+  k: Pick<KineticMechanism, 'type' | 'mountedOn' | 'motors' | 'limitSwitch' | 'servo' | 'physics'>,
+  project: TemplateProject | null | undefined,
+): TemplateDevices | null {
+  const section = SECTION_FOR_TYPE[k.type];
+  if (!project || parentArm(k) || !same(name.trim(), section)) return null;
+  const hw = mechanismHardware(project, section);
+  const roles = DEVICE_ROLES[section];
+  const motors = roles.motors.filter((r) => hw[r]).map((r) => ({ role: r, name: hw[r] }));
+  const limit = roles.limit && isPositionType(k.type) ? (hw[roles.limit] ?? null) : null;
+  const servo = roles.servo && k.type === 'servo' ? (hw[roles.servo] ?? null) : null;
+  const names = [...motors.map((m) => m.name), ...(limit ? [limit] : []), ...(servo ? [servo] : [])];
+  if (!names.length) return null;
+
+  const patch: Partial<KineticMechanism> = {};
+  let next: MechMotor[] | null = null;
+  if (k.type !== 'servo' && motors.length) {
+    if (!k.motors.length) {
+      next = motors.map((m, i) => {
+        const out: MechMotor = { name: m.name, direction: 'FORWARD' };
+        if (i === 0 && section !== 'Intake') out.encoder = true;
+        if (i > 0) out.follower = true;
+        return out;
+      });
+    } else {
+      const used = new Set(k.motors.map((m) => m.name.trim()).filter(Boolean));
+      const free = motors.map((m) => m.name).filter((n) => !used.has(n));
+      if (k.motors.some((m) => !m.name.trim()) && free.length) next = k.motors.map((m) => (m.name.trim() || !free.length ? m : { ...m, name: free.shift() as string }));
+    }
+  }
+  if (next) {
+    patch.motors = next;
+    patch.physics = { ...k.physics, motorCount: Math.max(1, next.length) };
+  }
+  if (limit && !k.limitSwitch) patch.limitSwitch = limit;
+  if (servo && !k.servo) patch.servo = servo;
+  return { section, names, patch: Object.keys(patch).length ? patch : null };
 }
 
 // ------------------------------------------------------------------------------------------------ units
