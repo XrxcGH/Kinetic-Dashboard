@@ -346,8 +346,22 @@ public final class DrivePlant {
     private double laneX, laneY, laneH;
     private final double[] shafts = new double[MOTORS];
     private double volts;
+    /** False when the battery is shared with other loads (the FTC simulator's hubs and mechanisms). */
+    private final boolean ownBattery;
+    private double otherLoadA = OTHER_LOAD_A;
+    private double motorA;
 
     public DrivePlant(Truth truth, MotorModel motor, SimFaults faults, long seed) {
+        this(truth, motor, faults, seed, null);
+    }
+
+    /**
+     * A drive plant on a battery shared with the robot's other loads ({@code battery}; null: its own, from
+     * {@link Truth#openCircuitVolts} and {@link Truth#batteryOhms}). Each substep solves the shared battery for the drive
+     * motors plus {@link #setOtherLoadA what everything else draws}; {@link #motorCurrentA} is what the drive motors drew,
+     * for the other loads' own solve. The {@code batterySag} fault is left to the battery's owner.
+     */
+    public DrivePlant(Truth truth, MotorModel motor, SimFaults faults, long seed, BatteryModel battery) {
         if (truth == null) throw new IllegalArgumentException("The drive plant needs its true values.");
         this.truth = truth;
         this.faults = faults == null ? new SimFaults() : faults;
@@ -366,9 +380,14 @@ public final class DrivePlant {
         }
         wheelRadiusIn = truth.wheelInPerTick * truth.wheelCountsPerRev / (2 * Math.PI);
         podRadiusIn = truth.podInPerTick * POD_COUNTS_PER_REV / (2 * Math.PI);
-        battery = new BatteryModel(truth.openCircuitVolts, truth.batteryOhms);
-        volts = battery.terminalVolts(OTHER_LOAD_A);
-        battery.setLoad(OTHER_LOAD_A);
+        ownBattery = battery == null;
+        this.battery = battery != null ? battery : new BatteryModel(truth.openCircuitVolts, truth.batteryOhms);
+        if (ownBattery) {
+            volts = this.battery.terminalVolts(OTHER_LOAD_A);
+            this.battery.setLoad(OTHER_LOAD_A);
+        } else {
+            volts = this.battery.volts();
+        }
         config = LocalizerConfig.of(truth);
     }
 
@@ -403,6 +422,16 @@ public final class DrivePlant {
 
     public double power(int port) {
         return port < 0 || port >= MOTORS ? 0 : power[port];
+    }
+
+    /** Current everything but the drive motors draws from the battery (A; default: the hubs and sensors' 0.3 A). */
+    public void setOtherLoadA(double amps) {
+        otherLoadA = Double.isNaN(amps) || Double.isInfinite(amps) ? 0 : amps;
+    }
+
+    /** The drive motors' battery current in the last substep (A; negative while they regenerate). */
+    public double motorCurrentA() {
+        return motorA;
     }
 
     /** Zero-power behavior: true = BRAKE, false = FLOAT. */
@@ -457,7 +486,7 @@ public final class DrivePlant {
     }
 
     private void substep(double dt) {
-        battery.setExtraOhms(faults.value(SimFaults.BATTERY_SAG, 0));
+        if (ownBattery) battery.setExtraOhms(faults.value(SimFaults.BATTERY_SAG, 0));
         double vb = volts;
         double pf, pl, pw;
         if (truth.tank) {
@@ -557,7 +586,8 @@ public final class DrivePlant {
         }
         imuRate = v[W];
         localizer.step(dt);
-        volts = battery.solve(motors, power, shafts, OTHER_LOAD_A);
+        volts = battery.solve(motors, power, shafts, otherLoadA);
+        motorA = battery.loadA() - otherLoadA;
     }
 
     /** One powered axis (surface units) for one substep; below the deadband it coasts with (a, b). */
@@ -645,6 +675,21 @@ public final class DrivePlant {
     /** True robot-frame velocity on an axis ({@link #X}, {@link #Y} in/s; {@link #W} rad/s). */
     public double velocity(int axis) {
         return axis >= 0 && axis < 3 ? v[axis] : Double.NaN;
+    }
+
+    /**
+     * Contact with something the plant does not model (the field perimeter): moves the robot to ({@code px}, {@code py},
+     * {@code ph}) and sets its robot-frame velocity to ({@code vx}, {@code vy}, {@code omega}) (in/s, in/s, rad/s), what
+     * the contact leaves of its motion, such as the speed along a wall and the turn rate. Unlike {@link #place}, the
+     * localizer's estimate and the wheels' state are kept, so the robot slides along a wall and turns against it.
+     */
+    public void contact(double px, double py, double ph, double vx, double vy, double omega) {
+        x = px;
+        y = py;
+        h = ph;
+        v[X] = vx;
+        v[Y] = truth.tank ? 0 : vy;
+        v[W] = omega;
     }
 
     /** Puts the robot at rest at a pose (and re-zeroes the localizer's estimate there). */

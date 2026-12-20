@@ -286,4 +286,41 @@ public class DrivePlantTest {
         assertEquals(w * t.trackWidthIn / 2, surface, Math.abs(surface) * 0.02);
         assertEquals(t.trackWidthIn, t.rrTrackWidthIn(), 0);
     }
+    @Test
+    public void aContactKeepsTheTurnAndTheSpeedAlongTheWall() {
+        DrivePlant p = plant();
+        powers(p, 0.5, 0.3, 0.4);
+        p.advance(0.5);
+        double vy = p.velocity(DrivePlant.Y), w = p.velocity(DrivePlant.W);
+        double[] est = new double[3];
+        p.pose(est);
+        // a wall ahead stops the forward motion only
+        p.contact(p.x() - 0.1, p.y(), p.heading(), 0, vy, w);
+        assertEquals(0, p.velocity(DrivePlant.X), 0);
+        assertEquals(vy, p.velocity(DrivePlant.Y), 0);
+        assertEquals(w, p.velocity(DrivePlant.W), 0);
+        double[] after = new double[3];
+        p.pose(after);
+        assertEquals("the localizer keeps its estimate", est[0], after[0], 0);
+        double h0 = p.heading();
+        p.advance(0.1);
+        assertTrue("it keeps turning", p.heading() - h0 > 0.1 * w * 0.5);
+    }
+
+    @Test
+    public void aSharedBatteryCarriesTheOtherLoadsAndReportsTheDriveCurrent() {
+        DrivePlant.Truth t = new DrivePlant.Truth();
+        BatteryModel shared = new BatteryModel(t.openCircuitVolts, t.batteryOhms);
+        DrivePlant p = new DrivePlant(t, null, new SimFaults(), 1, shared);
+        p.setOtherLoadA(10);
+        powers(p, 1, 0, 0);
+        p.advance(0.05);
+        assertTrue("the drive motors draw current", p.motorCurrentA() > 1);
+        assertEquals(10 + p.motorCurrentA(), shared.loadA(), 1e-9);
+        assertEquals(shared.volts(), p.batteryVoltsExact(), 1e-9);
+        DrivePlant own = plant();
+        powers(own, 1, 0, 0);
+        own.advance(0.05);
+        assertTrue("ten more amps sag the shared battery further", p.batteryVoltsExact() < own.batteryVoltsExact());
+    }
 }
