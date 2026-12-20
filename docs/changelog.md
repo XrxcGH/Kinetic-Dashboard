@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.10
 
 - **Vision**: a new **Frame runs** tool runs a color threshold, the cleanup, and the blob stats (area, density, aspect, and circularity, as the SDK's color blob locator gives them) on many saved frames at once, from the frame library or a recording's camera video. **Export for VisionBench** writes a folder with the frames, the settings and blob stats, and the Java field lines to paste. Opening the export in VisionBench has not been checked yet. See [Frame runs](vision.md#frame-runs).
 - **Vision**: a new **Calibration check** tool reads a webcam calibration from MRCAL, the SDK's XML file, or 3DF Zephyr, checks the reprojection error, the field of view against the datasheet, the principal point, the aspect, and the SDK's default values, and copies the SDK entry or saves a calibration file named `webcam-calibration-<vid>-<pid>-<w>x<h>.xml` for the Control Hub's Manage page. Kinetic checks a calibration; it does not make one. The upload step has not been checked on a Control Hub yet. See [Calibration check](vision.md#calibration-check).
@@ -11,6 +11,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Robot library**: `KineticRangeSensor` draws a distance sensor's reading on the Field widget as a line from the sensor to the point it measured, or the reason your code gave for not using it, and publishes `<name>/valid`, `<name>/distanceIn`, and `<name>/reason`. See [Range sensors](vision.md#range-sensors).
 - **Simulator**: `--odometry-error calibrated`, `typical`, or `rough` makes `Field/Robot` err the way dead wheels and an IMU do, growing with distance and turning, while `Field/Truth` (with `--sim-camera`) stays the true pose. It is off by default, and its presets are estimates. See the simulator section of the library README (`robot/README.md` in the repository).
 - Docs: a new **Vision-driven mechanisms** guide aims a turret, the drivetrain, or an intake at what the camera sees with the controllers you already tuned, with a complete turret example (`robot/examples/KineticVisionAimExample.java`). The Vision and Logs & Recordings guides describe the changes above.
+- **Installer**: the publisher is now Groundwork Robotics; the copyright stays Eric Dean.
+- **Fixed**: the step numbers on the OpMode buttons keep AA contrast on the light theme's Start button.
 
 ## 1.9.9
 
