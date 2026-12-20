@@ -49,7 +49,9 @@
                 lib/theme.ts from SERIES_COLORS)
      misc       --overlay (modal scrim), --scroll-thumb / --scroll-thumb-hover, --bg-glow (ambient window tint),
                 --paper-grain (the body background image built from --bg-glow), --icon-check (checkbox mark)
-     brand      --iris #6b4a94, --iris-light, --iris-deep #4e356e, --moss, --ember, --gold (fixed in both themes)
+     brand      --iris #6b4a94, --iris-light #a98cd1, --iris-deep #4e356e, --moss #3f7355, --ember, --gold (the Groundwork
+                palette, fixed in both themes).  Ink's --accent is Iris Light lifted to #b79ce0: #a98cd1 is 4.17:1 on
+                --accent-soft over --panel-2, below AA.
 
    SHAPE, SPACE, ELEVATION, MOTION, SIZE
      --radius-xs 6px (chips, kbd, small tags)      --radius-sm 8px (buttons, inputs, menu items)
@@ -118,7 +120,7 @@
 :root[data-theme='dark'] {
   /* Brand constants (the same in both themes). */
   --iris: #6b4a94;
-  --iris-light: #b79ce0;
+  --iris-light: #a98cd1;
   --iris-deep: #4e356e;
   --moss: #3f7355;
   --ember: #b8452a;

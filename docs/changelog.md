@@ -14,6 +14,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## 1.9.9
 
+- **Groundwork Robotics**: Kinetic is a Groundwork Robotics project. The default theme is now called **Groundwork** in **Settings > Appearance > Theme**; its colors are the same Iris purple, and a saved theme keeps working. The startup screen, the foot of **Settings > About** (a link to groundworkrobotics.org), the macOS About panel, and the foot of the README and of the help home show the Groundwork mark with the line "A Groundwork Robotics project".
 - **License**: Kinetic is now licensed under the Apache License 2.0 (it was MIT). The app and the robot library ship a `LICENSE` and a `NOTICE` file, and each robot library source file starts with an `SPDX-License-Identifier: Apache-2.0` line. Code you already have under the MIT license stays under MIT; this release and later ones are Apache 2.0.
 
 ## 1.9.8

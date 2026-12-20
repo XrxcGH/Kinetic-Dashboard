@@ -66,3 +66,5 @@ The installer is the only Windows build, and the universal DMG is the Mac build.
 [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution, and [THIRD-PARTY-NOTICES.md](app/build/licenses/THIRD-PARTY-NOTICES.md) for the open-source packages Kinetic ships.
 
 Contributors: start with [DESIGN.md](DESIGN.md) for how Kinetic is put together and what has been verified.
+
+<p align="center"><a href="https://groundworkrobotics.org"><img src="docs/assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>

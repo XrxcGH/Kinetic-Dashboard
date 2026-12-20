@@ -71,7 +71,7 @@ test('look-alike notes: Moss, Ember, and Gold in Paper; never for the others', (
 });
 
 test('gallery names: presets name both colors; Custom names its hexes or invites a choice', () => {
-  assert.equal(presetCardName(THEME_PRESETS[0]), 'Iris, the default: Iris primary and Iris accent');
+  assert.equal(presetCardName(THEME_PRESETS[0]), 'Groundwork, the default: Iris primary and Iris accent');
   assert.equal(presetCardName(THEME_PRESETS.find((p) => p.id === 'teal')), 'Teal: Deep teal primary and Teal accent');
   assert.equal(customCardName({ primary: '', accent: '', linkAccent: false }), 'Custom: choose your own colors');
   assert.equal(customCardName({ primary: '#2f6f8f', accent: '#e0a040', linkAccent: false }), 'Custom: #2f6f8f primary and #e0a040 accent');
@@ -82,7 +82,7 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   const src = read('src/pages/settings/ThemeCard.tsx');
   assert.match(src, /id="theme"/);
   assert.match(src, /title="Theme"/);
-  assert.match(src, /Purple \(Iris\) is the default\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
+  assert.match(src, /Groundwork, in Iris purple, is the default\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
   assert.match(src, /role="radiogroup" aria-label="Theme presets"/);
   assert.match(src, /rovingKeyDown\(e, CARD_IDS, selected, onSelect\)/);
   assert.match(src, /role="radio"/);
@@ -97,8 +97,8 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   assert.match(src, /commitThemeColors\(/);
   assert.match(src, /role="status"/);
   assert.match(src, /Revert to default/);
-  assert.match(src, /title="Back to Iris, the Kinetic purple"/);
-  assert.match(src, /'Theme set back to Iris\.'/);
+  assert.match(src, /title="Back to Groundwork, the Iris purple"/);
+  assert.match(src, /'Theme set back to Groundwork\.'/);
   assert.match(src, /label: 'Undo'/);
   // the old Team color card and its key are gone from Settings (the migration stays in lib/themeModel.ts)
   const tab = read('src/pages/settings/AppearanceTab.tsx');
