@@ -41,6 +41,10 @@ import { confirmRevertAll, revertableCount, revertField } from '../components/tu
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
+import { changeKey, splitByMap, withMapMeta } from './tunables/templateMap';
+import { joinPath } from '../lib/paths';
+import { loadTemplateProject } from '../lib/templateProject';
+import { useTemplateProject } from '../lib/useTemplateProject';
 import { SnapshotModal } from './tunables/SnapshotModal';
 import {
   buildTree,
@@ -599,8 +603,16 @@ function startsCollapsed(g: TunableGroup | undefined): boolean {
   return !!g && g.fields.length > 0 && g.fields.every((f) => f.readOnly);
 }
 
+/** The Kinetic starter template's map in `dir`, read now (null when the folder has none). */
+function readTemplateMap(dir: string) {
+  return loadTemplateProject(async (rel) => {
+    const p = joinPath(dir, rel);
+    return (await native.fs.exists(p)) ? native.fs.readText(p) : null;
+  });
+}
+
 export default function TunablesPage() {
-  const groups = useRobot((s) => s.tunables);
+  const robotGroups = useRobot((s) => s.tunables);
   const status = useRobot((s) => s.status);
   const hasTunablesFeature = useRobot((s) => s.hello?.features.tunables);
   const topics = useRobot((s) => s.topics);
@@ -608,6 +620,9 @@ export default function TunablesPage() {
   const navParams = useNav((s) => s.params);
   const connected = status === 'connected';
   const [projectDir] = useProjectDir();
+  // A starter-template project: its map's label and units show for fields whose robot code sends none.
+  const template = useTemplateProject().project;
+  const groups = useMemo(() => withMapMeta(robotGroups, template), [robotGroups, template]);
   const robotHasSource = useRobot((s) => s.hello?.features.source === true && !!s.hello?.build && s.source !== 'replay');
   const buildKey = useRobot((s) => `${s.host}:${s.port}|${s.hello?.build?.commit ?? s.hello?.build?.time ?? ''}`);
 
@@ -783,8 +798,18 @@ export default function TunablesPage() {
     }
     setBusy('write');
     try {
-      const edits = await native.source.writeTunables(dir, changes, true);
-      setDiff({ dir, changes, edits: Array.isArray(edits) ? edits : [] });
+      // Fields the project's starter-template map lists go to the file it names (no search); the rest are searched for.
+      const { mapped, rest } = splitByMap(changes, await readTemplateMap(dir));
+      const [targetRes, searched] = await Promise.all([
+        mapped.length ? native.source.writeTargets(dir, mapped.map((m) => m.edit), true) : [],
+        rest.length ? native.source.writeTunables(dir, rest, true) : [],
+      ]);
+      // A target result names its class chain; it takes the field's class name so the preview matches it to the change.
+      const fromMap = (Array.isArray(targetRes) ? targetRes : []).map((r, i) => (mapped[i] ? { ...r, className: mapped[i].change.className } : r));
+      const order = new Map(changes.map((c, i) => [changeKey(c), i]));
+      const at = (e: { className: string; field: string }) => order.get(changeKey(e)) ?? changes.length;
+      const edits = [...fromMap, ...(Array.isArray(searched) ? searched : [])].sort((a, b) => at(a) - at(b));
+      setDiff({ dir, changes, edits, mapped });
     } catch (e) {
       notifyError('Could not prepare the code changes', e);
     } finally {
