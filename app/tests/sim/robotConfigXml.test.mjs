@@ -138,6 +138,69 @@ test('a file that is not a configuration fails with one sentence', () => {
   assert.equal(doctype.ok, false);
 });
 
+test('the XML reader is as strict as the Java twin (the JDK reader)', () => {
+  const robot = (inner, attrs = 'type="FirstInspires-FTC"') => `<Robot ${attrs}>${inner}</Robot>`;
+  const bad = {
+    'a duplicate attribute': '<Robot type="FirstInspires-FTC" type="x" />',
+    'no space between attributes': '<Robot type="FirstInspires-FTC"name="x" />',
+    'an unknown entity': robot('<Servo name="a&nbsp;b" port="0" />'),
+    'an entity in the wrong case': robot('<Servo name="a&LT;b" port="0" />'),
+    'a bare ampersand in a value': robot('<Servo name="a & b" port="0" />'),
+    'an entity with no semicolon': robot('<Servo name="a&amp b" port="0" />'),
+    'a character reference XML does not allow': robot('<Servo name="a&#0;" port="0" />'),
+    'an uppercase X in a character reference': robot('<Servo name="&#X41;" port="0" />'),
+    'a < in a value': robot('<Servo name="a<b" port="0" />'),
+    'a bare ampersand in text': robot('a & b'),
+    ']]> in text': robot('a ]]> b'),
+    'an end tag with an attribute': '<Robot type="FirstInspires-FTC"></Robot name="x">',
+    '-- in a comment': robot('<!-- a -- b -->'),
+    'a comment ending in ---': robot('<!-- a --->'),
+    'an XML declaration that is not first': ' <?xml version="1.0"?><Robot type="FirstInspires-FTC" />',
+    'an XML declaration inside': robot('<?xml version="1.0"?>'),
+    'an XML declaration with no version': '<?xml encoding="UTF-8"?><Robot type="FirstInspires-FTC" />',
+    'CDATA outside the root': '<![CDATA[x]]><Robot type="FirstInspires-FTC" />',
+    'a control character': robot('\u0001'),
+    'a no-break space outside the root': '\u00A0<Robot type="FirstInspires-FTC" />',
+    'a value with no quotes': '<Robot type=FirstInspires-FTC />',
+    'an unclosed comment': robot('<!-- a'),
+  };
+  for (const [what, xml] of Object.entries(bad)) {
+    const r = parseRobotConfigXml(xml);
+    assert.equal(r.ok, false, what);
+    assert.match(r.error, /^This file is not a robot configuration \(it is not valid XML: /, what);
+  }
+  const good = parseRobotConfigXml(
+    "\uFEFF<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\r\n<!-- saved by the robot -->\r\n<?other x?>" +
+      "<Robot type='FirstInspires-FTC' name = \"A&#x41;&#66;\">" +
+      '<LynxUsbDevice name="P" serialNumber="(embedded)" parentModuleAddress="173"><LynxModule name="Control Hub" port="173">' +
+      '<Servo name="tab\there\nand&#10;ref" port="0" /><![CDATA[ & < ]]>' +
+      '</LynxModule ></LynxUsbDevice></Robot>\r\n',
+  );
+  assert.equal(good.ok, true, good.error);
+  assert.equal(good.config.name, 'AAB');
+  // a literal tab or line end in a value becomes a space; a character reference keeps its character
+  assert.equal(good.config.devices[0].name, 'tab here and\nref');
+});
+
+test('a device or attribute named "__proto__" or "constructor" is only a name', () => {
+  const r = parseRobotConfigXml(
+    '<Robot type="FirstInspires-FTC"><LynxUsbDevice name="P" serialNumber="(embedded)" parentModuleAddress="173">' +
+      '<LynxModule name="Control Hub" port="173"><goBILDA5202SeriesMotor name="__proto__" port="0" __proto__="x" />' +
+      '<constructor name="c" port="1" /><toString name="t" port="2" /></LynxModule></LynxUsbDevice></Robot>',
+    'x',
+  );
+  assert.equal(r.ok, true, r.error);
+  const [proto, c, t] = r.config.devices;
+  assert.equal(proto.name, '__proto__');
+  assert.equal(proto.kind, 'motor');
+  assert.equal(Object.getPrototypeOf(proto.attrs), Object.prototype);
+  assert.ok(Object.prototype.hasOwnProperty.call(proto.attrs, '__proto__'));
+  assert.equal(proto.attrs.__proto__, 'x');
+  // tags that are Object.prototype's own names are unknown device types, not functions
+  assert.equal(c.kind, 'unknown');
+  assert.equal(t.kind, 'unknown');
+});
+
 test('template and other configuration types', () => {
   assert.deepEqual(parseRobotConfigXml('<Robot name="Sample" type="FirstInspires-FTC-template" />').config.warnings, []);
   assert.deepEqual(parseRobotConfigXml('<Robot type="Other" />').config.warnings, [

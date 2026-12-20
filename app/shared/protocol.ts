@@ -82,7 +82,16 @@ export const HTTP_ENDPOINTS = {
    * SD card copy (RobotAutoDeleteResult).  Errors: 400 bad path or JSON, 404 missing, 411, 413, 415, 503 no storage.
    */
   autosFile: '/api/autos/file',
+  /**
+   * The robot's active hardware configuration (libraries after 1.9.8; read only): ActiveConfigJson.  404 when the robot
+   * has no active configuration or it has no saved file (one built into the app), and "Not found: ..." on an older
+   * library; 413 over 1 MB; 503 in competition mode.
+   */
+  activeConfig: '/api/config/active',
 } as const;
+
+/** GET HTTP_ENDPOINTS.activeConfig: the configuration's name, its file name on the robot, its time (ms), and its XML. */
+export interface ActiveConfigJson { name: string; file: string; modified: number; xml: string }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Topics (NetworkTables-like key/value entries)

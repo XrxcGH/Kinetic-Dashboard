@@ -72,6 +72,7 @@ export const kineticRobotFiles: RobotFiles = {
     gate({ kind: 'file', op: 'deleteAuto', path });
     return get(autoFile(path), { ...init, method: 'DELETE' });
   },
+  activeConfig: (init) => get(HTTP_ENDPOINTS.activeConfig, init),
   getLayout: (init) => get(HTTP_ENDPOINTS.layout, init),
   // A Kinetic command: the store's request() asks the gate.
   putLayout: (layout): Promise<ResultMsg> => useRobot.getState().request({ t: 'layoutPut', layout }),

@@ -290,6 +290,7 @@ test("the Kinetic files service asks the robot's own endpoints over the route", 
   await k.getAuto('paths/A 1.kpath');
   await k.putAuto('paths/A 1.kpath', '{}');
   await k.deleteAuto('paths/A 1.kpath');
+  await k.activeConfig();
   await k.getLayout();
   const base = 'http://192.168.43.1:5810';
   assert.deepEqual(fetches, [
@@ -303,6 +304,7 @@ test("the Kinetic files service asks the robot's own endpoints over the route", 
     { url: `${base}/api/autos/file?path=paths%2FA%201.kpath`, method: 'GET' },
     { url: `${base}/api/autos/file?path=paths%2FA%201.kpath`, method: 'PUT' },
     { url: `${base}/api/autos/file?path=paths%2FA%201.kpath`, method: 'DELETE' },
+    { url: `${base}/api/config/active`, method: 'GET' },
     { url: `${base}/api/layout`, method: 'GET' },
   ]);
   assert.equal(k.cameraProxy('/camera/limelight'), `${base}/camera/limelight`);

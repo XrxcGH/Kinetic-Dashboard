@@ -1,5 +1,6 @@
 package com.kinetic.ftc;
 
+import com.kinetic.core.ActiveConfigRoute;
 import com.kinetic.core.AnalogReadings;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceLinks;
@@ -44,6 +45,7 @@ import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -456,6 +458,37 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * The active configuration for {@code /api/config/active}, read through FIRST's {@code RobotConfigFileManager} on
+     * each request: its name (none for FIRST's "no configuration") and its saved file (only a configuration saved on
+     * the robot has one; a configuration built into the app has none).
+     */
+    static ActiveConfigRoute.Source activeConfigSource() {
+        return new ActiveConfigRoute.Source() {
+            @Override
+            public String name() {
+                RobotConfigFile f = active();
+                return f == null ? null : f.getName();
+            }
+
+            @Override
+            public File file() {
+                RobotConfigFile f = active();
+                return f == null || f.getLocation() != RobotConfigFile.FileLocation.LOCAL_STORAGE ? null
+                        : f.getFullPath();
+            }
+
+            private RobotConfigFile active() {
+                try {
+                    RobotConfigFile f = new RobotConfigFileManager().getActiveConfig();
+                    return f == null || f.isNoConfig() ? null : f;
+                } catch (Throwable t) {
+                    return null;
+                }
+            }
+        };
     }
 
     /** Devices of the current hardware map (empty until the configuration is loaded). */

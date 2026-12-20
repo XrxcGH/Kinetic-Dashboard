@@ -11,11 +11,19 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.I2cAddr;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.configuration.ConfigurationTypeManager;
+import com.qualcomm.robotcore.hardware.configuration.DistributorInfo;
+import com.qualcomm.robotcore.hardware.configuration.ExpansionHubMotorControllerPositionParams;
+import com.qualcomm.robotcore.hardware.configuration.ExpansionHubMotorControllerVelocityParams;
 import com.qualcomm.robotcore.hardware.configuration.UnspecifiedMotor;
 import com.qualcomm.robotcore.hardware.configuration.annotations.DeviceProperties;
+import com.qualcomm.robotcore.hardware.configuration.annotations.ExpansionHubPIDFPositionParams;
+import com.qualcomm.robotcore.hardware.configuration.annotations.ExpansionHubPIDFVelocityParams;
 import com.qualcomm.robotcore.hardware.configuration.annotations.MotorType;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.ServoConfigurationType;
+import com.qualcomm.robotcore.util.ClassUtil;
+
+import org.firstinspires.ftc.robotcore.external.Predicate;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
@@ -150,19 +158,99 @@ public class SimHardwareBuilder {
 
     /**
      * The motor type FIRST's annotated motor class describes (ticks per revolution, gearing, maximum RPM, the hub's
-     * PIDF defaults), built without the SDK's configuration type registry.
+     * PIDF defaults), built without the SDK's configuration type registry but the way its {@code ConfigurationTypeManager}
+     * builds it: the {@code @MotorType} (or the deprecated one), then {@code @DistributorInfo} and the hub's velocity
+     * and position PIDF annotations found by FIRST's inheritance search ({@code ClassUtil.searchInheritance}), the new
+     * PIDF annotation winning over the old one, and last the {@code @DeviceProperties}.
      */
     public static MotorConfigurationType motorType(Class<?> annotatedMotorClass) {
-        DeviceProperties props = annotatedMotorClass.getAnnotation(DeviceProperties.class);
-        String xmlTag = props != null ? props.xmlTag() : annotatedMotorClass.getSimpleName();
-        MotorConfigurationType type = new MotorConfigurationType(annotatedMotorClass, xmlTag,
-                ConfigurationTypeManager.ClassSource.APK);
-        if (props != null) type.processAnnotation(props);
+        ConfigurationTypeManager.ClassSource source = ConfigurationTypeManager.ClassSource.APK;
         MotorType motorType = annotatedMotorClass.getAnnotation(MotorType.class);
-        if (motorType != null) type.processAnnotation(motorType);
-        for (Annotation a : annotatedMotorClass.getAnnotations()) type.processAnnotation((Object) a);
+        DeviceProperties props = annotatedMotorClass.getAnnotation(DeviceProperties.class);
+        com.qualcomm.robotcore.hardware.configuration.MotorType deprecated =
+                annotatedMotorClass.getAnnotation(com.qualcomm.robotcore.hardware.configuration.MotorType.class);
+        MotorConfigurationType type;
+        if (motorType != null && props != null) {
+            // ConfigurationTypeManager.addConfigurationType and createAppropriateConfigurationType
+            type = new MotorConfigurationType(annotatedMotorClass, xmlTag(props.xmlTag()), source);
+            processMotorSupportAnnotations(annotatedMotorClass, type);
+            type.processAnnotation(motorType);
+            type.processAnnotation(props);
+        } else if (deprecated != null) {
+            // ConfigurationTypeManager.addMotorTypeFromDeprecatedAnnotation
+            type = new MotorConfigurationType(annotatedMotorClass, xmlTag(deprecated.xmlTag()), source);
+            type.processAnnotation(deprecated);
+            processMotorSupportAnnotations(annotatedMotorClass, type);
+        } else {
+            // not a motor type the SDK would register; described as far as its annotations go
+            type = new MotorConfigurationType(annotatedMotorClass,
+                    props != null ? xmlTag(props.xmlTag()) : annotatedMotorClass.getSimpleName(), source);
+            processMotorSupportAnnotations(annotatedMotorClass, type);
+            if (motorType != null) type.processAnnotation(motorType);
+            if (props != null) type.processAnnotation(props);
+        }
         type.finishedAnnotations(annotatedMotorClass);
         return type;
+    }
+
+    /** ConfigurationTypeManager.getXmlTag: the annotation's tag, trimmed, with a string resource decoded. */
+    private static String xmlTag(String tag) {
+        return ClassUtil.decodeStringRes(tag.trim());
+    }
+
+    /** ConfigurationTypeManager.processMotorSupportAnnotations. */
+    private static void processMotorSupportAnnotations(Class<?> cls, MotorConfigurationType type) {
+        type.processAnnotation(findAnnotation(cls, DistributorInfo.class));
+        processNewOldAnnotations(type, cls, ExpansionHubPIDFVelocityParams.class, ExpansionHubMotorControllerVelocityParams.class);
+        processNewOldAnnotations(type, cls, ExpansionHubPIDFPositionParams.class, ExpansionHubMotorControllerPositionParams.class);
+    }
+
+    /**
+     * ConfigurationTypeManager.processNewOldAnnotations: the new annotation if the search finds it, else the old one.
+     * As in FIRST's code, each step of the search asks the motor class itself ({@code Class.getAnnotation}, which
+     * also sees an {@code @Inherited} annotation of a superclass).
+     */
+    private static <N extends Annotation, O extends Annotation> void processNewOldAnnotations(
+            final MotorConfigurationType type, final Class<?> cls, final Class<N> newType, final Class<O> oldType) {
+        boolean found = ClassUtil.searchInheritance(cls, new Predicate<Class<?>>() {
+            @Override
+            public boolean test(Class<?> c) {
+                return processAnnotationIfPresent(type, cls, newType);
+            }
+        });
+        if (!found) {
+            ClassUtil.searchInheritance(cls, new Predicate<Class<?>>() {
+                @Override
+                public boolean test(Class<?> c) {
+                    return processAnnotationIfPresent(type, cls, oldType);
+                }
+            });
+        }
+    }
+
+    /** ConfigurationTypeManager.processAnnotationIfPresent. */
+    private static <A extends Annotation> boolean processAnnotationIfPresent(MotorConfigurationType type, Class<?> cls,
+                                                                            Class<A> annotationType) {
+        A a = cls.getAnnotation(annotationType);
+        if (a == null) return false;
+        type.processAnnotation((Object) a);
+        return true;
+    }
+
+    /** ConfigurationTypeManager.findAnnotation: the first class up the inheritance (and interfaces) that has it. */
+    private static <A extends Annotation> A findAnnotation(Class<?> cls, final Class<A> annotationType) {
+        final List<A> result = new ArrayList<A>(1);
+        result.add(null);
+        ClassUtil.searchInheritance(cls, new Predicate<Class<?>>() {
+            @Override
+            public boolean test(Class<?> c) {
+                A a = c.getAnnotation(annotationType);
+                if (a == null) return false;
+                result.set(0, a);
+                return true;
+            }
+        });
+        return result.get(0);
     }
 
     static ServoConfigurationType servoType(boolean continuous) {
