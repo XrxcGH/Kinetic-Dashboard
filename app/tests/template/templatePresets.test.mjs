@@ -4,7 +4,7 @@
 // kinetic.project.json and each preset target's id into RobotConstants through javaPatterns.  A preset writes only
 // values its target's enumValues list, and a motor only when Kinetic's motor catalog has it.  Tiers are read by the
 // app's map reader but never offered here until lane fb-auto.
-// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template d4bf40d), plus a synthetic
+// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template a9e9004), plus a synthetic
 // template (./fixture.mjs) for the refusals.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
