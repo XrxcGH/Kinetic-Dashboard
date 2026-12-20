@@ -221,11 +221,16 @@ function createOpModeLock() {
       next.grant();
     }
   };
-  const acquire = (kind) =>
-    new Promise((grant) => {
-      queue.push({ kind, grant });
-      pump();
+  /** Asks for a hold: `granted` resolves once it is held; `waiting` tells whether it has to wait for it. */
+  const acquire = (kind) => {
+    const entry = { kind };
+    const granted = new Promise((grant) => {
+      entry.grant = grant;
     });
+    queue.push(entry);
+    pump();
+    return { granted, waiting: queue.includes(entry) };
+  };
   const release = (kind) => {
     if (kind === 'exclusive') writer = false;
     else readers--;
@@ -239,7 +244,7 @@ function createOpModeLock() {
     },
     /** Runs fn(page visit) under a shared hold for `owner`. */
     async shared(owner, fn) {
-      await acquire('shared');
+      await acquire('shared').granted;
       const hold = { owner, held: true, exclusive: false };
       try {
         return await holds.run(hold, fn);
@@ -247,15 +252,26 @@ function createOpModeLock() {
         if (hold.held) release('shared');
       }
     },
-    /** Runs fn alone: no page visit of another combo runs meanwhile. */
-    async exclusive(fn) {
+    /**
+     * Runs fn alone: no page visit of another combo runs meanwhile.  `idle` ({ pause, resume }, optional) is called
+     * around the wait when the hold is not free at once (see withOpModeLock).
+     */
+    async exclusive(fn, idle) {
       const hold = holds.getStore();
       if (hold?.exclusive) return fn();
       if (hold?.held) {
         hold.held = false;
         release('shared');
       }
-      await acquire('exclusive');
+      const req = acquire('exclusive');
+      if (req.waiting && idle) {
+        await idle.pause().catch(() => {});
+        try {
+          await req.granted;
+        } finally {
+          await idle.resume().catch(() => {});
+        }
+      } else await req.granted;
       try {
         return await holds.run({ owner: hold?.owner, held: false, exclusive: true }, fn);
       } finally {
@@ -263,7 +279,7 @@ function createOpModeLock() {
         if (hold?.owner) hold.owner.generation = generation;
         release('exclusive');
         if (hold) {
-          await acquire('shared');
+          await acquire('shared').granted;
           hold.held = true;
         }
       }
@@ -274,8 +290,27 @@ const opModeLock = createOpModeLock();
 /**
  * Runs `fn`, a visit that starts an OpMode on the shared simulator (simOp 'init' / 'start'), under the OpMode lock's
  * exclusive hold.  Every such visit must use it (the Device Tester, and any later one).  withTesterLock is its older name.
+ * `page` (the combo's page) draws nothing while it waits for the hold, which can take minutes: other combos' page
+ * visits run meanwhile, and every page of the audit browser draws through one software GPU (SwiftShader).  A waiting
+ * page that stays on screen (the Dashboard's Mechanism view tab redraws on every simulator value) took most of it, and
+ * the 3D Field visit of the combo that held the shared hold slowed to a few frames a second, so its steps timed out.
+ * On a hardware GPU the same pages all run at 60 frames a second.  The page is hidden, not frozen: a frozen page loses
+ * its dev server connection, and Vite reloads it when it wakes.
  */
-const withOpModeLock = (fn) => opModeLock.exclusive(fn);
+const withOpModeLock = (fn, page) => opModeLock.exclusive(fn, page ? hiddenWhileWaiting(page) : undefined);
+/** Hides everything on a page (no painting; scripts and the connection keep running) until resume(). */
+function hiddenWhileWaiting(page) {
+  return {
+    pause: () =>
+      page.evaluate(() => {
+        const st = document.createElement('style');
+        st.id = '__audit-opmode-wait';
+        st.textContent = '* { visibility: hidden !important; }';
+        document.head.append(st);
+      }),
+    resume: () => page.evaluate(() => document.getElementById('__audit-opmode-wait')?.remove()),
+  };
+}
 const withTesterLock = withOpModeLock;
 
 // ------------------------------------------------------------------------------------------------ combos
@@ -458,7 +493,8 @@ async function launch() {
     executablePath: exe,
     headless: !HEADFUL,
     defaultViewport: null,
-    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run'],
+    // SwiftShader: headless Chrome renders WebGL (the 3D Field page, item 8 C14) on the CPU; it applies to every page.
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   return { browser, exe };
 }
@@ -638,11 +674,16 @@ async function dismissToasts(page) {
 }
 
 async function step(combo, pageDef, state, fn) {
+  const run = Promise.resolve().then(fn);
   try {
-    await withTimeout(fn(), STATE_TIMEOUT_MS, `${pageDef.id} ${state}`);
+    await withTimeout(run, STATE_TIMEOUT_MS, `${pageDef.id} ${state}`);
     return true;
   } catch (e) {
     errors.push({ combo: combo.label, where: `${pageDef.label}${state ? ' › ' + state : ''}`, message: String(e?.message || e).slice(0, 300) });
+    // A step that timed out is still running (a promise cannot be stopped): let it end (for at most another
+    // STATE_TIMEOUT_MS) before the next step starts.  Otherwise two steps drive the page at once, each slows the
+    // other, and one slow step makes every later step of the combo time out too (and capture the other's screen).
+    await withTimeout(run.catch(() => {}), STATE_TIMEOUT_MS, 'drain').catch(() => {});
     return false;
   }
 }
@@ -1646,7 +1687,8 @@ async function visitFieldExport(page, combo, p) {
 const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
 
 /**
- * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked, the Run
+ * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked (by the
+ * real Practice stop, its run view counting and stopped; the checkbox with "Require holding the button"), the Run
  * tests step with the forward ramp's test card and its Space card (before and after "The space is clear"), then, through
  * the dev-only seed (src/pages/drivetuning/auditSeed.dev.ts: a made-up session, nothing sent to the robot), the result
  * card, Apply, and Confirm with its before and after table.  No test is started: the audit's combos share one simulator.
@@ -1661,11 +1703,17 @@ async function visitDriveTuning(page, combo, p) {
       return !!r;
     });
     if (!picked) throw new Error('The Kinetic follower profile is not in the Setup step');
-    await page.waitForSelector('[data-safety-check]', { timeout: 3000 });
-    await page.evaluate(() => {
-      const c = document.querySelector('[data-safety-check]');
-      if (c && !c.checked) c.click();
-    });
+    // solo-hw: the Safety card is checked the way a person checks it: the real Practice stop in click mode (the
+    // default), the checkbox only with "Require holding the button"
+    await page.waitForSelector('[data-safety-card] [data-practice-stop], [data-safety-check]', { timeout: 3000 });
+    if (await page.$('[data-safety-check]')) {
+      await page.evaluate(() => {
+        const c = document.querySelector('[data-safety-check]');
+        if (c && !c.checked) c.click();
+      });
+    } else if (!(await practiceStopIn(page, combo, p, '[data-safety-card]', 'Setup: Practice stop'))) {
+      throw new Error('The Safety card has no Practice stop button to press');
+    }
     await settle(page, 250);
     await capture(page, combo, p, 'Setup: Kinetic follower');
   });
@@ -2634,8 +2682,9 @@ const TESTER_CARD = 'section[aria-label="Device Tester"]';
  * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
  * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
  * when no fault latches), (4) the Loop time card, (5) the Device Tester on the simulator: started, the current limit
- * set to 0.1 A (its "free-spinning motor" hint), the first motor held until the guard trips, the latched fault banner
- * and the motor cards with the hold buttons blocked and the last-hold statistics, the "Turn off the current limit?"
+ * set to 0.1 A (its "free-spinning motor" hint), Practice stop (its run view counting and stopped), the first motor's
+ * timed run until the guard trips (its run view counting and with the fault), the latched fault banner and the motor
+ * cards with the Run buttons blocked and the last-run statistics, the "Turn off the current limit?"
  * confirmation (cancelled), and Clear (the card and its motor cards again); then the tester is stopped.  One combo at a time runs the tester, and only in the idle state
  * with no other OpMode active.  (6) Settings > Network > Robot health.
  */
@@ -2675,7 +2724,7 @@ async function visitHardware(page, combo, p) {
     await settle(page, 300);
     await captureHere(page, combo, p, 'Loop time card');
   });
-  if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p));
+  if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p), page);
   await visitFaultChip(page, combo, p);
   const settings = readPages().find((x) => x.id === 'settings');
   if (settings) {
@@ -2734,8 +2783,13 @@ async function visitDeviceTester(page, combo, p) {
     });
     if (!ok) return;
     const tripped = await step(combo, p, 'Device Tester: fault latched', async () => {
+      // solo-hw: the first timed run of the app session waits for Practice stop (its run view is checked as it shows);
+      // the page keeps focus emulated, so the countdown's focus check and blur stop see a focused window
+      await focusPage(page);
+      await practiceStopIn(page, combo, p, TESTER_CARD, 'Device Tester: Practice stop');
       let latched = false;
       for (let attempt = 0; attempt < 2 && !latched; attempt++) {
+        await closeRunView(page);
         await setLimit('0.2');
         await setLimit('0.1');
         await sleep(300);
@@ -2746,19 +2800,31 @@ async function visitDeviceTester(page, combo, p) {
           const r = b.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         }, TESTER_CARD);
-        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device Tester');
-        await page.mouse.move(box.x, box.y);
-        await page.mouse.down();
-        try {
-          latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 5000 }).then(
-            () => true,
-            () => false,
-          );
-        } finally {
-          await page.mouse.up();
+        if (!box) throw new Error('No enabled Run button on a motor card of the Device Tester');
+        // the timed run (solo-hw): one click, the 3 s countdown, then the motor runs until the guard trips (no key or
+        // click while it runs: either would stop it)
+        await page.mouse.click(box.x, box.y);
+        await page.waitForSelector(RUN_VIEW, { timeout: 3000 });
+        if (attempt === 0 && (await page.$(`${RUN_VIEW}.ro-t-count`))) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, counting');
         }
+        latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 10000 }).then(
+          () => true,
+          () => false,
+        );
+        if (!latched) {
+          const why = await page.evaluate((s) => document.querySelector(`${s} .ro-instruction`)?.textContent ?? '', RUN_VIEW);
+          if (attempt === 1) throw new Error(`A timed run with a 0.1 A current limit did not latch a fault in the Device Tester${why ? ` (${why})` : ''}`);
+          continue;
+        }
+        if (await page.waitForSelector(`${RUN_VIEW}.ro-t-fault`, { timeout: 2000 }).then(() => true, () => false)) {
+          await settle(page, 300);
+          await captureHere(page, combo, p, 'Device Tester: run view, fault');
+        }
+        await closeRunView(page);
       }
-      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device Tester');
+      if (!latched) throw new Error('A timed run with a 0.1 A current limit did not latch a fault in the Device Tester');
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 500);
       await captureHere(page, combo, p, 'Device Tester: fault latched');
@@ -3141,7 +3207,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
       }
     }
-  });
+  }, page);
 }
 
 // ------------------------------------------------------------------------------------------------ status bar: fault chip
@@ -3349,6 +3415,43 @@ async function reloadApp(page, combo, { firstPage = false } = {}) {
   }
 }
 
+/**
+ * 3D Field (item 8 plan S14, C14): walks the states the page registers on window.__kinetic3d (pages/field3d/
+ * auditStates.ts) in their order, enters each, and captures it. Later ROBOT3D steps add their states in their own files,
+ * never here. A state counts only once a rendered frame is confirmed (sample() reads back a grid of pixels from a frame
+ * drawn right then: one color means a blank canvas); if the view could not start, the page's message is reported.
+ */
+async function visitField3d(page, combo, p) {
+  const ready = await page
+    .waitForFunction(() => !!window.__kinetic3d || !!document.querySelector('[data-f3-missing]'), { timeout: 15000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!ready) {
+    errors.push({ combo: combo.label, where: `${p.label} › states`, message: 'window.__kinetic3d is missing (a production build, or the 3D view did not load): no 3D state was laid out' });
+    return;
+  }
+  const missing = await page.evaluate(() => document.querySelector('[data-f3-missing]')?.textContent?.trim() || '');
+  if (missing) {
+    errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: `The 3D view did not start in this browser; the page showed: ${missing.slice(0, 240)}` });
+    return;
+  }
+  const names = await page.evaluate(() => window.__kinetic3d.listStates());
+  // Each state needs a frame WebGL drew in; one flat color is fine for a single view (a Robot camera can sit against a
+  // wall), but at least one state has to show more than one color, or the canvas is blank.
+  let colorful = false;
+  for (const name of names) {
+    await step(combo, p, name, async () => {
+      if (!(await page.evaluate((n) => window.__kinetic3d.enter(n), name))) throw new Error(`The 3D Field state "${name}" could not be entered`);
+      await settle(page, 250);
+      const s = await page.evaluate(() => window.__kinetic3d.sample());
+      if (!(s.calls > 0)) throw new Error(`No rendered 3D frame in "${name}" (status ${s.status}, ${s.calls} draw calls): is SwiftShader available?`);
+      if (s.distinct > 1) colorful = true;
+      await capture(page, combo, p, name, { shotAlways: true });
+    });
+  }
+  if (names.length && !colorful) errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: 'Every 3D state showed one flat color: the canvas looks blank (is SwiftShader available?)' });
+}
+
 /** Pages whose visit function goes through their tabs and panels itself, so the generic tab and view-switch visits skip them. */
 const OWN_TABS = new Set(['code', 'editor']);
 
@@ -3394,10 +3497,13 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
   if (p.id === 'mechanisms') await visitHubGuard(page, combo, p);
   if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
+  if (p.id === 'mechanisms') await visitMechanismsWrist(page, combo, p); // tpl-dialog
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
+  if (p.id === 'code') await visitNewProject(page, combo, p); // tpl-dialog
   if (p.id === 'editor') await visitEditor(page, combo, p);
+  if (p.id === 'field3d') await visitField3d(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
   if (combo.shellMenus) await visitMenus(page, combo, p);
   if (combo.deep) {
@@ -4362,7 +4468,7 @@ async function visitMechanismView(page, combo, p) {
         if (started) await simOp('stop', op.name).catch(() => {});
         await sleep(300);
       }
-    });
+    }, page);
   if (p.id === 'dashboard') {
     const ok = await step(combo, p, 'Mechanism view tab', async () => {
       await closeDialogs(page);
@@ -5788,3 +5894,243 @@ async function visitRobotCheck(page, combo, p) {
   }
 }
 // --- end dg-check ---
+
+// --- solo-hw ---
+/**
+ * The run view (SOLO-TESTING-SPEC §2.8) and Practice stop (§2.11) in the audit (solo Phase B, §4.6).  Practice stop is
+ * done for real (its button, then Esc, the way a person stops it), so the Drive Tuning Safety card and the Device
+ * Tester's first timed run need no dev-only path.  Each run view is checked as it shows: while it counts, and as it
+ * ended.  Nothing here starts an OpMode; the Device Tester's timed run stays inside visitDeviceTester (the tester lock).
+ */
+const RUN_VIEW = '[data-run-overlay]';
+
+/**
+ * Emulates a focused page (CDP Emulation.setFocusEmulationEnabled): the combos run side by side, and a run's start gate
+ * asks for a focused window and stops on blur.
+ */
+async function focusPage(page) {
+  try {
+    const cdp = await page.createCDPSession();
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  } catch {
+    await page.bringToFront().catch(() => {});
+  }
+}
+
+/** Closes an ended run view with its Close button (armed a moment after the end); quiet when none shows. */
+async function closeRunView(page) {
+  if (!(await page.$(RUN_VIEW))) return;
+  await sleep(400);
+  await page.evaluate((s) => document.querySelector(`${s} .ro-close`)?.click(), RUN_VIEW);
+  await page.waitForFunction((s) => !document.querySelector(s), { timeout: 5000 }, RUN_VIEW).catch(() => {});
+}
+
+/**
+ * Practice stop for real inside `scope`: its button starts the dry countdown (nothing moves), the run view is checked
+ * while it counts, Esc stops it, and the ended view ("Stopped with Esc. You are ready.") is checked and closed.  False
+ * when `scope` shows no Practice stop button to press (the Device Tester hides its drill once it passed this session).
+ */
+async function practiceStopIn(page, combo, p, scope, label) {
+  const btn = `${scope} [data-practice-stop] .ps-start`;
+  const ready = await page.evaluate((s) => {
+    const b = document.querySelector(s);
+    if (!b || b.disabled) return false;
+    b.scrollIntoView({ block: 'center' });
+    return true;
+  }, btn);
+  if (!ready) return false;
+  await focusPage(page);
+  await page.click(btn);
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-count`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, counting`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
+  await settle(page, 300);
+  await captureHere(page, combo, p, `${label}: run view, stopped`);
+  await closeRunView(page);
+  return true;
+}
+// --- end solo-hw ---
+
+// --- tpl-dialog ---
+/**
+ * Code & Deploy, New robot project from the Kinetic template (item 9 S15).  With the desktop bridge (#proj-tab-template
+ * is there): the Template tab, then New project when this copy has the template (the dialog opens and is closed with
+ * Escape; nothing is created).  In a plain browser the page shows its desktop-only fallback, so the dev seed
+ * window.__kineticNewProjectSeed (code/newProjectAuditSeed.dev.ts, only while the audit runs) lays out each state as a
+ * preview that makes no native call: the tab without a template, the form, Advanced, problems, creating, created
+ * (committed, and init only), and an error.  It also checks that Escape waits while the project is being created and
+ * closes the idle dialog.  One note per combo names the states reached.
+ */
+async function visitNewProject(page, combo, p) {
+  if (await page.$('#proj-tab-template')) {
+    const was = await page.evaluate(() => document.querySelector('[role="tab"][id^="proj-tab-"][aria-selected="true"]')?.id ?? null);
+    await step(combo, p, 'Project: Template, New project', async () => {
+      await page.evaluate(() => document.getElementById('proj-tab-template')?.click());
+      await page.waitForFunction(() => document.getElementById('proj-tab-template')?.getAttribute('aria-selected') === 'true', { timeout: 3000 });
+      // template.info() answers: the New project button stops waiting (aria-busy) either way.
+      await page.waitForFunction(() => document.querySelector('#proj-panel-template [data-np-new]')?.getAttribute('aria-busy') === 'false', { timeout: 8000 });
+      const opened = await page.evaluate(() => {
+        const b = document.querySelector('#proj-panel-template [data-np-new]');
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+      });
+      if (!opened) {
+        runNotes.add('The New project dialog was not opened on the desktop: this copy of Kinetic has no robot template yet (the Template tab says so).');
+        return;
+      }
+      await page.waitForSelector('[data-np-dialog="form"] [data-np-plan]', { timeout: 4000 });
+      await settle(page, 350);
+      await capture(page, combo, p, 'New project: form', { shotAlways: true });
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+    });
+    if (was) await page.evaluate((id) => document.getElementById(id)?.click(), was).catch(() => {});
+    await settle(page, 150);
+    return;
+  }
+  const seeded = await page
+    .waitForFunction(() => typeof window.__kineticNewProjectSeed === 'function', { timeout: 5000 })
+    .then(() => true, () => false);
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › New project seed`, message: 'window.__kineticNewProjectSeed is missing (a production build?): the New project states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticNewProjectSeed(x), s);
+    if (res !== 'ok') throw new Error(`The New project seed failed for ${s}: ${res}`);
+  };
+  const count = (sel) => page.evaluate((s) => document.querySelectorAll(s).length, sel);
+  const screens = [
+    ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
+    ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
+    ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
+    ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
+    ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],
+    ['success', 'New project: created', '[data-np-result="committed"]'],
+    ['successInitOnly', 'New project: created, no first commit', '[data-np-result="initOnly"]'],
+    ['error', 'New project: error', '[data-np-error]'],
+  ];
+  const reached = [];
+  for (const [s, state, sel] of screens) {
+    const ok = await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'problems' && (await count('[data-np-problem]')) < 3) throw new Error('The problems state shows fewer than three fields with problems (folder, team number, and package)');
+      if (s === 'success' && (await count('[data-np-open], [data-np-doc], [data-np-studio]')) !== 3) {
+        throw new Error('The created state needs Open as project, Open START_HERE.md, and Open in Android Studio');
+      }
+      if (s === 'successInitOnly' && (await count('[data-np-studio]'))) throw new Error('Open in Android Studio shows without Android Studio');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+      if (s === 'running') {
+        // Escape waits: the call cannot be canceled.
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        if (!(await page.$('[data-np-dialog="running"]'))) throw new Error('Escape closed the New project dialog while the project was being created');
+      }
+    });
+    if (ok) reached.push(s);
+  }
+  await step(combo, p, 'New project: Escape closes the idle dialog', async () => {
+    await seed('form');
+    await page.waitForSelector('[data-np-dialog="form"]', { timeout: 4000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+  });
+  await page.evaluate(() => window.__kineticNewProjectSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+  runNotes.add(`New project (dev seed, ${combo.label}): ${reached.length ? reached.join(', ') : 'no state'} laid out.`);
+}
+
+/**
+ * Mechanisms, a servo wrist on an arm (item 11 S46, HANDOFF §E): a new Arm, then a new Servo whose Type step shows
+ * "Mounted on" with that arm picked (an error, not a skip, when the arm is not in the picker), its Devices step with
+ * "Has position feedback" on, and its Check step.  Nothing starts and nothing is saved; the servo and then the arm are
+ * removed with the Remove setup dialog, so later pages see the project unchanged.
+ */
+async function visitMechanismsWrist(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      el.click();
+      return true;
+    }, sel);
+  const created = [];
+  const newMechanism = async (type) => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click(`[data-mech-type="${type}"] input`))) throw new Error(`No ${type} type card in the Type step`);
+    await settle(page, 150);
+    const name = await page.$eval('[data-mech-name]', (el) => el.value.trim());
+    if (!(await click('[data-mech-create]'))) throw new Error(`"Create ${type}" is missing or disabled`);
+    await body('devices');
+    created.push(name);
+    return name;
+  };
+  const scrollTo = (sel) => page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), sel);
+  let arm = null;
+  let servo = null;
+  await step(combo, p, 'Wrist: new arm and servo', async () => {
+    arm = await newMechanism('arm');
+    servo = await newMechanism('servo');
+  });
+  if (arm && servo) {
+    const mounted = await step(combo, p, 'Wrist: Mounted on', async () => {
+      if (!(await click('[data-mech-step="type"]'))) throw new Error('No "type" step in the Mechanisms rail');
+      await body('type');
+      await page.waitForSelector('[data-mech-mount] [data-mech-mounted-on]', { timeout: 3000 }).catch(() => {
+        throw new Error(`The servo's Type step has no "Mounted on" card: the new arm ${arm} is not in the Auto Builder project`);
+      });
+      const options = await page.$$eval('[data-mech-mounted-on] option', (os) => os.map((o) => o.value));
+      if (!options.includes(arm)) throw new Error(`The arm ${arm} is not in the "Mounted on" picker (${options.filter(Boolean).join(', ') || 'no arms'})`);
+      await page.select('[data-mech-mounted-on]', arm);
+      await page.waitForFunction((a) => document.querySelector('[data-mech-mounted-on]')?.value === a, { timeout: 3000 }, arm);
+      await scrollTo('[data-mech-mount]');
+      await settle(page, 300);
+      await capture(page, combo, p, 'Wrist: Mounted on', { shotAlways: true });
+    });
+    if (mounted) {
+      await step(combo, p, 'Wrist: Devices, position feedback', async () => {
+        if (!(await click('[data-mech-step="devices"]'))) throw new Error('No "devices" step in the Mechanisms rail');
+        await body('devices');
+        if (!(await click('[data-mech-feedback] input'))) throw new Error('No "Has position feedback" switch for the servo');
+        await page.waitForSelector('[data-mech-feedback-input]', { timeout: 3000 });
+        await scrollTo('[data-mech-feedback]');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Devices, position feedback', { shotAlways: true });
+      });
+      await step(combo, p, 'Wrist: Check', async () => {
+        if (!(await click('[data-mech-step="check"]'))) throw new Error('No "check" step in the Mechanisms rail');
+        await body('check');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Check');
+      });
+    }
+  }
+  // Always clean up what was made (the servo first: it rides on the arm).
+  await step(combo, p, 'Wrist: remove the servo and the arm', async () => {
+    await closeDialogs(page);
+    for (const name of [...created].reverse()) {
+      if (!(await click(`[data-mech-card="${name}"]`))) throw new Error(`No card for ${name} to remove`);
+      await click('[data-mech-step="type"]');
+      await body('type');
+      if (!(await click('[data-mech-remove]'))) throw new Error(`No "Remove setup" button for ${name}`);
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+      await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+      await page.waitForFunction((n) => !document.querySelector(`[data-mech-card="${n}"]`), { timeout: 3000 }, name);
+    }
+  });
+  await closeDialogs(page);
+}
+// --- end tpl-dialog ---

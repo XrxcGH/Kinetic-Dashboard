@@ -29,6 +29,13 @@ import java.util.Random;
  * up, in inches. Pixels have their origin at the top-left corner of the image, u to the right and v down. A camera
  * mounted upside down ({@link #setPose}'s {@code rolled180}) reports in its own rolled frame, as a real one does.
  *
+ * <p>The Limelight angles ({@link Obs#limelightTxDeg}, {@link Obs#limelightTyDeg}) are what the sim's Limelight reports
+ * for a tag: the convention the app's camera model calls {@code sim} ({@code field/cameraModel.ts} {@code predictTxTy},
+ * which the 3D page's Camera check uses): tx = -(field bearing to the tag center - camera yaw), right positive; ty =
+ * the elevation of the tag center above the lens - camera pitch, up positive; both negated for a camera rolled 180
+ * degrees. Off the image center they differ a little from the pinhole angles ({@link Obs#txDeg}, {@link Obs#tyDeg});
+ * which one a real Limelight matches is not yet checked on a bench.
+ *
  * <p>The presets are estimates for a demo robot, not measured values. Not thread-safe: use one instance from one thread.
  */
 public final class SimCamera {
@@ -65,6 +72,9 @@ public final class SimCamera {
 
     // camera pose (field frame, inches): position and the forward, right, and up axes
     private final double[] pos = new double[3], fwd = {1, 0, 0}, right = {0, -1, 0}, up = {0, 0, 1};
+    // the same pose as angles, for the Limelight angles (radians; rolled: mounted upside down)
+    private double yawRad, pitchRad;
+    private boolean rolled;
     private double nextFrameT = Double.NaN;
 
     /**
@@ -165,6 +175,9 @@ public final class SimCamera {
         pos[0] = x;
         pos[1] = y;
         pos[2] = z;
+        this.yawRad = yawRad;
+        this.pitchRad = pitchUpRad;
+        rolled = rolled180;
         double cyaw = Math.cos(yawRad), syaw = Math.sin(yawRad), cp = Math.cos(pitchUpRad), sp = Math.sin(pitchUpRad);
         fwd[0] = cyaw * cp;
         fwd[1] = syaw * cp;
@@ -194,6 +207,18 @@ public final class SimCamera {
         o.z = dx * up[0] + dy * up[1] + dz * up[2];
         o.txDeg = Math.toDegrees(Math.atan2(o.x, o.y));
         o.tyDeg = Math.toDegrees(Math.atan2(o.z, o.y));
+        o.center[0] = t.c[0];
+        o.center[1] = t.c[1];
+        o.center[2] = t.c[2];
+        // the Limelight angles (the class comment): a bearing in the floor plane and an elevation, then the roll
+        double llTx = -Math.toDegrees(wrapRad(o.fieldBearingRad - yawRad));
+        double llTy = Math.toDegrees(Math.atan2(dz, Math.max(1e-6, Math.hypot(dx, dy)))) - Math.toDegrees(pitchRad);
+        if (rolled) {
+            llTx = -llTx;
+            llTy = -llTy;
+        }
+        o.limelightTxDeg = llTx;
+        o.limelightTyDeg = llTy;
         double inv = 1 / Math.max(1e-9, o.range);
         double faceDot = -(t.n[0] * dx + t.n[1] * dy + t.n[2] * dz) * inv; // the tag's normal against the way to the lens
         o.incidenceDeg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, faceDot))));
@@ -265,6 +290,14 @@ public final class SimCamera {
      */
     public void noisyCorners(Obs o, Random r, double[] out) {
         for (int i = 0; i < 8; i++) out[i] = o.corners[i] + pixelNoiseMeanPx + pixelNoiseStdPx * r.nextGaussian();
+    }
+
+    /** An angle wrapped into [-pi, pi], radians. */
+    static double wrapRad(double a) {
+        a %= 2 * Math.PI;
+        if (a > Math.PI) a -= 2 * Math.PI;
+        if (a < -Math.PI) a += 2 * Math.PI;
+        return a;
     }
 
     static double dot(double[] a, double[] b) {
@@ -531,6 +564,24 @@ public final class SimCamera {
             }
             return out;
         }
+
+        /**
+         * Tags in a row along one sticker centered at (x, y, z), facing along (nx, ny, nz), {@code size} inches on a
+         * side: tag {@code firstId + i} sits {@code offsetsIn[i]} inches from the center along the tag's right axis (as
+         * seen from the front). This is how the app's 3D field places a cell's tags ({@code fieldModel.ts}
+         * {@code stickerTags}: the plate center plus the SDK offsets along the sticker's right axis).
+         */
+        public static Tag[] row(int firstId, double x, double y, double z, double nx, double ny, double nz,
+                double size, double[] offsetsIn) {
+            Tag probe = new Tag(firstId, x, y, z, nx, ny, nz, size);
+            Tag[] out = new Tag[offsetsIn.length];
+            for (int i = 0; i < out.length; i++) {
+                double s = offsetsIn[i];
+                out[i] = new Tag(firstId + i, x + s * probe.right[0], y + s * probe.right[1], z + s * probe.right[2],
+                        nx, ny, nz, size);
+            }
+            return out;
+        }
     }
 
     /** What {@link #observe} saw of one tag (reused; no allocation per loop). */
@@ -540,8 +591,12 @@ public final class SimCamera {
         public double range, fieldBearingRad;
         /** The tag center in the camera frame (x right, y forward, z up), inches. */
         public double x, y, z;
-        /** Angles to the tag center: tx positive to the right, ty positive up (degrees). */
+        /** Angles to the tag center: tx positive to the right, ty positive up (degrees; pinhole, the camera frame). */
         public double txDeg, tyDeg;
+        /** The angles the sim's Limelight reports for the tag center (degrees; the class comment's convention). */
+        public double limelightTxDeg, limelightTyDeg;
+        /** The tag's center in the field frame, {x, y, z} (inches). */
+        public final double[] center = new double[3];
         /** The angle between the tag's face normal and the way to the lens, degrees (0 = straight on). */
         public double incidenceDeg;
         /** The tag's orientation in the camera frame, degrees (0, 0, 0 = facing the lens squarely and upright). */

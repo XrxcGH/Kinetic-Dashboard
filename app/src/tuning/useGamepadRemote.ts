@@ -10,12 +10,18 @@
 //                        Kinetic window's focus, and never from a Kinetic virtual pad (injected or synthetic flags) or a
 //                        pad that is not a real, assigned gamepad during an OpMode.
 //                        Refused input still counts as a stop.
+//   B stops too          while the running test carries the robot's solo rules (library 1.9.3 or later;
+//                        SOLO-TESTING-SPEC §2.7 graft 9): the robot reads B as a stop itself, and the legend reads
+//                        "X or B".  On older libraries B still resumes FF_CHECK, so it is not a stop there.
+//   Simulator answers    pressSimButton presses A, X, or B on the simulated gamepad 2 through the virtual-gamepad
+//                        command, for the run view's answer buttons (the simulator has no Driver Station gamepad).
+//                        Gamepad 2, because the stale-gamepad stop of a run may watch gamepad 1, the first ready pad.
 // The pad reader and the refusal rules are pure and exported for tests.
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { create } from 'zustand';
 import { GAMEPAD_MONITOR_RENEW_MS, GAMEPAD_TOPICS } from '@shared/protocol';
 import { decodeSnapshot, type DecodedSnapshot } from '../controllers/snapshot';
-import { useRobot, type RobotStore } from '../robot/store';
+import { robotRequestsBlocked, useRobot, type RobotStore } from '../robot/store';
 import { useNav } from '../lib/nav';
 import { isTestActive, testSession } from '../robot/testSession';
 import { notify } from '../components/toast';
@@ -23,6 +29,8 @@ import { REFUSE_FOCUS, REFUSE_NO_TARGET, STOP_REASON_GAMEPAD, startFocusOk, type
 import { getRunSettings } from './runSettings';
 import { playCue } from './runCues';
 import type { StartFn } from './runSequence';
+import { robotRulesOn } from './soloRun';
+import { neutralGamepad } from '../pages/driver/gamepad/state';
 
 export const CHORD_WINDOW_MS = 300;
 export const STICK_PRESS = 0.5;
@@ -217,8 +225,11 @@ export function handlePadEvents(events: readonly PadEvent[]): void {
   if (!events.length) return;
   const wasBusy = busy > 0 || isTestActive(testSession.getState());
   for (const e of events) for (const fn of [...listeners]) fn(e);
+  // B stops only a run that carries the robot's solo rules (the robot reads it as a stop too)
+  const bStops = robotRulesOn(testSession.getState().soloLevel);
   for (const e of events) {
-    if (e.type !== 'x' && e.type !== 'chord') continue;
+    const bStop = bStops && e.type === 'press' && e.button === 'b';
+    if (e.type !== 'x' && e.type !== 'chord' && !bStop) continue;
     // X or LB+RB again stops a running test; a refused start still counts as a stop
     if (isTestActive(testSession.getState())) {
       testSession.stop(STOP_REASON_GAMEPAD);
@@ -354,6 +365,41 @@ export function useRemoteStatus(): { ready: boolean; pad: 1 | 2 | null; chip: st
   const held = useRemote((s) => s.holders > 0);
   const stops = useRemote(remoteStops);
   return { ready, pad, chip, held, stops };
+}
+
+// ------------------------------------------------------------------------------------------------ simulator answers
+
+/** How long a simulated press holds the button (the simulator reads it on its next loops), and the resend period. */
+export const SIM_PRESS_MS = 200;
+const SIM_RESEND_MS = 50;
+
+/** The simulated gamepad the answer buttons press (the robot reads both). */
+export const SIM_ANSWER_SLOT = 2;
+
+/**
+ * Presses `key` on the simulated gamepad 2 (the virtual-gamepad command, as the Controllers page sends it), then lets go
+ * and hands the pad back.  Only for Kinetic's simulator; nothing is sent to a robot, in replay, or in competition mode.
+ */
+export function pressSimButton(key: 'a' | 'x' | 'b'): void {
+  const ok = () => {
+    const s = useRobot.getState();
+    return s.status === 'connected' && s.source !== 'replay' && s.hello?.robot?.sim === true && !robotRequestsBlocked(s);
+  };
+  if (!ok()) return;
+  const send = (pressed: boolean) => {
+    if (!ok()) return;
+    const state = { ...neutralGamepad(), [key]: pressed };
+    useRobot.getState().send({ t: 'gamepad', slot: SIM_ANSWER_SLOT, enabled: true, state });
+  };
+  send(true);
+  const timer = setInterval(() => send(true), SIM_RESEND_MS);
+  setTimeout(() => {
+    clearInterval(timer);
+    send(false);
+    setTimeout(() => {
+      if (ok()) useRobot.getState().send({ t: 'gamepad', slot: SIM_ANSWER_SLOT, enabled: false });
+    }, SIM_RESEND_MS * 2);
+  }, SIM_PRESS_MS);
 }
 
 /** Test hook: start or end a lease without React. */

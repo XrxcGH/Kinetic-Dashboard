@@ -5,12 +5,19 @@
 //   computer cannot give a WebGL2 context, and `reason: 'failed'` when three.js cannot start; it never throws.
 // - Renders on demand: `invalidate()` asks for one frame; `setPlaying(true)` renders every frame (live data or a replay
 //   that is playing). Nothing renders while the window is hidden, the view is off screen, or the context is lost.
+// - Data streams play on their own (HO §E, lane r3-perf): when changes keep coming (live telemetry or a playing replay
+//   asks for a frame on every store change, `useScene.ts`), the view plays, so the mode's frame cap and the adaptive
+//   scale apply; it goes back to on-demand frames once nothing has changed for `STREAM_IDLE_MS` (`StreamWatch`).
 // - devicePixelRatio aware (and follows a monitor change), capped per render mode, times an adaptive scale that drops
-//   when frames run long while playing and climbs back when they are on time again (judged against the display rate).
+//   when frames run long while playing and climbs back when they are on time again (judged against the display rate);
+//   frames drawn on demand (a still picture) use full resolution, and the scale learned while playing comes back next play.
 // - Render modes, as in AdvantageScope: Cinematic (soft shadows, tone mapping, up to 2x pixels), Standard (hard shadows,
 //   up to 1.5x), and Low power (no shadows, 1x, at most 30 frames a second). With automatic low power on (the default),
 //   the view uses Low power while the computer runs on battery (`navigator.getBattery()`, where the browser has it).
 //   MSAA is a context setting: it is on unless the view starts in Low power (`antialias` overrides).
+// - A view made without a `mode` follows the render-mode preference (`setRenderModePreference`, the 3D Field page's
+//   Render mode row, `pages/field3d/RenderModeRow.tsx`) and changes mode in place, with no scene reload; `stats()` gives
+//   the measured frame rate and frame time for the row's readout (`frameReadout`).
 // - `dispose()` frees everything: every geometry, material, and texture in the scene, the observers and listeners, the
 //   canvas and its WebGL context (forced lost, so views do not pile up contexts) when the renderer made the canvas.
 //
@@ -67,6 +74,29 @@ export function asRenderMode(v: unknown): RenderMode | undefined {
 /** The mode the view actually uses: Low power while on battery with automatic low power on, else the chosen one. */
 export function effectiveRenderMode(chosen: RenderMode, autoLowPower: boolean, onBattery: boolean): RenderMode {
   return autoLowPower && onBattery ? 'lowPower' : chosen;
+}
+
+// The render-mode preference: the mode every view made without a `mode` uses (the 3D Field page's). The page's Render
+// mode row sets it (and keeps it on this computer); the views that follow it change mode at once.
+let preferredMode: RenderMode = 'standard';
+const preferenceCbs = new Set<() => void>();
+
+/** The preferred render mode (Standard until the Render mode row sets it). */
+export function getRenderModePreference(): RenderMode {
+  return preferredMode;
+}
+
+/** Sets the preferred render mode; every view that follows it switches now. */
+export function setRenderModePreference(mode: RenderMode): void {
+  if (!asRenderMode(mode) || mode === preferredMode) return;
+  preferredMode = mode;
+  for (const cb of [...preferenceCbs]) cb();
+}
+
+/** Calls `cb` when the preferred mode changes. Returns the unsubscribe. */
+export function subscribeRenderModePreference(cb: () => void): () => void {
+  preferenceCbs.add(cb);
+  return () => preferenceCbs.delete(cb);
 }
 
 /** The frame budget (ms) a profile aims for: its cap, or 60 a second when it has none. */
@@ -223,6 +253,61 @@ export class AdaptiveResolution {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Data streams (pure)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Changes in a row that start a stream: this many within `STREAM_START_WINDOW_MS` (about 7.5 a second or more). */
+export const STREAM_START_CHANGES = 4;
+export const STREAM_START_WINDOW_MS = 400;
+/** A stream ends when nothing has changed for this long (ms). */
+export const STREAM_IDLE_MS = 500;
+
+/**
+ * Tells a stream of changes (live telemetry, a playing replay, a camera drag) from one-off changes, from the times the
+ * view is asked for a frame. One change, or a few far apart, stays on demand; `STREAM_START_CHANGES` within
+ * `STREAM_START_WINDOW_MS` start a stream, and `STREAM_IDLE_MS` with no change end it.
+ */
+export class StreamWatch {
+  streaming = false;
+  private recent: number[] = [];
+  private last = 0;
+
+  /** A change at `now` (ms). Returns true when it starts a stream. */
+  note(now: number): boolean {
+    this.last = now;
+    if (this.streaming) return false;
+    this.recent.push(now);
+    if (this.recent.length > STREAM_START_CHANGES) this.recent.shift();
+    if (this.recent.length < STREAM_START_CHANGES || now - this.recent[0] > STREAM_START_WINDOW_MS) return false;
+    this.streaming = true;
+    this.recent = [];
+    return true;
+  }
+
+  /** Returns true when the stream ends at `now` (nothing changed for `STREAM_IDLE_MS`). */
+  check(now: number): boolean {
+    if (!this.streaming || now - this.last <= STREAM_IDLE_MS) return false;
+    this.streaming = false;
+    return true;
+  }
+
+  reset(): void {
+    this.streaming = false;
+    this.recent = [];
+    this.last = 0;
+  }
+}
+
+/**
+ * The Render mode row's readout: the frame rate and the time between frames while the view redraws continuously
+ * ("58 fps · 17 ms"), or "Idle" when it redraws only on a change (nothing measured).
+ */
+export function frameReadout(stats: Pick<RendererStats, 'playing' | 'fps' | 'frameMs'>): string {
+  if (!stats.playing || !(stats.fps > 0) || !(stats.frameMs > 0)) return 'Idle';
+  return `${stats.fps} fps · ${Math.round(stats.frameMs)} ms`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Disposal (three.js objects, no DOM)
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -270,7 +355,7 @@ export interface FieldRendererOptions {
   container: HTMLElement;
   /** A canvas to draw on; when omitted the renderer makes one, appends it to `container`, and removes it on dispose. */
   canvas?: HTMLCanvasElement;
-  /** The chosen render mode (default 'standard'). */
+  /** The chosen render mode; when omitted, the view follows the render-mode preference (`setRenderModePreference`). */
   mode?: RenderMode;
   /** Use Low power while on battery (default true). */
   autoLowPower?: boolean;
@@ -292,6 +377,8 @@ export interface RendererStats {
   scale: number;
   /** Smoothed frames a second while playing (0 when not measured). */
   fps: number;
+  /** Smoothed time between frames (ms, to 0.1) while playing (0 when not measured). */
+  frameMs: number;
   frames: number;
   width: number;
   height: number;
@@ -307,7 +394,7 @@ interface BatteryLike extends EventTarget {
 
 /** Starts a renderer in `opts.container`, or says why it cannot. Never throws. */
 export function createFieldRenderer(opts: FieldRendererOptions): FieldRendererResult {
-  const mode = opts.mode ?? 'standard';
+  const mode = opts.mode ?? preferredMode;
   const antialias = opts.antialias ?? mode !== 'lowPower';
   const made = !opts.canvas;
   const canvas = opts.canvas ?? document.createElement('canvas');
@@ -342,6 +429,16 @@ export function createFieldRenderer(opts: FieldRendererOptions): FieldRendererRe
   return { ok: true, renderer: new FieldRenderer(three, canvas, made, opts, mode) };
 }
 
+/** The views that follow the render-mode preference, oldest first (the Render mode row reads the newest's stats). */
+const followers = new Set<FieldRenderer>();
+
+/** The stats of the newest view that follows the render-mode preference (the 3D Field page's), or null with none. */
+export function preferredViewStats(): RendererStats | null {
+  let last: FieldRenderer | null = null;
+  for (const r of followers) last = r;
+  return last ? last.stats() : null;
+}
+
 /** One 3D view's renderer, scene, camera, and frame loop. Make it with `createFieldRenderer`. */
 export class FieldRenderer {
   readonly three: WebGLRenderer;
@@ -361,7 +458,11 @@ export class FieldRenderer {
   private width = 0;
   private height = 0;
   private pixelRatio = 1;
+  /** Playing: asked for (`setPlaying`) or a stream of changes (`stream`). */
   private playing = false;
+  private askedPlaying = false;
+  private readonly stream = new StreamWatch();
+  private readonly offPreference: (() => void) | null;
   private dirty = true;
   private hidden = false;
   private offscreen = false;
@@ -428,6 +529,10 @@ export class FieldRenderer {
     }
     this.watchDpr();
     this.watchBattery();
+    if (opts.mode === undefined) {
+      followers.add(this);
+      this.offPreference = subscribeRenderModePreference(() => this.setMode(preferredMode));
+    } else this.offPreference = null;
     this.measure();
     this.requestFrame();
   }
@@ -457,16 +562,18 @@ export class FieldRenderer {
   invalidate(): void {
     if (this.disposed) return;
     this.dirty = true;
+    if (this.stream.note(performance.now())) this.syncPlaying();
     this.requestFrame();
   }
 
-  /** Renders every frame while on (live data, a playing replay, an animation); on demand when off. */
+  /**
+   * Renders every frame while on (live data, a playing replay, an animation); on demand when off. A stream of changes
+   * plays on its own as well (`StreamWatch`), so off returns to on-demand frames only once that stream has ended.
+   */
   setPlaying(on: boolean): void {
-    if (this.disposed || this.playing === on) return;
-    this.playing = on;
-    this.lastRenderWasPlaying = false;
-    if (on) this.requestFrame();
-    else this.fpsEma = 0;
+    if (this.disposed || this.askedPlaying === on) return;
+    this.askedPlaying = on;
+    this.syncPlaying();
   }
 
   setMode(mode: RenderMode): void {
@@ -532,6 +639,7 @@ export class FieldRenderer {
       pixelRatio: this.pixelRatio,
       scale: this.adaptive.scale,
       fps: this.fpsEma > 0 ? Math.round(1000 / this.fpsEma) : 0,
+      frameMs: this.fpsEma > 0 ? Math.round(this.fpsEma * 10) / 10 : 0,
       frames: this.frames,
       width: this.width,
       height: this.height,
@@ -544,6 +652,8 @@ export class FieldRenderer {
     this.disposed = true;
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = 0;
+    followers.delete(this);
+    this.offPreference?.();
     this.resizeObs?.disconnect();
     this.interObs?.disconnect();
     this.dprQuery?.removeEventListener('change', this.onDpr);
@@ -581,6 +691,18 @@ export class FieldRenderer {
     return this.hidden || this.offscreen || this.contextLost;
   }
 
+  /** Plays while asked to or while a stream of changes lasts. */
+  private syncPlaying(): void {
+    const on = this.askedPlaying || this.stream.streaming;
+    if (this.disposed || this.playing === on) return;
+    this.playing = on;
+    this.lastRenderWasPlaying = false;
+    // the adaptive scale applies only while playing: a still picture (after a stream or a drag) draws at full resolution
+    if (this.adaptive.scale < 1) this.applySize();
+    if (on) this.requestFrame();
+    else this.fpsEma = 0;
+  }
+
   private requestFrame(): void {
     if (this.disposed || this.rafId || this.paused) return;
     if (!this.dirty && !this.playing) return;
@@ -595,6 +717,9 @@ export class FieldRenderer {
     // Nothing to draw into yet: the frame stays owed, and the resize that gives the container a size asks again.
     if (this.width <= 0 || this.height <= 0) return;
     if (gap > 0) this.noteTickGap(gap);
+    // a stream that ended goes back to on-demand frames; a frame queued while playing is not owed once play stops
+    if (this.stream.check(now)) this.syncPlaying();
+    if (!this.playing && !this.dirty) return;
     if (this.playing && this.current.maxFps > 0 && this.lastRenderWasPlaying) {
       // The cap: skip ticks that come early (CAP_SLACK_MS of slack).
       if (now - this.lastRenderAt < 1000 / this.current.maxFps - CAP_SLACK_MS) {
@@ -659,7 +784,7 @@ export class FieldRenderer {
 
   private applySize(): void {
     if (this.disposed) return;
-    const pr = pixelRatioFor(window.devicePixelRatio, this.current, this.adaptive.scale, this.viewCap);
+    const pr = pixelRatioFor(window.devicePixelRatio, this.current, this.playing ? this.adaptive.scale : 1, this.viewCap);
     if (pr !== this.pixelRatio) {
       this.pixelRatio = pr;
       this.three.setPixelRatio(pr);

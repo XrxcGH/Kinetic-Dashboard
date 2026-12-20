@@ -41,12 +41,16 @@ import {
   type BoxRect,
   type View,
 } from '../../field/fieldView';
+import { POSE_KIND_WORD } from '../../field/poseStyle';
 import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan, type RoutePlanView } from '../../field/routePlan';
+import { currentPathfind, drawPathfindLive, pathfindTrail } from '../../field/pathfindDraw';
+import { PATHFIND_TOPICS, pathfindText, plannedPath } from '../../field/pathfindLive';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { cssVar, useTheme } from '../../lib/theme';
 import { numArray } from '../../lib/num';
+import { truthPoseTopic } from '../../robot/poseRank';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import { angleBetween, dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
 import { collisionStretches, collidingObstacleIds, footprintCorners, shapePolygon, type CollisionIssue } from '../math/collision';
@@ -353,7 +357,7 @@ export class FieldEditorController {
     this.unsub.push(
       useRobot.subscribe((s, prev) => {
         if (s.values === prev.values && s.status === prev.status && s.topics === prev.topics) return;
-        const keys = [AUTO_TOPICS.pose, AUTO_TOPICS.target, AUTO_TOPICS.status, AUTO_TOPICS.name, AUTO_TOPICS.path];
+        const keys = [AUTO_TOPICS.pose, AUTO_TOPICS.target, AUTO_TOPICS.status, AUTO_TOPICS.name, AUTO_TOPICS.path, AUTO_TOPICS.trajectory, PATHFIND_TOPICS.status, PATHFIND_TOPICS.goal, PATHFIND_TOPICS.run];
         if (s.status !== prev.status || keys.some((k) => s.values[k] !== prev.values[k])) this.schedule();
       }),
     );
@@ -1250,7 +1254,10 @@ export class FieldEditorController {
         // the route layer already numbers every step (drives included) and names the paths; hovering a path shows
         // its name and time next to the pointer
         const hovered = this.hover?.kind === 'autoPath' && this.hover.path === d.path && this.hover.node.join('.') === d.node.join('.');
-        if (hovered) this.autoHoverText = `Path ${k + 1}: ${d.path} · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s · double-click to edit`;
+        if (hovered)
+          this.autoHoverText = d.pathfind
+            ? `${d.path} · a preview: the robot plans this path when the step starts · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s`
+            : `Path ${k + 1}: ${d.path} · ${fmt(d.t0, 2)}–${fmt(d.t1, 2)} s · double-click to edit`;
       });
     this.autoKinds = kinds;
     // explicit starting pose: draggable, with a rotation knob when selected
@@ -1417,22 +1424,35 @@ export class FieldEditorController {
   private drawLive(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors) {
     const r = useRobot.getState();
     if (r.status !== 'connected' && r.source !== 'replay') return;
+    // a pathfind leg the robot planned (pathfindTo or a Pathfind to step) shows whatever file is open: its path has no
+    // file of its own; a failed one shows its goal until the next leg or OpMode
+    const pf = currentPathfind(m.S);
+    if (pf) {
+      const planned = pf.status === 'running' ? plannedPath(r, m.S) : [];
+      drawPathfindLive(ctx, m.view, pf, { P: C.P, goalInk: C.P.text, trailInk: C.live, plannedInk: C.P.text2, planned, trail: pathfindTrail(m.S) });
+    }
     const status = r.values[AUTO_TOPICS.status];
     if (status !== 'running') return;
     const name = m.am ? r.values[AUTO_TOPICS.name] : r.values[AUTO_TOPICS.path];
     const mine = m.am ? m.am.name : m.pm?.name;
-    if (!mine || name !== mine) return;
+    if (!(pf && pf.status === 'running') && (!mine || name !== mine)) return;
     const rw = m.project.robot.widthIn + 2 * m.project.robot.bumperIn;
     const rl = m.project.robot.lengthIn + 2 * m.project.robot.bumperIn;
-    const draw = (topic: string, label: string, ghost: boolean) => {
+    const draw = (topic: string, label: string, ghost: boolean, estimate?: boolean) => {
       const v = numArray(r.values[topic]);
       if (!v || v.length < 3) return;
       const frame = asFieldFrame(r.topics[topic]?.meta?.frame) ?? 'pedro';
       const [x, y] = fromFrame(frame, m.S, v[0], v[1]);
-      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, P: C.P, w: rw, l: rl, ghost, label, labelBelow: ghost });
+      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, P: C.P, w: rw, l: rl, ghost, estimate, label, labelBelow: ghost });
     };
     draw(AUTO_TOPICS.target, 'Target', true);
-    draw(AUTO_TOPICS.pose, 'Robot (live)', false);
+    // f-pose (field/poseStyle.ts, the look every field card shares): with an actual pose, the runner's pose is its
+    // estimate, see-through and dashed, and the actual pose is the solid robot; each says which in its label
+    const truth = truthPoseTopic(r.topics);
+    if (truth && truth !== AUTO_TOPICS.pose && (numArray(r.values[truth])?.length ?? 0) >= 3) {
+      draw(AUTO_TOPICS.pose, `${POSE_KIND_WORD.estimate} (live)`, false, true);
+      draw(truth, POSE_KIND_WORD.actual, false);
+    } else draw(AUTO_TOPICS.pose, 'Robot (live)', false);
   }
 
   /** The HUD's notes in the top-left corner: a trajectory error, the flipped-alliance note, and the tool hint. */
@@ -1440,6 +1460,8 @@ export class FieldEditorController {
     const P = C.P;
     const notes: NoteLine[] = [];
     if (m.pm?.trajError) notes.push({ text: `Cannot build the trajectory: ${m.pm.trajError}`, color: P.text, icon: 'warn' });
+    const pf = currentPathfind(m.S);
+    if (pf?.status === 'failed') notes.push({ text: pathfindText(pf), color: P.text, icon: 'warn' });
     if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
     const hint = TOOL_HINT[m.s.tool];
     if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. Esc to stop.`, color: P.text });

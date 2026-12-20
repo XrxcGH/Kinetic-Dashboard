@@ -31,7 +31,7 @@
   ],
   "cues": [
     { "id": "flowerUnlock", "label": "FLOWER ownership unlocked", "phase": "teleop", "remainingS": 60, "tone": "chime", "style": "info", "note": "Manual 9.11 Table 9-1; TU04 set the 1:00 sound." },
-    { "id": "final20", "label": "Final 20 seconds", "phase": "teleop", "remainingS": 20, "tone": "whistle", "style": "endgame", "note": "Manual 9.11 Table 9-1. Sounds are a courtesy; the field's visual timer is the authority. Kinetic makes its own tones." }
+    { "id": "final20", "label": "Final 20 seconds", "phase": "teleop", "remainingS": 20, "tone": "whistle", "style": "endgame", "note": "Manual 9.11 Table 9-1. Sounds are a courtesy; the field's visual timer is the authority. Kinetic plays FIRST's whistle." }
   ],
   "elements": [
     { "id": "pollen", "label": "POLLEN", "count": 40, "diameterIn": 2.8, "colorName": "yellow", "note": "Manual 9.8; the diameter is approximate." },
@@ -148,5 +148,31 @@
       "teleopGardenPollenNectar": "count:garden@teleop"
     }
   },
-  "matchSetup": []
+  "matchSetup": [],
+  "fieldComponents": {
+    "hiveRed": {
+      "label": "Red HIVE",
+      "parts": ["cell.red1", "plate.red1", "tag.34", "tag.35", "tag.36", "tag.37", "cell.red2", "plate.red2", "tag.30", "tag.31", "tag.32", "tag.33"],
+      "kind": "rotate",
+      "pivotIn": [0, -12.743, 43.95],
+      "axis": [0, 1, 0],
+      "units": "rad",
+      "min": -0.5236,
+      "max": 0.5236,
+      "drawnAt": -0.5236,
+      "note": "Field/Elements/hiveRed: radians about the axle, right-hand rule along the line from the red axle toward the blue axle, 0 = level, stops at 30 degrees each way (manual 9.6). The parts are Kinetic's own field shapes, drawn in the match-start state (red1 up), so drawnAt is the match-start value. FTC frame inches; the axle is the biobuzz-2026 preset's red HIVE axle."
+    },
+    "hiveBlue": {
+      "label": "Blue HIVE",
+      "parts": ["cell.blue1", "plate.blue1", "tag.38", "tag.39", "tag.40", "tag.41", "cell.blue2", "plate.blue2", "tag.42", "tag.43", "tag.44", "tag.45"],
+      "kind": "rotate",
+      "pivotIn": [0, 12.757, 43.95],
+      "axis": [0, 1, 0],
+      "units": "rad",
+      "min": -0.5236,
+      "max": 0.5236,
+      "drawnAt": 0.5236,
+      "note": "Field/Elements/hiveBlue: radians about the axle, right-hand rule along the line from the red axle toward the blue axle, 0 = level, stops at 30 degrees each way (manual 9.6). The parts are Kinetic's own field shapes, drawn in the match-start state (blue2 up), so drawnAt is the match-start value. FTC frame inches; the axle is the biobuzz-2026 preset's blue HIVE axle."
+    }
+  }
 }

@@ -8,7 +8,7 @@
 // runtime imports use .ts suffixes.
 import type { DriveTestKind } from '@shared/protocol';
 import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
-import { TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
+import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
 import { BRAKE_ROOM_HINT } from './analyze.ts';
 
 /** One way to run a test (DECEL forward or left, SPIN_OFFSETS powered or by hand, OTOS angular or linear). */
@@ -26,6 +26,13 @@ export interface TestVariant {
    * through the team's Road Runner drive for rr1, the Kinetic follower for every other profile).
    */
   profiles?: ProfileId[];
+  /**
+   * Offered only where the profile's test order lists this variant on the step (order.ts OrderStep.variants): FF_CHECK's
+   * turn, for the Kinetic follower.
+   */
+  orderVariant?: boolean;
+  /** The space this variant needs, when it differs from the test's (the turn: a circle, not a lane). */
+  space?: TestSpace;
 }
 
 export interface TestSpace {
@@ -56,6 +63,8 @@ export interface TestInfo {
 }
 
 export const POWERED = 'Press Start and stand back.';
+/** FF_CHECK's turn variant id (order.ts FF_TURN_VARIANT; DriveFollowTests.FfCheck params.variant "turn"). */
+export const FF_TURN = 'turn';
 const PUSH = 'Press Start, then push the robot straight by hand to the end tape. It stops by itself when the robot has been still for a few seconds.';
 const TURN_HAND = 'Press Start, then turn the robot by hand, slowly, on the spot. It stops by itself once the robot has been still for a few seconds.';
 
@@ -154,8 +163,19 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     what: 'Drives a speed profile with the feedforward found so far and fits the acceleration gain (kA) from what is left over.',
     how: POWERED,
     fullPower: false,
-    // Four passes (out, back, out, back), then it stops by itself; without a count the robot loops until STOP.
-    variants: [{ id: 'default', label: 'Feedforward check', params: { passes: 4 } }],
+    // Four passes (out, back, out, back), then it stops by itself; without a count the robot loops until STOP.  The turn
+    // (item 11 S44, Kinetic follower only): half a turn left, then right, twice, for angular kA and the moment of inertia.
+    // Its circle fits an 18 in robot: the diagonal (25.5 in) plus 12 in.
+    variants: [
+      { id: 'default', label: 'Straight, out and back', params: { passes: 4 } },
+      {
+        id: FF_TURN,
+        label: 'Turn on the spot (moment of inertia)',
+        params: { variant: 'turn', passes: 4 },
+        orderVariant: true,
+        space: ONE(38, 38, "The robot turns half a turn each way on the spot, twice. Clear a circle of the robot's diagonal plus 12 in."),
+      },
+    ],
     space: ONE(84, 24, 'The robot drives forward and back along 64 in, twice.'),
     defaultDistanceIn: 64,
   },
@@ -308,15 +328,42 @@ function profileVariants(info: TestInfo, profile: ProfileId | undefined): TestVa
   return own.length ? own : info.variants.filter((v) => !v.profiles);
 }
 
+/** The profile's variants, without the order variants its test order does not list (FF_CHECK's turn off Kinetic). */
+function offeredVariants(test: DriveTestKind, info: TestInfo, profile: ProfileId | undefined, drive: DriveKind): TestVariant[] {
+  const listed = profile ? stepVariants({ profile, drive, localizer: null }, test).map((v) => v.id) : [];
+  return profileVariants(info, profile).filter((v) => !v.orderVariant || listed.includes(v.id));
+}
+
 /**
  * The variants that apply to this drive (strafing ones need mecanum) and profile (a profile with variants of its own,
- * such as Road Runner 1.0's FEEDBACK through its own drive, gets only those; without a profile, the unrestricted ones).
+ * such as Road Runner 1.0's FEEDBACK through its own drive, gets only those; without a profile, the unrestricted ones;
+ * an order variant such as FF_CHECK's turn only where the profile's order lists it).
  */
 export function variantsFor(test: DriveTestKind, drive: DriveKind, profile?: ProfileId): TestVariant[] {
   const info = TEST_INFO[test];
   if (!info) return [];
-  return profileVariants(info, profile).filter((v) => !v.holonomic || drive === 'mecanum');
+  return offeredVariants(test, info, profile, drive).filter((v) => !v.holonomic || drive === 'mecanum');
 }
+
+/** True for FF_CHECK's turn variant. */
+export function isFfTurnVariant(test: DriveTestKind, variantId: string | undefined): boolean {
+  return test === 'FF_CHECK' && variantId === FF_TURN;
+}
+
+/**
+ * The card's block for FF_CHECK's turn, or null (a safety rule: a library without the turn variant ignores
+ * params.variant and runs the 64 in linear check instead, so the app sends "turn" only when hello.features.driveFfTurn
+ * says the library has it).  The turn also needs the linear kA, for the moment of inertia.
+ */
+export function ffTurnBlocked(i: { libraryHasTurn: boolean; kALinear: number | undefined }): string | null {
+  if (!i.libraryHasTurn) return FF_TURN_TOO_OLD;
+  if (!(typeof i.kALinear === 'number' && i.kALinear > 0)) return 'Needs kA from the straight feedforward check first.';
+  return null;
+}
+
+/** Why the turn check cannot start on the robot's library, and what fixes it. */
+export const FF_TURN_TOO_OLD =
+  "The robot's Kinetic library is too old for the turn check. Update Kinetic in the robot code (Code & Deploy), then build and deploy.";
 
 /**
  * The variants a test needs before its result counts (Pedro Pathing 3 on mecanum needs DECEL and BRAKE both forward
@@ -370,8 +417,10 @@ export type SpaceTravel = 'forward' | 'left' | 'both';
 export function spaceArea(test: DriveTestKind, variantId: string, distanceIn?: number): { lengthIn: number; widthIn: number; travel: SpaceTravel } | null {
   const info = TEST_INFO[test];
   if (!info) return null;
-  let { lengthIn, widthIn } = info.space;
   const v = info.variants.find((x) => x.id === variantId);
+  let { lengthIn, widthIn } = v?.space ?? info.space;
+  // A variant with a space of its own (the turn's circle) ignores the lane distance.
+  if (v?.space) return { lengthIn, widthIn, travel: 'both' };
   const lateral = test === 'RAMP_LATERAL' || test === 'PUSH_LATERAL';
   // A square space moves both ways (VMAX forward then left, the translational and odometry checks) or turns on the spot.
   const both = lengthIn === widthIn && v?.params.direction !== 'forward';
@@ -401,7 +450,8 @@ export function spaceText(test: DriveTestKind, variantId: string, distanceIn?: n
   const info = TEST_INFO[test];
   const area = spaceArea(test, variantId, distanceIn);
   if (!info || !area) return { title: 'Space', lines: [] };
-  const lines = spaceLines(area.lengthIn, area.widthIn, info.space.text);
+  const v = info.variants.find((x) => x.id === variantId);
+  const lines = spaceLines(area.lengthIn, area.widthIn, (v?.space ?? info.space).text);
   if (info.caution) lines.push(info.caution);
   return { title: `Space for ${testName(test)}`, lines };
 }
@@ -427,6 +477,8 @@ export interface TestOptions {
   timeoutS?: number;
   /** Seconds still before a hand test ends (soloPlan.ts: hand tests; absent: the robot's 1.5 s). */
   stillS?: number;
+  /** The drive (an order variant such as FF_CHECK's turn is offered per profile and drive). */
+  drive?: DriveKind;
 }
 
 /** Values the spec needs from earlier results (canonical units: inches, volts). */
@@ -434,6 +486,8 @@ export interface SpecKnowns {
   'kS.V'?: number;
   'kV.Vin'?: number;
   'kA.Vin2'?: number;
+  /** Angular kA at the wheel surface from an earlier turn check (V per in/s²). */
+  'kAAngular.Vin2'?: number;
   headingBrakeA?: number;
   headingBrakeB?: number;
   headingKP?: number;
@@ -448,7 +502,7 @@ export function testParams(
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   const info = TEST_INFO[test];
-  const offered = info ? (opts.profile ? profileVariants(info, opts.profile) : info.variants) : [];
+  const offered = info ? (opts.profile ? offeredVariants(test, info, opts.profile, opts.drive ?? 'mecanum') : info.variants.filter((v) => !v.orderVariant)) : [];
   const variant = offered.find((v) => v.id === opts.variant) ?? offered[0] ?? info?.variants[0];
   const p: Record<string, unknown> = { ...base, ...(variant?.params ?? {}), ...extra };
   const limits: Record<string, number> = {};
@@ -460,7 +514,10 @@ export function testParams(
   if (opts.trials != null && Number.isInteger(opts.trials) && opts.trials > 0) p.trials = opts.trials;
   const fin = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
   if (test === 'FF_CHECK' && fin(knowns['kV.Vin']) && fin(knowns['kS.V'])) {
-    p.feedforward = { kV: knowns['kV.Vin'], kA: 0, kStatic: knowns['kS.V'], units: 'volts' };
+    // The turn starts from the angular kA of an earlier turn, else the linear kA (closer than 0, so the robot tracks the
+    // profile and the fit is not pulled low by the lag); the linear check fits kA from 0, as RR's tuner does.
+    const turnKa = fin(knowns['kAAngular.Vin2']) ? knowns['kAAngular.Vin2'] : fin(knowns['kA.Vin2']) ? knowns['kA.Vin2'] : 0;
+    p.feedforward = { kV: knowns['kV.Vin'], kA: p.variant === 'turn' ? turnKa : 0, kStatic: knowns['kS.V'], units: 'volts' };
   }
   if (test === 'BRAKE') {
     if (fin(knowns.headingKP)) p.headingKP = knowns.headingKP;
@@ -491,7 +548,7 @@ export interface RunCardInput {
  */
 export function runCardParams(i: RunCardInput): Record<string, unknown> {
   const team = i.test === 'FEEDBACK' && i.follower ? feedbackParams(i.profile, i.drive, i.typedGains) : {};
-  return testParams(i.test, i.base, { ...(i.opts ?? {}), profile: i.profile }, i.knowns, { ...(i.extra ?? {}), ...team });
+  return testParams(i.test, i.base, { ...(i.opts ?? {}), profile: i.profile, drive: i.drive }, i.knowns, { ...(i.extra ?? {}), ...team });
 }
 
 /** The typed gains TeamFeedback would refuse, one sentence each (they are left out, so the drive keeps its own). */

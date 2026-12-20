@@ -15,11 +15,24 @@ Drive Tuning, Mechanisms, and the Test Day **Mechanism checks** card start and s
 - **STOP** is always on the page, beside the status line, and in the title bar while an OpMode runs. A test card shows its own **STOP** only while its countdown or run is going.
 - If the robot refuses a test, or the page cannot start it when you press Start, the run view says **Not started** with the reason. A countdown you cancel says **Canceled**, and nothing was sent to the robot.
 - A test runs until it ends, you stop it, or its time limit runs out. Walking away does not stop it, so stay where you can see the robot.
+- In the desktop app, the laptop's display stays awake while a run view counts down or runs with the robot connected. It can sleep again once the run ends, the run view closes, or the robot disconnects.
 - **Practice stop**: the first robot test in each app session (even one that only reads the robot), and the first **Start in 5 s**, ask you to practice once. A 5 s countdown starts and nothing moves; stop it the way you would stop a real test. It counts for every page.
 - **Gamepad remote** (Drive Tuning and Mechanisms): **LB** and **RB** together on gamepad 1 or 2 start the test you last picked on the laptop, and **X** stops it. It needs a gamepad registered on the Driver Station. The page's status column says whether it is ready. Without it, a hands-on test asks you once per session to confirm that the Driver Hub is in your hand.
 - **Run options**, on each test card, apply to every page: **Require holding the button** (tests that move run only while you hold Start, and letting go stops them), **Someone is at the laptop**, **Countdown before a test that moves**, **Countdown before a hands-on test**, **Sounds**, **Volume**, **Say the steps out loud**, and **Use the gamepad remote**.
 
 Some tools outside the tests also start on a timer: **Record in 5 s** in the Vision page's [Accuracy test](vision.md#accuracy-test), **Freeze in 3 s** in the [Color tuner](vision.md#color-tuner), and **Start in 5 s** under **More** in the Autos & Field page's OpMode runner, which sends START after the countdown and STOP when the autonomous period ends. Any key or a click cancels each countdown; after **Start in 5 s**, it also stops the OpMode.
+
+### When the robot runs the solo rules
+
+With robot library 1.9.3 or later (drive tests) and 1.9.7 or later (mechanism tests), the robot enforces the one-person rules itself, and the app follows it:
+
+- **X**, **B**, or **BACK** on either gamepad stops a test, and the legend reads "gamepad X or B".
+- Before each trial of a fast test (**Top speed** or **Max speed**, for example), the robot waits for **A** on the gamepad. After a result, **A** keeps it, **X** runs it again, and **B** discards it (with **Undo** on the page); with no answer in 20 s the result stands. A run you hold has neither.
+- While the robot waits, the run view shows its prompt, the state reads **Waiting**, and the time shown stands still.
+- In the simulator, small **A**, **X**, and **B** buttons beside the prompt press them on the simulated gamepad.
+- When the robot code calls `Kinetic.tuning.requireHold(true)`, **Require holding the button** shows on and locked. Your own setting stays as you left it.
+
+The details are in [Drive Tuning](drive-tuning.md#solo-rules-on-the-robot) and [Mechanisms](mechanisms.md#solo-rules-on-the-robot). These rules are not yet hub-tested.
 
 ## Tunables page
 

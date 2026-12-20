@@ -124,8 +124,9 @@ test('TestControls wires blur, hidden, leave, and unmount of a latched run to st
   // store update can render ahead of
   assert.match(block, /\}, \[runCap\]\);/, 'keyed on the run and what was captured at its start');
   assert.match(src, /own\.current = s\.startedAt;\r?\n\s+ownCap\.current = c;/);
-  // the spec captured at the request is the one sent at 0
-  assert.match(src, /testSession\.start\(c\.spec, latched \? \{ holdToRun: true, latch: true \} : \{ holdToRun: false \}\)/);
+  // the spec captured at the request is the one sent at 0 (solo-c3: with how it was started, params.run)
+  assert.match(src, /const run = runParamsFor\(c\.spec, c\.kind, false, c\.countdownS\);/);
+  assert.match(src, /testSession\.start\(c\.spec, latched \? \{ holdToRun: true, latch: true, run \} : \{ holdToRun: false, run \}\)/);
   // the hold path's own effect is only for hold runs
   assert.match(src, /if \(!holdPath\) return;\r?\n\s+const release = \(\) => \{/);
 });

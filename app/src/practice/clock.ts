@@ -12,8 +12,8 @@
 //   No pause       The field never pauses.  `abortClock` ends a match early (the page asks for confirmation first).
 //   START marks    The first Autonomous START against the start of AUTO (an early one before a manual "Go" comes with
 //                  the start), and the first TeleOp START against the start of TELEOP.  Kinetic's own marks (a STOP it
-//                  sent, hands-off checks) come in through `noteClock`.  The setup and the 3-2-1 before the start are
-//                  practice/matchFlow.ts.
+//                  sent, hands-off checks) come in through `noteClock`.  The setup and the countdown before the start
+//                  are practice/matchFlow.ts.
 //
 // Every function returns a new state and the events that happened, in time order, each stamped with the exact local
 // time it belongs to (a period boundary, not the tick that noticed it).  `clockView` turns a state into what a clock

@@ -102,10 +102,11 @@ import java.util.zip.ZipOutputStream;
  * <p>Simulated camera ({@link SimCamera}, the "Limelight 3A (estimate)" preset): through the Limelight handle it adds
  * {@code Limelight/det/*}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline}, {@code imageW}, {@code imageH}, and
  * the MegaTag 1 pose "Field/Limelight MT1" (role visionPoseAlt, noisier than "Field/Limelight"), plus the
- * "Sim/odometryDrift" number (default 0) and the true pose "Field/Truth" (no role). Without --sim-camera it publishes
- * only while the Limelight block reports a valid target; with it, the camera's own visibility test (frustum, incidence,
- * every corner in the image, range, and area) decides. Its noise has its own generator, so older topics keep their
- * values.
+ * "Sim/odometryDrift" number (default 0) and the true pose "Field/Truth" (no role). It publishes only while the
+ * Limelight block reports a valid target. The camera's visibility test (frustum, incidence, every corner in the image,
+ * range, and area) decides what the Limelight block reports, with or without --sim-camera (sim-ll: the tags, tx, ty,
+ * ta, and the fake Limelight's results all come from the camera's geometry). Its noise has its own generator, so older
+ * topics keep their values.
  *
  * <p>Fake Limelight ({@link FakeLimelightApi}): a local REST server on an ephemeral port answers the endpoints
  * Kinetic's Limelight proxy allows, and the proxy at {@code /limelight/api} points at it, so the app's Limelight tools
@@ -475,16 +476,51 @@ public final class KineticSim {
             new OpModeInfo(PATH_STRAFE, "Autonomous", "AUTONOMOUS", "ANDROID_STUDIO")};
 
     static final String[] ROUTES = {"shoot_only", "shoot_and_leave", "shoot_and_park", "shoot_pickup_shoot"};
-    static final String[] ALLIANCES = {"RED", "BLUE"};
+    static final String[] ALLIANCES = {"Red", "Blue"};
+    /** The match-wide alliance last copied into the "Auto/Alliance" chooser (static: the chooser is too). */
+    private static String allianceMirrored;
+    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet). */
+    private static long allianceChooserSets = -1;
 
     /** The "Auto/Route" chooser: which sim route the Route Chooser Auto runs. */
     static String route() {
         return Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
     }
 
-    /** The "Auto/Alliance" chooser (RED or BLUE). */
+    /**
+     * The "Auto/Alliance" chooser (Red or Blue, like KineticAuto's), kept in step with the match-wide
+     * {@link Kinetic#alliance()}: a pick on the chooser while no OpMode runs becomes the match-wide alliance, and a new
+     * match-wide alliance (the app's alliance chip) is copied into the chooser.
+     */
     static String alliance() {
-        return Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String v = Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+        String match = Kinetic.alliance();
+        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get("Auto/Alliance");
+        if (t == null) return v;
+        long sets = t.dashboardSetCount();
+        if (allianceChooserSets >= 0 && sets != allianceChooserSets
+                && !"RUNNING".equals(KineticCore.get().opModeState())) {
+            String picked = isBlue(v) ? "blue" : "red";
+            if (!picked.equals(match)) {
+                Kinetic.setAlliance(picked);
+                match = picked;
+            }
+        }
+        allianceChooserSets = sets;
+        if (match != null && !match.equals(allianceMirrored)) {
+            allianceMirrored = match;
+            String option = "blue".equals(match) ? ALLIANCES[1] : ALLIANCES[0];
+            if (!option.equalsIgnoreCase(v)) {
+                KineticCore.get().topics().setValue(t, option, KineticCore.now());
+                v = option;
+            }
+        }
+        return v;
+    }
+
+    /** True for the blue alliance's chooser option (any case). */
+    static boolean isBlue(String alliance) {
+        return "blue".equalsIgnoreCase(alliance);
     }
 
     public static void main(String[] args) throws Exception {
@@ -645,10 +681,9 @@ public final class KineticSim {
                         + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
                         + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
                 // --- v1-simcam ---
-                usage("--sim-camera", "the simulated camera (" + SimCamera.LIMELIGHT_3A + ") decides which tags the"
-                        + " Limelight sees (frustum, incidence, every corner in the image, range, and area); without it,"
-                        + " the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target"
-                        + " check");
+                usage("--sim-camera", "adds the second camera below and allows --tag-layout (the Limelight always"
+                        + " reports what the simulated camera, " + SimCamera.LIMELIGHT_3A + ", sees: frustum,"
+                        + " incidence, every corner in the image, range, and area)"); // sim-ll
                 // --- end v1-simcam ---
                 // --- v2-simest ---
                 usage("", "with --sim-camera, a second camera, \"" + SimColorTarget.CAMERA + "\" (" + SimCamera.WEBCAM_640
@@ -762,8 +797,8 @@ public final class KineticSim {
         // --- v1-simcam ---
         sim.simCameraGate = simCameraArg;
         if (simCameraArg) {
-            System.out.println("--sim-camera: the simulated camera decides which tags are seen ("
-                    + SimCamera.limelight3A() + ")");
+            System.out.println("--sim-camera: the Webcam camera and --tag-layout are on (the Limelight reports what "
+                    + SimCamera.limelight3A() + " sees)"); // sim-ll
         }
         // --- end v1-simcam ---
         // --- v1-simll ---
@@ -941,6 +976,7 @@ public final class KineticSim {
         alliance();
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
+        Kinetic.driveMode(); // the Drive mode card: robot-centric until the app picks field-centric
         Kinetic.number("Shooter/Offset tps", 0);
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
@@ -1132,6 +1168,7 @@ public final class KineticSim {
             }
             mechRig.opModeStopped();
         }
+        soloStop(); // --- solo-c3 ---
         core.setOpModeState(name, "STOPPED");
         if (why != null) core.log("info", "opmode", name + " " + why);
         // the SDK switches to its idle OpMode after a stop
@@ -1146,6 +1183,7 @@ public final class KineticSim {
         if (physicsFlywheel != null) physicsFlywheel.teamInit(); // --- m2-sim ---
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
+        soloInit(); // --- solo-c3 ---
         if (mechRig != null) {
             if (KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
                 // like the robot's OpMode: a fresh runner each INIT, registered while INIT or running; the motors keep
@@ -1158,7 +1196,7 @@ public final class KineticSim {
         }
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
-            blue = "BLUE".equals(alliance());
+            blue = isBlue(alliance());
             simAuto.init(blue);
             simAuto.initLoop(blue);
             return;
@@ -1223,7 +1261,8 @@ public final class KineticSim {
                 .driver("right_trigger", "Spin up flywheel").hold()
                 .driver("a", "Shoot (when up to speed)").hold()
                 .driver("right_bumper", "Intake").hold()
-                .driver("left_bumper", "Reverse intake").hold();
+                .driver("left_bumper", "Reverse intake").hold()
+                .driver("back", "Reset heading");
     }
 
     /** An autonomous that follows one of the sim's own routes (not "Kinetic Auto", which runs Auto Builder autos). */
@@ -1464,7 +1503,7 @@ public final class KineticSim {
     void syncRoutePlan(boolean autoLive) {
         String route = route();
         String alliance = alliance();
-        blue = "BLUE".equals(alliance);
+        blue = isBlue(alliance);
         String opMode = autoLive ? active : ROUTE_AUTO;
         String key = opMode + "|" + route + "|" + alliance;
         if (key.equals(planKey)) return;
@@ -1545,7 +1584,7 @@ public final class KineticSim {
         if (kineticAuto) {
             // init_loop(): the alliance stays open until START, like the sim's own routes
             if (!running) {
-                blue = "BLUE".equals(alliance);
+                blue = isBlue(alliance);
                 simAuto.initLoop(blue);
             }
         } else if (!(autoLive && running)) {
@@ -1557,6 +1596,11 @@ public final class KineticSim {
             driveStep(driveTuning); // after the toggles: the brownout fault joins Sim/Fault/brownout
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
+        // field-centric like a team TeleOp: the heading relative to "forward" (away from the alliance wall, or the heading
+        // at the last Reset heading: the app's button or gamepad 1's Back button), and the mode the app picked
+        if (running && g1.back) Kinetic.resetHeading();
+        double driveH = Kinetic.driveHeading(heading);
+        boolean fieldCentric = Kinetic.driveMode() == Kinetic.DriveMode.FIELD;
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         double offset = Kinetic.number("Shooter/Offset tps", 0);
@@ -1597,6 +1641,13 @@ public final class KineticSim {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
+            if (fieldCentric) {
+                // the stick is relative to the driver: turn it into the robot frame
+                double c = Math.cos(-driveH), sn = Math.sin(-driveH);
+                double fx = vx * c - vy * sn;
+                vy = vx * sn + vy * c;
+                vx = fx;
+            }
             if (TUNER.equals(active)) {
                 wantSpin = true;
                 targetTps = tableTps;
@@ -1728,78 +1779,37 @@ public final class KineticSim {
             core.publishHeap();
         }
 
-        // ---- Limelight: the camera (mount offsets from the vision constants) looks at the tag sticker of the alliance's UP
-        // cell. Sticker centers and normals are from the official BIOBUZZ field CAD (Pedro frame): RED audience cell
-        // (57.932, 57.787, 49.666), normal (0, -0.5, -0.866); BLUE far cell (83.432, 83.561, 49.666), normal (0, 0.5, -0.866).
+        // ---- Limelight
+        // --- sim-ll ---
+        // The Limelight block reports what the simulated camera sees (SimCamera geometry; the camera mount from the
+        // vision constants): the alliance's UP-cell tags where the app's 3D field puts them (or --tag-layout's tags).
+        // It is valid while a tag is in view (in front, inside the image, within range, facing the lens, and large
+        // enough); the nearest tag in view is the target (its tx and ty, ta as the share of the image it covers, range,
+        // bearing, and yaw), and every tag in view is reported, nearest first. Only tx and ty get noise (from rnd, as
+        // before).
         double camCos = Math.cos(heading), camSin = Math.sin(heading);
         double camX = poseX + Vision.CAMERA_FORWARD_IN * camCos - Vision.CAMERA_LEFT_IN * camSin;
         double camY = poseY + Vision.CAMERA_FORWARD_IN * camSin + Vision.CAMERA_LEFT_IN * camCos;
-        double tagX = blue ? BLUE_TAG_X : RED_TAG_X, tagY = blue ? BLUE_TAG_Y : RED_TAG_Y;
         double camH = heading + Math.toRadians(Vision.CAMERA_YAW_DEG);
-        double flat = Math.max(1e-6, Math.hypot(tagX - camX, tagY - camY));
-        double bearing = Math.atan2(tagY - camY, tagX - camX);
-        double tx = -Math.toDegrees(wrap(bearing - camH));
-        double ty = Math.toDegrees(Math.atan2(TAG_Z - Vision.CAMERA_HEIGHT_IN, flat)) - Vision.CAMERA_PITCH_UP_DEG;
-        if (Vision.CAMERA_RESULTS_ROLLED_180) {
-            tx = -tx;
-            ty = -ty;
-        }
-        // the stickers face down and outward (60 degrees below horizontal); past 65 degrees off that normal they are seen
-        // edge-on and not decoded
-        double lookX = camX - tagX, lookY = camY - tagY, lookZ = Vision.CAMERA_HEIGHT_IN - TAG_Z;
-        double lookN = Math.max(1e-6, Math.sqrt(lookX * lookX + lookY * lookY + lookZ * lookZ));
-        double faceDot = (lookY * (blue ? 0.5 : -0.5) + lookZ * -0.866) / lookN;
-        double incidence = Math.toDegrees(Math.acos(clamp(faceDot, -1, 1)));
-        llValid = Math.abs(tx) < 29.8 && range < 130 && incidence < 65;
-        // --- v1-simcam ---
-        if (simCamera != null) {
-            observeSimTags(camX, camY, camH); // geometry only: no random draws
-            if (simCameraGate) llValid = simVisibleCount > 0; // --sim-camera: the camera's visibility replaces the gate
-        }
-        // --- end v1-simcam ---
-        // --- v1-simll ---
-        SimCamera.Obs layoutNearest = null;
-        if (simLayoutTags != null && llValid && simVisibleCount > 0) {
-            // --tag-layout: the Limelight block's angles and distances come from the nearest layout tag in view
-            layoutNearest = simObs[simVisible[0]];
-            tx = layoutNearest.txDeg;
-            ty = layoutNearest.tyDeg;
-            bearing = layoutNearest.fieldBearingRad;
-            lookN = layoutNearest.range;
-            incidence = layoutNearest.incidenceDeg;
-        }
-        // --- end v1-simll ---
-        llTx = llValid ? tx + rnd.nextGaussian() * 0.15 : 0;
-        llTy = llValid ? ty + rnd.nextGaussian() * 0.1 : 0;
-        llTa = llValid ? clamp(2400.0 / (range * range), 0.01, 10) : 0;
+        observeSimTags(camX, camY, camH); // geometry only: no random draws
+        SimCamera.Obs primary = simVisibleCount > 0 ? simObs[simVisible[0]] : null;
+        boolean seen = primary != null;
+        llValid = seen;
+        double bearing = seen ? primary.fieldBearingRad : camH, lookN = seen ? primary.range : 0;
+        llTx = seen ? primary.limelightTxDeg + rnd.nextGaussian() * 0.15 : 0;
+        llTy = seen ? primary.limelightTyDeg + rnd.nextGaussian() * 0.1 : 0;
+        SimCamera llCam = limelightCamera();
+        llTa = seen ? clamp(100 * primary.areaPx / ((double) llCam.widthPx * llCam.heightPx), 0.01, 100) : 0;
         llRange = range;
-        // --- v1-simll ---
-        if (layoutNearest != null) {
-            // --tag-layout: ta is the share of the image the nearest layout tag covers (percent), as on a Limelight
-            llTa = clamp(100 * layoutNearest.areaPx / ((double) simCamera.widthPx * simCamera.heightPx), 0.01, 100);
-        }
-        // --- end v1-simll ---
-        int tagCount = llValid ? visibleTags(range, tx, incidence) : 0;
-        // the UP cell at match start (manual 9.9 and the field CAD): RED audience cell, tags 34..37; BLUE far cell, 42..45
+        int tagCount = simVisibleCount;
         int[] ids = new int[tagCount];
         String[] idNames = new String[tagCount];
         for (int i = 0; i < tagCount; i++) {
-            ids[i] = (blue ? 42 : 34) + i;
+            ids[i] = simObs[simVisible[i]].id;
             idNames[i] = String.valueOf(ids[i]);
         }
-        // --- v1-simcam ---
-        if (simCamera != null && simCameraGate && llValid) {
-            // --sim-camera: the tags the camera sees, nearest first
-            tagCount = simVisibleCount;
-            ids = new int[tagCount];
-            idNames = new String[tagCount];
-            for (int i = 0; i < tagCount; i++) {
-                ids[i] = simObs[simVisible[i]].id;
-                idNames[i] = String.valueOf(ids[i]);
-            }
-        }
-        // --- end v1-simcam ---
         llTagIds = ids;
+        // --- end sim-ll ---
 
         // ---- topics (same names and types as before the role API; the builders add roles, groups, and units)
         shooterMech.setpoint(targetTps).measured(flywheelTps).atTarget(atSpeed)
@@ -1809,15 +1819,11 @@ public final class KineticSim {
         if (cellModel != null) cellModel.step(this, kineticAuto); // --- p2-sim --- (Sim/Held and the CELL model)
         // bearing (+ = left, FTC SDK) and yaw of the nearest tag, from the true geometry (before the 180-degree roll flip)
         double bearingDeg = Math.toDegrees(wrap(bearing - camH));
-        double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
-        // --- v1-simll ---
-        if (layoutNearest != null) tagYawDeg = layoutNearest.yawDeg;
-        // --- end v1-simll ---
+        double tagYawDeg = primary != null ? primary.yawDeg : 0; // sim-ll: the camera's view of the target tag
         limelight.valid(llValid).target(llTx, llTy, llTa).tagCount(tagCount).status("OK").fps(Math.round(1.0 / DT))
                 .latencyMs(Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0);
         if (llValid) {
-            // v1-simll: with --tag-layout, the range is the nearest layout tag's
-            limelight.tag(ids[0], layoutNearest != null ? layoutNearest.range : range, bearingDeg, tagYawDeg);
+            limelight.tag(ids[0], lookN, bearingDeg, tagYawDeg); // sim-ll: the range from the camera to the target tag
             sendVisionPose(lookN, bearing, tagCount);
         }
         // --- v1-simcam ---
@@ -1827,7 +1833,7 @@ public final class KineticSim {
         if (!llValid) llRangeTopic.put(0.0); // as before: rangeIn reads 0 without a target (tagId, bearing, yaw keep the last)
         llTagsTopic.put(idNames);
         // --- v1-simll ---
-        if (simCamera != null) llView = limelightSnapshot(ids); // for the fake Limelight and the fake stream
+        llView = limelightSnapshot(ids); // for the fake Limelight and the fake stream (sim-ll: with or without a flag)
         // --- end v1-simll ---
         // --- v2-simest ---
         if (simColor != null) simColor.step(simTime); // --sim-camera: the Webcam's color blobs (no random draws)
@@ -2124,20 +2130,6 @@ public final class KineticSim {
     }
 
     /**
-     * AprilTags of the 4-tag cell the camera sees: all 4 up close and straight on, fewer with range, toward the edge of
-     * the field of view, and at a slant to the cell's face ({@code incidenceDeg}, 0 = straight on).
-     */
-    static int visibleTags(double range, double txDeg, double incidenceDeg) {
-        int n = range < 50 ? 4 : range < 75 ? 3 : range < 100 ? 2 : 1;
-        double a = Math.abs(txDeg);
-        if (a > 26) n = Math.min(n, 1);
-        else if (a > 20) n = Math.min(n, 2);
-        if (incidenceDeg > 55) n = Math.min(n, 1);
-        else if (incidenceDeg > 45) n = Math.min(n, 2);
-        return Math.max(1, n);
-    }
-
-    /**
      * Range error (1 sigma) as a fraction of the camera-to-tag distance at 60 in. The fraction grows with the distance
      * (VISION-TOOLS-SPEC §10: a 1 px tag-size error is about 3% at 60 in and 5% at 100 in); this is half a pixel, so
      * 1.5% (0.9 in) at 60 in and 2.5% (2.5 in) at 100 in.
@@ -2199,15 +2191,15 @@ public final class KineticSim {
      * new.
      */
     SimCamera simCamera;
-    /** --sim-camera: the camera's visibility test replaces the Limelight block's gate (off: it follows the block). */
+    /** --sim-camera: adds the Webcam camera and allows --tag-layout (sim-ll: the camera decides the Limelight). */
     boolean simCameraGate;
     /**
-     * Demo tag geometry: four tags in a 2 x 2 grid around each alliance's sticker center ({@code RED/BLUE_TAG_*},
-     * {@code TAG_Z}, with the sticker normals of the Limelight block), this size and spacing in inches. An estimate for
-     * the demo robot only.
+     * Demo tag geometry: four tags in a row along each alliance's sticker ({@code RED/BLUE_TAG_*}, {@code TAG_Z}, with
+     * the sticker normals from the field CAD dimensions), this size in inches, at {@link #STICKER_TAG_OFFSETS_IN}
+     * (sim-ll).
      */
-    static final double SIM_TAG_SIZE_IN = 3.25, SIM_TAG_SPACING_IN = 4.5;
-    SimCamera.Tag[] simTagsRed, simTagsBlue;
+    static final double SIM_TAG_SIZE_IN = 3.25;
+    SimCamera.Tag[] simTagsRed = demoStickerTags(false), simTagsBlue = demoStickerTags(true); // sim-ll: from the start
     /** What the camera saw of each tag of the alliance's cell this loop (reused). */
     SimCamera.Obs[] simObs = {new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs()};
     /** Indexes into {@link #simObs} of the tags the camera sees, nearest first, and how many. */
@@ -2225,21 +2217,18 @@ public final class KineticSim {
     /** Creates the simulated camera, its demo tags, and the "Sim/odometryDrift" number (before the server starts). */
     void setUpSimCamera() {
         simCamera = SimCamera.limelight3A();
-        simTagsRed = SimCamera.Tag.grid(34, RED_TAG_X, RED_TAG_Y, TAG_Z, 0, -0.5, -0.866, SIM_TAG_SIZE_IN,
-                SIM_TAG_SPACING_IN);
-        simTagsBlue = SimCamera.Tag.grid(42, BLUE_TAG_X, BLUE_TAG_Y, TAG_Z, 0, 0.5, -0.866, SIM_TAG_SIZE_IN,
-                SIM_TAG_SPACING_IN);
         odometryDrift();
     }
 
     /** Places the camera on the robot and looks at the alliance's four tags (geometry only: no random draws). */
     void observeSimTags(double camX, double camY, double camH) {
         SimCamera.Tag[] tags = blue ? simTagsBlue : simTagsRed;
-        simCamera.setPose(camX, camY, Vision.CAMERA_HEIGHT_IN, camH, Math.toRadians(Vision.CAMERA_PITCH_UP_DEG),
+        SimCamera cam = limelightCamera(); // sim-ll: the same geometry before setUpSimCamera
+        cam.setPose(camX, camY, Vision.CAMERA_HEIGHT_IN, camH, Math.toRadians(Vision.CAMERA_PITCH_UP_DEG),
                 Vision.CAMERA_RESULTS_ROLLED_180);
         int n = 0;
         for (int i = 0; i < tags.length; i++) {
-            if (!simCamera.observe(tags[i], simObs[i])) continue;
+            if (!cam.observe(tags[i], simObs[i])) continue;
             int j = n++;
             while (j > 0 && simObs[simVisible[j - 1]].range > simObs[i].range) {
                 simVisible[j] = simVisible[j - 1];
@@ -2433,17 +2422,22 @@ public final class KineticSim {
     /**
      * What the Limelight reported this loop, for the fake REST server and the fake stream: the target, the reported
      * tags ({@code ids}, the same as the published detections) with what the camera measured of each (true geometry,
-     * no random draws), and the last vision pose. A new object every loop, never changed afterward.
+     * no random draws; sim-ll: tx and ty are the Limelight angles, moved by the same noise as the target's), and the
+     * last vision pose. A new object every loop, never changed afterward.
      */
     FakeLimelightApi.Snapshot limelightSnapshot(int[] ids) {
         boolean valid = llValid;
+        // sim-ll: the target's noise moves every tag's angles alike (as a shaking camera would)
+        SimCamera.Obs first = valid && ids.length > 0 ? simObsFor(ids[0]) : null;
+        double jitterTx = first != null ? llTx - first.limelightTxDeg : 0;
+        double jitterTy = first != null ? llTy - first.limelightTyDeg : 0;
         double[][] rows = new double[ids.length][];
         for (int i = 0; i < ids.length; i++) {
             SimCamera.Obs o = simObsFor(ids[i]);
             if (o == null || !o.inFront) continue;
             double[] r = new double[FakeLimelightApi.ROW_LENGTH];
-            r[FakeLimelightApi.ROW_TX] = o.txDeg;
-            r[FakeLimelightApi.ROW_TY] = o.tyDeg;
+            r[FakeLimelightApi.ROW_TX] = o.limelightTxDeg + jitterTx; // sim-ll
+            r[FakeLimelightApi.ROW_TY] = o.limelightTyDeg + jitterTy; // sim-ll
             r[FakeLimelightApi.ROW_AREA_PX] = o.areaPx;
             r[FakeLimelightApi.ROW_X] = o.x;
             r[FakeLimelightApi.ROW_Y] = o.y;
@@ -2452,6 +2446,8 @@ public final class KineticSim {
             r[FakeLimelightApi.ROW_PITCH] = o.pitchDeg;
             r[FakeLimelightApi.ROW_ROLL] = o.rollDeg;
             System.arraycopy(o.corners, 0, r, FakeLimelightApi.ROW_CORNERS, 8);
+            r[FakeLimelightApi.ROW_RANGE] = o.range; // sim-ll
+            System.arraycopy(o.center, 0, r, FakeLimelightApi.ROW_FIELD_X, 3); // sim-ll
             rows[i] = r;
         }
         // no pose until the first vision frame that was not dropped (visionPedro starts at 0, 0, 0)
@@ -2459,10 +2455,43 @@ public final class KineticSim {
         double[] pose = valid && posed
                 ? new double[]{visionXy[0], visionXy[1], Math.toDegrees(wrap(visionPedro[2] + Math.PI / 2))} : null;
         double latency = Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0;
+        SimCamera cam = limelightCamera(); // sim-ll
         return new FakeLimelightApi.Snapshot(Math.round(simTime * 1000), valid, llTx, llTy, llTa, latency,
-                simCamera.widthPx, simCamera.heightPx, ids.clone(), rows, pose);
+                cam.widthPx, cam.heightPx, ids.clone(), rows, pose, FIELD);
     }
     // --- end v1-simll ---
+
+    // --- sim-ll ---
+    /**
+     * Where each tag of a cell sits along its sticker, inches from the sticker center along the sticker's right axis
+     * (tag 34 or 42 first): the SDK offsets the app's 3D field uses ({@code app/src/field/presets/biobuzz2026.3d.ts}
+     * {@code tags.offsetsIn}), so the sim's tags and the Camera check's tags are the same tags.
+     */
+    static final double[] STICKER_TAG_OFFSETS_IN = {-6.5, -2.75, 2.75, 6.5};
+    /** The first tag id of each alliance's UP cell at match start (manual 9.9): RED audience cell 34, BLUE far 42. */
+    static final int RED_FIRST_TAG = 34, BLUE_FIRST_TAG = 42;
+    /** The camera geometry the Limelight block uses before {@link #setUpSimCamera} (tests): nothing published. */
+    private SimCamera llGeometry;
+
+    /** The four tags of an alliance's UP cell, in a row along its sticker as the app's 3D field places them. */
+    static SimCamera.Tag[] demoStickerTags(boolean blue) {
+        return blue
+                ? SimCamera.Tag.row(BLUE_FIRST_TAG, BLUE_TAG_X, BLUE_TAG_Y, TAG_Z, 0, 0.5, -0.866, SIM_TAG_SIZE_IN,
+                        STICKER_TAG_OFFSETS_IN)
+                : SimCamera.Tag.row(RED_FIRST_TAG, RED_TAG_X, RED_TAG_Y, TAG_Z, 0, -0.5, -0.866, SIM_TAG_SIZE_IN,
+                        STICKER_TAG_OFFSETS_IN);
+    }
+
+    /**
+     * The camera whose geometry the Limelight block reports: the simulated camera once {@link #setUpSimCamera} made it
+     * (run() always does), else the same preset kept for geometry only, so the Limelight block is the same either way.
+     */
+    SimCamera limelightCamera() {
+        if (simCamera != null) return simCamera;
+        if (llGeometry == null) llGeometry = SimCamera.limelight3A();
+        return llGeometry;
+    }
+    // --- end sim-ll ---
 
     // --- v2-simest ---
     /** The pose estimator in SHADOW ({@link SimFusion}): null until {@link #setUpSimFusion} (run() calls it). */
@@ -2526,6 +2555,7 @@ public final class KineticSim {
             items.add(new String[]{null, "Use the Device Tester on the Hardware page in Kinetic to drive one motor or"
                     + " servo at a time."});
             items.add(new String[]{null, "Motors and continuous servos stop when no command arrives for 1 second."});
+            items.add(new String[]{null, com.kinetic.tuning.TuneLimits.outputCapLine()}); // --- solo-c3 ---
             PowerGuard.Trip trip = testerGuard.tripped();
             if (trip != null) add(items, caps, "Fault", trip.message, null);
             if (testerBatteryNote != null) add(items, caps, "Battery", testerBatteryNote, null);
@@ -2554,8 +2584,10 @@ public final class KineticSim {
             }
         } else if (mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, mechRig.telemetryLine(!init)});
+            soloLines(items, mechRig.soloPrompt); // --- solo-c3 ---
         } else if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, driveRig.telemetryLine(!init)});
+            soloLines(items, driveRig.soloPrompt); // --- solo-c3 ---
         } else {
             add(items, caps, "Flywheel", String.format(Locale.US, "%.0f / %.0f tps%s", flywheelTps, targetTps,
                     atSpeed ? " (at speed)" : ""), null);
@@ -2564,8 +2596,13 @@ public final class KineticSim {
             add(items, caps, "IMU yaw / pitch / roll (deg)", String.format(Locale.US, "%.1f / %.1f / %.1f",
                     Math.toDegrees(heading), rnd.nextGaussian() * 0.2, rnd.nextGaussian() * 0.2), null);
             int[] ids = llTagIds;
+            int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE; // sim-ll: the ids come nearest first, not in order
+            for (int id : ids) {
+                lo = Math.min(lo, id);
+                hi = Math.max(hi, id);
+            }
             String tagIds = ids.length == 0 ? "" : ids.length == 1 ? "tag " + ids[0]
-                    : ids.length + " tags (" + ids[0] + "-" + ids[ids.length - 1] + ")";
+                    : ids.length + " tags (" + lo + "-" + hi + ")";
             add(items, caps, "Limelight", ids.length > 0 ? String.format(Locale.US, "%s, tx %.1f, range %.1f in",
                     tagIds, llTx, range) : "no tag (odometry only)", null);
             add(items, caps, "Frame", alliance, null);
@@ -3235,9 +3272,10 @@ public final class KineticSim {
         if ("position".equals(prop)) return testerPositionCommand(name, value);
         if (value != 0) testerRefuseWhileTripped();
         if ("power".equals(prop)) {
-            double v = clamp(value, -1, 1);
+            double v = soloTesterPower(value); // --- solo-c3 --- (within the output cap, as the robot's tester)
             testerCmds.put(name, new double[]{P_POWER, v, t()});
             testerLast = name + ": power " + format3(v); // the robot's Last line
+            if (v != clamp(value, -1, 1)) return name + " power = " + format3(v) + ", limited by the output cap"; // --- solo-c3 ---
             return name + " power = " + format3(value);
         }
         testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
@@ -4061,6 +4099,8 @@ public final class KineticSim {
         private final Object hardwareMap;
         private volatile KineticTestRunner runner;
         private volatile Sink sink;
+        /** The runner's last prompt, for the Driver Station line (solo-c3). */
+        final SimSoloPads.Prompt soloPrompt = new SimSoloPads.Prompt(); // --- solo-c3 ---
         private volatile String startedTest;
         private volatile Map<String, Object> startedParams;
         private volatile boolean autoPush = true;
@@ -4171,9 +4211,9 @@ public final class KineticSim {
 
         @Override
         public void attach(Sink s) {
-            sink = s;
+            sink = soloPrompt.wrap(s); // --- solo-c3 --- (the prompt line reads what the runner sends)
             KineticTestRunner r = runner;
-            if (r != null) r.attach(s);
+            if (r != null) r.attach(sink);
         }
 
         @Override
@@ -4735,6 +4775,8 @@ public final class KineticSim {
         private long nanos;
         private volatile KineticTestRunner runner;
         private volatile Sink sink;
+        /** The runner's last prompt, for the Driver Station line (solo-c3). */
+        final SimSoloPads.Prompt soloPrompt = new SimSoloPads.Prompt(); // --- solo-c3 ---
         private volatile HubReader hubs;
         private volatile Map<String, Object> startedParams;
         /** The wrist servo's position (0 to 1). */
@@ -5239,6 +5281,18 @@ public final class KineticSim {
             return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
         }
 
+        /**
+         * --- solo-c3 --- A motor's rated top speed (ticks/s): the mechanism shaft's free speed times its encoder counts
+         * per turn; NaN when unknown.
+         */
+        double ratedTicksPerSecond(String motor) {
+            SimMotor m = motor == null ? null : ports.get(motor);
+            if (m == null || m.motor() == null) return Double.NaN;
+            double gearing = m.motor().gearing > 0 ? m.motor().gearing : 1;
+            double v = m.motor().freeRpm / gearing * m.countsPerRev() / 60.0;
+            return v > 0 && !Double.isInfinite(v) ? v : Double.NaN;
+        }
+
         // ---- TestHandler (delegates to the current runner)
 
         @Override
@@ -5264,9 +5318,9 @@ public final class KineticSim {
 
         @Override
         public void attach(Sink s) {
-            sink = s;
+            sink = soloPrompt.wrap(s); // --- solo-c3 --- (the prompt line reads what the runner sends)
             KineticTestRunner r = runner;
-            if (r != null) r.attach(s);
+            if (r != null) r.attach(sink);
         }
 
         @Override
@@ -5620,6 +5674,80 @@ public final class KineticSim {
     static String fmt0(double v) {
         return String.format(Locale.US, "%.0f", v);
     }
+
+    // --- solo-c3 ---
+    // The robot library's solo rules in the simulator (SOLO-TESTING-SPEC §5 Phase C). The tests read gamepads through
+    // GamepadFeedback's platform: here the gamepads a Kinetic virtual gamepad injects (never the demo pad), with every
+    // cue kept as a topic. The mechanism tests' stall rule needs each motor's top speed, which a robot reads from its
+    // configuration's motor type (KineticMechanismTuning); here from the simulated motor (free speed times counts).
+    // The tuning OpModes' Driver Station lines add the output cap and, while the robot waits for a gamepad answer, its
+    // prompt; the Device Tester's power stays within the output cap with the robot's reply.
+
+    private SimSoloPads soloPads;
+    private boolean soloShutdownHook;
+
+    /** Each INIT: the gamepad platform, the rated speeds (mechanism tuning), and the shutdown hook once. */
+    void soloInit() {
+        if (soloPads == null) {
+            soloPads = new SimSoloPads(new SimSoloPads.Pads() {
+                @Override
+                public GamepadState pad(int slot) {
+                    return slot == 1 ? gamepad1 : slot == 2 ? gamepad2 : null;
+                }
+            }, new SimSoloPads.Clock() {
+                @Override
+                public double t() {
+                    return KineticSim.this.t();
+                }
+            });
+        }
+        soloPads.register();
+        if (!soloShutdownHook) {
+            soloShutdownHook = true;
+            try {
+                Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        soloStop();
+                    }
+                }, "kinetic-sim-solo-pads"));
+            } catch (Throwable ignored) {
+                // a JVM already shutting down
+            }
+        }
+        final MechanismRig rig = mechRig;
+        if (rig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
+            MechanismTests.ratedSpeeds(new MechanismTests.RatedSpeeds() {
+                @Override
+                public double ratedTicksPerSecond(String motor) {
+                    return rig.ratedTicksPerSecond(motor);
+                }
+            });
+        } else {
+            MechanismTests.ratedSpeeds(null);
+        }
+    }
+
+    /** OpMode stop and simulator shutdown: the platform and the rated speeds go. */
+    void soloStop() {
+        SimSoloPads p = soloPads;
+        if (p != null) p.unregister();
+        MechanismTests.ratedSpeeds(null);
+    }
+
+    /** The output cap line (not in competition mode, as the robot's OpModes) and the robot's prompt while it waits. */
+    void soloLines(List<String[]> items, SimSoloPads.Prompt prompt) {
+        if (core.off()) return;
+        items.add(new String[]{null, com.kinetic.tuning.TuneLimits.outputCapLine()});
+        String line = prompt == null ? null : prompt.line();
+        if (line != null) items.add(new String[]{null, "Gamepad: " + line});
+    }
+
+    /** A Device Tester power within the output cap (TuneLimits.clampPower, as KineticDeviceTester). */
+    static double soloTesterPower(double value) {
+        return com.kinetic.tuning.TuneLimits.clampPower(value, 1.0);
+    }
+    // --- end solo-c3 ---
 
     /** One option line of --help: the option, padded to a column, then what it does. */
     private static void usage(String option, String text) {

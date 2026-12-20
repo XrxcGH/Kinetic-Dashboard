@@ -92,7 +92,8 @@ test('FieldView draws its static layers through drawFieldScene, with the documen
   assert.equal(count(WIDGET.replace(/^import .*$/gm, '').replace(/^\s*\/\/.*$/gm, ''), 'SERIES_COLORS'), 1);
   // every robot gets the palette
   const robots = [...WIDGET.matchAll(/drawRobot\(ctx, v, [^{]*\{([^}]*)\}/g)].map((m) => m[1]);
-  assert.equal(robots.length, 4, 'four drawRobot calls');
+  // the start ghost, the actual pose (f-pose), the other robots, the main robot, and the vision ghost
+  assert.equal(robots.length, 5, 'five drawRobot calls');
   for (const r of robots) assert.match(r, /(^|[\s,])P,/);
   // the stretched-drawing fix stays: measure and redraw in a layout effect and from a ResizeObserver
   assert.match(WIDGET, /const fitCanvas = \(\) => \{/);

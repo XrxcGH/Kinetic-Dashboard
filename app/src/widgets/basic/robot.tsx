@@ -17,9 +17,10 @@ import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/seas
 import type { SeasonTiming } from '@shared/season';
 import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
 import { flowFace } from '../../practice/matchFlow';
-import { PICK_UP_LINE } from '../../practice/soundCues';
+import { PICK_UP_LINE, timerCueSchedule, toneName } from '../../practice/soundCues';
+import { useTimerCues } from '../../practice/timerCues';
 import '../../practice/matchRuntime';
-import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
+import { Check, Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 
 // ------------------------------------------------------------------------------------------------ match timer
 
@@ -30,6 +31,8 @@ interface TimerCfg {
   autoSec?: number;
   teleopSec?: number;
   endgameSec?: number;
+  /** Mode `robot`: play the endgame and end sounds (practice/timerCues.ts).  Off by default. */
+  cues?: boolean;
 }
 
 type TimerTimes = Pick<TimerCfg, 'autoSec' | 'teleopSec' | 'endgameSec'>;
@@ -108,7 +111,10 @@ function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, 
   );
 }
 
-/** The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`). */
+/**
+ * The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`).  With
+ * `cues` on (mode `robot` only), the endgame and end sounds play as the countdown reaches them.
+ */
 function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const timing = useSeasonTiming();
   const seasonEndgame = matchTimerEndgame(timing);
@@ -137,6 +143,15 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const last = !stopwatch && running && seconds <= 10;
   const endgame = !stopwatch && running && !auto && endgameSec != null && seconds <= endgameSec;
   const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
+  const cueTone = timing.cues.find((c) => c.style === 'endgame')?.tone;
+  const cueSchedule = useMemo(
+    () => timerCueSchedule({ auto, totalS: total, endgameS: endgameSec, endgameLabel, endgameTone: cueTone ? toneName(cueTone) : undefined }),
+    [auto, total, endgameSec, endgameLabel, cueTone],
+  );
+  // Live robot only: a replay or a log scrubbed past 0:00 never sounds.  A practice match plays its own sounds.
+  const live = useRobot((s) => s.source === 'live');
+  const practiceBusy = usePracticeClock((s) => s.clock.status === 'running' || s.flow.phase !== 'idle');
+  useTimerCues(!stopwatch && live && !!config.cues, running ? `${state!.name}:${state!.ts}` : null, elapsed, cueSchedule, practiceBusy);
 
   let phase: string;
   if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
@@ -166,8 +181,8 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
  * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
- * no special case).  It shares the Practice page's flow: Setup, the 3-2-1 after Ready ("3", "2", "1", "Go"), and the
- * match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
+ * no special case).  It shares the Practice page's flow: Setup, the 6 s countdown after Ready ("6" to "1", then
+ * "Go"), and the match, with the spoken lines written in the pill; the sounds and Kinetic's STOPs run while it is on screen
  * (practice/matchRuntime.ts).  With Follow the robot on (off by default), an Autonomous OpMode start on the robot starts
  * the match, unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows
  * the season.
@@ -281,6 +296,14 @@ function MatchTimerSettings({ config, setConfig }: { config: TimerCfg; setConfig
             </Field>
           </FieldGrid>
           <span className="hint bw-field-hint">Leave a number empty to follow the season rules in Settings &gt; Project.</span>
+          {mode === 'robot' && (
+            <>
+              <Check checked={!!config.cues} onChange={(cues) => setConfig({ cues: cues || undefined })}>
+                Play the endgame and end sounds
+              </Check>
+              <span className="hint bw-field-hint">Uses the sound settings of the Practice Match page.</span>
+            </>
+          )}
         </>
       )}
     </>

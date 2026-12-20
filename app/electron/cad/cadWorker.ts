@@ -8,10 +8,12 @@
 //                   { type: 'import', jobId, path, options: CadImportOptions, cacheDir, capBytes? }
 //                   { type: 'reprocess', jobId, key, options: CadImportOptions, cacheDir }
 //                   { type: 'export', jobId, key, options: CadExportOptions, destDir, cacheDir }
+//                   { type: 'ascopeImport', jobId, folder, options: AdvantageScopeImportOptions, cacheDir, capBytes? }
+//                   { type: 'ascopeExport', jobId, options: AdvantageScopeExportOptions, destDir }
 //   worker -> main  { type: 'selftest', ...SelfTestResult }
 //                   { type: 'progress', event: CadProgressEvent }   (Reading, Building parts, Simplifying per try,
 //                                                                    Writing, done)
-//                   { type: 'result', result: CadJobResult | CadExportResult }
+//                   { type: 'result', result: CadJobResult | CadExportResult | AdvantageScope result }
 //                   { type: 'error', message }                     (one sentence with the next steps)
 //
 // Import: the file is read here (bytes never cross IPC), keyed by sha256 (cadCache.ts), and answered from the cache when
@@ -19,9 +21,17 @@
 // the file size is above 70 percent of the free memory, the job answers confirmMemory and reads nothing until the
 // caller sends allowLowMemory. The raw mesh goes into the cache; the answer is the prepared and simplified model's
 // summary. Reprocess simplifies a cached raw mesh again. Export simplifies it, writes the GLB (shared/cad/glbWrite.ts)
-// and robot3d.json into destDir (an existing robot3d.json keeps its POIs and components), and answers the paths. The
+// and robot3d.json into destDir (an existing robot3d.json keeps its POIs and components), and answers the paths. Its
+// alignment is alignModel's (shared/cad/align.ts) on the cached model: with the align step's choices when the options
+// carry them (CadExportOptions.alignment, item 8 S16), else the default (exportAlignInput). The
 // alignment and GLB modules load only for an export: glTF Transform's functions pull in sharp (through ndarray-pixels),
-// whose node build cannot load in this CommonJS bundle, so import and reprocess must never evaluate them.
+// whose node build cannot load in this CommonJS bundle, so import and reprocess must never evaluate them. Export keeps
+// the components' parts as their own nodes (an existing robot3d.json's components, and CadExportOptions.keepParts), so
+// a moving part never joins a static color node.
+//
+// AdvantageScope folders (item 8 S25, advantageScopeFolder.ts): ascopeImport reads a Robot_<Name>/ folder into the cache
+// like an import (its answer adds the camera points and components); ascopeExport writes the saved model as such a
+// folder (the GLB writer loads only for it, as for an export).
 //
 // Ways to run it:
 //   - utilityProcess.fork('dist-electron/cadWorker.js') and post the messages above.
@@ -39,10 +49,20 @@ import { isBinaryStl, parseStl } from '../../shared/cad/formats/stl.ts';
 import { isIgesFile, isStepFile, OCCT_VERSION, parseIges, parseStep, STEP_READER_VERSION } from '../../shared/cad/formats/step.ts';
 import type { OcctModule } from '../../shared/cad/formats/step.ts';
 import { colorToHex, docBBox, docTriangles, MeshFormatError, prepareMeshDoc } from '../../shared/cad/meshDoc.ts';
+import {
+  ASCOPE_MEMORY_FACTOR, ASCOPE_TEXT, ascopeDocOf, ascopeExportFiles, exportFolderName, planAscopeFolder, readAscopeModels, readSavedModel, replaceCheck,
+  writeAscopeFolder,
+} from './advantageScopeFolder.ts';
 import type { MeshDoc, ResourceMap } from '../../shared/cad/meshDoc.ts';
 import { simplifyDoc } from '../../shared/cad/simplify.ts';
 import type { SimplifyResult } from '../../shared/cad/simplify.ts';
+import type { AlignInput } from '../../shared/cad/align.ts';
 import type {
+  AdvantageScopeExportOptions,
+  AdvantageScopeExportResult,
+  AdvantageScopeImportOptions,
+  AdvantageScopeImportResult,
+  CadExportAlignment,
   CadExportOptions,
   CadExportResult,
   CadImportOptions,
@@ -50,8 +70,8 @@ import type {
   CadProgressEvent,
   CadQuality,
 } from '../../shared/ipc.ts';
-import { emptyRobot3d, parseRobot3d, QUALITY_PRESETS, robot3dToJson } from '../../shared/robot3d.ts';
-import type { PartInfo, Robot3d } from '../../shared/robot3d.ts';
+import { emptyRobot3d, LENGTH_UNITS, parseRobot3d, QUALITY_PRESETS, robot3dToJson, UP_AXES } from '../../shared/robot3d.ts';
+import type { LengthUnits, PartInfo, Robot3d, UpAxis } from '../../shared/robot3d.ts';
 import { INCHES_PER } from '../../shared/robot3dFrames.ts';
 import { writeAtomic } from '../lib/atomicWrite.ts';
 import {
@@ -61,6 +81,7 @@ import {
   checkExportFolder,
   checkImportFile,
   enforceCacheCap,
+  hasCacheEntry,
   readCacheEntry,
   writeCacheEntry,
 } from './cadCache.ts';
@@ -78,6 +99,8 @@ const BAD_QUALITY = 'Choose Low, Medium, High, or Original quality.';
 const BAD_TRIANGLES = 'The triangle budget must be a whole number of at least 1,000.';
 const IMPORT_FAILED = 'Kinetic could not import this file. Export it again from the CAD program and try again.';
 const EXPORT_FAILED = 'Kinetic could not save the model. Try again, or choose another folder.';
+const BAD_ALIGNMENT = 'The model alignment has a value Kinetic cannot use. Set the alignment again, then save.';
+const BAD_KEEP_PARTS = 'The parts to keep must be a list of part names. Save the model again.';
 
 /** The occt-import-js functions this worker relies on. */
 export const OCCT_FUNCTIONS = ['ReadStepFile', 'ReadIgesFile', 'ReadBrepFile'] as const;
@@ -277,12 +300,99 @@ export function checkGlbName(v: unknown): string {
   return name;
 }
 
+/** The most part names CadExportOptions.keepParts may list. */
+export const MAX_KEEP_PARTS = 100_000;
+
+/** CadExportOptions.keepParts, checked (it comes from the renderer): the part names, or a sentence is thrown. */
+export function checkKeepParts(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > MAX_KEEP_PARTS || !v.every((n) => typeof n === 'string' && n.length <= 1000)) throw new Error(BAD_KEEP_PARTS);
+  return v as string[];
+}
+
+/** The largest floor offset or origin shift an alignment may carry (inches): far past any FTC robot. */
+export const MAX_ALIGN_SHIFT_IN = 1000;
+
+const finiteIn = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_ALIGN_SHIFT_IN;
+
+function planOffsetArg(v: unknown): { xIn: number; yIn: number } | null | undefined {
+  if (v === undefined || v === null) return v;
+  const o = v as { xIn?: unknown; yIn?: unknown };
+  if (typeof v !== 'object' || !finiteIn(o.xIn) || !finiteIn(o.yIn)) throw new Error(BAD_ALIGNMENT);
+  return { xIn: o.xIn, yIn: o.yIn };
+}
+
+/**
+ * CadExportOptions.alignment, checked (it comes from the renderer): undefined when none was given, else a copy with only
+ * the known choices. A sentence is thrown for a bad value: a unit or up axis Kinetic does not know, a forward that is
+ * neither an axis (+x, -x, +y, -y, +z, -z) nor three numbers that are not all 0, or a shift that is not a number or is
+ * past MAX_ALIGN_SHIFT_IN.
+ */
+export function checkExportAlignment(v: unknown): CadExportAlignment | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error(BAD_ALIGNMENT);
+  const o = v as Record<string, unknown>;
+  const out: CadExportAlignment = {};
+  if (o.units !== undefined) {
+    if (!(LENGTH_UNITS as readonly unknown[]).includes(o.units)) throw new Error(BAD_ALIGNMENT);
+    out.units = o.units as LengthUnits;
+  }
+  if (o.upAxis !== undefined) {
+    if (!(UP_AXES as readonly unknown[]).includes(o.upAxis)) throw new Error(BAD_ALIGNMENT);
+    out.upAxis = o.upAxis as UpAxis;
+  }
+  if (o.forward !== undefined) {
+    const f = o.forward;
+    if (typeof f === 'string') {
+      if (!/^[+-][xyz]$/.test(f)) throw new Error(BAD_ALIGNMENT);
+      out.forward = f as Extract<AlignInput['forward'], string>;
+    } else if (Array.isArray(f) && f.length === 3 && f.every((n) => typeof n === 'number' && Number.isFinite(n)) && f.some((n) => n !== 0)) {
+      out.forward = [f[0], f[1], f[2]];
+    } else throw new Error(BAD_ALIGNMENT);
+  }
+  if (o.floorOffsetIn !== undefined) {
+    if (!finiteIn(o.floorOffsetIn)) throw new Error(BAD_ALIGNMENT);
+    out.floorOffsetIn = o.floorOffsetIn;
+  }
+  const tracking = planOffsetArg(o.trackingOffset);
+  if (tracking !== undefined) out.trackingOffset = tracking;
+  const center = planOffsetArg(o.centerIn);
+  if (center !== undefined) out.centerIn = center;
+  return out;
+}
+
+/** The parts of shared/cad/align.ts an export's alignment input needs (the module loads only for an export). */
+export type AlignHelpers = Pick<typeof import('../../shared/cad/align.ts'), 'guessUnits' | 'resolveUpAxis'>;
+
+/**
+ * alignModel's input for an export of `raw` (the cached model). With no choices, the default as before: the file's units
+ * (or the size guess against an 18 in frame), the file's up axis (Z when it states none), +X forward, the lowest point
+ * as the floor, and the frame center at the origin. With choices, each one given replaces its default; a forward that
+ * is a direction (a picked face) brings the vertices too, so the box after the turn is exact.
+ */
+export function exportAlignInput(raw: MeshDoc, choice: CadExportAlignment | undefined, align: AlignHelpers): AlignInput {
+  const bbox = docBBox(raw);
+  const upAxis = choice?.upAxis ?? align.resolveUpAxis(raw.upAxis);
+  const units = choice?.units ?? raw.units ?? align.guessUnits(bbox, null, { upAxis }).units;
+  if (!choice) return { bbox, units, upAxis };
+  const input: AlignInput = { bbox, units, upAxis };
+  if (choice.forward !== undefined) input.forward = choice.forward;
+  if (Array.isArray(choice.forward)) input.positions = raw.parts.map((p) => p.positions);
+  if (choice.floorOffsetIn !== undefined) input.floorOffsetIn = choice.floorOffsetIn;
+  if (choice.trackingOffset !== undefined) input.trackingOffset = choice.trackingOffset;
+  if (choice.centerIn !== undefined) input.centerIn = choice.centerIn;
+  return input;
+}
+
 /** A thrown value as one sentence for the import dialog (`kind` picks the fallback sentence). */
 export function jobErrorMessage(e: unknown, kind: CadRequest['type'] = 'import'): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (e instanceof MeshFormatError) return msg;
   if (/out of memory|\bOOM\b|Cannot enlarge memory|could not allocate memory|Array buffer allocation failed/i.test(msg)) return OUT_OF_MEMORY;
-  return msg && /^[A-Z].*[.!?]$/.test(msg.trim()) ? msg : kind === 'export' ? EXPORT_FAILED : IMPORT_FAILED;
+  if (msg && /^[A-Z].*[.!?]$/.test(msg.trim())) return msg;
+  if (kind === 'ascopeExport') return ASCOPE_TEXT.exportFailed;
+  if (kind === 'ascopeImport') return ASCOPE_TEXT.importFailed;
+  return kind === 'export' ? EXPORT_FAILED : IMPORT_FAILED;
 }
 
 // ------------------------------------------------------------------------------------------------ jobs
@@ -310,11 +420,28 @@ export interface ExportRequest {
   destDir: string;
   cacheDir: string;
 }
-export type CadRequest = ImportRequest | ReprocessRequest | ExportRequest;
+export interface AscopeImportRequest {
+  type: 'ascopeImport';
+  jobId: string;
+  folder: string;
+  options: AdvantageScopeImportOptions;
+  cacheDir: string;
+  capBytes?: number;
+}
+export interface AscopeExportRequest {
+  type: 'ascopeExport';
+  jobId: string;
+  options: AdvantageScopeExportOptions;
+  destDir: string;
+}
+export type CadRequest = ImportRequest | ReprocessRequest | ExportRequest | AscopeImportRequest | AscopeExportRequest;
+
+/** What a job answers. */
+export type CadResult = CadJobResult | CadExportResult | AdvantageScopeImportResult | AdvantageScopeExportResult;
 
 export type CadReply =
   | { type: 'progress'; event: CadProgressEvent }
-  | { type: 'result'; result: CadJobResult | CadExportResult }
+  | { type: 'result'; result: CadResult }
   | { type: 'error'; message: string };
 
 export interface JobContext {
@@ -329,14 +456,16 @@ export interface JobContext {
 type Progress = (stage: CadProgressEvent['stage'], extra?: Partial<CadProgressEvent>) => void;
 
 /** Runs one job and returns its result (see the file comment). Throws an error with a sentence on a refusal. */
-export async function runCadJob(request: CadRequest, ctx: JobContext): Promise<CadJobResult | CadExportResult> {
+export async function runCadJob(request: CadRequest, ctx: JobContext): Promise<CadResult> {
   const started = Date.now();
   const jobId = request.jobId;
   const progress: Progress = (stage, extra = {}) =>
     ctx.post({ type: 'progress', event: { jobId, stage, elapsedMs: Date.now() - started, ...extra } });
-  let result: CadJobResult | CadExportResult;
+  let result: CadResult;
   if (request.type === 'import') result = await importJob(request, ctx, progress);
   else if (request.type === 'reprocess') result = await reprocessJob(request, progress);
+  else if (request.type === 'ascopeImport') result = await ascopeImportJob(request, ctx, progress);
+  else if (request.type === 'ascopeExport') result = await ascopeExportJob(request, progress);
   else result = await exportJob(request, progress);
   progress('done');
   return result;
@@ -483,6 +612,8 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
   const key = cacheKeyArg(request.key);
   const destDir = checkExportFolder(request.destDir);
   const fileName = checkGlbName(exportOptions.fileName);
+  const alignChoice = checkExportAlignment(exportOptions.alignment);
+  const keepParts = checkKeepParts(exportOptions.keepParts);
   const glbPath = path.join(destDir, fileName);
   const jsonPath = path.join(destDir, SIDECAR_NAME);
   // An existing sidecar keeps its POIs, components, and name; a damaged one is never overwritten.
@@ -503,11 +634,14 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
   // Loaded only for an export: glTF Transform's functions (and what they pull in) stay out of import and reprocess.
   const { alignModel, glbScaleFor, guessUnits, resolveUpAxis } = await import('../../shared/cad/align.ts');
   const { writeGlb } = await import('../../shared/cad/glbWrite.ts');
-  const bbox = docBBox(raw);
-  const upAxis = resolveUpAxis(raw.upAxis);
-  const units = raw.units ?? guessUnits(bbox, null, { upAxis }).units;
-  const { alignment } = alignModel({ bbox, units, upAxis });
-  const glb = await writeGlb(simplified.doc, { compress: exportOptions.compression !== 'none', scale: glbScaleFor(alignment) });
+  const { alignment } = alignModel(exportAlignInput(raw, alignChoice, { guessUnits, resolveUpAxis }));
+  // the components' parts stay their own nodes, so the 3D view can move them (components.ts ComponentRig)
+  const keep = new Set<string>([...(existing?.components ?? []).flatMap((c) => c.parts), ...keepParts]);
+  const glb = await writeGlb(simplified.doc, {
+    compress: exportOptions.compression !== 'none',
+    scale: glbScaleFor(alignment),
+    ...(keep.size ? { components: keep } : {}),
+  });
   const parts: PartInfo[] = glb.nodes.map((n) => ({
     name: n.name,
     color: colorToHex(n.color),
@@ -529,6 +663,52 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
   return { status: 'ok', glbPath, jsonPath, bytes: glb.size };
 }
 
+// ------------------------------------------------------------------------------------------------ AdvantageScope
+
+async function ascopeImportJob(request: AscopeImportRequest, ctx: JobContext, progress: Progress): Promise<AdvantageScopeImportResult> {
+  const checked = checkJobOptions(request.options);
+  const plan = planAscopeFolder(request.folder);
+  const estimateBytes = plan.bytes * ASCOPE_MEMORY_FACTOR;
+  const freeBytes = (ctx.freemem ?? os.freemem)();
+  if (!checked.allowLowMemory && estimateBytes > freeBytes * MEMORY_SHARE) return { status: 'confirmMemory', estimateBytes, freeBytes };
+  progress('reading');
+  const models = readAscopeModels(plan);
+  const side: Record<string, string> = {};
+  plan.files.forEach((f, i) => {
+    side[f] = cadCacheKey(models[i], CAD_IMPORTER_VERSION);
+  });
+  const key = cadCacheKey(new TextEncoder().encode(plan.configText), CAD_IMPORTER_VERSION, { format: 'advantageScope', side });
+  const fromCache = hasCacheEntry(request.cacheDir, key);
+  // Read every time (GLB files read fast): the seed's part lists come from the files.
+  const { doc: raw, seed } = await ascopeDocOf(plan, models);
+  progress('building');
+  // The model name the preview and Align and save find this entry by (modelStore.ts pickCacheKey).
+  await writeCacheEntry(request.cacheDir, key, raw, { name: `${seed.name}.glb`, importer: CAD_IMPORTER_VERSION });
+  await enforceCacheCap(request.cacheDir, request.capBytes ?? CAD_CACHE_CAP_BYTES, key).catch(() => []);
+  // AdvantageScope's disableSimplification: the model is shown and saved as it is
+  const options: CheckedImportOptions = plan.config.disableSimplification ? { ...checked, quality: 'original', triangles: undefined } : checked;
+  const simplified = await processDoc(raw, options, progress);
+  const result = jobResult(key, fromCache, raw, simplified);
+  if (result.status !== 'ok') return result;
+  return { ...result, quality: options.quality, seed };
+}
+
+async function ascopeExportJob(request: AscopeExportRequest, progress: Progress): Promise<AdvantageScopeExportResult> {
+  const options = (request.options && typeof request.options === 'object' ? request.options : {}) as AdvantageScopeExportOptions;
+  const destDir = checkExportFolder(request.destDir);
+  const replace = options.replace === true;
+  progress('reading');
+  const { sidecar, glb } = readSavedModel(options.sourceDir);
+  const folderName = exportFolderName(sidecar);
+  // ask before any work when the folder is already there
+  const ask = replaceCheck(destDir, folderName, replace);
+  if (ask) return ask;
+  progress('building');
+  const files = await ascopeExportFiles(sidecar, glb);
+  progress('writing');
+  return writeAscopeFolder(destDir, folderName, files, replace);
+}
+
 // ------------------------------------------------------------------------------------------------ process entry
 
 /** The part of Electron's utilityProcess parentPort this worker uses (no electron import: it runs as plain Node too). */
@@ -537,7 +717,7 @@ interface ParentPortLike {
   postMessage(message: unknown): void;
 }
 
-const JOB_TYPES = new Set(['import', 'reprocess', 'export']);
+const JOB_TYPES = new Set(['import', 'reprocess', 'export', 'ascopeImport', 'ascopeExport']);
 
 const parentPort = (process as NodeJS.Process & { parentPort?: ParentPortLike }).parentPort;
 

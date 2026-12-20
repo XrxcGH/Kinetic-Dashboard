@@ -1,5 +1,6 @@
 package com.kinetic.auto;
 
+import com.kinetic.Kinetic;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
@@ -51,6 +52,7 @@ public class KineticAutoCompetitionDefaultsTest {
         write("autos/Beta.kauto", KineticAutoRunnerTest.auto("Beta", "{ \"type\": \"path\", \"path\": \"P2\" }"));
 
         KineticAuto.reset();
+        Kinetic.setAlliance(null); // the match-wide alliance (1.9.6) outlives a test
         KineticNamedCommands.clear();
         KineticCommands.setClock(clock);
         clock.t = 100;
@@ -63,6 +65,7 @@ public class KineticAutoCompetitionDefaultsTest {
     public void tearDown() {
         KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, false);
         KineticAuto.reset();
+        Kinetic.setAlliance(null); // the match-wide alliance (1.9.6) outlives a test
         KineticNamedCommands.clear();
         KineticCommands.setClock(null);
         KineticCore.get().topics().remove("Auto/Alliance");
@@ -187,6 +190,7 @@ public class KineticAutoCompetitionDefaultsTest {
         KineticAuto.setAlliance("red");
         assertEquals("red", KineticAuto.alliance());
         KineticAuto.setAlliance(null);
+        Kinetic.setAlliance(null); // KineticAuto.setAlliance also set the match-wide alliance (1.9.6)
         assertEquals("blue", KineticAuto.alliance());
 
         // options.alliance wins over defaultAlliance
@@ -197,6 +201,7 @@ public class KineticAutoCompetitionDefaultsTest {
 
         // a defaultAuto that is not on the robot falls back to the first auto; a bad alliance to the project's
         KineticAuto.reset();
+        Kinetic.setAlliance(null); // the match-wide alliance (1.9.6) outlives a test
         KineticAuto.setFiles(files);
         KineticAuto.configure(drive, options("Gamma", "green"));
         assertEquals("Alpha", KineticAuto.chooser());

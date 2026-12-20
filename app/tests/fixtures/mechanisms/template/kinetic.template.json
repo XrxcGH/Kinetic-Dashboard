@@ -1,0 +1,2597 @@
+{
+  "format": "kinetic.template/1",
+  "template": {
+    "name": "Kinetic FTC Template",
+    "version": "1.0.0",
+    "kineticVersion": "1.8.3"
+  },
+  "hardware": {
+    "Lift.left": "liftLeft",
+    "Lift.right": "liftRight",
+    "Lift.limit": "liftDown",
+    "Arm.motor": "arm",
+    "Arm.limit": "armDown",
+    "Flywheel.motor": "flywheel",
+    "Flywheel.follower": "flywheel2",
+    "Turret.motor": "turret",
+    "Intake.motor": "intake",
+    "Intake.sensor": "intakeSensor",
+    "Claw.servo": "claw"
+  },
+  "targets": [
+    {
+      "id": "Mechanisms.Lift.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift enabled",
+      "mechanism": "Lift",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Lift.LEFT_DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "LEFT_DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.LEFT_DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift left motor direction",
+      "mechanism": "Lift",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Lift.HAS_RIGHT_MOTOR",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HAS_RIGHT_MOTOR",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift has a right motor",
+      "mechanism": "Lift",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Lift.RIGHT_DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "RIGHT_DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.RIGHT_DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift right motor direction",
+      "mechanism": "Lift",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Lift.HAS_LIMIT_SWITCH",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HAS_LIMIT_SWITCH",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift has a limit switch",
+      "mechanism": "Lift",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Lift.LIMIT_PRESSED_STATE",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "LIMIT_PRESSED_STATE",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.LIMIT_PRESSED_STATE",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Lift switch reads when pressed",
+      "mechanism": "Lift",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Lift.TICKS_PER_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "TICKS_PER_IN",
+      "shape": "staticField",
+      "units": "ticks/in",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.TICKS_PER_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 2000
+      },
+      "group": "Mechanisms",
+      "label": "Lift ticks per inch",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.MIN_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "MIN_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.MIN_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -5,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift lowest",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.MAX_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "MAX_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.MAX_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift highest",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.MAX_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "MAX_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.MAX_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Lift max power",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.HOME_VOLTS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HOME_VOLTS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HOME_VOLTS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 6
+      },
+      "group": "Mechanisms",
+      "label": "Lift homing volts",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.HOME_TIMEOUT_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HOME_TIMEOUT_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HOME_TIMEOUT_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 15
+      },
+      "group": "Mechanisms",
+      "label": "Lift homing timeout",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.HOME_STALL_TPS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HOME_STALL_TPS",
+      "shape": "staticField",
+      "units": "ticks/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HOME_STALL_TPS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 500
+      },
+      "group": "Mechanisms",
+      "label": "Lift stall speed",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.HOME_STALL_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "HOME_STALL_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.HOME_STALL_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Lift stall time",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 3
+      },
+      "group": "Mechanisms",
+      "label": "Lift kS",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KG",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 6
+      },
+      "group": "Mechanisms",
+      "label": "Lift kG",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KV",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KV",
+      "shape": "staticField",
+      "units": "V/(in/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KV",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Lift kV",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KA",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KA",
+      "shape": "staticField",
+      "units": "V/(in/s^2)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KA",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Lift kA",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KP",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KP",
+      "shape": "staticField",
+      "units": "V/in",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KP",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 10
+      },
+      "group": "Mechanisms",
+      "label": "Lift kP",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KI",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KI",
+      "shape": "staticField",
+      "units": "V/(in*s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KI",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 5
+      },
+      "group": "Mechanisms",
+      "label": "Lift kI",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.KD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "KD",
+      "shape": "staticField",
+      "units": "V/(in/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.KD",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Lift kD",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.TOLERANCE_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "TOLERANCE_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.TOLERANCE_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.05,
+        "max": 5
+      },
+      "group": "Mechanisms",
+      "label": "Lift tolerance",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.MAX_VELOCITY",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "MAX_VELOCITY",
+      "shape": "staticField",
+      "units": "in/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.MAX_VELOCITY",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift max velocity",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.MAX_ACCELERATION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "MAX_ACCELERATION",
+      "shape": "staticField",
+      "units": "in/s^2",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.MAX_ACCELERATION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 500
+      },
+      "group": "Mechanisms",
+      "label": "Lift max acceleration",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.STOW_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "STOW_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.STOW_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -5,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift stow",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.INTAKE_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "INTAKE_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.INTAKE_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -5,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift intake",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Lift.SCORE_IN",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Lift"
+      ],
+      "member": "SCORE_IN",
+      "shape": "staticField",
+      "units": "in",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Lift.SCORE_IN",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -5,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Lift score",
+      "mechanism": "Lift",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Arm enabled",
+      "mechanism": "Arm",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Arm.DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Arm motor direction",
+      "mechanism": "Arm",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Arm.HAS_LIMIT_SWITCH",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HAS_LIMIT_SWITCH",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Arm has a limit switch",
+      "mechanism": "Arm",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Arm.LIMIT_PRESSED_STATE",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "LIMIT_PRESSED_STATE",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.LIMIT_PRESSED_STATE",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Arm switch reads when pressed",
+      "mechanism": "Arm",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Arm.TICKS_PER_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "TICKS_PER_DEG",
+      "shape": "staticField",
+      "units": "ticks/deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.TICKS_PER_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Arm ticks per degree",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.HORIZONTAL_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HORIZONTAL_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm horizontal angle",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.MIN_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "MIN_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.MIN_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm lowest",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.MAX_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "MAX_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.MAX_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm highest",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.MAX_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "MAX_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.MAX_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Arm max power",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.HOME_VOLTS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HOME_VOLTS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HOME_VOLTS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 6
+      },
+      "group": "Mechanisms",
+      "label": "Arm homing volts",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.HOME_TIMEOUT_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HOME_TIMEOUT_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HOME_TIMEOUT_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 15
+      },
+      "group": "Mechanisms",
+      "label": "Arm homing timeout",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.HOME_STALL_TPS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HOME_STALL_TPS",
+      "shape": "staticField",
+      "units": "ticks/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HOME_STALL_TPS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 500
+      },
+      "group": "Mechanisms",
+      "label": "Arm stall speed",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.HOME_STALL_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "HOME_STALL_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.HOME_STALL_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Arm stall time",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 3
+      },
+      "group": "Mechanisms",
+      "label": "Arm kS",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KG",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 6
+      },
+      "group": "Mechanisms",
+      "label": "Arm kG",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KV",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KV",
+      "shape": "staticField",
+      "units": "V/(deg/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KV",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Arm kV",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KA",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KA",
+      "shape": "staticField",
+      "units": "V/(deg/s^2)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KA",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.1
+      },
+      "group": "Mechanisms",
+      "label": "Arm kA",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KP",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KP",
+      "shape": "staticField",
+      "units": "V/deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KP",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Arm kP",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KI",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KI",
+      "shape": "staticField",
+      "units": "V/(deg*s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KI",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Arm kI",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.KD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "KD",
+      "shape": "staticField",
+      "units": "V/(deg/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.KD",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.5
+      },
+      "group": "Mechanisms",
+      "label": "Arm kD",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.TOLERANCE_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "TOLERANCE_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.TOLERANCE_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 20
+      },
+      "group": "Mechanisms",
+      "label": "Arm tolerance",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.MAX_VELOCITY",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "MAX_VELOCITY",
+      "shape": "staticField",
+      "units": "deg/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.MAX_VELOCITY",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 1000
+      },
+      "group": "Mechanisms",
+      "label": "Arm max velocity",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.MAX_ACCELERATION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "MAX_ACCELERATION",
+      "shape": "staticField",
+      "units": "deg/s^2",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.MAX_ACCELERATION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 5000
+      },
+      "group": "Mechanisms",
+      "label": "Arm max acceleration",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.STOW_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "STOW_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.STOW_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm stow",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.INTAKE_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "INTAKE_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.INTAKE_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm intake",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Arm.SCORE_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Arm"
+      ],
+      "member": "SCORE_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Arm.SCORE_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -180,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Arm score",
+      "mechanism": "Arm",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel enabled",
+      "mechanism": "Flywheel",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Flywheel.DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel motor direction",
+      "mechanism": "Flywheel",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Flywheel.HAS_FOLLOWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "HAS_FOLLOWER",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel has a second motor",
+      "mechanism": "Flywheel",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Flywheel.FOLLOWER_DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "FOLLOWER_DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.FOLLOWER_DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Second motor direction",
+      "mechanism": "Flywheel",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Flywheel.TICKS_PER_REV",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "TICKS_PER_REV",
+      "shape": "staticField",
+      "units": "ticks",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 10000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel ticks per motor turn",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.GEAR_RATIO",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "GEAR_RATIO",
+      "shape": "staticField",
+      "units": "ratio",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.GEAR_RATIO",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 20
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel gear ratio",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.MAX_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "MAX_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.MAX_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel max power",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.MAX_RPM",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "MAX_RPM",
+      "shape": "staticField",
+      "units": "rpm",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.MAX_RPM",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 100,
+        "max": 10000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel max speed",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 3
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kS",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KV",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KV",
+      "shape": "staticField",
+      "units": "V/rpm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KV",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.05
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kV",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KA",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KA",
+      "shape": "staticField",
+      "units": "V/(rpm/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KA",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.01
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kA",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KP",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KP",
+      "shape": "staticField",
+      "units": "V/rpm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KP",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.1
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kP",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KI",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KI",
+      "shape": "staticField",
+      "units": "V/(rpm*s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KI",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.1
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kI",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.KD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "KD",
+      "shape": "staticField",
+      "units": "V/(rpm/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.KD",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.01
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel kD",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.TOLERANCE_RPM",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "TOLERANCE_RPM",
+      "shape": "staticField",
+      "units": "rpm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.TOLERANCE_RPM",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 1000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel tolerance",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.RAMP_RPM_PER_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "RAMP_RPM_PER_S",
+      "shape": "staticField",
+      "units": "rpm/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.RAMP_RPM_PER_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 10,
+        "max": 100000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel ramp",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.IDLE_RPM",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "IDLE_RPM",
+      "shape": "staticField",
+      "units": "rpm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.IDLE_RPM",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 10000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel idle speed",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Flywheel.SHOT_RPM",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Flywheel"
+      ],
+      "member": "SHOT_RPM",
+      "shape": "staticField",
+      "units": "rpm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Flywheel.SHOT_RPM",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 10000
+      },
+      "group": "Mechanisms",
+      "label": "Flywheel shot speed",
+      "mechanism": "Flywheel",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Turret enabled",
+      "mechanism": "Turret",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Turret.DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Turret motor direction",
+      "mechanism": "Turret",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Turret.TICKS_PER_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "TICKS_PER_DEG",
+      "shape": "staticField",
+      "units": "ticks/deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.TICKS_PER_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 100
+      },
+      "group": "Mechanisms",
+      "label": "Turret ticks per degree",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.MIN_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "MIN_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.MIN_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -360,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Turret right limit",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.MAX_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "MAX_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.MAX_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -360,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Turret left limit",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.MAX_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "MAX_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.MAX_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Turret max power",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KS",
+      "shape": "staticField",
+      "units": "V",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KS",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 3
+      },
+      "group": "Mechanisms",
+      "label": "Turret kS",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KV",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KV",
+      "shape": "staticField",
+      "units": "V/(deg/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KV",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Turret kV",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KA",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KA",
+      "shape": "staticField",
+      "units": "V/(deg/s^2)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KA",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.1
+      },
+      "group": "Mechanisms",
+      "label": "Turret kA",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KP",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KP",
+      "shape": "staticField",
+      "units": "V/deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KP",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Turret kP",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KI",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KI",
+      "shape": "staticField",
+      "units": "V/(deg*s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KI",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Turret kI",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.KD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "KD",
+      "shape": "staticField",
+      "units": "V/(deg/s)",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.KD",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 0.5
+      },
+      "group": "Mechanisms",
+      "label": "Turret kD",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.TOLERANCE_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "TOLERANCE_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.TOLERANCE_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.1,
+        "max": 20
+      },
+      "group": "Mechanisms",
+      "label": "Turret tolerance",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.MAX_VELOCITY",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "MAX_VELOCITY",
+      "shape": "staticField",
+      "units": "deg/s",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.MAX_VELOCITY",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 1000
+      },
+      "group": "Mechanisms",
+      "label": "Turret max velocity",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.MAX_ACCELERATION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "MAX_ACCELERATION",
+      "shape": "staticField",
+      "units": "deg/s^2",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.MAX_ACCELERATION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 5000
+      },
+      "group": "Mechanisms",
+      "label": "Turret max acceleration",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Turret.FORWARD_DEG",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Turret"
+      ],
+      "member": "FORWARD_DEG",
+      "shape": "staticField",
+      "units": "deg",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Turret.FORWARD_DEG",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -360,
+        "max": 360
+      },
+      "group": "Mechanisms",
+      "label": "Turret forward",
+      "mechanism": "Turret",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Intake.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Intake enabled",
+      "mechanism": "Intake",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Intake.USE_SERVOS",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "USE_SERVOS",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.USE_SERVOS",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Intake uses servos",
+      "mechanism": "Intake",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Intake.DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Intake motor direction",
+      "mechanism": "Intake",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Intake.LEFT_SERVO_DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "LEFT_SERVO_DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.LEFT_SERVO_DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Left servo direction",
+      "mechanism": "Intake",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Intake.RIGHT_SERVO_DIRECTION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "RIGHT_SERVO_DIRECTION",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.RIGHT_SERVO_DIRECTION",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Right servo direction",
+      "mechanism": "Intake",
+      "valueKind": "enum",
+      "enumType": "DcMotorSimple.Direction",
+      "enumValues": [
+        "FORWARD",
+        "REVERSE"
+      ]
+    },
+    {
+      "id": "Mechanisms.Intake.HAS_SENSOR",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "HAS_SENSOR",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.HAS_SENSOR",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Intake has a piece sensor",
+      "mechanism": "Intake",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Intake.MAX_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "MAX_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.MAX_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Intake max power",
+      "mechanism": "Intake",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Intake.SENSOR_DISTANCE_CM",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "SENSOR_DISTANCE_CM",
+      "shape": "staticField",
+      "units": "cm",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.5,
+        "max": 30
+      },
+      "group": "Mechanisms",
+      "label": "Piece detect distance",
+      "mechanism": "Intake",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Intake.IN_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "IN_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.IN_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -1,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Intake in power",
+      "mechanism": "Intake",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Intake.OUT_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "OUT_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.OUT_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -1,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Intake out power",
+      "mechanism": "Intake",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Intake.HOLD_POWER",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Intake"
+      ],
+      "member": "HOLD_POWER",
+      "shape": "staticField",
+      "units": "power",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Intake.HOLD_POWER",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": -1,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Intake hold power",
+      "mechanism": "Intake",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Claw.ENABLED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "ENABLED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.ENABLED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Claw enabled",
+      "mechanism": "Claw",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Claw.REVERSED",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "REVERSED",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.REVERSED",
+        "kind": "staticField"
+      },
+      "group": "Mechanisms",
+      "label": "Claw servo reversed",
+      "mechanism": "Claw",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "Mechanisms.Claw.MIN_POSITION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "MIN_POSITION",
+      "shape": "staticField",
+      "units": "position",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.MIN_POSITION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Claw lowest position",
+      "mechanism": "Claw",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Claw.MAX_POSITION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "MAX_POSITION",
+      "shape": "staticField",
+      "units": "position",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.MAX_POSITION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Claw highest position",
+      "mechanism": "Claw",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Claw.MOVE_TIME_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "MOVE_TIME_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.MOVE_TIME_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 2
+      },
+      "group": "Mechanisms",
+      "label": "Claw move time",
+      "mechanism": "Claw",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Claw.OPEN_POSITION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "OPEN_POSITION",
+      "shape": "staticField",
+      "units": "position",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.OPEN_POSITION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Claw open",
+      "mechanism": "Claw",
+      "valueKind": "number"
+    },
+    {
+      "id": "Mechanisms.Claw.CLOSED_POSITION",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Mechanisms",
+        "Claw"
+      ],
+      "member": "CLOSED_POSITION",
+      "shape": "staticField",
+      "units": "position",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Mechanisms.Claw.CLOSED_POSITION",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0,
+        "max": 1
+      },
+      "group": "Mechanisms",
+      "label": "Claw closed",
+      "mechanism": "Claw",
+      "valueKind": "number"
+    }
+  ]
+}

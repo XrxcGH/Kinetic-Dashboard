@@ -19,13 +19,31 @@
 // OctoQuadConfig targets stay at phase 3 until a robot run checks them (held, 11 §6), so it reports without a writable
 // value, as the Pedro 2.x kinds do.  Not yet hub-tested with an OctoQuad.
 //
+// Phase 3 (item 11 S44): FF_CHECK's turn variant (DriveFollowTests.FfCheck, params.variant "turn") regresses the turn's
+// residual volts on the reference wheel-surface angular acceleration for angular kA, and turns it with the linear kA
+// and the robot's mass into robot.moiLbIn2 (estimators.ts moiEstimate).  The Pedro Foresight α values come from the
+// team's tuner copy (estimators.ts resolveFollowerConstants), and HEADING_ID says α and ζ in words.  Not yet
+// robot-tested.
+//
 // Works for any team and any drive library: nothing here names a team or a robot.
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
 import type { DriveLocalizerKind, DriveTestKind, HubFacing } from '@shared/protocol';
 import { targetsFor, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
-import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, naturalDeceleration, trialStats } from '../../tuning/drive/estimators.ts';
+import {
+  brakingCurve,
+  foresightHeadingId,
+  foresightTranslationalId,
+  headingAlphaText,
+  maxVelocity,
+  moiEstimate,
+  naturalDeceleration,
+  resolveFollowerConstants,
+  trialStats,
+  turnLeverIn,
+  type TunerIdentity,
+} from '../../tuning/drive/estimators.ts';
 import { angularScalar, GOBILDA_POD_TICKS_PER_IN, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, podPush, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
 import { rr05ResultKey, rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
 import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
@@ -106,6 +124,11 @@ export interface AnalyzeContext {
   typedGains?: Record<string, number>;
   /** Variants of this test already accepted this session ("left"), so a result does not ask for one again. */
   doneVariants?: readonly string[];
+  /**
+   * The team's Pedro Quickstart tuner copy (its ALPHA and fingerprint; pedroAutoTune.ts teamTunerIdentity), which picks
+   * the Foresight α values (estimators.ts resolveFollowerConstants).  Absent or null: not identified.
+   */
+  tuner?: TunerIdentity | null;
 }
 
 /** The run: the robot's testResult values and the sample rows. */
@@ -872,6 +895,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
 }
 
 function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  if (isFfTurn(run, ctx)) return analyzeFfTurn(run, ctx, exclude);
   const n = run.rows.length;
   const ra = column(run, 'ra');
   const rv = column(run, 'rv');
@@ -908,6 +932,102 @@ function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<b
   }
   if (fit.slope < 0) notes.push('The fit gave a negative kA; Kinetic uses 0.');
   return analysis('FF_CHECK', { values, produces: ['kA'], notes, scatter, canon: { 'kA.Vin2': kA } });
+}
+
+/** True for a run of FF_CHECK's turn variant (the library's result says so; the params and the columns agree). */
+export function isFfTurn(run: Pick<TestRun, 'values' | 'columns'>, ctx?: Pick<AnalyzeContext, 'params'>): boolean {
+  return run.values.variant === 'turn' || ctx?.params?.variant === 'turn' || !!run.columns?.includes('rw');
+}
+
+/** The turn command of each sample, as a power: mecanum (−fl + fr − bl + br) / 4; tank (right − left) / 2. */
+function turnPowers(run: TestRun, n: number, tank: boolean): number[] | null {
+  const ps: number[][] = [];
+  for (let i = 0; i < 8; i++) {
+    const c = column(run, `p${i}`);
+    if (!c) break;
+    ps.push(c);
+  }
+  if (ps.length < 2 || (!tank && ps.length !== 4)) return null;
+  const out: number[] = new Array(n);
+  const half = ps.length / 2;
+  for (let r = 0; r < n; r++) {
+    if (tank) {
+      let left = 0;
+      let right = 0;
+      for (let i = 0; i < ps.length; i++) {
+        if (i < half) left += ps[i][r] / half;
+        else right += ps[i][r] / (ps.length - half);
+      }
+      out[r] = (right - left) / 2;
+    } else {
+      out[r] = (-ps[0][r] + ps[1][r] - ps[2][r] + ps[3][r]) / 4;
+    }
+  }
+  return out;
+}
+
+function rms(xs: readonly number[]): number {
+  const f = xs.filter(finite);
+  return f.length ? Math.sqrt(f.reduce((s, x) => s + x * x, 0) / f.length) : NaN;
+}
+
+/**
+ * FF_CHECK turn variant (§3.5, §3.6 "Angular kA, MOI"): the residual volts V − kS·sgn(ω) − kV·(ω × lever), with V the
+ * turn command times the battery, regressed through the origin on the reference wheel-surface angular acceleration
+ * (α × lever), as the linear check fits kA.  The RMS angular velocity error is shown before (as run) and after (with the
+ * fitted kA in place of the one applied, estimated as (kA fit − kA applied)·α / kV).  The MOI follows from the linear
+ * kA and the robot's mass (moiEstimate).
+ */
+function analyzeFfTurn(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  const n = run.rows.length;
+  const rw = column(run, 'rw');
+  const rwa = column(run, 'rwa');
+  const mw = column(run, 'mw') ?? column(run, 'w');
+  const vb = column(run, 'vbatt');
+  const tank = ctx.drive === 'tank';
+  const tp = turnPowers(run, n, tank);
+  const passes = Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : [];
+  const notes = passes.map((p, i) => `Pass ${i + 1}: RMS angular velocity error ${fmtValue(num(p.rmsAngularVelocityError), 3)} rad/s, peak ${fmtValue(num(p.peakAngularVelocityError), 3)} rad/s.`);
+  if (!rw || !rwa || !mw || !tp || n < 5) return refused('FF_CHECK', 'Too few samples were recorded. Run the turn check again.', { notes });
+  const kS = num(ctx.known?.['kS.V']);
+  const kV = num(ctx.known?.['kV.Vin']);
+  if (!(kV > 0) || !finite(kS)) return refused('FF_CHECK', 'Needs kS and kV from a ramp first.', { notes });
+  const robot = obj(obj(ctx.params?.project).robot);
+  const trackWidthIn = num(robot.trackWidthIn) > 0 ? num(robot.trackWidthIn) : num(ctx.known?.trackWidthIn);
+  const wheelbaseIn = num(robot.wheelbaseIn) > 0 ? num(robot.wheelbaseIn) : num(ctx.known?.wheelbaseIn);
+  // The lever the robot turned the wheels with; the project's when an older result lacks it.
+  const lever = num(run.values.leverIn) > 0 ? num(run.values.leverIn) : turnLeverIn(trackWidthIn, wheelbaseIn, tank);
+  if (!(lever > 0)) return refused('FF_CHECK', "Set the track width and the wheelbase in the Auto Builder's Project settings (Robot tab) first.", { notes });
+  const volts = tp.map((p, r) => p * (vb && finite(vb[r]) && vb[r] > 0 ? vb[r] : NOMINAL_VOLTS));
+  const resid = run.rows.map((_, r) => volts[r] - kS * Math.sign(rw[r]) - kV * mw[r] * lever);
+  const x = rwa.map((a) => a * lever);
+  const mask = run.rows.map((_, r) => !(Math.abs(x[r]) > 1) || !finite(resid[r]) || !!(exclude && exclude[r]));
+  const fit = fitThroughOrigin(x, resid, { exclude: mask });
+  const scatter: ScatterSpec = { x, y: resid, xLabel: 'Reference wheel-surface acceleration in the turn (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'Angular kA' };
+  if (!fit.ok) return refused('FF_CHECK', fit.reason ?? 'The angular kA fit failed.', { notes, scatter });
+  const kAAngular = Math.max(0, fit.slope);
+  // Before: as run.  After: the error the fitted kA would have removed, (kA fit − kA applied)·α / kV, taken off.
+  const appliedRaw = num(run.values.kA);
+  const kAApplied = finite(appliedRaw) ? (run.values.units === 'power' ? appliedRaw * NOMINAL_VOLTS : appliedRaw) : 0;
+  const moving = run.rows.map((_, r) => rw[r] !== 0 || rwa[r] !== 0);
+  const before = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] : NaN)));
+  const after = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] - ((kAAngular - kAApplied) * rwa[r]) / kV : NaN)));
+  notes.unshift(
+    `Angular kA ${fmtValue(kAAngular, 4)} V per in/s² at the wheel surface (R² ${fmtValue(fit.r2, 4)}), turning with a ${fmtValue(lever, 4)} in lever.`,
+    `RMS angular velocity error: ${fmtValue(before, 3)} rad/s as run, about ${fmtValue(after, 3)} rad/s with this kA.`,
+  );
+  if (fit.slope < 0) notes.push('The fit gave a negative angular kA; Kinetic uses 0.');
+  const canon = { 'kAAngular.Vin2': kAAngular };
+  const kALinear = num(ctx.known?.['kA.Vin2']);
+  const massLb = num(robot.massLb) > 0 ? num(robot.massLb) : num(ctx.known?.massLb);
+  const moi = moiEstimate({ kALinear, kAAngular, massLb, trackWidthIn, wheelbaseIn, tank, leverIn: lever });
+  if (!moi.ok) return refused('FF_CHECK', moi.reason ?? 'The moment of inertia could not be estimated.', { notes, scatter, canon });
+  notes.push(`From kA ${fmtValue(kALinear, 4)} V per in/s² straight ahead and a mass of ${fmtValue(massLb, 4)} lb: the radius of gyration is ${fmtValue(moi.gyrationIn, 3)} in.`);
+  const values: MeasuredValue[] = [];
+  if (ctx.profile === 'kinetic') {
+    values.push({ key: 'moiLbIn2', label: 'Moment of inertia', value: moi.moiLbIn2, units: 'lb·in²', estimator: "Kinetic's estimate from the two kA values, written", r2: fit.r2, n: fit.n });
+  }
+  return analysis('FF_CHECK', { values, produces: ['moi'], notes, scatter, canon: { ...canon, moiLbIn2: moi.moiLbIn2 } });
 }
 
 function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
@@ -1096,20 +1216,24 @@ function analyzeHeadingId(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const power = num(run.values.power) || 0.4;
   const { t, v } = phaseRows(run, 0, num(run.values.spinS) || 1.2, 'w');
   if (t.length < 15) return refused('HEADING_ID', 'Too few samples were recorded during the spin. Run it again.');
-  const r = foresightHeadingId(t, v, { power });
+  const fc = resolveFollowerConstants(ctx.tuner);
+  const r = foresightHeadingId(t, v, { power, alpha: fc.headingAlpha });
   if (!r.ok) return refused('HEADING_ID', r.reason ?? 'The identification failed.');
   const values: MeasuredValue[] = [];
   if (ctx.profile === 'pedro3') values.push({ key: 'headingFeedback.kP', label: 'Heading kP', value: r.headingKp, units: 'power per rad', estimator: PEDRO, r2: r.modelR2 });
-  return analysis('HEADING_ID', {
-    values,
-    produces: ['headingId'],
-    notes: [`K ${fmtValue(r.K, 4)} rad/s per power, τ ${fmtValue(r.tau, 3)} s; Kinetic check: the fitted curve matches with R² ${fmtValue(r.modelR2, 4)}.`],
-  });
+  const notes = [`K ${fmtValue(r.K, 4)} rad/s per power, τ ${fmtValue(r.tau, 3)} s; Kinetic check: the fitted curve matches with R² ${fmtValue(r.modelR2, 4)}.`];
+  // α and ζ in words (§3.6), and on Pedro Pathing 3 the note when Kinetic could not identify the team's tuner copy.
+  if (ctx.profile === 'pedro3') {
+    notes.push(headingAlphaText(fc.headingAlpha, r.tau, fc.by === 'unmatched' ? undefined : fc.file?.replace(/\.java$/i, '')));
+    if (fc.note) notes.push(fc.note);
+  }
+  return analysis('HEADING_ID', { values, produces: ['headingId'], notes });
 }
 
 function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const power = num(run.values.power) || 0.4;
   const moveS = num(ctx.params?.moveS) || 1.2;
+  const fc = resolveFollowerConstants(ctx.tuner);
   const values: MeasuredValue[] = [];
   const notes: string[] = [];
   const axes: ['forward' | 'strafe', number, string][] = [
@@ -1121,7 +1245,7 @@ function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis
     if (axis === 'strafe' && ctx.drive === 'tank') continue;
     const { t, v } = phaseRows(run, phase, moveS, col);
     if (t.length < 15) continue;
-    const r = foresightTranslationalId(t, v, { axis, power });
+    const r = foresightTranslationalId(t, v, { axis, power, primaryAlpha: fc.primaryAlpha, secondaryAlpha: fc.secondaryAlpha, breakpointIn: fc.breakpointIn, brakeRatio: fc.brakeKvRatio });
     if (!r.ok) {
       notes.push(`${axis === 'forward' ? 'Forward' : 'Strafe'}: ${r.reason}`);
       continue;
@@ -1130,8 +1254,8 @@ function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis
     const m = axis === 'forward' ? 'forwardTranslational' : 'strafeTranslational';
     const label = axis === 'forward' ? 'Forward' : 'Strafe';
     if (ctx.profile === 'pedro3') {
-      values.push({ key: `${m}.secondary`, label: `${label} kP below 2.5 in`, value: r.secondaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
-      values.push({ key: `${m}.primary`, label: `${label} kP from 2.5 in`, value: r.primaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
+      values.push({ key: `${m}.secondary`, label: `${label} kP below ${r.breakpointIn} in`, value: r.secondaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
+      values.push({ key: `${m}.primary`, label: `${label} kP from ${r.breakpointIn} in`, value: r.primaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
       if (axis === 'forward') {
         values.push({ key: 'coast.kV', label: 'Coast kV', value: r.coastKv, units: 'power per in/s', estimator: PEDRO, r2: r.primary.modelR2 });
         values.push({ key: 'brake.kV', label: 'Brake kV', value: r.brakeKv, units: 'power per in/s', estimator: PEDRO, r2: r.primary.modelR2 });

@@ -248,7 +248,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 
 ## The Device Tester stopped
 
-The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the motor run buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
 
 | The banner starts with | What happened | What to do |
 |---|---|---|
@@ -261,10 +261,24 @@ The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fa
 
 1. Fix the cause. Keep the robot on blocks.
 2. Press **Clear** on the banner. It clears the fault and enables a disabled motor again.
-3. Hold the motor again, at a lower power first.
+3. Run the motor again, at a lower power first (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)).
 4. Clear **Test stopped** on the Hubs card when you are done.
 
-Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while you hold its button.
+Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while it runs.
+
+### A timed run stops early or does not start
+
+A motor's **Run** button starts a 3 s countdown, then runs the motor for its run time (see [Running a motor by yourself](hardware.md#running-a-motor-by-yourself)). The run view says why it ended:
+
+| The run view says | What it means and what to do |
+|---|---|
+| **Canceled** | A key, a click, or a change of window came during the countdown. Nothing was sent to the robot. Press **Run** again and keep your hands off the laptop until the motor stops. |
+| **Stopped** with a key or a click | Any key, Space included, or any click stops a running motor. This is on purpose, so one person can always stop it. |
+| **Stopped: Kinetic lost focus**, or **the Kinetic window was hidden** | Another window took focus (a notification, a chat app), or Kinetic was minimized. Close the other app, click Kinetic, and run again. |
+| **Not started**: **Click the Kinetic window first.** | Kinetic was not the active window when the countdown reached 0. Click it, then press **Run**. |
+| **Not started**: **Start the Device Tester first.** | The tester OpMode stopped. Press **Start Device Tester**. |
+| **Fault** | The guard tripped while it ran: see the table above. |
+| The **Run** button is off | Practice stopping once first (the **Practice stopping** button on the card), or the tester is not running, or a fault is waiting for **Clear**. |
 
 ## Test Day says Kinetic cannot check a step
 
@@ -408,6 +422,21 @@ Mac builds that are not signed with an Apple Developer ID cannot replace themsel
 ## The robot is drawn off the field, shifted, or turned
 
 Kinetic is reading your poses in the wrong field frame. Without a frame named in the code, it assumes Pedro (0 to 144 in, origin in a corner). For Road Runner, OTOS, and other FTC-frame poses (origin at the field center), add `Kinetic.setFieldFrame("ftc")` to your code, or set **Settings > Project > Field and robot > Field frame** to **FTC field frame**. A robot outline of the wrong size: `Kinetic.setRobotSize(widthIn, lengthIn)`, or the robot size in the same card. See [Field frames](robot-api.md#field-frames).
+
+## The 3D view or a CAD import does not work
+
+| What you see | What to do |
+|---|---|
+| **The 3D view cannot start on this computer** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
+| The 3D view is slow, or the laptop gets hot | Set **Render mode** to **Low power**, close other 3D views (a **3D Field** card on the dashboard has its own), and import the robot at **Low** quality. On battery, the view uses Low power by itself. |
+| **This file may need more memory than is free** | Close other apps and import again, or choose **Import anyway** and keep Kinetic open until it ends. A smaller file helps more: export the robot without fasteners and small hardware. |
+| A STEP file over 200 MB is refused | Export the robot without fasteners and small hardware, export only the parts you need to see, or export it as STL. |
+| STEP or IGES is not offered | These need the Kinetic desktop app. In a browser, export the model as STL, OBJ, glTF, or 3MF. |
+| The official field import is slow | It takes about 1.5 minutes and 2 GB of memory. Close other apps first; **Cancel** saves nothing. |
+| A model over 5 MB warns when you save it | It ships inside the robot app. Import it again at **Low** quality, then save. |
+| `KineticRobot.poi` returns `null` | The robot app has no `robot3d.json`, or no point has that name. Save the model (or export `robot3d.json`) into `TeamCode/src/main/assets/kinetic/robot/` and deploy, and check the name in **Points of interest**. A file that cannot be read gives one line in the robot log. |
+
+See [3D Field](field-3d.md).
 
 ## Values saved on the robot
 

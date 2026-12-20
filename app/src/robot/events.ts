@@ -18,6 +18,7 @@
  *     other two, with the pure mark makers `gainMark`, `testMarksBetween`, and `addRobotLogMarks`.
  *   - `setReplayMarks` / `useReplayMarks`: the marks of the recording being replayed, for the replay bar (the robot store's
  *     replay state carries no marks). The Logs page sets them right before `startReplay` and clears them when replay ends.
+ *     `setReplayPhaseMarks` / `useReplayPhaseMarks`: the phase marks the bar's bands and jumps use (G47 phase sources).
  * And the one marker renderer (item 7b plan S7b), at the end of this file:
  *   - `MARK_KIND_COLORS` / `MARK_KIND_PRIORITY`: how each kind is drawn (a color token with 3:1 on every plot surface in
  *     both themes, and which labels win when they compete for room). A mark is never shown by color alone: it has a
@@ -578,14 +579,33 @@ function replayChanged() {
 /** Sets the marks of the recording about to be replayed (call right before `startReplay`). */
 export function setReplayMarks(marks: readonly RecordingMark[]): void {
   replayMarks = marks.length ? marks : EMPTY;
+  replayPhaseMarks = null; // a new replay's phases come from its own marks until setReplayPhaseMarks says otherwise
   replayChanged();
 }
 
-/** Clears the replay marks (call when the robot source leaves replay). */
+/** Clears the replay marks and phase marks (call when the robot source leaves replay). */
 export function clearReplayMarks(): void {
-  if (replayMarks === EMPTY) return;
+  if (replayMarks === EMPTY && replayPhaseMarks === null) return;
   replayMarks = EMPTY;
+  replayPhaseMarks = null;
   replayChanged();
+}
+
+// G47 phase sources (field/3d/phaseSource.ts recordingPhaseMarks): the phase marks the replay bar draws its bands and
+// phase jumps from. A recording's own practice phase marks, else ones made from its Match/Phase entry, else from its
+// OpMode runs and the season timing; the Logs page sets them right after setReplayMarks. Unset, the bar uses the
+// replay marks themselves.
+let replayPhaseMarks: readonly RecordingMark[] | null = null;
+
+/** Sets the phase marks of the recording about to be replayed (null: use its replay marks). */
+export function setReplayPhaseMarks(marks: readonly RecordingMark[] | null): void {
+  replayPhaseMarks = marks;
+  replayChanged();
+}
+
+/** The phase marks of the replay: the ones set by setReplayPhaseMarks, else the replay marks. */
+export function getReplayPhaseMarks(): readonly RecordingMark[] {
+  return replayPhaseMarks ?? replayMarks;
 }
 
 /** The marks of the recording being replayed (empty when none). */
@@ -603,6 +623,11 @@ function subscribeReplayMarks(listener: () => void): () => void {
 /** React hook: the marks of the recording being replayed; re-renders when they change. */
 export function useReplayMarks(): readonly RecordingMark[] {
   return useSyncExternalStore(subscribeReplayMarks, getReplayMarks, getReplayMarks);
+}
+
+/** React hook: the phase marks of the replay (getReplayPhaseMarks); re-renders when they change. */
+export function useReplayPhaseMarks(): readonly RecordingMark[] {
+  return useSyncExternalStore(subscribeReplayMarks, getReplayPhaseMarks, getReplayPhaseMarks);
 }
 
 // ------------------------------------------------------------------------------------------------ the one renderer

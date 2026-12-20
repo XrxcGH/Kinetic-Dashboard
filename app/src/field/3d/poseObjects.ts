@@ -12,18 +12,26 @@
 //   "Target pose", "Start pose") and color, so a ghost is never told apart by color alone. The vision ghost fades and
 //   hides as the caller says (`ghostState`: pass the Field widget's rule from a page; `field/` never imports widgets).
 // - The robot itself is a `robotMesh.ts` `RobotMesh` (model or box) owned by `PoseObjects`.
+// - The 3D pose source (r3-posesrc, QB-G46 and G47): `poseRank.ts` `poseSource3d` may name another main pose and a
+//   second pose (the ghost: G47's estimate when the truth is the main robot). The ghost is a dimmed copy of the robot
+//   shown (the imported model, else the box), so it reads as the same robot at another pose; the legend on the page
+//   says which is which. The copy shares the robot's geometry and holds its own see-through materials.
+// - Actual and estimate (f-pose, field/poseStyle.ts, the same look as the 2D field): when the pose source pairs them
+//   (`paired`), the main robot is the actual pose and the copy its estimate, labeled with poseStyle's words. The copy
+//   is ESTIMATE_OPACITY see-through and carries a dashed outline of the robot box, like the 2D estimate.
 //
 // The trail source has the shape of `robot/poseTrail.ts`'s exports (`getTrail`, `getStartPose`), so a page passes that
 // module; this file never imports it at run time (it listens to the robot store), which keeps it node-importable: three's
 // DOM-free classes and pure modules only, relative runtime imports with .ts.
 import {
-  BoxGeometry, BufferGeometry, EdgesGeometry, Float32BufferAttribute, Group, Line, LineBasicMaterial, LineDashedMaterial,
-  LineLoop, LineSegments, type Object3D,
+  BoxGeometry, BufferGeometry, EdgesGeometry, Float32BufferAttribute, Group, InstancedMesh, Line, LineBasicMaterial, LineDashedMaterial,
+  LineLoop, LineSegments, Mesh, type Color, type Material, type Object3D,
 } from 'three';
 import { AUTO_TOPICS, resolveRoleTopic, type TopicInfo } from '../../../shared/protocol.ts';
 import type { Palette } from '../../lib/canvas.ts';
-import { autoCompareTopic, mainPoseTopic } from '../../robot/poseRank.ts';
+import { autoCompareTopic, poseSource3d } from '../../robot/poseRank.ts';
 import type { PosePoint } from '../../robot/poseTrail.ts';
+import { ESTIMATE_LINE_OPACITY, ESTIMATE_OPACITY, POSE_KIND_WORD } from '../poseStyle.ts';
 import { asFieldFrame } from '../routePlan.ts';
 import type { LayerImpl } from './layers.ts';
 import { disposeObject } from './renderer.ts';
@@ -35,7 +43,8 @@ import { frameToWorld, poseMatrix, poseToWorld, type FieldFrame, type Mat4, type
 // ---------------------------------------------------------------------------------------------------------------
 
 export type GhostKind = 'vision' | 'target' | 'start';
-export type PoseObjectId = 'robot' | GhostKind;
+/** 'ghost': the second pose of the 3D pose source, drawn as a dimmed copy of the robot (r3-posesrc). */
+export type PoseObjectId = 'robot' | GhostKind | 'ghost';
 
 export const GHOST_KINDS: readonly GhostKind[] = ['vision', 'target', 'start'];
 
@@ -45,7 +54,11 @@ export const POSE_OBJECT_LABEL: Readonly<Record<PoseObjectId, string>> = {
   vision: 'Vision pose',
   target: 'Target pose',
   start: 'Start pose',
+  ghost: 'Ghost',
 };
+
+/** The opacity of the robot copy drawn at the ghost pose (r3-posesrc): the estimate's see-through body (poseStyle.ts). */
+export const MODEL_GHOST_OPACITY = ESTIMATE_OPACITY;
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -53,18 +66,32 @@ export interface PoseTopicChoice {
   main?: string;
   vision?: string;
   target?: string;
+  /** The second pose drawn as a dimmed robot copy (present only when there is one). */
+  ghost?: string;
+  /** The main pose is the actual pose and the ghost its estimate (present only when true; f-pose). */
+  paired?: boolean;
 }
 
-/** The pose topics: the main pose, the vision ghost's, and the target ghost's (a ghost is never the main pose). */
+/**
+ * The pose topics: the main pose (the 3D pose source, else poseRank's), the vision ghost's, the target ghost's, and
+ * the pose source's ghost. A ghost is never the main pose, and the robot copy wins over a dashed ghost on its topic.
+ */
 export function poseTopicsOf(topics: TopicMap, override: PoseTopicChoice = {}): PoseTopicChoice {
-  const main = override.main ?? mainPoseTopic(topics);
+  const source = poseSource3d(topics);
+  const main = override.main ?? source.main;
+  const ghost0 = override.ghost ?? source.ghost;
+  const ghost = ghost0 && ghost0 !== main ? ghost0 : undefined;
   const vision = override.vision ?? autoCompareTopic(topics);
   const target = override.target ?? resolveRoleTopic(topics, 'targetPose') ?? (topics[AUTO_TOPICS.target] ? AUTO_TOPICS.target : undefined);
-  return {
+  const out: PoseTopicChoice = {
     main,
-    vision: vision && vision !== main ? vision : undefined,
-    target: target && target !== main ? target : undefined,
+    vision: vision && vision !== main && vision !== ghost ? vision : undefined,
+    target: target && target !== main && target !== ghost ? target : undefined,
   };
+  if (ghost) out.ghost = ghost;
+  // the pairing holds only for the pose source's own main and ghost (an override names other poses)
+  if (ghost && source.paired && main === source.main && ghost === source.ghost) out.paired = true;
+  return out;
 }
 
 /** A pose value [x, y, heading?] (inches, radians) as a scene pose, or null when it is not one. */
@@ -119,12 +146,13 @@ export interface PoseObjectSpec {
   label: string;
 }
 
-function spec(id: PoseObjectId, topic: string, frame: FieldFrame, S: number, pose: ScenePose, alpha: number): PoseObjectSpec {
-  return { id, topic, frame, pose, matrix: poseMatrix(frame, S, pose), world: poseToWorld(frame, S, pose), alpha, label: POSE_OBJECT_LABEL[id] };
+function spec(id: PoseObjectId, topic: string, frame: FieldFrame, S: number, pose: ScenePose, alpha: number, label: string = POSE_OBJECT_LABEL[id]): PoseObjectSpec {
+  return { id, topic, frame, pose, matrix: poseMatrix(frame, S, pose), world: poseToWorld(frame, S, pose), alpha, label };
 }
 
 /**
- * The pose objects to draw now, robot first: the main pose, then the vision, target, and start ghosts that have a pose.
+ * The pose objects to draw now, robot first: the main pose, then the vision and target ghosts, the pose source's
+ * ghost (the robot copy), and the start ghost, each that has a pose.
  * The start ghost is the main pose at the last OpMode start, in the main pose's frame.
  */
 export function poseObjectSpecs(input: PoseSceneInput, trails?: PoseTrailSource | null): PoseObjectSpec[] {
@@ -139,7 +167,7 @@ export function poseObjectSpecs(input: PoseSceneInput, trails?: PoseTrailSource 
   const main = choice.main;
   if (main) {
     const p = readPose(values[main]);
-    if (p) out.push(spec('robot', main, frameOf(main), S, p, 1));
+    if (p) out.push(spec('robot', main, frameOf(main), S, p, 1, choice.paired ? POSE_KIND_WORD.actual : undefined));
   }
   for (const kind of ['vision', 'target'] as const) {
     const topic = choice[kind];
@@ -148,6 +176,10 @@ export function poseObjectSpecs(input: PoseSceneInput, trails?: PoseTrailSource 
     if (!p) continue;
     const g = show(kind, topic);
     if (g.show) out.push(spec(kind, topic, frameOf(topic), S, p, g.alpha));
+  }
+  if (choice.ghost) {
+    const p = readPose(values[choice.ghost]);
+    if (p) out.push(spec('ghost', choice.ghost, frameOf(choice.ghost), S, p, 1, choice.paired ? POSE_KIND_WORD.estimate : undefined));
   }
   if (main && trails) {
     const sp = trails.getStartPose(main);
@@ -234,12 +266,18 @@ interface Ghost {
 }
 
 function buildGhost(kind: GhostKind, dims: RobotBoxDims, color: string): Ghost {
+  const g = dashedBox(`robot3d.ghost.${kind}`, dims, color, 1);
+  g.root.userData = { kind, label: POSE_OBJECT_LABEL[kind], topic: '' } satisfies GhostUserData;
+  return g;
+}
+
+/** A dashed outline of the robot box with its front marker (hidden until placed). */
+function dashedBox(name: string, dims: RobotBoxDims, color: string, opacity: number): Ghost {
   const root = new Group();
-  root.name = `robot3d.ghost.${kind}`;
+  root.name = name;
   root.matrixAutoUpdate = false;
   root.visible = false;
-  root.userData = { kind, label: POSE_OBJECT_LABEL[kind], topic: '' } satisfies GhostUserData;
-  const mat = () => new LineDashedMaterial({ color, dashSize: 2, gapSize: 1.25, transparent: true });
+  const mat = () => new LineDashedMaterial({ color, dashSize: 2, gapSize: 1.25, transparent: true, opacity });
   const box = new BoxGeometry(dims.outer.l, dims.outer.w, dims.heightIn);
   const edges = new LineSegments(new EdgesGeometry(box), mat());
   box.dispose();
@@ -253,6 +291,89 @@ function buildGhost(kind: GhostKind, dims: RobotBoxDims, color: string): Ghost {
   front.name = `${root.name}.front`;
   root.add(edges, front);
   return { root, materials: [edges.material as LineDashedMaterial, front.material as LineDashedMaterial] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The robot copy at the ghost pose (r3-posesrc; three.js, no DOM)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A source material and its dimmed copy (the copy follows the source's color: an alliance or theme change). */
+export interface DimmedMaterial {
+  from: Material;
+  to: Material;
+}
+
+/** Data on the robot copy (`object.userData`), for labels and tests. */
+export interface ModelGhostUserData {
+  label: string;
+  topic: string;
+}
+
+/**
+ * A see-through copy of a robot (`RobotMesh.root`): the same tree of meshes and lines on the same geometry, each
+ * material cloned with `opacity` times its own and no depth writes, so the robot behind it stays visible. The copy
+ * never owns geometry or textures: free it with `freeDimmedCopy`, never `disposeObject`.
+ */
+export function dimmedRobotCopy(src: Object3D, opacity = MODEL_GHOST_OPACITY): { root: Group; materials: DimmedMaterial[] } {
+  const materials: DimmedMaterial[] = [];
+  const made = new Map<Material, Material>();
+  const dim = (m: Material): Material => {
+    const hit = made.get(m);
+    if (hit) return hit;
+    const to = m.clone();
+    to.transparent = true;
+    to.opacity = m.opacity * opacity;
+    to.depthWrite = false;
+    made.set(m, to);
+    materials.push({ from: m, to });
+    return to;
+  };
+  const copy = (o: Object3D): Object3D => {
+    const drawn = o as Mesh;
+    let c: Object3D;
+    if ((drawn as Mesh).isMesh || (o as Line).isLine) {
+      const mat = Array.isArray(drawn.material) ? drawn.material.map(dim) : dim(drawn.material);
+      const geo = drawn.geometry;
+      if ((o as InstancedMesh).isInstancedMesh) {
+        const inst = new InstancedMesh(geo, mat, (o as InstancedMesh).count);
+        inst.instanceMatrix = (o as InstancedMesh).instanceMatrix;
+        c = inst;
+      } else if ((drawn as Mesh).isMesh) c = new Mesh(geo, mat);
+      else if ((o as LineSegments).isLineSegments) c = new LineSegments(geo, mat);
+      else if ((o as LineLoop).isLineLoop) c = new LineLoop(geo, mat);
+      else c = new Line(geo, mat);
+    } else c = new Group();
+    c.name = o.name;
+    c.visible = o.visible;
+    c.renderOrder = o.renderOrder;
+    c.matrixAutoUpdate = o.matrixAutoUpdate;
+    c.position.copy(o.position);
+    c.quaternion.copy(o.quaternion);
+    c.scale.copy(o.scale);
+    c.matrix.copy(o.matrix);
+    for (const child of o.children) c.add(copy(child));
+    return c;
+  };
+  const root = new Group();
+  root.matrixAutoUpdate = false;
+  for (const child of src.children) root.add(copy(child));
+  return { root, materials };
+}
+
+/** Takes a robot copy out of the scene and frees its own materials (the geometry and textures stay the robot's). */
+export function freeDimmedCopy(copy: { root: Group; materials: readonly DimmedMaterial[] }): void {
+  copy.root.removeFromParent();
+  for (const m of copy.materials) m.to.dispose();
+  copy.root.clear();
+}
+
+/** The copies take their sources' colors now (an alliance or theme change recolors the robot in place). */
+function syncDimmedColors(materials: readonly DimmedMaterial[]): void {
+  for (const { from, to } of materials) {
+    const a = (from as Material & { color?: Color }).color;
+    const b = (to as Material & { color?: Color }).color;
+    if (a?.isColor && b?.isColor && !b.equals(a)) b.copy(a);
+  }
 }
 
 export interface PoseObjectsOptions {
@@ -274,6 +395,10 @@ export class PoseObjects {
   readonly ghostGroup = new Group();
   readonly trailGroup = new Group();
   private robotMesh: RobotMesh | null = null;
+  /** The dimmed copy of `robotMesh` at the ghost pose (built when first needed). */
+  private copy: { of: RobotMesh; root: Group; materials: DimmedMaterial[] } | null = null;
+  /** The estimate's dashed outline at the ghost pose, beside the copy (built when first needed; f-pose). */
+  private outline: Ghost | null = null;
   private dims: RobotBoxDims;
   private colors: PoseColors;
   private ghosts = new Map<GhostKind, Ghost>();
@@ -310,6 +435,7 @@ export class PoseObjects {
   /** Replaces the robot (model or box) and frees the old one. */
   setRobot(mesh: RobotMesh | null): void {
     if (this.robotMesh === mesh) return;
+    this.freeCopy();
     this.robotMesh?.dispose();
     this.robotMesh = mesh;
     if (mesh) {
@@ -322,12 +448,14 @@ export class PoseObjects {
   setDims(dims: RobotBoxDims): void {
     this.dims = dims;
     this.buildGhosts();
+    this.freeOutline();
   }
 
   /** Recolors the ghosts and the trail in place (a theme change). */
   setColors(colors: PoseColors): void {
     this.colors = colors;
     for (const [kind, g] of this.ghosts) for (const m of g.materials) m.color.set(colors[kind]);
+    for (const m of this.outline?.materials ?? []) m.color.set(colors.trail);
     (this.trailLine.material as LineBasicMaterial).color.set(colors.trail);
   }
 
@@ -346,6 +474,53 @@ export class PoseObjects {
     return this.trailLine;
   }
 
+  /** The dimmed robot copy at the ghost pose, or null before one was needed (for tests and labels). */
+  get modelGhost(): Group | null {
+    return this.copy?.root ?? null;
+  }
+
+  /** The dashed outline drawn with the robot copy, or null before one was needed (for tests). */
+  get modelGhostOutline(): Group | null {
+    return this.outline?.root ?? null;
+  }
+
+  private ghostOutline(): Group {
+    if (!this.outline) {
+      this.outline = dashedBox('robot3d.ghost.model.outline', this.dims, this.colors.trail, ESTIMATE_LINE_OPACITY);
+      this.ghostGroup.add(this.outline.root);
+    }
+    return this.outline.root;
+  }
+
+  private freeOutline() {
+    if (!this.outline) return;
+    this.outline.root.removeFromParent();
+    disposeObject(this.outline.root);
+    this.outline = null;
+  }
+
+  /** The robot copy for the ghost pose, built from the robot shown when first needed or after the robot changed. */
+  private ghostCopy(): Group | null {
+    const robot = this.robotMesh;
+    if (!robot) return null;
+    if (this.copy?.of !== robot) {
+      this.freeCopy();
+      const c = dimmedRobotCopy(robot.root);
+      c.root.name = 'robot3d.ghost.model';
+      c.root.visible = false;
+      c.root.userData = { label: POSE_OBJECT_LABEL.ghost, topic: '' } satisfies ModelGhostUserData;
+      this.copy = { of: robot, ...c };
+      this.ghostGroup.add(c.root);
+    }
+    return this.copy.root;
+  }
+
+  private freeCopy() {
+    if (!this.copy) return;
+    freeDimmedCopy(this.copy);
+    this.copy = null;
+  }
+
   /** Places the robot, the ghosts, and the trail. Returns what is drawn now (for labels and readouts). */
   update(input: PoseSceneInput, trails?: PoseTrailSource | null): PoseObjectSpec[] {
     if (this.disposed) return [];
@@ -361,6 +536,21 @@ export class PoseObjects {
         }
         continue;
       }
+      if (s.id === 'ghost') {
+        const copy = this.ghostCopy();
+        if (copy && this.copy) {
+          copy.matrix.fromArray(s.matrix);
+          copy.matrixWorldNeedsUpdate = true;
+          copy.visible = true;
+          (copy.userData as ModelGhostUserData).topic = s.topic;
+          syncDimmedColors(this.copy.materials);
+          const line = this.ghostOutline();
+          line.matrix.fromArray(s.matrix);
+          line.matrixWorldNeedsUpdate = true;
+          line.visible = true;
+        }
+        continue;
+      }
       const g = this.ghosts.get(s.id);
       if (!g) continue;
       g.root.matrix.fromArray(s.matrix);
@@ -371,6 +561,8 @@ export class PoseObjects {
     }
     if (robot && !placed.has('robot')) robot.root.visible = false;
     for (const [kind, g] of this.ghosts) if (!placed.has(kind)) g.root.visible = false;
+    if (this.copy && !placed.has('ghost')) this.copy.root.visible = false;
+    if (this.outline && !(placed.has('ghost') && this.copy)) this.outline.root.visible = false;
     this.updateTrail(input, trails, specs);
     return specs;
   }
@@ -416,6 +608,8 @@ export class PoseObjects {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.freeCopy();
+    this.freeOutline();
     this.robotMesh?.dispose();
     this.robotMesh = null;
     // the groups may sit under a layer registry's root rather than ours

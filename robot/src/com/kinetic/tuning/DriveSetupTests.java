@@ -11,12 +11,12 @@ import java.util.Map;
 
 /**
  * Setup and localizer tests (DRIVE-TUNING-SPEC §3.2, §3.3, §3.5): IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL,
- * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD (Phase 3). Each streams its readings; the app does
- * the math (axis and sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the
- * motors at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result
- * then keeps everything measured so far (with {@code stopped: true}). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5 Phase C) a
- * push ends by the push end rule instead ({@link PushRule}), DIRECTIONS skips the stall and frozen-localizer rules
- * (on blocks the wheels spin in the air), and LOCALIZATION takes its marks from a person's A. Package-private.
+ * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD (Phase 3). Each streams its readings; the app does the
+ * math (axis and sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the motors
+ * at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result then keeps
+ * everything measured so far (with {@code stopped: true}). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5
+ * Phase C) a push ends by the push end rule instead ({@link PushRule}), DIRECTIONS skips the stall and frozen-localizer
+ * rules (on blocks the wheels spin in the air), and LOCALIZATION takes its marks from a person's A. Package-private.
  */
 final class DriveSetupTests {
     private DriveSetupTests() {

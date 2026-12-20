@@ -45,6 +45,8 @@ CLAUDE.local.md
 *.stp
 field-cad*.zip
 **/official-field*
+**/field-cad/
+**/cad-cache/
 
 # ---- Stray screenshots from debugging (app/build/icon.png is unaffected) ----
 /app/*.png

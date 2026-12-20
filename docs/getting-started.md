@@ -64,7 +64,7 @@ From top to bottom, the window has:
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
 | **Side menu** (left) | The pages below. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
-| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the mode button (it switches between Ink, the dark mode, and Paper, the light mode). |
+| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between Ink, the dark mode, and Paper, the light mode). |
 | **Page** | The page you opened. |
 | **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), an update chip when a new version is ready, and the app version, on every page. The connection bar above shows the robot, its OpMode, the latency, and the battery, so the status bar does not repeat them. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
 
@@ -80,6 +80,7 @@ From top to bottom, the window has:
 | **Autos & Field** | Pick a route, run the auto, and watch the robot on the field. |
 | **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
 | **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
+| **3D Field** | The field, the robot, and its routes in 3D, live, from the simulator, or from a recording; import the robot's CAD model and measure points on it that your code reads. See [3D Field](field-3d.md). |
 | **Code Editor** | Edit your robot code in Kinetic: Java with suggestions and wavy error lines, a compile Check, Markdown as a document (and PDF), and images. See [Code Editor](code-editor.md). |
 | **Code & Deploy** | Get code (GitHub, a folder, or the robot), switch branches or test an older commit, build, and deploy (Android Studio projects). See [Code & Deploy](code-deploy.md). |
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the Robot Controller console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
@@ -118,7 +119,7 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 ## 5. Try it without a robot
 
-The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that sees AprilTags only when facing the goal, the `DemoConstants` tunables, and a hardware list.
+The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that reports the goal's AprilTags that its camera would see from where the robot is, the `DemoConstants` tunables, and a hardware list.
 
 ```powershell
 cd Kinetic-Dashboard/robot/sim
@@ -143,6 +144,7 @@ You can install the app and use parts of it before the library is in your robot 
 - **Dashboard** layouts: arrange tabs and cards, and save and load layout files.
 - **Controllers** with the **This laptop** source: test a controller plugged into the laptop, label its buttons, and export the controller sheet.
 - **Auto Builder**: draw paths and autos, save them in your project folder, and export them as PNG images.
+- **3D Field**: import the robot's CAD model, place and export points of interest, play `.wpilog` files and recordings in 3D, and run your project's simulator (desktop app).
 - **Help** and **Settings**.
 
 **Needs the library on the robot:**

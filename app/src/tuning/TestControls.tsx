@@ -21,10 +21,15 @@
 // click, STOP, blur, a hidden page, leaving the page, unmount, the stale gamepad stop, and the frozen-position watchdog
 // with the stalled-stream stop.  Hand runs and band-view (live edit) runs: Esc, STOP, blur, hidden, leave, and unmount.
 // Every guard is enforced on the robot; this mirrors it.
+// The robot's solo rules (SOLO-TESTING-SPEC §5 Phase C; tuning/soloRun.ts): every start sends how it was started
+// (testStart params.run) to a robot whose library reads it.  While the robot waits for a gamepad answer (the A before a
+// trial, a check-in, or keep, again, or discard after a result), the run view shows its prompt, and the time shown
+// stands still during the A wait and the review.  In the simulator only, small A, X, and B buttons answer it.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
 import type { TestTarget } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { useNav } from '../lib/nav';
+import { useRobot } from '../robot/store';
 import {
   faultTitle,
   isTestActive,
@@ -78,7 +83,8 @@ import {
 import { getRunSettings, holdRunBusy, hubInHandThisSession, markHubInHand, practicedThisSession, useRunSettings } from './runSettings';
 import { playCue } from './runCues';
 import type { StartFn } from './runSequence';
-import { padReal, padStale, remoteLastAt, useRemote, useRemoteStatus } from './useGamepadRemote';
+import { padReal, padStale, pressSimButton, remoteLastAt, useRemote, useRemoteStatus } from './useGamepadRemote';
+import { createPauseClock, promptKeys, promptLine, promptPauses, robotRulesOn, runParamsFor, soloPrompt, soloRunLevel } from './soloRun';
 import { useCountdown, type CancelInput } from './useCountdown';
 import { RunOverlay } from './RunOverlay';
 import { RunOptions } from './RunOptions';
@@ -201,6 +207,8 @@ interface Captured {
   startKey: string | null;
   /** The page it started on (leaving it stops the run). */
   page: string;
+  /** The countdown run before testStart (s; 0 for none): sent in params.run. */
+  countdownS: number;
 }
 
 function legendOf(c: Captured): LegendKind {
@@ -429,6 +437,15 @@ export function TestControls({
 
   // The push cue: the robot's phase leaves "waiting for a push".
   const phaseView = plainPhase(ownActive ? state.message : null);
+  // The robot's prompt (its solo rules), and the time shown with its A wait and review left out.
+  const robotLevel = useRobot((s) => soloRunLevel(s.hello));
+  const simulator = useRobot((s) => s.hello?.robot?.sim === true);
+  const robotOn = robotRulesOn(robotLevel);
+  const runRules = ownActive && robotRulesOn(state.soloLevel);
+  const robotPrompt = runRules ? soloPrompt(state.message) : null;
+  const pauseClock = useRef<{ run: number | null; clock: ReturnType<typeof createPauseClock> }>({ run: null, clock: createPauseClock() });
+  if (ownActive && pauseClock.current.run !== state.startedAt) pauseClock.current = { run: state.startedAt, clock: createPauseClock() };
+  const shownElapsed = ownActive ? pauseClock.current.clock.update(state.elapsedS, promptPauses(robotPrompt)) : undefined;
   const prevPhase = useRef(phaseView.state);
   useEffect(() => {
     if (prevPhase.current === 'push' && phaseView.state !== 'push') playCue('push', getRunSettings());
@@ -470,6 +487,7 @@ export function TestControls({
       stalePad: source === 'gamepad' ? (padSlot ?? rs.pad) : k === 'walk' && rs.ready ? rs.pad : null,
       startKey,
       page: useNav.getState().page,
+      countdownS: 0,
     };
   }
 
@@ -540,6 +558,7 @@ export function TestControls({
     setPrompt(null);
     const c = captureFor(source, title, opts.startKey ?? null, opts.pad ?? null);
     const seconds = Math.max(countdownSeconds(k, source, getRunSettings()), opts.minCountdownS ?? 0);
+    c.countdownS = seconds;
     endedRef.current = false;
     own.current = null;
     ownCap.current = null;
@@ -576,7 +595,8 @@ export function TestControls({
     }
     const before = testSession.getState().startedAt;
     const latched = isPoweredKind(c.kind);
-    const started = testSession.start(c.spec, latched ? { holdToRun: true, latch: true } : { holdToRun: false });
+    const run = runParamsFor(c.spec, c.kind, false, c.countdownS);
+    const started = testSession.start(c.spec, latched ? { holdToRun: true, latch: true, run } : { holdToRun: false, run });
     const s = testSession.getState();
     if (s.phase === 'starting' && s.startedAt !== before) {
       own.current = s.startedAt;
@@ -609,7 +629,7 @@ export function TestControls({
   // ---------------------------------------------------------------------------------------------- hold path (today's code)
   function start(hold: boolean) {
     if (!spec) return;
-    testSession.start(spec, { holdToRun: hold }).catch((e: unknown) => onStartError?.(e instanceof Error ? e : new Error(String(e))));
+    testSession.start(spec, { holdToRun: hold, run: runParamsFor(spec, kind, true, 0) }).catch((e: unknown) => onStartError?.(e instanceof Error ? e : new Error(String(e))));
   }
 
   function press() {
@@ -703,7 +723,7 @@ export function TestControls({
     // a start that was refused (by the robot after testStart, or before anything was sent) reads "Not started"; only a
     // countdown that was called off reads "Canceled"
     else if (ended) view = ended.end === 'done' ? 'done' : ended.end === 'fault' ? 'fault' : ended.end === 'stopped' ? 'stopped' : ended.end === 'refused' ? 'refused' : 'cancelled';
-    else view = phaseView.state;
+    else view = promptPauses(robotPrompt) ? 'waiting' : phaseView.state;
   }
   const lines = cap ? [...cap.lines, ...(unguarded ? [UNGUARDED_LINE] : [])] : [];
 
@@ -832,22 +852,24 @@ export function TestControls({
         </div>
       )}
 
-      <p className="tc-hint">{hintFor(kind, holdPath, remote.stops)}</p>
+      <p className="tc-hint">{hintFor(kind, holdPath, remote.stops || robotOn, robotOn)}</p>
 
       {cap && view && (
         <RunOverlay
           mode={cap.band ? 'band' : 'full'}
           state={view}
           title={cap.title}
-          instruction={view === 'counting' ? countdownInstruction(cap) : runInstruction(view, phaseView, cap.instruction)}
+          instruction={view === 'counting' ? countdownInstruction(cap) : (promptLine(robotPrompt) ?? runInstruction(view, phaseView, cap.instruction))}
           keyNumber={keyNumber}
           secondsLeft={countdown.secondsLeft}
-          elapsedS={ownActive ? state.elapsedS : undefined}
+          elapsedS={shownElapsed}
           capS={cap.budgetS}
           legend={legendOf(cap)}
           reason={ended?.reason ?? null}
           lines={view === 'counting' || ownActive ? lines : []}
           space={cap.space}
+          robotStops={runRules}
+          answers={simulator && robotPrompt ? { keys: promptKeys(robotPrompt), onAnswer: pressSimButton } : null}
           onStop={() => (counting ? countdown.cancel() : testSession.stop(STOP_REASON_BUTTON))}
           onDismiss={dismiss}
         />

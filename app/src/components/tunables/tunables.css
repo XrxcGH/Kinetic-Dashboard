@@ -974,9 +974,10 @@ input[type='range'].tn-range:disabled {
   display: grid;
   /* The name track grows to 380 px (long names wrap, never cut), then the editor, Default, and the Revert icon follow
      right after it; a wider row leaves its spare width after them, in the last track, so a name stays near its value.
-     The tracks do not depend on content, so the columns line up from row to row. */
+     The tracks do not depend on content, so the columns line up from row to row. The actions cell also takes the
+     spare track, so the row's right padding stays its own while that track is 0 px wide (no trailing gap). */
   grid-template-columns: minmax(240px, 380px) 244px minmax(150px, 220px) 36px minmax(0, 1fr);
-  grid-template-areas: 'name edit status act .';
+  grid-template-areas: 'name edit status act act';
   align-items: center;
   gap: 6px 16px;
   padding: 10px 12px 10px 16px;
@@ -1021,7 +1022,7 @@ input[type='range'].tn-range:disabled {
 }
 .tn-row.wide {
   grid-template-areas:
-    'name name status act .'
+    'name name status act act'
     'edit edit edit edit edit';
 }
 .tn-row.ro {
@@ -1177,9 +1178,11 @@ input[type='range'].tn-range:disabled {
 }
 .tn-actions {
   grid-area: act;
-  display: flex;
+  /* The Revert icon keeps the right of the first 36 px (the act track); the rest of the cell is the spare track. */
+  display: grid;
+  grid-template-columns: 36px;
   align-items: center;
-  justify-content: flex-end;
+  justify-items: end;
 }
 /* Nothing to revert: hidden (not focusable), but its track stays so the rows keep their columns. */
 .tn-actions .btn.tn-revert.idle {
@@ -1195,6 +1198,9 @@ input[type='range'].tn-range:disabled {
       'name act'
       'edit edit'
       'status status';
+  }
+  .tn-actions {
+    grid-template-columns: auto;
   }
   .tn-status-cell {
     flex-direction: row;

@@ -43,6 +43,12 @@ export interface FieldConfig {
   rotation: Rotation;
   mirror: boolean;
   /**
+   * A dashboard card's view: 'alliance' turns the field to the match-wide alliance's driver side (robot/alliance.ts),
+   * 'fixed' keeps `rotation` and `mirror`.  Absent: 'alliance' while the rotation and mirror are the defaults (0, no
+   * mirror), else 'fixed' (a saved card someone turned keeps its view).  See fieldViewMode.
+   */
+  view?: FieldViewMode;
+  /**
    * Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the Auto
    * Builder project's, else the app default, else 18 × 18.
    */
@@ -88,6 +94,44 @@ export interface FieldConfig {
   showReadout?: boolean;
   /** The info box in a field corner (pose source, vision ghost, reference).  Absent = on. */
   showPoseBox?: boolean;
+}
+
+// ------------------------------------------------------------------------------------------------ alliance view
+
+/** A Field card's view setting (FieldConfig.view). */
+export type FieldViewMode = 'alliance' | 'fixed';
+
+/** Where each alliance's drivers look from: the Autos page's "Red side" and "Blue side" views. */
+export const ALLIANCE_VIEWS: Readonly<Record<'red' | 'blue', { rotation: Rotation; mirror: boolean }>> = {
+  red: { rotation: 90, mirror: false },
+  blue: { rotation: 270, mirror: false },
+};
+
+/** The card's view: its setting, else 'alliance' while it has the default rotation and no mirror, else 'fixed'. */
+export function fieldViewMode(c: Pick<Partial<FieldConfig>, 'view' | 'rotation' | 'mirror'>): FieldViewMode {
+  if (c.view === 'alliance' || c.view === 'fixed') return c.view;
+  return (c.rotation ?? 0) === 0 && !c.mirror ? 'alliance' : 'fixed';
+}
+
+/** The config as the card shows it: following the alliance, the alliance's rotation and no mirror. */
+export function withAllianceView<C extends Pick<FieldConfig, 'view' | 'rotation' | 'mirror'>>(c: C, alliance: 'red' | 'blue'): C {
+  if (fieldViewMode(c) !== 'alliance') return c;
+  const v = ALLIANCE_VIEWS[alliance];
+  return c.rotation === v.rotation && c.mirror === v.mirror ? c : { ...c, rotation: v.rotation, mirror: v.mirror };
+}
+
+/**
+ * A change from the card (its rotate and mirror tools) while it follows the alliance: the view it turns to becomes
+ * fixed, starting from what the card shows (`shown`), so a rotate or a mirror never jumps.  Other changes pass as they
+ * are.
+ */
+export function pinViewPatch(
+  c: Pick<FieldConfig, 'view' | 'rotation' | 'mirror'>,
+  shown: Pick<FieldConfig, 'rotation' | 'mirror'>,
+  patch: Partial<FieldConfig>,
+): Partial<FieldConfig> {
+  if (fieldViewMode(c) !== 'alliance' || (patch.rotation === undefined && patch.mirror === undefined) || patch.view) return patch;
+  return { ...patch, view: 'fixed', rotation: patch.rotation ?? shown.rotation, mirror: patch.mirror ?? shown.mirror };
 }
 
 // ------------------------------------------------------------------------------------------------ tools and readout
@@ -251,6 +295,18 @@ export function fieldPoseTopics(
     list = robots.length ? robots : ranked;
   }
   return compare ? list.filter((n) => n !== compare) : [...list];
+}
+
+/**
+ * The actual pose and its estimate among the poses a field draws (f-pose, field/poseStyle.ts): the actual pose
+ * (robot/poseRank.ts truthPoseTopic) when the list has it, and the first other pose of the list as its estimate (the
+ * ranked main pose in an automatic list).  Null when the list has no actual pose or nothing beside it, and the estimate
+ * is then drawn solid as before.
+ */
+export function fieldPosePair(poses: readonly string[], truth: string | undefined): { truth: string; estimate: string } | null {
+  if (!truth || !poses.includes(truth)) return null;
+  const estimate = poses.find((n) => n !== truth);
+  return estimate ? { truth, estimate } : null;
 }
 
 /** The validity topic of the ghost's camera (role visionValid in the pose's meta.group), when the robot publishes one. */

@@ -1,0 +1,62 @@
+/* The robot pose legend (poseLegend.tsx, poseStyle.ts) of the 2D field, the 3D page, and the 3D card. Theme tokens
+   only, so both modes and custom theme colors follow. The words carry the meaning; the swatches only repeat the look:
+   solid (actual), see-through and dashed (estimate), a dashed outline (measured). The entries wrap rather than clip. */
+.pose-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 0 4px;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* in a row of small controls (the 3D page and card): a pill as tall as they are */
+.pose-legend.chip {
+  display: inline-flex;
+  min-height: var(--control-h-sm, 28px);
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+}
+.pose-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pose-legend-key {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.pose-legend-word {
+  font-weight: 600;
+}
+.pose-legend-error {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pose-legend-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+.pose-legend-swatch.actual {
+  background: var(--text);
+  border: 1.5px solid var(--text);
+}
+.pose-legend-swatch.estimate {
+  background: color-mix(in srgb, var(--text) 35%, transparent);
+  border: 1.5px dashed var(--text-2);
+}
+.pose-legend-swatch.measured {
+  background: transparent;
+  border: 1.5px dashed var(--text-2);
+}

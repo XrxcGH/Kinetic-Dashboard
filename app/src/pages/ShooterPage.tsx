@@ -6,6 +6,8 @@
 // Under the shot table, the shot log by distance (plan item 10 S36): each bin's shots since the setup changed, and
 // "promote this bin to a row" once a bin reaches the hit-rate threshold; the table itself shows the stale tags and the
 // fit overlay.
+// The header's one "OpModes" menu (SOLO-TESTING-SPEC §4.8 Phase B; shooter/OpModesMenu.tsx) runs the shooter tuner and the
+// vision check OpModes; while one is in INIT or running, its name, state, and STOP stay in the header outside the menu.
 import { useId, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
 import type { WidgetSettingsProps } from '../dashboard/types';
@@ -23,9 +25,11 @@ import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type Trajector
 import { WidgetState } from '../widgets/basic/common';
 import { ShotSession, type SessionShot } from './shooter/ShotSession';
 import { useActiveSeason } from '../lib/season';
-import { usePracticeClock, usePracticeShotLink } from '../practice/clockStore';
-import { OpModeQuick } from '../components/OpModeRunner';
-import { HeadButton, Icon, PanelCard } from '../components/panelKit';
+import { usePracticeShotLink } from '../practice/clockStore';
+import { useMatchAlliance } from '../robot/alliance';
+import { OpModesMenu } from './shooter/OpModesMenu';
+import { quickRunNames } from './shooter/quickRun';
+import { HeadButton, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
 import { useShooterSources } from './shooter/shooterSources';
@@ -146,11 +150,11 @@ function QuickRunSettings({
     </label>
   );
   return (
-    <Modal title="Quick-run OpModes" onClose={onClose} width={520}>
+    <Modal title="Choose OpModes" onClose={onClose} width={520}>
       <div className="col" style={{ gap: 14 }}>
         <p className="hint" style={{ margin: 0 }}>
-          The page header gets INIT, START, and STOP buttons for these two OpModes when the robot has them. When it has no OpMode with the name, the page
-          picks the first one whose name fits.
+          The OpModes menu in the page header runs these two OpModes when the robot has them. When it has no OpMode with the name, the page picks the first
+          one whose name fits.
         </p>
         {field('Shooter tuner OpMode', tuner, setTuner, 'Used when it exists; otherwise the first OpMode with "tuner" and "shooter" or "flywheel" in its name.')}
         {field('Vision check OpMode', diag, setDiag, 'Used when it exists; otherwise the first OpMode with "diagnostic", "check", or "test" and "vision", "Limelight", or "camera" in its name.')}
@@ -228,7 +232,8 @@ export default function ShooterPage() {
   // practice match (match time and period; "+1" only once the Practice page's scorer is attached).
   const seasonPack = useActiveSeason().pack;
   const practiceLink = usePracticeShotLink<SessionShot>();
-  const practiceAlliance = usePracticeClock((s) => s.alliance);
+  // The match-wide alliance (the connection bar's chip) for the launch-area check.
+  const matchAlliance = useMatchAlliance();
 
   const src = useShooterSources(ll.prefix);
   const connected = useRobot((s) => s.status === 'connected');
@@ -260,11 +265,7 @@ export default function ShooterPage() {
           <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
           <div className="toolbar">
             <HeldReadout pack={seasonPack} />
-            <OpModeQuick name={tunerName} />
-            {diagName !== tunerName && <OpModeQuick name={diagName} />}
-            <button type="button" className="btn ghost small" onClick={() => setQuickOpen(true)} title="Choose the OpModes the quick buttons run">
-              <Icon name="sliders" size={15} /> Quick-run OpModes
-            </button>
+            <OpModesMenu names={quickRunNames(tunerName, diagName)} onChoose={() => setQuickOpen(true)} />
           </div>
         </div>
 
@@ -371,7 +372,7 @@ export default function ShooterPage() {
 
               {showTable && (
                 <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                  <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
+                  <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={matchAlliance} />
                 </Panel>
               )}
 

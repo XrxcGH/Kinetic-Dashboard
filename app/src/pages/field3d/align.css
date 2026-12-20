@@ -1,0 +1,259 @@
+/* 3D Field page, Align and save panel (item 8 plan S16; AlignStep.tsx and PartsPanel.tsx). Theme tokens only, so both
+   modes and custom theme colors follow; choices and long paths wrap (never clipped) in the 272 px side column and full
+   width under the view. States are an icon and words; color is never the only sign. */
+.al {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.al p {
+  margin: 0;
+}
+.al-wrap,
+.al-path {
+  overflow-wrap: anywhere;
+}
+.al-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.al-line svg,
+.al-line .spinner {
+  flex: none;
+  margin-top: 1px;
+}
+.al-text {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.al-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.al-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.al-status:empty {
+  display: none;
+}
+.al-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+
+/* ---------------------------------------------------------------- the align step */
+.al-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.al-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.al-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.al-label,
+.al-subtitle {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.al-subtitle {
+  margin: 0;
+}
+.al .seg {
+  flex-wrap: wrap;
+}
+.al-forward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.al-num {
+  width: 80px;
+  min-width: 0;
+}
+.al-unit {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.al-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.al-check input {
+  flex: none;
+  margin-top: 2px;
+}
+.al-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+}
+.al-ask .al-line {
+  color: var(--text);
+}
+.al-ask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------------------------------------------------------------- the preview */
+.al-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.al-canvas-host {
+  min-width: 0;
+  min-height: 180px;
+}
+.al-canvas {
+  display: block;
+  width: 100%;
+  height: 180px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.al-canvas.is-picking {
+  cursor: crosshair;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- parts */
+.al-parts,
+.al-save {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.al-parts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.al-count {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.al-tiny {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.al-part-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.al-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+.al-part:hover {
+  background: var(--bg-2);
+}
+.al-part-show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.al-part-show input {
+  flex: none;
+}
+.al-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+.al-part-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.al-part-name {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.al-part-detail {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.al-part.is-hidden .al-part-name {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.al-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-left: 22px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.al-tag svg {
+  flex: none;
+}

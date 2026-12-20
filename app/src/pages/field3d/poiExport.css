@@ -1,0 +1,161 @@
+/* 3D Field page, Export points section and its dialogs (item 8 plan S22; PoiExportDialog.tsx). Theme tokens only, so
+   both modes and custom theme colors follow. The section fits the 272 px side column (the buttons stack full width and
+   their words wrap); in the dialogs every name, path, and value wraps, never clipped, and the code preview wraps its
+   long lines and scrolls only when taller than the dialog allows. States are an icon and words, never color alone. */
+.pe {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.pe p,
+.pe-dialog p {
+  margin: 0;
+}
+.pe .hint,
+.pe-dialog .hint {
+  overflow-wrap: anywhere;
+}
+.pe-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.pe-line > span {
+  min-width: 0;
+}
+.pe-line svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.pe-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pe-actions .btn {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  text-align: left;
+}
+.pe-actions .btn svg {
+  flex: none;
+}
+.pe-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pe-status:empty {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- dialogs */
+.pe-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.pe-code {
+  margin: 0;
+  max-height: min(52vh, 460px);
+  overflow-wrap: anywhere;
+}
+.pe-code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pe-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pe-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pe-facts dt {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.pe-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pe-wrap {
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- tables */
+.pe-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.pe-table th,
+.pe-table td {
+  padding: 6px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.pe-table thead th {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pe-table tbody th {
+  font-weight: 400;
+}
+.pe-table td:first-child,
+.pe-table th:first-child {
+  width: 28px;
+  padding-left: 0;
+}
+.pe-table .select {
+  max-width: 100%;
+}
+/* the row checkboxes meet the 24 px click target minimum */
+.pe-table input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  background-size: 16px 16px;
+}
+.pe-name {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pe-note {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pe-num {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

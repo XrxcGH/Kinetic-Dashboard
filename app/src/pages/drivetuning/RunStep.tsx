@@ -30,7 +30,7 @@ import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveDa
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
 import { drivePage, useDrivePage, type RunRecord } from './pageStore';
 import { DRIVE_TUNING_PAGE, driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
-import { baseParams, hardwareCheck, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
+import { baseParams, hardwareCheck, laneDistanceFor, laneDistanceReason, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
 import { SpaceCard, SpaceGlance } from './SpaceCard';
 import { isFullPower, isPowered, requiredVariants, rrGainProblems, runCardParams, spaceArea, spaceText, TEST_INFO, variantsFor } from './testPlan';
 import {
@@ -71,6 +71,11 @@ import { IMPORT_PROFILE } from './importModel';
 import { GainHistory } from './GainHistory';
 import { feedbackFollower } from '../../tuning/drive/feedbackSearch';
 // --- end d2-refine ---
+// --- d3-ff (item 11 S44) ---
+import { useRobot } from '../../robot/store';
+import { ffTurnBlocked, isFfTurnVariant } from './testPlan';
+import { useTeamTuner } from './teamTuner';
+// --- end d3-ff ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
   done: LINE_ICONS.check,
@@ -295,7 +300,14 @@ function TestCard({
   // The profile picks its own variants (Road Runner 1.0's FEEDBACK runs through its own drive, not the Kinetic follower).
   const variants = variantsFor(test, drive, profile);
   const [variant, setVariant] = useState(() => initialVariant(test, variants));
-  const [distance, setDistance] = useState('');
+  // --- d3-ff (item 11 S44): FF_CHECK's turn goes only to a library that runs it (hello.features.driveFfTurn) ---
+  const ffTurn = isFfTurnVariant(test, variant);
+  const ffTurnLibrary = useRobot((s) => s.hello?.features?.driveFfTurn === true);
+  // --- end d3-ff ---
+  const [typedDistance, setDistance] = useState('');
+  // Setup's clear floor answer sets the lane distance while the field is empty; a typed value still wins (SOLO §4.3).
+  const laneIn = laneDistanceFor(test, variant, setup?.clearFloorIn);
+  const distance = typedDistance.trim() === '' && typeof laneIn === 'number' ? String(laneIn) : typedDistance;
   const [powerCap, setPowerCap] = useState('');
   const [tape, setTape] = useState(() => tapePrefill(test));
   const [windowS, setWindowS] = useState('5');
@@ -346,7 +358,8 @@ function TestCard({
     const base = baseParams(setup, localizerKnowns(profile, setup, known));
     const accepted: Record<string, number | string | boolean> = {};
     for (const v of Object.values(state.acceptedValues)) accepted[v.key] = v.value;
-    const extra: Record<string, unknown> = kineticFeedback ? { project: projectForRun(state.project?.projectJson ?? null, targets, { ...accepted, ...typedGains }) } : {};
+    // The turn check also takes the project: the robot turns with its track width and wheelbase (d3-ff).
+    const extra: Record<string, unknown> = kineticFeedback || ffTurn ? { project: projectForRun(state.project?.projectJson ?? null, targets, { ...accepted, ...typedGains }) } : {};
     const params = runCardParams({
       test,
       follower: step.follower,
@@ -357,6 +370,8 @@ function TestCard({
       knowns: {
         'kS.V': known['kS.V'],
         'kV.Vin': known['kV.Vin'],
+        'kA.Vin2': known['kA.Vin2'],
+        'kAAngular.Vin2': known['kAAngular.Vin2'],
         headingBrakeA: state.canon.headingBrakeA,
         headingBrakeB: state.canon.headingBrakeB,
         headingKP: typeof state.acceptedValues['headingFeedback.kP']?.value === 'number' ? (state.acceptedValues['headingFeedback.kP'].value as number) : undefined,
@@ -365,7 +380,7 @@ function TestCard({
       extra,
     });
     return { test, target: { kind: 'drive' as const, group: profile }, params };
-  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, targets, typedGains, test, variant, distance, profile, drive, step.follower, solo.timeoutS, solo.stillS, solo.powerCap]);
+  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, ffTurn, targets, typedGains, test, variant, distance, profile, drive, step.follower, solo.timeoutS, solo.stillS, solo.powerCap]);
 
   const nameProblem = setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.';
   const spaceOk = hasSpaceAck(state.acks, profile, test);
@@ -389,8 +404,11 @@ function TestCard({
       ? `The power cap must be above 0 and at most ${capMax}.`
       : numOrUndef(distance) !== undefined && !((numOrUndef(distance) as number) > 0)
         ? 'The clear floor ahead must be above 0.'
-        : null;
-  const blockedReason = gateReason ?? nameProblem ?? fieldProblem;
+        : laneIn === null && !typedDistance.trim()
+          ? laneDistanceReason(test, variant, setup?.clearFloorIn)
+          : null;
+  const turnReason = ffTurn ? ffTurnBlocked({ libraryHasTurn: ffTurnLibrary, kALinear: known['kA.Vin2'] }) : null; // d3-ff
+  const blockedReason = gateReason ?? turnReason ?? nameProblem ?? fieldProblem;
   const powered = isPowered(test, variant);
   const label = TEST_LABELS[test];
   const lane = pushLaneIn(test);
@@ -499,11 +517,11 @@ function TestCard({
               ))}
             </fieldset>
           )}
-          {info.defaultDistanceIn != null && (
+          {info.defaultDistanceIn != null && !ffTurn && (
             <div className="dt-form-grid">
               <label className="dt-field">
                 <span>Clear floor ahead (in)</span>
-                <input className="input small" inputMode="decimal" placeholder={`${info.defaultDistanceIn} (default)`} value={distance} onChange={(e) => setDistance(e.target.value)} disabled={locked} />
+                <input className="input small" inputMode="decimal" placeholder={typeof laneIn === 'number' ? `${laneIn} (fits your floor)` : `${info.defaultDistanceIn} (default)`} value={typedDistance} onChange={(e) => setDistance(e.target.value)} disabled={locked} />
               </label>
             </div>
           )}
@@ -761,15 +779,17 @@ function ResultCard({
   const [exclude, setExclude] = useState<boolean[] | undefined>(undefined);
   const tapeTest = usesTape(record.test, record.variant);
   const tapeIn = tapeTest ? numOrUndef(tape) : undefined;
+  const tuner = useTeamTuner(); // d3-ff: the team's Pedro tuner copy picks the Foresight α values
   const ctx = useMemo(
     () =>
       analyzeContext(state, targets, record.params, {
         typedDistanceIn: tapeIn ?? record.inputs?.typedDistanceIn,
         typedGains: record.inputs?.typedGains,
         doneVariants: state.acceptedVariants[record.test],
+        tuner,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.profile, state.setup, state.canon, state.codeValues, state.project, state.acceptedVariants, targets, record, tapeIn],
+    [state.profile, state.setup, state.canon, state.codeValues, state.project, state.acceptedVariants, targets, record, tapeIn, tuner],
   );
   // The scatter comes from the first analysis, so its points stay the same while the student excludes some.
   const base = useMemo(() => analyzeRun(record.run, ctx), [record.run, ctx]);
@@ -837,7 +857,8 @@ function ResultCard({
     notify(a.values.length ? `Accepted ${a.values.length === 1 ? 'one value' : `${a.values.length} values`} from ${TEST_LABELS[a.test]}.` : `${TEST_LABELS[a.test]} marked done.`, 'ok', { timeoutMs: 2500 });
   };
   // The run's way of running, by its label, when the test has more than one.
-  const runVariants = TEST_INFO[record.test]?.variants ?? [];
+  // d3-ff: FF_CHECK's label only where its profile offers the turn too (Kinetic), so other profiles show no variant name.
+  const runVariants = record.test === 'FF_CHECK' ? variantsFor(record.test, state.setup?.drive ?? 'mecanum', state.profile ?? undefined) : (TEST_INFO[record.test]?.variants ?? []);
   const variantLabel = runVariants.length > 1 ? runVariants.find((v) => v.id === record.variant)?.label : undefined;
   const acceptLabel = doneOnly ? 'Mark done' : kind !== 'hand' && verdict.flagged ? 'Accept anyway' : 'Accept';
   const graph = useMemo(() => sampleSeries(record.run.columns, record.run.rows), [record.run]);

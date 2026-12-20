@@ -43,7 +43,7 @@ The first time, Kinetic makes five tabs for you. Their cards work with any robot
 |---|---|
 | **Setup** | **Robot status**, the battery, the loop time, and alerts; OpMode control, **Auto choices**, and **Robot buttons**; the camera, **Readouts**, and the robot log. Opens while no OpMode runs. |
 | **Autonomous** | The field and the match time; **Game piece**, **Target in view**, the heading, the speed, the camera, and telemetry. |
-| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, the drive (mecanum), and **Mechanisms**. |
+| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, **Drive mode** (field-centric or robot-centric, and **Reset heading**), the drive (mecanum), and **Mechanisms**. |
 | **Testing** | A **Target vs. actual** graph, telemetry, and the robot log; OpMode control, **Commands**, and **Setpoints**; **Tunables**. |
 | **Tuning** | The PID tuner, a graph, and telemetry, plus cards for what your robot sends (below). |
 

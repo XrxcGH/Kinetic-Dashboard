@@ -1,5 +1,6 @@
 // Settings > Project: the FTC project folder, the field and robot defaults, and the Season rules (the season pack
-// that sets match timing and scoring everywhere in the app; lib/season.ts).
+// that sets match timing and scoring everywhere in the app; lib/season.ts).  The Project folder card also holds the
+// project's sim command and log folder for Run sim on the 3D Field page (G47; field3d/SourceBar.tsx SimCommandSetting).
 import { useEffect, useState } from 'react';
 import type { SeasonError, SeasonPack } from '@shared/season';
 import { seasonTiming, sourceLine } from '../../../shared/season.ts';
@@ -20,6 +21,7 @@ import {
 import { Card, IC, Icon, Row } from './blocks';
 import { inchesText, normalizeRobotExtents, ROBOT_EXTENTS_SETTING } from '../../widgets/special/fieldConfig';
 import type { RobotExtents } from '../../field/routePlan';
+import { SimCommandSetting } from '../field3d/SourceBar';
 
 export function ProjectTab() {
   const [dir, setDir] = useProjectDir();
@@ -53,6 +55,7 @@ export function ProjectTab() {
           </button>
           {!isElectron && <span className="hint">Choosing a folder needs the Kinetic desktop app.</span>}
         </div>
+        <SimCommandSetting dir={dir} row={(label, hint, id, control) => <Row key={id} label={label} hint={hint} htmlFor={id}>{control}</Row>} />
         <ul className="settings-uses">
           <li>
             <strong>Tunables</strong>: Write to code rewrites the constants in your Java files, and field docs come from your comments.

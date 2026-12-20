@@ -30,6 +30,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Autos & Field](autos-field.md) | The 2D field, the planned route and how to read it, a tag fix versus odometry, odometry checks, picking and running autos, and exporting routes as PNG images. |
 | [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
 | [Drive Tuning](drive-tuning.md) | Measuring your drivetrain step by step (directions, encoders, track width, feedforward, and more) for Pedro Pathing, Road Runner, or Kinetic's follower, applying the values live, writing them into your code, and checking the result. |
+| [3D Field](field-3d.md) | The field, the robot, and its routes in 3D, live, from the simulator, or from a recording: camera views, the log names Kinetic draws by itself, replay with phase jumps, importing the robot's CAD model, points of interest your code reads with `KineticRobot`, moving parts, the camera check, measurements, exporting points, AdvantageScope folders, and the official field CAD. |
 | [Mechanisms](mechanisms.md) | Setting up and tuning a lift, arm, turret, flywheel, roller, or servo one step at a time (type and devices, calibrate, check, tune, and save), with safety limits, volt gains, the feedforward forms, run mode, homing, and troubleshooting. |
 | [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, the Device Tester with its current limit, and its sign check, paired-motor nudge, and servo range finder. |
 | [Code Editor](code-editor.md) | Editing Java, Markdown, and images in Kinetic; suggestions, error checks, and a compile Check. |
@@ -43,7 +44,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 
 | Guide | What it covers |
 |---|---|
-| [Robot API](robot-api.md) | The Java calls your robot code can make (`Kinetic.put`, `Kinetic.chooser`, `Kinetic.tunables`, `Kinetic.route`, `Kinetic.controls`, and more), cameras, field frames, roles, and how widgets and the default tabs find your data. |
+| [Robot API](robot-api.md) | The Java calls your robot code can make (`Kinetic.put`, `Kinetic.chooser`, `Kinetic.tunables`, `Kinetic.route`, `Kinetic.controls`, and more), `KineticRobot` points of interest, cameras, field frames, roles, and how widgets and the default tabs find your data. |
 | [Protocol](protocol.md) | How the app and the robot talk (for people extending Kinetic). |
 | [Troubleshooting](troubleshooting.md) | What to do when something does not connect (over Wi-Fi or USB, or with two networks), build, or deploy. |
 | [Changelog](changelog.md) | What changed in each version of the app and the robot library. |
