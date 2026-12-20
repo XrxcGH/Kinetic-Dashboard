@@ -3237,6 +3237,9 @@ public final class KineticSim {
             return value == 0 ? "Current checks off for this session"
                     : String.format(Locale.US, "Current limit %.1f A", value);
         }
+        // --- m3-snap --- (snapshot: reads a device's settings, drives nothing)
+        if (SimTesterSnapshot.handles(prop)) return SimTesterSnapshot.command(this, name);
+        // --- end m3-snap ---
         if (!TESTER_DEVICE_PROPS.contains(prop)) {
             throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + TESTER_PROPS + ")");
         }
@@ -5229,6 +5232,15 @@ public final class KineticSim {
             if (type != null) throw new IllegalArgumentException(name + " is a " + type + ", not a motor.");
             throw new IllegalArgumentException("No motor named " + name + " in the configuration.");
         }
+
+        // --- m3-snap --- (plan item 11 S47: the Device Tester's settings snapshot reads a port, never makes one)
+        /** The simulated motor on {@code name}'s port, or null when none was made. */
+        SimMotor snapshotPort(String name) {
+            synchronized (lock) {
+                return ports.get(name);
+            }
+        }
+        // --- end m3-snap ---
 
         @Override
         public SimTuneIO.Switch digital(String name) {
