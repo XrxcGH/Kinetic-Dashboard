@@ -1,0 +1,775 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.kinetic.sim;
+
+import com.kinetic.Kinetic;
+import com.kinetic.KineticDrive;
+import com.kinetic.KineticOdometry;
+import com.kinetic.KineticVision;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticAutoPlan;
+import com.kinetic.auto.KineticDrivetrain;
+import com.kinetic.auto.KineticFrames;
+import com.kinetic.auto.KineticMecanum;
+import com.kinetic.auto.KineticNamedCommands;
+import com.kinetic.auto.KineticProject;
+import com.kinetic.core.AutoFiles;
+import com.kinetic.core.DeviceInfo;
+import com.kinetic.core.GamepadState;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.OpModeInfo;
+import com.kinetic.sim.physics.DrivePlant;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * {@code --profile template} (plan item 9 S18, TPL-11): the Kinetic starter template's robot in the simulator. A
+ * generic mecanum drive on the drive profile's plant ({@link KineticSim.DriveRig}: {@link DrivePlant} behind
+ * {@link SimDriveIO}) with no game mechanisms, so the app sees what a freshly made template project sends:
+ * <ul>
+ *   <li>Topics under the template's own names: the drive's {@code Drive/*} ({@code Kinetic.drive("Drive")}: wheel
+ *   powers and velocities, chassis speeds, and the TeleOp command), the localizer's {@code Field/Robot},
+ *   {@code Robot/Velocity}, and {@code Robot/HeadingDeg} ({@code Kinetic.odometry("Robot")}), the camera's
+ *   {@code Vision/*} and {@code Field/Vision} ({@code Kinetic.vision("Vision")}, FTC frame), and the loop time from
+ *   {@code Kinetic.loop()} once per OpMode loop.</li>
+ *   <li>Tunables from the template's own {@code RobotConstants} (decision C11): the run-sim scripts compile the
+ *   fixture copy {@code app/tests/fixtures/template/RobotConstants.java} against {@code robot/sdkstubs} for this
+ *   profile, and it is read by name, so the simulator also builds without it. The simulated robot has a camera, so
+ *   {@code Vision.ENABLED} starts true here.</li>
+ *   <li>The template's OpModes: "TeleOp" (field-centric or robot-centric driving with the template's speed caps and
+ *   buttons), "Auto" (the template's Auto Builder autos, installed like the demo's examples by {@link SimAuto} and run
+ *   by {@link KineticAuto} on the plant through the project's mecanum math; named commands log and finish at once),
+ *   and "Vision check" (nothing moves; the camera's lines, with {@link FakeCamera} as the stream), plus
+ *   "Kinetic Drive Tuning" exactly as in {@code --profile drive}.</li>
+ * </ul>
+ * Everything here runs on the simulator thread ({@link KineticSim#step}). Java 8.
+ */
+final class TemplateRobot {
+    /** The template's constants class, compiled in by the run-sim scripts for this profile. */
+    static final String CONSTANTS_CLASS = "org.firstinspires.ftc.teamcode.RobotConstants";
+    /** The template's OpModes (their {@code @TeleOp} and {@code @Autonomous} names). */
+    static final String TELEOP = "TeleOp", AUTO = "Auto", VISION_CHECK = "Vision check";
+    /** The template's topic groups: the drive, the localizer's odometry, and the camera. */
+    static final String DRIVE = "Drive", ODOMETRY = "Robot", VISION = "Vision";
+    /** The template's drive motor names ({@code RobotConstants.Hardware}), in the drive's order fl, fr, bl, br. */
+    static final String[] MOTORS = {"frontLeft", "frontRight", "backLeft", "backRight"};
+    /** The Superstructure's named commands; the project file may list more, and every one is registered. */
+    static final String[] NAMED_COMMANDS = {"intake", "score", "stow", "eject"};
+    /** Where the template's Auto Builder files are kept in this repository. */
+    static final String EXAMPLES = "assets" + File.separator + "template" + File.separator + "kinetic";
+    /** Where the robot starts (Pedro frame, inches and radians): the template's example autos start here. */
+    static final double START_X = 60, START_Y = 12, START_H = Math.PI / 2;
+    /** Half the robot's 18 in footprint: the closest its center gets to a field wall. */
+    static final double HALF_SIZE_IN = 9;
+    /** The Vision check's pointer to the rest of the robot's checks (the template's own line). */
+    static final String ROBOT_CHECK = "To check the rest of the robot, open Hardware > Robot health in the Kinetic "
+            + "app, and test each device with the Device Tester.";
+
+    final KineticSim sim;
+    final KineticSim.DriveRig rig;
+    /** The compiled RobotConstants, or null when the run-sim scripts did not compile it in. */
+    final Class<?> constants;
+    /** Tests only: the Auto Builder files the "Auto" OpMode reads (null: the robot server's, under --storage). */
+    AutoFiles autoFiles;
+
+    private final Map<String, Field> fieldCache = new HashMap<String, Field>();
+    private final Random visionRnd;
+    private final PlantDrivetrain drivetrain = new PlantDrivetrain();
+    private KineticMecanum mecanum;
+    private KineticOdometry odometry;
+    private KineticDrive drive;
+    private KineticVision vision;
+    private SimCamera camera;
+    private String cameraBackend;
+    private SimCamera.Obs[] obs = new SimCamera.Obs[0];
+    private final Map<String, Boolean> heldBefore = new HashMap<String, Boolean>();
+
+    // this loop's readings (sim thread)
+    private final double[] est = new double[3], vel = new double[3], wheelV = new double[4], wheelP = new double[4];
+    private double cmdForward, cmdLeft, cmdTurn;
+    private boolean hasCommand;
+    private int tagsSeen;
+    private final int[] tagIds = new int[16];
+    private boolean visionPose;
+    private final double[] visionFtc = new double[3];
+    private String placedKey, lastStatus;
+    private boolean autoEnded;
+    /** Steps on which a field wall stopped the robot (tests: a template auto never reaches one). */
+    int wallStops;
+
+    TemplateRobot(KineticSim sim, long seed) {
+        if (sim == null || sim.driveRig == null) {
+            throw new IllegalArgumentException("The template robot needs the drive rig");
+        }
+        this.sim = sim;
+        this.rig = sim.driveRig;
+        this.constants = loadConstants();
+        this.visionRnd = new Random(seed ^ 0x7E3A1L);
+        rig.plant.place(START_X, START_Y, START_H);
+        sim.poseX = START_X;
+        sim.poseY = START_Y;
+        sim.heading = START_H;
+    }
+
+    /** The compiled RobotConstants class, or null. */
+    static Class<?> loadConstants() {
+        try {
+            return Class.forName(CONSTANTS_CLASS);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * The template's Auto Builder files ({@code robot/sim/assets/template/kinetic}) next to the compiled classes or
+     * below the working directory; null when they are not found.
+     */
+    static File findExamples() {
+        List<File> c = new ArrayList<File>();
+        try {
+            File code = new File(TemplateRobot.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            for (File p = code; p != null; p = p.getParentFile()) {
+                c.add(new File(p, EXAMPLES));
+                c.add(new File(p, "robot" + File.separator + "sim" + File.separator + EXAMPLES));
+            }
+        } catch (Throwable ignored) {
+        }
+        File cwd = new File(".").getAbsoluteFile();
+        c.add(new File(cwd, "robot" + File.separator + "sim" + File.separator + EXAMPLES));
+        c.add(new File(cwd, "sim" + File.separator + EXAMPLES));
+        c.add(new File(cwd, EXAMPLES));
+        for (File f : c) {
+            if (new File(f, AutoFiles.PROJECT_FILE).isFile()) return f;
+        }
+        return null;
+    }
+
+    /** The startup line for the console. */
+    String summary() {
+        return "Template profile: the Kinetic starter template's robot (generic mecanum drive, "
+                + rig.plant.localizerKind() + " localizer, no game mechanisms); OpModes \"" + TELEOP + "\", \"" + AUTO
+                + "\", \"" + VISION_CHECK + "\", and \"" + KineticCore.DRIVE_TUNING_OPMODE + "\""
+                + (constants == null ? " (RobotConstants not compiled in, so no template tunables)" : "");
+    }
+
+    /** The configured devices: the four drive motors, the Pinpoint, the IMU, and the Limelight. */
+    static List<DeviceInfo> configuredDevices() {
+        String motor = "com.qualcomm.robotcore.hardware.DcMotorImplEx";
+        List<DeviceInfo> l = new ArrayList<DeviceInfo>();
+        l.add(new DeviceInfo(MOTORS[0], "DcMotor", motor, "Control Hub, port 0", 0));
+        l.add(new DeviceInfo(MOTORS[2], "DcMotor", motor, "Control Hub, port 1", 1));
+        l.add(new DeviceInfo(MOTORS[1], "DcMotor", motor, "Control Hub, port 2", 2));
+        l.add(new DeviceInfo(MOTORS[3], "DcMotor", motor, "Control Hub, port 3", 3));
+        l.add(new DeviceInfo("pinpoint", "Pinpoint", "com.qualcomm.hardware.gobilda.GoBildaPinpointDriver",
+                "Control Hub, I2C bus 1, address 0x31", null));
+        l.add(new DeviceInfo("imu", "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl",
+                "Control Hub, I2C bus 0, address 0x28", null));
+        l.add(new DeviceInfo("limelight", "Limelight", "com.qualcomm.hardware.limelightvision.Limelight3A",
+                "Ethernet over USB, 172.29.0.1", null));
+        return l;
+    }
+
+    /** The OpModes the Driver Station lists. */
+    List<OpModeInfo> opModes() {
+        List<OpModeInfo> l = new ArrayList<OpModeInfo>();
+        l.add(new OpModeInfo(TELEOP, "", "TELEOP", "ANDROID_STUDIO"));
+        l.add(new OpModeInfo(VISION_CHECK, "Diagnostics", "TELEOP", "ANDROID_STUDIO"));
+        l.add(new OpModeInfo(AUTO, "", "AUTONOMOUS", "ANDROID_STUDIO"));
+        l.add(new OpModeInfo(KineticCore.DRIVE_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
+        return l;
+    }
+
+    // ------------------------------------------------------------------------------------------------ setup
+
+    /** The template robot's registrations before the server starts (in place of the demo robot's). */
+    void setUp() {
+        Kinetic.setFieldFrame(KineticFrames.PEDRO);
+        if (constants != null) {
+            set("Vision.ENABLED", Boolean.TRUE); // the simulated robot has a camera
+            Kinetic.tunables(constants); // the template's Robot.create does the same once
+        }
+        odometry = Kinetic.odometry(ODOMETRY).publishHeading(true);
+        drive = Kinetic.drive(DRIVE).velocityUnits("ticks/s");
+        vision = Kinetic.vision(VISION).inInches().poseDegrees(false).frame(KineticFrames.FTC);
+        Kinetic.driveMode(defaultMode());
+        if (sim.simLayoutTags != null) sim.useTagLayout(sim.simLayoutTags);
+    }
+
+    // ------------------------------------------------------------------------------------------------ OpMode hooks
+
+    /** INIT of {@code name} (after the simulator's common INIT work). */
+    void onInit(String name) {
+        heldBefore.clear();
+        hasCommand = false;
+        rig.io.setPowers(new double[DrivePlant.MOTORS]);
+        if (KineticCore.DRIVE_TUNING_OPMODE.equals(name)) {
+            // as in the drive profile: a fresh runner each INIT, registered while INIT or running
+            rig.newRunner();
+            sim.core.setTestHandler(rig);
+            return;
+        }
+        mecanum = KineticMecanum.fromProject(KineticAuto.project());
+        if (AUTO.equals(name)) autoInit();
+        else Kinetic.driveMode(defaultMode());
+    }
+
+    /** START of {@code name}. */
+    void onStart(String name) {
+        sim.core.log("info", "telemetry", name + " started");
+        if (AUTO.equals(name)) {
+            autoEnded = false;
+            KineticAuto.start();
+            logStatus();
+            String auto = KineticAuto.loadedAuto();
+            Kinetic.notify("info", "Autonomous started", name + ": " + (auto.isEmpty() ? "no auto" : auto) + ", "
+                    + sim.autoSecondsText() + " s");
+            Kinetic.selectTab("Auto");
+        } else if (TELEOP.equals(name)) {
+            Kinetic.resetHeading(); // as the template's TeleOp does without a pose from the auto
+        }
+    }
+
+    /** The OpMode {@code name} stopped: the auto stops, and the drive stops. */
+    void onStop(String name) {
+        if (AUTO.equals(name)) {
+            KineticAuto.stop();
+            logStatus();
+        }
+        hasCommand = false;
+        rig.io.setPowers(new double[DrivePlant.MOTORS]);
+    }
+
+    // ------------------------------------------------------------------------------------------------ one step
+
+    /** One simulator step for this profile (in place of the demo robot's). */
+    void step(int tick) {
+        sim.simTime += KineticSim.DT;
+        Runnable r;
+        while ((r = sim.commands.poll()) != null) r.run();
+        String active = sim.active;
+        boolean running = "RUNNING".equals(sim.state);
+        boolean live = running || "INIT".equals(sim.state);
+        boolean driveTuning = sim.driveTuningActive();
+        sim.simHubs.readToggles();
+        if (driveTuning) rig.setAutoPush(Kinetic.toggle(KineticSim.DriveRig.AUTO_PUSH, true));
+
+        // ---- the OpMode's loop: what the robot code commands this step
+        rig.io.pose(est);
+        hasCommand = false;
+        if (live && AUTO.equals(active)) {
+            autoLoop(running);
+        } else if (running && TELEOP.equals(active)) {
+            teleOp(sim.gamepad1 != null ? sim.gamepad1 : new GamepadState(), sim.gamepad2);
+        } else if (!driveTuning) {
+            rig.io.setPowers(new double[DrivePlant.MOTORS]); // the Vision check and no OpMode: nothing moves
+        }
+
+        // ---- the plant (and the Drive Tuning runner while it is active)
+        sim.driveStep(driveTuning);
+        DrivePlant p = rig.plant;
+        if (!driveTuning) keepOnField(p); // Drive Tuning runs as in --profile drive, with no walls
+        sim.poseX = KineticSim.clamp(p.x(), 0, KineticSim.FIELD);
+        sim.poseY = KineticSim.clamp(p.y(), 0, KineticSim.FIELD);
+        sim.heading = KineticSim.wrap(p.heading());
+        rig.io.pose(est);
+        rig.io.robotVelocity(vel);
+        rig.io.wheelVelocities(wheelV);
+        rig.io.wheelPositions(wheelP);
+        for (int i = 0; i < MOTORS.length; i++) {
+            double[] m = sim.motors.get(MOTORS[i]);
+            if (m == null) continue;
+            m[0] = p.power(i);
+            m[1] = wheelP[i];
+            m[2] = wheelV[i];
+        }
+        sim.battery = p.batteryVolts();
+        sim.simHubs.tick(sim.simTime, sim.battery);
+        if (tick % 50 == 25) {
+            sim.core.publishHubWarnings(sim.simHubs.warnings());
+            sim.core.publishHeap();
+        }
+
+        // ---- topics (the template's Robot.update publishes these once per loop)
+        publishDrive();
+        publishOdometry();
+        stepVision();
+        if (tick % 50 == 0) Kinetic.battery(KineticSim.round2(sim.battery));
+        sim.publishStatus();
+        if (live) publishTelemetry(active, "INIT".equals(sim.state));
+
+        // ---- loop time: "Sim/Loop delay ms", then Kinetic.loop() once per OpMode loop
+        double delay = KineticSim.loopDelayMs();
+        if (live) {
+            if (delay > 0) {
+                double ms = delay * (0.5 + sim.diagRnd.nextDouble());
+                if (sim.paced()) KineticSim.pauseMs(ms);
+            }
+            Kinetic.loop();
+        }
+    }
+
+    /**
+     * The field walls: the robot stops where its footprint meets one (the plant has no walls, so TeleOp could otherwise
+     * drive it off the field). Stopping puts the localizer on the true pose, as the plant's {@code place} does.
+     */
+    void keepOnField(DrivePlant p) {
+        double lo = HALF_SIZE_IN, hi = KineticSim.FIELD - HALF_SIZE_IN;
+        double x = KineticSim.clamp(p.x(), lo, hi), y = KineticSim.clamp(p.y(), lo, hi);
+        if (x == p.x() && y == p.y()) return;
+        p.place(x, y, p.heading());
+        wallStops++;
+    }
+
+    // ------------------------------------------------------------------------------------------------ TeleOp
+
+    /** The template's TeleOp loop: driver buttons, field-centric or robot-centric drive, and the operator's buttons. */
+    void teleOp(GamepadState g1, GamepadState g2) {
+        if (pressed("1", g1, text("Controls.DRIVER_RESET_HEADING", "BACK"))) Kinetic.resetHeading();
+        Kinetic.DriveMode mode = Kinetic.driveMode(defaultMode());
+        if (pressed("1", g1, text("Controls.DRIVER_TOGGLE_FIELD_CENTRIC", "LEFT_STICK_BUTTON"))) {
+            mode = Kinetic.toggleDriveMode();
+        }
+        double fieldHeading = Kinetic.driveHeading(est[2]);
+        boolean slow = held(g1, text("Controls.DRIVER_SLOW_MODE", "RIGHT_TRIGGER"));
+        boolean field = mode == Kinetic.DriveMode.FIELD && !Double.isNaN(fieldHeading)
+                && !Double.isInfinite(fieldHeading);
+        double band = num("Controls.STICK_DEADBAND", 0.05);
+        double scale = slow ? clamp01(num("Drive.SLOW_MODE_SCALE", 0.4)) : 1.0;
+        double f = deadband(-g1.left_stick_y, band) * clamp01(num("Drive.TELEOP_DRIVE_SPEED", 1)) * scale;
+        double l = deadband(-g1.left_stick_x, band) * clamp01(num("Drive.TELEOP_DRIVE_SPEED", 1)) * scale;
+        double t = deadband(-g1.right_stick_x, band) * clamp01(num("Drive.TELEOP_TURN_SPEED", 1)) * scale;
+        if (field) {
+            double c = Math.cos(fieldHeading), s = Math.sin(fieldHeading);
+            double rf = f * c + l * s;
+            l = -f * s + l * c;
+            f = rf;
+        }
+        cmdForward = f;
+        cmdLeft = l;
+        cmdTurn = t;
+        hasCommand = true;
+        double[] pw = mecanum.wheelSpeeds(f, l, 0);
+        pw[0] -= t;
+        pw[1] += t;
+        pw[2] -= t;
+        pw[3] += t;
+        double max = 1;
+        for (double v : pw) max = Math.max(max, Math.abs(v));
+        for (int i = 0; i < pw.length; i++) pw[i] /= max;
+        rig.io.setPowers(pw);
+        // the operator's Superstructure buttons: with no mechanisms each one only logs
+        GamepadState op = g2 != null ? g2 : new GamepadState();
+        String[][] buttons = {{"intake", "Controls.OPERATOR_INTAKE", "RIGHT_BUMPER"},
+                {"score", "Controls.OPERATOR_SCORE", "Y"}, {"stow", "Controls.OPERATOR_STOW", "A"},
+                {"eject", "Controls.OPERATOR_EJECT", "LEFT_BUMPER"}};
+        for (String[] b : buttons) {
+            if (pressed("2", op, text(b[1], b[2]))) {
+                Kinetic.log("info", "teleop", b[0] + ": the simulator's template robot has no mechanisms, so the"
+                        + " button does nothing");
+            }
+        }
+    }
+
+    Kinetic.DriveMode defaultMode() {
+        return flag("Drive.FIELD_CENTRIC", false) ? Kinetic.DriveMode.FIELD : Kinetic.DriveMode.ROBOT;
+    }
+
+    /** True on the step a gamepad control goes down (per gamepad slot and control). */
+    private boolean pressed(String slot, GamepadState g, String button) {
+        boolean now = held(g, button);
+        Boolean before = heldBefore.put(slot + button, now);
+        return now && !Boolean.TRUE.equals(before);
+    }
+
+    /** Whether a {@code RobotConstants.Button} control is held; NONE (unbound) and unknown names never are. */
+    boolean held(GamepadState g, String button) {
+        if (g == null || button == null) return false;
+        double trigger = num("Controls.TRIGGER_THRESHOLD", 0.5);
+        switch (button) {
+            case "A": return g.a;
+            case "B": return g.b;
+            case "X": return g.x;
+            case "Y": return g.y;
+            case "DPAD_UP": return g.dpad_up;
+            case "DPAD_DOWN": return g.dpad_down;
+            case "DPAD_LEFT": return g.dpad_left;
+            case "DPAD_RIGHT": return g.dpad_right;
+            case "LEFT_BUMPER": return g.left_bumper;
+            case "RIGHT_BUMPER": return g.right_bumper;
+            case "LEFT_TRIGGER": return g.left_trigger > trigger;
+            case "RIGHT_TRIGGER": return g.right_trigger > trigger;
+            case "LEFT_STICK_BUTTON": return g.left_stick_button;
+            case "RIGHT_STICK_BUTTON": return g.right_stick_button;
+            case "BACK": return g.back;
+            case "START": return g.start;
+            default: return false;
+        }
+    }
+
+    static double deadband(double v, double band) {
+        return Math.abs(v) <= band ? 0 : v;
+    }
+
+    static double clamp01(double v) {
+        return Double.isNaN(v) ? 0 : Math.max(0, Math.min(1, v));
+    }
+
+    // ------------------------------------------------------------------------------------------------ Auto
+
+    /** INIT of "Auto": as the template's AutoMain (a KineticAutoOpMode) configures the library. */
+    void autoInit() {
+        KineticAuto.reset();
+        if (autoFiles != null) KineticAuto.setFiles(autoFiles);
+        KineticNamedCommands.clear();
+        registerNamedCommands();
+        KineticAuto.Options o = new KineticAuto.Options();
+        o.alliance = null;
+        o.allianceChooser = true;
+        o.defaultAuto = text("Auto.DEFAULT_AUTO", "");
+        o.defaultAlliance = "BLUE".equals(text("Field.ALLIANCE", "RED")) ? "blue" : "red";
+        KineticAuto.configure(drivetrain, o);
+        mecanum = KineticMecanum.fromProject(KineticAuto.project());
+        placedKey = null;
+        lastStatus = null;
+        autoEnded = false;
+    }
+
+    /** Every named command of the project and the Superstructure: with no mechanisms, each logs and finishes. */
+    void registerNamedCommands() {
+        Set<String> names = new LinkedHashSet<String>(Arrays.asList(NAMED_COMMANDS));
+        KineticProject p = KineticAuto.project();
+        if (p.namedCommands != null) names.addAll(p.namedCommands.keySet());
+        for (final String name : names) {
+            KineticNamedCommands.register(name, new Runnable() {
+                @Override
+                public void run() {
+                    noMechanism(name);
+                }
+            });
+        }
+    }
+
+    void noMechanism(String command) {
+        Kinetic.log("info", "auto", command + ": the simulator's template robot has no mechanisms, so it finished at"
+                + " once");
+    }
+
+    /** One loop of "Auto": init_loop (chooser, preview, and the start pose) or loop (until the period ends). */
+    void autoLoop(boolean running) {
+        if (!running) {
+            KineticAuto.initLoop();
+            KineticAutoPlan plan = KineticAuto.plan();
+            double[] sp = plan != null ? plan.startPose() : null;
+            if (sp != null && finite(sp[0]) && finite(sp[1]) && finite(sp[2])) {
+                // field staff put the robot on the chosen auto's start pose (once per auto, alliance, and pose)
+                String key = KineticAuto.loadedAuto() + "|" + KineticAuto.alliance() + "|"
+                        + String.format(Locale.US, "%.3f,%.3f,%.2f", sp[0], sp[1], sp[2]);
+                if (!key.equals(placedKey)) {
+                    placedKey = key;
+                    drivetrain.setPose(sp[0], sp[1], Math.toRadians(sp[2]));
+                    rig.io.pose(est);
+                }
+            }
+            rig.io.setPowers(new double[DrivePlant.MOTORS]);
+            logStatus();
+            return;
+        }
+        if (sim.t() - sim.stateT0 > sim.autoSeconds()) {
+            if (!autoEnded) {
+                autoEnded = true;
+                sim.stopOpMode("finished: the " + sim.autoSecondsText() + " s autonomous period ended");
+            }
+            return;
+        }
+        KineticAuto.update();
+        logStatus();
+    }
+
+    private void logStatus() {
+        String s = KineticAuto.status();
+        if (s.equals(lastStatus)) return;
+        lastStatus = s;
+        String name = KineticAuto.loadedAuto();
+        Kinetic.log("info", "auto", "Auto " + s + (name.isEmpty() ? "" : ": " + name)
+                + (KineticAuto.STATUS_FINISHED.equals(s) ? String.format(Locale.US, " in %.1f s",
+                KineticAuto.elapsedS()) : ""));
+    }
+
+    static boolean finite(double v) {
+        return !Double.isNaN(v) && !Double.isInfinite(v);
+    }
+
+    /**
+     * The template's drive as {@link KineticAuto} sees it: the localizer's pose estimate, and field-relative speeds
+     * turned into wheel powers by the project's mecanum math ({@link KineticMecanum#fromProject}), on the plant.
+     */
+    final class PlantDrivetrain implements KineticDrivetrain {
+        private String frame() {
+            return KineticAuto.project().frame;
+        }
+
+        private double size() {
+            return KineticAuto.project().fieldSizeIn;
+        }
+
+        @Override
+        public double[] pose() {
+            double[] p = new double[3];
+            rig.io.pose(p);
+            String f = frame();
+            double[] xy = KineticFrames.fromPedro(f, size(), p[0], p[1]);
+            double deg = KineticFrames.rotationFromPedro(f, Math.toDegrees(p[2]));
+            return new double[]{xy[0], xy[1], Math.toRadians(deg)};
+        }
+
+        @Override
+        public void setPose(double x, double y, double headingRad) {
+            String f = frame();
+            double[] xy = KineticFrames.toPedro(f, size(), x, y);
+            double h = Math.toRadians(KineticFrames.rotationToPedro(f, Math.toDegrees(headingRad)));
+            rig.plant.place(xy[0], xy[1], KineticSim.wrap(h));
+        }
+
+        @Override
+        public void driveFieldRelative(double vx, double vy, double omega) {
+            if (!finite(vx) || !finite(vy) || !finite(omega)) {
+                vx = 0;
+                vy = 0;
+                omega = 0;
+            }
+            // a velocity is a difference of points: convert (0, 0) and (vx, vy) and subtract (the frames are rigid)
+            String f = frame();
+            double s = size();
+            double[] o = KineticFrames.toPedro(f, s, 0, 0);
+            double[] v = KineticFrames.toPedro(f, s, vx, vy);
+            double[] p = new double[3];
+            rig.io.pose(p);
+            KineticMecanum m = mecanum != null ? mecanum : KineticMecanum.fromProject(KineticAuto.project());
+            rig.io.setPowers(m.fieldRelative(v[0] - o[0], v[1] - o[1], omega, p[2]));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ topics
+
+    void publishDrive() {
+        DrivePlant p = rig.plant;
+        drive.wheels(p.power(0), p.power(1), p.power(2), p.power(3))
+                .wheelVelocities(wheelV[0], wheelV[1], wheelV[2], wheelV[3])
+                .chassis(vel[0], vel[1], vel[2]);
+        if (hasCommand) drive.command(cmdForward, cmdLeft, cmdTurn);
+        drive.send();
+    }
+
+    void publishOdometry() {
+        double c = Math.cos(est[2]), s = Math.sin(est[2]);
+        odometry.pose(est[0], est[1], est[2]).velocity(vel[0] * c - vel[1] * s, vel[0] * s + vel[1] * c, vel[2])
+                .send();
+    }
+
+    /**
+     * The camera ({@code RobotConstants.Vision}: backend, position on the robot, and ENABLED): the simulator's tags
+     * (the demo's, or --tag-layout's) through {@link SimCamera}, published as the template's Vision does, and the
+     * fake stream's readings.
+     */
+    void stepVision() {
+        tagsSeen = 0;
+        visionPose = false;
+        if (!flag("Vision.ENABLED", false)) {
+            sim.llValid = false;
+            sim.llTagIds = new int[0];
+            return;
+        }
+        String backend = text("Vision.BACKEND", "webcam");
+        boolean limelight = "limelight".equalsIgnoreCase(backend);
+        if (camera == null || !backend.equals(cameraBackend)) {
+            camera = limelight ? SimCamera.limelight3A() : SimCamera.webcam640();
+            cameraBackend = backend;
+        }
+        // the lens on the field (SDK setCameraPose convention: x right, y forward, z up; pitch -90 is level)
+        double h = sim.heading, c = Math.cos(h), s = Math.sin(h);
+        double fwd = num("Vision.CAMERA_FORWARD_IN", 0), left = -num("Vision.CAMERA_RIGHT_IN", 0);
+        double cx = sim.poseX + fwd * c - left * s, cy = sim.poseY + fwd * s + left * c;
+        double yaw = h + Math.toRadians(num("Vision.CAMERA_YAW_DEG", 0));
+        double pitchUp = Math.toRadians(num("Vision.CAMERA_PITCH_DEG", -90) + 90);
+        camera.setPose(cx, cy, num("Vision.CAMERA_UP_IN", 8), yaw, pitchUp, false);
+        SimCamera.Tag[] tags = tags();
+        if (obs.length < tags.length) {
+            obs = new SimCamera.Obs[tags.length];
+            for (int i = 0; i < obs.length; i++) obs[i] = new SimCamera.Obs();
+        }
+        SimCamera.Obs nearest = null;
+        double rangeSum = 0;
+        for (int i = 0; i < tags.length; i++) {
+            if (!camera.observe(tags[i], obs[i])) continue;
+            if (tagsSeen < tagIds.length) tagIds[tagsSeen] = obs[i].id;
+            tagsSeen++;
+            rangeSum += obs[i].range;
+            if (nearest == null || obs[i].range < nearest.range) nearest = obs[i];
+        }
+        int n = Math.min(tagsSeen, tagIds.length);
+        vision.status("OK").fps(camera.fps).latencyMs(camera.latencyMeanMs)
+                .pipeline((int) Math.max(0, num("Vision.PIPELINE", 0)));
+        if (nearest == null) {
+            vision.noTarget().tags(new int[0], 0).tagCount(0);
+        } else {
+            double tx = limelight ? nearest.limelightTxDeg : nearest.txDeg;
+            double ty = limelight ? nearest.limelightTyDeg : nearest.tyDeg;
+            double ta = KineticSim.clamp(100 * nearest.areaPx / ((double) camera.widthPx * camera.heightPx), 0.01, 100);
+            double sd = 0.5 + 0.01 * rangeSum / n;
+            double px = sim.poseX + visionRnd.nextGaussian() * sd, py = sim.poseY + visionRnd.nextGaussian() * sd;
+            double ph = sim.heading + Math.toRadians(visionRnd.nextGaussian());
+            KineticFrames.fromPedroInto(KineticFrames.FTC, KineticSim.FIELD, px, py, visionFtc, 0);
+            visionFtc[2] = Math.toRadians(KineticFrames.rotationFromPedro(KineticFrames.FTC, Math.toDegrees(ph)));
+            visionPose = true;
+            vision.valid(true).target(tx, ty, ta).tags(tagIds, n).tagCount(tagsSeen)
+                    .robotPose(visionFtc[0], visionFtc[1], visionFtc[2], tagsSeen).stdDevs(sd, sd, Math.toRadians(1));
+            sim.llTx = tx;
+            sim.llTy = ty;
+            sim.llTa = ta;
+        }
+        vision.send();
+        sim.llValid = nearest != null;
+        sim.llTagIds = Arrays.copyOf(tagIds, n);
+    }
+
+    /** The simulator's tags: the --tag-layout tags, or both alliances' demo tags. */
+    SimCamera.Tag[] tags() {
+        SimCamera.Tag[] red = sim.simTagsRed, blue = sim.simTagsBlue;
+        if (red == blue) return red;
+        SimCamera.Tag[] all = Arrays.copyOf(red, red.length + blue.length);
+        System.arraycopy(blue, 0, all, red.length, blue.length);
+        return all;
+    }
+
+    // ------------------------------------------------------------------------------------------------ telemetry
+
+    /** The Driver Station lines of the active OpMode, as the template's OpModes write them. */
+    void publishTelemetry(String active, boolean init) {
+        List<String[]> items = new ArrayList<String[]>();
+        List<Object[]> caps = new ArrayList<Object[]>();
+        if (KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
+            items.add(new String[]{null, rig.telemetryLine(!init)});
+            sim.soloLines(items, rig.soloPrompt);
+        } else if (AUTO.equals(active)) {
+            String name = KineticAuto.loadedAuto();
+            KineticSim.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
+            KineticSim.add(items, caps, "Alliance", KineticAuto.alliance(), null);
+            KineticSim.add(items, caps, "Status", KineticAuto.status(), null);
+            if (!init) {
+                KineticSim.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
+                        KineticAuto.elapsedS());
+                String path = KineticAuto.currentPath();
+                if (!path.isEmpty()) KineticSim.add(items, caps, "Path", path, null);
+                KineticSim.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
+            }
+        } else if (VISION_CHECK.equals(active)) {
+            if (!flag("Vision.ENABLED", false)) {
+                KineticSim.add(items, caps, "Camera", "off: set RobotConstants.Vision.ENABLED to true to check it",
+                        null);
+            } else {
+                KineticSim.add(items, caps, "Camera", text("Vision.BACKEND", "webcam") + ", OK", null);
+                KineticSim.add(items, caps, "Tags seen", tagsText(), tagsSeen);
+                KineticSim.add(items, caps, "Vision pose", visionPose ? String.format(Locale.US,
+                        "x %.1f in, y %.1f in, heading %.1f deg (ftc frame, %d tags)", visionFtc[0], visionFtc[1],
+                        Math.toDegrees(visionFtc[2]), tagsSeen) : "none", null);
+                KineticSim.add(items, caps, "Odometry pose", pose(est[0], est[1], est[2]), null);
+            }
+            items.add(new String[]{null, ROBOT_CHECK});
+        } else {
+            KineticSim.add(items, caps, "Drive", Kinetic.driveMode() == Kinetic.DriveMode.FIELD ? "field-centric"
+                    : "robot-centric", null);
+            KineticSim.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
+            KineticSim.add(items, caps, "Battery", String.format(Locale.US, "%.2f V", sim.battery),
+                    KineticSim.round2(sim.battery));
+        }
+        sim.core.publishTelemetry(active, items, caps);
+    }
+
+    private String tagsText() {
+        if (tagsSeen <= 0) return "none";
+        StringBuilder b = new StringBuilder();
+        b.append(tagsSeen).append(tagsSeen == 1 ? " tag: " : " tags: ");
+        for (int i = 0; i < Math.min(tagsSeen, tagIds.length); i++) {
+            if (i > 0) b.append(", ");
+            b.append(tagIds[i]);
+        }
+        return b.toString();
+    }
+
+    private static String pose(double x, double y, double headingRad) {
+        return String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", x, y, Math.toDegrees(headingRad));
+    }
+
+    // ------------------------------------------------------------------------------------------------ RobotConstants
+
+    /** The static field at {@code path} ("Drive.TELEOP_DRIVE_SPEED", nested classes then the field), or null. */
+    private Field field(String path) {
+        if (constants == null) return null;
+        if (fieldCache.containsKey(path)) return fieldCache.get(path);
+        Field out = null;
+        try {
+            String[] parts = path.split("\\.");
+            Class<?> c = constants;
+            for (int i = 0; i < parts.length - 1 && c != null; i++) {
+                Class<?> next = null;
+                for (Class<?> k : c.getClasses()) {
+                    if (k.getSimpleName().equals(parts[i])) next = k;
+                }
+                c = next;
+            }
+            if (c != null) out = c.getField(parts[parts.length - 1]);
+        } catch (Throwable ignored) {
+            out = null;
+        }
+        fieldCache.put(path, out);
+        return out;
+    }
+
+    /** The value at {@code path} (an enum as its name), or null. */
+    Object value(String path) {
+        Field f = field(path);
+        if (f == null) return null;
+        try {
+            return f.get(null);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    double num(String path, double def) {
+        Object v = value(path);
+        return v instanceof Number && finite(((Number) v).doubleValue()) ? ((Number) v).doubleValue() : def;
+    }
+
+    boolean flag(String path, boolean def) {
+        Object v = value(path);
+        return v instanceof Boolean ? (Boolean) v : def;
+    }
+
+    String text(String path, String def) {
+        Object v = value(path);
+        if (v instanceof Enum) return ((Enum<?>) v).name();
+        return v instanceof String ? (String) v : def;
+    }
+
+    /** Sets the static field at {@code path}; false when it is missing or the value does not fit. */
+    boolean set(String path, Object value) {
+        Field f = field(path);
+        if (f == null) return false;
+        try {
+            f.set(null, value);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+}
