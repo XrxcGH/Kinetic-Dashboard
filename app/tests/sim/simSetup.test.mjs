@@ -19,7 +19,20 @@ import {
   parseSimConfig,
   serializeSimConfig,
 } from '../../shared/simConfig.ts';
-import { buildDraft, checkDraft, cornerOf, guessMecanum, guessTank, mechanismFromKinetic, readActiveConfig } from '../../src/pages/code/sim/simSetupModel.ts';
+import {
+  SIM_HAS_XDRIVE,
+  XDRIVE,
+  buildDraft,
+  checkDraft,
+  cornerOf,
+  defaultHint,
+  guessMecanum,
+  guessTank,
+  leaveNeedsConfirm,
+  mechanismFromKinetic,
+  readActiveConfig,
+  setupUnsaved,
+} from '../../src/pages/code/sim/simSetupModel.ts';
 import { newMechanism } from '../../src/mechanisms/types.ts';
 
 const REPO = new URL('../../../', import.meta.url);
@@ -430,4 +443,95 @@ test('mechanism prefill: servo positions and motorless setups are skipped; defau
   const got = mechanismFromKinetic('Intake', roller, catalog);
   assert.deepEqual(got.mechanism, { name: 'Intake', plant: 'simple', motors: ['intake'], encoder: null, gearing: 1, limitSwitches: [], moiLbIn2: 10, minDeg: null, maxDeg: null, startDeg: 0 });
   assert.equal(got.provenance['mechanisms.Intake.moiLbIn2'], 'default');
+});
+
+test('a load or pull is unsaved until Save, and leaving asks only then', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const xml = read('robot/desktop/fixtures/config/control-hub-expansion-hub.xml');
+  const { config } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: project(), catalog });
+  const check = checkDraft(config, cfg);
+  // nothing in the project yet: a pulled configuration is unsaved
+  assert.equal(setupUnsaved(null, check.serialized, xml), true);
+  // after Save (or when the form shows what the project holds): not unsaved
+  const saved = { text: check.serialized, xml };
+  assert.equal(setupUnsaved(saved, check.serialized, xml), false);
+  // an edit, or another configuration pulled in its place, is unsaved again
+  config.robot.massLb = 30;
+  assert.equal(setupUnsaved(saved, checkDraft(config, cfg).serialized, xml), true);
+  assert.equal(setupUnsaved(saved, check.serialized, xml.replace('lift_left', 'lift_main')), true);
+  // an empty form has nothing to lose
+  assert.equal(setupUnsaved(null, null, null), false);
+  // the draft text exists while errors block Save
+  config.robot.massLb = -1;
+  const bad = checkDraft(config, cfg);
+  assert.equal(bad.text, null);
+  assert.ok(bad.serialized.includes('"massLb": -1'));
+
+  assert.equal(leaveNeedsConfirm('code', 'code', 'dashboard', true), true);
+  assert.equal(leaveNeedsConfirm('code', 'code', 'dashboard', false), false);
+  assert.equal(leaveNeedsConfirm('code', 'code', 'code', true), false, 'new params on the same page stay');
+  assert.equal(leaveNeedsConfirm('code', 'docs', 'dashboard', true), false, 'only leaving the form page asks');
+});
+
+test('every default the draft prefills has a short measure hint', () => {
+  const drafts = [
+    buildDraft({ configuration: configOf('control-hub.xml'), ref: ref('a'), project: null, catalog }).config,
+    buildDraft({ configuration: configOf('control-hub-expansion-hub.xml'), ref: ref('b'), project: null, catalog }).config,
+    buildDraft({ configuration: configOf('control-hub-expansion-hub.xml'), ref: ref('c'), project: project(), catalog }).config,
+  ];
+  let defaults = 0;
+  for (const c of drafts) {
+    for (const [path, p] of Object.entries(c.provenance)) {
+      if (p !== 'default') continue;
+      defaults++;
+      // a servo's provenance covers its fields; the form asks per field
+      const paths = path.startsWith('servos.') ? (c.servos[path.slice(7)].kind === 'servo' ? [`${path}.rangeDeg`, `${path}.secPer60Deg`] : [`${path}.freeRpm`]) : [path];
+      for (const at of paths) {
+        const h = defaultHint(at);
+        assert.ok(h && h.length <= 70 && /[.]$/.test(h), `${at}: ${h}`);
+      }
+    }
+  }
+  assert.ok(defaults > 10, `${defaults}`);
+  // the paths the form builds when the team picks a kind, adds a mechanism, or types a motor
+  for (const at of ['odometry.pods.0.xIn', 'odometry.pods.2.ticksPerRev', 'mechanisms.My.Lift.travelIn', 'mechanisms.Arm.startDeg', 'motors.arm.custom.stallTorqueNm', 'drivetrain.gearRatio']) {
+    assert.ok(defaultHint(at), at);
+  }
+  assert.equal(defaultHint('motors.arm'), null);
+  assert.equal(defaultHint('imu.device'), null);
+});
+
+test('X-drive: offered once the schema lists it', () => {
+  const cfg = configOf('control-hub.xml');
+  const p = project();
+  p.robot.drivetrain = 'xdrive';
+  const { config, notes } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog });
+  if (SIM_HAS_XDRIVE) {
+    assert.equal(config.drivetrain.type, XDRIVE);
+    assert.deepEqual(config.drivetrain.motors, { frontLeft: 'left_front_drive', backLeft: 'left_back_drive', frontRight: 'right_front_drive', backRight: 'right_back_drive' });
+    assert.equal(config.drivetrain.strafeEfficiency, 1);
+  } else {
+    assert.equal(config.drivetrain, null);
+    assert.ok(notes.some((n) => n.startsWith('The Auto Builder robot is an X-drive')), notes.join('\n'));
+  }
+  p.robot.drivetrain = 'swerve';
+  const swerve = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog });
+  assert.equal(swerve.config.drivetrain, null);
+  assert.ok(swerve.notes.some((n) => n.startsWith('The Auto Builder robot is a swerve drive')), swerve.notes.join('\n'));
+});
+
+test('Mounted mirrored: a mechanism motor writes reversed only when true', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const { config } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: project(), catalog });
+  config.motors.arm = { catalogId: 'rev-hd-hex-20-spur', custom: null };
+  config.motors.lift_right.reversed = true;
+  const check = checkDraft(config, cfg);
+  assert.deepEqual(check.issues.filter((i) => i.level === 'error'), []);
+  const saved = JSON.parse(check.text);
+  assert.deepEqual(saved.motors.lift_right, { catalogId: 'rev-hd-hex-20-spur', custom: null, reversed: true });
+  assert.equal('reversed' in saved.motors.lift_left, false);
+  assert.equal(parseSimConfig(saved).config.motors.lift_right.reversed, true);
+  // a flag left on a motor that left its mechanism blocks Save (the form clears it when the motor is unchecked)
+  config.mechanisms[0].motors = ['lift_left'];
+  assert.ok(checkDraft(config, cfg).issues.some((i) => i.path === 'motors.lift_right.reversed' && i.level === 'error'));
 });

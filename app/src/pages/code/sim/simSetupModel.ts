@@ -6,6 +6,7 @@ import type { CatalogMotor } from '../../../../shared/motorCatalog.ts';
 import { IMU_TAGS, OTOS_TAG, PINPOINT_TAG, type RobotConfiguration } from '../../../../shared/robotConfigXml.ts';
 import {
   SIM_DEFAULTS,
+  SIM_DRIVETRAIN_TYPES,
   checkSimBindings,
   liveProvenance,
   newSimConfig,
@@ -16,6 +17,7 @@ import {
   type SimBinding,
   type SimConfigFile,
   type SimConfigurationRef,
+  type SimDrivetrainType,
   type SimIssue,
   type SimMechanism,
   type SimMotor,
@@ -33,6 +35,10 @@ export const TAG_CATALOG: Readonly<Record<string, string>> = {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pos = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
+
+/** X-drive, offered once the schema lists it (FTC-SIM-SPEC §8 wave 2: X-drive joins mecanum and tank in Phase 1). */
+export const XDRIVE = 'xdrive' as string as SimDrivetrainType;
+export const SIM_HAS_XDRIVE = (SIM_DRIVETRAIN_TYPES as readonly string[]).includes(XDRIVE);
 
 // ------------------------------------------------------------------------------------------------ drive motor names
 
@@ -247,15 +253,17 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
   const savedType = robot?.drivetrain;
   const mec = guessMecanum(motorNames);
   const tank = guessTank(motorNames);
-  let type: 'mecanum' | 'tank' | null = savedType === 'mecanum' || savedType === 'tank' ? savedType : mec ? 'mecanum' : tank ? 'tank' : null;
-  if (savedType === 'xdrive' || savedType === 'swerve') {
-    notes.push(`The Auto Builder robot is ${savedType === 'xdrive' ? 'an X-drive' : 'a swerve drive'}, which the simulator does not model yet. Choose mecanum or tank, or leave the drivetrain off.`);
+  const known = savedType === 'mecanum' || savedType === 'tank' || (savedType === XDRIVE && SIM_HAS_XDRIVE);
+  let type: SimDrivetrainType | null = known ? (savedType as SimDrivetrainType) : mec ? 'mecanum' : tank ? 'tank' : null;
+  if (savedType === 'swerve' || (savedType === XDRIVE && !SIM_HAS_XDRIVE)) {
+    const choose = SIM_HAS_XDRIVE ? 'Choose mecanum, X-drive, or tank' : 'Choose mecanum or tank';
+    notes.push(`The Auto Builder robot is ${savedType === 'swerve' ? 'a swerve drive' : 'an X-drive'}, which the simulator does not model yet. ${choose}, or leave the drivetrain off.`);
     type = null;
   }
   if (type) {
     c.drivetrain = {
       type,
-      motors: type === 'mecanum' ? (mec ?? { frontLeft: '', frontRight: '', backLeft: '', backRight: '' }) : (tank ?? { left: [], right: [] }),
+      motors: type === 'tank' ? (tank ?? { left: [], right: [] }) : (mec ?? { frontLeft: '', frontRight: '', backLeft: '', backRight: '' }),
       wheelDiameterIn: pos(robot?.wheelDiameterIn) ? robot.wheelDiameterIn : SIM_DEFAULTS.wheelDiameterIn,
       gearRatio: isObj(robot?.motor) && pos(robot.motor.gearRatio) ? robot.motor.gearRatio : SIM_DEFAULTS.gearRatio,
       trackWidthIn: pos(robot?.trackWidthIn) ? robot.trackWidthIn : SIM_DEFAULTS.trackWidthIn,
@@ -267,7 +275,7 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
     }
     prov['drivetrain.gearRatio'] = isObj(robot?.motor) && pos(robot.motor.gearRatio) ? provOf('motor') : 'default';
     prov['drivetrain.strafeEfficiency'] = 'default';
-    if (type === 'mecanum' ? !mec : !tank) notes.push('Choose which motor drives each wheel: the motor names did not say.');
+    if (type === 'tank' ? !tank : !mec) notes.push('Choose which motor drives each wheel: the motor names did not say.');
   }
 
   // motor models
@@ -376,6 +384,8 @@ export interface DraftCheck {
   bindings: SimBinding[];
   /** The file text Save writes (null while there are errors). */
   text: string | null;
+  /** The draft as file text, errors or not (what "unsaved" compares). */
+  serialized: string;
 }
 
 /** Validates a draft exactly as the simulator will read it (serialize, parse) and binds it to the configuration. */
@@ -384,5 +394,109 @@ export function checkDraft(config: SimConfigFile, configuration: RobotConfigurat
   const parsed = parseSimConfig(JSON.parse(text) as unknown);
   const bound = checkSimBindings(config, configuration.devices);
   const issues = [...parsed.issues, ...bound.issues];
-  return { issues, bindings: bound.bindings, text: issues.some((i) => i.level === 'error') ? null : text };
+  return { issues, bindings: bound.bindings, text: issues.some((i) => i.level === 'error') ? null : text, serialized: text };
+}
+
+// ------------------------------------------------------------------------------------------------ unsaved changes
+
+/** What the project holds: kinetic-sim.json's text and the configuration copy, as last read or saved. */
+export interface SavedSetup {
+  text: string;
+  xml: string;
+}
+
+/**
+ * True when the form holds something the project does not: a configuration loaded or pulled and not saved yet, or an
+ * edit.  A pull only fills the form; TeamCode/kinetic-sim-robot.xml and kinetic-sim.json are written on Save.
+ */
+export function setupUnsaved(saved: SavedSetup | null, serialized: string | null, xml: string | null): boolean {
+  if (serialized == null || xml == null) return false;
+  return !saved || saved.text !== serialized || saved.xml !== xml;
+}
+
+/** True when a navigation from `from` to `to` leaves `home` (the page that shows the form) with unsaved changes. */
+export function leaveNeedsConfirm(home: string, from: string, to: string, unsaved: boolean): boolean {
+  return unsaved && from === home && to !== home;
+}
+
+// ------------------------------------------------------------------------------------------------ default hints
+
+const ROBOT_HINTS: Readonly<Record<string, string>> = {
+  massLb: 'Weigh the robot with its battery.',
+  widthIn: 'Measure side to side at the widest point.',
+  lengthIn: 'Measure front to back at the longest point.',
+  moiLbIn2: 'Read it from your CAD model.',
+};
+const BATTERY_HINTS: Readonly<Record<string, string>> = {
+  openCircuitVolts: 'Measure a charged battery with a meter.',
+  internalOhms: 'Measure it with a battery analyzer.',
+};
+const DRIVETRAIN_HINTS: Readonly<Record<string, string>> = {
+  wheelDiameterIn: 'Measure across the wheel.',
+  gearRatio: 'Turn a wheel once and count the motor turns.',
+  trackWidthIn: 'Measure between the left and right wheel centers.',
+  wheelbaseIn: 'Measure between the front and back wheel centers.',
+  strafeEfficiency: 'Strafe a measured distance and divide by what the wheels report.',
+};
+const ODOMETRY_HINTS: Readonly<Record<string, string>> = {
+  forwardPodYIn: 'Measure from the robot center.',
+  strafePodXIn: 'Measure from the robot center.',
+  podTicksPerMm: 'Roll the pod 100 mm and divide the ticks by 100.',
+  offsetXIn: 'Measure from the robot center to the sensor.',
+  offsetYIn: 'Measure from the robot center to the sensor.',
+  offsetHeadingDeg: 'Measure how far the sensor turns from forward.',
+  linearScalar: 'Drive a measured distance to calibrate it.',
+  angularScalar: 'Spin the robot a known number of turns to calibrate it.',
+};
+const POD_HINTS: Readonly<Record<string, string>> = {
+  xIn: 'Measure from the robot center.',
+  yIn: 'Measure from the robot center.',
+  wheelDiameterIn: 'Measure across the pod wheel.',
+  ticksPerRev: 'Turn the pod wheel once and read the ticks.',
+};
+const MECHANISM_HINTS: Readonly<Record<string, string>> = {
+  gearing: 'Turn the output once and count the motor turns.',
+  movingMassLb: 'Weigh the parts that move.',
+  spoolDiameterIn: 'Measure the spool where the string wraps.',
+  travelIn: 'Measure from the bottom to the top.',
+  comIn: 'Measure from the pivot to the balance point.',
+  moiLbIn2: 'Read it from your CAD model.',
+  minDeg: 'Measure the angle at the lower stop.',
+  maxDeg: 'Measure the angle at the upper stop.',
+  startDeg: 'Measure the angle it starts at.',
+};
+const SERVO_HINTS: Readonly<Record<string, string>> = {
+  rangeDeg: 'Measure the full sweep.',
+  secPer60Deg: 'Time a 60° move.',
+  freeRpm: 'Count the turns in one minute at full power.',
+};
+const CUSTOM_MOTOR_HINT = "Read it from the motor's data sheet.";
+
+/**
+ * The short "measure it" hint the form shows under a value still at its generic default, by the value's dotted path
+ * ("robot.massLb", "odometry.pods.0.xIn", "mechanisms.Lift.travelIn", "motors.arm.custom.freeRpm",
+ * "servos.claw.rangeDeg"); null for a path with no hint.  Names may hold dots, so the field is the last part.
+ */
+export function defaultHint(path: string): string | null {
+  const head = path.slice(0, path.indexOf('.'));
+  const field = path.slice(path.lastIndexOf('.') + 1);
+  const pick = (t: Readonly<Record<string, string>>) => ownValue(t, field) ?? null;
+  switch (head) {
+    case 'robot':
+      return pick(ROBOT_HINTS);
+    case 'battery':
+      return pick(BATTERY_HINTS);
+    case 'drivetrain':
+      return pick(DRIVETRAIN_HINTS);
+    case 'odometry':
+      return /^odometry\.pods\.\d+\.[^.]+$/.test(path) ? pick(POD_HINTS) : pick(ODOMETRY_HINTS);
+    case 'mechanisms':
+      return pick(MECHANISM_HINTS);
+    case 'servos':
+      return pick(SERVO_HINTS);
+    case 'motors':
+      return /\.custom\.[^.]+$/.test(path) ? CUSTOM_MOTOR_HINT : null;
+    default:
+      return null;
+  }
 }

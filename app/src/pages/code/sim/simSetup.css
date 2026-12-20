@@ -45,12 +45,13 @@
 .sim-row-btn {
   flex: none;
 }
-/* label-over-control fields in a grid that reflows to one column on a narrow card */
+/* label-over-control fields in a grid that reflows to one column on a narrow card; top-aligned, so a hint under one
+   field never lifts its control above its neighbors' */
 .sim-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: var(--space-3, 12px) var(--space-4, 16px);
-  align-items: end;
+  align-items: start;
   min-width: 0;
 }
 .sim-field {
@@ -80,6 +81,18 @@
   color: var(--muted);
   font-family: var(--font-mono);
   letter-spacing: 0.04em;
+}
+/* a value still at its generic default: a quiet outlined tag (its hint below says how to measure it) */
+.sim-default {
+  display: inline-block;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  white-space: nowrap;
 }
 .sim-input-unit {
   display: flex;
@@ -138,8 +151,11 @@
   overflow-wrap: anywhere;
 }
 .sim-check-field {
-  align-self: end;
   min-height: var(--control-h, 36px);
+}
+.sim-checks > .sim-checks-hint {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 .sim-pod,
 .sim-mech {
