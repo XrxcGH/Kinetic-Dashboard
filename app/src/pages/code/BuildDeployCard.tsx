@@ -12,17 +12,24 @@ import { BuildTab } from './BuildTab';
 import { SimTab } from './SimTab';
 import { DeployTab } from './DeployTab';
 import { CommitTab } from './CommitTab';
-import { SimSetupCard } from './sim/SimSetup';
+import { SimSetupCard, confirmLeaveSimSetup, hasUnsavedSimSetup } from './sim/SimSetup';
 import { useSimPhase } from './simRunStore';
 
 type ShipTab = 'build' | 'sim' | 'deploy' | 'commit';
 
 export function BuildDeployCard({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useAppSetting<ShipTab>('codeShipTab', 'deploy');
+  const [tab, setShownTab] = useAppSetting<ShipTab>('codeShipTab', 'deploy');
   const status = useCode((s) => s.status);
   const pipeline = useCode((s) => s.pipelineRunning);
   const simPhase = useSimPhase();
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpenNow] = useState(false);
+  // another tab, or hiding the setup, closes the setup card: its unsaved changes are asked about first
+  const leaveSetup = (go: () => void) => {
+    if (!setupOpen || !hasUnsavedSimSetup()) go();
+    else void confirmLeaveSimSetup().then((ok) => ok && go());
+  };
+  const setTab = (t: ShipTab) => (t === tab || tab !== 'sim' ? setShownTab(t) : leaveSetup(() => setShownTab(t)));
+  const setSetupOpen = (open: boolean) => (open ? setSetupOpenNow(true) : leaveSetup(() => setSetupOpenNow(false)));
   const changed = ctx.info?.git?.dirty ? ctx.info.git.changedFiles.length : 0;
   const tabs: CardTab<ShipTab>[] = [
     { id: 'build', label: 'Build', icon: 'box', title: 'Build the APK, and choose the Java and offline settings' },

@@ -13,6 +13,7 @@ import { DesktopOnly } from './code/DesktopOnly';
 import type { Ctx } from './code/shared';
 import { ProjectCard } from './code/ProjectCard';
 import { BuildDeployCard } from './code/BuildDeployCard';
+import { confirmLeaveSimSetup, hasUnsavedSimSetup } from './code/sim/SimSetup';
 import { OutputCard } from './code/OutputCard';
 import './code/code.css';
 
@@ -50,12 +51,17 @@ function CodePageDesktop() {
   const infoError = loaded && loaded.dir === dir ? loaded.error : null;
   const [tick, setTick] = useState(0);
 
+  // switching projects closes the simulator setup card, so its unsaved changes are asked about first
   const setDir = useCallback(
     (d: string) => {
-      setDirSetting(d);
-      setRecent([d, ...recent.filter((r) => r !== d)].slice(0, 8));
+      const open = () => {
+        setDirSetting(d);
+        setRecent([d, ...recent.filter((r) => r !== d)].slice(0, 8));
+      };
+      if (d === dir || !hasUnsavedSimSetup()) open();
+      else void confirmLeaveSimSetup().then((ok) => ok && open());
     },
-    [recent, setDirSetting, setRecent],
+    [dir, recent, setDirSetting, setRecent],
   );
 
   const reloadTools = useCallback(() => {

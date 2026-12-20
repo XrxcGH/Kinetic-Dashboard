@@ -538,3 +538,20 @@ test('Mounted mirrored: a mechanism motor writes reversed only when true', () =>
   config.mechanisms[0].motors = ['lift_left'];
   assert.ok(checkDraft(config, cfg).issues.some((i) => i.path === 'motors.lift_right.reversed' && i.level === 'error'));
 });
+
+test('leaving the setup: one shared leave guard, and the card hosts ask before tabs or projects close it', () => {
+  const src = (rel) => read(`app/src/${rel}`);
+  for (const rel of ['pages/code/sim/SimSetup.tsx', 'pages/mechanisms/SaveStep.tsx', 'pages/DriveTuningPage.tsx']) {
+    assert.match(src(rel), /guardLeave\(\{/, rel);
+    assert.doesNotMatch(src(rel), /useNav\.subscribe\(/, `${rel} uses lib/nav's guard, not its own copy`);
+  }
+  assert.match(src('tuning/TestControls.tsx'), /onPageLeft\(/);
+  assert.doesNotMatch(src('tuning/TestControls.tsx'), /function onLeave\(/);
+  const card = src('pages/code/BuildDeployCard.tsx');
+  assert.match(card, /hasUnsavedSimSetup\(\)/);
+  assert.match(card, /confirmLeaveSimSetup\(\)/);
+  assert.match(card, /onChange=\{setTab\}/, 'the tabs switch through the guarded setter');
+  assert.match(card, /onSetup=\{setSetupOpen\}/, 'hiding the setup goes through the guarded setter');
+  const page = src('pages/CodePage.tsx');
+  assert.match(page, /confirmLeaveSimSetup\(\)\.then\(\(ok\) => ok && open\(\)\)/, 'switching projects asks first');
+});
