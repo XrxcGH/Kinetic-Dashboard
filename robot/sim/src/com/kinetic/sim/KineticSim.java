@@ -3164,7 +3164,7 @@ public final class KineticSim {
     static final String TESTER_COMPETITION = "Competition mode is on: the Device Tester sends no device commands (R704)";
     /** Every hwSet prop the Device Tester takes, for the unknown-prop error. */
     static final String TESTER_PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch"; // --- dg-robot ---
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot"; // --- dg-robot ---
     /** The props that name a device. */
     static final Set<String> TESTER_DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
             "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch")); // --- dg-robot ---

@@ -131,7 +131,7 @@ public class KineticDeviceTester extends LinearOpMode {
     static final String PAIR_TOPIC = "Tester/Pair/Result";
     /** Every hwSet prop this OpMode takes, for the unknown-prop error (KineticCore lists the same in its own). */
     static final String PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch";
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot";
     /** The props that name a device. */
     static final Set<String> DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
             "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch"));

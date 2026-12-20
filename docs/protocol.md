@@ -280,6 +280,7 @@ Commands that carry `req` get a `result` message with the same number (`ok`, and
 | `pwmLow`, `pwmHigh` | servo | 500 to 2,500 µs | The servo's PWM range (the SDK default is 600 to 2,400 µs); put back when the OpMode stops. |
 | `pwmEnable` | servo | 1 or 0 | Turns the servo's PWM on, or off (the servo goes limp, a safe state). |
 | `watch` | an IMU, distance sensor, touch sensor, digital channel, or color sensor | 1 or 0 | Starts or keeps reading the sensor (1), or stops (0). Reads only; nothing moves. See [Sensor watch](#sensor-watch). |
+| `snapshot` | motor, servo, or continuous servo | (ignored) | Reads the device's settings as the SDK reports them and publishes them once as the JSON string topic `Tester/Snapshot/<device>`. Reads only; nothing moves. |
 
 A sign check or pair nudge runs only while nothing else moves; its result topic is empty while it runs and stays empty when it was interrupted (by `stop`, a fault, a `power` or `velocity` command to one of its motors, a nonzero one to any other device, competition mode, or the OpMode stopping). While a fault is latched, nonzero `power` and `velocity`, `signCheck`, `pairNudge`, `pwmLow`, `pwmHigh`, and `pwmEnable` 1 are refused with the fault's message; `stop`, `currentLimit`, `clearFault`, `position`, `servoMin`, `servoMax`, `watch`, and `pwmEnable` 0 never are. The tester also publishes `Tester/Fault` (the fault's message, or empty), `Tester/<motor>/peakA` and `meanA` (A), and `Tester/MinV` (V).
 

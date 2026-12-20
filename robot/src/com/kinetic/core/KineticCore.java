@@ -2636,7 +2636,8 @@ public final class KineticCore {
         String prop = Json.str(m, "prop");
         if (prop == null || prop.isEmpty()) {
             throw new IllegalArgumentException("hwSet needs prop: power, position, velocity, stop, currentLimit,"
-                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch");
+                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch,"
+                    + " or snapshot");
         }
         boolean stop = "stop".equals(prop), clear = "clearFault".equals(prop);
         boolean noName = stop || clear || "currentLimit".equals(prop);

@@ -447,7 +447,7 @@ public class DeviceTesterSimTest {
     @Test
     public void theUnknownPropertyListsEveryProp() {
         assertEquals("Unknown property 'brightness' (use power, position, velocity, stop, currentLimit, clearFault,"
-                + " signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch)",
+                + " signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot)",
                 refusal(LAUNCHER, "brightness", 1));
     }
 

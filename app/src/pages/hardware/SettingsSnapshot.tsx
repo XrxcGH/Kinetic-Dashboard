@@ -19,12 +19,9 @@ import { parseTesterSnapshot, robotTimeText, snapshotJava, snapshotRows } from '
 /** The device types the Device Tester reads settings from. */
 const SNAPSHOT_TYPES: ReadonlySet<string> = new Set(['DcMotor', 'Servo', 'CRServo']);
 
-/**
- * The robot request for one device's snapshot (the value is ignored).  'snapshot' is not in protocol.ts HwSetCmd's prop
- * union yet (an open question of item 11 S47), so the message is typed here.
- */
+/** The robot request for one device's snapshot (the value is ignored). */
 function snapshotRequest(name: string): ClientMsg {
-  return { t: 'hwSet', name, prop: 'snapshot', value: 1 } as unknown as ClientMsg;
+  return { t: 'hwSet', name, prop: 'snapshot', value: 1 };
 }
 
 export function SettingsSnapshot({ devices }: { devices: DeviceInfo[] }) {

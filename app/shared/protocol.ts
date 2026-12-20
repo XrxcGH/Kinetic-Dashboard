@@ -522,13 +522,15 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  *   the OpMode stops.  'pwmEnable': 1 on, 0 off (the servo goes limp: the safe state).
  * A sign check or pair nudge runs only while nothing else moves.  While Tester/Fault is latched, 'signCheck', 'pairNudge',
  * 'pwmLow', 'pwmHigh', and 'pwmEnable' 1 are refused with the fault message ('servoMin', 'servoMax', 'pwmEnable' 0 never).
+ * Settings snapshot (MECHANISM-TOOLS-SPEC T25): 'snapshot' (a motor, servo, or continuous servo; the value is ignored)
+ * reads the device's settings and publishes testerSnapshotTopic(name) once; it drives nothing.
  */
 export interface HwSetCmd {
   t: 'hwSet';
   name: string;
   prop:
     | 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch'
-    | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable';
+    | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable' | 'snapshot';
   value?: number;
   req?: number;
 }
