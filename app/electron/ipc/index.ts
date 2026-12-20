@@ -23,7 +23,7 @@ import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from
 import { storageHandlers } from './storage';
 import { templateHandlers } from './template';
 import { usbLinkHandlers } from './usbLink';
-import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
+import { detectTools, findAdvantageScope, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
 import { videoHandlers } from './video';
 import { windowHandlers } from './window';
@@ -55,6 +55,7 @@ const handlers: Record<Channel, Handler> = {
   'tools.openInAndroidStudio': openInAndroidStudio,
   'tools.openInVSCode': openInVSCode,
   'tools.openRevHardwareClient': openRevHardwareClient,
+  'tools.findAdvantageScope': findAdvantageScope,
   'project.info': projectInfo,
   'project.installKinetic': installLib,
   'build.start': startBuild,

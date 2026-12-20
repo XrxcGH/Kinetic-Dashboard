@@ -7,8 +7,7 @@
 // block in shared/ipc.ts (the one marked "// --- <namespace> ---").  Never leave a channel both here and in a real
 // handler file (the test fails), and never call a channel from app/src while it is still listed here.
 //
-// Built by:  fs.writeTemp, tools.findAdvantageScope -> item 11 S11 (files.ts, tools.ts)
-//            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
+// Built by:  stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
 //            cad.* -> item 8 S9 (cad.ts)
 import type { Handler } from './util';
 
@@ -18,10 +17,6 @@ export const PENDING_MESSAGE = 'Not available in this version of Kinetic.';
 const pending: Handler = () => Promise.reject(new Error(PENDING_MESSAGE));
 
 export const PENDING_HANDLERS = {
-  // --- fs.writeTemp ---
-  'fs.writeTemp': pending,
-  // --- tools.findAdvantageScope ---
-  'tools.findAdvantageScope': pending,
   // --- stats ---
   'stats.fetch': pending,
   'stats.cacheClear': pending,
