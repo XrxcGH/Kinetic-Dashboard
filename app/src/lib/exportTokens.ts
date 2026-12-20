@@ -49,7 +49,7 @@ const INK: Record<string, string> = {
   '--grid-line-strong': 'rgba(183, 156, 224, 0.18)',
   '--bg-glow': 'rgba(107, 74, 148, 0.2)',
   '--iris': '#6b4a94',
-  '--iris-light': '#b79ce0',
+  '--iris-light': '#a98cd1',
   '--iris-deep': '#4e356e',
   // status
   '--go': '#7cc69a',
@@ -118,7 +118,7 @@ const PAPER: Record<string, string> = {
   '--grid-line-strong': 'rgba(107, 74, 148, 0.22)',
   '--bg-glow': 'rgba(107, 74, 148, 0.08)',
   '--iris': '#6b4a94',
-  '--iris-light': '#b79ce0',
+  '--iris-light': '#a98cd1',
   '--iris-deep': '#4e356e',
   '--go': '#2d6847',
   '--go-soft': 'rgba(45, 104, 71, 0.11)',

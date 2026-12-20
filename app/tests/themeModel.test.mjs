@@ -23,7 +23,7 @@ import {
 
 const HEX = /^#[0-9a-f]{6}$/;
 
-test('presets: Iris first, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
+test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
   assert.deepEqual(
     THEME_PRESETS.map((p) => p.id),
     ['iris', 'violet', 'orchid', 'indigo', 'teal', 'moss', 'ember', 'gold', 'slate'],
@@ -31,9 +31,10 @@ test('presets: Iris first, the 1.3 table in order, accents equal ACCENT_PRESETS,
   assert.equal(DEFAULT_THEME_ID, 'iris');
   assert.equal(THEME_PRESETS.length, ACCENT_PRESETS.length);
   THEME_PRESETS.forEach((p, i) => {
-    assert.equal(p.name, ACCENT_PRESETS[i].name, `${p.id} name`);
+    // The default is named Groundwork (Kinetic is a Groundwork Robotics project); its colors keep the name Iris.
+    assert.equal(p.name, p.id === 'iris' ? 'Groundwork' : ACCENT_PRESETS[i].name, `${p.id} name`);
     assert.equal(p.accent, ACCENT_PRESETS[i].hex, `${p.id} accent`);
-    assert.equal(p.accentName, p.name);
+    assert.equal(p.accentName, ACCENT_PRESETS[i].name);
     assert.match(p.primary, HEX, `${p.id} primary`);
     assert.match(p.accent, HEX, `${p.id} accent`);
     assert.ok(p.primaryName.length > 0);
@@ -141,7 +142,7 @@ test('resolve: custom with no primary is its `from` preset; unlinked with no acc
   // a custom Iris / Iris is the default; a preset keeps the custom slot but draws its own colors
   assert.equal(resolveThemeColors({ preset: 'custom', primary: '#6B4A94', accent: '#6b4a94', linkAccent: false, from: 'iris' }).isDefault, true);
   assert.deepEqual(resolveThemeColors({ preset: 'iris', primary: '#123456', accent: '#654321', linkAccent: false, from: 'teal' }), DEFAULT_RESOLVED_THEME);
-  assert.deepEqual(DEFAULT_RESOLVED_THEME, { id: 'iris', name: 'Iris', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: true });
+  assert.deepEqual(DEFAULT_RESOLVED_THEME, { id: 'iris', name: 'Groundwork', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: true });
   for (const p of THEME_PRESETS) {
     const r = resolveThemeColors({ ...DEFAULT_THEME_COLORS, preset: p.id });
     assert.equal(r.name, p.name);

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -9,9 +9,18 @@ import './styles/fonts.css';
 import './styles/theme.css';
 import './styles/brand.css';
 import App from './App';
+import { dismissBoot, holdBoot } from './lib/boot';
 
+/** Fades out the startup screen (index.html #boot) once the shell has mounted. */
+function BootDone() {
+  useEffect(() => dismissBoot(), []);
+  return null;
+}
+
+holdBoot();
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
+    <BootDone />
   </React.StrictMode>,
 );
