@@ -18,7 +18,7 @@ import java.util.zip.ZipFile;
 
 /**
  * A small class-file reader for the signature-drift test: classes, their members (name, descriptor, access), nested
- * classes, and the member references in their constant pool. Reads bytes only and never loads a class, so FIRST's
+ * classes, their run-time class annotations, and the member references in their constant pool. Reads bytes only and never loads a class, so FIRST's
  * Android-bound classes can be read on a laptop. (Idea from the FS0 spike's SplitPackageScan.)
  */
 final class ClassFiles {
@@ -72,6 +72,8 @@ final class ClassFiles {
         final Map<String, Integer> nested = new LinkedHashMap<String, Integer>();
         /** This class's own access as a nested class (InnerClasses), or -1. */
         int nestedAccess = -1;
+        /** Class annotations a scan sees at run time (RuntimeVisibleAnnotations), each as type(name=value, ...). */
+        final Set<String> annotations = new java.util.TreeSet<String>();
         String source;
 
         String pkg() {
@@ -152,8 +154,10 @@ final class ClassFiles {
             tag[i] = t;
             switch (t) {
                 case 1: cp[i] = in.readUTF(); break;
-                case 3: case 4: in.readInt(); break;
-                case 5: case 6: in.readLong(); i++; break;
+                case 3: cp[i] = in.readInt(); break;
+                case 4: cp[i] = in.readFloat(); break;
+                case 5: cp[i] = in.readLong(); i++; break;
+                case 6: cp[i] = in.readDouble(); i++; break;
                 case 7: case 8: case 16: case 19: case 20: cp[i] = new int[]{in.readUnsignedShort()}; break;
                 case 9: case 10: case 11: case 12: case 17: case 18:
                     cp[i] = new int[]{in.readUnsignedShort(), in.readUnsignedShort()};
@@ -197,6 +201,9 @@ final class ClassFiles {
                     if (c.name.equals(outerName)) c.nested.put(innerName, access);
                     if (c.name.equals(innerName)) c.nestedAccess = access;
                 }
+            } else if ("RuntimeVisibleAnnotations".equals(attr)) {
+                int count = in.readUnsignedShort();
+                for (int i = 0; i < count; i++) c.annotations.add(annotation(in, cp));
             } else {
                 in.skipBytes(len);
             }
@@ -210,6 +217,34 @@ final class ClassFiles {
             }
         }
         return c;
+    }
+
+    /** One annotation as text: its type, then its elements in class-file order. */
+    private static String annotation(DataInputStream in, Object[] cp) throws IOException {
+        StringBuilder b = new StringBuilder((String) cp[in.readUnsignedShort()]).append('(');
+        int pairs = in.readUnsignedShort();
+        for (int i = 0; i < pairs; i++) {
+            if (i > 0) b.append(", ");
+            b.append((String) cp[in.readUnsignedShort()]).append('=').append(elementValue(in, cp));
+        }
+        return b.append(')').toString();
+    }
+
+    private static String elementValue(DataInputStream in, Object[] cp) throws IOException {
+        int t = in.readUnsignedByte();
+        switch (t) {
+            case 'e': return cp[in.readUnsignedShort()] + "." + cp[in.readUnsignedShort()];
+            case 'c': return cp[in.readUnsignedShort()] + ".class";
+            case '@': return "@" + annotation(in, cp);
+            case '[': {
+                StringBuilder b = new StringBuilder("{");
+                int n = in.readUnsignedShort();
+                for (int i = 0; i < n; i++) b.append(i > 0 ? ", " : "").append(elementValue(in, cp));
+                return b.append('}').toString();
+            }
+            case 's': return "\"" + cp[in.readUnsignedShort()] + "\"";
+            default: return (char) t + ":" + cp[in.readUnsignedShort()]; // B C D F I J S Z constants
+        }
     }
 
     private static String className(Object[] cp, int index) {

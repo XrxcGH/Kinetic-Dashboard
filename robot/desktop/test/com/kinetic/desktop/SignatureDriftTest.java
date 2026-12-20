@@ -25,6 +25,8 @@ import java.util.TreeSet;
  * from the Gradle cache:
  * <ul>
  * <li>the same kind of class, superclass, and interfaces, and every public or protected named nested class;</li>
+ * <li>the same run-time class annotations (FIRST's scans read them: {@code @DeviceProperties}, {@code @I2cDeviceType},
+ * and the like);</li>
  * <li>every public and protected member, with the same descriptor, static-ness, and no narrower access; a method or
  * field the SDK leaves overridable or writable must stay so;</li>
  * <li>every non-public member that a kept SDK class (or a library jar from {@code KINETIC_DESKTOP_LIB_JARS}) reaches by
@@ -173,6 +175,12 @@ public class SignatureDriftTest {
         }
         for (String i : s.interfaces) {
             if (!r.interfaces.contains(i)) problems.add(where + ": does not implement " + dots(i));
+        }
+        for (String a : s.annotations) {
+            if (!r.annotations.contains(a)) problems.add(where + ": missing class annotation " + a);
+        }
+        for (String a : r.annotations) {
+            if (!s.annotations.contains(a)) problems.add(where + ": adds class annotation " + a + ", which the SDK's class does not have");
         }
         for (Map.Entry<String, Integer> n : s.nested.entrySet()) {
             String nested = n.getKey();

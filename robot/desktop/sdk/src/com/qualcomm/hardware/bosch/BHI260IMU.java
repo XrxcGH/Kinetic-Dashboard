@@ -6,6 +6,8 @@ import com.qualcomm.robotcore.hardware.I2cDeviceSynchDeviceWithParameters;
 import com.qualcomm.robotcore.hardware.I2cDeviceSynchSimple;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.QuaternionBasedImuHelper;
+import com.qualcomm.robotcore.hardware.configuration.annotations.DeviceProperties;
+import com.qualcomm.robotcore.hardware.configuration.annotations.I2cDeviceType;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -21,8 +23,12 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
  * firmware from Android resources and talks to the chip over I2C). It keeps the SDK's class and members and FIRST's
  * own {@link QuaternionBasedImuHelper}, which applies the mounting the code passes (for example a
  * {@code RevHubOrientationOnRobot}), resets yaw, and builds yaw, pitch, and roll exactly as on a robot. The chip's
- * reading comes from {@link SimImu}, which the plant (FS5) sets.
+ * reading comes from {@link SimImu}, which the plant (FS5) sets. It keeps FIRST's class annotations too: FIRST's
+ * configuration scan reads them to map the {@code ControlHubImuBHI260AP} tag to this class.
  */
+@I2cDeviceType
+@DeviceProperties(name = "@string/lynx_embedded_bhi260ap_imu_name", xmlTag = "ControlHubImuBHI260AP",
+        description = "@string/lynx_embedded_imu_description", builtIn = true)
 public class BHI260IMU extends I2cDeviceSynchDeviceWithParameters<I2cDeviceSynchSimple, IMU.Parameters> implements IMU {
     private static final String TAG = "BHI260IMU";
     public static final boolean DIAGNOSTIC_MODE = false;
