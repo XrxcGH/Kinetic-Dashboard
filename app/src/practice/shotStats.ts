@@ -8,10 +8,15 @@
  * stored before season packs keep counting. A hit from outside the launch area is still a hit (never a miss); it is also
  * counted in `penalized`.
  *
+ * The analytics view (item 11 S27, PRACTICE-MATCH-SPEC T25) builds on `makeRates`: `rateGrid` crosses the distance bins
+ * with the battery bands, `ratesByPiece` gives the same rates for each game piece (Queen Bee G6, the piece column filled
+ * from the per-element launch count), and `shotAnalytics` returns all three in one call.
+ *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  */
 import type { ResultVocab, SeasonPack } from '@shared/season';
-import { GENERIC_RESULTS, resultsFor } from '../../shared/season.ts';
+import { GENERIC_RESULTS, parseElementRef, resultsFor } from '../../shared/season.ts';
+import { elementText } from './match.ts';
 
 /** The fields a shot needs for statistics (a subset of the shot log's record). */
 export interface StatShot {
@@ -23,6 +28,8 @@ export interface StatShot {
   rangeIn?: number | null;
   batteryV?: number | null;
   legal?: boolean | null;
+  /** The game piece launched: an element id or ref (`pollen`, `nectar:red`) from the launch count's `meta.element`. */
+  piece?: string | null;
 }
 
 export interface RateCell {
@@ -191,4 +198,114 @@ export function makeRates(shots: readonly StatShot[], opts: RateOptions = {}): S
       return finish({ ...c, fromV, toV, label: `${fromV.toFixed(vDigits)}–${toV.toFixed(vDigits)} V` });
     });
   return { overall: finish(overall), byDistance, byBattery, counts: [...counts.values()], unrated, unknown, penalized, noDistance, noBattery };
+}
+
+const hasBattery = (s: StatShot) => typeof s.batteryV === 'number' && Number.isFinite(s.batteryV);
+
+/** Distance bins crossed with battery bands, on top of `makeRates` (the same bins, bands, labels, and vocabulary). */
+export interface RateGrid {
+  /** Ascending distance bins (rows) with their totals across the bands. */
+  rows: DistanceBin[];
+  /** Ascending battery bands (columns) with their totals across the bins. */
+  cols: BatteryBand[];
+  /** `cells[row][col]`; n 0 and rate null where no shot fell. */
+  cells: RateCell[][];
+  /** Shots with a known result left out because they have no distance or no battery reading. */
+  leftOut: number;
+}
+
+/**
+ * Make rates per distance bin and battery band together, so a battery effect is not read as a distance effect. Only
+ * shots with a known result, a distance, and a battery reading are placed; the others are counted in `leftOut`.
+ */
+export function rateGrid(shots: readonly StatShot[], opts: RateOptions = {}): RateGrid {
+  const binIn = opts.binIn && opts.binIn > 0 ? opts.binIn : DEFAULT_BIN_IN;
+  const both = shots.filter((s) => shotDistance(s) !== null && hasBattery(s));
+  const all = makeRates(both, opts);
+  const rows = all.byDistance;
+  const cols = all.byBattery;
+  const colOf = new Map(cols.map((c, i) => [c.fromV, i]));
+  const groups = new Map<number, StatShot[]>();
+  for (const s of both) {
+    const k = trim(binOf(shotDistance(s)!, binIn) * binIn);
+    const g = groups.get(k);
+    if (g) g.push(s);
+    else groups.set(k, [s]);
+  }
+  const cells = rows.map((row) => {
+    const line = cols.map(() => cell());
+    for (const b of makeRates(groups.get(row.fromIn) ?? [], opts).byBattery) {
+      const i = colOf.get(b.fromV);
+      if (i !== undefined) line[i] = { n: b.n, hits: b.hits, rate: b.rate };
+    }
+    return line;
+  });
+  return { rows, cols, cells, leftOut: makeRates(shots, opts).overall.n - all.overall.n };
+}
+
+/** The rates of one game piece. */
+export interface PieceRates extends ShotRates {
+  /** The stored piece: an element id or ref. */
+  piece: string;
+  /** "POLLEN", "red NECTAR", or the stored piece when the pack does not name it. */
+  label: string;
+}
+
+export interface PieceBreakdown {
+  /** The pack's elements in its order (red before blue for owned ones), then other pieces A to Z; only pieces with rated shots. */
+  pieces: PieceRates[];
+  /** Shots with a known result and no piece (no per-element launch count, or a row added by hand). */
+  noPiece: number;
+}
+
+/** The label of a stored piece: the pack element's label ("POLLEN", "red NECTAR"), else the stored text. */
+export function pieceLabel(piece: string, pack?: SeasonPack | null): string {
+  const r = parseElementRef(piece);
+  return pack && r && pack.elements.some((e) => e.id === r.element) ? elementText(pack, piece) : piece;
+}
+
+/** Make rates per game piece (Queen Bee G6): `makeRates` on each piece's shots, with the same options. */
+export function ratesByPiece(shots: readonly StatShot[], opts: RateOptions = {}): PieceBreakdown {
+  const pack = opts.pack ?? null;
+  const groups = new Map<string, StatShot[]>();
+  const none: StatShot[] = [];
+  for (const s of shots) {
+    const p = typeof s.piece === 'string' ? s.piece.trim() : '';
+    if (!p) {
+      none.push(s);
+      continue;
+    }
+    const g = groups.get(p);
+    if (g) g.push(s);
+    else groups.set(p, [s]);
+  }
+  const order = (piece: string): [number, number] => {
+    const r = parseElementRef(piece);
+    const i = r && pack ? pack.elements.findIndex((e) => e.id === r.element) : -1;
+    // red before blue only within a pack element; other pieces go A to Z by their stored text
+    if (i < 0) return [Infinity, 0];
+    return [i, r?.alliance === 'red' ? 1 : r?.alliance === 'blue' ? 2 : 0];
+  };
+  const pieces = [...groups.entries()]
+    .map(([piece, g]) => ({ ...makeRates(g, opts), piece, label: pieceLabel(piece, pack) }))
+    .filter((p) => p.overall.n > 0)
+    .sort((a, b) => {
+      const [ai, aa] = order(a.piece);
+      const [bi, ba] = order(b.piece);
+      if (ai !== bi) return ai < bi ? -1 : 1;
+      if (aa !== ba) return aa - ba;
+      return a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0;
+    });
+  return { pieces, noPiece: makeRates(none, opts).overall.n };
+}
+
+/** Everything the analytics view shows: the rates of all shots, the distance-by-battery grid, and the rates per piece. */
+export interface ShotAnalytics {
+  all: ShotRates;
+  grid: RateGrid;
+  byPiece: PieceBreakdown;
+}
+
+export function shotAnalytics(shots: readonly StatShot[], opts: RateOptions = {}): ShotAnalytics {
+  return { all: makeRates(shots, opts), grid: rateGrid(shots, opts), byPiece: ratesByPiece(shots, opts) };
 }
