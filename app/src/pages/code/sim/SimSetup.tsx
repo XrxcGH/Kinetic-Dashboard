@@ -49,7 +49,7 @@ import type { AdbDevice } from '@shared/ipc';
 import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { PRODUCT } from '@shared/names';
 import { ipcErrorText, isElectron, native } from '../../../lib/ipc';
-import { navigate, useNav } from '../../../lib/nav';
+import { guardLeave, useNav } from '../../../lib/nav';
 import { joinPath } from '../../../lib/paths';
 import { vocab } from '../../../lib/vocab';
 import { robotFiles as robotFilesService } from '../../../robot/files';
@@ -496,27 +496,9 @@ export function SimSetupCard({ dir }: { dir: string }) {
   // the Mechanisms page, the navigation is put back at once, then the confirmation decides.
   useEffect(() => {
     const home = useNav.getState().page;
-    let reverting = false;
-    let leaving = false;
-    const unsub = useNav.subscribe((s, prev) => {
-      if (reverting) return;
-      if (leaving) {
-        leaving = false;
-        return;
-      }
-      if (!leaveNeedsConfirm(home, prev.page, s.page, unsavedNow)) return;
-      const target = { page: s.page, params: s.params };
-      reverting = true;
-      try {
-        navigate(prev.page, prev.params);
-      } finally {
-        reverting = false;
-      }
-      void askConfirm({ title: LEAVE_TITLE, message: LEAVE_MESSAGE, okLabel: LEAVE_OK, danger: true }).then((ok) => {
-        if (!ok) return;
-        leaving = true;
-        navigate(target.page, target.params);
-      });
+    const unsub = guardLeave({
+      needsConfirm: (from, to) => leaveNeedsConfirm(home, from, to, unsavedNow),
+      confirm: confirmLeaveSimSetup,
     });
     return () => {
       unsub();

@@ -13,7 +13,7 @@
 // through robot/testSession.ts, which sends nothing in competition mode; the gate says so in words.  The page holds the
 // gamepad remote's lease once (LB+RB starts the test picked at the laptop, X stops).  Leaving the page while a test runs
 // asks first and stops the test; if the page goes away anyway, the test is stopped on the way out.
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { DRIVE_TUNING_OPMODE, type DriveTestKind } from '@shared/protocol';
 import { useRobot, robotRequestsBlocked, isReplaying } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
@@ -25,7 +25,7 @@ import { useOpModeActions } from '../components/OpModeRunner';
 import { askConfirm } from '../components/Modal';
 import { Icon, type IconName } from '../components/icons';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
-import { navigate, openDoc, SETUP_DOC, useNav } from '../lib/nav';
+import { guardLeave, navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import {
   batteryNote,
   driveRobotGate,
@@ -123,30 +123,17 @@ function testLabel(test: string | null): string | null {
  * If the page unmounts anyway while a test runs, the test is stopped on the way out.
  */
 function useLeaveGuard() {
-  const leaving = useRef(false);
   useEffect(() => {
-    let reverting = false;
-    const unsub = useNav.subscribe((s, prev) => {
-      if (reverting || leaving.current) return;
-      if (!leaveNeedsConfirm(prev.page, s.page, driveTestRunning(testSession.getState()))) return;
-      const target = { page: s.page, params: s.params };
-      reverting = true;
-      try {
-        navigate(prev.page, prev.params);
-      } finally {
-        reverting = false;
-      }
-      void askConfirm({
-        title: LEAVE_TITLE,
-        message: leaveMessage(testLabel(testSession.getState().test)),
-        okLabel: LEAVE_OK,
-        danger: true,
-      }).then((ok) => {
-        if (!ok) return;
-        testSession.stop(STOP_REASON_LEFT_PAGE);
-        leaving.current = true;
-        navigate(target.page, target.params);
-      });
+    const unsub = guardLeave({
+      needsConfirm: (from, to) => leaveNeedsConfirm(from, to, driveTestRunning(testSession.getState())),
+      confirm: () =>
+        askConfirm({
+          title: LEAVE_TITLE,
+          message: leaveMessage(testLabel(testSession.getState().test)),
+          okLabel: LEAVE_OK,
+          danger: true,
+        }),
+      beforeLeave: () => testSession.stop(STOP_REASON_LEFT_PAGE),
     });
     return () => {
       unsub();

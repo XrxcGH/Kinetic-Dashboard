@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
 import type { TestTarget } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
-import { useNav } from '../lib/nav';
+import { onPageLeft, useNav } from '../lib/nav';
 import { useRobot } from '../robot/store';
 import {
   faultTitle,
@@ -153,25 +153,6 @@ export function sameSpec(a: TestStartSpec | null, b: TestStartSpec | null): bool
   } catch {
     return false;
   }
-}
-
-/**
- * Calls fn when the person has left the page.  The check waits a microtask, so a page's own leave guard (Drive Tuning
- * puts the navigation back at once and asks "Stop and leave?") decides first; it fires only if the page really changed.
- */
-function onLeave(fn: () => void): () => void {
-  const page = useNav.getState().page;
-  let alive = true;
-  const unsub = useNav.subscribe((s, prev) => {
-    if (s.page === prev.page) return;
-    queueMicrotask(() => {
-      if (alive && useNav.getState().page !== page) fn();
-    });
-  });
-  return () => {
-    alive = false;
-    unsub();
-  };
 }
 
 const STATUS_ICON: Record<TestStatusIcon, string> = {
@@ -337,7 +318,7 @@ export function TestControls({
     window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
-    const unNav = onLeave(() => stop(STOP_REASON_LEFT));
+    const unNav = onPageLeft(() => stop(STOP_REASON_LEFT));
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointer, true);
@@ -522,7 +503,7 @@ export function TestControls({
       const s = testSession.getState();
       if (ownRunActive() && s.phase !== 'stopping') testSession.stop(reason);
     };
-    // leaving waits a microtask, like onLeave, so a page's own leave guard decides first
+    // leaving waits a microtask, like onPageLeft, so a page's own leave guard decides first
     if (i.via === 'leave') queueMicrotask(() => useNav.getState().page !== c.page && stopIt());
     else stopIt();
   }

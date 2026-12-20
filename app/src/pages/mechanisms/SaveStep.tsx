@@ -24,7 +24,7 @@ import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
 import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
-import { navigate, useNav } from '../../lib/nav';
+import { guardLeave, navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { testGateReason, testSession } from '../../robot/testSession';
@@ -127,28 +127,13 @@ let removeGuard: (() => void) | null = null;
  */
 export function installUnsavedLeaveGuard(getUnsaved: () => { name: string; gains: GainKey[] }[]): () => void {
   removeGuard?.();
-  let reverting = false;
-  let leaving = false;
-  const unsub = useNav.subscribe((s, prev) => {
-    if (reverting) return;
-    if (leaving) {
-      leaving = false;
-      return;
-    }
-    const unsaved = getUnsaved();
-    if (!leaveUnsavedNeedsConfirm(prev.page, s.page, unsaved.length)) return;
-    const target = { page: s.page, params: s.params };
-    reverting = true;
-    try {
-      navigate(prev.page, prev.params);
-    } finally {
-      reverting = false;
-    }
-    void askConfirm({ title: LEAVE_UNSAVED_TITLE, message: leaveUnsavedMessage(unsaved), okLabel: LEAVE_UNSAVED_OK, danger: true }).then((ok) => {
-      if (!ok) return;
-      leaving = true;
-      navigate(target.page, target.params);
-    });
+  let unsaved: { name: string; gains: GainKey[] }[] = [];
+  const unsub = guardLeave({
+    needsConfirm: (from, to) => {
+      unsaved = getUnsaved();
+      return leaveUnsavedNeedsConfirm(from, to, unsaved.length);
+    },
+    confirm: () => askConfirm({ title: LEAVE_UNSAVED_TITLE, message: leaveUnsavedMessage(unsaved), okLabel: LEAVE_UNSAVED_OK, danger: true }),
   });
   removeGuard = unsub;
   return unsub;
