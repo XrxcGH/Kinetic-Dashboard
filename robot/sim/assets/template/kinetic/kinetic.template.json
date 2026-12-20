@@ -350,7 +350,8 @@
       "provenance": true,
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive"
         ]
       },
       "note": "Absent in the file means 1."
@@ -398,6 +399,42 @@
       "note": "Estimated from the linear kA and the angular kA of the feedforward check's turn variant."
     },
     {
+      "id": "Setup.DRIVE_MOTOR",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Setup"
+      ],
+      "member": "DRIVE_MOTOR",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Setup.DRIVE_MOTOR",
+        "kind": "staticField"
+      },
+      "group": "Setup",
+      "label": "Drive motor",
+      "valueKind": "enum",
+      "enumValues": [
+        "gobilda-5203-6000",
+        "gobilda-5203-1150",
+        "gobilda-5203-435",
+        "gobilda-5203-312",
+        "gobilda-5203-223",
+        "gobilda-5203-117",
+        "gobilda-5203-60",
+        "rev-hd-hex",
+        "rev-hd-hex-20-spur",
+        "rev-hd-hex-40-spur",
+        "rev-hd-hex-up-5",
+        "rev-hd-hex-up-20",
+        "rev-hd-hex-up-60",
+        "sdk",
+        "custom"
+      ]
+    },
+    {
       "id": "Drive.FRONT_LEFT_DIRECTION",
       "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
       "classChain": [
@@ -422,7 +459,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.fl",
@@ -455,7 +494,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.fr",
@@ -488,7 +529,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.bl",
@@ -521,7 +564,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.br",
@@ -4656,6 +4701,29 @@
         "BACK",
         "START"
       ]
+    },
+    {
+      "id": "Controls.OPERATOR_GAMEPAD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Controls"
+      ],
+      "member": "OPERATOR_GAMEPAD",
+      "shape": "staticField",
+      "units": "gamepad",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Controls.OPERATOR_GAMEPAD",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 1,
+        "max": 2
+      },
+      "group": "Controls",
+      "label": "Operator gamepad",
+      "valueKind": "number"
     },
     {
       "id": "Controls.OPERATOR_INTAKE",

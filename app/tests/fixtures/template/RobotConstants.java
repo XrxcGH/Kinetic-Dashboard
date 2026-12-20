@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  * <p>Contents (nested classes, in order) and who reads them:
  * <ul>
  *   <li>{@link Team}: team number, team name, and robot name (the README checklist and telemetry).</li>
+ *   <li>{@link Setup}: which hardware the robot has, one constant per choice (hardware/, and the INIT report).</li>
  *   <li>{@link Hardware}: every Robot Controller configuration name, by role (every subsystem; matches
  *       docs/HARDWARE.md).</li>
  *   <li>{@link Drive}: drive motor directions, wheel and gearing facts, battery reading, and TeleOp speeds
@@ -84,6 +85,31 @@ public final class RobotConstants {
         public static final String NAME = "XXXX";
         /** Your robot's name. */
         public static final String ROBOT_NAME = "Robot";
+    }
+
+    // ------------------------------------------------------------------------------------------------ Setup
+
+    /**
+     * Which hardware the robot has: one constant per choice. The INIT report on the Driver Station shows what each
+     * choice gives, and INIT stops with the whole list of problems when the active configuration does not match.
+     *
+     * <p>Also here, where they already were: the drivetrain ({@code robot.drivetrain} in kinetic.project.json, set in
+     * the Auto Builder's Project settings), {@link Localizer#TYPE}, and {@link Vision#BACKEND}.
+     */
+    @KineticTunable(label = "Setup", description = "Which hardware the robot has, one constant per choice.")
+    public static final class Setup {
+        private Setup() {
+        }
+
+        // The drive gearmotor, by Kinetic's motor catalog id: gobilda-5203-6000, -1150, -435, -312, -223, -117, or -60;
+        // rev-hd-hex; rev-hd-hex-20-spur or rev-hd-hex-40-spur; rev-hd-hex-up-5, -up-20, or -up-60. "sdk" reads the
+        // ticks and free speed from the motor type set in the Driver Station configuration (the REV spur, Core Hex,
+        // NeveRest, Tetrix, Matrix, and Studica types; not the goBILDA or UltraPlanetary types, which cover many
+        // ratios). "custom": type Drive.TICKS_PER_REV yourself. The drive still uses Drive.TICKS_PER_REV; the INIT
+        // report warns when it is more than 5% from this motor's.
+        @KineticTunable(label = "Drive motor", whileRunning = false,
+                description = "The drive gearmotor: a Kinetic catalog id, sdk (the configured motor type), or custom.")
+        public static String DRIVE_MOTOR = "gobilda-5203-312";
     }
 
     // ------------------------------------------------------------------------------------------------ Hardware
@@ -287,7 +313,7 @@ public final class RobotConstants {
                 description = "Flip it if the perpendicular pod counts down when the robot strafes left.")
         public static DcMotorSimple.Direction PERP_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
-        // IMU (the two-dead-wheel localizer's heading, and field-centric drive with dead wheels)
+        // IMU (the hub IMU named "imu": the heading for deadWheels2; pinpoint, otos, and deadWheels3 have their own)
         @KineticTunable(label = "Hub logo facing", whileRunning = false,
                 description = "Which way the REV logo on the Control Hub faces.")
         public static HubFacing IMU_LOGO_FACING = HubFacing.UP;
@@ -850,7 +876,7 @@ public final class RobotConstants {
 
     // ------------------------------------------------------------------------------------------------ Controls
 
-    /** Deadbands and the buttons each action uses. docs/CONTROLS.md lists the same buttons. */
+    /** Deadbands, the operator's gamepad, and the buttons each action uses. docs/CONTROLS.md lists the same buttons. */
     @KineticTunable(label = "Controls",
             description = "Deadbands, the slow-mode trigger, and the button for each action.")
     public static final class Controls {
@@ -865,7 +891,7 @@ public final class RobotConstants {
                 description = "A trigger counts as pressed past this reading.")
         public static double TRIGGER_THRESHOLD = 0.5;
 
-        // Driver (gamepad 1)
+        // Driver (always gamepad 1)
         @KineticTunable(label = "Driver: slow mode", whileRunning = false,
                 description = "Held: the drive runs at the slow mode scale.")
         public static Button DRIVER_SLOW_MODE = Button.RIGHT_TRIGGER;
@@ -876,7 +902,11 @@ public final class RobotConstants {
                 description = "Pressed: switches between field-centric and robot-centric drive.")
         public static Button DRIVER_TOGGLE_FIELD_CENTRIC = Button.LEFT_STICK_BUTTON;
 
-        // Operator (gamepad 2)
+        // Operator (gamepad 2, or gamepad 1 when one person drives and operates: then keep the two sets of buttons
+        // apart, as the defaults are)
+        @KineticTunable(label = "Operator gamepad", units = "gamepad", min = 1, max = 2, step = 1, whileRunning = false,
+                description = "The gamepad the operator's buttons are on: 2, or 1 when one driver runs the robot.")
+        public static int OPERATOR_GAMEPAD = 2;
         @KineticTunable(label = "Operator: intake", whileRunning = false,
                 description = "Pressed: the superstructure goes to its intake state.")
         public static Button OPERATOR_INTAKE = Button.RIGHT_BUMPER;

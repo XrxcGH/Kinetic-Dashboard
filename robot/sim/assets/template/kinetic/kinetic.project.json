@@ -36,7 +36,6 @@
       "strafeMultiplier": "typed"
     }
   },
-  "holonomic": true,
   "defaultConstraints": {
     "maxVelIn": 40,
     "maxAccIn": 40,
