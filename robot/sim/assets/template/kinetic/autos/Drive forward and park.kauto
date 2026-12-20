@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Drive forward and park",
+  "folder": "Examples",
+  "startingPose": null,
+  "resetPose": true,
+  "command": {
+    "type": "sequential",
+    "children": [
+      {
+        "type": "named",
+        "name": "stow"
+      },
+      {
+        "type": "path",
+        "path": "Drive forward"
+      }
+    ]
+  }
+}

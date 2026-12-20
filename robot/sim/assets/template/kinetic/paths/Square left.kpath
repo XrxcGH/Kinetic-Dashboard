@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "Square left",
+  "folder": "Examples",
+  "frame": "pedro",
+  "waypoints": [
+    {
+      "anchor": {
+        "x": 60,
+        "y": 36
+      },
+      "prevControl": null,
+      "nextControl": {
+        "x": 52,
+        "y": 36
+      }
+    },
+    {
+      "anchor": {
+        "x": 36,
+        "y": 36
+      },
+      "prevControl": {
+        "x": 44,
+        "y": 36
+      },
+      "nextControl": null
+    }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "globalConstraints": {
+    "maxVelIn": 40,
+    "maxAccIn": 40,
+    "maxDecIn": null,
+    "maxAngVelDeg": 270,
+    "maxAngAccDeg": 540,
+    "maxCentripetalIn": null,
+    "unlimited": false
+  },
+  "useDefaultConstraints": true,
+  "idealStartingState": {
+    "velocityIn": 0,
+    "rotationDeg": 90
+  },
+  "goalEndState": {
+    "velocityIn": 0,
+    "rotationDeg": 90
+  },
+  "reversed": false
+}
