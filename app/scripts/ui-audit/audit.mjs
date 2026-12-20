@@ -221,11 +221,16 @@ function createOpModeLock() {
       next.grant();
     }
   };
-  const acquire = (kind) =>
-    new Promise((grant) => {
-      queue.push({ kind, grant });
-      pump();
+  /** Asks for a hold: `granted` resolves once it is held; `waiting` tells whether it has to wait for it. */
+  const acquire = (kind) => {
+    const entry = { kind };
+    const granted = new Promise((grant) => {
+      entry.grant = grant;
     });
+    queue.push(entry);
+    pump();
+    return { granted, waiting: queue.includes(entry) };
+  };
   const release = (kind) => {
     if (kind === 'exclusive') writer = false;
     else readers--;
@@ -239,7 +244,7 @@ function createOpModeLock() {
     },
     /** Runs fn(page visit) under a shared hold for `owner`. */
     async shared(owner, fn) {
-      await acquire('shared');
+      await acquire('shared').granted;
       const hold = { owner, held: true, exclusive: false };
       try {
         return await holds.run(hold, fn);
@@ -247,15 +252,26 @@ function createOpModeLock() {
         if (hold.held) release('shared');
       }
     },
-    /** Runs fn alone: no page visit of another combo runs meanwhile. */
-    async exclusive(fn) {
+    /**
+     * Runs fn alone: no page visit of another combo runs meanwhile.  `idle` ({ pause, resume }, optional) is called
+     * around the wait when the hold is not free at once (see withOpModeLock).
+     */
+    async exclusive(fn, idle) {
       const hold = holds.getStore();
       if (hold?.exclusive) return fn();
       if (hold?.held) {
         hold.held = false;
         release('shared');
       }
-      await acquire('exclusive');
+      const req = acquire('exclusive');
+      if (req.waiting && idle) {
+        await idle.pause().catch(() => {});
+        try {
+          await req.granted;
+        } finally {
+          await idle.resume().catch(() => {});
+        }
+      } else await req.granted;
       try {
         return await holds.run({ owner: hold?.owner, held: false, exclusive: true }, fn);
       } finally {
@@ -263,7 +279,7 @@ function createOpModeLock() {
         if (hold?.owner) hold.owner.generation = generation;
         release('exclusive');
         if (hold) {
-          await acquire('shared');
+          await acquire('shared').granted;
           hold.held = true;
         }
       }
@@ -274,8 +290,27 @@ const opModeLock = createOpModeLock();
 /**
  * Runs `fn`, a visit that starts an OpMode on the shared simulator (simOp 'init' / 'start'), under the OpMode lock's
  * exclusive hold.  Every such visit must use it (the Device Tester, and any later one).  withTesterLock is its older name.
+ * `page` (the combo's page) draws nothing while it waits for the hold, which can take minutes: other combos' page
+ * visits run meanwhile, and every page of the audit browser draws through one software GPU (SwiftShader).  A waiting
+ * page that stays on screen (the Dashboard's Mechanism view tab redraws on every simulator value) took most of it, and
+ * the 3D Field visit of the combo that held the shared hold slowed to a few frames a second, so its steps timed out.
+ * On a hardware GPU the same pages all run at 60 frames a second.  The page is hidden, not frozen: a frozen page loses
+ * its dev server connection, and Vite reloads it when it wakes.
  */
-const withOpModeLock = (fn) => opModeLock.exclusive(fn);
+const withOpModeLock = (fn, page) => opModeLock.exclusive(fn, page ? hiddenWhileWaiting(page) : undefined);
+/** Hides everything on a page (no painting; scripts and the connection keep running) until resume(). */
+function hiddenWhileWaiting(page) {
+  return {
+    pause: () =>
+      page.evaluate(() => {
+        const st = document.createElement('style');
+        st.id = '__audit-opmode-wait';
+        st.textContent = '* { visibility: hidden !important; }';
+        document.head.append(st);
+      }),
+    resume: () => page.evaluate(() => document.getElementById('__audit-opmode-wait')?.remove()),
+  };
+}
 const withTesterLock = withOpModeLock;
 
 // ------------------------------------------------------------------------------------------------ combos
@@ -458,7 +493,8 @@ async function launch() {
     executablePath: exe,
     headless: !HEADFUL,
     defaultViewport: null,
-    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run'],
+    // SwiftShader: headless Chrome renders WebGL (the 3D Field page, item 8 C14) on the CPU; it applies to every page.
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   return { browser, exe };
 }
@@ -638,11 +674,16 @@ async function dismissToasts(page) {
 }
 
 async function step(combo, pageDef, state, fn) {
+  const run = Promise.resolve().then(fn);
   try {
-    await withTimeout(fn(), STATE_TIMEOUT_MS, `${pageDef.id} ${state}`);
+    await withTimeout(run, STATE_TIMEOUT_MS, `${pageDef.id} ${state}`);
     return true;
   } catch (e) {
     errors.push({ combo: combo.label, where: `${pageDef.label}${state ? ' › ' + state : ''}`, message: String(e?.message || e).slice(0, 300) });
+    // A step that timed out is still running (a promise cannot be stopped): let it end (for at most another
+    // STATE_TIMEOUT_MS) before the next step starts.  Otherwise two steps drive the page at once, each slows the
+    // other, and one slow step makes every later step of the combo time out too (and capture the other's screen).
+    await withTimeout(run.catch(() => {}), STATE_TIMEOUT_MS, 'drain').catch(() => {});
     return false;
   }
 }
@@ -2683,7 +2724,7 @@ async function visitHardware(page, combo, p) {
     await settle(page, 300);
     await captureHere(page, combo, p, 'Loop time card');
   });
-  if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p));
+  if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p), page);
   await visitFaultChip(page, combo, p);
   const settings = readPages().find((x) => x.id === 'settings');
   if (settings) {
@@ -3166,7 +3207,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
       }
     }
-  });
+  }, page);
 }
 
 // ------------------------------------------------------------------------------------------------ status bar: fault chip
@@ -3374,6 +3415,43 @@ async function reloadApp(page, combo, { firstPage = false } = {}) {
   }
 }
 
+/**
+ * 3D Field (item 8 plan S14, C14): walks the states the page registers on window.__kinetic3d (pages/field3d/
+ * auditStates.ts) in their order, enters each, and captures it. Later ROBOT3D steps add their states in their own files,
+ * never here. A state counts only once a rendered frame is confirmed (sample() reads back a grid of pixels from a frame
+ * drawn right then: one color means a blank canvas); if the view could not start, the page's message is reported.
+ */
+async function visitField3d(page, combo, p) {
+  const ready = await page
+    .waitForFunction(() => !!window.__kinetic3d || !!document.querySelector('[data-f3-missing]'), { timeout: 15000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!ready) {
+    errors.push({ combo: combo.label, where: `${p.label} › states`, message: 'window.__kinetic3d is missing (a production build, or the 3D view did not load): no 3D state was laid out' });
+    return;
+  }
+  const missing = await page.evaluate(() => document.querySelector('[data-f3-missing]')?.textContent?.trim() || '');
+  if (missing) {
+    errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: `The 3D view did not start in this browser; the page showed: ${missing.slice(0, 240)}` });
+    return;
+  }
+  const names = await page.evaluate(() => window.__kinetic3d.listStates());
+  // Each state needs a frame WebGL drew in; one flat color is fine for a single view (a Robot camera can sit against a
+  // wall), but at least one state has to show more than one color, or the canvas is blank.
+  let colorful = false;
+  for (const name of names) {
+    await step(combo, p, name, async () => {
+      if (!(await page.evaluate((n) => window.__kinetic3d.enter(n), name))) throw new Error(`The 3D Field state "${name}" could not be entered`);
+      await settle(page, 250);
+      const s = await page.evaluate(() => window.__kinetic3d.sample());
+      if (!(s.calls > 0)) throw new Error(`No rendered 3D frame in "${name}" (status ${s.status}, ${s.calls} draw calls): is SwiftShader available?`);
+      if (s.distinct > 1) colorful = true;
+      await capture(page, combo, p, name, { shotAlways: true });
+    });
+  }
+  if (names.length && !colorful) errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: 'Every 3D state showed one flat color: the canvas looks blank (is SwiftShader available?)' });
+}
+
 /** Pages whose visit function goes through their tabs and panels itself, so the generic tab and view-switch visits skip them. */
 const OWN_TABS = new Set(['code', 'editor']);
 
@@ -3423,6 +3501,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
   if (p.id === 'editor') await visitEditor(page, combo, p);
+  if (p.id === 'field3d') await visitField3d(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
   if (combo.shellMenus) await visitMenus(page, combo, p);
   if (combo.deep) {
@@ -4387,7 +4466,7 @@ async function visitMechanismView(page, combo, p) {
         if (started) await simOp('stop', op.name).catch(() => {});
         await sleep(300);
       }
-    });
+    }, page);
   if (p.id === 'dashboard') {
     const ok = await step(combo, p, 'Mechanism view tab', async () => {
       await closeDialogs(page);

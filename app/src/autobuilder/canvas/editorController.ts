@@ -41,6 +41,7 @@ import {
   type BoxRect,
   type View,
 } from '../../field/fieldView';
+import { POSE_KIND_WORD } from '../../field/poseStyle';
 import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan, type RoutePlanView } from '../../field/routePlan';
@@ -49,6 +50,7 @@ import { PATHFIND_TOPICS, pathfindText, plannedPath } from '../../field/pathfind
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { cssVar, useTheme } from '../../lib/theme';
 import { numArray } from '../../lib/num';
+import { truthPoseTopic } from '../../robot/poseRank';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import { angleBetween, dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
 import { collisionStretches, collidingObstacleIds, footprintCorners, shapePolygon, type CollisionIssue } from '../math/collision';
@@ -1436,15 +1438,21 @@ export class FieldEditorController {
     if (!(pf && pf.status === 'running') && (!mine || name !== mine)) return;
     const rw = m.project.robot.widthIn + 2 * m.project.robot.bumperIn;
     const rl = m.project.robot.lengthIn + 2 * m.project.robot.bumperIn;
-    const draw = (topic: string, label: string, ghost: boolean) => {
+    const draw = (topic: string, label: string, ghost: boolean, estimate?: boolean) => {
       const v = numArray(r.values[topic]);
       if (!v || v.length < 3) return;
       const frame = asFieldFrame(r.topics[topic]?.meta?.frame) ?? 'pedro';
       const [x, y] = fromFrame(frame, m.S, v[0], v[1]);
-      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, P: C.P, w: rw, l: rl, ghost, label, labelBelow: ghost });
+      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, P: C.P, w: rw, l: rl, ghost, estimate, label, labelBelow: ghost });
     };
     draw(AUTO_TOPICS.target, 'Target', true);
-    draw(AUTO_TOPICS.pose, 'Robot (live)', false);
+    // f-pose (field/poseStyle.ts, the look every field card shares): with an actual pose, the runner's pose is its
+    // estimate, see-through and dashed, and the actual pose is the solid robot; each says which in its label
+    const truth = truthPoseTopic(r.topics);
+    if (truth && truth !== AUTO_TOPICS.pose && (numArray(r.values[truth])?.length ?? 0) >= 3) {
+      draw(AUTO_TOPICS.pose, `${POSE_KIND_WORD.estimate} (live)`, false, true);
+      draw(truth, POSE_KIND_WORD.actual, false);
+    } else draw(AUTO_TOPICS.pose, 'Robot (live)', false);
   }
 
   /** The HUD's notes in the top-left corner: a trajectory error, the flipped-alliance note, and the tool hint. */

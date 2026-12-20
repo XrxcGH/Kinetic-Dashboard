@@ -1,5 +1,5 @@
 /* Replay bar (shell/ReplayBar.tsx): the floating rounded card at the bottom of the main area while a recording
-   replays.  Tokens only, each with a fallback.  The REC dot (.rec-dot) is global, in styles/theme.css. */
+   replays, with its range and zoom controls (item 8 S28).  Tokens only, each with a fallback.  The REC dot (.rec-dot) is global, in styles/theme.css. */
 
 /* ---------------------------------------------------------------- replay bar (a floating rounded card) */
 .replay-bar {
@@ -58,13 +58,117 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* The scrubber and, for a practice match, its phase bands under it (one grid column, so they share the width). */
+/* The track is the bar's first row, across its whole width: the scrubber and, for a practice match, its phase bands
+   under it (one grid column, so they share the width), and the visible window's ends while zoomed. */
 .replay-track {
-  flex: 1 1 220px;
-  min-width: 140px;
+  flex: 1 1 100%;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 3px;
+}
+/* Range and zoom (item 8 S28): the scrubber row holds the selected range's band over the scrubber, inset like the
+   phase bands so both line up with the thumb's travel.  While a Shift-drag selects, the track shows a resize cursor. */
+.replay-track.selecting,
+.replay-track.selecting .replay-scrub {
+  cursor: col-resize;
+}
+.replay-scrub-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.replay-range-layer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 7px;
+  right: 7px;
+  pointer-events: none;
+}
+/* The band is a see-through wash with solid edges in the text color, each edged with the panel color, so an edge
+   stands out on the played (accent) part and on the empty part of the scrubber in both themes. */
+.replay-range-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 4px;
+  border-left: 2px solid var(--text);
+  border-right: 2px solid var(--text);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  box-shadow: inset 1px 0 0 var(--panel), inset -1px 0 0 var(--panel), -1px 0 0 var(--panel), 1px 0 0 var(--panel);
+}
+/* The ends of the visible window while zoomed, with how much of the recording it shows. */
+.replay-axis {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  margin: 0 7px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-2);
+}
+.replay-axis .mono {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* An arrow at the edge the playhead is past, while it is outside the window (with its text for screen readers). */
+.replay-axis-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.replay-off {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+}
+.replay-axis-mid {
+  min-width: 0;
+  font-family: var(--font-ui);
+  text-align: center;
+}
+.replay-zoom {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Follow playback (the live-lock toggle): a check and "Following playback" while on, an arrow and "Follow playback"
+   while off, so the state is never only the fill.  Both texts sit in one grid cell, so the button keeps its width. */
+.replay-follow.on:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.replay-follow-text {
+  display: inline-grid;
+}
+.replay-follow-text > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.replay-follow-text > span.on {
+  visibility: visible;
+}
+/* The selected range as text: start, end, and length, with Zoom to range and Clear range. */
+.replay-range {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--control-h-sm, 28px);
+  padding: 0 2px 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.replay-range-text {
+  padding-right: 4px;
+  font-variant-numeric: tabular-nums;
 }
 /* Scrubber: a rounded track; the part already played is filled with the accent (the thumb's shadow draws it). */
 .replay-scrub {
@@ -100,6 +204,16 @@
   background: var(--accent-strong, var(--accent));
   box-shadow: calc(-100vw - 6px) 0 0 100vw var(--accent);
 }
+/* A playhead outside the zoomed window: the thumb parks at that edge and is not drawn (the played fill stays when the
+   playhead is past the window, drawn to the end, and is empty when it is before it). */
+.replay-scrub.off-left::-webkit-slider-thumb {
+  background: transparent;
+  box-shadow: none;
+}
+.replay-scrub.off-right::-webkit-slider-thumb {
+  border-radius: 0;
+  background: var(--accent);
+}
 .replay-scrub:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
@@ -129,6 +243,10 @@
 }
 .replay-band.alt {
   background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+}
+/* A band that starts before the zoomed window continues off the strip: no start edge. */
+.replay-band.cut {
+  border-left-color: transparent;
 }
 .replay-band-label {
   padding: 0 4px;
@@ -162,7 +280,9 @@
 .replay-phase-text > span.on {
   visibility: visible;
 }
+/* The name and Exit replay sit at the right end of the controls. */
 .replay-name {
+  margin-left: auto;
   max-width: 240px;
   font-size: 12.5px;
   color: var(--text-2);
@@ -172,4 +292,14 @@
   .replay-name {
     display: none;
   }
+}
+
+/* Phase jumps (G47): Auto, TeleOp, and Endgame, beside the phase chip; a phase the recording lacks is disabled. */
+.replay-jumps {
+  flex: none;
+}
+.replay-jumps button {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  white-space: nowrap;
 }

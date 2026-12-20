@@ -193,8 +193,8 @@ test('Field card: Text readout and Pose box settings; the readout keeps its scre
   const tsx = read('src/widgets/special/FieldWidget.tsx');
   assert.match(tsx, /const showReadout = roomy && config\.showReadout !== false;/);
   assert.match(tsx, /\{!showReadout && readoutRows\.length > 0 && \(\n\s+<div className="sp-sr-only"/);
-  // The pose box lines: pose source, vision ghost, and reference.
-  assert.equal((tsx.match(/showPoseBox !== false/g) ?? []).length, 3);
+  // The pose box lines: pose source, vision ghost, reference, and the estimate's error against the actual pose (f-pose).
+  assert.equal((tsx.match(/showPoseBox !== false/g) ?? []).length, 4);
   // A locked card's empty state line is its title; offline and waiting keep the hint beside it.
   assert.match(tsx, /const stateHint = !!chip && roomy && innerW >= 320 && !\(locked && chip\.kind === 'empty'\);/);
   const settings = read('src/widgets/special/FieldSettings.tsx');

@@ -154,6 +154,8 @@ When the pose has no 4th number, the widget reads the tag count from the tags to
 
 Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags." For the route, it says "Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
 
+When the robot also sends its true position (`Field/Truth`, from the simulator, for example), the true pose is the solid robot and the estimate is see-through with a dashed outline, with the error between them: see [Actual and estimated position](widgets.md#actual-and-estimated-position).
+
 ## Check odometry
 
 1. Click **Zero here** on the odometry readout. Only the readout's reference point moves; the robot's pose does not change.

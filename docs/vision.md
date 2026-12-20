@@ -316,7 +316,9 @@ Turn it on and off as described in [Competition mode](robot-api.md#competition-m
 
 ## Try it with no robot
 
-The simulator plays a demo Limelight. Start it with `--sim-camera` to make the simulated camera decide which tags are seen, add the per-detection values, and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; and `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct. The simulator also answers the Limelight card's requests with a fake Limelight, runs a pose estimator in Shadow (the Fusion card), and, with `--sim-camera`, plays a `Webcam` camera for the Color tuner. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
+The simulator plays a demo Limelight whose results come from its camera's geometry: it reports the goal's tags that the camera would see from where the robot is (in front of it, inside the image, in range, facing the lens, and large enough), with their tx, ty, and ta. Start it with `--sim-camera` to add the per-detection values and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; and `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct. The simulator also answers the Limelight card's requests with a fake Limelight, runs a pose estimator in Shadow (the Fusion card), and, with `--sim-camera`, plays a `Webcam` camera for the Color tuner. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
+
+The [3D Field](field-3d.md) page checks a camera's placement against what it reports: **Camera check** compares the predicted and measured tx and ty for each tag in view, **Camera view** shows what the camera should see, and the **View cone** switch draws each camera's view on the field.
 
 ## Not in this version
 

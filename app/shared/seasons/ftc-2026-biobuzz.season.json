@@ -148,5 +148,31 @@
       "teleopGardenPollenNectar": "count:garden@teleop"
     }
   },
-  "matchSetup": []
+  "matchSetup": [],
+  "fieldComponents": {
+    "hiveRed": {
+      "label": "Red HIVE",
+      "parts": ["cell.red1", "plate.red1", "tag.34", "tag.35", "tag.36", "tag.37", "cell.red2", "plate.red2", "tag.30", "tag.31", "tag.32", "tag.33"],
+      "kind": "rotate",
+      "pivotIn": [0, -12.743, 43.95],
+      "axis": [0, 1, 0],
+      "units": "rad",
+      "min": -0.5236,
+      "max": 0.5236,
+      "drawnAt": -0.5236,
+      "note": "Field/Elements/hiveRed: radians about the axle, right-hand rule along the line from the red axle toward the blue axle, 0 = level, stops at 30 degrees each way (manual 9.6). The parts are Kinetic's own field shapes, drawn in the match-start state (red1 up), so drawnAt is the match-start value. FTC frame inches; the axle is the biobuzz-2026 preset's red HIVE axle."
+    },
+    "hiveBlue": {
+      "label": "Blue HIVE",
+      "parts": ["cell.blue1", "plate.blue1", "tag.38", "tag.39", "tag.40", "tag.41", "cell.blue2", "plate.blue2", "tag.42", "tag.43", "tag.44", "tag.45"],
+      "kind": "rotate",
+      "pivotIn": [0, 12.757, 43.95],
+      "axis": [0, 1, 0],
+      "units": "rad",
+      "min": -0.5236,
+      "max": 0.5236,
+      "drawnAt": 0.5236,
+      "note": "Field/Elements/hiveBlue: radians about the axle, right-hand rule along the line from the red axle toward the blue axle, 0 = level, stops at 30 degrees each way (manual 9.6). The parts are Kinetic's own field shapes, drawn in the match-start state (blue2 up), so drawnAt is the match-start value. FTC frame inches; the axle is the biobuzz-2026 preset's blue HIVE axle."
+    }
+  }
 }

@@ -101,8 +101,8 @@ final class FakeCamera implements HttpHandler {
             int[] ids = sim.llTagIds;
             // --- v1-simll ---
             FakeLimelightApi.Snapshot view = sim.llView;
-            if (view != null && sim.simCamera != null) {
-                if (view.valid) drawTags(g, view, sim.simCamera);
+            if (view != null) { // sim-ll: every Limelight frame comes from the camera geometry
+                if (view.valid) drawTags(g, view, sim.limelightCamera());
             } else
             // --- end v1-simll ---
             if (sim.llValid && ids.length > 0) {

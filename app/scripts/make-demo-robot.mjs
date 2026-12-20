@@ -12,6 +12,13 @@
 //   list from the GLB, the Turret component (not bound to a topic), and four POIs: Camera (the Limelight 3A preset from
 //   CAMERA_PRESETS), Intake, Shooter exit, and Center of mass.
 //
+// One camera mount: the simulator's demo robot camera (robot/sim/src/com/kinetic/sim/DemoConstants.java, class Vision:
+// CAMERA_FORWARD_IN, CAMERA_LEFT_IN, CAMERA_HEIGHT_IN, CAMERA_YAW_DEG, CAMERA_PITCH_UP_DEG, and
+// CAMERA_RESULTS_ROLLED_180) is read here, so the Camera POI (the lens) and the camera block sit exactly where the
+// simulator's camera is, and the 3D page's view cone and Camera check agree with what the simulator's Limelight sees.
+// The block stands on a small bracket from the deck, clear of the turret. Change the mount in DemoConstants.java, then
+// rerun this script (tests/robot3d/demo.test.mjs fails until the files match).
+//
 // The model is built in the robot frame (shared/robot3dFrames.ts): inches, +X forward, +Y left, +Z up, the origin at
 // the tracking point on the floor, which here is the frame center. So the sidecar's alignment is the identity with
 // units `in` (src/field/3d/robotMesh.ts `modelToRobotMatrix` scales the GLB's meters back to inches first). The frame
@@ -34,9 +41,10 @@ import {
   newPoi,
   robot3dToJson,
 } from '../shared/robot3d.ts';
-import { mat4Chain, mat4Identity, mat4RotationY, mat4TransformPoint, mat4Translation } from '../shared/robot3dFrames.ts';
+import { mat4Chain, mat4FromYawPitchRoll, mat4Identity, mat4TransformPoint, mat4Translation } from '../shared/robot3dFrames.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const DEMO_CONSTANTS = path.join(APP, '..', 'robot', 'sim', 'src', 'com', 'kinetic', 'sim', 'DemoConstants.java');
 export const ASSET_DIR = path.join(APP, 'src', 'assets', 'robot3d');
 export const FIXTURE_DIR = path.join(APP, 'tests', 'fixtures', 'robot3d');
 export const GLB_NAME = 'demo-robot.glb';
@@ -56,7 +64,10 @@ const BUMPER_Z = { z0: 0.75, z1: 3.25 };
 const ROLLER = { radius: 1, x: 7, z: 1.25, halfLength: 5.5, segments: 24 };
 const TURRET = { x: -2, y: 0, ringRadius: 3.5, ringTop: 5.25, body: [5, 5, 3.5], segments: 32 };
 const BARREL = { radius: 1.25, length: 7, startZ: 7.5, pitchDeg: 25, segments: 24 };
-const CAMERA = { center: [6.6, 0, 5.62], size: [1.2, 3.2, 2], pitchDeg: 15, lensRadius: 0.5, lensDepth: 0.25, segments: 20 };
+const CAMERA = { size: [1.2, 3.2, 2], lensRadius: 0.5, lensDepth: 0.25, segments: 20 };
+// The camera bracket: a post from the deck beside the turret (outside the circle its body sweeps) and an arm under the
+// camera block. Its side offset is from the camera, to the robot's right.
+const BRACKET = { width: 0.6, sideIn: 4, armDepth: 0.5 };
 const CENTER_OF_MASS = [-0.75, 0, 4];
 
 // sRGB colors, one per part (so `mergeByColor` keeps every part under its own name).
@@ -181,13 +192,54 @@ const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 
 // ------------------------------------------------------------------------------------------------ the robot
 
-/** The camera block's placement (center, tilted up by its pitch) and its lens's front center. */
-function cameraGeometry() {
-  // Ry(-pitch) tilts +X up (mat4FromYawPitchRoll's convention).
-  const m = mat4Chain(at(...CAMERA.center), mat4RotationY(-CAMERA.pitchDeg * DEG));
+/**
+ * The simulator's demo camera mount from DemoConstants.java (class Vision), as a POI pose in the robot frame (inches,
+ * degrees; +Y left, as CAMERA_LEFT_IN is): the lens position, yaw, pitch up, and roll 180 when the camera is mounted
+ * upside down (CAMERA_RESULTS_ROLLED_180). Throws when a value is missing, so a renamed constant cannot pass silently.
+ */
+export function demoCameraMount(javaText = fs.readFileSync(DEMO_CONSTANTS, 'utf8')) {
+  const at0 = javaText.indexOf('public static final class Vision');
+  if (at0 < 0) throw new Error('DemoConstants.java has no class Vision');
+  const v = javaText.slice(at0);
+  const num = (name) => {
+    const m = new RegExp(`\\b${name} = (-?[\\d.]+);`).exec(v);
+    if (!m) throw new Error(`DemoConstants.Vision has no ${name}`);
+    return Number(m[1]);
+  };
+  const rolled = /\bCAMERA_RESULTS_ROLLED_180 = (true|false);/.exec(v);
+  if (!rolled) throw new Error('DemoConstants.Vision has no CAMERA_RESULTS_ROLLED_180');
+  return {
+    xIn: num('CAMERA_FORWARD_IN'),
+    yIn: num('CAMERA_LEFT_IN'),
+    zIn: num('CAMERA_HEIGHT_IN'),
+    yawDeg: num('CAMERA_YAW_DEG'),
+    pitchDeg: num('CAMERA_PITCH_UP_DEG'),
+    rollDeg: rolled[1] === 'true' ? 180 : 0,
+  };
+}
+
+/**
+ * The camera block's placement (behind the lens along the optical axis, turned by the mount's yaw, pitch, and roll),
+ * its lens (back and front centers; the front center is the mount), and its lowest point.
+ */
+function cameraGeometry(mount = demoCameraMount()) {
+  const turn = mat4FromYawPitchRoll(mount.yawDeg, mount.pitchDeg, mount.rollDeg);
+  const lensFront = [mount.xIn, mount.yIn, mount.zIn];
+  const back = CAMERA.lensDepth + CAMERA.size[0] / 2;
+  const axis = mat4TransformPoint(turn, [1, 0, 0]);
+  const center = [0, 1, 2].map((i) => lensFront[i] - axis[i] * back);
+  const m = mat4Chain(at(...center), turn);
   const lensBack = mat4TransformPoint(m, [CAMERA.size[0] / 2, 0, 0]);
-  const lensFront = mat4TransformPoint(m, [CAMERA.size[0] / 2 + CAMERA.lensDepth, 0, 0]);
-  return { m, lensBack, lensFront };
+  let bottom = null;
+  for (const sx of [1, -1]) {
+    for (const sy of [1, -1]) {
+      for (const sz of [1, -1]) {
+        const p = mat4TransformPoint(m, [sx * CAMERA.size[0] / 2, sy * CAMERA.size[1] / 2, sz * CAMERA.size[2] / 2]);
+        if (!bottom || p[2] < bottom[2]) bottom = p;
+      }
+    }
+  }
+  return { m, center, lensBack, lensFront, bottom };
 }
 
 function barrelGeometry() {
@@ -244,6 +296,16 @@ export function demoParts() {
   const camera = new PartBuilder();
   const cam = cameraGeometry();
   camera.box(cam.m, CAMERA.size);
+  // the bracket: an arm under the block's lowest point out to the robot's right, and a post down to the deck
+  const bw = BRACKET.width;
+  const armTop = cam.bottom[2] + 0.05;
+  const armX = cam.bottom[0];
+  const sideY = cam.center[1] - BRACKET.sideIn;
+  const armY0 = sideY - bw / 2;
+  const armY1 = cam.center[1];
+  camera.box(at(armX, (armY0 + armY1) / 2, armTop - BRACKET.armDepth / 2), [bw, armY1 - armY0, BRACKET.armDepth]);
+  const postTop = armTop - BRACKET.armDepth;
+  camera.box(at(armX, sideY, (DECK.z1 + postTop) / 2), [bw, bw, postTop - DECK.z1]);
   parts.push(camera.part('Camera'));
 
   const lens = new PartBuilder();
@@ -256,8 +318,10 @@ export function demoParts() {
 /** The four POIs, placed on the geometry above (robot frame, inches, degrees). */
 export function demoPois() {
   const camera = newPoi('camera', 'camera');
-  const lens = cameraGeometry().lensFront;
-  Object.assign(camera, { xIn: r3(lens[0]), yIn: r3(lens[1]), zIn: r3(lens[2]), pitchDeg: CAMERA.pitchDeg });
+  const mount = demoCameraMount();
+  Object.assign(camera, {
+    xIn: r3(mount.xIn), yIn: r3(mount.yIn), zIn: r3(mount.zIn), yawDeg: r3(mount.yawDeg), pitchDeg: r3(mount.pitchDeg), rollDeg: r3(mount.rollDeg),
+  });
   camera.camera = cameraFromPreset(cameraPreset('limelight3a'));
 
   const intake = newPoi('intake', 'intake');
