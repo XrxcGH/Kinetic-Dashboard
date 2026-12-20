@@ -1,0 +1,58 @@
+{
+  "format": "kinetic-sim",
+  "version": 1,
+  "units": {
+    "length": "in",
+    "mass": "lb",
+    "angle": "deg",
+    "time": "s",
+    "inertia": "lb*in^2",
+    "torque": "N*m",
+    "voltage": "V",
+    "resistance": "ohm",
+    "current": "A",
+    "speed": "rpm"
+  },
+  "configuration": { "name": "Physics test robot", "source": "file", "file": "TeamCode/kinetic-sim-robot.xml" },
+  "robot": { "massLb": 25, "widthIn": 18, "lengthIn": 18, "moiLbIn2": null },
+  "battery": { "openCircuitVolts": 13, "internalOhms": 0.03 },
+  "drivetrain": null,
+  "odometry": { "kind": "none" },
+  "imu": null,
+  "motors": {
+    "liftLeft": { "catalogId": "rev-hd-hex-up-20", "custom": null },
+    "liftRight": { "catalogId": "rev-hd-hex-up-20", "custom": null },
+    "turret": { "catalogId": "gobilda-5203-60", "custom": null },
+    "spare": { "catalogId": "rev-hd-hex-up-20", "custom": null }
+  },
+  "servos": {
+    "claw": { "kind": "servo", "rangeDeg": 270, "secPer60Deg": 0.25 },
+    "intake": { "kind": "crServo", "freeRpm": 50 }
+  },
+  "mechanisms": [
+    {
+      "name": "Lift",
+      "plant": "elevator",
+      "motors": ["liftLeft", "liftRight"],
+      "encoder": "liftLeft",
+      "gearing": 1,
+      "movingMassLb": 6,
+      "spoolDiameterIn": 1.5,
+      "travelIn": 30,
+      "limitSwitches": [{ "device": "liftDown", "at": "min" }]
+    },
+    {
+      "name": "Turret",
+      "plant": "simple",
+      "motors": ["turret"],
+      "encoder": null,
+      "gearing": 2,
+      "moiLbIn2": 20,
+      "minDeg": -90,
+      "maxDeg": 90,
+      "startDeg": 0,
+      "limitSwitches": []
+    }
+  ],
+  "provenance": {}
+}
