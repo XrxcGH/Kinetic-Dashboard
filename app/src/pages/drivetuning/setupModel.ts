@@ -3,13 +3,18 @@
 // orientation, and the params every drive test carries.  The Setup step edits a DriveSetup; the Run step sends
 // baseParams(setup) plus each test's own fields.
 //
-// Works for any team and any drive library: names come from the robot's configuration or the student, never from a
-// team's code or a fixed list.  Pure module (node tests import it): `import type` only from @shared; runtime imports
-// use .ts suffixes.
+// Works for any team and any drive library: names come from the robot's configuration, the starter template's map (a
+// template project), or the student, never from a team's code or a fixed list.  Pure module (node tests import it):
+// `import type` only from @shared; runtime imports use .ts suffixes.
 import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, DriveTestKind, HubFacing } from '@shared/protocol';
 import type { DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
+import type { DetectFile } from '../../tuning/drive/detect.ts';
 import type { OrderContext } from '../../tuning/drive/order.ts';
-import { pedro2TargetsForMode, TARGET_MAPS, type Pedro2Mode } from '../../tuning/drive/profiles/index.ts';
+import { hardwareName, sourceFieldValue, type TemplateProject } from '../../lib/templateProject.ts';
+import {
+  localizerTypeTarget, pedro2TargetsForMode, TARGET_MAPS, templateDriveTargets, TEMPLATE_IMU_ROLE, TEMPLATE_LOCALIZER_ROLES, TEMPLATE_MOTOR_ROLES,
+  type Pedro2Mode,
+} from '../../tuning/drive/profiles/index.ts';
 import { spaceArea, TEST_INFO } from './testPlan.ts';
 
 // ------------------------------------------------------------------------------------------------ words
@@ -193,6 +198,36 @@ export function fillNames(setup: DriveSetup, devices: readonly DeviceInfo[] | nu
   return next;
 }
 
+// ------------------------------------------------------------------------------------------------ starter template
+
+/** The localizer the template's code picks: the value of the map's localizer-type entry in its source file. */
+export function templateLocalizerKind(template: TemplateProject, sources: readonly DetectFile[]): DriveLocalizerKind | null {
+  const t = localizerTypeTarget(template.targets, LOCALIZER_KINDS);
+  const src = t ? sources.find((f) => f.path === t.file) : undefined;
+  const v = t && src ? sourceFieldValue(src.text, t.classChain, t.member) : null;
+  return v && (LOCALIZER_KINDS as readonly string[]).includes(v) ? (v as DriveLocalizerKind) : null;
+}
+
+/**
+ * The starter template's names over a setup: the drive motors, the localizer's devices, and the IMU from the map's
+ * hardware roles, for names Setup has not filled yet.
+ */
+export function withTemplateNames(setup: DriveSetup, template: TemplateProject | null | undefined): DriveSetup {
+  if (!template) return setup;
+  const next: DriveSetup = { ...setup, motors: { ...setup.motors }, locNames: { ...setup.locNames }, imu: { ...setup.imu } };
+  for (const c of CORNERS) {
+    const name = hardwareName(template, TEMPLATE_MOTOR_ROLES[c]);
+    if (name && !next.motors[c].name) next.motors[c] = { ...next.motors[c], name };
+  }
+  for (const [job, role] of Object.entries(TEMPLATE_LOCALIZER_ROLES[setup.localizer] ?? {})) {
+    const name = hardwareName(template, role);
+    if (name && !next.locNames[job]) next.locNames[job] = name;
+  }
+  const imu = hardwareName(template, TEMPLATE_IMU_ROLE);
+  if (imu && !next.imu.name) next.imu.name = imu;
+  return next;
+}
+
 // ------------------------------------------------------------------------------------------------ hardware check
 
 export type NameStatus = 'ok' | 'missing' | 'wrongType' | 'empty' | 'duplicate' | 'unknown';
@@ -357,8 +392,12 @@ export function baseParams(setup: DriveSetup, knowns: LocalizerKnowns = {}): Rec
 
 // ------------------------------------------------------------------------------------------------ profile targets and order
 
-/** The chosen profile's targets before the drive and localizer filter: Pedro 2.x keeps only its sub-mode's members. */
-export function profileTargets(profile: ProfileId | null, setup: Pick<DriveSetup, 'pedro2Mode'> | null): DriveTarget[] {
+/**
+ * The chosen profile's targets before the drive and localizer filter: Pedro 2.x keeps only its sub-mode's members; the
+ * starter template's come from the project's map (`template`, lib/templateProject.ts), none without one.
+ */
+export function profileTargets(profile: ProfileId | null, setup: Pick<DriveSetup, 'pedro2Mode'> | null, template?: { targets: readonly DriveTarget[] } | null): DriveTarget[] {
+  if (profile === 'template') return template ? templateDriveTargets(template.targets) : [];
   const map = profile ? TARGET_MAPS[profile] : undefined;
   if (!map) return [];
   return profile === 'pedro2' ? pedro2TargetsForMode(map.targets, setup?.pedro2Mode ?? null) : map.targets.slice();

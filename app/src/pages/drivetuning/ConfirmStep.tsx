@@ -24,7 +24,7 @@ import { isPoweredKind, usesHoldPath } from '../../tuning/runModel';
 import { useRunBusy, useRunSettings } from '../../tuning/runSettings';
 import type { ValidationRun } from '../../tuning/drive/order';
 import { kineticMap } from '../../tuning/drive/profiles';
-import { toTestValueTarget } from '../../tuning/drive/targetMap';
+import { kineticFollower, toTestValueTarget } from '../../tuning/drive/targetMap';
 import { isProjectJson, projectForRun, sameValue, setProjectValues, targetEdit, targetsForKey, valueText, WRITE_STATUS_WORDS, type ProjectValue } from './applyModel';
 import {
   alignTraces,
@@ -134,7 +134,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
       return { test: 'VALIDATE' as const, target: { kind: 'drive' as const, group: profile }, params: { ...baseParams(setup, lk), ...validationParams(shownFollower, kind) } };
     }
     let project: Record<string, unknown>;
-    if (profile === 'kinetic') {
+    if (kineticFollower(profile)) {
       const accepted: Record<string, number | string | boolean> = {};
       for (const v of Object.values(state.acceptedValues)) accepted[v.key] = v.value;
       project = projectForRun(state.project?.projectJson ?? null, targets, accepted);

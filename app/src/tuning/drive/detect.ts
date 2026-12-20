@@ -9,7 +9,7 @@
 //
 // Pure module (node tests import it): no I/O; the caller reads the files.  `import type` only from @shared.
 import type { DriveLocalizerKind } from '@shared/protocol';
-import { USABLE_PROFILES, listWords, type AnchorMap, type DriveKind, type ProfileId, type TargetAnchor } from './targetMap.ts';
+import { TUNABLE_PROFILES, listWords, loadTemplateTargetMap, type AnchorMap, type DriveKind, type ProfileId, type TargetAnchor } from './targetMap.ts';
 
 /** Gradle files read for library coordinates, relative to the project root (IntegrationsPage reads the same list). */
 export const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
@@ -54,7 +54,7 @@ export interface ProfileCandidate {
 }
 
 export interface DetectResult {
-  /** The profile to start with (preselected in the picker): one this version can tune (targetMap.ts USABLE_PROFILES). */
+  /** The profile to start with (preselected in the picker): one this version can tune (targetMap.ts TUNABLE_PROFILES). */
   profile: ProfileId;
   /** The best match of any phase (differs from profile when that one is not built yet). */
   detected: ProfileId;
@@ -364,7 +364,7 @@ function buildAnchors(sources: readonly SourceIndex[]): { anchors: AnchorMap; am
 // A NextFTC drive config runs on Pedro Pathing 3 (DRIVE-TUNING-SPEC §3.1 "with pedro3"), so it ranks ahead of pedro3:
 // while nextftc is not built, the page starts in Pedro Pathing 3 with a note.
 const PRIORITY: ProfileId[] = ['template', 'nextftc', 'pedro3', 'rr1', 'pedro2', 'rr05', 'kinetic', 'measure'];
-const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 3, rr05: 1, nextftc: 3 };
+const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 1, rr05: 1, nextftc: 3 };
 const NAMES: Record<ProfileId, string> = {
   pedro3: 'Pedro Pathing 3',
   pedro2: 'Pedro Pathing 2.x',
@@ -376,6 +376,15 @@ const NAMES: Record<ProfileId, string> = {
   measure: 'Measure only',
 };
 const FOLLOWERS: ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05'];
+
+/** " (Kinetic FTC Template 1.0.0)" from kinetic.template.json's template block, or "" when it names neither. */
+function templateVersionText(text: string): string {
+  const t = (parseJson(text.replace(/^\uFEFF/, '')) as { template?: { name?: unknown; version?: unknown } } | null)?.template;
+  const name = typeof t?.name === 'string' && t.name.trim() ? t.name.trim() : '';
+  const version = typeof t?.version === 'string' && t.version.trim() ? t.version.trim() : '';
+  const words = [name, version].filter(Boolean).join(' ');
+  return words ? ` (${words})` : '';
+}
 
 function parseJson(text: string | null | undefined): unknown {
   if (!text) return null;
@@ -480,8 +489,12 @@ export function detectProfile(input: DetectInput): DetectResult {
     if (cfg && !Object.prototype.hasOwnProperty.call(anchors, 'nextftc:NextMecanumConfig')) anchors['nextftc:NextMecanumConfig'] = cfg;
   }
 
-  // Kinetic starter template.
-  if (input.templateJson != null) add('template', 'Found kinetic.template.json.');
+  // Kinetic starter template: its map must read (loadTemplateTargetMap); an unreadable one is named and not used.
+  if (input.templateJson != null) {
+    const map = loadTemplateTargetMap(input.templateJson.replace(/^\uFEFF/, ''));
+    if (map.map) add('template', `Found kinetic.template.json${templateVersionText(input.templateJson)}.`);
+    else notes.push(`Found kinetic.template.json, but Kinetic cannot read it: ${map.errors[0] ?? 'it has no target list.'} Drive Tuning does not use the starter template's map.`);
+  }
 
   // Kinetic follower: a project with a controller block, a KineticAutoOpMode subclass, and no other follower.
   const project = parseJson(input.projectJson) as { controller?: unknown; robot?: { drivetrain?: unknown } } | null;
@@ -494,9 +507,9 @@ export function detectProfile(input: DetectInput): DetectResult {
 
   const candidates: ProfileCandidate[] = PRIORITY.filter((p) => ev[p]).map((p) => ({ profile: p, evidence: ev[p]!, phase: PHASE[p] }));
   const detected: ProfileId = candidates[0]?.profile ?? 'measure';
-  const usable = candidates.find((c) => USABLE_PROFILES.includes(c.profile));
+  const usable = candidates.find((c) => TUNABLE_PROFILES.includes(c.profile));
   const profile: ProfileId = usable?.profile ?? 'measure';
-  if (detected !== profile && !USABLE_PROFILES.includes(detected)) {
+  if (detected !== profile && !TUNABLE_PROFILES.includes(detected)) {
     notes.push(`Found ${NAMES[detected]}: its tuning comes in a later version, so Drive Tuning starts in ${NAMES[profile]}.`);
   }
   const followers = FOLLOWERS.filter((p) => ev[p]);

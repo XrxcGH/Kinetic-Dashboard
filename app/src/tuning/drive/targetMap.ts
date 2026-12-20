@@ -30,6 +30,17 @@ export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr
  */
 export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure'];
 
+/**
+ * Profiles detection may start in: the built-in maps (USABLE_PROFILES, the keys of profiles/index.ts TARGET_MAPS) plus
+ * the Kinetic starter template, whose map is read from the project at run time (lib/templateProject.ts).
+ */
+export const TUNABLE_PROFILES: readonly ProfileId[] = [...USABLE_PROFILES, 'template'];
+
+/** The profile drives with the Kinetic follower (its tests, order, and analysis): the Kinetic profile and the starter template. */
+export function kineticFollower(profile: ProfileId | null | undefined): boolean {
+  return profile === 'kinetic' || profile === 'template';
+}
+
 /** Mecanum (holonomic) or tank (differential). */
 export type DriveKind = 'mecanum' | 'tank';
 

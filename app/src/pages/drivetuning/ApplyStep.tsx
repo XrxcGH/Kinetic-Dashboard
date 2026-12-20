@@ -74,11 +74,11 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
   // Keys the profile has a setting for that Kinetic did not find in the code (no project read, or not in it).
   const notFound = useMemo(() => {
     // Pedro 2.x: only the detected (or picked) sub-mode's members (pedro2TargetsForMode).
-    const list = profileTargets(state.profile, state.setup);
+    const list = profileTargets(state.profile, state.setup, state.project?.template);
     if (!list.length) return new Set<string>();
     const all = targetsFor(list, { drive: state.setup?.drive, localizer: state.setup?.localizer }).filter((t) => !t.readOnly);
     return new Set(all.map(targetKey));
-  }, [state.profile, state.setup]);
+  }, [state.profile, state.setup, state.project?.template]);
 
   const liveRows = rows.filter((r) => r.target && toTestValueTarget(r.target));
   const javaRows = rows.filter((r) => r.target && !isProjectJson(r.target) && !r.target.advisory);
