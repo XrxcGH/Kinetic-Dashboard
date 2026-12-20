@@ -4,11 +4,13 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.junit.After;
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -136,6 +138,37 @@ public class SimClockTest {
         iterative.telemetry.addLine("b");
         iterative.telemetry.update();
         assertEquals("an iterative OpMode yields at its loop boundary only", Collections.emptyList(), clock.yields);
+    }
+
+    @Test public void aWrappedTelemetryUpdateYieldsAtTheNextYieldPointNotUnderTheWrappersLock() {
+        HandClock clock = new HandClock();
+        SimTime.install(clock);
+        LinearOpMode linear = new LinearOpMode() {
+            @Override public void runOpMode() {
+            }
+        };
+        final Telemetry inner = linear.telemetry;
+        final Object lock = new Object();
+        final List<SimTime.Yield> underLock = new ArrayList<SimTime.Yield>();
+        // a library's wrapper (Kinetic's KineticTelemetry) that holds its lock while the inner update runs
+        linear.telemetry = (Telemetry) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Telemetry.class},
+                (proxy, method, args) -> {
+                    synchronized (lock) {
+                        Object r = method.invoke(inner, args);
+                        if (method.getName().equals("update")) underLock.addAll(clock.yields);
+                        return r;
+                    }
+                });
+        linear.telemetry.update();
+        linear.telemetry.update();
+        assertEquals("no yield while the wrapper holds its lock", Collections.emptyList(), underLock);
+        linear.idle();
+        assertEquals("each update is one yield, taken before the next yield point",
+                Arrays.asList(SimTime.Yield.TELEMETRY_UPDATE, SimTime.Yield.TELEMETRY_UPDATE, SimTime.Yield.IDLE),
+                clock.yields);
+        clock.yields.clear();
+        linear.idle();
+        assertEquals(Collections.singletonList(SimTime.Yield.IDLE), clock.yields);
     }
 
     @Test public void theWallClockDoesNothingAtATelemetryUpdate() throws Exception {

@@ -39,6 +39,7 @@ public class HostLifecycleTest {
         final List<String> lines = new CopyOnWriteArrayList<String>();
         final List<Throwable> errors = new CopyOnWriteArrayList<Throwable>();
         volatile StackTraceElement[] stuckStack;
+        volatile String stuckMessage;
 
         @Override public void opModeState(String opMode, String state) { lines.add("state: " + opMode + " " + state); }
 
@@ -50,6 +51,7 @@ public class HostLifecycleTest {
         @Override public void stuck(String opMode, String message, StackTraceElement[] stack) {
             lines.add("stuck: " + opMode);
             stuckStack = stack;
+            stuckMessage = message;
         }
 
         @Override public void notice(String text) { lines.add("notice: " + text); }
@@ -218,6 +220,8 @@ public class HostLifecycleTest {
         boolean inOpMode = false;
         for (StackTraceElement e : events.stuckStack) inOpMode |= e.getClassName().equals(HostStuckOpMode.class.getName());
         assertTrue(Arrays.toString(events.stuckStack), inOpMode);
+        assertTrue("FIRST's stuck-code monitor reports it, not the fallback: " + events.stuckMessage,
+                events.stuckMessage.contains("FIRST's stuck-code check gave up on it"));
     }
 
     @Test public void closingWhileAnOpModeIgnoresStopReportsItAndReturns() throws Exception {

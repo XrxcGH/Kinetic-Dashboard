@@ -3,6 +3,7 @@ package com.kinetic.desktop.drive;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimImu;
 import com.kinetic.desktop.hardware.SimMotorController;
+import com.kinetic.sim.physics.BatteryModel;
 import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.EncoderModel;
 import com.kinetic.sim.physics.MotorModel;
@@ -16,9 +17,11 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.ImuOrientationOnRobot;
+import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.Quaternion;
+import org.firstinspires.ftc.robotcore.external.navigation.Rotation;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,7 +45,15 @@ import java.util.Map;
  * the sim file (schema version 1) does not hold. {@link Mounting#FOLLOW_CODE} (the default) takes the directions the
  * code gives each drive motor as the robot's, so code that drives the real robot correctly drives the simulated one;
  * {@link Mounting#LEFT_SIDE_REVERSED} mounts the left side mirrored, as FIRST's samples, Road Runner, and Pedro Pathing
- * expect, so a wrong direction in the code shows.
+ * expect, so a wrong direction in the code shows. Either way the motor type's orientation counts, as FIRST's
+ * {@code DcMotorImpl} applies it (a goBILDA type turns counterclockwise for FORWARD).
+ *
+ * <p><b>Walls.</b> The perimeter stops the motion into it; the robot keeps its speed along the wall and its turn, so a
+ * robot flush against the wall (most starting positions) still turns in place and slides along it.
+ *
+ * <p><b>Battery.</b> Alone, the plant has its own battery from the sim file. Bound by {@code SimPhysics}, it shares the
+ * robot's one battery with the hubs and mechanisms ({@link #SimDrivetrain(DriveSpec, SimHardware, DriveErrors, long,
+ * BatteryModel)}), which then steps it substep by substep ({@link #advanceSubstep}, {@link #publish}).
  *
  * <p><b>Commands.</b> Each substep the plant reads each drive port's command through a {@link MotorCommand}; the
  * default is the port's power (a velocity command as a fraction of the motor's top speed). The hub's velocity and
@@ -96,6 +107,8 @@ public final class SimDrivetrain {
     private volatile MotorCommand command = PORT_POWER;
     private volatile TruthSink truthSink = TruthSink.NONE;
     private double imuZero;
+    /** Each drive port's count when its hub restarted after a brownout (the hub counts from zero again). */
+    private final double[] encoderZero;
     private long wallContacts;
     private boolean touching;
 
@@ -106,6 +119,14 @@ public final class SimDrivetrain {
      * {@link IllegalArgumentException} naming a drive motor, pod, or odometry device the configuration lacks.
      */
     public SimDrivetrain(DriveSpec spec, SimHardware hardware, DriveErrors errors, long seed) {
+        this(spec, hardware, errors, seed, null);
+    }
+
+    /**
+     * As {@link #SimDrivetrain(DriveSpec, SimHardware, DriveErrors, long)}, on {@code battery} shared with the robot's
+     * other loads (null: the plant's own battery from the sim file).
+     */
+    public SimDrivetrain(DriveSpec spec, SimHardware hardware, DriveErrors errors, long seed, BatteryModel battery) {
         if (spec == null || hardware == null) throw new IllegalArgumentException("a simulated drivetrain needs its sim file and hardware");
         this.spec = spec;
         this.hardware = hardware;
@@ -113,12 +134,13 @@ public final class SimDrivetrain {
         this.errors = errors == null ? DriveErrors.NONE : errors;
         this.motor = spec.driveMotor();
         DrivePlant.Truth truth = spec.truth();
-        this.plant = new DrivePlant(truth, motor, null, seed);
+        this.plant = new DrivePlant(truth, motor, null, seed, battery);
         this.wheelRadiusIn = spec.wheelDiameterIn / 2;
         this.names = Collections.unmodifiableList(spec.driveMotorNames());
         int n = names.size();
         ports = new SimMotorController.MotorPort[n];
         devices = new DcMotorSimple[n];
+        encoderZero = new double[n];
         plantPort = new int[n];
         leftSide = new boolean[n];
         for (int i = 0; i < n; i++) {
@@ -270,8 +292,39 @@ public final class SimDrivetrain {
         bindImus();
         double end = plant.time() + dtS;
         while (plant.time() < end - 1e-12) substep(Math.min(SUBSTEP_S, end - plant.time()));
+        publish();
+    }
+
+    /** One substep of at most {@link #SUBSTEP_S} (s), inside the caller's own substep ({@code SimPhysics}). */
+    public synchronized void advanceSubstep(double h) {
+        if (h > 0) substep(Math.min(SUBSTEP_S, h));
+    }
+
+    /** After {@link #advanceSubstep}s: the hub IMUs (any the code added by now too) and the true pose. */
+    public synchronized void publish() {
+        bindImus();
         updateImus();
         truthSink.truePose(plant.x(), plant.y(), plant.heading(), plant.time());
+    }
+
+    /** The current everything else draws from a shared battery (A), solved with the drive motors each substep. */
+    public void setOtherLoadA(double amps) {
+        plant.setOtherLoadA(amps);
+    }
+
+    /** The drive motors' battery current in the last substep (A). */
+    public double motorCurrentA() {
+        return plant.motorCurrentA();
+    }
+
+    /** A drive motor's hub restarted (a brownout): its port counts from zero again. */
+    public synchronized void zeroEncoder(String motorName) {
+        int i = names.indexOf(motorName);
+        if (i < 0) return;
+        encoderZero[i] += ports[i].encoderTicks();
+        ports[i].setEncoderTicks(0);
+        ports[i].setEncoderOffset(0);
+        ports[i].setVelocity(0);
     }
 
     private void substep(double h) {
@@ -300,8 +353,15 @@ public final class SimDrivetrain {
         plant.advance(h);
         double[] pose = {plant.x(), plant.y(), plant.heading()};
         FieldWalls w = walls;
+        double freeX = pose[0], freeY = pose[1];
         if (w != null && w.confine(pose, spec.lengthIn, spec.widthIn)) {
-            plant.place(pose[0], pose[1], pose[2]); // the wall stops the robot
+            // the wall stops the motion into it; the speed along it and the turn stay
+            double c = Math.cos(pose[2]), s = Math.sin(pose[2]);
+            double vr = plant.velocity(DrivePlant.X), vl = plant.velocity(DrivePlant.Y);
+            double vx = vr * c - vl * s, vy = vr * s + vl * c; // field frame
+            if ((pose[0] < freeX && vx > 0) || (pose[0] > freeX && vx < 0)) vx = 0;
+            if ((pose[1] < freeY && vy > 0) || (pose[1] > freeY && vy < 0)) vy = 0;
+            plant.contact(pose[0], pose[1], pose[2], vx * c + vy * s, -vx * s + vy * c, plant.velocity(DrivePlant.W));
             if (!touching) wallContacts++;
             touching = true;
         } else {
@@ -317,11 +377,17 @@ public final class SimDrivetrain {
         for (Pod p : pods) p.sense(t, dxr, dyr, dth); // after the wheels: a pod's port reads the pod
     }
 
-    /** +1 when a positive port power drives drive motor {@code i}'s wheel forward, else -1. */
+    /**
+     * +1 when a positive port power drives drive motor {@code i}'s wheel forward, else -1. The port's power is the code's
+     * power times its direction and its motor type's orientation (FIRST's {@code DcMotorImpl}), so the type's sign
+     * comes back out: FOLLOW_CODE then drives each wheel the way the code's own power and direction ask.
+     */
     private int wheelSign(int i) {
-        if (mounting == Mounting.LEFT_SIDE_REVERSED) return leftSide[i] ? -1 : 1;
+        MotorConfigurationType t = ports[i].motorType();
+        int type = t != null && t.getOrientation() == Rotation.CCW ? -1 : 1;
+        if (mounting == Mounting.LEFT_SIDE_REVERSED) return type * (leftSide[i] ? -1 : 1);
         DcMotorSimple d = devices[i];
-        return d != null && d.getDirection() == DcMotorSimple.Direction.REVERSE ? -1 : 1;
+        return type * (d != null && d.getDirection() == DcMotorSimple.Direction.REVERSE ? -1 : 1);
     }
 
     private void writeWheels(double h) {
@@ -354,7 +420,7 @@ public final class SimDrivetrain {
             int sign = wheelSign(i);
             double ticks = plant.wheelTicks(pp) + slipIn[pp] / truth.wheelInPerTick;
             double tps = plant.wheelTicksPerSec(pp) + slipVel[pp] / truth.wheelInPerTick;
-            ports[i].setEncoderTicks(sign * ticks);
+            ports[i].setEncoderTicks(sign * ticks - encoderZero[i]);
             ports[i].setVelocity(sign * tps);
             double shaft = speed[pp] / wheelRadiusIn * spec.gearRatio; // gearbox output rad/s
             ports[i].setCurrent(Math.abs(motor.currentPerMotorA(plant.power(pp) * volts, shaft)));

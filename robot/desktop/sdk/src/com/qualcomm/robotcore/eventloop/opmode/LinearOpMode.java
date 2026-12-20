@@ -98,7 +98,12 @@ public abstract class LinearOpMode extends OpMode {
     final void internalRunOpMode() throws InterruptedException {
         userMethodReturned = false;
         userMonitoredForStart = false;
-        runOpMode();
+        try {
+            runOpMode();
+            SimTime.flushDeferred(); // a telemetry.update() that a library's lock kept from yielding (SimTelemetry)
+        } finally {
+            SimTime.clearDeferred();
+        }
         userMethodReturned = true;
         RobotLog.d("User runOpModeMethod exited");
         requestOpModeStop();

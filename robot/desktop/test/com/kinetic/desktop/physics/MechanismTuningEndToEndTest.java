@@ -21,12 +21,11 @@ import static org.junit.Assert.assertTrue;
  * on the simulator host against the fixture lift ({@code lift-kinetic-sim.json}) and its RAMP test's samples give gains
  * within 15% of the plant's true values (the same truth as {@link LiftIdentificationTest}).
  *
- * <p>NOT RUN YET: it needs FS2's host, which starts the core, runs an OpMode on a bound robot in lockstep, and carries
- * protocol messages the way the app sends them. The class name does not end in "Test", so the build compiles it and
- * does not run it. When FS2 lands: implement {@link Host} over the host, name the class in the system property
- * {@code kinetic.desktop.e2eHost}, and rename this file to {@code MechanismTuningEndToEndTest.java}.
+ * <p>The host is FS2's, through {@link Host}: the build names its implementation ({@code MechanismTuningHost}: the host
+ * in its own JVM with the fixture's configuration and sim file, in real time, and a WebSocket to the core) in the
+ * system property {@code kinetic.desktop.e2eHost}, since the tests cannot see the host's classes when they compile.
  */
-public class MechanismTuningEndToEnd {
+public class MechanismTuningEndToEndTest {
     /** What the test needs from FS2's host. */
     public interface Host {
         /** Binds the host to {@code physics} (its hardware map and plants), starts the core, then INITs and STARTs {@code opMode}. */
@@ -72,6 +71,16 @@ public class MechanismTuningEndToEnd {
             follower.put("direction", "FORWARD");
             follower.put("follower", true);
             Map<String, Object> params = new LinkedHashMap<String, Object>();
+            params.put("type", "lift");
+            params.put("name", "Lift");
+            params.put("gravity", "STATIC");
+            // Zero and Top marked at the hard stops, as a team calibrates (the fixture's 30 in of travel; the plant's
+            // native unit is the spool's angle)
+            Map<String, Object> calibration = new LinkedHashMap<String, Object>();
+            calibration.put("zeroTicks", 0);
+            calibration.put("topTicks", Math.floor(lift.countsPerUnit(0) * 30 * 0.0254 / lift.spoolRadiusM()));
+            calibration.put("encoderSign", 1);
+            params.put("calibration", calibration);
             params.put("motors", Arrays.<Object>asList(leader, follower));
             Map<String, Object> start = new LinkedHashMap<String, Object>();
             start.put("test", "RAMP");
@@ -94,10 +103,13 @@ public class MechanismTuningEndToEnd {
                 for (Object row : (List<?>) r) {
                     List<?> x = (List<?>) row;
                     double volts = ((Number) x.get(3)).doubleValue(), vel = ((Number) x.get(5)).doubleValue();
-                    if (Math.abs(vel) > 200) rows.add(new double[]{volts, vel});
+                    int phase = ((Number) x.get(6)).intValue(); // 1 and 3 ramp; 2 and 4 coast with no volts
+                    if ((phase == 1 || phase == 3) && Math.abs(vel) > 200) rows.add(new double[]{volts, vel});
                 }
             }
-            assertTrue("enough moving samples: " + rows.size(), rows.size() > 50);
+            List<Map<String, Object>> samples = host.sent("testSamples");
+            assertTrue("enough moving samples: " + rows.size() + " of " + samples.size() + " batches; first: "
+                    + (samples.isEmpty() ? null : samples.get(0)) + "; result: " + host.sent("testResult"), rows.size() > 50);
             double[][] ata = new double[3][3];
             double[] atb = new double[3];
             for (double[] r : rows) {

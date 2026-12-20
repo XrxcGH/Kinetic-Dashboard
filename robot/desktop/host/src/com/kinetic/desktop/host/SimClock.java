@@ -1,6 +1,7 @@
 package com.kinetic.desktop.host;
 
 import com.kinetic.desktop.SimTime;
+import com.kinetic.desktop.physics.HubCallCost;
 import com.qualcomm.robotcore.eventloop.opmode.KineticOpModeAccess;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
@@ -25,8 +26,13 @@ import java.util.function.Supplier;
  * until it yields again, with a notice (the spec's fallback).
  *
  * <p><b>Real time</b> (interactive runs, the default): simulated time is the wall clock from the start of the run.
- * Loop yield points are paced (a flat {@value #PACE_MICROS} µs per OpMode loop until the hub call cost model of FS4),
- * so an OpMode with no hardware cost does not spin a full core.
+ * Loop yield points are paced, so an OpMode with no hardware cost does not spin a full core: by what the loop's hub
+ * calls cost ({@link HubCallCost#takeLoopNanos}, at least {@value #PACE_MICROS} µs) when a {@link #setCost cost model}
+ * is set, else a flat {@value #PACE_MICROS} µs. Other yield points wait out what their hub calls cost.
+ *
+ * <p><b>Hub call cost in lockstep.</b> With a cost model, each step moves time by what the OpMode thread's hub calls
+ * since its last yield point cost, at least one step; so a loop that reads every sensor runs fewer times per simulated
+ * second, as on a robot. Without hub calls, time moves one step per yield point.
  *
  * <p>Once a stop is requested for the active OpMode, its thread is never parked again, so it can finish.
  */
@@ -41,8 +47,8 @@ public final class SimClock implements SimTime.Driver {
     /** Where time comes from. */
     public enum Mode { LOCKSTEP, REAL_TIME }
 
-    /** A yield point's label in the trace: SimTime's kinds plus the two the host adds. */
-    public static final String SLEEP = "SLEEP", TELEMETRY_UPDATE = "TELEMETRY_UPDATE";
+    /** A yield point's label in the trace: SimTime's kinds plus the one the host adds. */
+    public static final String SLEEP = "SLEEP";
 
     /** Told about things the user should know (a fallback to real time, a thread outside lockstep). */
     public interface Notices {
@@ -56,6 +62,8 @@ public final class SimClock implements SimTime.Driver {
     private volatile boolean released;
     private volatile Supplier<OpMode> activeOpMode = () -> null;
     private volatile Notices notices = text -> { };
+    private volatile HubCallCost cost;
+    private long owedNanos; // the parked OpMode thread's hub call cost, guarded by lock
 
     // lockstep time, and the real-time origin (simulated time = wallOrigin offset + wall clock)
     private volatile long now;
@@ -146,15 +154,6 @@ public final class SimClock implements SimTime.Driver {
         return yieldAt(kind.name(), kind == SimTime.Yield.WAIT_FOR_START);
     }
 
-    /** {@code telemetry.update()} on the OpMode thread (the host's telemetry wrapper calls it). */
-    void telemetryUpdated() {
-        try {
-            yieldAt(TELEMETRY_UPDATE, false);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     @Override
     public void sleep(long milliseconds) throws InterruptedException {
         if (milliseconds <= 0) return;
@@ -184,7 +183,10 @@ public final class SimClock implements SimTime.Driver {
         yields++;
         if (tracing && traced(traceOnly)) trace.add(label);
         Thread me = Thread.currentThread();
+        HubCallCost c = cost;
+        long owed = c == null ? 0 : c.takeOwedNanos();
         synchronized (lock) {
+            owedNanos += owed;
             parked = me;
             lock.notifyAll();
             try {
@@ -208,14 +210,45 @@ public final class SimClock implements SimTime.Driver {
     /** Real time: the SDK's own wait, paced at loop yield points; returns false (time was not moved here). */
     private boolean pace(String label, boolean waitForStart) throws InterruptedException {
         if (waitForStart) return false; // LinearOpMode waits on its start notifier, as on a robot
+        HubCallCost c = cost;
         if (label.equals("OP_MODE_IS_ACTIVE") || label.equals("OP_MODE_IN_INIT") || label.equals("LOOP")
                 || label.equals("INIT_LOOP")) {
-            LockSupport.parkNanos(TimeUnit.MICROSECONDS.toNanos(PACE_MICROS));
+            LockSupport.parkNanos(c != null ? c.takeLoopNanos() : TimeUnit.MICROSECONDS.toNanos(PACE_MICROS));
             if (Thread.interrupted()) throw new InterruptedException();
-        } else if (label.equals("IDLE")) {
-            Thread.yield();
+        } else {
+            long owed = c == null ? 0 : c.takeOwedNanos();
+            if (owed > 0) {
+                LockSupport.parkNanos(owed);
+                if (Thread.interrupted()) throw new InterruptedException();
+            } else if (label.equals("IDLE")) {
+                Thread.yield();
+            }
         }
         return false;
+    }
+
+    /** Owed hub call time the OpMode thread pays as it goes in real time, so a loop with no yield point is paced too. */
+    static final long PAY_AS_YOU_GO_NANOS = 1000000L;
+
+    /**
+     * After each hub call ({@link SimHost} wraps the cost model's listener): in real time (and in a lockstep stall),
+     * the OpMode thread waits out its owed hub time once it reaches {@link #PAY_AS_YOU_GO_NANOS}, as a call blocks on a
+     * robot. In lockstep the owed time moves the clock at the next yield point instead.
+     */
+    void hubCalled() {
+        HubCallCost c = cost;
+        if (c == null || !onOpModeThread()) return;
+        if (mode == Mode.LOCKSTEP && !released && !stalling) return;
+        if (c.owedNanos() < PAY_AS_YOU_GO_NANOS) return;
+        LockSupport.parkNanos(c.takeOwedNanos());
+    }
+
+    /** The hub call cost model that paces the OpMode (null: none, a flat pace and one step per yield point). */
+    public void setCost(HubCallCost c) {
+        cost = c;
+        synchronized (lock) {
+            owedNanos = 0;
+        }
     }
 
     private boolean traced(Class<?> only) {
@@ -256,7 +289,13 @@ public final class SimClock implements SimTime.Driver {
 
     /** Moves lockstep time one step (the host's loop thread, while the OpMode thread is parked or absent). */
     void advance() {
-        if (mode == Mode.LOCKSTEP) now += stepNanos;
+        if (mode != Mode.LOCKSTEP) return;
+        long owed;
+        synchronized (lock) {
+            owed = owedNanos;
+            owedNanos = 0;
+        }
+        now += Math.max(stepNanos, owed);
     }
 
     /**

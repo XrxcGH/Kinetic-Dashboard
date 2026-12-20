@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
  * ({@code DcMotorEx} powers, {@code getVelocity}, and the hub's {@code VoltageSensor}), gives back the plant's true
  * gains within 15%. The fit is the one Mechanism Tuning makes from steady speeds: {@code V = kG + kS·sign(v) + kV·v}.
  * The end-to-end part (Kinetic's Mechanism Tuning OpMode through the simulator host) is
- * {@link MechanismTuningEndToEnd}, which needs FS2's host.
+ * {@link MechanismTuningEndToEndTest}.
  */
 public class LiftIdentificationTest {
     @Before
@@ -61,7 +61,7 @@ public class LiftIdentificationTest {
                 for (int j = 0; j < 3; j++) ata[i][j] += x[i] * x[j];
             }
         }
-        double[] k = MechanismTuningEndToEnd.LiftMath.solve3(ata, atb);
+        double[] k = MechanismTuningEndToEndTest.LiftMath.solve3(ata, atb);
 
         // truth from the plant: volts on each motor; kV from the motor model at the spool (volts per tick/s)
         double kG = lift.gravityHoldVolts(0.3);

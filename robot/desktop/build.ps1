@@ -246,6 +246,8 @@ $runArgs = Join-Path $out 'junit.args'
     # the headless host test starts the host in its own JVM with this class path and Kinetic's library
     "-Dkinetic.desktop.hostRunCp=$hostOut;$sdkOut;$physicsOut;$configOut;$rOut;$fixturesOut;$sdkCp$libCp",
     "-Dkinetic.desktop.kineticLib=$kineticOut",
+    # Mechanism Tuning end to end: the host in its own JVM (MechanismTuningEndToEndTest)
+    "-Dkinetic.desktop.e2eHost=com.kinetic.desktop.host.MechanismTuningHost",
     '-cp', $runCp
 ) | ForEach-Object { '"' + ($_ -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $runArgs
 Add-Content -Encoding UTF8 $log '== junit'

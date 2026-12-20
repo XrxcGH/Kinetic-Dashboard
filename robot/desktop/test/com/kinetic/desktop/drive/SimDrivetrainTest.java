@@ -4,6 +4,7 @@ import com.kinetic.desktop.AndroidShims;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
 import com.kinetic.sim.physics.DrivePlant;
+import com.qualcomm.hardware.motors.GoBILDA5202Series;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -261,5 +262,37 @@ public class SimDrivetrainTest {
         // a start outside the field is moved inside
         dt.place(100, 0, 0);
         assertEquals(63, dt.x(), 1e-9);
+    }
+    @Test
+    public void aRobotFlushAgainstAWallTurnsInPlaceAndSlidesAlongIt() {
+        AndroidShims.assume(getClass());
+        SimHardware hw = DriveTestRobots.mecanumHardware();
+        SimDrivetrain dt = new SimDrivetrain(DriveTestRobots.mecanumSpec(), hw, DriveErrors.NONE, 1);
+        dt.place(0, 72 - 9, Math.PI / 2); // its front flush against the far wall
+        DriveTestRobots.drive(hw.hardwareMap(), 0, 0, 0.5);
+        DriveTestRobots.run(dt, 1);
+        assertTrue("it turns against the wall: " + dt.heading(), dt.heading() > Math.PI / 2 + 0.5);
+        assertTrue("and stays in the field: " + dt.y(), dt.y() <= 72 - 9 + 1e-9);
+
+        dt.place(0, 72 - 9, 0); // its left side flush against the far wall
+        DriveTestRobots.drive(hw.hardwareMap(), 0.6, 0.4, 0); // forward, and left into the wall
+        DriveTestRobots.run(dt, 1);
+        assertTrue("it slides along the wall: " + dt.x(), dt.x() > 10);
+        assertEquals(72 - 9, dt.y(), 1e-6);
+    }
+
+    @Test
+    public void aCounterclockwiseMotorTypeDrivesTheWayTheCodeAsks() {
+        AndroidShims.assume(getClass());
+        // goBILDA's type turns counterclockwise for FORWARD, as FIRST's DcMotorImpl applies it to the port's power
+        SimHardware hw = new SimHardwareBuilder().controlHub("Control Hub")
+                .motor(0, DriveTestRobots.FL, GoBILDA5202Series.class).motor(1, DriveTestRobots.BL, GoBILDA5202Series.class)
+                .motor(2, DriveTestRobots.FR, GoBILDA5202Series.class).motor(3, DriveTestRobots.BR, GoBILDA5202Series.class)
+                .imu(0, "imu").build();
+        SimDrivetrain dt = new SimDrivetrain(DriveTestRobots.mecanumSpec(), hw, DriveErrors.NONE, 1);
+        DriveTestRobots.drive(hw.hardwareMap(), 0.5, 0, 0);
+        DriveTestRobots.run(dt, 0.5);
+        assertTrue("forward in the code is forward on the field: " + dt.x(), dt.x() > 5);
+        assertEquals(0, dt.heading(), 0.01);
     }
 }

@@ -34,11 +34,21 @@ public final class SimFile {
         public final String catalogId;
         /** Typed values, or null with {@link #catalogId}. */
         public final CustomMotor custom;
+        /**
+         * Mounted mirrored on its mechanism (optional, default false): FORWARD code power turns the mechanism its negative
+         * way, so code that sets REVERSE on this motor moves the mechanism positive, as on the robot. Mechanism motors only.
+         */
+        public final boolean reversed;
 
         Motor(String name, String catalogId, CustomMotor custom) {
+            this(name, catalogId, custom, false);
+        }
+
+        Motor(String name, String catalogId, CustomMotor custom, boolean reversed) {
             this.name = name;
             this.catalogId = catalogId;
             this.custom = custom;
+            this.reversed = reversed;
         }
     }
 
@@ -245,6 +255,14 @@ public final class SimFile {
 
         // a motor drives one thing: the drivetrain or one mechanism
         Map<String, String> owner = new LinkedHashMap<String, String>();
+        Set<String> inMechanism = new LinkedHashSet<String>();
+        for (Mechanism m : mechanisms) inMechanism.addAll(m.motors);
+        for (Motor m : motors.values()) {
+            if (m.reversed && !inMechanism.contains(m.name)) {
+                throw new IllegalArgumentException("motors." + m.name + ".reversed is for a mechanism's motors; \"" + m.name
+                        + "\" is in no mechanism.");
+            }
+        }
         for (String n : drive) owner.put(n, "the drivetrain");
         for (Mechanism m : mechanisms) {
             for (String n : m.motors) {
@@ -263,6 +281,8 @@ public final class SimFile {
         Map<String, Object> o = map(v, path);
         Object id = o.get("catalogId");
         Object c = o.get("custom");
+        Object rev = o.get("reversed");
+        if (rev != null && !(rev instanceof Boolean)) throw new IllegalArgumentException(path + ".reversed must be true or false.");
         CustomMotor custom = null;
         if (c != null) {
             Map<String, Object> m = map(c, path + ".custom");
@@ -281,7 +301,7 @@ public final class SimFile {
         if (id != null && custom != null) {
             throw new IllegalArgumentException(path + " has a catalog motor and typed values; keep one.");
         }
-        return new Motor(name, (String) id, custom);
+        return new Motor(name, (String) id, custom, Boolean.TRUE.equals(rev));
     }
 
     private static Servo readServo(String name, Object v) {

@@ -1,11 +1,17 @@
 package com.kinetic.desktop.host;
 
+import com.kinetic.desktop.AppRestart;
 import com.kinetic.desktop.DesktopRobot;
 import com.kinetic.desktop.SimLog;
 import com.kinetic.desktop.SimTime;
+import com.kinetic.desktop.drive.DriveSpec;
 import com.kinetic.desktop.hardware.MissingDevices;
+import com.kinetic.desktop.hardware.SimHub;
+import com.kinetic.desktop.physics.HubCallCost;
+import com.kinetic.desktop.physics.SimFile;
+import com.kinetic.desktop.physics.SimPhysics;
+import com.kinetic.sim.physics.MotorModel;
 import com.qualcomm.robotcore.eventloop.opmode.KineticOpModeAccess;
-import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
@@ -18,6 +24,9 @@ import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +34,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 
 /**
@@ -39,11 +49,15 @@ import java.util.concurrent.locks.LockSupport;
  *   Controller's event loop thread does; INIT, START, and STOP are applied on that thread.</li>
  *   <li><b>Clock</b>: {@link SimClock}, lockstep or real time; {@code telemetry.update()} is a yield point too.</li>
  *   <li><b>Devices</b>: {@link ConfigBinder} builds the hardware map from the robot configuration.</li>
+ *   <li><b>Physics</b> (with a sim file): {@link SimPhysics} drives the motors, mechanisms, servos, switches, and
+ *   drivetrain on one battery, stepped each cycle; devices the sim file names that the configuration lacks are created
+ *   first, and the hub call cost model ({@link HubCallCost}) paces the OpMode.</li>
  *   <li><b>Kinetic</b>: {@link KineticLink}; the team's own copy when the project has Kinetic installed, else the
  *   bundled library. Either way the core, {@code OpModeControl}, and the telemetry topics come from Kinetic's library
  *   code, never from a second core.</li>
  *   <li><b>Errors</b>: an exception in team code, a global error, and a stuck OpMode go to the {@link Listener}; a
- *   stuck OpMode also ends the run (on a robot the app restarts).</li>
+ *   stuck OpMode also ends the run when FIRST's stuck-code monitor would restart the app ({@link AppRestart}), with a
+ *   watchdog as the fallback.</li>
  * </ul>
  *
  * Call {@link #start()}, then either {@link #run()} (a loop thread, the normal case) or {@link #step()} from one thread
@@ -86,6 +100,8 @@ public final class SimHost implements AutoCloseable {
         OpModeRegister register;
         ConfigBinder binder;
         File configFile;
+        File simFile;
+        MotorModel.Catalog catalog;
         File kineticLibrary;
         int webPort = -1;
         boolean verboseLog;
@@ -99,7 +115,10 @@ public final class SimHost implements AutoCloseable {
         /** How long the OpMode thread may run without a yield point before lockstep keeps real time. */
         public Options stallMillis(long ms) { stallMillis = ms; return this; }
 
-        /** Added to the OpMode's own {@code msStuckDetectStop} before the host calls it stuck. */
+        /**
+         * The watchdog's grace: added to the OpMode's longest {@code msStuckDetect*} limit and FIRST's own wait before
+         * the host calls it stuck, when FIRST's stuck-code monitor has not reported it first.
+         */
         public Options stuckGraceMillis(long ms) { stuckGraceMillis = ms; return this; }
 
         /** The team's {@code FtcOpModeRegister} (may be null: most teams' register is empty). */
@@ -113,6 +132,16 @@ public final class SimHost implements AutoCloseable {
          * runs FIRST's class scan for the device types). Ignored when {@link #binder} is given.
          */
         public Options configFile(File f) { configFile = f; return this; }
+
+        /**
+         * The robot's sim file (kinetic-sim.json): the host binds its physics (motors, mechanisms, servos, switches, the
+         * drivetrain, and one battery), creates the devices it names that the configuration lacks, and paces the
+         * OpMode by its hub calls. Null (the default): devices hold what the code writes, and nothing moves.
+         */
+        public Options simFile(File f) { simFile = f; return this; }
+
+        /** Kinetic's motor catalog for the sim file's motors (null: the built-in rows only, with a warning). */
+        public Options catalog(MotorModel.Catalog c) { catalog = c; return this; }
 
         /** Kinetic's library (classes folder or jar) for a project without Kinetic installed; null for none. */
         public Options kineticLibrary(File f) { kineticLibrary = f; return this; }
@@ -157,6 +186,10 @@ public final class SimHost implements AutoCloseable {
     private volatile String lastOpMode;
     private volatile Throwable lastError;
     private OpModeManagerNotifier.Notifications kineticListener;
+    private SimPhysics physics;
+    private AppRestart.Handler previousRestart;
+    private boolean costInstalled, restartInstalled;
+    private final AtomicBoolean stuckReported = new AtomicBoolean();
     private String lastGlobalError;
     private long lastSimNanos;
 
@@ -211,6 +244,11 @@ public final class SimHost implements AutoCloseable {
         steppers.add(s);
     }
 
+    /** The robot's physics, or null when no sim file was given (or it could not be read). */
+    public SimPhysics physics() {
+        return physics;
+    }
+
     /** The Kinetic server's port, or -1 when no core runs. */
     public int kineticPort() {
         return link == null ? -1 : link.port();
@@ -253,6 +291,10 @@ public final class SimHost implements AutoCloseable {
                 binder = options.configFile != null ? ConfigBinder.fromFile(options.configFile) : ConfigBinder.empty();
             }
             binder.install();
+            if (options.simFile != null) bindPhysics(options.simFile);
+            previousRestart = AppRestart.handler();
+            AppRestart.install(this::restartRequested);
+            restartInstalled = true;
             if (options.robot == null && options.webPort >= 0 && dashboardPresent(loader)) {
                 web = new DesktopWebServer(options.webPort);
                 try {
@@ -279,8 +321,9 @@ public final class SimHost implements AutoCloseable {
             OpModeManagerImpl m = manager();
             previousMap = m.getHardwareMap();
             m.setHardwareMap(binder.hardwareMap());
-            // Kinetic's listener wraps the OpMode's telemetry and takes its lock in update(); the host's wrapper must be
-            // the outer one (it parks the OpMode thread after update() returns), so the host calls Kinetic's first
+            // Kinetic's listener wraps the OpMode's telemetry and holds its lock in update(), so the desktop SDK's
+            // SimTelemetry defers that update's yield to the OpMode's next yield point (no park under the lock); the host
+            // calls Kinetic's listener itself, before its own reports, so the order is the same on every run
             Object platform = link == null ? null : link.opModeListener();
             if (platform instanceof OpModeManagerNotifier.Notifications) {
                 kineticListener = (OpModeManagerNotifier.Notifications) platform;
@@ -300,6 +343,45 @@ public final class SimHost implements AutoCloseable {
         watchdog.setDaemon(true);
         watchdog.start();
         return this;
+    }
+
+    /**
+     * The sim file's physics: the devices it names that the configuration lacks are created first (flagged as created
+     * devices are), then one binder drives the motors, mechanisms, servos, switches, and drivetrain on one battery,
+     * stepped by each host cycle's simulated time; the hub call cost model paces the OpMode thread.
+     */
+    private void bindPhysics(File simFile) {
+        String json;
+        SimFile file;
+        try {
+            json = new String(Files.readAllBytes(simFile.toPath()), StandardCharsets.UTF_8);
+            file = SimFile.parse(json);
+        } catch (IOException | IllegalArgumentException e) {
+            notice("The sim file " + simFile.getName() + " was not used: " + e.getMessage() + " Nothing moves in this run.");
+            return;
+        }
+        MotorModel.Catalog catalog = options.catalog != null ? options.catalog : MotorModel.Catalog.builtInOnly();
+        DriveSpec drive = null;
+        if (!file.drivetrainMotors().isEmpty()) {
+            try {
+                drive = DriveSpec.fromSimFile(json, catalog);
+            } catch (IllegalArgumentException e) {
+                notice("The drivetrain is not simulated: " + e.getMessage());
+            }
+        }
+        binder.addSimDevices(file, drive);
+        physics = SimPhysics.bind(binder.hardware(), file, drive, catalog);
+        for (String w : physics.warnings()) notice(w);
+        final HubCallCost cost = new HubCallCost();
+        SimHub.setCallListener((hub, what) -> {
+            cost.onHubCall(hub, what);
+            clock.hubCalled();
+        });
+        costInstalled = true;
+        physics.assignLinks(cost);
+        clock.setCost(cost);
+        final SimPhysics p = physics;
+        addStepper((now, dt) -> p.step(dt / 1e9));
     }
 
     private static boolean dashboardPresent(ClassLoader loader) {
@@ -446,9 +528,18 @@ public final class SimHost implements AutoCloseable {
     // ------------------------------------------------------------------------------------------------ stuck OpModes
 
     /**
-     * FIRST gives an OpMode {@code msStuckDetectStop} to stop, then reports it and restarts the app. The desktop
-     * cannot restart the app, so when the loop thread stays in one cycle longer than that plus a grace period, the
-     * host reports the OpMode with its thread's stack and ends the run.
+     * FIRST's stuck-code monitor gives an OpMode its {@code msStuckDetect*} limit, tries to stop it, sets the global
+     * error, waits a second, and restarts the app ({@link AppRestart}): the host reports the OpMode with its thread's
+     * stack and ends the run there. Called on the monitor's thread.
+     */
+    private void restartRequested(int exitCode) {
+        if (!running) return;
+        reportStuck("FIRST's stuck-code check gave up on it");
+    }
+
+    /**
+     * The fallback when FIRST's monitor does not fire: the loop thread stayed in one cycle longer than the OpMode's
+     * longest {@code msStuckDetect*} limit, the monitor's own wait, and a grace period.
      */
     private void watch() {
         while (running) {
@@ -462,25 +553,42 @@ public final class SimHost implements AutoCloseable {
             long limitMs = stuckLimitMillis();
             if (System.nanoTime() - cs < TimeUnit.MILLISECONDS.toNanos(limitMs)) continue;
             if (cycleStart != cs) continue;
-            String name = lastOpMode != null ? lastOpMode : String.valueOf(manager().getActiveOpModeName());
-            StackTraceElement[] stack = opModeThreadStack();
-            String g = RobotLog.hasGlobalErrorMsg() ? RobotLog.getGlobalErrorMsg() : null;
-            String message = "The OpMode \"" + name + "\" did not stop within " + limitMs + " ms. Its code is still running"
-                    + " (a loop that does not check opModeIsActive() or isStopRequested(), or a call that does not"
-                    + " return). On a robot the Robot Controller app restarts; the simulator ended the run."
-                    + (g != null ? " " + g : "");
-            listener.stuck(name, message, stack);
-            end("stuck");
-            Thread t = stepThread;
-            if (t != null) t.interrupt(); // FIRST's stop wait ends on an interrupt
+            reportStuck("it did not finish within " + limitMs + " ms");
             return;
         }
     }
 
-    /** How long one cycle may last before the host calls the active OpMode stuck: its stop limit plus the grace. */
+    /** Reports the stuck OpMode once (FIRST's monitor or the watchdog, whichever is first) and ends the run. */
+    private void reportStuck(String why) {
+        if (!stuckReported.compareAndSet(false, true)) return;
+        String name = lastOpMode != null ? lastOpMode : String.valueOf(manager().getActiveOpModeName());
+        StackTraceElement[] stack = opModeThreadStack();
+        String g = RobotLog.hasGlobalErrorMsg() ? RobotLog.getGlobalErrorMsg() : null;
+        String message = "The OpMode \"" + name + "\" is stuck: " + why + ". Its code is still running"
+                + " (a loop that does not check opModeIsActive() or isStopRequested(), or a call that does not"
+                + " return). On a robot the Robot Controller app restarts; the simulator ended the run."
+                + (g != null ? " " + g : "");
+        listener.stuck(name, message, stack);
+        end("stuck");
+        Thread t = stepThread;
+        if (t != null) t.interrupt(); // FIRST's stop wait ends on an interrupt
+    }
+
+    /** What FIRST's monitor adds to a stuck limit before it restarts the app: its 100 ms stop try and 1 s wait. */
+    static final long FIRST_GIVE_UP_MILLIS = 1100;
+
+    /**
+     * How long one cycle may last before the watchdog calls the active OpMode stuck: its longest stuck limit, FIRST's
+     * wait before the restart, and the grace (so FIRST's monitor reports first).
+     */
     private long stuckLimitMillis() {
         OpMode a = activeOrNull();
-        return (a != null ? a.msStuckDetectStop : 900) + options.stuckGraceMillis;
+        long limit = 900;
+        if (a != null) {
+            limit = Math.max(Math.max(a.msStuckDetectInit, a.msStuckDetectInitLoop),
+                    Math.max(Math.max(a.msStuckDetectStart, a.msStuckDetectLoop), a.msStuckDetectStop));
+        }
+        return limit + FIRST_GIVE_UP_MILLIS + options.stuckGraceMillis;
     }
 
     private OpMode activeOrNull() {
@@ -556,6 +664,15 @@ public final class SimHost implements AutoCloseable {
 
     private void restore() {
         clock.release();
+        if (restartInstalled) {
+            AppRestart.install(previousRestart);
+            restartInstalled = false;
+        }
+        if (costInstalled) {
+            HubCallCost.uninstall();
+            clock.setCost(null);
+            costInstalled = false;
+        }
         if (robot != null) {
             try {
                 manager().unregisterListener(notifications);
@@ -604,9 +721,8 @@ public final class SimHost implements AutoCloseable {
             if (name == null || opMode == null) return;
             lastOpMode = name;
             current = opMode;
-            // a linear OpMode's telemetry.update() is a yield point; an iterative OpMode's loop() runs to its end as on a
-            // robot (the SDK updates its telemetry after each loop, and the loop boundary is already a yield point)
-            if (opMode instanceof LinearOpMode) opMode.telemetry = YieldingTelemetry.wrap(opMode.telemetry, clock);
+            // a linear OpMode's telemetry.update() is a yield point through the desktop SDK's SimTelemetry, which stays
+            // the OpMode's real TelemetryImpl; an iterative OpMode yields only at its loop boundary
             listener.opModeState(name, "INIT");
         }
 

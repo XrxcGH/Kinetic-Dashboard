@@ -9,8 +9,6 @@ import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigu
 
 import org.firstinspires.ftc.robotcore.external.navigation.Rotation;
 
-import java.lang.reflect.Field;
-
 /**
  * One configured motor in the simulator: the hub port the code commands (wave 1's
  * {@link SimMotorController.MotorPort}), the hub firmware's loops for it ({@link HubMotorLoop}), and the simulated
@@ -27,8 +25,13 @@ public final class MotorChannel {
     final SimHub hub;
     final SimMotor motor;
     final HubMotorLoop loop = new HubMotorLoop();
-    /** The mechanism it drives, or null for a motor turning only its own gearbox (or the drivetrain, until FS5). */
+    /** The mechanism it drives, or null for a motor turning only its own gearbox or the drivetrain. */
     String mechanism;
+    /**
+     * A drivetrain motor: the drivetrain turns the wheels and writes the port's encoder, velocity, and current, so this
+     * channel runs only the hub's loops (on the port's readings) and hands their output to the drivetrain.
+     */
+    boolean drive;
     /** Hub counts lost to a hub reset: subtracted from the simulated encoder. */
     private long resetCounts;
     private boolean off;
@@ -59,6 +62,16 @@ public final class MotorChannel {
     /** The mechanism's name, or null. */
     public String mechanism() {
         return mechanism;
+    }
+
+    /** True for a drivetrain motor (see {@link SimPhysics}). */
+    public boolean isDrive() {
+        return drive;
+    }
+
+    /** The motor's current (A): the drivetrain's reading for a drive motor, else the simulated motor's. */
+    public double current() {
+        return drive ? port.current() : motor.getCurrent();
     }
 
     /** The power the motor got in the last substep, -1 to 1 (the hub's frame). */
@@ -94,7 +107,7 @@ public final class MotorChannel {
         double maxTps = t == null ? 0 : t.getAchieveableMaxTicksPerSecondRounded();
         loop.tick(mode, rawPower(), port.isVelocityCommanded(), port.velocityCommand(), port.targetPosition(),
                 port.pidf(DcMotor.RunMode.RUN_USING_ENCODER), port.pidf(DcMotor.RunMode.RUN_TO_POSITION),
-                position(), motor.getVelocity(), maxTps);
+                position(), drive ? port.velocity() : motor.getVelocity(), maxTps);
     }
 
     /** The power the code set (not the velocity command scaled to a power). */
@@ -131,7 +144,7 @@ public final class MotorChannel {
 
     /** The counts the hub measures in the code's frame (after STOP_AND_RESET_ENCODER). */
     double position() {
-        return port.encoderTicks() - encoderOffset(port);
+        return port.encoderTicks() - port.encoderOffset();
     }
 
     /** While a hub resets after a brownout: nothing is driven, and the loops start over. */
@@ -143,44 +156,9 @@ public final class MotorChannel {
     /** A hub reset: its counters start again at zero (the hub, not the SDK, keeps them). */
     void zeroCounts() {
         resetCounts = motor.getCurrentPosition();
-        setEncoderOffset(port, 0);
+        port.setEncoderOffset(0);
         port.setEncoderTicks(0);
         port.setVelocity(0);
-    }
-
-    // ------------------------------------------------------------------------------------------------ port internals
-
-    // Wave 1's port keeps STOP_AND_RESET_ENCODER as a package-private offset with no accessor; the hub's position loop
-    // needs the code's frame and a hub reset must clear it. Read reflectively until the port has a public accessor.
-    private static final Field OFFSET;
-
-    static {
-        Field f = null;
-        try {
-            f = SimMotorController.MotorPort.class.getDeclaredField("encoderOffset");
-            f.setAccessible(true);
-        } catch (Exception e) {
-            f = null;
-        }
-        OFFSET = f;
-    }
-
-    static double encoderOffset(SimMotorController.MotorPort p) {
-        if (OFFSET == null) return 0;
-        try {
-            return OFFSET.getDouble(p);
-        } catch (IllegalAccessException e) {
-            return 0;
-        }
-    }
-
-    static void setEncoderOffset(SimMotorController.MotorPort p, double value) {
-        if (OFFSET == null) return;
-        try {
-            OFFSET.setDouble(p, value);
-        } catch (IllegalAccessException e) {
-            // left as is
-        }
     }
 
     @Override

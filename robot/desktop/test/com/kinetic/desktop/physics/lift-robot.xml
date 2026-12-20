@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!-- Kinetic simulator fixture: PhysicsBench's robot as a saved configuration (lift-kinetic-sim.json beside it). Generic names; no team data. -->
+<Robot name="Physics test robot" type="FirstInspires-FTC">
+    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+        <LynxModule name="Expansion Hub 2" port="2">
+            <RevRoboticsUltraplanetaryHDHexMotor name="extra" port="0" />
+        </LynxModule>
+        <LynxModule name="Control Hub" port="173">
+            <RevRoboticsUltraplanetaryHDHexMotor name="liftLeft" port="0" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="liftRight" port="1" />
+            <goBILDA5202SeriesMotor name="turret" port="2" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="spare" port="3" />
+            <Servo name="claw" port="0" />
+            <ContinuousRotationServo name="intake" port="1" />
+            <RevTouchSensor name="liftDown" port="0" />
+        </LynxModule>
+    </LynxUsbDevice>
+</Robot>

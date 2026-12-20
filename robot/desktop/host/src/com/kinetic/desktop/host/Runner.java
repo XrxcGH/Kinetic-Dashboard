@@ -2,6 +2,7 @@ package com.kinetic.desktop.host;
 
 import com.kinetic.desktop.DesktopRobot;
 import com.kinetic.desktop.config.ConfigException;
+import com.kinetic.sim.physics.MotorModel;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeRegister;
 
@@ -39,6 +40,8 @@ final class Runner implements SimHost.Listener {
                 .stepMillis(args.stepMs)
                 .register(register(args.register))
                 .configFile(args.config == null ? null : new File(args.config))
+                .simFile(args.simFile == null ? null : new File(args.simFile))
+                .catalog(args.motorCatalog == null ? null : MotorModel.Catalog.load(new File(args.motorCatalog)))
                 .kineticLibrary(args.kineticLib == null ? null : new File(args.kineticLib))
                 .webPort(args.webPort == 0 ? -1 : args.webPort)
                 .verboseLog(args.verbose)

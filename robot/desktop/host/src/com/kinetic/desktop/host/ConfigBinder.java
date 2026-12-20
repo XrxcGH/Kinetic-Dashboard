@@ -11,9 +11,11 @@ import com.kinetic.desktop.config.Hub;
 import com.kinetic.desktop.config.RobotConfigXml;
 import com.kinetic.desktop.config.RobotDescription;
 import com.kinetic.desktop.config.SdkDeviceTags;
+import com.kinetic.desktop.drive.DriveSpec;
 import com.kinetic.desktop.hardware.MissingDevices;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
+import com.kinetic.desktop.physics.SimFile;
 import com.qualcomm.hardware.bosch.BHI260IMU;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
@@ -326,6 +328,97 @@ public final class ConfigBinder implements MissingDevices.Resolver {
                 notice("created:" + name, r.message());
                 return true;
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the sim file
+
+    /**
+     * Creates every device the sim file (and its drivetrain, {@code drive}, may be null) names that the configuration
+     * lacks, before the plants bind: motors (the drivetrain's, the mechanisms', and the dead-wheel pods' ports), servos,
+     * limit switches, and the IMU. Each is flagged as a created device is when the code asks for it, and sits on hidden
+     * hubs ("Kinetic created devices N", four motors, six servos, eight switches, and one IMU each) that {@link #hardware}
+     * takes in, so the plants drive it. A name the configuration has, even as another kind, is left as configured.
+     * Returns the names created.
+     */
+    public synchronized List<String> addSimDevices(SimFile file, DriveSpec drive) {
+        Set<String> motors = new LinkedHashSet<String>(), servos = new LinkedHashSet<String>(),
+                crServos = new LinkedHashSet<String>(), switches = new LinkedHashSet<String>(), imus = new LinkedHashSet<String>();
+        if (file != null) {
+            motors.addAll(file.drivetrainMotors());
+            for (SimFile.Mechanism m : file.mechanisms()) {
+                motors.addAll(m.motors);
+                for (SimFile.LimitSwitch s : m.limitSwitches) switches.add(s.device);
+            }
+            motors.addAll(file.motors().keySet());
+            for (SimFile.Servo s : file.servos().values()) (s.continuous ? crServos : servos).add(s.name);
+        }
+        if (drive != null) {
+            motors.addAll(drive.driveMotorNames());
+            for (DriveSpec.Pod p : drive.pods) if (p.encoder != null) motors.add(p.encoder);
+            if (drive.imuDevice != null) imus.add(drive.imuDevice);
+        }
+        List<String> m = missing(motors, "DcMotorEx"), s = missing(servos, "Servo"), cr = missing(crServos, "CRServo"),
+                sw = missing(switches, "TouchSensor"), im = missing(imus, "IMU");
+        List<String> out = new ArrayList<String>();
+        int mi = 0, si = 0, ci = 0, wi = 0, ii = 0;
+        while (mi < m.size() || si < s.size() || ci < cr.size() || wi < sw.size() || ii < im.size()) {
+            SimHardwareBuilder b = new SimHardwareBuilder();
+            SimHardwareBuilder.Hub hub = b.expansionHub("Kinetic created devices " + (++createdHubs), CREATED_HUB_ADDRESS);
+            List<String> names = new ArrayList<String>();
+            for (int port = 0; port < 4 && mi < m.size(); port++, mi++) {
+                hub.motor(port, m.get(mi));
+                names.add(m.get(mi));
+            }
+            int servo = 0;
+            for (; servo < 6 && si < s.size(); servo++, si++) {
+                hub.servo(servo, s.get(si));
+                names.add(s.get(si));
+            }
+            for (; servo < 6 && ci < cr.size(); servo++, ci++) {
+                hub.crServo(servo, cr.get(ci));
+                names.add(cr.get(ci));
+            }
+            for (int port = 0; port < 8 && wi < sw.size(); port++, wi++) {
+                hub.touchSensor(port, sw.get(wi));
+                names.add(sw.get(wi));
+            }
+            if (ii < im.size()) {
+                hub.imu(0, im.get(ii));
+                names.add(im.get(ii++));
+            }
+            SimHardware sim = b.build();
+            for (String n : names) {
+                HardwareDevice d = deviceNamed(sim, n);
+                if (d == null) continue;
+                map.put(n, d);
+                out.add(n);
+            }
+            created.add(sim);
+            hardware.absorb(sim);
+        }
+        return out;
+    }
+
+    /** The names the configuration lacks, each flagged now as the lookup flags a created device (with its notice). */
+    private List<String> missing(Set<String> names, String simpleType) {
+        List<String> out = new ArrayList<String>();
+        for (String n : names) {
+            if (n == null || n.isEmpty() || map.tryGet(HardwareDevice.class, n) != null) continue;
+            DeviceLookup.Result r = lookup.find(simpleType, n);
+            if (r.outcome() != DeviceLookup.Outcome.CREATED) continue;
+            notice("created:" + n, r.message());
+            out.add(n);
+        }
+        return out;
+    }
+
+    private static HardwareDevice deviceNamed(SimHardware sim, String name) {
+        HardwareDevice device = sim.hardwareMap().tryGet(HardwareDevice.class, name);
+        if (device != null) return device;
+        for (HardwareDevice x : sim.hardwareMap().unsafeIterable()) {
+            if (sim.hardwareMap().getNamesOf(x).contains(name)) return x;
+        }
+        return null;
     }
 
     /** A simulated device for a created name, on its own hidden hub; null when the kind cannot be made yet. */

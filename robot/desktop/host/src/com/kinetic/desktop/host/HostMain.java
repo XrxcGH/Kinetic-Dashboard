@@ -31,6 +31,8 @@ import java.util.Set;
  * java -cp &lt;desktop jar&gt;;&lt;TeamCode classes&gt;;&lt;R.jar&gt;;&lt;runtime jars&gt; com.kinetic.desktop.host.HostMain
  *   --root DIR            the robot's storage (its /sdcard); default build/sdcard
  *   --config FILE         the active robot configuration XML (default: none; every device is created and flagged)
+ *   --sim-file FILE       the robot's sim file (kinetic-sim.json): physics for its motors, mechanisms, and drivetrain
+ *   --motor-catalog FILE  Kinetic's motor catalog (motorCatalog.json) for the sim file's motors
  *   --assets DIR          the app's assets folder (TeamCode/src/main/assets merged with the libraries')
  *   --values PATH         Android resources (library AARs, res folders), path-separated
  *   --code-path PATH      what FIRST's class scan walks (default: the class path without Kinetic's own entries)
@@ -91,7 +93,7 @@ public final class HostMain {
 
     /** The parsed command line. */
     static final class Args {
-        String root, config, assets, values, codePath, kineticLib, run, topics;
+        String root, config, simFile, motorCatalog, assets, values, codePath, kineticLib, run, topics;
         int port = -1, fallbackPort = -1, webPort = DesktopWebServer.DEFAULT_PORT;
         SimClock.Mode mode = SimClock.Mode.REAL_TIME;
         long stepMs = 1, startAfterMs = -1, stopAfterMs = -1;
@@ -112,6 +114,8 @@ public final class HostMain {
             switch (k) {
                 case "--root": r.root = value(a, ++i, k); break;
                 case "--config": r.config = value(a, ++i, k); break;
+                case "--sim-file": r.simFile = value(a, ++i, k); break;
+                case "--motor-catalog": r.motorCatalog = value(a, ++i, k); break;
                 case "--assets": r.assets = value(a, ++i, k); break;
                 case "--values": r.values = value(a, ++i, k); break;
                 case "--code-path": r.codePath = value(a, ++i, k); break;

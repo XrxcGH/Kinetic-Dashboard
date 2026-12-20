@@ -70,6 +70,25 @@ public final class SimHardware {
         return Collections.unmodifiableMap(simHubs);
     }
 
+    /**
+     * Takes in {@code other}'s hubs and ports (not its hardware map's entries), so a binder that put some of
+     * {@code other}'s devices in this robot's map can hand one {@link SimHardware} to the plants. Names already here
+     * are kept.
+     */
+    public void absorb(SimHardware other) {
+        if (other == null || other == this) return;
+        putAbsent(hubs, other.hubs);
+        putAbsent(simHubs, other.simHubs);
+        putAbsent(motors, other.motors);
+        putAbsent(servos, other.servos);
+        putAbsent(digitals, other.digitals);
+        putAbsent(imus, other.imus);
+    }
+
+    private static <T> void putAbsent(Map<String, T> into, Map<String, T> from) {
+        for (Map.Entry<String, T> e : from.entrySet()) if (!into.containsKey(e.getKey())) into.put(e.getKey(), e.getValue());
+    }
+
     /** As the SDK does before each OpMode: every device back to its OpMode-start state (motors float at 0, servos off). */
     public void resetForOpMode() {
         for (com.qualcomm.robotcore.hardware.HardwareDevice d : hardwareMap.unsafeIterable()) {

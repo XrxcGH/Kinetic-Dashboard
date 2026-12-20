@@ -1,5 +1,8 @@
 package com.kinetic.desktop.physics;
 
+import com.kinetic.desktop.drive.DriveErrors;
+import com.kinetic.desktop.drive.DriveSpec;
+import com.kinetic.desktop.drive.SimDrivetrain;
 import com.kinetic.desktop.hardware.SimDigitalController;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
@@ -22,6 +25,7 @@ import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigu
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,13 +39,21 @@ import java.util.Map;
  * <p>Every configured motor becomes a {@link MotorChannel}: the hub firmware's loops for every run mode
  * ({@link HubMotorLoop}), and a {@link SimMotor} on a plant. A motor in a mechanism turns that mechanism's plant
  * (elevator: {@link ElevatorPlant}; arm: {@link ArmPlant}; flywheel: {@link FlywheelLoad.Plant}; simple: a
- * {@link SimpleMotorPlant} with the file's inertia and hard stops). Any other motor, including the drivetrain's until
- * the drivetrain step (FS5) binds them, turns only its own gearbox ({@link #ROTOR_KG_M2}). A motor the file does not
- * describe gets the catalog motor closest to its configured type, with a warning.
+ * {@link SimpleMotorPlant} with the file's inertia and hard stops). The drivetrain's motors drive the drivetrain
+ * ({@link SimDrivetrain}, FS5, bound here when a {@link DriveSpec} is given): the hub loops' output is the plant's
+ * command, and the drivetrain writes their encoders and current. Any other motor turns only its own gearbox
+ * ({@link #ROTOR_KG_M2}). A motor the file does not describe gets the catalog motor closest to its configured type, with
+ * a warning.
  *
  * <p>Mechanism direction: FORWARD code power moves a mechanism its positive way (up, or out) and its encoder counts
  * up, the way a correctly wired robot behaves; that is, each motor's mount sign is its type's orientation
- * ({@link MotorChannel#typeSign}). Code that needs REVERSE on a motor moves the simulated mechanism the other way.
+ * ({@link MotorChannel#typeSign}). A motor the sim file marks {@code reversed} is mounted mirrored, so code that sets
+ * REVERSE on it moves the mechanism positive, as on the robot; code that needs REVERSE on an unmarked motor moves the
+ * simulated mechanism the other way.
+ *
+ * <p>Battery: one {@link BatteryModel} for the whole robot. Each substep the drivetrain solves it for its motors plus
+ * the hubs and the mechanisms' last draw, then the mechanisms solve it for theirs plus the hubs and the drivetrain's.
+ * So drive current sags the lift and the reverse, and each hub reads the shared terminal volts less its wiring.
  *
  * <p>{@link #step} advances everything in 1 ms substeps: the hub firmware ticks every {@link HubMotorLoop#DEFAULT_PERIOD_S},
  * every plant shares one battery solve ({@link SimpleMotorPlant#advanceAll}), and each substep the ports get their
@@ -75,7 +87,12 @@ public final class SimPhysics {
     static final double LB_TO_KG = 0.45359237, IN_TO_M = 0.0254, LB_IN2_TO_KG_M2 = LB_TO_KG * IN_TO_M * IN_TO_M;
 
     private final SimHardware hardware;
+    private final SimFile file;
     private final BatteryModel battery;
+    private final SimDrivetrain drivetrain;
+    private final Map<SimMotorController.MotorPort, MotorChannel> byPort =
+            new IdentityHashMap<SimMotorController.MotorPort, MotorChannel>();
+    private double mechanismA;
     private final Map<String, MotorChannel> channels = new LinkedHashMap<String, MotorChannel>();
     private final Map<String, SimpleMotorPlant> mechanisms = new LinkedHashMap<String, SimpleMotorPlant>();
     private final Map<String, ServoModel> servos = new LinkedHashMap<String, ServoModel>();
@@ -106,9 +123,18 @@ public final class SimPhysics {
         }
     }
 
-    /** Binds with the hub firmware's default loop period. */
+    /** Binds with the hub firmware's default loop period, with no drivetrain. */
     public static SimPhysics bind(SimHardware hardware, SimFile file, MotorModel.Catalog catalog) {
         return new SimPhysics(hardware, file, catalog, HubMotorLoop.DEFAULT_PERIOD_S);
+    }
+
+    /**
+     * Binds with the hub firmware's default loop period and the drivetrain {@code drive} describes (null: none), with no
+     * sensor errors. A drivetrain that cannot be bound (a drive motor the configuration lacks) is left out with a
+     * warning; the mechanisms still run.
+     */
+    public static SimPhysics bind(SimHardware hardware, SimFile file, DriveSpec drive, MotorModel.Catalog catalog) {
+        return new SimPhysics(hardware, file, catalog, HubMotorLoop.DEFAULT_PERIOD_S, drive, DriveErrors.NONE, 0);
     }
 
     /**
@@ -116,6 +142,15 @@ public final class SimPhysics {
      * {@code catalog} (null: robot/sim's built-in rows) and the hub firmware loop period {@code firmwarePeriodS}.
      */
     public SimPhysics(SimHardware hardware, SimFile file, MotorModel.Catalog catalog, double firmwarePeriodS) {
+        this(hardware, file, catalog, firmwarePeriodS, null, DriveErrors.NONE, 0);
+    }
+
+    /**
+     * As {@link #SimPhysics(SimHardware, SimFile, MotorModel.Catalog, double)}, with the drivetrain {@code drive}
+     * describes (null: none), its sensor {@code errors}, and {@code seed} for the drive plant's own draws.
+     */
+    public SimPhysics(SimHardware hardware, SimFile file, MotorModel.Catalog catalog, double firmwarePeriodS,
+                      DriveSpec drive, DriveErrors errors, long seed) {
         if (hardware == null) throw new IllegalArgumentException("The simulator needs the robot's hardware to bind.");
         if (!(firmwarePeriodS >= SUBSTEP_S) || Double.isInfinite(firmwarePeriodS)) {
             throw new IllegalArgumentException("The hub firmware's loop period must be at least " + SUBSTEP_S + " s, got "
@@ -123,6 +158,7 @@ public final class SimPhysics {
         }
         this.hardware = hardware;
         SimFile f = file == null ? SimFile.empty() : file;
+        this.file = f;
         MotorModel.Catalog cat = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
         this.battery = new BatteryModel(f.openCircuitVolts, f.internalOhms);
         this.firmwarePeriodNanos = Math.round(firmwarePeriodS * 1e9);
@@ -151,6 +187,7 @@ public final class SimPhysics {
             if (mech != null && mech.gearing != 1) model = model.withGearing(mech.gearing);
             MotorChannel ch = new MotorChannel(name, port, hub, model);
             channels.put(name, ch);
+            byPort.put(port, ch);
             HubState h = hub == null ? null : byHub.get(hub);
             if (h != null) h.channels.add(ch);
         }
@@ -158,6 +195,29 @@ public final class SimPhysics {
             if (!channels.containsKey(n)) {
                 warnings.add("kinetic-sim.json describes the motor \"" + n + "\", which is not in the robot's configuration; it was left out.");
             }
+        }
+
+        SimDrivetrain dt = null;
+        if (drive != null) {
+            try {
+                dt = new SimDrivetrain(drive, hardware, errors, seed, battery);
+            } catch (IllegalArgumentException e) {
+                warnings.add("The drivetrain is not simulated: " + e.getMessage());
+            }
+        }
+        this.drivetrain = dt;
+        if (dt != null) {
+            for (String n : dt.driveMotors()) {
+                MotorChannel ch = channels.get(n);
+                if (ch != null) ch.drive = true;
+            }
+            dt.setMotorCommand(new SimDrivetrain.MotorCommand() {
+                @Override
+                public double power(SimMotorController.MotorPort port) {
+                    MotorChannel ch = byPort.get(port);
+                    return ch != null ? ch.appliedPower() : port.power();
+                }
+            });
         }
 
         List<SimpleMotorPlant> plantList = new ArrayList<SimpleMotorPlant>();
@@ -169,7 +229,7 @@ public final class SimPhysics {
             bindLimitSwitches(m, p);
         }
         for (MotorChannel ch : channels.values()) {
-            if (ch.mechanism != null) continue;
+            if (ch.mechanism != null || ch.drive) continue;
             double ratio = BARE_MOTOR_RPM / ch.model().freeRpm * ch.model().gearing;
             plantList.add(new SimpleMotorPlant(ROTOR_KG_M2 * ratio * ratio, ch.motor));
         }
@@ -286,8 +346,10 @@ public final class SimPhysics {
             return null;
         }
         for (int i = 0; i < list.size(); i++) {
-            list.get(i).mechanism = m.name;
-            p.mount(i, list.get(i).typeSign());
+            MotorChannel ch = list.get(i);
+            ch.mechanism = m.name;
+            SimFile.Motor spec = file.motors().get(ch.name);
+            p.mount(i, ch.typeSign() * (spec != null && spec.reversed ? -1 : 1));
         }
         p.place(p.position()); // encoders read zero at the start, with the mount signs set
         return p;
@@ -354,6 +416,7 @@ public final class SimPhysics {
             substep(n);
             left -= n;
         }
+        if (drivetrain != null && seconds > 0) drivetrain.publish();
     }
 
     private void substep(long n) {
@@ -364,12 +427,20 @@ public final class SimPhysics {
             for (MotorChannel ch : channelArray) ch.firmwareTick();
         }
         for (MotorChannel ch : channelArray) ch.applyOutput();
-        if (plants.length > 0) {
-            SimpleMotorPlant.advanceAll(h, battery, HUB_IDLE_A * hubsUp(), plants);
-        } else {
-            battery.setLoad(HUB_IDLE_A * hubsUp());
+        double hubsA = HUB_IDLE_A * hubsUp(), driveA = 0;
+        if (drivetrain != null) {
+            // one battery: the drivetrain's solve carries the hubs and the mechanisms' last draw, and the reverse
+            drivetrain.setOtherLoadA(hubsA + mechanismA);
+            drivetrain.advanceSubstep(h);
+            driveA = drivetrain.motorCurrentA();
         }
-        for (MotorChannel ch : channelArray) ch.sense();
+        if (plants.length > 0) {
+            SimpleMotorPlant.advanceAll(h, battery, hubsA + driveA, plants);
+            mechanismA = battery.loadA() - hubsA - driveA;
+        } else {
+            battery.setLoad(hubsA + driveA);
+        }
+        for (MotorChannel ch : channelArray) if (!ch.drive) ch.sense();
         nanos += n;
         firmwareNanos += n;
         updateHubs();
@@ -401,7 +472,7 @@ public final class SimPhysics {
         for (HubState h : hubs.values()) {
             boolean down = h.resetUntil >= 0;
             double amps = down ? 0 : HUB_IDLE_A;
-            for (MotorChannel ch : h.channels) amps += ch.motor.getCurrent();
+            for (MotorChannel ch : h.channels) amps += ch.current();
             double volts = battery.hubInputVolts(amps);
             h.hub.setCurrent(amps);
             h.hub.setInputVoltage(volts);
@@ -428,7 +499,8 @@ public final class SimPhysics {
     private void endReset(HubState h) {
         h.resetUntil = -1;
         for (MotorChannel ch : h.channels) {
-            ch.zeroCounts();
+            if (ch.drive) drivetrain.zeroEncoder(ch.name);
+            else ch.zeroCounts();
             ch.setOff(false);
         }
         h.hub.setNotResponding(false);
@@ -446,6 +518,11 @@ public final class SimPhysics {
 
     public BatteryModel battery() {
         return battery;
+    }
+
+    /** The drivetrain, or null when the sim file has none (or it could not be bound: see {@link #warnings}). */
+    public SimDrivetrain drivetrain() {
+        return drivetrain;
     }
 
     /** Simulated time since binding (s). */

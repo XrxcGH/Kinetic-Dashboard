@@ -75,6 +75,8 @@ public final class SimTime {
     };
 
     private static volatile Driver driver = WALL_CLOCK;
+    /** Telemetry updates a thread made while a library held a lock around them, taken at its next yield point. */
+    private static final ThreadLocal<int[]> deferred = new ThreadLocal<int[]>();
 
     /** Installs the host's driver (null restores the wall clock). */
     public static void install(Driver d) {
@@ -90,12 +92,14 @@ public final class SimTime {
     }
 
     public static boolean yieldPoint(Yield kind) throws InterruptedException {
+        takeDeferred();
         return driver.yieldPoint(kind);
     }
 
     /** A yield point where the SDK method cannot throw: an interrupt is kept as the thread's interrupt flag. */
     public static boolean yieldQuietly(Yield kind) {
         try {
+            takeDeferred();
             return driver.yieldPoint(kind);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -104,6 +108,39 @@ public final class SimTime {
     }
 
     public static void sleep(long milliseconds) throws InterruptedException {
+        takeDeferred();
         driver.sleep(milliseconds);
+    }
+
+    /**
+     * Records a {@link Yield#TELEMETRY_UPDATE} this thread reached where it must not park (a library holds a lock that
+     * the event loop thread also takes). The thread takes it at its next yield point, just before that one, or at
+     * {@link #flushDeferred()}; each deferred update is still exactly one yield.
+     */
+    public static void deferTelemetryYield() {
+        int[] n = deferred.get();
+        if (n == null) deferred.set(new int[]{1});
+        else n[0]++;
+    }
+
+    /** Takes this thread's deferred yield points, if any (the end of a LinearOpMode's {@code runOpMode()}). */
+    public static void flushDeferred() {
+        try {
+            takeDeferred();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Forgets this thread's deferred yield points (an OpMode that ended with an exception). */
+    public static void clearDeferred() {
+        deferred.remove();
+    }
+
+    private static void takeDeferred() throws InterruptedException {
+        int[] n = deferred.get();
+        if (n == null) return;
+        deferred.remove();
+        for (int i = 0; i < n[0]; i++) driver.yieldPoint(Yield.TELEMETRY_UPDATE);
     }
 }

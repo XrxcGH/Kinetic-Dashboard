@@ -105,4 +105,26 @@ public class SimFileTest {
         assertTrue(f.physics.mechanism("Turret") instanceof FlywheelLoad.Plant);
         assertFalse(f.physics.warnings().toString().contains("cannot be simulated"));
     }
+    @Test
+    public void aReversedMechanismMotorIsMountedMirrored() {
+        String mirrored = PhysicsBench.fixture().replace("\"turret\": { \"catalogId\": \"gobilda-5203-60\", \"custom\": null }",
+                "\"turret\": { \"catalogId\": \"gobilda-5203-60\", \"custom\": null, \"reversed\": true }");
+        assertTrue(SimFile.parse(mirrored).motors().get("turret").reversed);
+        assertFalse(SimFile.parse(PhysicsBench.fixture()).motors().get("turret").reversed);
+        // FORWARD turns a mirrored turret its negative way; code that sets REVERSE (as on the robot) turns it positive
+        PhysicsBench b = new PhysicsBench(mirrored);
+        com.kinetic.sim.physics.SimpleMotorPlant turret = b.physics.mechanism("Turret");
+        b.motor("turret").setPower(0.5);
+        b.run(0.2, null);
+        assertTrue("FORWARD: " + turret.position(), turret.position() < 0);
+        b.motor("turret").setDirection(com.qualcomm.robotcore.hardware.DcMotorSimple.Direction.REVERSE);
+        b.motor("turret").setPower(0.5);
+        b.run(0.6, null);
+        assertTrue("REVERSE: " + turret.position(), turret.position() > 0);
+
+        refuse(PhysicsBench.fixture().replace("\"spare\": { \"catalogId\": \"rev-hd-hex-up-20\", \"custom\": null }",
+                "\"spare\": { \"catalogId\": \"rev-hd-hex-up-20\", \"custom\": null, \"reversed\": true }"),
+                "motors.spare.reversed is for a mechanism's motors");
+        refuse(mirrored.replace("\"reversed\": true", "\"reversed\": \"yes\""), "motors.turret.reversed must be true or false");
+    }
 }

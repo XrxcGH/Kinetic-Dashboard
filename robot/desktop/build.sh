@@ -168,6 +168,7 @@ RUNCP="$HOSTTESTOUT$SEP$HOSTOUT$SEP$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$PHYSICSOUT
     "-Dkinetic.desktop.values=$AARS" "-Dkinetic.desktop.config=$(wp "$HERE/fixtures/config/sample-robot.xml")" \
     "-Dkinetic.desktop.hostRunCp=$HOSTOUT$SEP$SDKOUT$SEP$PHYSICSOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$FIXOUT$SEP$SDK_JARS$LIBCP" \
     "-Dkinetic.desktop.kineticLib=$KINETICOUT" \
+    "-Dkinetic.desktop.e2eHost=com.kinetic.desktop.host.MechanismTuningHost" \
     -cp "$RUNCP"; do
     printf '"%s"\n' "$a"
   done
