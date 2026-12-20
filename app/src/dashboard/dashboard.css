@@ -1983,3 +1983,46 @@
 .dash-canvas.locked .wf-title {
   cursor: default;
 }
+
+/* ---------------------------------------------------------------- project layout offer (ProjectLayoutOffer.tsx) */
+/* A slim card between the tab strip and the grid; the grid scales into the space left. */
+.dash-project-offer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 8px 0;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft);
+  color: var(--text);
+  min-width: 0;
+}
+.dash-project-offer-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+.dash-project-offer-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.dash-project-offer-title {
+  font-weight: 600;
+}
+.dash-project-offer-text > p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.dash-project-offer-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
