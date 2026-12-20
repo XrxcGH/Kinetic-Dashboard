@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.core;
 
 /** Platform hook: mirrors Kinetic log lines to the platform log (FTC: RobotLog; simulator: stdout). */

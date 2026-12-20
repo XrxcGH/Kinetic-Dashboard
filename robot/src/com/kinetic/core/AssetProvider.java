@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.core;
 
 /** Platform hook: reads files embedded at build time (kinetic/build.json, kinetic/source.zip). */
