@@ -1,6 +1,7 @@
 package com.kinetic.desktop.host;
 
 import com.kinetic.desktop.TestRobot;
+import com.kinetic.desktop.hardware.SimHub;
 import com.kinetic.sim.physics.MotorModel;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -37,6 +38,9 @@ public class HostPhysicsTest {
         for (String name : new String[]{"liftLeft", "liftRight", "turret", "spare", "claw", "intake", "liftDown"}) {
             assertEquals(events.lines.toString(), 1, events.starting("notice: \"" + name + "\" is not in the robot configuration").size());
         }
+        // they sit on hidden hubs (no idle current of their own: a real robot would have them on a hub already counted)
+        assertTrue(host.binder().hardware().hubs().size() > 0);
+        for (SimHub hub : host.binder().hardware().hubs().values()) assertTrue("a created device's hub is hidden", hub.hidden());
         HardwareMap map = host.binder().hardwareMap();
         DcMotorEx left = map.get(DcMotorEx.class, "liftLeft"), right = map.get(DcMotorEx.class, "liftRight");
         assertEquals("the physics drives them", "Lift", host.physics().motor("liftLeft").mechanism());

@@ -70,7 +70,7 @@ import java.util.Map;
 public final class SimPhysics {
     /** Physics substep (s), robot/sim's. */
     public static final double SUBSTEP_S = SimpleMotorPlant.SUBSTEP_S;
-    /** Current one hub draws for itself (A): an estimate. */
+    /** Current one hub draws for itself (A): an estimate. A {@link SimHub#hidden() hidden} hub draws none. */
     public static final double HUB_IDLE_A = 0.2;
     /** A hub's input below this resets it (V): an estimate. */
     public static final double BROWNOUT_VOLTS = 7.0;
@@ -207,6 +207,7 @@ public final class SimPhysics {
         }
         this.drivetrain = dt;
         if (dt != null) {
+            warnings.addAll(dt.warnings());
             for (String n : dt.driveMotors()) {
                 MotorChannel ch = channels.get(n);
                 if (ch != null) ch.drive = true;
@@ -260,10 +261,11 @@ public final class SimPhysics {
             if (controller instanceof SimServoController) servoHubs.put(model, ((SimServoController) controller).hub());
         }
         // the hubs start at the battery's open-circuit volts, less their own draw
-        battery.setLoad(HUB_IDLE_A * hubs.size());
+        battery.setLoad(HUB_IDLE_A * hubsUp());
         for (HubState h : hubs.values()) {
-            h.hub.setCurrent(HUB_IDLE_A);
-            h.hub.setInputVoltage(battery.hubInputVolts(HUB_IDLE_A));
+            double idle = idleA(h);
+            h.hub.setCurrent(idle);
+            h.hub.setInputVoltage(battery.hubInputVolts(idle));
         }
         for (MotorChannel ch : channelArray) ch.sense();
     }
@@ -383,17 +385,22 @@ public final class SimPhysics {
     /**
      * Tells {@code cost} how each hub is reached: a Control Hub's own module (address
      * {@link SimHardwareBuilder#CONTROL_HUB_ADDRESS}) is embedded and every other hub is on RS-485 behind it; with no
-     * Control Hub, the parent hub is on USB and the others on RS-485 behind it.
+     * Control Hub, the parent hub is on USB and the others on RS-485 behind it. A {@link SimHub#hidden() hidden} hub
+     * (devices the configuration lacks) costs as the Control Hub's own module: on a robot they would sit on a real hub.
      */
     public void assignLinks(HubCallCost cost) {
         boolean controlHub = false;
-        for (String n : hubs.keySet()) {
-            if (hardware.module(n).getModuleAddress() == SimHardwareBuilder.CONTROL_HUB_ADDRESS) controlHub = true;
+        for (HubState h : hubs.values()) {
+            if (!h.hub.hidden() && hardware.module(h.name).getModuleAddress() == SimHardwareBuilder.CONTROL_HUB_ADDRESS) {
+                controlHub = true;
+            }
         }
         for (HubState h : hubs.values()) {
             LynxModule module = hardware.module(h.name);
             HubCallCost.Link link;
-            if (controlHub) {
+            if (h.hub.hidden()) {
+                link = HubCallCost.Link.EMBEDDED;
+            } else if (controlHub) {
                 link = module.getModuleAddress() == SimHardwareBuilder.CONTROL_HUB_ADDRESS ? HubCallCost.Link.EMBEDDED
                         : HubCallCost.Link.RS485;
             } else {
@@ -457,10 +464,15 @@ public final class SimPhysics {
         }
     }
 
+    /** The hubs that are up and draw idle current (a hidden hub draws none). */
     private int hubsUp() {
         int up = 0;
-        for (HubState h : hubs.values()) if (h.resetUntil < 0) up++;
+        for (HubState h : hubs.values()) if (h.resetUntil < 0 && !h.hub.hidden()) up++;
         return up;
+    }
+
+    private static double idleA(HubState h) {
+        return h.hub.hidden() ? 0 : HUB_IDLE_A;
     }
 
     private HubState stateOf(SimHub hub) {
@@ -471,7 +483,7 @@ public final class SimPhysics {
     private void updateHubs() {
         for (HubState h : hubs.values()) {
             boolean down = h.resetUntil >= 0;
-            double amps = down ? 0 : HUB_IDLE_A;
+            double amps = down ? 0 : idleA(h);
             for (MotorChannel ch : h.channels) amps += ch.current();
             double volts = battery.hubInputVolts(amps);
             h.hub.setCurrent(amps);

@@ -15,6 +15,7 @@ import com.kinetic.desktop.drive.DriveSpec;
 import com.kinetic.desktop.hardware.MissingDevices;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
+import com.kinetic.desktop.hardware.SimHub;
 import com.kinetic.desktop.physics.SimFile;
 import com.kinetic.desktop.physics.SimPhysics;
 import com.kinetic.desktop.sensors.OutputLog;
@@ -527,7 +528,9 @@ public final class ConfigBinder implements MissingDevices.Resolver {
      * lacks, before the plants bind: motors (the drivetrain's, the mechanisms', and the dead-wheel pods' ports), servos,
      * limit switches, and the IMU. Each is flagged as a created device is when the code asks for it, and sits on hidden
      * hubs ("Kinetic created devices N", four motors, six servos, eight switches, and one IMU each) that {@link #hardware}
-     * takes in, so the plants drive it. A name the configuration has, even as another kind, is left as configured.
+     * takes in, so the plants drive it. The hidden hubs draw no idle current and cost calls as the Control Hub does: on
+     * a robot each device would sit on a hub already counted. A name the configuration has, even as another kind, is
+     * left as configured.
      * Returns the names created.
      */
     public synchronized List<String> addSimDevices(SimFile file, DriveSpec drive) {
@@ -577,6 +580,7 @@ public final class ConfigBinder implements MissingDevices.Resolver {
                 names.add(im.get(ii++));
             }
             SimHardware sim = b.build();
+            hide(sim);
             for (String n : names) {
                 HardwareDevice d = deviceNamed(sim, n);
                 if (d == null) continue;
@@ -600,6 +604,11 @@ public final class ConfigBinder implements MissingDevices.Resolver {
             out.add(n);
         }
         return out;
+    }
+
+    /** Marks a created device's hubs hidden: no idle current of their own, and Control Hub call costs (SimPhysics). */
+    private static void hide(SimHardware sim) {
+        for (SimHub h : sim.hubs().values()) h.setHidden(true);
     }
 
     private static HardwareDevice deviceNamed(SimHardware sim, String name) {
@@ -644,6 +653,7 @@ public final class ConfigBinder implements MissingDevices.Resolver {
                 break;
         }
         SimHardware sim = b.build();
+        hide(sim);
         if (bySensors) {
             HardwareMap m = sim.hardwareMap();
             HardwareDevice device = sensors.create(type, name, sim.module(hubName), servoController(m, hubName),

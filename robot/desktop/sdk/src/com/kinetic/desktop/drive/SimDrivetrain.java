@@ -34,7 +34,9 @@ import java.util.Map;
  * the plant through their simulated hub ports, and the plant's true motion feeds every sensor the code reads: the drive
  * motors' encoders, dead-wheel pods on motor encoder ports, the hub IMU (with the hub's real mounting), a goBILDA
  * Pinpoint, or a SparkFun OTOS (FIRST's real driver classes over simulated chips). The robot stays inside the field
- * perimeter. The true pose goes to a {@link TruthSink} ("Field/Truth").
+ * perimeter. The true pose goes to a {@link TruthSink} ("Field/Truth"). Mecanum, X-drive (four omni wheels at 45
+ * degrees: the mecanum mix of wheel powers, with each wheel rolling 1/sqrt(2) of the chassis's travel, see
+ * {@link DriveSpec#surfaceScale()}), and tank.
  *
  * <p><b>Frames.</b> The true pose is in the FTC field frame (inches, origin at the field center, heading
  * counterclockwise from +x); {@link #place} puts the robot there. Sensors start where the robot starts, as on power-up:
@@ -86,7 +88,10 @@ public final class SimDrivetrain {
     private final HardwareMap map;
     private final DriveErrors errors;
     private final DrivePlant plant;
-    private final MotorModel motor;
+    /** Each drive motor's own model, for its port's current. */
+    private final MotorModel[] models;
+    /** Each drive port's encoder counts per plant wheel count (its own motor's counts per turn over the plant's). */
+    private final double[] countScale;
     private final List<String> names;
     private final SimMotorController.MotorPort[] ports;
     private final DcMotorSimple[] devices;
@@ -100,7 +105,9 @@ public final class SimDrivetrain {
     private final Map<BHI260IMU, ImuOrientationOnRobot> imus = new IdentityHashMap<BHI260IMU, ImuOrientationOnRobot>();
     private final double[] slipIn = new double[DrivePlant.MOTORS], lastSpeed = new double[DrivePlant.MOTORS],
             slipVel = new double[DrivePlant.MOTORS];
+    /** The wheel radius in the plant's wheel units (the real radius times {@link DriveSpec#surfaceScale()}). */
     private final double wheelRadiusIn;
+    private final List<String> warnings = new ArrayList<String>();
 
     private volatile FieldWalls walls = FieldWalls.standard();
     private volatile Mounting mounting = Mounting.FOLLOW_CODE;
@@ -132,12 +139,13 @@ public final class SimDrivetrain {
         this.hardware = hardware;
         this.map = hardware.hardwareMap();
         this.errors = errors == null ? DriveErrors.NONE : errors;
-        this.motor = spec.driveMotor();
         DrivePlant.Truth truth = spec.truth();
-        this.plant = new DrivePlant(truth, motor, null, seed, battery);
-        this.wheelRadiusIn = spec.wheelDiameterIn / 2;
+        this.plant = new DrivePlant(truth, spec.driveMotor(), null, seed, battery);
+        this.wheelRadiusIn = spec.wheelDiameterIn / 2 * spec.surfaceScale();
         this.names = Collections.unmodifiableList(spec.driveMotorNames());
         int n = names.size();
+        models = new MotorModel[n];
+        countScale = new double[n];
         ports = new SimMotorController.MotorPort[n];
         devices = new DcMotorSimple[n];
         encoderZero = new double[n];
@@ -145,9 +153,11 @@ public final class SimDrivetrain {
         leftSide = new boolean[n];
         for (int i = 0; i < n; i++) {
             String name = names.get(i);
+            models[i] = spec.driveMotor(name);
+            countScale[i] = models[i].encoderCountsPerRev * spec.gearRatio / truth.wheelCountsPerRev;
             ports[i] = port(name, "drive motor");
             devices[i] = find(DcMotorSimple.class, name);
-            if (spec.type == DriveSpec.Type.MECANUM) {
+            if (spec.type != DriveSpec.Type.TANK) {
                 plantPort[i] = i;
                 leftSide[i] = i == DrivePlant.FL || i == DrivePlant.BL;
             } else {
@@ -157,7 +167,23 @@ public final class SimDrivetrain {
         }
         bindOdometry();
         bindImus();
+        if (spec.imuDevice != null && !hasImu(spec.imuDevice)) {
+            warn(String.format(java.util.Locale.US, "The sim file names the IMU \"%s\", but the robot's configuration has no"
+                    + " IMU by that name; the sim file's mounting (logo %s, USB %s) is not used, and every hub IMU is"
+                    + " simulated as mounted logo UP, USB FORWARD.", spec.imuDevice, spec.imuLogo, spec.imuUsb));
+        }
         plant.place(0, 0, 0);
+    }
+
+    private boolean hasImu(String name) {
+        for (BHI260IMU imu : imus.keySet()) if (map.getNamesOf(imu).contains(name)) return true;
+        return false;
+    }
+
+    /** Logs a warning (as FIRST's RobotLog does) and keeps it for {@link #warnings()}. */
+    private void warn(String message) {
+        warnings.add(message);
+        RobotLog.ww("Kinetic", message);
     }
 
     private SimMotorController.MotorPort port(String name, String what) {
@@ -219,8 +245,8 @@ public final class SimDrivetrain {
     /** The first hub, for an odometry chip the configuration lacks (created and flagged, as missing devices are). */
     private LynxModule firstHub(String what) {
         for (String hub : hardware.hubs().keySet()) {
-            RobotLog.ww("Kinetic", "The robot's configuration has no %s named \"%s\"; the simulator added one on %s.",
-                    what, spec.odometryDevice, hub);
+            warn(String.format(java.util.Locale.US, "The robot's configuration has no %s named \"%s\"; the simulator added"
+                    + " one on %s.", what, spec.odometryDevice, hub));
             return hardware.module(hub);
         }
         throw new IllegalArgumentException("The sim file names the " + what + " \"" + spec.odometryDevice
@@ -330,7 +356,7 @@ public final class SimDrivetrain {
     private void substep(double h) {
         // commands: each drive port's power, turned into wheel-forward power by its mounting
         int brakes = 0;
-        if (spec.type == DriveSpec.Type.MECANUM) {
+        if (spec.type != DriveSpec.Type.TANK) {
             for (int i = 0; i < ports.length; i++) plant.setPower(plantPort[i], wheelSign(i) * command.power(ports[i]));
         } else {
             double left = 0, right = 0;
@@ -420,10 +446,10 @@ public final class SimDrivetrain {
             int sign = wheelSign(i);
             double ticks = plant.wheelTicks(pp) + slipIn[pp] / truth.wheelInPerTick;
             double tps = plant.wheelTicksPerSec(pp) + slipVel[pp] / truth.wheelInPerTick;
-            ports[i].setEncoderTicks(sign * ticks - encoderZero[i]);
-            ports[i].setVelocity(sign * tps);
+            ports[i].setEncoderTicks(sign * ticks * countScale[i] - encoderZero[i]);
+            ports[i].setVelocity(sign * tps * countScale[i]);
             double shaft = speed[pp] / wheelRadiusIn * spec.gearRatio; // gearbox output rad/s
-            ports[i].setCurrent(Math.abs(motor.currentPerMotorA(plant.power(pp) * volts, shaft)));
+            ports[i].setCurrent(Math.abs(models[i].currentPerMotorA(plant.power(pp) * volts, shaft)));
         }
     }
 
@@ -492,9 +518,14 @@ public final class SimDrivetrain {
         return wallContacts;
     }
 
-    /** The drive motors' configured names, in the plant's port order (mecanum) or left then right (tank). */
+    /** The drive motors' configured names, in the plant's port order (mecanum, X-drive) or left then right (tank). */
     public List<String> driveMotors() {
         return names;
+    }
+
+    /** What the binding warned about (a missing odometry chip it added, an IMU the configuration lacks), in order. */
+    public synchronized List<String> warnings() {
+        return Collections.unmodifiableList(new ArrayList<String>(warnings));
     }
 
     // ------------------------------------------------------------------------------------------------ pods

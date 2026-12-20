@@ -188,6 +188,17 @@ test('round trip: parse(serialize(x)) is x, and serialize(parse(golden)) is the 
   const again = parseSimConfig(JSON.parse(serializeSimConfig(p.config)));
   assert.deepEqual(again.config, p.config);
   assert.deepEqual(p.config.units, SIM_UNITS);
+  // an X-drive names its four corner motors as mecanum does, and round-trips
+  const xraw = JSON.parse(text);
+  xraw.drivetrain.type = 'xdrive';
+  xraw.drivetrain.strafeEfficiency = 1;
+  const xd = parseSimConfig(xraw);
+  assert.equal(xd.ok, true, JSON.stringify(xd.issues));
+  assert.equal(xd.config.drivetrain.type, 'xdrive');
+  assert.deepEqual(xd.config.drivetrain.motors, p.config.drivetrain.motors);
+  assert.deepEqual(parseSimConfig(JSON.parse(serializeSimConfig(xd.config))).config, xd.config);
+  xraw.drivetrain.type = 'swerve';
+  assert.equal(parseSimConfig(xraw).ok, false, 'swerve is not simulated yet');
   // tank, dead wheels, a simple plant, and an empty file round-trip too
   const c = newSimConfig({ name: 'x', source: 'robot', file: 'TeamCode/kinetic-sim-robot.xml' });
   c.drivetrain = { type: 'tank', motors: { left: ['l1', 'l2'], right: ['r1', 'r2'] }, wheelDiameterIn: 4, gearRatio: 1.5, trackWidthIn: 15, wheelbaseIn: 0, strafeEfficiency: 1 };

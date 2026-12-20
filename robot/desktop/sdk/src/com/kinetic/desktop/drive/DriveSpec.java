@@ -17,10 +17,11 @@ import java.util.Map;
  * ({@code kinetic-sim.json}, schema version 1, {@code app/shared/simConfig.ts}) describes them, plus the motor model of
  * each drive motor. The app validates the file; this reader checks only what the drive needs and names the value when
  * something is missing. Everything is in the file's units (inches, pounds, degrees); {@link #truth()} turns it into
- * Kinetic's {@link DrivePlant} true values. Mecanum and tank only (schema version 1).
+ * Kinetic's {@link DrivePlant} true values. Mecanum, X-drive (four omni wheels at 45 degrees, one at each corner), and
+ * tank (schema version 1; swerve is not simulated yet).
  */
 public final class DriveSpec {
-    public enum Type { MECANUM, TANK }
+    public enum Type { MECANUM, XDRIVE, TANK }
 
     public enum OdometryKind { NONE, DRIVE_ENCODERS, DEAD_WHEELS_2, DEAD_WHEELS_3, PINPOINT, OTOS }
 
@@ -39,7 +40,7 @@ public final class DriveSpec {
     }
 
     public Type type = Type.MECANUM;
-    /** Mecanum motor names. */
+    /** Mecanum and X-drive motor names (one motor per corner wheel). */
     public String frontLeft, frontRight, backLeft, backRight;
     /** Tank motor names (1 to 4 a side). */
     public List<String> left = new ArrayList<String>(), right = new ArrayList<String>();
@@ -102,8 +103,8 @@ public final class DriveSpec {
         String type = str(dt, "type", "drivetrain");
         Map<String, Object> m = obj(dt, "motors");
         if (m == null) throw new IllegalArgumentException("drivetrain.motors is missing.");
-        if ("mecanum".equals(type)) {
-            s.type = Type.MECANUM;
+        if ("mecanum".equals(type) || "xdrive".equals(type)) {
+            s.type = "mecanum".equals(type) ? Type.MECANUM : Type.XDRIVE;
             s.frontLeft = str(m, "frontLeft", "drivetrain.motors");
             s.frontRight = str(m, "frontRight", "drivetrain.motors");
             s.backLeft = str(m, "backLeft", "drivetrain.motors");
@@ -114,7 +115,7 @@ public final class DriveSpec {
             s.right = names(m.get("right"), "drivetrain.motors.right");
         } else {
             throw new IllegalArgumentException("drivetrain.type \"" + type
-                    + "\" is not simulated; schema version 1 has mecanum and tank.");
+                    + "\" is not simulated; schema version 1 has mecanum, xdrive, and tank.");
         }
         s.wheelDiameterIn = num(dt, "wheelDiameterIn", "drivetrain", s.wheelDiameterIn);
         s.gearRatio = num(dt, "gearRatio", "drivetrain", s.gearRatio);
@@ -225,10 +226,13 @@ public final class DriveSpec {
 
     // ------------------------------------------------------------------------------------------------ derived
 
-    /** The drive motors, in plant port order for mecanum (front left, front right, back left, back right), else left then right. */
+    /**
+     * The drive motors, in plant port order for mecanum and X-drive (front left, front right, back left, back right),
+     * else left then right.
+     */
     public List<String> driveMotorNames() {
         List<String> out = new ArrayList<String>();
-        if (type == Type.MECANUM) {
+        if (type != Type.TANK) {
             Collections.addAll(out, frontLeft, frontRight, backLeft, backRight);
         } else {
             out.addAll(left);
@@ -237,55 +241,96 @@ public final class DriveSpec {
         return out;
     }
 
-    /** The motor model the plant uses for all drive motors (the first drive motor's; mixed drive motors are averaged out). */
+    /**
+     * The first drive motor's model: the one Kinetic's {@link DrivePlant} loads the battery with for every drive motor
+     * (the plant holds one model). The chassis's true values ({@link #truth()}) and each port's current use each motor's
+     * own model ({@link #driveMotor(String)}).
+     */
     public MotorModel driveMotor() {
         List<String> names = driveMotorNames();
-        MotorModel m = names.isEmpty() ? null : motors.get(names.get(0));
+        return driveMotor(names.isEmpty() ? null : names.get(0));
+    }
+
+    /** The model of the drive motor of that configured name (the generic fallback motor when it has none). */
+    public MotorModel driveMotor(String name) {
+        MotorModel m = name == null ? null : motors.get(name);
         return m != null ? m : MotorModel.Catalog.builtInOnly().get(MotorModel.FALLBACK_ID);
+    }
+
+    /**
+     * How far the plant's wheel units run per inch a wheel's surface rolls. Mecanum and tank wheels roll the way the
+     * chassis moves (1). An X-drive's omni wheels sit at 45 degrees, so a wheel rolls 1/sqrt(2) of the chassis's forward or
+     * sideways travel, and its turn lever arm is (track + wheelbase) / 2 / sqrt(2): in the plant's units (sqrt(2) per
+     * inch of wheel surface) the mecanum mix of wheel powers and wheel speeds holds unchanged.
+     */
+    public double surfaceScale() {
+        return type == Type.XDRIVE ? Math.sqrt(2) : 1;
     }
 
     /** Rolling resistance of a drivetrain on tiles (fraction of weight) that {@link #truth()} adds to static friction. */
     public static final double ROLLING_RESISTANCE = 0.02;
 
     /**
-     * Kinetic's {@link DrivePlant} true values for this robot, from the motor model and the body:
+     * Kinetic's {@link DrivePlant} true values for this robot, from the motor models and the body. With {@code n} drive
+     * motors, each motor {@code i} pushing with {@code g_i = kT_i / R_i} per volt, and {@code k} the
+     * {@link #surfaceScale()}:
      * <ul>
-     *   <li>kV (V per in/s): the motor's back EMF at the wheel, {@code gearRatio / (kv × wheel radius)};</li>
-     *   <li>kA (V per in/s²): the volts that accelerate the robot's mass through {@code n} motors,
-     *   {@code mass × r × R / (n × gearRatio × kT)};</li>
-     *   <li>kS (V): the gearbox friction implied by the free current, {@code Ifree × R}, plus
-     *   {@link #ROLLING_RESISTANCE} of the weight;</li>
+     *   <li>kV (V per in/s): the motors' back EMF at the wheel, {@code gearRatio / (kv_i × wheel radius × k)}, averaged
+     *   with weights {@code g_i};</li>
+     *   <li>kA (V per in/s²): the volts that accelerate the robot's mass through the motors,
+     *   {@code mass × r × k / (gearRatio × Σ g_i)} ({@code mass × r × R / (n × gearRatio × kT)} for one model);</li>
+     *   <li>kS (V): the gearbox friction implied by the free currents, {@code Ifree_i × R_i} averaged with weights
+     *   {@code g_i}, plus {@link #ROLLING_RESISTANCE} of the weight;</li>
      *   <li>lateral gains: the forward ones divided by the strafe efficiency, which is also the plant's lateral
-     *   multiplier; the turn gain kA from the turning inertia (the sim file's, or a uniform slab of the frame's size);</li>
-     *   <li>wheel encoder counts per wheel turn: the motor's counts per output turn times the gear ratio.</li>
+     *   multiplier (an X-drive's omni wheels strafe as they drive: 1; a tank does not strafe); the turn gain kA from the
+     *   turning inertia (the sim file's, or a uniform slab of the frame's size);</li>
+     *   <li>wheel encoder counts per wheel turn: the motor's counts per output turn times the gear ratio (an X-drive's
+     *   inches per count carry {@code k}, so its wheels count the distance they really roll).</li>
      * </ul>
-     * Coasting and braking keep the plant's generic coefficients. Sensor noise is off; errors come from
-     * {@link DriveErrors}.
+     * Mixed drive motor models are pooled into one chassis this way; the plant still drives its wheels together, so
+     * mixed motors do not pull the robot to one side. Coasting and braking keep the plant's generic coefficients (an
+     * X-drive coasts sideways as it does forward). Sensor noise is off; errors come from {@link DriveErrors}.
      */
     public DrivePlant.Truth truth() {
         MotorModel m = driveMotor();
-        int n = Math.max(1, driveMotorNames().size());
+        List<String> names = driveMotorNames();
+        if (names.isEmpty()) names = Collections.singletonList(null);
+        double k = surfaceScale();
         double rIn = wheelDiameterIn / 2, rM = rIn * 0.0254, kg = massLb * 0.45359237;
+        double g = 0, gKv = 0, gKs = 0; // Σ kT/R (N·m per V), and the kV and friction volts weighted by it
+        for (String name : names) {
+            MotorModel mi = driveMotor(name);
+            double gi = mi.ktNmPerAmp / mi.resistanceOhm;
+            g += gi;
+            gKv += gi * gearRatio / (mi.kvRadPerSecPerVolt * rIn * k);
+            gKs += gi * mi.freeCurrentA * mi.resistanceOhm;
+        }
         DrivePlant.Truth t = new DrivePlant.Truth();
         t.tank = type == Type.TANK;
-        t.kV = gearRatio / (m.kvRadPerSecPerVolt * rIn);
-        double kAPerMps2 = kg * rM * m.resistanceOhm / (n * gearRatio * m.ktNmPerAmp);
+        t.kV = gKv / g;
+        double kAPerMps2 = kg * rM * k / (gearRatio * g);
         t.kA = kAPerMps2 * 0.0254;
-        double rollingVolts = ROLLING_RESISTANCE * kg * 9.80665 * rM * m.resistanceOhm / (n * gearRatio * m.ktNmPerAmp);
-        t.kS = m.freeCurrentA * m.resistanceOhm + rollingVolts;
-        double se = t.tank ? 1 : strafeEfficiency;
+        double rollingVolts = ROLLING_RESISTANCE * kg * 9.80665 * rM * k / (gearRatio * g);
+        t.kS = gKs / g + rollingVolts;
+        double se = type == Type.MECANUM ? strafeEfficiency : 1;
         t.kSLateral = t.kS / se;
         t.kVLateral = t.kV / se;
         t.kALateral = t.kA / se;
         t.trackWidthIn = trackWidthIn;
         t.wheelbaseIn = wheelbaseIn;
         t.lateralMultiplier = se;
+        if (type == Type.XDRIVE) { // the same omni wheels at the same angle each way: sideways is forward turned 90 degrees
+            t.coastALateral = t.coastA;
+            t.coastBLateral = t.coastB;
+            t.brakeALateral = t.brakeA;
+            t.brakeBLateral = t.brakeB;
+        }
         double moi = moiLbIn2 != null ? moiLbIn2 : massLb * (widthIn * widthIn + lengthIn * lengthIn) / 12;
         double turn = t.turnRadiusIn();
         // the turn axis is in wheel-surface units: an effective mass of I / r² at the wheels
         t.kAAngular = t.kA * (moi / (turn * turn)) / massLb;
         t.wheelCountsPerRev = m.encoderCountsPerRev * gearRatio;
-        t.wheelInPerTick = Math.PI * wheelDiameterIn / t.wheelCountsPerRev;
+        t.wheelInPerTick = Math.PI * wheelDiameterIn * k / t.wheelCountsPerRev;
         t.motorId = m.id;
         t.openCircuitVolts = openCircuitVolts;
         t.batteryOhms = internalOhms;
@@ -333,6 +378,6 @@ public final class DriveSpec {
     @Override
     public String toString() {
         return String.format(Locale.US, "%s drive, %.3f in wheels, %.2f:1, %s odometry",
-                type == Type.MECANUM ? "mecanum" : "tank", wheelDiameterIn, gearRatio, odometry);
+                type == Type.MECANUM ? "mecanum" : type == Type.XDRIVE ? "X-drive" : "tank", wheelDiameterIn, gearRatio, odometry);
     }
 }

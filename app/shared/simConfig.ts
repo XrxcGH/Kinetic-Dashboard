@@ -40,7 +40,8 @@ export type SimUnits = typeof SIM_UNITS;
 export const SIM_PROVENANCES = ['measured', 'datasheet', 'typed', 'estimated', 'default'] as const;
 export type SimProvenance = (typeof SIM_PROVENANCES)[number];
 
-export const SIM_DRIVETRAIN_TYPES = ['mecanum', 'tank'] as const;
+/** xdrive: four omni wheels at 45 degrees, one per corner (the mecanum motor names). Swerve is not simulated yet. */
+export const SIM_DRIVETRAIN_TYPES = ['mecanum', 'xdrive', 'tank'] as const;
 export type SimDrivetrainType = (typeof SIM_DRIVETRAIN_TYPES)[number];
 
 export const SIM_ODOMETRY_KINDS = ['none', 'driveEncoders', 'deadWheels2', 'deadWheels3', 'pinpoint', 'otos'] as const;
@@ -116,7 +117,7 @@ export interface SimDrivetrain {
   gearRatio: number;
   trackWidthIn: number;
   wheelbaseIn: number;
-  /** Mecanum: sideways distance per distance the strafing wheels read (rollers slip; 1 = none).  Tank: 1. */
+  /** Mecanum: sideways distance per distance the strafing wheels read (rollers slip; 1 = none).  X-drive and tank: 1. */
   strafeEfficiency: number;
 }
 
@@ -375,7 +376,7 @@ function readDrivetrain(r: Reader, v: unknown): SimDrivetrain | null {
   const type = r.oneOf(o, 'type', p, SIM_DRIVETRAIN_TYPES);
   const m = r.obj(o.motors, `${p}.motors`);
   let motors: SimMecanumMotors | SimTankMotors;
-  if (type === 'mecanum') {
+  if (type === 'mecanum' || type === 'xdrive') {
     r.unknownKeys(m, `${p}.motors`, ['frontLeft', 'frontRight', 'backLeft', 'backRight']);
     motors = {
       frontLeft: r.str(m, 'frontLeft', `${p}.motors`),
