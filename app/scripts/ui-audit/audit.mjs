@@ -5257,6 +5257,53 @@ async function visitVisionColorTunerTool(page, combo, p, kit) {
 }
 // --- end v2-color ---
 
+// --- v3-runs: the frame runs visit (item 11 plan S32) ---
+VISION_TOOL_VISITS.push({ id: 'frameRuns', state: 'Tool: Frame runs (made-up frames)', run: visitVisionFrameRunsTool });
+
+/**
+ * Frame runs (S32, V27): opened from the Tools card, then filled by FrameRuns.tsx's seed (window.__kineticFrameRunsSeed,
+ * dev builds while the audit runs) with three made-up frames, made-up tunables, and settings, so the frame with its
+ * outlined blobs, the mask, the blob table (with an "n/a" aspect for a line one pixel high), the frame list, and the
+ * settings are laid out; captured and closed.  It never reads a robot or a recording and never exports.
+ */
+async function visitVisionFrameRunsTool(page, combo, p, kit) {
+  const state = 'Tool: Frame runs (made-up frames)';
+  await openVisionTool(page, 'Frame runs', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticFrameRunsSeed === 'function' ? window.__kineticFrameRunsSeed() : null));
+  if (!seeded) throw new Error('window.__kineticFrameRunsSeed is missing (a production build?): frame runs were not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="frame-runs"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="frame-run-list"] .vp-fl-item`).length === 3 &&
+        document.querySelectorAll(`${m} [data-vp="blob-table"] tbody tr`).length > 0 &&
+        document.querySelectorAll(`${m} canvas[role="img"]`).length === 2 &&
+        !!document.querySelector(`${m} [data-vp="frame-run-progress"][data-done="true"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('Frame runs did not show the made-up frames, their blob table, and both pictures');
+    });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    const text = (s) => (el.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+    return {
+      rows: el.querySelectorAll('[data-vp="blob-table"] tbody tr').length,
+      na: [...el.querySelectorAll('[data-vp="blob-table"] tbody td')].some((td) => (td.textContent || '').trim() === 'n/a'),
+      count: text('[data-vp="frame-run-count"]'),
+      pass: text('[data-vp="frame-run-pass"]'),
+      tunables: text('[data-vp="frame-run-tunables"]'),
+    };
+  }, M);
+  if (!seen.na) throw new Error('Frame runs did not show "n/a" for the aspect of the line one pixel high');
+  log(`Vision: Frame runs in ${combo.label}: ${seen.rows} blob rows (${seen.count}); ${seen.pass} ${seen.tunables}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-runs ---
+
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
