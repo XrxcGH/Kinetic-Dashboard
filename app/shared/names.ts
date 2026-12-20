@@ -15,6 +15,17 @@ export const WIFI_ADB = '192.168.43.1:5555';
 /** The desktop app's releases page (the updater's release notes and downloads, and the browser build's download link). */
 export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
 export const DEFAULT_COMMIT_MESSAGE = `Tuned values from ${PRODUCT}`;
+/**
+ * The Groundwork endorsement (brand brief 4.6): Kinetic keeps its own name, icon, and palette, and carries this line
+ * with the Groundwork mark (src/components/brand/groundworkGeometry.ts) on the startup screen, in Settings > About, and at
+ * the foot of the READMEs.  Set in Spline Sans Mono caps.
+ */
+export const GROUNDWORK_LINE = 'A GROUNDWORK ROBOTICS PROJECT';
+export const GROUNDWORK_URL = 'https://groundworkrobotics.org';
+/** The main process's first log line: "Kinetic 1.9.9, a Groundwork Robotics project". */
+export function startupLogLine(version: string): string {
+  return `${PRODUCT} ${version}, a Groundwork Robotics project`;
+}
 /** URL scheme the main process uses to serve local images (docs pictures). */
 export const LOCAL_FILE_SCHEME = `${LIB}-file`;
 /** --bg of the ink (dark) and paper (light) themes (styles/brand.css): the window color before the first paint. */
