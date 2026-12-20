@@ -1,0 +1,99 @@
+package com.kinetic.desktop;
+
+/**
+ * The simulator's clock and yield points, seen from the desktop SDK. The OpMode stand-ins call it wherever FIRST's code
+ * would sleep, spin, or wait for the event loop; the host installs a {@link Driver} that decides what a yield means
+ * (real time, or one lockstep plant step). With no driver installed it behaves like the SDK on a robot: the wall clock,
+ * {@code Thread.yield()} for idle, and a 1 ms sleep between iterative loop calls.
+ */
+public final class SimTime {
+    private SimTime() {
+    }
+
+    /** Where FIRST's own code yields. */
+    public enum Yield {
+        /** {@code LinearOpMode.waitForStart()}, once per check while INIT is held. */
+        WAIT_FOR_START,
+        /** {@code LinearOpMode.opModeIsActive()} while it returns true. */
+        OP_MODE_IS_ACTIVE,
+        /** {@code LinearOpMode.opModeInInit()} while it returns true (NextFTC's runner loops on it during INIT). */
+        OP_MODE_IN_INIT,
+        /** {@code LinearOpMode.idle()}. */
+        IDLE,
+        /** Between two {@code init_loop()} calls of an iterative OpMode. */
+        INIT_LOOP,
+        /** Between two {@code loop()} calls of an iterative OpMode. */
+        LOOP
+    }
+
+    /** Installed by the host. Calls come from the OpMode's own thread. */
+    public interface Driver {
+        /** Simulated time in nanoseconds (any origin, monotonic). */
+        long nanoTime();
+
+        /**
+         * A yield point. Return true when the driver moved simulated time forward itself (lockstep), so the caller only
+         * checks its condition again; return false to let the caller wait the way the SDK does (real time).
+         */
+        boolean yieldPoint(Yield kind) throws InterruptedException;
+
+        /** {@code LinearOpMode.sleep(ms)}: wait this long in simulated time. */
+        void sleep(long milliseconds) throws InterruptedException;
+    }
+
+    /** The SDK's own behavior on the wall clock. */
+    public static final Driver WALL_CLOCK = new Driver() {
+        @Override
+        public long nanoTime() {
+            return System.nanoTime();
+        }
+
+        @Override
+        public boolean yieldPoint(Yield kind) throws InterruptedException {
+            if (kind == Yield.LOOP || kind == Yield.INIT_LOOP) {
+                Thread.sleep(1);
+            } else if (kind != Yield.WAIT_FOR_START) {
+                Thread.yield();
+            }
+            return false;
+        }
+
+        @Override
+        public void sleep(long milliseconds) throws InterruptedException {
+            Thread.sleep(milliseconds);
+        }
+    };
+
+    private static volatile Driver driver = WALL_CLOCK;
+
+    /** Installs the host's driver (null restores the wall clock). */
+    public static void install(Driver d) {
+        driver = d == null ? WALL_CLOCK : d;
+    }
+
+    public static Driver driver() {
+        return driver;
+    }
+
+    public static long nanoTime() {
+        return driver.nanoTime();
+    }
+
+    public static boolean yieldPoint(Yield kind) throws InterruptedException {
+        return driver.yieldPoint(kind);
+    }
+
+    /** A yield point where the SDK method cannot throw: an interrupt is kept as the thread's interrupt flag. */
+    public static boolean yieldQuietly(Yield kind) {
+        try {
+            return driver.yieldPoint(kind);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    public static void sleep(long milliseconds) throws InterruptedException {
+        driver.sleep(milliseconds);
+    }
+}

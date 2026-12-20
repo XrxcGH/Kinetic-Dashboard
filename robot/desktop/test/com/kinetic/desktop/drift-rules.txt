@@ -1,0 +1,6 @@
+# Rules for SignatureDriftTest (robot/desktop/test/com/kinetic/desktop). One rule per line; # starts a comment.
+#   reach <class> <member>        a non-public member that a library reaches only by reflection, so the bytecode scan
+#                                 cannot see it (member: a name, which covers every overload, or name plus descriptor)
+#   extra <class> <member>        a public or protected member a stand-in may add although FTC SDK's class lacks it
+#   skip-refs <class or package>  references from these FTC SDK classes do not count (they never run in the simulator)
+# Keep each rule's reason on the line above it.
