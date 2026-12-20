@@ -25,6 +25,7 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * {@code --profile template} (plan item 9 S18, TPL-11): the Kinetic starter template's robot in the simulator. A
@@ -59,6 +61,9 @@ import java.util.Set;
  *   {@code auto}: {@code auto} resolves against this robot's configured devices) and the seven ticks fields where 0
  *   means derive (a typed non-zero value, else the value derived from the motor catalog or the SDK's pod
  *   resolution).</li>
+ *   <li>The template's INIT check on this robot's configured devices (user answer U8): a drive motor, localizer
+ *   device, encoder port, or hub IMU that the selection needs and the configuration lacks stops INIT, with the
+ *   template's error logged under "Setup" ({@link #initError()}).</li>
  *   <li>A generic low tag set ({@link #lowTags()}) beside the demo tags, so the template's level camera sees a tag
  *   from the start pose; --tag-layout's tags replace both.</li>
  * </ul>
@@ -118,6 +123,8 @@ final class TemplateRobot {
             {"Mechanisms.Flywheel.MOTOR", "gobilda-5203-6000"}};
     /** The ticks fields' topic names, built once. */
     static final String[] SETUP_TICK_TOPICS = new String[SETUP_TICKS.length];
+    /** The log source of the template's setup report and its INIT error ({@code SetupReport.LOG_SOURCE}). */
+    static final String SETUP_LOG_SOURCE = "Setup";
 
     static {
         for (int i = 0; i < SETUP_TICKS.length; i++) SETUP_TICK_TOPICS[i] = SETUP_PREFIX + SETUP_TICKS[i];
@@ -169,6 +176,10 @@ final class TemplateRobot {
     /** True while a template OpMode that built the robot (TeleOp, Auto, or Vision check) is in INIT or running. */
     private boolean setupLive;
     private SimCamera.Tag[] tagsRed, tagsBlue, tagsAll;
+    /** The devices INIT validation and {@code auto} read: the configured devices (tests take one away). */
+    List<DeviceInfo> devices = DEVICES;
+    /** The INIT error of the template OpMode just put in INIT, which stops it on this step (null: none). */
+    private String initError;
 
     TemplateRobot(KineticSim sim, long seed) {
         this(sim, seed, null);
@@ -289,6 +300,7 @@ final class TemplateRobot {
         heldBefore.clear();
         hasCommand = false;
         setupLive = false;
+        initError = null;
         rig.io.setPowers(new double[DrivePlant.MOTORS]);
         if (KineticCore.DRIVE_TUNING_OPMODE.equals(name)) {
             // as in the drive profile: a fresh runner each INIT, registered while INIT or running
@@ -309,6 +321,12 @@ final class TemplateRobot {
         }
         // the template's Robot (built in the INIT of TeleOp, Auto, and Vision check) publishes its resolved selection
         publishSetup();
+        // then its validation: a drive or localizer device the configuration lacks stops INIT, as on the robot
+        initError = initError();
+        if (initError != null) {
+            Kinetic.log("error", SETUP_LOG_SOURCE, initError);
+            return;
+        }
         mecanum = KineticMecanum.fromProject(KineticAuto.project());
         if (AUTO.equals(name)) autoInit();
         else Kinetic.driveMode(defaultMode());
@@ -316,6 +334,7 @@ final class TemplateRobot {
 
     /** START of {@code name}. */
     void onStart(String name) {
+        if (initError != null) return; // a START in INIT's step: the OpMode stops before it runs
         sim.core.log("info", "telemetry", name + " started");
         if (AUTO.equals(name)) {
             autoEnded = false;
@@ -348,6 +367,12 @@ final class TemplateRobot {
         sim.simTime += KineticSim.DT;
         Runnable r;
         while ((r = sim.commands.poll()) != null) r.run();
+        if (initError != null) {
+            // the template's Robot threw in init(): the SDK stops the OpMode (after INIT was reported, as on a robot)
+            String header = initError.substring(0, initError.indexOf(':'));
+            initError = null;
+            sim.stopOpMode("stopped: " + header);
+        }
         String active = sim.active;
         boolean running = "RUNNING".equals(sim.state);
         boolean live = running || "INIT".equals(sim.state);
@@ -996,7 +1021,7 @@ final class TemplateRobot {
      * three dead-wheel encoders, two plus an IMU, else the drive encoders.
      */
     String detectedLocalizer() {
-        List<DeviceInfo> d = DEVICES;
+        List<DeviceInfo> d = devices;
         if (hasType(d, "Pinpoint")) return LOCALIZERS[0];
         if (hasType(d, "OTOS")) return LOCALIZERS[1];
         boolean parLeft = hasName(d, text("Hardware.PAR_LEFT", "parLeft"));
@@ -1009,7 +1034,7 @@ final class TemplateRobot {
 
     /** {@code Vision.BACKEND = auto} on this robot's configured devices: a Limelight, else the webcam. */
     String detectedVision() {
-        List<DeviceInfo> d = DEVICES;
+        List<DeviceInfo> d = devices;
         if (hasType(d, "Limelight")) return LIMELIGHT;
         return WEBCAM;
     }
@@ -1022,6 +1047,140 @@ final class TemplateRobot {
     private static boolean hasName(List<DeviceInfo> devices, String name) {
         for (DeviceInfo i : devices) if (i.name.equals(name)) return true;
         return false;
+    }
+
+    // ------------------------------------------------------------------------------------------------ INIT validation
+
+    /**
+     * The template's INIT error on this robot's devices ({@code HardwareValidation.requireDriveReady}: the header,
+     * then one problem per line), or null when INIT goes on. Only the missing-device rows that stop INIT on the robot
+     * (the drive's motors, the localizer's device or encoder ports, and the hub IMU it needs), in the template's words;
+     * a missing camera or mechanism motor turns only that part off there, so it does not stop INIT here either.
+     */
+    String initError() {
+        List<String> problems = initProblems();
+        if (problems.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder(problems.size() == 1 ? "1 hardware problem"
+                : problems.size() + " hardware problems").append(" stop INIT:");
+        for (String p : problems) sb.append('\n').append(p);
+        return sb.toString();
+    }
+
+    /** The missing-device problems that stop INIT, in the template's order: the drive, then the odometry. */
+    List<String> initProblems() {
+        List<String> out = new ArrayList<String>();
+        if (constants == null) return out;
+        Set<String> motors = named("DcMotor");
+        String dt = null;
+        try {
+            dt = KineticAuto.project().robot.drivetrain;
+        } catch (RuntimeException ignored) {
+            // no project: the template's default drivetrain
+        }
+        if (dt == null) dt = "mecanum";
+        boolean tank = "tank".equals(dt);
+        if (tank || "mecanum".equals(dt) || "xdrive".equals(dt)) {
+            String[] consts = tank ? new String[]{"FRONT_LEFT", "FRONT_RIGHT"}
+                    : new String[]{"FRONT_LEFT", "FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT"};
+            for (String c : consts) {
+                String name = hardware(c);
+                if (motors.contains(name)) continue;
+                out.add("Drive (" + dt + "): no motor named " + quote(name) + ". Configured motors: " + list(motors)
+                        + ". Rename them in the Driver Station configuration, or change RobotConstants.Hardware." + c
+                        + ".");
+            }
+            if (tank) {
+                String bl = hardware("BACK_LEFT"), br = hardware("BACK_RIGHT");
+                if (motors.contains(bl) != motors.contains(br)) {
+                    String has = motors.contains(bl) ? bl : br, lacks = motors.contains(bl) ? br : bl;
+                    out.add("Drive (tank): " + has + " is configured but " + lacks + " is not. Configure both or "
+                            + "neither.");
+                }
+            }
+        }
+        // the localizer as resolved (auto falls back on its own; an unknown id is not a missing device)
+        String odo = resolvedSelector(LOCALIZER);
+        if (odo == null) return out;
+        String label = "Odometry (" + odo + ")";
+        if (LOCALIZERS[0].equals(odo)) {
+            i2c(label, "goBILDA Pinpoint", "PINPOINT", named("Pinpoint"), out);
+        } else if (LOCALIZERS[1].equals(odo)) {
+            i2c(label, "SparkFun OTOS", "OTOS", named("OTOS"), out);
+        } else if (LOCALIZERS[2].equals(odo) || LOCALIZERS[3].equals(odo)) {
+            String[] ports = LOCALIZERS[2].equals(odo) ? new String[]{"PAR_LEFT", "PAR_RIGHT", "PERP"}
+                    : new String[]{"PAR_LEFT", "PERP"};
+            for (String c : ports) {
+                String name = hardware(c);
+                if (motors.contains(name)) continue;
+                out.add(label + ": no encoder port named " + quote(name) + ". Configured motors: " + list(motors)
+                        + ". Name the port in the configuration, or change RobotConstants.Hardware." + c + ".");
+            }
+        }
+        if (LOCALIZERS[3].equals(odo) || LOCALIZERS[4].equals(odo)) {
+            // deadWheels2 and driveEncoders take the heading from the hub IMU
+            Set<String> imus = named("IMU");
+            String name = hardware("IMU");
+            if (imus.contains(name)) return out;
+            out.add(!imus.isEmpty() ? "Found an IMU named " + quote(imus.iterator().next()) + ". Rename it to "
+                    + quote(name) + " in the configuration, or change RobotConstants.Hardware.IMU."
+                    : "Odometry " + odo + " needs a heading, and no IMU named " + quote(name) + " is configured. "
+                    + "Configure the hub IMU as " + quote(name) + ", or use a localizer with its own heading "
+                    + "(pinpoint, otos, or deadWheels3).");
+        }
+        return out;
+    }
+
+    /** The template's row for a localizer on I2C ({@code HardwareValidation.checkI2c}). */
+    private void i2c(String label, String kind, String constant, Set<String> found, List<String> out) {
+        String name = hardware(constant);
+        if (found.contains(name)) return;
+        if (!found.isEmpty()) {
+            out.add("Found a " + kind + " named " + quote(found.iterator().next()) + ". Rename it to " + quote(name)
+                    + " in the configuration, or change RobotConstants.Hardware." + constant + ".");
+            return;
+        }
+        Set<String> pinpoints = named("Pinpoint"), otos = named("OTOS");
+        List<String> odometry = new ArrayList<String>(pinpoints);
+        odometry.addAll(otos);
+        String fix;
+        if (!pinpoints.isEmpty() && !"PINPOINT".equals(constant)) {
+            fix = "Set Localizer.TYPE = \"" + LOCALIZERS[0] + "\".";
+        } else if (!otos.isEmpty() && !"OTOS".equals(constant)) {
+            fix = "Set Localizer.TYPE = \"" + LOCALIZERS[1] + "\".";
+        } else {
+            fix = "Configure it, or set Localizer.TYPE to the odometry the robot has.";
+        }
+        out.add(label + ": no " + kind + " named " + quote(name) + ". Configured odometry devices: " + list(odometry)
+                + ". " + fix);
+    }
+
+    /** The configured names of one device type, sorted (as the template's {@code Inventory} lists them). */
+    private Set<String> named(String type) {
+        Set<String> out = new TreeSet<String>();
+        for (DeviceInfo i : devices) if (i.type != null && i.type.contains(type)) out.add(i.name);
+        return out;
+    }
+
+    /** {@code RobotConstants.Hardware.<constant>}: the configuration name the template looks for. */
+    private String hardware(String constant) {
+        String[][] defaults = {{"FRONT_LEFT", MOTORS[0]}, {"FRONT_RIGHT", MOTORS[1]}, {"BACK_LEFT", MOTORS[2]},
+                {"BACK_RIGHT", MOTORS[3]}, {"PINPOINT", "pinpoint"}, {"OTOS", "otos"}, {"PAR_LEFT", "parLeft"},
+                {"PAR_RIGHT", "parRight"}, {"PERP", "perp"}, {"IMU", "imu"}};
+        String def = null;
+        for (String[] d : defaults) if (d[0].equals(constant)) def = d[1];
+        return text("Hardware." + constant, def);
+    }
+
+    private static String quote(String s) {
+        return "\"" + s + "\"";
+    }
+
+    /** Names joined with ", ", or "none" ({@code HardwareValidation.listOrNone}). */
+    private static String list(Collection<String> names) {
+        if (names.isEmpty()) return "none";
+        StringBuilder sb = new StringBuilder();
+        for (String n : names) sb.append(sb.length() == 0 ? "" : ", ").append(n);
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------------------------------------ RobotConstants
