@@ -20,8 +20,6 @@ import {
   serializeSimConfig,
 } from '../../shared/simConfig.ts';
 import {
-  SIM_HAS_XDRIVE,
-  XDRIVE,
   buildDraft,
   checkDraft,
   cornerOf,
@@ -501,19 +499,24 @@ test('every default the draft prefills has a short measure hint', () => {
   assert.equal(defaultHint('imu.device'), null);
 });
 
-test('X-drive: offered once the schema lists it', () => {
+test('X-drive: an Auto Builder X-drive stays an X-drive through Save and re-open', () => {
   const cfg = configOf('control-hub.xml');
   const p = project();
   p.robot.drivetrain = 'xdrive';
   const { config, notes } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog });
-  if (SIM_HAS_XDRIVE) {
-    assert.equal(config.drivetrain.type, XDRIVE);
-    assert.deepEqual(config.drivetrain.motors, { frontLeft: 'left_front_drive', backLeft: 'left_back_drive', frontRight: 'right_front_drive', backRight: 'right_back_drive' });
-    assert.equal(config.drivetrain.strafeEfficiency, 1);
-  } else {
-    assert.equal(config.drivetrain, null);
-    assert.ok(notes.some((n) => n.startsWith('The Auto Builder robot is an X-drive')), notes.join('\n'));
-  }
+  assert.equal(config.drivetrain.type, 'xdrive');
+  assert.deepEqual(config.drivetrain.motors, { frontLeft: 'left_front_drive', backLeft: 'left_back_drive', frontRight: 'right_front_drive', backRight: 'right_back_drive' });
+  assert.equal(config.drivetrain.strafeEfficiency, 1);
+  assert.ok(!notes.some((n) => n.includes('X-drive')), notes.join('\n'));
+  // saved, read back, and re-opened in the form: still an X-drive with corner motors and no sideways loss
+  const saved = parseSimConfig(JSON.parse(serializeSimConfig(config)));
+  assert.equal(saved.ok, true, JSON.stringify(saved.issues));
+  assert.deepEqual(saved.config.drivetrain, config.drivetrain);
+  const reopened = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog, existing: saved.config }).config;
+  assert.deepEqual(reopened.drivetrain, config.drivetrain);
+  // an X-drive file re-opened against a mecanum Auto Builder robot keeps the file's type
+  p.robot.drivetrain = 'mecanum';
+  assert.equal(buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog, existing: saved.config }).config.drivetrain.type, 'xdrive');
   p.robot.drivetrain = 'swerve';
   const swerve = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: p, catalog });
   assert.equal(swerve.config.drivetrain, null);

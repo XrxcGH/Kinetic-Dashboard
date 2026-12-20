@@ -6,7 +6,6 @@ import type { CatalogMotor } from '../../../../shared/motorCatalog.ts';
 import { IMU_TAGS, OTOS_TAG, PINPOINT_TAG, type RobotConfiguration } from '../../../../shared/robotConfigXml.ts';
 import {
   SIM_DEFAULTS,
-  SIM_DRIVETRAIN_TYPES,
   checkSimBindings,
   liveProvenance,
   newSimConfig,
@@ -35,10 +34,6 @@ export const TAG_CATALOG: Readonly<Record<string, string>> = {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pos = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
-
-/** X-drive, offered once the schema lists it (FTC-SIM-SPEC §8 wave 2: X-drive joins mecanum and tank in Phase 1). */
-export const XDRIVE = 'xdrive' as string as SimDrivetrainType;
-export const SIM_HAS_XDRIVE = (SIM_DRIVETRAIN_TYPES as readonly string[]).includes(XDRIVE);
 
 // ------------------------------------------------------------------------------------------------ drive motor names
 
@@ -253,11 +248,11 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
   const savedType = robot?.drivetrain;
   const mec = guessMecanum(motorNames);
   const tank = guessTank(motorNames);
-  const known = savedType === 'mecanum' || savedType === 'tank' || (savedType === XDRIVE && SIM_HAS_XDRIVE);
+  // the Auto Builder's types the simulator models keep their type (an X-drive stays an X-drive)
+  const known = savedType === 'mecanum' || savedType === 'xdrive' || savedType === 'tank';
   let type: SimDrivetrainType | null = known ? (savedType as SimDrivetrainType) : mec ? 'mecanum' : tank ? 'tank' : null;
-  if (savedType === 'swerve' || (savedType === XDRIVE && !SIM_HAS_XDRIVE)) {
-    const choose = SIM_HAS_XDRIVE ? 'Choose mecanum, X-drive, or tank' : 'Choose mecanum or tank';
-    notes.push(`The Auto Builder robot is ${savedType === 'swerve' ? 'a swerve drive' : 'an X-drive'}, which the simulator does not model yet. ${choose}, or leave the drivetrain off.`);
+  if (savedType === 'swerve') {
+    notes.push('The Auto Builder robot is a swerve drive, which the simulator does not model yet. Choose mecanum, X-drive, or tank, or leave the drivetrain off.');
     type = null;
   }
   if (type) {

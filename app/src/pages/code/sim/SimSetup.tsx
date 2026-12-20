@@ -61,8 +61,6 @@ import { Callout, CardHead, EmptyState, PathText } from '../../../components/pag
 import { notify } from '../../../components/toast';
 import { AsyncButton } from '../shared';
 import {
-  SIM_HAS_XDRIVE,
-  XDRIVE,
   buildDraft,
   checkDraft,
   defaultHint,
@@ -157,8 +155,8 @@ const BINDING_LABELS: Record<SimBinding['to'], string> = {
   inert: 'Inert',
 };
 const PROVENANCE_WORDS: Record<string, string> = { measured: 'measured', datasheet: 'datasheet', estimated: 'estimated' };
-const DRIVE_LABELS: Record<string, string> = { mecanum: 'Mecanum', [XDRIVE]: 'X-drive', tank: 'Tank' };
-const DRIVE_CHOICES: SimDrivetrainType[] = ['mecanum', ...(SIM_HAS_XDRIVE ? [XDRIVE] : []), 'tank'];
+const DRIVE_LABELS: Record<SimDrivetrainType, string> = { mecanum: 'Mecanum', xdrive: 'X-drive', tank: 'Tank' };
+const DRIVE_CHOICES: SimDrivetrainType[] = ['mecanum', 'xdrive', 'tank'];
 const MECH_FIELDS = ['gearing', 'movingMassLb', 'spoolDiameterIn', 'travelIn', 'comIn', 'moiLbIn2', 'minDeg', 'maxDeg', 'startDeg'] as const;
 const CUSTOM_FIELDS = ['freeRpm', 'stallTorqueNm', 'stallCurrentA', 'freeCurrentA', 'encoderCountsPerRev'] as const;
 
