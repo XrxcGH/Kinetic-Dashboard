@@ -4,7 +4,9 @@
 #      is downloaded and nothing is copied into the repo (it all goes to robot/desktop/out, which git ignores).
 #   2. Generates the R classes FIRST's classes read (com.qualcomm.robotcore.R and the others) from the AARs' R.txt
 #      with tools/GenerateR.java, into out/r (a robot gets them from the app build; the simulator from the team's R.jar).
-#   3. Compiles robot/desktop/config/src (the robot configuration reader) and robot/desktop/sdk/src (every lane's
+#   3. Compiles robot/desktop/config/src (the robot configuration reader), Kinetic's simulator physics
+#      (robot/sim/src/com/kinetic/sim/physics, with the two SDK-free core files it uses, Json and SimHandler; reused in
+#      place, never copied), and robot/desktop/sdk/src (every lane's
 #      sources, including the Android stand-ins) as Java 8 against those jars.
 #   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
@@ -105,12 +107,14 @@ done
 TESTCP="$(wp "$JUNIT")$SEP$(wp "$HAMCREST")"
 
 LOG="$OUT/test.log"
-for d in r-src r config sdk fixtures kinetic test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
+for d in r-src r config physics sdk fixtures kinetic test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
 : > "$LOG"
 
 # javac over every .java file under a folder (quoted: a folder name may contain spaces)
-compile() { # <name> <source folder> <out folder> <classpath>
+compile() { # <name> <source folder> <out folder> <classpath> [extra source files...]
   find "$2" -name '*.java' > "$OUT/$1-list.txt"
+  _n="$1"; _s="$2"; _o="$3"; _c="${4:-}"
+  if [ $# -gt 4 ]; then shift 4; printf '%s\n' "$@" >> "$OUT/$_n-list.txt"; set -- "$_n" "$_s" "$_o" "$_c"; fi
   if [ ! -s "$OUT/$1-list.txt" ]; then echo "($1: no sources)" >> "$LOG"; return 0; fi
   if [ -n "$WIN" ]; then cygpath -m -f "$OUT/$1-list.txt" | sed 's/.*/"&"/' > "$OUT/$1-sources.txt"
   else sed 's/.*/"&"/' "$OUT/$1-list.txt" > "$OUT/$1-sources.txt"; fi
@@ -124,6 +128,7 @@ compile() { # <name> <source folder> <out folder> <classpath>
 SDKOUT="$(wp "$OUT/sdk")"
 ROUT="$(wp "$OUT/r")"
 CONFIGOUT="$(wp "$OUT/config")"
+PHYSOUT="$(wp "$OUT/physics")"
 FIXOUT="$(wp "$OUT/fixtures")"
 TESTOUT="$(wp "$OUT/test")"
 echo "== R classes from the AARs" >> "$LOG"
@@ -132,18 +137,22 @@ echo "== R classes from the AARs" >> "$LOG"
   || { tail -n 30 "$LOG"; fail "the R classes could not be generated from the AARs (log: $LOG)"; }
 compile r "$OUT/r-src" "$OUT/r" "" || { tail -n 30 "$LOG"; fail "the generated R classes did not compile (log: $LOG)"; }
 compile config "$HERE/config/src" "$OUT/config" "" || { tail -n 30 "$LOG"; fail "the robot configuration reader did not compile (log: $LOG)"; }
-compile sdk "$HERE/sdk/src" "$OUT/sdk" "$ROUT$SEP$SDK_JARS" || { [ -n "$VERBOSE" ] && cat "$LOG" || tail -n 30 "$LOG"; fail "desktop SDK did not compile (log: $LOG)"; }
+# Kinetic's simulator physics (plants, motor catalog, battery, encoders), compiled from robot/sim where it lives
+compile physics "$(dirname "$HERE")/sim/src/com/kinetic/sim/physics" "$OUT/physics" "" \
+  "$(dirname "$HERE")/src/com/kinetic/core/Json.java" "$(dirname "$HERE")/src/com/kinetic/core/SimHandler.java" \
+  || { tail -n 30 "$LOG"; fail "Kinetic's simulator physics (robot/sim/src/com/kinetic/sim/physics) did not compile (log: $LOG)"; }
+compile sdk "$HERE/sdk/src" "$OUT/sdk" "$PHYSOUT$SEP$ROUT$SEP$SDK_JARS" || { [ -n "$VERBOSE" ] && cat "$LOG" || tail -n 30 "$LOG"; fail "desktop SDK did not compile (log: $LOG)"; }
 compile fixtures "$HERE/fixtures" "$OUT/fixtures" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "fixtures did not compile against the desktop SDK (log: $LOG)"; }
 # Kinetic's robot library must keep compiling against the desktop SDK plus FIRST's jars (the simulator runs it)
 compile kinetic "$(dirname "$HERE")/src/com/kinetic" "$OUT/kinetic" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "Kinetic's robot library (robot/src/com/kinetic) did not compile against the desktop SDK (log: $LOG)"; }
-compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "tests did not compile (log: $LOG)"; }
+compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$PHYSOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "tests did not compile (log: $LOG)"; }
 
 CLASSES="$(cd "$HERE/test" && find . -name '*Test.java' | sed -e 's#^\./##' -e 's#\.java$##' -e 's#/#.#g' | sort)"
 [ -n "$CLASSES" ] || fail "no *Test classes under $HERE/test"
 LIBJARS="${KINETIC_DESKTOP_LIB_JARS:-}"
 LIBCP=""; [ -n "$LIBJARS" ] && LIBCP="$SEP$LIBJARS"
 # library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
-RUNCP="$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS$LIBCP$SEP$TESTCP"
+RUNCP="$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$PHYSOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS$LIBCP$SEP$TESTCP"
 # a java argument file: the class path appears more than once and is long (each line quoted; no backslashes)
 {
   for a in -Xmx1g -Djava.awt.headless=true \

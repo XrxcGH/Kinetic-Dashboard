@@ -4,8 +4,10 @@
 #      is downloaded and nothing is copied into the repo (it all goes to robot/desktop/out, which git ignores).
 #   2. Generates the R classes FIRST's classes read (com.qualcomm.robotcore.R and the others) from the AARs' R.txt
 #      with tools/GenerateR.java, into out/r (a robot gets them from the app build; the simulator from the team's R.jar).
-#   3. Compiles robot/desktop/config/src (the robot configuration reader) and robot/desktop/sdk/src (every lane's
-#      sources, including the Android stand-ins) as Java 8 against those jars.
+#   3. Compiles robot/desktop/config/src (the robot configuration reader), Kinetic's simulator physics
+#      (robot/sim/src/com/kinetic/sim/physics, with the two SDK-free core files it uses, Json and SimHandler; reused in
+#      place, never copied), and robot/desktop/sdk/src (every lane's sources, including the Android stand-ins) as
+#      Java 8 against those jars.
 #   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
 #      loads them (the desktop SDK shadows a real class of the same name).
@@ -130,7 +132,7 @@ if ($threeten) { $sdkJars += $threeten }
 $sdkCp = $sdkJars -join ';'
 $testCp = "$junit;$hamcrest"
 
-foreach ($d in 'r-src', 'r', 'config', 'sdk', 'fixtures', 'kinetic', 'test', 'sim-root') {
+foreach ($d in 'r-src', 'r', 'config', 'physics', 'sdk', 'fixtures', 'kinetic', 'test', 'sim-root') {
     $p = Join-Path $out $d
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
     New-Item -ItemType Directory -Force $p | Out-Null
@@ -138,8 +140,9 @@ foreach ($d in 'r-src', 'r', 'config', 'sdk', 'fixtures', 'kinetic', 'test', 'si
 Set-Content -Encoding UTF8 $log ''
 
 # javac over every .java file under a folder; returns $true when it compiled
-function Invoke-Javac([string]$name, [string]$source, [string]$classes, [string]$classpath) {
-    $files = @(Get-ChildItem $source -Filter *.java -File -Recurse -ErrorAction SilentlyContinue)
+function Invoke-Javac([string]$name, [string]$source, [string]$classes, [string]$classpath, [string[]]$extra = @()) {
+    $files = @(Get-ChildItem $source -Filter *.java -File -Recurse -ErrorAction SilentlyContinue) +
+        @($extra | ForEach-Object { Get-Item $_ })
     if ($files.Count -eq 0) { Add-Content -Encoding UTF8 $log "($name`: no sources)"; return $true }
     $argFile = Join-Path $out "$name-sources.txt"
     $files | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
@@ -163,6 +166,7 @@ function Show-LogTail { Get-Content $log -Tail 30 | ForEach-Object { Write-Outpu
 $rSrc = Join-Path $out 'r-src'
 $rOut = Join-Path $out 'r'
 $configOut = Join-Path $out 'config'
+$physicsOut = Join-Path $out 'physics'
 $sdkOut = Join-Path $out 'sdk'
 $fixturesOut = Join-Path $out 'fixtures'
 $kineticOut = Join-Path $out 'kinetic'
@@ -178,7 +182,14 @@ if (-not (Invoke-Javac 'config' (Join-Path $here 'config\src') $configOut '')) {
     Show-LogTail
     Stop-Build "the robot configuration reader did not compile (log: $log)"
 }
-if (-not (Invoke-Javac 'sdk' (Join-Path $here 'sdk\src') $sdkOut "$rOut;$sdkCp")) {
+# Kinetic's simulator physics (plants, motor catalog, battery, encoders), compiled from robot/sim where it lives
+$robotSrc = Join-Path (Split-Path -Parent $here) 'src\com\kinetic\core'
+if (-not (Invoke-Javac 'physics' (Join-Path (Split-Path -Parent $here) 'sim\src\com\kinetic\sim\physics') $physicsOut '' `
+        @((Join-Path $robotSrc 'Json.java'), (Join-Path $robotSrc 'SimHandler.java')))) {
+    Show-LogTail
+    Stop-Build "Kinetic's simulator physics (robot/sim/src/com/kinetic/sim/physics) did not compile (log: $log)"
+}
+if (-not (Invoke-Javac 'sdk' (Join-Path $here 'sdk\src') $sdkOut "$physicsOut;$rOut;$sdkCp")) {
     if ($verbose) { Get-Content $log } else { Show-LogTail }
     Stop-Build "desktop SDK did not compile (log: $log)"
 }
@@ -191,7 +202,7 @@ if (-not (Invoke-Javac 'kinetic' (Join-Path (Split-Path -Parent $here) 'src\com\
     Show-LogTail
     Stop-Build "Kinetic's robot library (robot/src/com/kinetic) did not compile against the desktop SDK (log: $log)"
 }
-if (-not (Invoke-Javac 'test' (Join-Path $here 'test') $testOut "$sdkOut;$configOut;$fixturesOut;$rOut;$sdkCp;$testCp")) {
+if (-not (Invoke-Javac 'test' (Join-Path $here 'test') $testOut "$sdkOut;$physicsOut;$configOut;$fixturesOut;$rOut;$sdkCp;$testCp")) {
     Show-LogTail
     Stop-Build "tests did not compile (log: $log)"
 }
@@ -205,7 +216,7 @@ if ($classes.Count -eq 0) { Stop-Build "no *Test classes under $testDir" }
 $libJars = if ($env:KINETIC_DESKTOP_LIB_JARS) { $env:KINETIC_DESKTOP_LIB_JARS.Trim(';') } else { '' }
 $libCp = if ($libJars) { ";$libJars" } else { '' }
 # library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
-$runCp = "$testOut;$fixturesOut;$sdkOut;$configOut;$rOut;$sdkCp$libCp;$testCp"
+$runCp = "$testOut;$fixturesOut;$sdkOut;$physicsOut;$configOut;$rOut;$sdkCp$libCp;$testCp"
 # A java argument file: the class path appears more than once and is long (forward slashes; a backslash escapes there)
 $runArgs = Join-Path $out 'junit.args'
 @(
