@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorControllerEx;
 import com.qualcomm.robotcore.hardware.PIDCoefficients;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.configuration.ExpansionHubMotorControllerParamsState;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -38,6 +39,8 @@ public class SimMotorController implements DcMotorControllerEx {
     public final class MotorPort {
         public final int index;
         volatile MotorConfigurationType type; // set by DcMotorImpl's constructor
+        volatile MotorConfigurationType configuredType; // the first type set: each OpMode starts with it again
+        volatile boolean powerKnown; // FIRST's LastKnown power: a repeated identical setPower is not sent
         volatile DcMotor.RunMode mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER;
         volatile DcMotor.ZeroPowerBehavior zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT;
         volatile boolean enabled = true;
@@ -79,6 +82,10 @@ public class SimMotorController implements DcMotorControllerEx {
         // ---- readings (written by the plant)
         /** The raw encoder count, continuous across STOP_AND_RESET_ENCODER (the code sees it less the reset offset). */
         public double encoderTicks() { return encoderTicks; }
+        /** The raw count at the last STOP_AND_RESET_ENCODER (what the code's count is measured from). */
+        public double encoderOffset() { return encoderOffset; }
+        /** Sets the reset offset (a hub that restarts after a brownout counts from zero again). */
+        public void setEncoderOffset(double ticks) { encoderOffset = ticks; }
         public void setEncoderTicks(double ticks) { encoderTicks = ticks; }
         public double velocity() { return velocityTicksPerSecond; }
         public void setVelocity(double ticksPerSecond) { velocityTicksPerSecond = ticksPerSecond; }
@@ -174,9 +181,28 @@ public class SimMotorController implements DcMotorControllerEx {
 
     // ------------------------------------------------------------------------------------------------ DcMotorController
 
+    /**
+     * As FIRST's {@code LynxDcMotorController}: the type's Expansion Hub velocity and position PIDF (when it has values
+     * other than the defaults) become the port's coefficients, and the first type set is the one each OpMode starts with.
+     */
     @Override
     public synchronized void setMotorType(int motor, MotorConfigurationType motorType) {
-        port(motor).type = motorType;
+        MotorPort p = port(motor);
+        p.type = motorType;
+        if (p.configuredType == null) p.configuredType = motorType;
+        applyTypePidf(p, motorType);
+    }
+
+    private static void applyTypePidf(MotorPort p, MotorConfigurationType t) {
+        if (t == null) return;
+        if (t.hasExpansionHubVelocityParams()) {
+            ExpansionHubMotorControllerParamsState v = t.getHubVelocityParams();
+            if (!v.isDefault()) p.pidf.put(DcMotor.RunMode.RUN_USING_ENCODER, v.getPidfCoefficients());
+        }
+        if (t.hasExpansionHubPositionParams()) {
+            ExpansionHubMotorControllerParamsState s = t.getHubPositionParams();
+            if (!s.isDefault()) p.pidf.put(DcMotor.RunMode.RUN_TO_POSITION, s.getPidfCoefficients());
+        }
     }
 
     @Override
@@ -188,6 +214,7 @@ public class SimMotorController implements DcMotorControllerEx {
     public synchronized void setMotorMode(int motor, DcMotor.RunMode mode) {
         MotorPort p = port(motor);
         hub.write();
+        p.powerKnown = false;
         if (mode == DcMotor.RunMode.STOP_AND_RESET_ENCODER) {
             p.encoderOffset = p.encoderTicks;
             p.power = 0;
@@ -202,11 +229,15 @@ public class SimMotorController implements DcMotorControllerEx {
         return port(motor).mode;
     }
 
+    /** As FIRST's controller, a power equal to the last one sent (with no mode or velocity command between) is not sent. */
     @Override
     public synchronized void setMotorPower(int motor, double power) {
         MotorPort p = port(motor);
+        double clipped = Math.max(-1.0, Math.min(1.0, power));
+        if (p.powerKnown && !p.velocityCommanded && p.power == clipped) return;
         hub.write();
-        p.power = Math.max(-1.0, Math.min(1.0, power));
+        p.power = clipped;
+        p.powerKnown = true;
         p.velocityCommanded = false;
         p.velocityCommand = 0;
     }
@@ -270,18 +301,24 @@ public class SimMotorController implements DcMotorControllerEx {
         });
     }
 
-    /** As the hub at the start of each OpMode: RUN_WITHOUT_ENCODER, FLOAT, power 0, default PIDF. */
+    /**
+     * As the hub at the start of each OpMode: RUN_WITHOUT_ENCODER, FLOAT, power 0, and the configured motor type with its
+     * PIDF (the firmware defaults where the type has none), as FIRST's controller does.
+     */
     @Override
     public synchronized void resetDeviceConfigurationForOpMode(int motor) {
         MotorPort p = port(motor);
         p.mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER;
         p.zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT;
         p.power = 0;
+        p.powerKnown = false;
         p.velocityCommanded = false;
         p.velocityCommand = 0;
         p.enabled = true;
         p.pidf.put(DcMotor.RunMode.RUN_USING_ENCODER, copy(DEFAULT_VELOCITY_PIDF));
         p.pidf.put(DcMotor.RunMode.RUN_TO_POSITION, copy(DEFAULT_POSITION_PIDF));
+        if (p.configuredType != null) p.type = p.configuredType;
+        applyTypePidf(p, p.type);
     }
 
     // ------------------------------------------------------------------------------------------------ DcMotorControllerEx
@@ -290,12 +327,14 @@ public class SimMotorController implements DcMotorControllerEx {
     public synchronized void setMotorEnable(int motor) {
         hub.write();
         port(motor).enabled = true;
+        port(motor).powerKnown = false;
     }
 
     @Override
     public synchronized void setMotorDisable(int motor) {
         hub.write();
         port(motor).enabled = false;
+        port(motor).powerKnown = false;
     }
 
     @Override
@@ -303,10 +342,15 @@ public class SimMotorController implements DcMotorControllerEx {
         return port(motor).enabled;
     }
 
+    /** As FIRST's controller, a velocity command outside RUN_USING_ENCODER and RUN_TO_POSITION switches to RUN_USING_ENCODER. */
     @Override
     public synchronized void setMotorVelocity(int motor, double ticksPerSecond) {
         MotorPort p = port(motor);
+        if (p.mode != DcMotor.RunMode.RUN_USING_ENCODER && p.mode != DcMotor.RunMode.RUN_TO_POSITION) {
+            setMotorMode(motor, DcMotor.RunMode.RUN_USING_ENCODER);
+        }
         hub.write();
+        p.powerKnown = false;
         p.velocityCommanded = true;
         p.velocityCommand = ticksPerSecond;
     }
@@ -370,9 +414,12 @@ public class SimMotorController implements DcMotorControllerEx {
         p.targetTolerance = tolerance;
     }
 
+    /** A motor's current is its own hub command (an ADC read, never in a bulk read). */
     @Override
     public double getMotorCurrent(int motor, CurrentUnit unit) {
-        return unit.convert(port(motor).currentAmps, CurrentUnit.AMPS);
+        MotorPort p = port(motor);
+        hub.adcRead();
+        return unit.convert(p.currentAmps, CurrentUnit.AMPS);
     }
 
     @Override

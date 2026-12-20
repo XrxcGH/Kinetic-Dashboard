@@ -169,6 +169,14 @@ public final class SimHub {
         call("write");
     }
 
+    /**
+     * One uncached hub read: an ADC command (the battery voltage, a hub's or a motor's current, the temperature), which
+     * is never part of a bulk read, so it costs a call whatever the caching mode.
+     */
+    public void adcRead() {
+        call("read");
+    }
+
     private void call(String what) {
         calls++;
         CallListener l = callListener;

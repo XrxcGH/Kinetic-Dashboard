@@ -10,6 +10,7 @@ import android.os.ResultReceiver;
 import android.util.Log;
 import android.widget.EditText;
 
+import com.kinetic.desktop.AppRestart;
 import com.kinetic.desktop.DesktopEnv;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -313,8 +314,13 @@ public class AppUtil {
 
     // ------------------------------------------------------------------------------------------------ the app
 
-    /** A robot app restarts or exits here; the simulator's host owns its process, so this only logs. */
-    public void restartApp(int exitCode) { Log.w(TAG, "restartApp(" + exitCode + ") ignored on the desktop"); }
+    /**
+     * A robot app restarts here (for example after a stuck OpMode); the simulator's host owns its process, so it is told
+     * ({@link AppRestart}) and ends the run, or with no host this only logs.
+     */
+    public void restartApp(int exitCode) {
+        if (!AppRestart.request(exitCode)) Log.w(TAG, "restartApp(" + exitCode + ") ignored on the desktop");
+    }
 
     public void exitApplication(int resultCode) { Log.w(TAG, "exitApplication(" + resultCode + ") ignored on the desktop"); }
 

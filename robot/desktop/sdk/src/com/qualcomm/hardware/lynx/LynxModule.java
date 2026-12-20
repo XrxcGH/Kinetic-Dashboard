@@ -564,27 +564,33 @@ public class LynxModule extends LynxCommExceptionHandler implements LynxModuleIn
 
     /** The hub's total current draw. */
     public double getCurrent(CurrentUnit unit) {
+        sim().adcRead(); // each ADC value is its own hub command, as on a robot
         return unit.convert(sim().current(), CurrentUnit.AMPS);
     }
 
     public double getGpioBusCurrent(CurrentUnit unit) {
+        sim().adcRead();
         return unit.convert(sim().gpioBusCurrent(), CurrentUnit.AMPS);
     }
 
     public double getI2cBusCurrent(CurrentUnit unit) {
+        sim().adcRead();
         return unit.convert(sim().i2cBusCurrent(), CurrentUnit.AMPS);
     }
 
     /** The battery voltage at the hub. */
     public double getInputVoltage(VoltageUnit unit) {
+        sim().adcRead();
         return unit.convert(sim().inputVoltage(), VoltageUnit.VOLTS);
     }
 
     public double getAuxiliaryVoltage(VoltageUnit unit) {
+        sim().adcRead();
         return unit.convert(sim().auxiliaryVoltage(), VoltageUnit.VOLTS);
     }
 
     public double getTemperature(TempUnit unit) {
+        sim().adcRead();
         return unit.fromCelsius(sim().temperature());
     }
 

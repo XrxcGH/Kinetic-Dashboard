@@ -29,13 +29,13 @@ public class HubCallCostTest {
     private static final String[] FOUR = {"liftLeft", "liftRight", "turret", "spare"};
 
     /** One loop: read four encoders and four velocities, then set four powers. */
-    private static void loop(PhysicsBench b) {
+    private static void loop(PhysicsBench b, double power) {
         for (String n : FOUR) {
             DcMotorEx m = b.motor(n);
             m.getCurrentPosition();
             m.getVelocity();
         }
-        for (String n : FOUR) b.motor(n).setPower(0.1);
+        for (String n : FOUR) b.motor(n).setPower(power);
     }
 
     @Test
@@ -51,7 +51,7 @@ public class HubCallCostTest {
         PhysicsBench b = new PhysicsBench();
         b.physics.assignLinks(cost);
         cost.takeOwedNanos();
-        loop(b);
+        loop(b, 0.1);
         long off = cost.takeLoopNanos();
         // caching OFF: eight reads and four writes, each a hub transaction on the Control Hub's own module
         assertEquals(8 * 1300000L + 4 * 1300000L, off);
@@ -61,12 +61,17 @@ public class HubCallCostTest {
         hub.clearBulkCache();
         cost.takeOwedNanos();
         long bulkBefore = cost.bulkReads();
-        loop(b);
+        loop(b, 0.2);
         long manual = cost.takeLoopNanos();
         // MANUAL: one bulk read serves all eight reads
         assertEquals(1, cost.bulkReads() - bulkBefore);
         assertEquals(1500000L + 4 * 1300000L, manual);
         assertTrue(manual < off / 2);
+
+        // the same powers again: FIRST's controller sends no write for a power the motor already has
+        hub.clearBulkCache();
+        loop(b, 0.2);
+        assertEquals(1500000L, cost.takeLoopNanos());
     }
 
     @Test

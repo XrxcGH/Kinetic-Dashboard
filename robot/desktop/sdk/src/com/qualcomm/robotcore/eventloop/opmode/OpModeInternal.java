@@ -121,9 +121,13 @@ abstract class OpModeInternal {
         internalOnStart();
     }
 
-    /** Rethrows an exception the OpMode thread ended with, as the SDK's event loop does. */
+    /** Rethrows an exception the OpMode thread ended with, once, as the SDK's event loop does (it clears it first). */
     final void internalThrowOpModeExceptionIfPresent() {
-        if (exception != null) throw exception;
+        RuntimeException e = exception;
+        if (e != null) {
+            exception = null;
+            throw e;
+        }
         if (noClassDefFoundError != null) throw noClassDefFoundError;
     }
 

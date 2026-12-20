@@ -22,6 +22,7 @@ public class SimVoltageSensor implements VoltageSensor {
 
     @Override
     public double getVoltage() {
+        hub.adcRead(); // an ADC command on the hub, as on a robot
         return hub.inputVoltage();
     }
 

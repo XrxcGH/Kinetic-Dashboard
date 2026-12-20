@@ -197,4 +197,46 @@ public class SimControllersTest {
         assertEquals(DcMotor.RunMode.RUN_WITHOUT_ENCODER, robot.motor("drive").mode());
         assertFalse(robot.servo("claw").isPwmEnabled());
     }
+    @Test
+    public void hubBehaviorsFirstsControllerHas() {
+        SimHardware robot = robot();
+        HardwareMap map = robot.hardwareMap();
+        DcMotorEx m = map.get(DcMotorEx.class, "plain");
+        SimMotorController.MotorPort port = robot.motor("plain");
+        SimHub hub = robot.hub("Control Hub");
+
+        // a velocity command in RUN_WITHOUT_ENCODER switches the motor to RUN_USING_ENCODER
+        assertEquals(DcMotor.RunMode.RUN_WITHOUT_ENCODER, m.getMode());
+        m.setVelocity(100);
+        assertEquals(DcMotor.RunMode.RUN_USING_ENCODER, m.getMode());
+        assertTrue(port.isVelocityCommanded());
+
+        // the same power again sends nothing to the hub
+        m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        m.setPower(0.3);
+        long calls = hub.calls();
+        m.setPower(0.3);
+        assertEquals("a repeated power is not sent", calls, hub.calls());
+        m.setPower(0.4);
+        assertTrue("a new power is", hub.calls() > calls);
+
+        // voltage and current reads are hub transactions
+        calls = hub.calls();
+        map.voltageSensor.iterator().next().getVoltage();
+        m.getCurrent(CurrentUnit.AMPS);
+        assertEquals(calls + 2, hub.calls());
+
+        // the code's PIDF lasts one OpMode: the next starts from the motor type's (here the firmware's defaults)
+        m.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(1, 2, 3, 4));
+        assertEquals(1, port.pidf(DcMotor.RunMode.RUN_USING_ENCODER).p, 0);
+        robot.resetForOpMode();
+        assertEquals(SimMotorController.DEFAULT_VELOCITY_PIDF.p, port.pidf(DcMotor.RunMode.RUN_USING_ENCODER).p, 0);
+        assertEquals(DcMotor.RunMode.RUN_WITHOUT_ENCODER, m.getMode());
+
+        // a public offset for the plants: the counts the code reads are the hub's less the reset offset
+        port.setEncoderTicks(500);
+        m.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        assertEquals(500, port.encoderOffset(), 0);
+        assertEquals(0, m.getCurrentPosition());
+    }
 }
