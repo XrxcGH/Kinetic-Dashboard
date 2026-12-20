@@ -43,7 +43,7 @@ A pack is one JSON file. The keys Kinetic reads:
 |---|---|---|
 | `format` | yes | `"kinetic.season/1"`. A pack of another format number is refused with a plain message. |
 | `id` | yes | Lowercase letters, digits, and dashes, such as `ftc-2026-biobuzz`. Also the file name of an imported pack. |
-| `name`, `years`, `program` | yes | Shown as "BIOBUZZ 2026-27"; `program` is `FTC`. This version of Kinetic uses FTC packs only: a pack of another program can be imported if it names `units` and `frame`, but it never becomes active. |
+| `name`, `years`, `program` | yes | Shown as "BIOBUZZ 2026-27"; `program` is `FTC`. This version of Kinetic uses FTC packs only: a pack of another program can be imported if it names `units` and `frame`, but it never becomes active, and its check says so with a note that names the programs Kinetic knows. |
 | `activeFrom`, `activeTo` | no | Dates (`YYYY-MM-DD`), used only to pick the automatic pack. |
 | `seasonIds` | no | The season's number in other systems: `ftcEventsApi`, `ftcScout`, and `eventPortal`. `eventPortal` builds the Score Calculator link. `tba`, `frcEvents`, and `statbotics` are kept for FRC seasons. A key Kinetic does not use yet gets a note, such as "This version of Kinetic keeps the season id "tba" but does not use it yet." |
 | `source` | yes | `document`, `version`, `url`, and `checkedOn` (a date), and optionally `teamUpdatesThrough` and `qaUrl`. Shown as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual and the Q&A. |

@@ -1207,7 +1207,17 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
   if (id !== undefined && !ID_RE.test(id)) c.err('id', `The pack id "${id}" has characters that are not allowed.`, 'Use lowercase letters, digits, and dashes, such as "ftc-2026-biobuzz".');
   c.str(pack, 'name', '', true);
   c.str(pack, 'years', '', true);
-  c.str(pack, 'program', '', true);
+  const program = c.str(pack, 'program', '', true);
+  if (program !== undefined && !programRules(program)) {
+    // A pack of a program this version does not know is kept (FRC packs import ahead of the program switch), but it is
+    // never active (item 12 plan P4), so the note names the programs Kinetic knows.
+    const known = Object.keys(PACK_PROGRAM_RULES);
+    c.warn(
+      'program',
+      `This version of Kinetic knows the ${orList(known, 'and')} ${known.length === 1 ? 'program' : 'programs'} only, so a pack for "${program.trim()}" can be imported but never becomes active.`,
+      `Use "program": ${orList(known.map((x) => `"${x}"`), 'or')} for a pack Kinetic can make active.`,
+    );
+  }
   const from = c.date(pack, 'activeFrom', '', false);
   const to = c.date(pack, 'activeTo', '', false);
   if (from && to && from > to) c.err('activeTo', `activeTo (${to}) is before activeFrom (${from}).`, 'Swap the two dates.');

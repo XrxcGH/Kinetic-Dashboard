@@ -35,6 +35,7 @@ function otherProgramPack(over = {}) {
 }
 
 const messages = (list) => list.map((e) => `${e.path}: ${e.message}`);
+const PROGRAM_NOTE = (program) => `program: This version of Kinetic knows the FTC program only, so a pack for "${program}" can be imported but never becomes active.`;
 
 // ------------------------------------------------------------------------------------------------ P4
 
@@ -68,6 +69,22 @@ test('P4: a choice or a project that names another program\'s pack falls back li
   assert.equal(S.packIsForProgram({ program: 'FTC' }), true);
   assert.equal(S.packIsForProgram({ program: ' ftc ' }, 'FTC'), true);
   assert.equal(S.packIsForProgram({ program: 'FRC' }), false);
+});
+
+test('P4: the validator notes a pack whose program is unknown or not active, and names the known programs', () => {
+  for (const program of ['FRC', ' frc ', 'VEX']) {
+    const v = validateSeason(otherProgramPack({ program }));
+    assert.deepEqual(v.errors, []);
+    assert.ok(v.pack, `a "${program}" pack still validates`);
+    assert.deepEqual(messages(v.warnings), [PROGRAM_NOTE(program.trim())]);
+    assert.equal(v.warnings[0].fix, 'Use "program": "FTC" for a pack Kinetic can make active.');
+  }
+  for (const program of ['FTC', 'ftc', ' Ftc ']) {
+    assert.deepEqual(validateSeason({ ...biobuzzPack(), program }).warnings, [], `"${program}" is known`);
+  }
+  const empty = validateSeason({ ...biobuzzPack(), program: ' ' });
+  assert.equal(messages(empty.errors)[0], 'program: "program" must be non-empty text.');
+  assert.deepEqual(empty.warnings, [], 'an empty program gets the text error, not the note');
 });
 
 test('P4: FTC picks are unchanged (choice, None, and the shipped pack)', () => {
@@ -173,7 +190,7 @@ test('P22: minVersions, the endgame cue, and the alliance message per program', 
   ftc.minVersions = { sdk: '11.0', wpilib: '2027.1.1' };
   assert.deepEqual(messages(validateSeason(ftc).warnings), ['minVersions.wpilib: This version of Kinetic does not use the minimum "wpilib" for FTC packs.']);
   const frc = otherProgramPack({ minVersions: { wpilib: '2027.1.1', phoenix: '27.0.0' } });
-  assert.deepEqual(validateSeason(frc).warnings, [], 'another program names its own minimums');
+  assert.deepEqual(messages(validateSeason(frc).warnings), [PROGRAM_NOTE('FRC')], 'another program names its own minimums');
   assert.deepEqual(messages(validateSeason(otherProgramPack({ minVersions: { wpilib: 2027 } })).errors), ['minVersions.wpilib: "wpilib" must be non-empty text.']);
   const twoEndgames = biobuzzPack();
   twoEndgames.cues = [...twoEndgames.cues, { id: 'last10', label: 'Last 10 seconds', phase: 'teleop', remainingS: 10, style: 'endgame' }];
