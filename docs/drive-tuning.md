@@ -65,9 +65,10 @@ Kinetic reads your project, picks the library it found, and marks it **Detected*
 | **Pedro Pathing 2.x** | Shows the builder calls in your `Constants` (follower, drivetrain, and localizer) with their file and line, and measures the loops. Every value is edited by hand for now: see [Pedro Pathing 2.x](#pedro-pathing-2x). |
 | **Road Runner 1.0** | `MecanumDrive.Params` and your localizer, the way Road Runner tuners do. |
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
+| **Kinetic starter template** | `RobotConstants.java` at the places the template's map names, and `kinetic.project.json`. It shows only when the project has the template's map. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-**Measure only** is the last line. Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
+**Measure only** is the last line. Road Runner 0.5.x (legacy) and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
 
 ### Clear floor
 
