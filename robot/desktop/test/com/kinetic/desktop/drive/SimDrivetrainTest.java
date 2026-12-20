@@ -310,7 +310,13 @@ public class SimDrivetrainTest {
         SimDrivetrain missing = new SimDrivetrain(spec, DriveTestRobots.mecanumHardware(), DriveErrors.NONE, 1);
         assertEquals(missing.warnings().toString(), 1, missing.warnings().size());
         String w = missing.warnings().get(0);
-        assertTrue(w, w.contains("\"imu2\"") && w.contains("no IMU by that name") && w.contains("logo UP, USB FORWARD"));
+        assertTrue(w, w.contains("\"imu2\"") && w.contains("has no device by that name") && w.contains("logo UP, USB FORWARD"));
+        // a name the configuration gives another kind of device says what it is
+        DriveSpec motorNamed = DriveTestRobots.mecanumSpec();
+        motorNamed.imuDevice = motorNamed.frontLeft;
+        String m = new SimDrivetrain(motorNamed, DriveTestRobots.mecanumHardware(), DriveErrors.NONE, 1).warnings().get(0);
+        assertTrue(m, m.contains("that name is a") && m.endsWith("not an IMU; the sim file's mounting (logo UP, USB FORWARD) is not used,"
+                + " and every hub IMU is simulated as mounted logo UP, USB FORWARD."));
 
         // the hub IMU the configuration has reads the turn as mounted flat, not on its edge as the sim file says
         SimHardware hw = DriveTestRobots.mecanumHardware();

@@ -6,6 +6,7 @@ import com.kinetic.desktop.drive.SimI2cRegisters;
 import com.kinetic.desktop.drive.SimLynxI2cClient;
 import com.kinetic.desktop.physics.SimPhysics;
 import com.kinetic.sim.physics.SimpleMotorPlant;
+import com.qualcomm.hardware.bosch.BNO055IMUNew;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.lynx.LynxI2cColorRangeSensor;
 import com.qualcomm.hardware.lynx.LynxModule;
@@ -248,8 +249,26 @@ public final class SimSensors {
         }
         if (out.isEmpty()) return out;
         chips.put(name, chip);
-        if (inert != null) inert.arm(notSimulated(name, tag));
+        if (inert != null) inert.arm(imuInterfaceOf(out) ? olderImuInterface(name, tag) : notSimulated(name, tag));
         return out;
+    }
+
+    /** True when the entry built a BNO055's IMU-interface driver, which the plant turns (the older one reads the chip). */
+    private static boolean imuInterfaceOf(List<HardwareDevice> devices) {
+        for (HardwareDevice d : devices) if (d instanceof BNO055IMUNew) return true;
+        return false;
+    }
+
+    /** The notice for a BNO055 used through its older BNO055IMU interface (an inert chip), said once per device. */
+    private Runnable olderImuInterface(final String name, final String tag) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                notices.notice("inert:" + name, "\"" + name + "\" (" + tag + ") is simulated through FIRST's IMU interface"
+                        + " only. Through the older BNO055IMU interface the chip does not answer, so initialize() returns"
+                        + " false; get it as an IMU to simulate it.");
+            }
+        };
     }
 
     private static SimLynxI2cClient client(LynxModule module, int bus, String name, SimI2cRegisters chip) {

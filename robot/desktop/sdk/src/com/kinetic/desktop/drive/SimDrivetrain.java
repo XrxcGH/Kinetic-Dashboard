@@ -8,6 +8,7 @@ import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.EncoderModel;
 import com.kinetic.sim.physics.MotorModel;
 import com.qualcomm.hardware.bosch.BHI260IMU;
+import com.qualcomm.hardware.bosch.BNO055IMUNew;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
@@ -16,6 +17,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.ImuOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -102,7 +104,7 @@ public final class SimDrivetrain {
     private final List<ChassisMotion> chips = new ArrayList<ChassisMotion>();
     private PinpointModel pinpoint;
     private OtosModel otos;
-    private final Map<BHI260IMU, ImuOrientationOnRobot> imus = new IdentityHashMap<BHI260IMU, ImuOrientationOnRobot>();
+    private final Map<IMU, ImuOrientationOnRobot> imus = new IdentityHashMap<IMU, ImuOrientationOnRobot>();
     private final double[] slipIn = new double[DrivePlant.MOTORS], lastSpeed = new double[DrivePlant.MOTORS],
             slipVel = new double[DrivePlant.MOTORS];
     /** The wheel radius in the plant's wheel units (the real radius times {@link DriveSpec#surfaceScale()}). */
@@ -168,15 +170,40 @@ public final class SimDrivetrain {
         bindOdometry();
         bindImus();
         if (spec.imuDevice != null && !hasImu(spec.imuDevice)) {
-            warn(String.format(java.util.Locale.US, "The sim file names the IMU \"%s\", but the robot's configuration has no"
-                    + " IMU by that name; the sim file's mounting (logo %s, USB %s) is not used, and every hub IMU is"
-                    + " simulated as mounted logo UP, USB FORWARD.", spec.imuDevice, spec.imuLogo, spec.imuUsb));
+            warn(String.format(java.util.Locale.US, "The sim file names the IMU \"%s\", but %s; the sim file's mounting"
+                    + " (logo %s, USB %s) is not used, and every hub IMU is simulated as mounted logo UP, USB FORWARD.",
+                    spec.imuDevice, imuMismatch(spec.imuDevice), spec.imuLogo, spec.imuUsb));
         }
         plant.place(0, 0, 0);
     }
 
+    /** What the configuration has under the sim file's IMU name, for the warning: nothing, another IMU, or not an IMU. */
+    private String imuMismatch(String name) {
+        HardwareDevice found = null;
+        for (HardwareDevice d : map.unsafeIterable()) {
+            if (map.getNamesOf(d).contains(name)) {
+                found = d;
+                if (d instanceof IMU) break;
+            }
+        }
+        if (found == null) return "the robot's configuration has no device by that name";
+        String label;
+        try {
+            label = found.getDeviceName();
+        } catch (RuntimeException e) {
+            label = null;
+        }
+        String type = found.getClass().getSimpleName();
+        if (label == null || label.trim().isEmpty()) label = type;
+        else label = label.trim() + " (" + type + ")";
+        String article = "AEIOUaeiou".indexOf(label.charAt(0)) >= 0 ? "an " : "a ";
+        return "in the robot's configuration that name is " + article + label + (found instanceof IMU
+                ? ", an IMU the simulator does not turn with the robot (it turns the hub IMUs: the BHI260AP and the BNO055)"
+                : ", not an IMU");
+    }
+
     private boolean hasImu(String name) {
-        for (BHI260IMU imu : imus.keySet()) if (map.getNamesOf(imu).contains(name)) return true;
+        for (IMU imu : imus.keySet()) if (map.getNamesOf(imu).contains(name)) return true;
         return false;
     }
 
@@ -260,11 +287,16 @@ public final class SimDrivetrain {
     /** Finds the hub IMUs in the map (again: code may add one by name later). The sim file's IMU gets its mounting. */
     private void bindImus() {
         for (HardwareDevice d : map.unsafeIterable()) { // no get(): that would initialize the device
-            if (!(d instanceof BHI260IMU) || imus.containsKey(d)) continue;
-            BHI260IMU imu = (BHI260IMU) d;
+            if (!isHubImu(d) || imus.containsKey(d)) continue;
+            IMU imu = (IMU) d;
             boolean named = spec.imuDevice != null && map.getNamesOf(imu).contains(spec.imuDevice);
             imus.put(imu, named ? mounting(spec.imuLogo, spec.imuUsb) : mounting("UP", "FORWARD"));
         }
+    }
+
+    /** A hub IMU the plant moves: the Control Hub's BHI260AP, or the BNO055 of older hubs through FIRST's IMU interface. */
+    static boolean isHubImu(HardwareDevice d) {
+        return d instanceof BHI260IMU || d instanceof BNO055IMUNew;
     }
 
     static RevHubOrientationOnRobot mounting(String logo, String usb) {
@@ -459,7 +491,7 @@ public final class SimDrivetrain {
         double yaw = plant.heading() - imuZero + errors.hubImuDrift * t;
         Quaternion q = new Quaternion((float) Math.cos(yaw / 2), 0f, 0f, (float) Math.sin(yaw / 2), nanos);
         double rate = plant.velocity(DrivePlant.W) + errors.hubImuDrift;
-        for (Map.Entry<BHI260IMU, ImuOrientationOnRobot> e : imus.entrySet()) {
+        for (Map.Entry<IMU, ImuOrientationOnRobot> e : imus.entrySet()) {
             SimImu sim = SimImu.of(e.getKey());
             sim.setRobotOrientation(q, e.getValue(), nanos);
             sim.setRobotAngularVelocity(0, 0, rate, e.getValue(), nanos);
