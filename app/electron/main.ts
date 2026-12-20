@@ -12,7 +12,7 @@ import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
 import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
-import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
+import { GROUNDWORK_LINE, INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT, startupLogLine } from '../shared/names';
 import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
 import { trafficLightPosition, windowFrame } from '../shared/macos';
 import { WINDOW_MIN } from '../shared/windowFit';
@@ -163,7 +163,7 @@ function setAppMenu() {
     Menu.setApplicationMenu(null);
     return;
   }
-  app.setAboutPanelOptions({ applicationName: PRODUCT, applicationVersion: app.getVersion() });
+  app.setAboutPanelOptions({ applicationName: PRODUCT, applicationVersion: app.getVersion(), credits: GROUNDWORK_LINE });
   const send = (action: 'settings' | 'help') => () => broadcast('window.key', { action });
   const template: MenuItemConstructorOptions[] = [
     {
@@ -358,6 +358,7 @@ app.on('web-contents-created', (_e, contents) => {
 });
 
 app.whenReady().then(() => {
+  console.log(startupLogLine(app.getVersion()));
   registerLocalFileProtocol();
   // The Help page and the Code Editor preview (default session) render untrusted Markdown.  Whatever a README finds
   // to make the page load (an SVG animation, a filter url(), a future trick), a file: URL with a host (UNC,

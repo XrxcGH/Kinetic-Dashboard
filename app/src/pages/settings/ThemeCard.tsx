@@ -63,8 +63,8 @@ export function ThemeCard() {
   const revert = () => {
     const prev = setting;
     commitThemeColors({ ...setting, preset: 'iris' });
-    notify('Theme set back to Iris.', 'info', { action: { label: 'Undo', onClick: () => commitThemeColors(prev) } });
-    // The button turns disabled: keep the keyboard focus in the card, on the Iris card (the first one).
+    notify('Theme set back to Groundwork.', 'info', { action: { label: 'Undo', onClick: () => commitThemeColors(prev) } });
+    // The button turns disabled: keep the keyboard focus in the card, on the Groundwork card (the first one).
     document.querySelector<HTMLElement>('#settings-theme .thc-gallery [role="radio"]')?.focus();
   };
 
@@ -75,7 +75,7 @@ export function ThemeCard() {
       id="theme"
       wide
       title="Theme"
-      sub="Purple (Iris) is the default. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
+      sub="Groundwork, in Iris purple, is the default. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
       icon={IC.drop}
     >
       <div className="thc">
@@ -93,7 +93,7 @@ export function ThemeCard() {
         {selected === 'custom' && <CustomSection setting={setting} />}
         <AdjustNotice setting={setting} />
         <div className="thc-actions">
-          <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Iris, the Kinetic purple">
+          <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Groundwork, the Iris purple">
             <Icon d={IC.revert} size={15} />
             Revert to default
           </button>

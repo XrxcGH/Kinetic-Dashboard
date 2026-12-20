@@ -61,3 +61,5 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 - Put the robot **on blocks** before using the Device Tester or spinning mechanisms from the laptop.
 - Kinetic changes the robot only when you ask it to: tuned values, OpMode commands, the laptop gamepad, and the Device Tester.
 - Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event, on the robot and in the app (**Settings > Network**). See [At competitions](getting-started.md#at-competitions) and [Match rules](controllers.md#match-rules).
+
+<p align="center"><a href="https://groundworkrobotics.org"><img src="assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>
