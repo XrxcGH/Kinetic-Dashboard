@@ -231,7 +231,7 @@ test('the panel: one panels.ts line last, gated audit states with the demo camer
   // the stream the Camera widget would show
   assert.match(panel, /useRobotCameras\(/);
   assert.match(panel, /cameraCandidates\(cameras, poiName\)/);
-  assert.match(panel, /robotHttpUrl\(cam\.url\)/);
+  assert.match(panel, /robotFiles\(\)\.cameraProxy\(cam\.url\)/);
   assert.match(panel, /robotRequestsBlocked/, 'no stream in competition mode');
   const css = read('src/pages/field3d/virtualCamera.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /\.vc-canvas \{\n {2}pointer-events: none;\n\}/);

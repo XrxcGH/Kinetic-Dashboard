@@ -6,12 +6,7 @@
 // Pure and test-importable (node --test): no React, no IPC.
 import type { CodegenOptions, CodegenResult } from '../codegen.ts';
 import type { AnyKineticMechanism } from '../types.ts';
-
-/**
- * The programs a backend writes code for.  Same values as ProgramId (FRC plan P9, `app/shared/program/types.ts`, built
- * in the parallel S1a-1 lane); switch to that type once both lanes are merged.
- */
-export type BackendProgram = 'ftc' | 'frc';
+import type { ProgramId } from '../../../shared/program/types.ts';
 
 /** One codegen backend: what it targets, where its file goes by default, and the generator. */
 export interface CodegenBackend {
@@ -19,8 +14,8 @@ export interface CodegenBackend {
   readonly id: string;
   /** As shown in a backend picker (sentence case). */
   readonly label: string;
-  /** The programs whose projects this backend's code builds in. */
-  readonly programs: readonly BackendProgram[];
+  /** The programs whose projects this backend's code builds in (FRC plan P9). */
+  readonly programs: readonly ProgramId[];
   /** The language of the generated file. */
   readonly language: 'java';
   /** Default folder from the project root (forward slashes, trailing slash). */

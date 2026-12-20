@@ -12,7 +12,7 @@
 //   Recordings, or, with `replayOn` (the 3D Field page's "Hub logs…"), replays it on that page. Up to 32 MB a file.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PRODUCT } from '@shared/names';
-import { USB_LOG_DIRS, usbCandidates, usbLocalName, type AdbDevice, type AdbFile, type UsbFileKind } from '@shared/ipc';
+import { usbCandidates, usbLocalName, type AdbDevice, type AdbFile, type UsbFileKind } from '@shared/ipc';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { robotFiles } from '../../robot/files';
@@ -29,8 +29,7 @@ import { beginReplay } from './Recordings';
 import { importSummaryText } from './WpilogExport';
 import { setTab, useLogsUi } from './logsUi';
 import {
-  DATA_LOG_FIND_CMD, DATA_LOG_MAX_BYTES, dataLogRows, isDataLogName, mergeMatch, parseDataLogFind, tooLargeToOpen, withLogKinds,
-  withOpModeRun, type DataLogFile, type DataLogPhase, type DataLogRow,
+  DATA_LOG_MAX_BYTES, dataLogRows, isDataLogName, mergeMatch, tooLargeToOpen, withOpModeRun, type DataLogPhase, type DataLogRow,
 } from './hubLogs';
 
 /** A file opened from one of the lists, for the viewer. */
@@ -77,9 +76,6 @@ const KIND_LABEL: Record<RowKind, string> = { log: 'Log', match: 'Match log', co
 const REPLAY_PAGE: Record<string, string> = { field3d: 'the 3D Field page' };
 const isDataRow = (f: ListedFile) => f.kind === 'data' || f.kind === 'pair';
 const MAX_MB = Math.round(DATA_LOG_MAX_BYTES / 1024 / 1024);
-/** Folders per adb.listFiles call (electron/ipc/adb.ts MAX_LIST_DIRS). */
-const LIST_DIRS_PER_CALL = 8;
-
 function dataFile(f: AdbFile, phase: DataLogPhase | null): ListedFile {
   return { id: f.path, name: f.name, size: f.size, modified: f.modified, kind: 'data', phase };
 }
@@ -104,32 +100,6 @@ function tooLargePart(f: ListedFile): ListedFile | null {
 
 function tooLargeText(f: ListedFile): string {
   return `${f.name} is ${formatBytes(f.size)}, larger than the ${MAX_MB} MB Kinetic opens. Save as… still copies it to this computer.`;
-}
-
-/**
- * Every data log on the device: one `find` for *.wpilog under /sdcard/ (hubLogs.ts DATA_LOG_FIND_CMD), with `ls` for
- * the folders whose files it could not time, each with the kind its header names. null when the device shell could
- * not run it (the caller keeps the data logs of the usual folders then).
- */
-async function listDataLogs(serial: string): Promise<DataLogFile[] | null> {
-  let found: ReturnType<typeof parseDataLogFind>;
-  try {
-    const r = await native.adb.shell(DATA_LOG_FIND_CMD, serial);
-    if (r.code === -1 && !r.stdout) return null;
-    found = parseDataLogFind(r.stdout);
-  } catch {
-    return null;
-  }
-  const out = [...found.files];
-  for (let i = 0; i < found.dirs.length; i += LIST_DIRS_PER_CALL) {
-    try {
-      const listed = await native.adb.listFiles(found.dirs.slice(i, i + LIST_DIRS_PER_CALL), serial);
-      for (const f of listed) if (isDataLogName(f.path)) out.push(f);
-    } catch {
-      // A folder that cannot be listed leaves its files out; the rest of the list still shows.
-    }
-  }
-  return withLogKinds(out, found.kinds);
 }
 
 /** Asked once per app run: the competition-mode USB confirmation (cleared when competition mode is turned off). */
@@ -287,11 +257,11 @@ export function UsbLogs({
     }
     setListing(true);
     try {
-      const all = await native.adb.listFiles([...USB_LOG_DIRS], s);
+      // The USB robot-log list, through the robot files service (robot/files usbLogs; plan item 12 P1).
+      const { files: all, dataLogs } = await robotFiles().usbLogs(s);
       if (serialRef.current !== s) return;
       // The usual folders' data logs always count, so a device shell that finds nothing still shows them.
-      const found = (await listDataLogs(s)) ?? [];
-      if (serialRef.current !== s) return;
+      const found = dataLogs ?? [];
       const foundPaths = new Set(found.map((f) => f.path));
       const data = [...found, ...all.filter((f) => isDataLogName(f.path) && !foundPaths.has(f.path))];
       // Data logs (the team's .wpilog files, a match's AUTO and TELEOP as one row) first, newest first; then the rest.

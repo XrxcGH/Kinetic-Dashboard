@@ -9,9 +9,22 @@
 //
 // Type-only module.
 import type { ResultMsg } from '@shared/protocol';
+import type { AdbFile } from '@shared/ipc';
+import type { DataLogFile } from '../../pages/logs/hubLogs';
 
 /** The fetch options a caller may pass: its own abort signal (timeouts) and cache mode. */
 export type RobotFilesInit = Pick<RequestInit, 'signal' | 'cache'>;
+
+/** The USB robot-log list (1.9.8): one device's log files over its USB cable. */
+export interface UsbLogList {
+  /** The files of the usual log folders (shared/ipc.ts USB_LOG_DIRS), data logs among them. */
+  files: AdbFile[];
+  /**
+   * Every data log (.wpilog) found on the device, each with the kind its header names (pages/logs/hubLogs.ts); null
+   * when the device shell could not run the search (the caller keeps the usual folders' data logs then).
+   */
+  dataLogs: DataLogFile[] | null;
+}
 
 export interface RobotFiles {
   /** Which robot software serves the files. */
@@ -22,6 +35,11 @@ export interface RobotFiles {
   robotLog(full: boolean, init?: RobotFilesInit): Promise<Response>;
   /** The robot's log files as JSON [{name, size, modified}] (the robot log and its siblings, and the match logs). */
   listLogs(init?: RobotFilesInit): Promise<Response>;
+  /**
+   * The USB robot-log list (1.9.8; desktop app only): a device's log files on a USB cable, by its adb serial.  Rejects
+   * when the usual folders cannot be listed.
+   */
+  usbLogs(serial: string): Promise<UsbLogList>;
   /** One file of listLogs, by its listed name. */
   logFile(name: string, init?: RobotFilesInit): Promise<Response>;
   /** The zip of the robot code's source embedded at build time (404 when none). */

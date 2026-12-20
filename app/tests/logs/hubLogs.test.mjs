@@ -345,10 +345,13 @@ test('a single file gets its OpMode run from its name; a file with runs, or with
 
 test('UsbLogs lists data logs first through the find command and opens them through the WPILOG import', () => {
   const usb = read('src/pages/logs/UsbLogs.tsx');
-  assert.match(usb, /native\.adb\.shell\(DATA_LOG_FIND_CMD, serial\)/);
+  // The list itself is the robot files service's USB robot-log list (robot/files usbLogs; plan item 12 P1).
+  const files = read('src/robot/files/kinetic.ts');
+  assert.match(files, /native\.adb\.shell\(DATA_LOG_FIND_CMD, serial\)/);
+  assert.match(usb, /await robotFiles\(\)\.usbLogs\(s\)/);
   assert.match(usb, /setFiles\(\[\.\.\.rows, \.\.\.rest\.map/, 'data logs head the list');
   assert.match(usb, /dataLogRows\(data, timing\.teleopS, timing\.autoS\)/);
-  assert.match(usb, /return withLogKinds\(out, found\.kinds\);/, 'each listed data log carries its header kind');
+  assert.match(files, /return withLogKinds\(out, found\.kinds\);/, 'each listed data log carries its header kind');
   assert.match(usb, /withOpModeRun\(await readDataLog\(f\), f\.phase \?\? null\)/, 'a single file gets its phase from its row');
   assert.doesNotMatch(usb, /dataLogPhase\(/);
   assert.match(usb, /wpilogToRecording\(f\.name, await native\.fs\.readBinary\(local\)\)/, 'a data log is never opened as text');

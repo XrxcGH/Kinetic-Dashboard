@@ -64,10 +64,8 @@ export { PLATFORM_SETTING_KEY, PROGRAM_SETTING_KEY } from '@shared/program/types
 /**
  * Keys that belong to the program (FRC-SPEC §2.4, plan P5): each program keeps its own value.  App settings and
  * localStorage keys alike; the owner of each key is named beside it (tests/scopedKeys.test.mjs checks that each one
- * still exists).  Keys that are not on this branch yet join this list when they arrive: the 1.9.8 render mode, saved 3D
- * views, and project sim command and log folder (field3d/RenderModeRow.tsx, Field3dView.tsx, sourceModel.ts; with the
- * merge of main, plan S165), then the FRC event mode (S11), the scouting event, API key names in use, and the laptop
- * role.
+ * still exists).  Keys that are not on this branch yet join this list when they arrive: the FRC event mode (S11), the
+ * scouting event, API key names in use, and the laptop role.
  */
 export const PROGRAM_SCOPED_KEYS: readonly string[] = [
   'projectDir', // this file
@@ -88,6 +86,9 @@ export const PROGRAM_SCOPED_KEYS: readonly string[] = [
   'matchAlliance', // the alliance chip choice, robot/alliance.ts
   'tests.run', // RUN_SETTINGS_KEY, tuning/runSettings.ts (Run options)
   'practice.sounds', // SOUNDS_SETTING_KEY, practice/soundCues.ts (sound settings and per-cue custom files)
+  'kinetic.field3d.renderMode', // RENDER_MODE_KEY, pages/field3d/RenderModeRow.tsx (localStorage)
+  'kinetic.field3d.views', // VIEWS_KEY, pages/field3d/Field3dView.tsx: saved 3D views (localStorage)
+  'field3d.simRun', // SIM_SETTING_KEY, pages/field3d/sourceModel.ts: each project's sim command and log folder
 ];
 
 /** Key prefixes that belong to the program: one key per layout name (dashboard/layoutPersistence.ts, localStorage). */

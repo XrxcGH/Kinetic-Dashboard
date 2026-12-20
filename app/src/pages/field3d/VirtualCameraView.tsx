@@ -10,9 +10,9 @@
 //   has it now: `components.ts` cameraPoiNow), so the view, the outlines, and the Camera check's predicted tx and ty
 //   agree. The canvas is a picture: it takes no pointer, key, or focus (the page's 3D view is the one to move around).
 // - The feed is the robot camera the Camera widget would show (`useRobotCameras`, `cameraCandidates` with the camera
-//   point's name, and the robot's address or the USB forward: `robotHttpUrl`); a picker shows when the robot has more
-//   than one camera and none is named like the point. The model's opacity is a slider. The outlines are drawn in the
-//   same frame as the view, in the camera's pixels, so they follow the robot exactly.
+//   point's name, and the robot's address or the USB forward: robot/files `cameraProxy`); a picker shows when the robot
+//   has more than one camera and none is named like the point. The model's opacity is a slider. The outlines are drawn
+//   in the same frame as the view, in the camera's pixels, so they follow the robot exactly.
 // - States are icon plus words: no camera point, no robot pose (the view is from the field center), and why there is
 //   no feed (a replay, competition mode, not connected, no camera, or no answer); a feed whose size does not match the
 //   point's resolution says so, because the outlines then cannot line up.
@@ -38,7 +38,8 @@ import { monoFont, palette, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
 import { Field3dWidgetLifecycle, field3dRendererOptions, type Field3dWidgetLifecycleState } from '../../widgets/special/Field3dWidget';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
@@ -241,7 +242,7 @@ function useFeed(on: boolean, poiName: string, picked: string | null) {
   const cameras = useRobotCameras(on && connected && !replay && !blocked);
   const list = cameraCandidates(cameras, poiName);
   const cam = list.find((c) => c.name === picked) ?? list[0];
-  const url = on && connected && !replay && !blocked && cam ? robotHttpUrl(cam.url) : '';
+  const url = on && connected && !replay && !blocked && cam ? robotFiles().cameraProxy(cam.url) : '';
   const why: string | null = !on
     ? null
     : replay
