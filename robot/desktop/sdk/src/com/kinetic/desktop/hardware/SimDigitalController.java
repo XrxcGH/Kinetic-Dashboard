@@ -21,11 +21,17 @@ public class SimDigitalController implements DigitalChannelController {
     private final DigitalPort[] ports;
     private final String name;
 
+    /** Hears each state the code writes to a channel in OUTPUT mode (a plain digital device used as an output). */
+    public interface OutputListener {
+        void written(DigitalPort port, boolean state);
+    }
+
     public final class DigitalPort {
         public final int index;
         volatile DigitalChannel.Mode mode = DigitalChannel.Mode.INPUT;
         volatile boolean input = true;
         volatile boolean output;
+        volatile OutputListener listener;
 
         DigitalPort(int index) {
             this.index = index;
@@ -37,6 +43,8 @@ public class SimDigitalController implements DigitalChannelController {
         public boolean input() { return input; }
         /** The level the pin reads as an input (a limit switch, a beam break). */
         public void setInput(boolean high) { input = high; }
+        /** Hears the states the code writes while the channel is an output (null: none). */
+        public void setOutputListener(OutputListener l) { listener = l; }
     }
 
     public SimDigitalController(String name, LynxModule module, int channelCount) {
@@ -118,6 +126,8 @@ public class SimDigitalController implements DigitalChannelController {
         if (p.mode == DigitalChannel.Mode.OUTPUT) {
             p.output = state;
             hub.write();
+            OutputListener l = p.listener;
+            if (l != null) l.written(p, state);
         }
     }
 

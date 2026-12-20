@@ -213,4 +213,25 @@ public class ConfigBinderTest {
                     type.getSimpleName()), e.getMessage());
         }
     }
+
+    @Test public void aPlainDigitalDeviceUsedAsAnOutputIsRecorded() throws Exception {
+        ConfigBinder b = ConfigBinder.fromFile(fixture("control-hub-expansion-hub.xml"));
+        b.install();
+        HardwareMap map = b.hardwareMap();
+        DigitalChannel pin = map.get(DigitalChannel.class, "lift_bottom");
+        pin.setState(true); // an input: nothing is written
+        assertEquals(null, b.sensors().outputs().latest(OutputLog.DIGITAL, "lift_bottom"));
+        pin.setMode(DigitalChannel.Mode.OUTPUT);
+        pin.setState(true);
+        pin.setState(true); // a repeat is not a change
+        pin.setState(false);
+        List<String> changes = new ArrayList<String>();
+        for (OutputLog.Change c : b.sensors().outputs().changes()) changes.add(c.toString());
+        assertEquals(Arrays.asList("Sim/Digital/lift_bottom = true", "Sim/Digital/lift_bottom = false"), changes);
+        // a created digital channel records too
+        DigitalChannel created = map.get(DigitalChannel.class, "beacon");
+        created.setMode(DigitalChannel.Mode.OUTPUT);
+        created.setState(true);
+        assertEquals(Boolean.TRUE, b.sensors().outputs().latest(OutputLog.DIGITAL, "beacon"));
+    }
 }

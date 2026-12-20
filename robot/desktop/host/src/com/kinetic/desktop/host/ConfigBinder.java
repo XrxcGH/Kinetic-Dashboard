@@ -13,6 +13,7 @@ import com.kinetic.desktop.config.RobotDescription;
 import com.kinetic.desktop.config.SdkDeviceTags;
 import com.kinetic.desktop.drive.DriveSpec;
 import com.kinetic.desktop.hardware.MissingDevices;
+import com.kinetic.desktop.hardware.SimDigitalController;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
 import com.kinetic.desktop.hardware.SimHub;
@@ -113,6 +114,7 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         List<Hub> servoHubs = new ArrayList<Hub>();
         this.hardware = build(robot, notBuilt, problems, later, servoHubs);
         this.map = hardware.hardwareMap();
+        recordDigitalOutputs(hardware);
         for (String w : robot.warnings()) notice("config:" + w, w);
         for (String p : problems) notice("build:" + p, p);
         addHubDevices(later);
@@ -615,6 +617,7 @@ public final class ConfigBinder implements MissingDevices.Resolver {
      * so its reads ride in that hub's bulk reads, and the host resets them at each OpMode's INIT as FIRST resets the map.
      */
     private void hide(SimHardware sim) {
+        recordDigitalOutputs(sim);
         SimHub leader = configuredHub();
         for (SimHub h : sim.hubs().values()) {
             h.setHidden(true);
@@ -622,6 +625,18 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         }
         synchronized (this) {
             offMap.add(sim);
+        }
+    }
+
+    /** A plain digital channel the code makes an output records each state it writes (Sim/Digital/<name>). */
+    private void recordDigitalOutputs(SimHardware sim) {
+        for (final Map.Entry<String, SimDigitalController.DigitalPort> e : sim.digitals().entrySet()) {
+            e.getValue().setOutputListener(new SimDigitalController.OutputListener() {
+                @Override
+                public void written(SimDigitalController.DigitalPort port, boolean state) {
+                    sensors.outputs().record(OutputLog.DIGITAL, e.getKey(), state);
+                }
+            });
         }
     }
 

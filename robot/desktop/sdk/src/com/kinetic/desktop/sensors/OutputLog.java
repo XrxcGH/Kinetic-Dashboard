@@ -10,7 +10,8 @@ import java.util.Map;
 /**
  * The robot's light outputs as the code sets them (FTC-SIM-SPEC §4.4: LED and Blinkin outputs recorded and shown): each
  * change is kept here in order, and published as a Kinetic topic ({@link #TOPIC_PREFIX} + kind + "/" + device name), so
- * the app can show it. A Blinkin's topic is its pattern's name (FIRST's {@code BlinkinPattern}), an LED's is on or off.
+ * the app can show it. A Blinkin's topic is its pattern's name (FIRST's {@code BlinkinPattern}), an LED's is on or off,
+ * and a plain digital device's, used as an output, is the state the code writes (a Boolean).
  * Topics go through the Kinetic library the team's code runs, found by name on first use; without it they are only
  * recorded here.
  */
@@ -19,6 +20,8 @@ public final class OutputLog {
     public static final String TOPIC_PREFIX = "Sim/";
     public static final String BLINKIN = "Blinkin";
     public static final String LED = "LED";
+    /** A plain digital device the code uses as an output: the state it writes (true is high). */
+    public static final String DIGITAL = "Digital";
 
     /** One change: the topic and its new value (a String or a Boolean). */
     public static final class Change {
