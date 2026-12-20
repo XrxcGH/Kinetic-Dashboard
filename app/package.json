@@ -4,7 +4,7 @@
   "version": "1.9.9",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
-  "author": "Eric Dean",
+  "author": "Groundwork Robotics",
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
@@ -28,6 +28,7 @@
   "build": {
     "appId": "org.ftc.kinetic",
     "productName": "Kinetic",
+    "copyright": "Copyright © 2026 Eric Dean",
     "publish": [
       {
         "provider": "github",
