@@ -1,8 +1,9 @@
 # Third-party notices
 
-Kinetic is MIT-licensed. It ships with the open-source packages below, which keep their own licenses. This file lists
-the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing AutoTune bridge, the FIRST match
-sounds, and the fallback voice of the practice match sounds. Every other package keeps its license file inside the app.
+Kinetic is licensed under the Apache License 2.0; its LICENSE and NOTICE files ship in this folder. It ships with the
+open-source packages below, which keep their own licenses. This file lists the packages added for the Robot 3D viewer
+and CAD import and for the Pedro Pathing AutoTune bridge, the FIRST match sounds, and the fallback voice of the practice
+match sounds. Every other package keeps its license file inside the app.
 
 | Package | Version | License | How Kinetic uses it |
 | --- | --- | --- | --- |
@@ -39,7 +40,7 @@ The default practice match sounds are the FIRST Tech Challenge match sounds from
 permission: the countdown, the charge, the end of AUTO, "Drivers, pick up your controllers", the 3-2-1, the fire bell,
 the wind chimes, the whistle, the end of the match, and the foghorn. They come from FTC Live 2027-8.1.2 and are
 converted to MP3 without other changes. FIRST, FIRST Tech Challenge, and FTC are trademarks of FIRST (For Inspiration
-and Recognition of Science and Technology); these sounds are not covered by Kinetic's MIT license.
+and Recognition of Science and Technology); these sounds are not covered by Kinetic's Apache 2.0 license.
 
 - FIRST Tech Challenge: https://www.firstinspires.org/robotics/ftc
 
@@ -53,7 +54,7 @@ Kinetic's own practice match sounds are the fallback for the FIRST match sounds.
 - Model: https://huggingface.co/hexgrad/Kokoro-82M
 
 Kinetic's other fallback sounds (the charge, buzzer, bells, whistle, chimes, and abort horn) are made by Kinetic's own
-script, `app/scripts/render-sounds.mjs`, and are covered by Kinetic's MIT license.
+script, `app/scripts/render-sounds.mjs`, and are covered by Kinetic's Apache 2.0 license.
 
 ## MIT-licensed packages
 
