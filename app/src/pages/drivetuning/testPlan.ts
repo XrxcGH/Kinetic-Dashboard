@@ -7,7 +7,7 @@
 // Works for any team and any drive library.  Pure module (node tests import it): `import type` only from @shared;
 // runtime imports use .ts suffixes.
 import type { DriveTestKind } from '@shared/protocol';
-import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
+import { holonomicDrive, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
 import { BRAKE_ROOM_HINT } from './analyze.ts';
 
@@ -342,7 +342,7 @@ function offeredVariants(test: DriveTestKind, info: TestInfo, profile: ProfileId
 export function variantsFor(test: DriveTestKind, drive: DriveKind, profile?: ProfileId): TestVariant[] {
   const info = TEST_INFO[test];
   if (!info) return [];
-  return offeredVariants(test, info, profile, drive).filter((v) => !v.holonomic || drive === 'mecanum');
+  return offeredVariants(test, info, profile, drive).filter((v) => !v.holonomic || holonomicDrive(drive));
 }
 
 /** True for FF_CHECK's turn variant. */
@@ -371,14 +371,15 @@ export const FF_TURN_TOO_OLD =
  * any one).
  */
 export function requiredVariants(test: DriveTestKind, profile: ProfileId, drive: DriveKind): string[] {
-  if (profile === 'pedro3' && drive === 'mecanum' && (test === 'DECEL' || test === 'BRAKE')) return ['forward', 'left'];
-  if (profile === 'pedro2' && drive === 'mecanum' && test === 'DECEL') return ['forward', 'left'];
+  if (profile === 'pedro3' && holonomicDrive(drive) && (test === 'DECEL' || test === 'BRAKE')) return ['forward', 'left'];
+  if (profile === 'pedro2' && holonomicDrive(drive) && test === 'DECEL') return ['forward', 'left'];
   return [];
 }
 
 /** Road Runner 1.0's path gains as DriveFollowTests.TeamFeedback names them (FollowerBridge.RrGains, DRIVE §3.8). */
 export const RR_FEEDBACK_GAINS: Record<DriveKind, readonly string[]> = {
   mecanum: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
+  xdrive: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
   tank: ['ramseteZeta', 'ramseteBBar', 'turnGain', 'turnVelGain'],
 };
 

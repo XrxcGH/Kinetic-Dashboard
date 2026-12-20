@@ -35,7 +35,11 @@ export const LOCALIZER_LABELS: Record<DriveLocalizerKind, string> = {
   otos: 'SparkFun OTOS',
   octoquad: 'OctoQuad',
   teamFactory: "Your team's own localizer",
+  auto: "The robot's configuration decides",
 };
+
+/** The localizer ids a starter template's Localizer.TYPE may hold: every kind a test can run, and `auto` (C15, FB-L5). */
+export const TEMPLATE_LOCALIZER_IDS: readonly DriveLocalizerKind[] = [...LOCALIZER_KINDS, 'auto'];
 
 /** One device name a localizer needs: the job (the protocol key) and its words. */
 export interface LocalizerJob {
@@ -65,6 +69,7 @@ export const LOCALIZER_JOBS: Record<DriveLocalizerKind, LocalizerJob[]> = {
     { job: 'perp', label: 'Perpendicular pod channel (0 to 7)', device: 'channel' },
   ],
   teamFactory: [],
+  auto: [],
 };
 
 export const HUB_FACINGS: readonly HubFacing[] = ['UP', 'DOWN', 'FORWARD', 'BACKWARD', 'LEFT', 'RIGHT'];
@@ -200,12 +205,25 @@ export function fillNames(setup: DriveSetup, devices: readonly DeviceInfo[] | nu
 
 // ------------------------------------------------------------------------------------------------ starter template
 
-/** The localizer the template's code picks: the value of the map's localizer-type entry in its source file. */
+/**
+ * The localizer the template's code picks: the value of the map's localizer-type entry in its source file.  `auto`
+ * when the code leaves it to the robot's configuration (resolve it with resolveLocalizer before a test).
+ */
 export function templateLocalizerKind(template: TemplateProject, sources: readonly DetectFile[]): DriveLocalizerKind | null {
-  const t = localizerTypeTarget(template.targets, LOCALIZER_KINDS);
+  const t = localizerTypeTarget(template.targets, TEMPLATE_LOCALIZER_IDS);
   const src = t ? sources.find((f) => f.path === t.file) : undefined;
   const v = t && src ? sourceFieldValue(src.text, t.classChain, t.member) : null;
-  return v && (LOCALIZER_KINDS as readonly string[]).includes(v) ? (v as DriveLocalizerKind) : null;
+  return v && (TEMPLATE_LOCALIZER_IDS as readonly string[]).includes(v) ? (v as DriveLocalizerKind) : null;
+}
+
+/**
+ * A localizer a test can run: `code` itself unless it is `auto`; for `auto`, the robot's last published resolution
+ * (when it is a kind a test can run), else `fallback` (detection or the robot's devices).
+ */
+export function resolveLocalizer(code: DriveLocalizerKind | null | undefined, published: string | null | undefined, fallback: DriveLocalizerKind): DriveLocalizerKind {
+  if (code && code !== 'auto') return code;
+  if (published && (LOCALIZER_KINDS as readonly string[]).includes(published)) return published as DriveLocalizerKind;
+  return fallback === 'auto' ? 'driveEncoders' : fallback;
 }
 
 /**

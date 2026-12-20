@@ -3,11 +3,18 @@
 // profile, the values earlier work already knows (from the code and from accepted results), and the analysis context.
 // Reads files only through the desktop app's native bridge; in a plain browser the page works without a project.
 import { useMemo } from 'react';
-import type { DeviceInfo } from '@shared/protocol';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
+import type { DeviceInfo, DriveLocalizerKind } from '@shared/protocol';
 import type { TargetEditResult } from '@shared/ipc';
 import { isElectron, native } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
 import { parseTemplateProject, TEMPLATE_MAP_PATH } from '../../lib/templateProject';
+import {
+  derivedTicksNote, driveCatalogRef, effectiveTicks, isDerivedTicks, parseSetupTopics, selectorValue, templateCodeValues, TEMPLATE_SELECTORS,
+  type DriveCatalogRef, type SetupValue,
+} from '../../lib/templateSetup';
+import { savedSetupResolution } from '../../lib/setupResolution';
 import { useRobot } from '../../robot/store';
 import { detectProfile, GRADLE_FILES, type DetectFile } from '../../tuning/drive/detect';
 import { templateUsesImu } from '../../tuning/drive/profiles';
@@ -15,7 +22,18 @@ import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type Pro
 import type { AnalyzeContext } from './analyze';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, massKgFromProject, profileTargets, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';
+import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';
+
+/** Kinetic's FTC motor catalog (the drive motor's catalog values for the cross-check and derived ticks). */
+const MOTORS = parseMotorCatalog(catalogJson).motors;
+
+/**
+ * The robot's resolved selection for this project (FB-L5): the live `Setup/` topics, else the last one saved for the
+ * folder (lib/setupResolution.ts).  Read now, outside React.
+ */
+export function currentSetupResolution(dir: string | null | undefined): Record<string, SetupValue> | null {
+  return parseSetupTopics(useRobot.getState().values) ?? savedSetupResolution(dir);
+}
 
 /** The robot's configured devices (null before the robot sent them). */
 export function useDevices(): readonly DeviceInfo[] | null {
@@ -81,19 +99,24 @@ export async function readProject(dir: string): Promise<ProjectRead> {
   const detect = detectProfile({ gradle, sources, projectJson: projectJsonText, templateJson });
   const template = templateJson == null ? null : parseTemplateProject(templateJson);
   const templateLocalizer = template ? templateLocalizerKind(template, sources) : null;
-  return { dir, detect, projectJson, projectJsonFolder, sourceCount: sources.length, time: Date.now(), template, templateLocalizer };
+  const templateValues = template ? templateCodeValues(template, sources) : undefined;
+  return { dir, detect, projectJson, projectJsonFolder, sourceCount: sources.length, time: Date.now(), template, templateLocalizer, templateValues };
 }
 
 /**
  * The setup Setup starts from: the detected drive, localizer, and IMU use, with names from the robot's configuration;
  * Pedro Pathing 2.x's sub-mode as detected, and its robot mass from kinetic.project.json robot.massLb in kilograms.  A
  * starter template project starts from the localizer its code picks and the names its map gives, ahead of the guesses
- * from the robot's configuration.
+ * from the robot's configuration; when its code says `auto`, from the robot's published resolution (`published`,
+ * default: currentSetupResolution), else from those guesses.
  */
-export function initialSetup(read: ProjectRead | null, devices: readonly DeviceInfo[] | null): DriveSetup {
+export function initialSetup(read: ProjectRead | null, devices: readonly DeviceInfo[] | null, published?: Readonly<Record<string, SetupValue>> | null): DriveSetup {
   const d = read?.detect;
   const template = d?.profile === 'template' ? read?.template : null;
-  const localizer = (template && read?.templateLocalizer) || d?.localizer || (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders');
+  const guess: DriveLocalizerKind = d?.localizer || (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders');
+  const code = template ? read?.templateLocalizer : null;
+  const pub = code === 'auto' ? (published === undefined ? currentSetupResolution(read?.dir) : published) : null;
+  const localizer = code ? resolveLocalizer(code, (pub?.[TEMPLATE_SELECTORS.localizer] as string | undefined) ?? null, guess) : guess;
   const usesImu = template ? templateUsesImu(template.targets, localizer) : (d?.usesImu ?? false);
   const s = blankSetup(d?.drive ?? 'mecanum', localizer, usesImu);
   s.pedro2Mode = d?.pedro2Mode ?? null;
@@ -110,7 +133,15 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
 export function resolvedTargets(profile: ProfileId | null, setup: DriveSetup | null, read: ProjectRead | null): { targets: DriveTarget[]; unresolved: number } {
   const all = profileTargets(profile, setup, read?.template);
   if (!all.length) return { targets: [], unresolved: 0 };
-  const list = targetsFor(all, { drive: setup?.drive, localizer: setup?.localizer });
+  // A starter template's drive motor and pod selectors pick its custom-only fields (`when.driveMotor`, FB-L6).
+  const code = profile === 'template' ? read?.templateValues : undefined;
+  const pub = code ? currentSetupResolution(read?.dir) : null;
+  const list = targetsFor(all, {
+    drive: setup?.drive,
+    localizer: setup?.localizer,
+    driveMotor: code ? selectorValue(TEMPLATE_SELECTORS.driveMotor, code, pub) : null,
+    odometryPod: code ? selectorValue(TEMPLATE_SELECTORS.odometryPod, code, pub) : null,
+  });
   const r = resolveTargets(list, read?.detect.anchors ?? {});
   return { targets: r.targets, unresolved: r.unresolved.length };
 }
@@ -226,6 +257,27 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
   return out;
 }
 
+// ------------------------------------------------------------------------------------------------ the template's selection
+
+/**
+ * A starter template's catalog values for the PUSH_FORWARD and VMAX cross-check (KR 19): its drive motor, pod, wheel
+ * diameter, and gear ratio.  Null for other profiles, or when the template names no catalog motor and no known pod.
+ */
+export function templateCatalogRef(profile: ProfileId | null, read: ProjectRead | null | undefined): DriveCatalogRef | null {
+  if (profile !== 'template' || !read?.templateValues) return null;
+  return driveCatalogRef(read.templateValues, currentSetupResolution(read.dir), MOTORS);
+}
+
+/**
+ * One line for a template ticks field whose code holds 0 ("derive", design 2.6): what the robot runs.  Null for any
+ * other field or value.
+ */
+export function derivedCodeNote(read: ProjectRead | null | undefined, t: Pick<DriveTarget, 'id' | 'units'>, codeValue: unknown): string | null {
+  if (codeValue !== 0 || !isDerivedTicks(t.id) || !read?.templateValues) return null;
+  const e = effectiveTicks(t.id, read.templateValues, currentSetupResolution(read.dir), MOTORS);
+  return derivedTicksNote(e, t.units, (n) => String(Number(n.toPrecision(6))));
+}
+
 /** The analysis context for a run of `test` with these params. */
 export function analyzeContext(s: DrivePageState, targets: readonly DriveTarget[], params: Record<string, unknown>, extra: Partial<AnalyzeContext> = {}): AnalyzeContext {
   const setup = s.setup;
@@ -240,6 +292,7 @@ export function analyzeContext(s: DrivePageState, targets: readonly DriveTarget[
     ffUnits: ff === 'volts' ? 'volts' : 'power',
     imu: setup ? { logo: setup.imu.logo, usb: setup.imu.usb } : undefined,
     motorDirections: setup ? { fl: setup.motors.fl.direction, fr: setup.motors.fr.direction, bl: setup.motors.bl.direction, br: setup.motors.br.direction } : undefined,
+    catalog: templateCatalogRef(s.profile, s.project),
     params,
     ...extra,
   };

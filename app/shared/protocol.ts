@@ -1445,7 +1445,12 @@ export type DriveTestKind =
 export interface DriveMotorSpec { name: string; direction: 'FORWARD' | 'REVERSE' }
 /** A hub face, as RevHubOrientationOnRobot names it. */
 export type HubFacing = 'UP' | 'DOWN' | 'FORWARD' | 'BACKWARD' | 'LEFT' | 'RIGHT';
-export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory';
+/**
+ * A localizer, by the ids the starter template's Localizer.TYPE also uses (TEMPLATE-SPEC C15).  `auto` is the
+ * template's "use what the robot's configuration has" (FB-L5): the app resolves it to a concrete kind (the robot's last
+ * published resolution, else detection) before a drive test, so `auto` is never sent in DriveTestParams.
+ */
+export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory' | 'auto';
 
 /** TestStartCmd.params for a drive target (DRIVE-TUNING-SPEC §4.4).  Distances in inches, angles in radians. */
 export interface DriveTestParams {

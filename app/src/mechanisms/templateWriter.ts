@@ -14,6 +14,7 @@ import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { listText } from '../lib/text.ts';
 import { TEMPLATE_MAP_PATH, mechanismHardware, parseTemplateProject, type TemplateProject, type TemplateTarget } from '../lib/templateProject.ts';
+import { isDerivedTicks } from '../lib/templateSetup.ts';
 import {
   HOMING, TEMPLATE_SETPOINTS, constantValues, generateTemplateClass, hardwareConstant, homeTimeout, javaNumber, templateSetpointNames,
   type TemplateClassResult, type TemplateSection,
@@ -599,6 +600,10 @@ export function pathAPreviewRows(plan: ValuePlan, edits: readonly TargetEdit[], 
     else if (status === 'missing') message = r?.error ?? 'Not found in your code. Kinetic never adds a field.';
     else if (status === 'manual' || status === 'reference') message = r?.manualText ? `Type it yourself: ${r.manualText}` : (r?.error ?? 'Type it yourself.');
     else if (status === 'stale') message = 'The file changed since the preview.';
+    else if (status === 'ok' && e.id && isDerivedTicks(e.id) && Number(r?.current?.trim().replace(/[dDfF]$/, '')) === 0) {
+      // A ticks field at 0 means "derive" in the starter template (FB-L5): a measured value replaces the derived one.
+      message = 'Your code derives this from the selected motor (0). Kinetic writes the measured value, which then wins.';
+    }
     out.push({
       id: e.id ?? e.member,
       label: entry?.label ?? e.member,
