@@ -162,14 +162,17 @@ export function SettingsSnapshot({ devices }: { devices: DeviceInfo[] }) {
   return (
     <PanelCard icon="code" title="Settings snapshot" sub="Read a motor's or servo's settings from the robot, then copy them as Java">
       <div className="sp-col" style={{ gap: 14 }}>
-        <div className="row" style={{ gap: 10 }}>
-          <span aria-live="polite" data-snap-status={active && canSend ? 'on' : 'off'}>
-            {active && canSend ? <span className="badge ok">● Ready</span> : <span className="badge off">■ Off</span>}
-          </span>
-          <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
-            {gate ?? 'Reads one device once through the Device Tester. Nothing moves, and nothing is saved.'}
-          </span>
-        </div>
+        {/* the status row speaks for Read settings, so it shows only with a device to read (the empty states say the rest) */}
+        {devicesMsg && targets.length > 0 && (
+          <div className="row" style={{ gap: 10 }}>
+            <span aria-live="polite" data-snap-status={active && canSend ? 'on' : 'off'}>
+              {active && canSend ? <span className="badge ok">● Ready</span> : <span className="badge off">■ Off</span>}
+            </span>
+            <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
+              {gate ?? 'Reads one device once through the Device Tester. Nothing moves, and nothing is saved.'}
+            </span>
+          </div>
+        )}
         {body}
       </div>
     </PanelCard>
