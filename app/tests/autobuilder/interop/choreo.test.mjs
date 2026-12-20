@@ -10,7 +10,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultProject, defaultRobot, normalizeAuto, normalizePath, normalizeProject } from '../../../src/autobuilder/model.ts';
+import {
+  defaultProject, defaultRobot, isSampledPath, isValidName, normalizeAuto, normalizePath, normalizeProject, parsePathText, pathSource, serializePath,
+} from '../../../src/autobuilder/model.ts';
+import { IMPORT_ACCEPT, importToolsLabel, needsFieldOptions, planPathPlannerImport } from '../../../src/autobuilder/interop/index.ts';
 import { flipPath, fromPedro, rotationFromPedro } from '../../../src/autobuilder/math/frames.ts';
 import { generateTrajectory, pointAtT, samplePath, wrapDeg } from '../../../src/autobuilder/math/trajectory.ts';
 import { InteropError } from '../../../src/autobuilder/interop/report.ts';
@@ -570,4 +573,170 @@ test('traj: names are sanitized, a missing sample type is worked out, and unknow
   has(r.report.dropped, /copy of the robot config/, 'config');
   has(r.report.dropped, /^"color" has no Kinetic equivalent/, 'top key');
   has(r.report.dropped, /^Sample key "jerk" has no Kinetic equivalent/, 'sample key');
+});
+
+// ------------------------------------------------------------------------------------------------ the dialog (S5)
+
+const planOf = (sources, choice = {}, ctx = {}) => {
+  const base = ctx.project ?? defaultProject();
+  return planPathPlannerImport(sources, { sourceFieldSizeIn: base.fieldSizeIn, originCorner: 'redAudience', ...choice }, { project: base, taken: ctx.taken ?? (() => false) });
+};
+const src = (fileName, kind, json = read(fileName)) => ({ fileName, kind, json });
+const walkPaths = (c, out = []) => (c.type === 'path' ? out.push(c.path) : c.children?.forEach((k) => walkPaths(k, out)), out);
+
+test('dialog: Choreo files are offered, ask the field questions for trajectories, and name the tool', () => {
+  assert.match(IMPORT_ACCEPT, /\.chor\b/);
+  assert.match(IMPORT_ACCEPT, /\.traj\b/);
+  assert.equal(needsFieldOptions(['choreo-traj']), true);
+  assert.equal(needsFieldOptions(['choreo-project']), false);
+  assert.equal(importToolsLabel(['pp-path', 'pp-settings']), 'PathPlanner');
+  assert.equal(importToolsLabel(['choreo-traj', 'choreo-project']), 'Choreo');
+  assert.equal(importToolsLabel(['choreo-traj', 'pp-auto']), 'PathPlanner and Choreo');
+});
+
+test('dialog: a .chor and a .traj plan the robot settings and a read-only sampled path by default, with the deviation', () => {
+  const robot = { ...defaultRobot(), drivetrain: 'swerve' };
+  const base = { ...defaultProject(), robot };
+  const plan = planOf([src('S Curve.traj', 'choreo-traj'), src('Swerve Project.chor', 'choreo-project')], {}, { project: base });
+  assert.deepEqual(plan.files.map((f) => f.error), [null, null]);
+  assert.equal(plan.summary, '1 path and the robot settings');
+  assert.equal(plan.files[1].target, 'Robot settings in Project settings');
+  assert.equal(plan.project.robot.provenance.massLb, 'typed');
+  const [k] = plan.paths;
+  assert.equal(k.name, 'S Curve');
+  assert.equal(plan.files[0].target, 'Path “S Curve”');
+  assert.deepEqual(k.source, { tool: 'choreo', file: 'S Curve.traj', sampled: true });
+  assert.ok(isSampledPath(k) && k.waypoints.every((w) => w.locked === true));
+  const c = plan.files[0].choreo;
+  assert.equal(c.mode, 'sampled');
+  assert.ok(c.maxDeviationIn > 0 && c.maxDeviationIn <= c.toleranceIn && c.toleranceIn <= SAMPLED_TOLERANCE_IN + 1e-9);
+  assert.equal(plan.choreoMaxDeviationIn, c.maxDeviationIn);
+  assert.deepEqual(plan.notes, [], 'a swerve project gets no mecanum warning');
+
+  // re-fit by choice: editable anchors within the re-fit tolerance, fewer of them
+  const refit = planOf([src('S Curve.traj', 'choreo-traj')], { choreoMode: 'refit' }, { project: base });
+  const e = refit.paths[0];
+  assert.deepEqual(e.source, { tool: 'choreo', file: 'S Curve.traj', sampled: false });
+  assert.ok(!isSampledPath(e) && e.waypoints.every((w) => w.locked === undefined));
+  assert.ok(e.waypoints.length < k.waypoints.length);
+  assert.equal(refit.files[0].choreo.mode, 'refit');
+  assert.ok(refit.choreoMaxDeviationIn <= REFIT_TOLERANCE_IN);
+  has(refit.files[0].report.approximated, /^The re-fitted path stays within/, 'deviation line');
+
+  // no trajectory: no deviation
+  assert.equal(planOf([src('Swerve Project.chor', 'choreo-project')]).choreoMaxDeviationIn, null);
+});
+
+test('dialog: a split trajectory plans one path per part and a sequential auto; taken names are renamed and the auto follows', () => {
+  const taken = (kind, name) => (kind === 'path' && name === 'Two Parts.0') || (kind === 'auto' && name === 'Two Parts');
+  const plan = planOf([src('Two Parts.traj', 'choreo-traj')], {}, { taken });
+  assert.deepEqual(plan.paths.map((p) => p.name), ['Two Parts.0 2', 'Two Parts.1']);
+  assert.equal(plan.autos.length, 1);
+  assert.equal(plan.autos[0].name, 'Two Parts 2');
+  assert.deepEqual(walkPaths(plan.autos[0].command), ['Two Parts.0 2', 'Two Parts.1']);
+  assert.equal(plan.files[0].target, '2 paths and auto “Two Parts 2”');
+  assert.ok(plan.files[0].notes.some((n) => /already has a path named “Two Parts\.0”/.test(n.text)));
+  assert.ok(plan.files[0].notes.some((n) => /already has an auto named “Two Parts”/.test(n.text)));
+  assert.equal(plan.summary, '2 paths and 1 auto');
+  const n = normalizeAuto(JSON.parse(JSON.stringify(plan.autos[0])), plan.autos[0].name);
+  assert.ok(n.ok);
+  assert.deepEqual(n.value, plan.autos[0]);
+});
+
+test('dialog: a split trajectory with a 64-character name keeps valid part names, and a choreoAuto still finds its parts', () => {
+  const long = 'L'.repeat(64);
+  assert.equal(choreoSplitName(long, 0), `${'L'.repeat(62)}.0`);
+  assert.equal(choreoSplitName(`${'L'.repeat(60)} . x`, 12), `${'L'.repeat(60)}.12`, 'a cut ending in a space or dot is trimmed');
+  const ppAuto = { version: '2025.0', command: { type: 'sequential', data: { commands: [{ type: 'path', data: { pathName: `${long}.1` } }] } }, choreoAuto: true };
+  const plan = planOf([{ fileName: 'Run.auto', kind: 'pp-auto', json: ppAuto }, src(`${long}.traj`, 'choreo-traj', read('Two Parts.traj'))]);
+  assert.equal(plan.paths.length, 2);
+  for (const p of plan.paths) assert.ok(isValidName(p.name), p.name);
+  const run = plan.autos.find((a) => a.name === 'Run');
+  assert.deepEqual(walkPaths(run.command), [plan.paths[1].name]);
+  assert.deepEqual(plan.files[0].notes, []);
+});
+
+test('dialog: a PathPlanner choreoAuto is refused without its .traj files and follows them when they come along', () => {
+  const ppAuto = {
+    version: '2025.0',
+    command: {
+      type: 'sequential',
+      data: {
+        commands: [
+          { type: 'path', data: { pathName: 'Two Parts' } },
+          { type: 'named', data: { name: 'score' } },
+          { type: 'path', data: { pathName: 'Two Parts.1' } },
+          { type: 'path', data: { pathName: 'S Curve' } },
+          { type: 'path', data: { pathName: 'Swoop' } },
+        ],
+      },
+    },
+    resetOdom: true,
+    choreoAuto: true,
+  };
+  const alone = planOf([{ fileName: 'Choreo Run.auto', kind: 'pp-auto', json: ppAuto }]);
+  assert.match(alone.files[0].error, /^This auto runs Choreo trajectories \(choreoAuto\)\. Import it together with the Choreo \.traj files it uses\.$/);
+  assert.equal(alone.summary, '');
+  // a .traj that cannot be read does not count
+  const broken = planOf([{ fileName: 'Choreo Run.auto', kind: 'pp-auto', json: ppAuto }, { fileName: 'Bad.traj', kind: 'choreo-traj', json: { version: 7 } }]);
+  assert.match(broken.files[0].error, /Import it together with the Choreo \.traj files/);
+  assert.match(broken.files[1].error, /version 7 is not one Kinetic reads/);
+
+  const taken = (kind, name) => kind === 'path' && name === 'S Curve';
+  const plan = planOf(
+    [{ fileName: 'Choreo Run.auto', kind: 'pp-auto', json: ppAuto }, src('Two Parts.traj', 'choreo-traj'), src('S Curve.traj', 'choreo-traj')],
+    {},
+    { taken },
+  );
+  const run = plan.autos.find((a) => a.name === 'Choreo Run');
+  assert.ok(run, 'the Choreo auto is imported');
+  // a whole split trajectory becomes its parts in order; a part and a renamed trajectory follow the imported names
+  assert.deepEqual(run.command.children[0], { type: 'sequential', children: [{ type: 'path', path: 'Two Parts.0' }, { type: 'path', path: 'Two Parts.1' }] });
+  assert.deepEqual(walkPaths(run.command), ['Two Parts.0', 'Two Parts.1', 'Two Parts.1', 'S Curve 2', 'Swoop']);
+  const notes = plan.files[0].notes;
+  assert.ok(notes.some((n) => n.level === 'warn' && /“Swoop”/.test(n.text) && !/Two Parts|S Curve/.test(n.text)), 'only the missing trajectory is named');
+  assert.deepEqual(plan.autos.map((a) => a.name).sort(), ['Choreo Run', 'Two Parts']);
+  const n = normalizeAuto(JSON.parse(JSON.stringify(run)), run.name);
+  assert.ok(n.ok);
+  assert.deepEqual(n.value, run);
+});
+
+test('dialog: on a mecanum project the Choreo warning shows once for the whole import, not in every report', () => {
+  const plan = planOf([src('S Curve.traj', 'choreo-traj'), src('Two Parts.traj', 'choreo-traj'), src('Swerve Project.chor', 'choreo-project')]);
+  assert.equal(defaultRobot().drivetrain, 'mecanum');
+  assert.deepEqual(plan.notes, [{ level: 'warn', text: MECANUM_WARNING }]);
+  for (const f of plan.files) assert.ok(!f.report.approximated.includes(MECANUM_WARNING), f.fileName);
+  // a tank .chor first makes the project tank: no warning for its trajectories
+  const tank = planOf([src('Tank Arc.traj', 'choreo-traj'), src('Tank Project.chor', 'choreo-project')]);
+  assert.deepEqual(tank.notes, []);
+  assert.equal(tank.project.robot.drivetrain, 'tank');
+  // settings.json and a .chor in one import: the .chor is read second and says so
+  const both = planOf([src('Swerve Project.chor', 'choreo-project'), { fileName: 'settings.json', kind: 'pp-settings', json: JSON.parse(readFileSync(join(FIX, '..', 'pathplanner', 'settings.json'), 'utf8')) }]);
+  assert.ok(both.files[0].notes.some((n) => /also sets the robot settings/.test(n.text)));
+  assert.deepEqual(both.files[1].notes, []);
+});
+
+test('a sampled path keeps `source` through save and load; a path without it serializes as before', () => {
+  const { kpath } = importTraj(read('S Curve.traj'), { ...PEDRO, name: 'S Curve' });
+  const text = serializePath(kpath);
+  const back = parsePathText(text, 'S Curve');
+  assert.ok(back.ok, back.ok ? '' : back.error);
+  assert.deepEqual(back.value.source, { tool: 'choreo', file: 'S Curve.traj', sampled: true });
+  assert.ok(isSampledPath(back.value));
+  assert.equal(serializePath(back.value), text);
+  const keys = Object.keys(JSON.parse(text));
+  assert.equal(keys[keys.length - 1], 'source', 'written last, after the keys every path has');
+  // without source: no key, and a broken one is dropped
+  const { source, ...plain } = kpath;
+  assert.ok(!('source' in JSON.parse(serializePath(plain))));
+  assert.equal(pathSource(plain), null);
+  for (const bad of ['choreo', { file: 'x.traj', sampled: true }, { tool: '', file: 'x', sampled: true }, { tool: 'choreo', sampled: true }]) {
+    const r = normalizePath({ ...JSON.parse(text), source: bad }, 'S Curve');
+    assert.ok(r.ok);
+    assert.equal('source' in r.value, false, JSON.stringify(bad));
+  }
+  // sampled must be true to be read-only
+  const r = normalizePath({ ...JSON.parse(text), source: { tool: 'choreo', file: 'x.traj', sampled: 'yes' } }, 'S Curve');
+  assert.deepEqual(r.value.source, { tool: 'choreo', file: 'x.traj', sampled: false });
+  assert.ok(source);
 });

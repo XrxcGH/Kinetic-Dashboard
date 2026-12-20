@@ -38,6 +38,7 @@ import {
   detectImportKind,
   IMPORT_ACCEPT,
   importKindProblem,
+  importToolsLabel,
   isKineticKind,
   planPathPlannerImport,
   type ImportFieldChoice,
@@ -571,7 +572,7 @@ export async function takeRobotCopy(key: HistoryKey): Promise<boolean> {
     const { kind, name } = parseFileKey(key);
     const p = parseDocText(kind, raw, name);
     if (!p.ok) throw new Error(p.error);
-    if (kind === 'path') st().editPath(name, () => p.value as KPath, { select: { kind: 'none' } });
+    if (kind === 'path') st().editPath(name, () => p.value as KPath, { select: { kind: 'none' }, replace: true });
     else st().editAuto(name, () => p.value as KAuto, { select: { kind: 'none' } });
     return true;
   });
@@ -823,7 +824,7 @@ async function importKineticText(fileName: string, text: string): Promise<void> 
     notify(`${name} is drawn in the ${(doc as KPath).frame === 'ftc' ? 'FTC' : 'Pedro'} frame; the project uses the other one. It is converted when the robot runs it.`, 'info');
 }
 
-/** The PathPlanner files waiting in the import dialog (panels/ImportDialog.tsx), or null when it is closed. */
+/** The PathPlanner and Choreo files waiting in the import dialog (panels/ImportDialog.tsx), or null when it is closed. */
 export const useImportRequest = create<{ id: number; sources: ImportSource[] | null }>(() => ({ id: 0, sources: null }));
 
 export function closeImport(): void {
@@ -860,14 +861,16 @@ export function applyImport(sources: readonly ImportSource[], choice: ImportFiel
   }
   const open = firstAuto ?? firstPath;
   if (open) st().setActive(open);
-  notify(`Imported ${plan.summary} from PathPlanner. Save to keep ${files === 1 && !plan.project ? 'it' : 'them'}.`, 'ok');
+  notify(`Imported ${plan.summary} from ${importToolsLabel(sources.map((x) => x.kind))}. Save to keep ${files === 1 && !plan.project ? 'it' : 'them'}.`, 'ok');
   return true;
 }
 
 /**
  * Imports the picked files: Kinetic files (.kpath, .kauto, kinetic.project.json) one by one as before; PathPlanner
- * files (.path, .auto, settings.json, navgrid.json) together through the import dialog, which asks how PathPlanner's
- * field sits on the project's and shows what each file becomes before anything changes (INTEROP-SPEC §6.7).
+ * files (.path, .auto, settings.json, navgrid.json) and Choreo files (.chor, .traj) together through the import dialog,
+ * which asks how the source field sits on the project's (and how Choreo trajectories come in) and shows what each file
+ * becomes before anything changes (INTEROP-SPEC §6.7).  A PathPlanner auto with choreoAuto: true needs its .traj files
+ * in the same import.
  */
 export async function importFile(): Promise<void> {
   const files = await pickFiles(IMPORT_ACCEPT);
@@ -1017,7 +1020,7 @@ function restoreDrafts(d: Drafts): void {
     const r = parseDocText(f.kind, f.text, f.name);
     if (!r.ok) continue;
     if (st().files[key]) {
-      if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath);
+      if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath, { replace: true });
       else st().editAuto(f.name, () => r.value as KAuto);
     } else st().addFile({ kind: f.kind, name: f.name, doc: r.value, savedJson: null, origin: 'new' });
     restored++;

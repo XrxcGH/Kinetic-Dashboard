@@ -1687,3 +1687,48 @@ button.ab-cmd-chev:hover {
 .ab-import-converted[open] > summary {
   margin-bottom: 2px;
 }
+
+/* ---------------------------------------------------------------- Choreo import and sampled paths (item 11 S5) */
+.ab-import-mode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.ab-import-mode .hint {
+  margin: 0;
+  line-height: 1.45;
+}
+.ab-sampled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ab-sampled h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.ab-sampled p {
+  margin: 0;
+  color: var(--text-2);
+}
+.ab-sampled .btn {
+  align-self: flex-start;
+}
+.ab-readonly {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

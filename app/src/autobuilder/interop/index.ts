@@ -1,16 +1,22 @@
-// What an imported file is, and the plan of a PathPlanner import (INTEROP-SPEC §6.7, item 11 S4).  The Auto Builder's
-// importFile (io.ts) sorts the picked files with detectImportKind: Kinetic files keep their own import, PathPlanner
-// files go to the import dialog (panels/ImportDialog.tsx), which shows planPathPlannerImport's result (the field
-// mapping options, then each file's report) before anything changes.  Pure: no DOM, no store, no I/O (node --test runs
-// it by type stripping, so erasable TypeScript only).
+// What an imported file is, and the plan of a PathPlanner or Choreo import (INTEROP-SPEC §6.7, item 11 S4 and S5).  The
+// Auto Builder's importFile (io.ts) sorts the picked files with detectImportKind: Kinetic files keep their own import,
+// PathPlanner and Choreo files go to the import dialog (panels/ImportDialog.tsx), which shows planPathPlannerImport's
+// result (the field mapping options, then each file's report) before anything changes.  Pure: no DOM, no store, no I/O
+// (node --test runs it by type stripping, so erasable TypeScript only).
 //
 // Taken names: a path or auto whose name is already in the project (or earlier in the same import) gets the existing
 // rename treatment of importFile (store.ts uniqueName: "Name 2", "Name 3", ...), never an overwrite, and the autos of the
 // same import follow the renamed paths.
-import type { KAuto, KKeepOut, KPath, KProject } from '@shared/protocol';
+//
+// Choreo: a .chor sets the robot settings like PathPlanner's settings.json; a .traj becomes a read-only sampled path or
+// a path re-fit to editable anchors (the dialog's choice, with the largest distance from Choreo's samples shown), one
+// path per split plus a sequential auto for a split trajectory.  A PathPlanner auto with choreoAuto: true names Choreo
+// trajectories ("<name>", or "<name>.<k>" for split k), so it is imported only together with its .traj files.
+import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/protocol';
 import { baseName } from '../../lib/paths.ts';
 import { listText } from '../../lib/text.ts';
 import type { FileKind } from '../model.ts';
+import { MECANUM_WARNING, importChor, importTraj } from './choreo.ts';
 import { importAuto, importNavgrid, importPath, importSettings, type PPFieldOptions, type PPOriginCorner } from './pathplanner.ts';
 import { emptyReport, InteropError, plural, type ImportReport } from './report.ts';
 
@@ -28,8 +34,8 @@ export type ImportKind =
   | 'choreo-traj'
   | 'unknown';
 
-/** The file picker's filter: Kinetic, PathPlanner (.path, .auto, settings.json, navgrid.json), and JSON. */
-export const IMPORT_ACCEPT = '.kpath,.kauto,.path,.auto,.json,application/json';
+/** The file picker's filter: Kinetic, PathPlanner (.path, .auto, settings.json, navgrid.json), Choreo (.chor, .traj), and JSON. */
+export const IMPORT_ACCEPT = '.kpath,.kauto,.path,.auto,.chor,.traj,.json,application/json';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -78,9 +84,18 @@ export function isKineticKind(kind: ImportKind): kind is 'kinetic-path' | 'kinet
   return kind === 'kinetic-path' || kind === 'kinetic-auto' || kind === 'kinetic-project';
 }
 
-/** True when the dialog must ask how PathPlanner's field sits on the project's (paths, autos, and navgrids). */
+/** True when the dialog must ask how the source field sits on the project's (paths, autos, navgrids, and trajectories). */
 export function needsFieldOptions(kinds: readonly ImportKind[]): boolean {
-  return kinds.some((k) => k === 'pp-path' || k === 'pp-auto' || k === 'pp-navgrid');
+  return kinds.some((k) => k === 'pp-path' || k === 'pp-auto' || k === 'pp-navgrid' || k === 'choreo-traj');
+}
+
+const isChoreoKind = (k: ImportKind) => k === 'choreo-project' || k === 'choreo-traj';
+const isPathPlannerKind = (k: ImportKind) => k === 'pp-path' || k === 'pp-auto' || k === 'pp-settings' || k === 'pp-navgrid';
+
+/** The tools the files come from, for the dialog's words: "PathPlanner", "Choreo", or "PathPlanner and Choreo". */
+export function importToolsLabel(kinds: readonly ImportKind[]): string {
+  const tools = [kinds.some(isPathPlannerKind) || !kinds.some(isChoreoKind) ? 'PathPlanner' : '', kinds.some(isChoreoKind) ? 'Choreo' : ''].filter(Boolean);
+  return listText(tools);
 }
 
 // ------------------------------------------------------------------------------------------------ plan
@@ -93,11 +108,16 @@ export interface ImportSource {
   json: unknown;
 }
 
-/** The dialog's two questions; the frame and the project's field size come from the project. */
+/** How a Choreo trajectory comes in: read-only on its samples, or re-fit to editable anchors. */
+export type ChoreoImportMode = 'sampled' | 'refit';
+
+/** The dialog's questions; the frame and the project's field size come from the project. */
 export interface ImportFieldChoice {
-  /** PathPlanner's field side, inches. */
+  /** The source tool's field side, inches. */
   sourceFieldSizeIn: number;
   originCorner: PPOriginCorner;
+  /** Choreo trajectories: 'sampled' (default) or 'refit'. */
+  choreoMode?: ChoreoImportMode;
 }
 
 export interface ImportContext {
@@ -121,6 +141,8 @@ export interface ImportFileOutcome {
   /** Renames and missing paths, shown above the report. */
   notes: ImportNote[];
   error: string | null;
+  /** A Choreo trajectory: how it came in and the largest distance between Choreo's samples and the Kinetic path. */
+  choreo?: { mode: ChoreoImportMode; maxDeviationIn: number; toleranceIn: number };
 }
 
 export interface ImportPlan {
@@ -131,26 +153,54 @@ export interface ImportPlan {
   files: ImportFileOutcome[];
   /** "2 paths, 1 auto, and the robot settings"; empty when nothing would be imported. */
   summary: string;
+  /** Warnings about the whole import (Choreo on a mecanum or X-drive robot), shown once above the files. */
+  notes: ImportNote[];
+  /** The largest distance between Choreo's samples and the imported paths, inches; null without a Choreo trajectory. */
+  choreoMaxDeviationIn: number | null;
 }
 
-const KIND_ORDER: ImportKind[] = ['pp-settings', 'pp-path', 'pp-auto', 'pp-navgrid'];
+const KIND_ORDER: ImportKind[] = ['pp-settings', 'choreo-project', 'pp-path', 'choreo-traj', 'pp-auto', 'pp-navgrid'];
+
+/** A path step of a Choreo auto that names a whole split trajectory; replaced by its parts in order. */
+const WHOLE_TRAJ = '\u0000choreo:';
+
+/** Path steps that name a whole split trajectory become a sequential group of its parts. */
+function expandWholeTrajectories(c: KCommandNode, parts: Record<string, string[]>): KCommandNode {
+  if (c.type === 'path') {
+    if (!c.path.startsWith(WHOLE_TRAJ)) return c;
+    const names = parts[c.path.slice(WHOLE_TRAJ.length)] ?? [];
+    return names.length === 1 ? { type: 'path', path: names[0] } : { type: 'sequential', children: names.map((path) => ({ type: 'path', path })) };
+  }
+  if (c.type === 'sequential' || c.type === 'parallel' || c.type === 'race' || c.type === 'deadline')
+    return { type: c.type, children: c.children.map((k) => expandWholeTrajectories(k, parts)) };
+  return c;
+}
+
+function pathRefsOf(c: KCommandNode, out: string[] = []): string[] {
+  if (c.type === 'path') {
+    if (!out.includes(c.path)) out.push(c.path);
+  } else if (c.type === 'sequential' || c.type === 'parallel' || c.type === 'race' || c.type === 'deadline') for (const k of c.children) pathRefsOf(k, out);
+  return out;
+}
+
+/** The report without the mecanum warning (the plan shows it once for the whole import). */
+const withoutMecanum = (r: ImportReport): ImportReport => ({ ...r, approximated: r.approximated.filter((l) => l !== MECANUM_WARNING) });
 
 const stemOf = (fileName: string) => baseName(fileName).replace(/\.[^.]+$/, '');
 
 /** Why a file of this kind is not part of a PathPlanner import, or null when it is. */
 export function importKindProblem(kind: ImportKind): string | null {
   if (KIND_ORDER.includes(kind)) return null;
-  if (kind === 'choreo-project' || kind === 'choreo-traj') return 'Choreo files cannot be imported yet.';
   if (isKineticKind(kind)) return 'Kinetic files are imported on their own.';
-  return 'Kinetic does not recognize this file. It imports .kpath, .kauto, and kinetic.project.json files, and PathPlanner .path, .auto, settings.json, and navgrid.json files.';
+  return 'Kinetic does not recognize this file. It imports .kpath, .kauto, and kinetic.project.json files, PathPlanner .path, .auto, settings.json, and navgrid.json files, and Choreo .chor and .traj files.';
 }
 
 const errText = (e: unknown) => (e instanceof InteropError || e instanceof Error ? e.message : String(e));
 
 /**
- * Converts the PathPlanner files of an import into Kinetic paths, autos, and project changes, with one outcome per
- * file in the order picked.  settings.json is read first (the robot block the others see), then the paths (so the
- * autos follow renamed paths), then the autos and navgrids.  Nothing is applied here.
+ * Converts the PathPlanner and Choreo files of an import into Kinetic paths, autos, and project changes, with one
+ * outcome per file in the order picked.  settings.json and .chor are read first (the robot block the others see), then
+ * the paths and trajectories (so the autos follow renamed paths), then the autos and navgrids.  Nothing is applied here.
  */
 export function planPathPlannerImport(sources: readonly ImportSource[], choice: ImportFieldChoice, ctx: ImportContext): ImportPlan {
   const base = ctx.project;
@@ -163,6 +213,8 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   const outcomes = new Map<ImportSource, ImportFileOutcome>();
   let robotSet = false;
   let keepOutsAdded = 0;
+  let mecanum = false;
+  let choreoMaxDeviationIn: number | null = null;
 
   const unique = (kind: FileKind, name: string): string => {
     const free = (n: string) => !ctx.taken(kind, n) && !used[kind].has(n);
@@ -185,6 +237,10 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   });
   // PathPlanner path name (the file stem) to the Kinetic path name it is imported as.
   const pathNames: Record<string, string> = {};
+  // Choreo trajectory names as PathPlanner's Choreo autos write them: "<name>" (a split one: a marker that expands to
+  // its parts) and "<name>.<k>" for split k, to the Kinetic path names.
+  const choreoNames: Record<string, string> = {};
+  const choreoParts: Record<string, string[]> = {};
 
   for (const s of ordered) {
     const o = outcome(s);
@@ -211,6 +267,47 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
         robotSet = true;
         o.report = r.report;
         o.target = 'Robot settings in Project settings';
+      } else if (s.kind === 'choreo-project') {
+        const r = importChor(s.json, { base: project.robot });
+        if (robotSet) o.notes.push({ level: 'info', text: "Another file of this import also sets the robot settings; where both set a value, this file's value is used." });
+        project = { ...project, robot: r.robot };
+        changed = true;
+        robotSet = true;
+        mecanum = mecanum || r.mecanumWarning;
+        o.report = withoutMecanum(r.report);
+        o.target = 'Robot settings in Project settings';
+      } else if (s.kind === 'choreo-traj') {
+        const stem = stemOf(s.fileName);
+        const r = importTraj(s.json, {
+          ...field,
+          name: stem,
+          file: baseName(s.fileName),
+          mode: choice.choreoMode === 'refit' ? 'refit' : 'sampled',
+          drivetrain: project.robot.drivetrain,
+        });
+        const renamed: Record<string, string> = {};
+        r.kpaths.forEach((k, i) => {
+          const name = unique('path', k.name);
+          if (name !== k.name) o.notes.push(renamedNote('path', k.name, name));
+          renamed[k.name] = name;
+          paths.push({ ...k, name });
+          // Split i is "<name>.<i>" in PathPlanner's Choreo autos, whatever Kinetic names it.
+          if (r.kpaths.length > 1) choreoNames[`${stem}.${i}`] = name;
+        });
+        const finals = r.kpaths.map((k) => renamed[k.name]);
+        choreoParts[stem] = finals;
+        choreoNames[stem] = finals.length === 1 ? finals[0] : `${WHOLE_TRAJ}${stem}`;
+        let autoName: string | null = null;
+        if (r.kauto) {
+          autoName = unique('auto', r.kauto.name);
+          if (autoName !== r.kauto.name) o.notes.push(renamedNote('auto', r.kauto.name, autoName));
+          autos.push({ ...r.kauto, name: autoName, command: { type: 'sequential', children: finals.map((path) => ({ type: 'path', path })) } });
+        }
+        mecanum = mecanum || r.mecanumWarning;
+        o.report = withoutMecanum(r.report);
+        o.choreo = { mode: r.mode, maxDeviationIn: r.maxDeviationIn, toleranceIn: r.toleranceIn };
+        choreoMaxDeviationIn = Math.max(choreoMaxDeviationIn ?? 0, r.maxDeviationIn);
+        o.target = autoName ? `${plural(finals.length, 'path')} and auto “${autoName}”` : `Path “${finals[0]}”`;
       } else if (s.kind === 'pp-path') {
         const ppName = stemOf(s.fileName);
         const r = importPath(s.json, { ...field, name: ppName });
@@ -256,15 +353,17 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
     if (o.error || o.target || (s.kind !== 'pp-auto' && s.kind !== 'pp-navgrid')) continue;
     try {
       if (s.kind === 'pp-auto') {
-        const r = importAuto(s.json, { ...field, name: stemOf(s.fileName), pathNames });
-        if (r.choreoAuto) {
-          o.error = 'This auto runs Choreo trajectories (choreoAuto), which cannot be imported yet.';
+        const choreoAuto = !!s.json && typeof s.json === 'object' && (s.json as Record<string, unknown>).choreoAuto === true;
+        if (choreoAuto && !Object.keys(choreoParts).length) {
+          o.error = 'This auto runs Choreo trajectories (choreoAuto). Import it together with the Choreo .traj files it uses.';
           continue;
         }
+        const r = importAuto(s.json, { ...field, name: stemOf(s.fileName), pathNames: choreoAuto ? choreoNames : pathNames });
+        const command = choreoAuto ? (expandWholeTrajectories(r.kauto.command, choreoParts) as KAuto['command']) : r.kauto.command;
         const name = unique('auto', r.kauto.name);
         if (name !== r.kauto.name) o.notes.push(renamedNote('auto', r.kauto.name, name));
-        autos.push({ ...r.kauto, name });
-        const missing = r.pathRefs.filter((n) => !knownPath(n));
+        autos.push({ ...r.kauto, name, command });
+        const missing = pathRefsOf(command).filter((n) => !knownPath(n));
         if (missing.length)
           o.notes.push({
             level: 'warn',
@@ -303,5 +402,6 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   if (autos.length) parts.push(plural(autos.length, 'auto'));
   if (robotSet) parts.push('the robot settings');
   if (keepOutsAdded) parts.push(plural(keepOutsAdded, 'no-go area'));
-  return { paths, autos, project: changed ? project : null, files: sources.map((s) => outcomes.get(s)!), summary: listText(parts) };
+  const notes: ImportNote[] = mecanum ? [{ level: 'warn', text: MECANUM_WARNING }] : [];
+  return { paths, autos, project: changed ? project : null, files: sources.map((s) => outcomes.get(s)!), summary: listText(parts), notes, choreoMaxDeviationIn };
 }

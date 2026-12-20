@@ -459,8 +459,9 @@ test('io dispatch: detectImportKind sorts Kinetic, PathPlanner, Choreo, and unkn
   ];
   for (const [name, json, kind] of cases) assert.equal(detectImportKind(name, json), kind, name);
   assert.equal(importKindProblem('pp-path'), null);
-  assert.match(importKindProblem('choreo-traj'), /Choreo/);
-  assert.match(importKindProblem('unknown'), /PathPlanner \.path, \.auto, settings\.json, and navgrid\.json/);
+  assert.equal(importKindProblem('choreo-traj'), null);
+  assert.equal(importKindProblem('choreo-project'), null);
+  assert.match(importKindProblem('unknown'), /PathPlanner \.path, \.auto, settings\.json, and navgrid\.json files, and Choreo \.chor and \.traj files/);
   assert.equal(needsFieldOptions(['pp-settings']), false);
   assert.equal(needsFieldOptions(['pp-settings', 'pp-navgrid']), true);
 });
@@ -506,7 +507,7 @@ test('io dispatch: a synthetic PathPlanner project plans paths, autos, and proje
   assert.ok(byName['Two Piece.auto'].notes.some((n) => n.level === 'warn' && /“Park near side”/.test(n.text)), 'missing path note');
   normalizedSame('auto', auto);
 
-  // Choreo files are refused with a plain sentence (item 11 S5 adds them)
+  // an unreadable .traj, and a Choreo auto with no readable .traj in the import, are refused with a plain sentence (S5)
   assert.match(byName['Choreo Run.auto'].error, /Choreo/);
   assert.match(byName['Swoop.traj'].error, /Choreo/);
   assert.equal(byName['Choreo Run.auto'].target, null);

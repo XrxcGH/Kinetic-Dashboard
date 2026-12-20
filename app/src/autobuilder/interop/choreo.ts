@@ -58,9 +58,12 @@ export const MIN_TRAVEL_IN = 0.5;
 export const MECANUM_WARNING =
   "Choreo plans for swerve and differential drives, and whether its swerve model fits a mecanum or X-drive robot is not confirmed: run imported paths in the simulator and at low speed before trusting them on the robot.";
 
-/** The Kinetic path name of split k (0-based) of a trajectory: "<name>.<k>", the name PathPlanner's Choreo autos use. */
+/**
+ * The Kinetic path name of split k (0-based) of a trajectory: "<name>.<k>", the name PathPlanner's Choreo autos use.
+ * Names are at most 64 characters (model.ts isValidName), so a long name is cut to fit its number.
+ */
 export function choreoSplitName(name: string, k: number): string {
-  return `${name}.${k}`;
+  return `${name.slice(0, 64 - 1 - String(k).length).replace(/[ .]+$/, '')}.${k}`;
 }
 
 /** True for a drivetrain Choreo does not model directly (mecanum, X-drive). */

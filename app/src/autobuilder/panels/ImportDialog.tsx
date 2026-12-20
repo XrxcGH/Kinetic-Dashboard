@@ -1,12 +1,15 @@
-// Import from PathPlanner (INTEROP-SPEC §6.7, item 11 S4): the dialog io.ts importFile opens for PathPlanner files.
-// First the source field (its size and the corner its origin sits on; the project's frame and field size are used for
-// the result), then what each file becomes with its report (converted, approximated, and dropped), then Import, which
-// adds the files to the editor unsaved and changes the project in one undoable edit.  Nothing changes before Import.
+// Import from PathPlanner and Choreo (INTEROP-SPEC §6.7, item 11 S4 and S5): the dialog io.ts importFile opens for
+// PathPlanner and Choreo files.  First the source field (its size and the corner its origin sits on; the project's frame
+// and field size are used for the result), then what each file becomes with its report (converted, approximated, and
+// dropped), then Import, which adds the files to the editor unsaved and changes the project in one undoable edit.
+// Choreo trajectories come in "Sampled, read-only" or "Re-fit to editable anchors", chosen on the report step with the
+// largest distance from Choreo's samples shown.  Nothing changes before Import.
 import { useMemo, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { applyImport, closeImport, importPlan, useImportRequest } from '../io';
-import type { ImportFieldChoice, ImportFileOutcome, ImportKind, ImportSource } from '../interop/index';
-import { needsFieldOptions } from '../interop/index';
+import { REFIT_TOLERANCE_IN } from '../interop/choreo';
+import type { ChoreoImportMode, ImportFieldChoice, ImportFileOutcome, ImportKind, ImportSource } from '../interop/index';
+import { importToolsLabel, needsFieldOptions } from '../interop/index';
 import { IN_PER_M, PP_CORNER_TURN_DEG, type PPOriginCorner } from '../interop/pathplanner';
 import { useAutoBuilder } from '../store';
 import { Msg, NumberField, Segmented } from './controls';
@@ -27,7 +30,17 @@ const KIND_WORDS: Partial<Record<ImportKind, string>> = {
   'pp-auto': 'Auto',
   'pp-settings': 'Robot settings',
   'pp-navgrid': 'Navgrid',
+  'choreo-project': 'Robot settings',
+  'choreo-traj': 'Trajectory',
 };
+
+const CHOREO_MODES: { value: ChoreoImportMode; label: string }[] = [
+  { value: 'sampled', label: 'Sampled, read-only' },
+  { value: 'refit', label: 'Re-fit to editable anchors' },
+];
+
+/** A distance in inches: 3 decimals, or 4 below 0.01 in (so 0.0004 does not read as 0). */
+const inches = (n: number) => `${Math.round(n * 10 ** (n > 0 && n < 0.01 ? 4 : 3)) / 10 ** (n > 0 && n < 0.01 ? 4 : 3)} in`;
 
 export function ImportHost() {
   const req = useImportRequest();
@@ -39,9 +52,12 @@ function ImportDialog({ sources }: { sources: ImportSource[] }) {
   const projectSize = useAutoBuilder((s) => s.project.fieldSizeIn);
   const project = useAutoBuilder((s) => s.project);
   const files = useAutoBuilder((s) => s.files);
-  const askField = needsFieldOptions(sources.map((s) => s.kind));
+  const kinds = sources.map((s) => s.kind);
+  const askField = needsFieldOptions(kinds);
+  const tools = importToolsLabel(kinds);
+  const hasTraj = kinds.includes('choreo-traj');
   const [stage, setStage] = useState<'field' | 'report'>(askField ? 'field' : 'report');
-  const [choice, setChoice] = useState<ImportFieldChoice>(() => lastChoice ?? { sourceFieldSizeIn: projectSize, originCorner: 'redAudience' });
+  const [choice, setChoice] = useState<ImportFieldChoice>(() => lastChoice ?? { sourceFieldSizeIn: projectSize, originCorner: 'redAudience', choreoMode: 'sampled' });
   // The plan follows the project and the file list (taken names), which the dialog does not change itself.
   const plan = useMemo(() => (stage === 'report' ? importPlan(sources, choice) : null), [stage, sources, choice, project, files]);
 
@@ -52,7 +68,7 @@ function ImportDialog({ sources }: { sources: ImportSource[] }) {
 
   return (
     <Modal
-      title="Import from PathPlanner"
+      title={`Import from ${tools}`}
       onClose={closeImport}
       width="min(760px, 94vw)"
       actions={
@@ -85,14 +101,20 @@ function ImportDialog({ sources }: { sources: ImportSource[] }) {
     >
       <div className="ab-import" data-import-stage={stage}>
         {stage === 'field' ? (
-          <FieldStep sources={sources} choice={choice} projectSize={projectSize} onChange={setChoice} />
+          <FieldStep sources={sources} tools={tools} choice={choice} projectSize={projectSize} onChange={setChoice} />
         ) : (
           plan && (
             <>
+              {hasTraj && <ChoreoModeChoice mode={choice.choreoMode ?? 'sampled'} deviationIn={plan.choreoMaxDeviationIn} onChange={(m) => setChoice({ ...choice, choreoMode: m })} />}
               <p className="ab-import-lead" role="status">
                 {plan.summary ? `Kinetic will add ${plan.summary}.` : 'Nothing in these files can be imported.'}
                 {plan.project && ' The project settings change in one step, so Undo brings them back.'}
               </p>
+              {plan.notes.map((n, i) => (
+                <Msg key={i} kind={n.level}>
+                  {n.text}
+                </Msg>
+              ))}
               {plan.files.map((f, i) => (
                 <FileReport key={`${i}:${f.fileName}`} f={f} />
               ))}
@@ -106,15 +128,17 @@ function ImportDialog({ sources }: { sources: ImportSource[] }) {
 
 // ------------------------------------------------------------------------------------------------ field step
 
-function FieldStep(p: { sources: ImportSource[]; choice: ImportFieldChoice; projectSize: number; onChange(c: ImportFieldChoice): void }) {
+function FieldStep(p: { sources: ImportSource[]; tools: string; choice: ImportFieldChoice; projectSize: number; onChange(c: ImportFieldChoice): void }) {
   const { choice } = p;
   const meters = Math.round((choice.sourceFieldSizeIn / IN_PER_M) * 1000) / 1000;
   const navgrid = p.sources.some((s) => s.kind === 'pp-navgrid');
+  const both = p.tools.includes(' and ');
   return (
     <>
       <p className="ab-import-lead">
-        PathPlanner measures positions in meters from one corner of its own field. Tell Kinetic how that field sits on this project&apos;s field, so the
-        paths land in the right place.
+        {both
+          ? `${p.tools} measure positions in meters from one corner of their own field. Tell Kinetic how that field sits on this project's field, so the paths land in the right place.`
+          : `${p.tools} measures positions in meters from one corner of its own field. Tell Kinetic how that field sits on this project's field, so the paths land in the right place.`}
       </p>
       <ul className="ab-import-files" aria-label="Files to import">
         {p.sources.map((s, i) => (
@@ -127,7 +151,7 @@ function FieldStep(p: { sources: ImportSource[]; choice: ImportFieldChoice; proj
       <div className="ab-import-field">
         <div className="ab-import-controls">
           <NumberField
-            label="PathPlanner field size"
+            label={both ? 'Source field size' : `${p.tools} field size`}
             value={choice.sourceFieldSizeIn}
             unit="in"
             min={1}
@@ -138,7 +162,7 @@ function FieldStep(p: { sources: ImportSource[]; choice: ImportFieldChoice; proj
             hint={`${meters} m a side. This project's field is ${Math.round(p.projectSize * 1000) / 1000} in; a field of another size is lined up at the centers.`}
           />
           <Segmented<PPOriginCorner>
-            label="PathPlanner's origin corner"
+            label={both ? 'Origin corner' : `${p.tools}'s origin corner`}
             value={choice.originCorner}
             options={CORNERS}
             columns={2}
@@ -205,6 +229,23 @@ function CornerDiagram({ corner }: { corner: PPOriginCorner }) {
 }
 
 // ------------------------------------------------------------------------------------------------ report step
+
+/** How Choreo trajectories come in, with the largest distance from Choreo's samples for the chosen way. */
+function ChoreoModeChoice(p: { mode: ChoreoImportMode; deviationIn: number | null; onChange(m: ChoreoImportMode): void }) {
+  const what =
+    p.mode === 'sampled'
+      ? "Keeps Choreo's samples as locked waypoints, so the paths are read-only until you re-fit them in the Inspector."
+      : `Fits the fewest waypoints that stay within ${inches(REFIT_TOLERANCE_IN)} of Choreo's samples, so you can edit the paths.`;
+  return (
+    <div className="ab-import-mode">
+      <Segmented<ChoreoImportMode> label="Choreo trajectories" value={p.mode} options={CHOREO_MODES} columns={2} block onChange={p.onChange} />
+      <p className="hint">
+        {what}
+        {p.deviationIn !== null && ` Largest distance from Choreo's samples: ${inches(p.deviationIn)}.`}
+      </p>
+    </div>
+  );
+}
 
 function FileReport({ f }: { f: ImportFileOutcome }) {
   const { converted, approximated, dropped } = f.report;

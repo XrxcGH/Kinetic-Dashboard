@@ -3487,6 +3487,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'autobuilder' && combo.deep) await visitAutoEstimate(page, combo, p);
   // --- end p2-lint ---
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderImport(page, combo, p); // i3-dlg
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderChoreo(page, combo, p); // i3-choreo2
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
@@ -6024,3 +6025,64 @@ async function visitAutoBuilderImport(page, combo, p) {
   await closeDialogs(page).catch(() => {});
 }
 // --- end i3-dlg ---
+
+// --- i3-choreo2 ---
+// Import from Choreo (item 11 S5): a .chor and two .traj files (one split), the report with "Sampled, read-only" and
+// "Re-fit to editable anchors", then one sampled trajectory imported, with the Inspector's read-only card.
+async function visitAutoBuilderChoreo(page, combo, p) {
+  const FIX = path.join(APP, 'tests', 'fixtures', 'interop', 'choreo');
+  const files = ['S Curve.traj', 'Two Parts.traj', 'Swerve Project.chor'].map((f) => path.join(FIX, f));
+  if (!files.every((f) => fs.existsSync(f))) return;
+  const DIALOG = '[aria-modal="true"] .ab-import';
+  const clickButton = (re) =>
+    page.evaluate((src) => {
+      const rx = new RegExp(src, 'i');
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => rx.test((x.textContent || '').trim()));
+      if (b && !b.disabled) b.click();
+      return !!b && !b.disabled;
+    }, re.source);
+  const toReport = async (list) => {
+    await closeDialogs(page);
+    const menu = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+    if (!menu) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 5000 }),
+      clickMenuItem(page, /^Import a file/).then((ok) => {
+        if (!ok) throw new Error('"Import a file…" not found in the Location menu');
+      }),
+    ]);
+    await chooser.accept(list);
+    await page.waitForSelector(`${DIALOG}[data-import-stage="field"]`, { timeout: 8000 });
+    if (!(await clickButton(/^continue$/))) throw new Error('"Continue" not found in the import dialog');
+    await page.waitForSelector(`${DIALOG}[data-import-stage="report"] .ab-import-mode`, { timeout: 3000 });
+  };
+  const opened = await step(combo, p, 'Dialog: Import from Choreo, report', async () => {
+    await toReport(files);
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from Choreo, report', { shotAlways: true });
+  });
+  if (!opened) return;
+  await step(combo, p, 'Dialog: Import from Choreo, re-fit', async () => {
+    if (!(await clickButton(/^re-fit to editable anchors$/))) throw new Error('"Re-fit to editable anchors" not found');
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from Choreo, re-fit', { shotAlways: true });
+    if (!(await clickButton(/^sampled, read-only$/))) throw new Error('"Sampled, read-only" not found');
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Imported from Choreo, read-only path', async () => {
+    await toReport(files.slice(0, 1));
+    if (!(await clickButton(/^import$/))) throw new Error('"Import" is missing or off in the import dialog');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"] .ab-import'), { timeout: 3000 });
+    await page.waitForSelector('.ab-inspector .ab-sampled', { timeout: 5000 });
+    await settle(page);
+    await capture(page, combo, p, 'Imported from Choreo, read-only path', { shotAlways: true });
+    if (await dismissToasts(page)) await settle(page, 250);
+  });
+  await closeDialogs(page).catch(() => {});
+}
+// --- end i3-choreo2 ---
