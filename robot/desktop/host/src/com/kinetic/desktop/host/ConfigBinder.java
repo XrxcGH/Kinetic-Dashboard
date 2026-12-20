@@ -16,12 +16,23 @@ import com.kinetic.desktop.hardware.MissingDevices;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
 import com.kinetic.desktop.physics.SimFile;
+import com.kinetic.desktop.physics.SimPhysics;
+import com.kinetic.desktop.sensors.OutputLog;
+import com.kinetic.desktop.sensors.SimAnalogController;
+import com.kinetic.desktop.sensors.SimSensors;
 import com.qualcomm.hardware.bosch.BHI260IMU;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.hardware.rev.RevBlinkinLedDriver;
+import com.qualcomm.hardware.rev.RevTouchSensor;
+import com.qualcomm.robotcore.hardware.DigitalChannelController;
+import com.qualcomm.robotcore.hardware.DigitalChannelImpl;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.ServoControllerEx;
 import com.qualcomm.robotcore.hardware.configuration.BuiltInConfigurationType;
 import com.qualcomm.robotcore.hardware.configuration.ConfigurationType;
+import com.qualcomm.robotcore.hardware.configuration.typecontainers.DigitalIoDeviceConfigurationType;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.InstantiableUserConfigurationType;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.ServoConfigurationType;
@@ -50,9 +61,14 @@ import java.util.Set;
  *   devices by name, as FIRST's does.</li>
  *   <li>A name the configuration lacks is created (a simulated device of the requested type) and flagged, so the
  *   OpMode keeps running; the flag says what to add to the configuration.</li>
- *   <li>A configured name requested as the wrong type, or a device the simulator does not build yet, fails with the
- *   SDK's own message, as on the robot. The built device is always checked with {@code type.isInstance}, since the
- *   configuration's kinds are coarser than the SDK's driver classes.</li>
+ *   <li>A configured name requested as the wrong type fails with the SDK's own message, as on the robot. The built
+ *   device is always checked with {@code type.isInstance}, since the configuration's kinds are coarser than the SDK's
+ *   driver classes.</li>
+ *   <li>Sensors, analog inputs, LEDs, the Blinkin, and every other device FIRST's device table knows are built by
+ *   {@link SimSensors} (FS7) with FIRST's own classes: simulated where the simulator models them, else inert stand-ins
+ *   that read zeros and say once that they are not simulated yet (Wave 2 answer). A configured device that cannot be
+ *   built at all becomes a minimal stand-in of the interface the code asks for. A Servo Hub's servos are simulated on a
+ *   hidden hub.</li>
  * </ul>
  */
 public final class ConfigBinder implements MissingDevices.Resolver {
@@ -76,16 +92,28 @@ public final class ConfigBinder implements MissingDevices.Resolver {
     private final Set<String> notBuilt = new LinkedHashSet<String>();
     private final Map<String, String> notices = new LinkedHashMap<String, String>();
     private final List<String> pending = new ArrayList<String>();
+    private final SimSensors sensors;
     private int createdHubs;
 
     private ConfigBinder(RobotDescription robot) {
         this.robot = robot;
         this.lookup = new DeviceLookup(robot);
+        this.sensors = new SimSensors(new SimSensors.Notices() {
+            @Override
+            public void notice(String key, String text) {
+                ConfigBinder.this.notice(key, text);
+            }
+        });
+        sensors.outputs().setSink(OutputLog.kinetic(ConfigBinder.class.getClassLoader()));
         List<String> problems = new ArrayList<String>();
-        this.hardware = build(robot, notBuilt, problems);
+        List<ConfiguredDevice> later = new ArrayList<ConfiguredDevice>();
+        List<Hub> servoHubs = new ArrayList<Hub>();
+        this.hardware = build(robot, notBuilt, problems, later, servoHubs);
         this.map = hardware.hardwareMap();
         for (String w : robot.warnings()) notice("config:" + w, w);
         for (String p : problems) notice("build:" + p, p);
+        addHubDevices(later);
+        addServoHubs(servoHubs);
         addUsbDevices();
     }
 
@@ -129,12 +157,29 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         }
     }
 
+    /**
+     * The robot's sensors and light outputs (FS7): their mounts, held surfaces, analog sources, the scene they see, and
+     * the recorded LED and Blinkin outputs. The host calls {@code sensors().attach(physics)} once the physics is bound,
+     * so the drivetrain moves them.
+     */
+    public SimSensors sensors() {
+        return sensors;
+    }
+
+    /** The drivetrain of {@code physics} moves the sensors (as {@code sensors().attach(physics)}). */
+    public void attachSensors(SimPhysics physics) {
+        sensors.attach(physics);
+    }
+
     /** The lookup's record of created names and its "not in the configuration" messages. */
     public DeviceLookup lookup() {
         return lookup;
     }
 
-    /** Configured devices the simulator does not build yet (they fail at {@code hardwareMap.get}, as unknown). */
+    /**
+     * Configured devices the simulator could not build (an unknown tag, or a driver that failed): the code gets a minimal
+     * stand-in of the interface it asks for, and fails as on a robot when it asks for a class.
+     */
     public Set<String> notBuilt() {
         return Collections.unmodifiableSet(notBuilt);
     }
@@ -203,16 +248,24 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         return out;
     }
 
-    private static SimHardware build(RobotDescription robot, Set<String> notBuilt, List<String> problems) {
+    /**
+     * The hubs and their motors, servos, plain digital channels, touch sensors, and hub IMUs. The other devices on a hub
+     * go to {@code later} (built on the built hubs by {@link #addHubDevices}), and Servo Hubs to {@code servoHubs}.
+     */
+    private static SimHardware build(RobotDescription robot, Set<String> notBuilt, List<String> problems,
+                                     List<ConfiguredDevice> later, List<Hub> servoHubs) {
         SimHardwareBuilder b = new SimHardwareBuilder();
         for (Hub h : sdkHubOrder(robot.hubs())) {
             if (h.servoHub()) {
-                problems.add("The Servo Hub \"" + h.name() + "\" is not simulated yet; its servos are left out.");
-                for (ConfiguredDevice d : robot.devicesOn(h)) notBuilt.add(d.name());
+                servoHubs.add(h);
                 continue;
             }
             SimHardwareBuilder.Hub hub = h.embedded() ? b.controlHub(h.name()) : b.expansionHub(h.name(), h.address());
             for (ConfiguredDevice d : robot.devicesOn(h)) {
+                if (builtLater(d)) {
+                    later.add(d);
+                    continue;
+                }
                 try {
                     if (!addDevice(hub, d)) notBuilt.add(d.name());
                 } catch (IllegalArgumentException e) {
@@ -224,7 +277,32 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         return b.build(); // no hubs: an empty map
     }
 
-    /** Adds one configured device to its hub; false when the simulator does not build that kind of device yet. */
+    /**
+     * Devices {@link SimSensors} builds on the built hubs with FIRST's own classes: I2C devices other than the hub IMU,
+     * analog inputs, digital devices other than a plain channel or a touch sensor (an LED), and PWM devices of FIRST's
+     * custom servo flavor (the Blinkin, the SPARK Mini).
+     */
+    static boolean builtLater(ConfiguredDevice d) {
+        ConfigurationType type = DeviceTags.forTag(d.tag());
+        switch (d.kind()) {
+            case I2C:
+                return !isBhi260(type, d.tag());
+            case ANALOG:
+                return true;
+            case DIGITAL:
+                if (!(type instanceof DigitalIoDeviceConfigurationType)) return false;
+                Class<?> c = ((DigitalIoDeviceConfigurationType) type).getClazz();
+                return c != null && c != DigitalChannelImpl.class && c != RevTouchSensor.class;
+            case SERVO:
+            case CR_SERVO:
+                return type instanceof ServoConfigurationType
+                        && ((ServoConfigurationType) type).getServoFlavor() == ServoFlavor.CUSTOM;
+            default:
+                return false;
+        }
+    }
+
+    /** Adds one configured device to its hub; false when the simulator does not build that kind of device. */
     private static boolean addDevice(SimHardwareBuilder.Hub hub, ConfiguredDevice d) {
         ConfigurationType type = DeviceTags.forTag(d.tag());
         switch (d.kind()) {
@@ -250,6 +328,112 @@ public final class ConfigBinder implements MissingDevices.Resolver {
                 return false;
             default:
                 return false;
+        }
+    }
+
+    /** Pass two: the devices {@link #builtLater} set aside, on their built hubs. */
+    private void addHubDevices(List<ConfiguredDevice> later) {
+        for (ConfiguredDevice d : later) {
+            String hubName = d.hub().name();
+            LynxModule module = hardware.module(hubName);
+            ConfigurationType type = DeviceTags.forTag(d.tag());
+            List<HardwareDevice> built;
+            try {
+                switch (d.kind()) {
+                    case I2C:
+                        built = sensors.buildI2c(d.name(), d.tag(), type, module, d.bus());
+                        break;
+                    case ANALOG:
+                        built = sensors.buildAnalog(d.name(), d.tag(), type, analogController(map, module, hubName), d.port());
+                        break;
+                    case DIGITAL:
+                        built = sensors.buildDigital(d.name(), d.tag(), type, digitalController(map, hubName), d.port());
+                        break;
+                    default:
+                        built = sensors.buildServo(d.name(), d.tag(), type, servoController(map, hubName), d.port());
+                        break;
+                }
+            } catch (IllegalArgumentException e) {
+                notice("build:" + d.name(), "\"" + d.name() + "\" was left out: " + e.getMessage() + ".");
+                built = Collections.emptyList();
+            }
+            if (built.isEmpty()) {
+                notBuilt.add(d.name());
+                continue;
+            }
+            put(map, d.name(), built);
+        }
+    }
+
+    /** One configured entry's devices under its name (several drivers, as FIRST's map keeps them). */
+    private static void put(HardwareMap into, String name, List<HardwareDevice> devices) {
+        if (devices.size() == 1) into.put(name, devices.get(0));
+        else into.put(name, devices);
+    }
+
+    /** A hub's analog inputs, in its map under the hub's name as FIRST's are. */
+    private SimAnalogController analogController(HardwareMap in, LynxModule module, String hubName) {
+        SimAnalogController c = sensors.analogController(module, hubName);
+        if (!in.getNamesOf(c).contains(hubName)) in.put(hubName, c);
+        return c;
+    }
+
+    private static DigitalChannelController digitalController(HardwareMap in, String hubName) {
+        DigitalChannelController c = in.tryGet(DigitalChannelController.class, hubName);
+        if (c == null) throw new IllegalArgumentException("its hub has no digital channels");
+        return c;
+    }
+
+    private static ServoControllerEx servoController(HardwareMap in, String hubName) {
+        Object c = in.servoController.get(hubName);
+        if (!(c instanceof ServoControllerEx)) throw new IllegalArgumentException("its hub has no servo ports");
+        return (ServoControllerEx) c;
+    }
+
+    /**
+     * Servo Hubs: not simulated as their own devices yet, so each one's servos sit on a hidden hub (as created devices
+     * do) and move as on a REV hub, and its other PWM devices (a Blinkin) are built there by {@link SimSensors}; one
+     * notice says so.
+     */
+    private void addServoHubs(List<Hub> servoHubs) {
+        for (Hub h : servoHubs) {
+            SimHardwareBuilder b = new SimHardwareBuilder();
+            SimHardwareBuilder.Hub hub = b.expansionHub(h.name(), CREATED_HUB_ADDRESS);
+            List<String> names = new ArrayList<String>();
+            List<ConfiguredDevice> pwm = new ArrayList<ConfiguredDevice>();
+            for (ConfiguredDevice d : robot.devicesOn(h)) {
+                try {
+                    boolean servoKind = d.kind() == DeviceKind.SERVO || d.kind() == DeviceKind.CR_SERVO;
+                    if (servoKind && builtLater(d)) {
+                        pwm.add(d);
+                        continue;
+                    }
+                    if (d.kind() == DeviceKind.SERVO) hub.servo(d.port(), d.name());
+                    else if (d.kind() == DeviceKind.CR_SERVO) hub.crServo(d.port(), d.name());
+                    else {
+                        notBuilt.add(d.name());
+                        continue;
+                    }
+                    names.add(d.name());
+                } catch (IllegalArgumentException e) {
+                    notBuilt.add(d.name());
+                    notice("build:" + d.name(), "\"" + d.name() + "\" was left out: " + e.getMessage() + ".");
+                }
+            }
+            SimHardware sim = b.build();
+            for (String n : names) {
+                HardwareDevice d = deviceNamed(sim, n);
+                if (d != null) map.put(n, d);
+            }
+            for (ConfiguredDevice d : pwm) {
+                List<HardwareDevice> built = sensors.buildServo(d.name(), d.tag(), DeviceTags.forTag(d.tag()),
+                        servoController(sim.hardwareMap(), h.name()), d.port());
+                if (built.isEmpty()) notBuilt.add(d.name());
+                else put(map, d.name(), built);
+            }
+            hardware.absorb(sim);
+            notice("servohub:" + h.name(), "The Servo Hub \"" + h.name() + "\" is not simulated yet as its own device;"
+                    + " its servo ports are simulated as on a REV hub.");
         }
     }
 
@@ -305,9 +489,15 @@ public final class ConfigBinder implements MissingDevices.Resolver {
             case FOUND_HUB:
                 if (r.device() != null && !r.device().created()) {
                     if (notBuilt.contains(name)) {
+                        // Wave 2 answer: an inert stand-in of the requested type, which says it is not simulated yet
+                        HardwareDevice standIn = sensors.standIn(type, name, r.device().tag());
+                        if (standIn != null) {
+                            map.put(name, standIn);
+                            return true;
+                        }
                         notice("notbuilt:" + name, "\"" + name + "\" (" + r.device().tag() + ") is in the robot"
-                                + " configuration, but the simulator does not simulate that device yet, so the code cannot"
-                                + " get it.");
+                                + " configuration, but the simulator cannot build it, so the code cannot get it as a "
+                                + type.getSimpleName() + ".");
                     } else {
                         notice("wrong:" + name + ":" + type.getName(), "\"" + name + "\" is " + r.device().where()
                                 + " (" + r.device().tag() + ") in the robot configuration, which is not a "
@@ -421,28 +611,49 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         return null;
     }
 
-    /** A simulated device for a created name, on its own hidden hub; null when the kind cannot be made yet. */
+    /**
+     * A simulated device for a created name, on its own hidden hub: motors, servos, digital channels, touch sensors, and
+     * the IMU as before; sensors, analog inputs, LEDs, and the Blinkin through {@link SimSensors}; else an inert stand-in
+     * of the requested interface. Null when nothing of that type can be made (a class with no driver in FIRST's table).
+     */
     private synchronized HardwareDevice createDevice(ConfiguredDevice d, Class<?> type, String name) {
         DeviceKind kind = d == null ? DeviceKind.UNKNOWN : d.kind();
         if (kind == DeviceKind.WEBCAM) return new DesktopWebcam(name);
+        String hubName = "Kinetic created device " + (++createdHubs);
         SimHardwareBuilder b = new SimHardwareBuilder();
-        SimHardwareBuilder.Hub hub = b.expansionHub("Kinetic created device " + (++createdHubs), CREATED_HUB_ADDRESS);
+        SimHardwareBuilder.Hub hub = b.expansionHub(hubName, CREATED_HUB_ADDRESS);
+        boolean bySensors = false;
         switch (kind) {
             case MOTOR: hub.motor(0, name); break;
-            case SERVO: hub.servo(0, name); break;
+            case SERVO:
+                if (RevBlinkinLedDriver.class.isAssignableFrom(type)) bySensors = true;
+                else hub.servo(0, name);
+                break;
             case CR_SERVO: hub.crServo(0, name); break;
             case DIGITAL:
                 if (type.getSimpleName().equals("TouchSensor")) hub.touchSensor(0, name);
-                else hub.digital(0, name);
+                else if (type.isAssignableFrom(DigitalChannelImpl.class)) hub.digital(0, name);
+                else bySensors = true;
                 break;
             case I2C:
-                if (!type.isAssignableFrom(BHI260IMU.class)) return null;
-                hub.imu(0, name);
+                if (type.isAssignableFrom(BHI260IMU.class)) hub.imu(0, name);
+                else bySensors = true;
                 break;
             default:
-                return null;
+                bySensors = true;
+                break;
         }
         SimHardware sim = b.build();
+        if (bySensors) {
+            HardwareMap m = sim.hardwareMap();
+            HardwareDevice device = sensors.create(type, name, sim.module(hubName), servoController(m, hubName),
+                    m.tryGet(DigitalChannelController.class, hubName), hubName);
+            // nothing simulates it: a stand-in of the interface, which says so
+            if (device == null) device = sensors.standIn(type, name, null);
+            if (device == null || !type.isInstance(device)) return null;
+            created.add(sim);
+            return device;
+        }
         HardwareDevice device = sim.hardwareMap().tryGet(HardwareDevice.class, name);
         if (device == null) {
             // a touch sensor or digital channel is mapped under its own name; any device of that name will do
