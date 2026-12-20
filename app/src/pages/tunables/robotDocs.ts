@@ -1,4 +1,4 @@
-// Field docs from the robot's own source snapshot (HTTP_ENDPOINTS.sourceZip, the zip of TeamCode/src/main that
+// Field docs from the robot's own source snapshot (the robot files service's sourceZip, the zip of TeamCode/src/main that
 // kinetic.gradle embeds in the APK), for the browser and for the desktop app without a project folder.  The same reader
 // as the desktop's project scan (fieldDocsInSource in electron/lib/javaSource.ts, which has no Node imports) runs on the
 // zip's .java files, so markers, docs, and doc search match the desktop app.  One download per robot build: the page
@@ -130,11 +130,14 @@ export async function fieldDocsFromZip(bytes: Uint8Array, classNames: readonly s
 
 const zips = new Map<string, Promise<Uint8Array | null>>();
 
+/** Fetches the robot's source zip with the given options (robot/files sourceZip; the page passes it in). */
+export type SourceZipGet = (init: { cache: 'no-store'; signal: AbortSignal }) => Promise<Response>;
+
 /** The robot's source zip, downloaded once per cache key; null when the robot has none (404) or it cannot be read. */
-function sourceZip(url: string, key: string): Promise<Uint8Array | null> {
+function sourceZip(load: SourceZipGet, key: string): Promise<Uint8Array | null> {
   let z = zips.get(key);
   if (!z) {
-    z = fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(60_000) })
+    z = load({ cache: 'no-store', signal: AbortSignal.timeout(60_000) })
       .then(async (r) => {
         if (!r.ok) return null;
         const len = Number(r.headers.get('content-length'));
@@ -152,9 +155,9 @@ function sourceZip(url: string, key: string): Promise<Uint8Array | null> {
   return z;
 }
 
-/** Field docs of the named classes from the robot's source zip at `url`; [] when the robot has no source snapshot. */
-export async function robotFieldDocs(url: string, key: string, classNames: readonly string[]): Promise<FieldDoc[]> {
-  const bytes = await sourceZip(url, key);
+/** Field docs of the named classes from the robot's source zip (`load` fetches it); [] when the robot has no source snapshot. */
+export async function robotFieldDocs(load: SourceZipGet, key: string, classNames: readonly string[]): Promise<FieldDoc[]> {
+  const bytes = await sourceZip(load, key);
   if (!bytes) return [];
   try {
     return await fieldDocsFromZip(bytes, classNames);

@@ -2,6 +2,7 @@
 // widgets/special/index.ts export arrays of them; dashboard/registry.ts merges the arrays.
 import type { ComponentType } from 'react';
 import type { TopicInfo } from '@shared/protocol';
+import type { Capability, ProgramId } from '@shared/program/types';
 
 export type WidgetCategory = 'Values' | 'Graphs' | 'Inputs' | 'Robot' | 'Field & Vision' | 'Tuning' | 'Testing';
 
@@ -61,6 +62,10 @@ export interface WidgetDefinition<C = any> {
   icon?: string;
   /** Optional: topic names this widget shows (used by the topic tree to highlight and by auto-populate to skip). */
   topicsOf?(config: C): string[];
+  /** The programs that offer this widget (plan P9); absent = both. */
+  programs?: ProgramId[];
+  /** What the active platform must provide to offer this widget (plan P21; set in dashboard/registry.ts); absent = nothing. */
+  requires?: Capability[];
 }
 
 /** Dashboard tab modes used for automatic tab switching (none = never auto-selected). */

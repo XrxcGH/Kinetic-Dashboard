@@ -231,10 +231,11 @@ test('the store probes both ports only in automatic mode, and never in competiti
   const comp = connect.indexOf('if (get().competitionLocal) {');
   assert.ok(comp > 0 && comp < connect.indexOf('startLink(h, ports)'));
   assert.match(connect.slice(comp, connect.indexOf('startLink(h, ports)')), /return;\n\s+\}/);
-  // the wrong-server guard and the remembered port
-  assert.match(src, /isKineticHello\(msg\)/);
+  // the wrong-server guard (in the Kinetic transport since plan item 12 P1) and the remembered port
+  const transport = read('../src/robot/transport/kinetic.ts');
+  assert.match(transport, /isKineticHello\(msg\)/);
   assert.match(src, /rememberPort\(readJSON<unknown>\(ROBOT_PORTS_KEY, \{\}\), h, p\)/);
-  assert.match(src, /HELLO_WAIT_MS/);
+  assert.match(transport, /HELLO_WAIT_MS/);
   // an old saved connection without `auto` is automatic only on the default port
   assert.match(src, /auto: typeof s\.auto === 'boolean' \? s\.auto : port === DEFAULT_PORT/);
 });

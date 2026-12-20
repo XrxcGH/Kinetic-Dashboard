@@ -6,6 +6,7 @@ import { isElectron, native } from '../lib/ipc';
 import { readLS, removeLS, writeLS } from '../lib/storage';
 import { shortcutLabel } from '../lib/platform';
 import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } from './layoutRev';
+import { migrateProfileBindings } from './roleBind';
 
 /**
  * Robot states a tab can follow.  The ids are saved in layouts ('disabled' = no OpMode running); never rename them.
@@ -41,7 +42,9 @@ function cleanWidget(w: unknown): WidgetInstance | null {
     y: num(o.y, 0),
     w: num(o.w, 3, 1),
     h: num(o.h, 2, 1),
-    config: o.config && typeof o.config === 'object' ? (o.config as Record<string, unknown>) : {},
+    // Bindings by robot profile (roleBind.ts, plan item 12 P20): a 1.x card's bindings are the default profile's and
+    // come back as the same object; only choices saved under profileBindings.default move into the card's keys.
+    config: o.config && typeof o.config === 'object' ? migrateProfileBindings(o.config as Record<string, unknown>) : {},
   };
   if (typeof o.updatePeriodMs === 'number') out.updatePeriodMs = o.updatePeriodMs;
   if (Array.isArray(o.children)) out.children = o.children.map(cleanWidget).filter((c): c is WidgetInstance => !!c);

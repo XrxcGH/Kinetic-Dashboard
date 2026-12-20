@@ -1,6 +1,7 @@
 // The robot tools that run in the main process (or open the system browser) reach the robot over the current route
 // (Settings > Network > Connect over), so they work over a USB cable as well as Wi-Fi:
-//   - robot code and log file downloads (electron/ipc/robot.ts) take the host and port from robotServerEndpoint, and
+//   - robot code and log file downloads (electron/ipc/robot.ts) take the host and port from robotServerEndpoint (through
+//     the robot files service's downloadEndpoint), and
 //     the "library is missing" check after a failed download probes the RC console port the renderer passes (the USB
 //     forward of 8080), or skips the check when it gets 0;
 //   - Road Runner's tuning import (electron/ipc/rrTuning.ts) takes the forwarded port of 8080;
@@ -194,7 +195,9 @@ test('Pedro tuners and start use the forwarded ports', async () => {
 
 test('the pages pass routed endpoints, never a hand-built robot URL or the store host and port', () => {
   const source = read('src/pages/code/SourceTabs.tsx');
-  assert.match(source, /const ep = robotServerEndpoint\(\);/);
+  // robotServerEndpoint, through the robot files service (robot/files downloadEndpoint, plan item 12 P1)
+  assert.match(source, /const ep = robotFiles\(\)\.downloadEndpoint\(\);/);
+  assert.match(read('src/robot/files/kinetic.ts'), /downloadEndpoint: \(\) => robotServerEndpoint\(\),/);
   assert.match(source, /downloadSourceAsProject\(ep\.host, ep\.port, dest, ctx\.dir, ep\.rcPort\)/);
   assert.match(source, /downloadSource\(ep\.host, ep\.port, dest, ep\.rcPort\)/);
   assert.match(source, /useRobotUrl\(port, '\/api\/source\.zip'\)/);

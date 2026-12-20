@@ -333,7 +333,9 @@ test('the USB link sends only host-side adb commands (nothing changes on the rob
 
 test('every robot URL builder goes through the route helper', () => {
   const store = read('../src/robot/store.ts');
-  assert.match(store, /new WebSocket\(robotUrlVia\(get\(\)\.link, h, p, '\/ws', 'ws'\)\)/);
+  // The store builds the socket URL on the route; the transport (robot/transport/kinetic.ts, plan item 12 P1) opens it.
+  assert.match(store, /url: \(p\) => robotUrlVia\(get\(\)\.link, h, p, '\/ws', 'ws'\)/);
+  assert.match(read('../src/robot/transport/kinetic.ts'), /new WebSocket\(target\.url\(p\)\)/);
   assert.match(store, /fetch\(robotUrlVia\(link, h, RC_CONSOLE_PORT, '\/'\)/);
   for (const f of ['../src/pages/IntegrationsPage.tsx', '../src/pages/vision/LimelightCard.tsx', '../src/widgets/special/CameraWidget.tsx']) {
     assert.doesNotMatch(read(f), /`https?:\/\/\$\{h(ost)?\}:/, `${f} builds a robot URL by hand`);

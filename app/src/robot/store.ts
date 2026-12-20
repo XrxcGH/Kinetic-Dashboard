@@ -13,6 +13,10 @@
 // Laptop link statistics (robot/linkStats.ts): `linkStats` below is fed from the handlers that already exist (the 1 Hz
 // ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
+//
+// The connection itself is a RobotTransport (robot/transport/types.ts; plan item 12 P1): today the Kinetic WebSocket
+// (robot/transport/kinetic.ts), set with setRobotTransport.  Every command goes through the robot-write gate
+// (robot/writeGate.ts canWriteToRobot; plan P18) in send() and request().
 import { create } from 'zustand';
 import type {
   ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
@@ -33,12 +37,15 @@ import {
   isRememberedHost,
   rememberHost,
 } from './competitionStatus';
-import { HELLO_WAIT_MS, isKineticHello, portCandidates, portsText, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
+import { portCandidates, portsText, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
 import type { ConnectOver } from '../../shared/ipc.ts';
 import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, usbLinkTip, wifiFailureHint, type RobotLink } from './link';
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
+import { KineticTransport } from './transport/kinetic';
+import type { RobotTransport, TransportEvents } from './transport/types';
+import { canWriteToRobot } from './writeGate';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -275,6 +282,16 @@ function replayBlocked() {
   }
 }
 
+let lastRefusedToast = -Infinity;
+/** A command the robot-write gate refused: its reason, at most every 3 s (never in 1.x, where the gate allows all). */
+function writeRefused(reason: string) {
+  const now = performance.now();
+  if (now - lastRefusedToast > 3000) {
+    lastRefusedToast = now;
+    notify(reason, 'warn');
+  }
+}
+
 /** Estimated robot clock (ms) right now: robot ts - local performance.now(), best (max) offset seen. */
 let clockOffset: number | null = null;
 export function robotNowMs(): number {
@@ -400,13 +417,12 @@ export function ensureRobotPort(port: number, s: Pick<RobotStore, 'link'> = useR
 }
 
 const MAX_LOGS = 3000;
-let ws: WebSocket | null = null;
+/** The robot connection (robot/transport/types.ts): the Kinetic WebSocket unless setRobotTransport set another. */
+let transport: RobotTransport = new KineticTransport();
 let reconnectTimer: number | null = null;
 /** Set by the reconnect loop just before its connect(): that try keeps the status 'reconnecting'. */
 let loopTry = false;
 let pingTimer: number | null = null;
-/** Automatic port mode: closes a socket that opened but sent no Kinetic hello in time, so the next port is tried. */
-let helloTimer: number | null = null;
 let reqCounter = 1;
 const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: Error) => void; timer: number }>();
 const pingSent = new Map<number, number>();
@@ -738,7 +754,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (stale()) return;
       if (link.kind === 'wifi' && s.link?.kind === 'usb') void usbBridge.close().catch(() => undefined);
       set({ link });
-      openSocket(h, ports, 0);
+      openSocket(h, ports);
     };
     const openUsb = (serial: string | null, hubOnly: boolean, orWifi: boolean) =>
       usbBridge.open(serial, usbForwardPorts(ports), hubOnly).then(
@@ -785,15 +801,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     return scheduleReconnect() ? 'reconnecting' : 'disconnected';
   }
 
-  function clearHelloTimer() {
-    if (helloTimer != null) {
-      clearTimeout(helloTimer);
-      helloTimer = null;
-    }
-  }
-
   function cleanupSocket() {
-    clearHelloTimer();
     // The app closed the socket (or the close below already counted a lost link): pending pings are not missed.
     linkStats.idle();
     if (pingTimer != null) {
@@ -813,18 +821,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    if (ws) {
-      const s = ws;
-      ws = null;
-      s.onclose = null;
-      s.onerror = null;
-      s.onmessage = null;
-      try {
-        s.close();
-      } catch {
-        /* ignore */
-      }
-    }
+    transport.close();
     cleanupSocket();
   }
 
@@ -879,108 +876,45 @@ export const useRobot = create<RobotStore>((set, get) => {
   }
 
   /**
-   * Opens the WebSocket to ports[i] (portCandidates order).  A socket that never opens moves on to the next port at
-   * once.  While another port is left (automatic mode), a socket that opens but does not send Kinetic's hello first,
-   * within HELLO_WAIT_MS, is another program's server: it is closed and the next port is tried.  After the last port,
-   * the failure text and the reconnect timer (the reconnect starts the list again).
+   * Opens the connection on the route chosen (transport/kinetic.ts tries the ports in portCandidates order).  The
+   * transport's events drive the store as the inline socket code did: the port tried, the port that answered (remembered
+   * for this address), connected, each message, why the last port failed, and the link lost.
    */
-  function openSocket(h: string, ports: number[], i: number) {
-    const p = ports[i];
-    const last = i >= ports.length - 1;
-    if (get().port !== p) set({ port: p });
-    let opened = false;
-    let kinetic = false;
-    let sock: WebSocket;
-    try {
-      sock = new WebSocket(robotUrlVia(get().link, h, p, '/ws', 'ws'));
-    } catch (e) {
-      if (!last) {
-        openSocket(h, ports, i + 1);
-        return;
-      }
-      set({ status: lostStatus(), lastError: String(e) });
-      return;
-    }
-    ws = sock;
-    const tryNext = () => {
-      if (ws !== sock) return;
-      ws = null;
-      sock.onopen = null;
-      sock.onmessage = null;
-      sock.onerror = null;
-      sock.onclose = null;
-      try {
-        sock.close();
-      } catch {
-        /* ignore */
-      }
-      clearHelloTimer();
-      openSocket(h, ports, i + 1);
-    };
-    sock.onopen = () => {
-      if (ws !== sock) return;
-      opened = true;
-      if (last) {
-        markConnected(h);
-        return;
-      }
-      helloTimer = window.setTimeout(() => {
-        helloTimer = null;
-        if (!kinetic) tryNext();
-      }, HELLO_WAIT_MS);
-    };
-    sock.onmessage = (ev) => {
-      if (ws !== sock) return;
-      let msg: ServerMsg;
-      try {
-        msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
-      } catch {
-        if (!last && !kinetic) tryNext();
-        return;
-      }
-      if (!kinetic) {
-        if (isKineticHello(msg)) {
-          kinetic = true;
-          // The port that answered for this address is tried first next time.
-          writeJSON(ROBOT_PORTS_KEY, rememberPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h, p));
-          saveConnection(h, p, get().portAuto);
-          if (!last) {
-            clearHelloTimer();
-            markConnected(h);
+  function openSocket(h: string, ports: number[]) {
+    const events: TransportEvents = {
+      port(p) {
+        if (get().port !== p) set({ port: p });
+      },
+      answered(h, p) {
+        writeJSON(ROBOT_PORTS_KEY, rememberPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h, p));
+        saveConnection(h, p, get().portAuto);
+      },
+      open(host) {
+        markConnected(host);
+      },
+      message(msg, now) {
+        handle(msg);
+        for (const l of listeners) {
+          try {
+            l(msg, now);
+          } catch (e) {
+            console.error(e);
           }
-        } else if (!last) {
-          tryNext();
-          return;
         }
-      }
-      const now = performance.now();
-      handle(msg);
-      for (const l of listeners) {
-        try {
-          l(msg, now);
-        } catch (e) {
-          console.error(e);
-        }
-      }
+      },
+      unreachable(host, tried) {
+        explainFailure(host, tried);
+      },
+      closed() {
+        linkStats.disconnected(linkNow());
+        cleanupSocket();
+        set({ status: lostStatus(), connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+      },
+      failed(message) {
+        set({ status: lostStatus(), lastError: message });
+      },
     };
-    sock.onerror = () => {
-      if (ws !== sock) return;
-      // Only a connection that never opened says anything about reachability, and only the last port's.
-      if (!opened && last) explainFailure(h, ports);
-    };
-    sock.onclose = () => {
-      if (ws !== sock) return;
-      // Never opened, or opened without Kinetic's hello: the next port.
-      if (!last && !kinetic) {
-        tryNext();
-        return;
-      }
-      ws = null;
-      // Closed on its own after it connected: the link is lost (a socket that never connected was never up).
-      linkStats.disconnected(linkNow());
-      cleanupSocket();
-      set({ status: lostStatus(), connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
-    };
+    transport.connect({ host: h, ports, url: (p) => robotUrlVia(get().link, h, p, '/ws', 'ws') }, events);
   }
 
   // ---------------------------------------------------------------------------------------- replay engine
@@ -1132,11 +1066,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       // Connecting to a robot ends any replay.
       if (replayActive) stopReplay(false);
       saveConnection(h, p, auto);
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-        ws = null;
-      }
+      transport.close();
       cleanupSocket();
       // This try replaces a scheduled one.
       if (reconnectTimer != null) {
@@ -1177,12 +1107,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (ws) {
-        const s = ws;
-        ws = null;
-        s.onclose = null;
-        s.close();
-      }
+      transport.close();
       cleanupSocket();
       set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false });
     },
@@ -1208,15 +1133,25 @@ export const useRobot = create<RobotStore>((set, get) => {
         return false;
       }
       // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
-      if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
-      ws.send(JSON.stringify(msg));
-      return true;
+      if (get().status !== 'connected' || !transport.isOpen()) return false;
+      // The robot-write gate (robot/writeGate.ts): stops and reads always pass; in 1.x every write does too.
+      const gate = canWriteToRobot({ kind: 'message', msg });
+      if (!gate.ok) {
+        writeRefused(gate.reason);
+        return false;
+      }
+      return transport.send(msg);
     },
 
     request(msg, timeoutMs = 5000) {
       return new Promise<ResultMsg>((resolve, reject) => {
         if (replayActive) {
           reject(new Error(REPLAY_BLOCKED_MESSAGE));
+          return;
+        }
+        const gate = canWriteToRobot({ kind: 'message', msg });
+        if (!gate.ok) {
+          reject(new Error(gate.reason));
           return;
         }
         const req = reqCounter++;
@@ -1348,6 +1283,21 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
   };
 });
+
+/**
+ * Replaces the robot transport (tests, and the NT4 transport in plan S4).  Closes the current connection first, quietly:
+ * the store's status is the caller's business (connect() again, or disconnect()).
+ */
+export function setRobotTransport(next: RobotTransport): void {
+  if (next === transport) return;
+  transport.close();
+  transport = next;
+}
+
+/** The robot transport in use (robot/transport/types.ts). */
+export function robotTransport(): RobotTransport {
+  return transport;
+}
 
 /** Subscribe to one topic's latest value. */
 export function useTopicValue<T = TopicValue>(name: string | undefined): T | undefined {

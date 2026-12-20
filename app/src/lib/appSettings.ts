@@ -11,6 +11,7 @@ import { isElectron, native } from './ipc';
 import type { FieldAppDefaults } from './fieldDefaults';
 import { TEAM_IDENTITY_KEY, normalizeTeamIdentity, type TeamIdentity } from './teamIdentity';
 import { normalizeDiagSettings, type DiagSettings } from '../robot/powerLimits';
+import { DEFAULT_PLATFORM, DEFAULT_PROGRAM, type PlatformId, type ProgramId } from '@shared/program/types';
 
 const LS_KEY = 'kinetic.appSettings';
 
@@ -52,6 +53,75 @@ export function loadAppSettings(): Promise<void> {
     useSettingsStore.setState({ values: { ...readLocal(), ...(pending ?? {}) }, loaded: true });
   })();
   return loading;
+}
+
+// ------------------------------------------------------------------------------------------------ scoped keys
+
+// The reserved settings `program` and `platform` (plan P9) are PROGRAM_SETTING_KEY and PLATFORM_SETTING_KEY in
+// shared/program/types.ts; nothing writes them in 1.x.
+export { PLATFORM_SETTING_KEY, PROGRAM_SETTING_KEY } from '@shared/program/types';
+
+/**
+ * Keys that belong to the program (FRC-SPEC §2.4, plan P5): each program keeps its own value.  App settings and
+ * localStorage keys alike; the owner of each key is named beside it (tests/scopedKeys.test.mjs checks that each one
+ * still exists).  Keys that are not on this branch yet join this list when they arrive: the 1.9.8 render mode, saved 3D
+ * views, and project sim command and log folder (field3d/RenderModeRow.tsx, Field3dView.tsx, sourceModel.ts; with the
+ * merge of main, plan S165), then the FRC event mode (S11), the scouting event, API key names in use, and the laptop
+ * role.
+ */
+export const PROGRAM_SCOPED_KEYS: readonly string[] = [
+  'projectDir', // this file
+  'recentHosts', // shell/ConnectionBar.tsx: recent robot addresses
+  'fieldDefaults', // FIELD_DEFAULTS_KEY, this file
+  'teamIdentity', // TEAM_IDENTITY_KEY, lib/teamIdentity.ts
+  'diag.motorWarnAmps', // DIAG_SETTINGS, this file
+  'diag.testerLimitAmps',
+  'diag.autoHubSampling',
+  'competitionMode', // COMPETITION_SETTING_KEY, shared/protocol.ts
+  'season.active', // SEASON_CHOICE_KEY, lib/season.ts
+  'testingPatterns', // TESTING_PATTERNS_KEY, dashboard/robotEvents.ts (Developer test patterns)
+  'controls', // CONTROLS_KEY, controllers/bindingsModel.ts (Controllers profiles)
+  'controlsRemoved', // CONTROLS_REMOVED_KEY, controllers/bindingsModel.ts
+  'kinetic.layouts', // the named layouts' index, dashboard/layoutPersistence.ts (localStorage)
+  'kinetic.testday.file', // the Test Day checklist path, pages/TestDayPage.tsx (localStorage)
+  'showGrid', // SHOW_GRID_KEY, dashboard/layoutSettings.ts
+  'matchAlliance', // the alliance chip choice, robot/alliance.ts
+  'tests.run', // RUN_SETTINGS_KEY, tuning/runSettings.ts (Run options)
+  'practice.sounds', // SOUNDS_SETTING_KEY, practice/soundCues.ts (sound settings and per-cue custom files)
+];
+
+/** Key prefixes that belong to the program: one key per layout name (dashboard/layoutPersistence.ts, localStorage). */
+export const PROGRAM_SCOPED_PREFIXES: readonly string[] = ['kinetic.layout.', 'kinetic.layoutPending.', 'kinetic.layoutAuto.'];
+
+/**
+ * Keys that follow the robot controller rather than the game (FRC-SPEC §2.4, plan P5): the connection preset and Connect
+ * over (robot/store.ts, localStorage), the port overrides (ROBOT_PORTS_KEY, robot/portProbe.ts, localStorage), and the
+ * deploy target (pages/code/DeployTab.tsx).
+ */
+export const PLATFORM_SCOPED_KEYS: readonly string[] = ['kinetic.connection', 'kinetic.robotPorts', 'deployTarget', 'deployWifiAddress'];
+
+/** true for a key each program keeps on its own (PROGRAM_SCOPED_KEYS and PROGRAM_SCOPED_PREFIXES). */
+export function isProgramScopedKey(key: string): boolean {
+  return PROGRAM_SCOPED_KEYS.includes(key) || PROGRAM_SCOPED_PREFIXES.some((p) => key.startsWith(p) && key.length > p.length);
+}
+
+/** true for a key each platform keeps on its own (PLATFORM_SCOPED_KEYS). */
+export function isPlatformScopedKey(key: string): boolean {
+  return PLATFORM_SCOPED_KEYS.includes(key);
+}
+
+/**
+ * The stored key of a setting for `program`: "<program>:<key>" for a program-scoped key, the key itself for a shared
+ * one.  On FTC (the only program in 1.x) it is the key itself, so every FTC setting keeps its stored name; the first
+ * 2.0.0 launch's migration (plan S2) decides when FTC moves to "ftc:<key>".
+ */
+export function programKey(key: string, program: ProgramId = DEFAULT_PROGRAM): string {
+  return program === DEFAULT_PROGRAM || !isProgramScopedKey(key) ? key : `${program}:${key}`;
+}
+
+/** platformKey: as programKey, for keys that follow the robot controller ("<platform>:<key>"); the key itself on ftc-rc. */
+export function platformKey(key: string, platform: PlatformId = DEFAULT_PLATFORM): string {
+  return platform === DEFAULT_PLATFORM || !isPlatformScopedKey(key) ? key : `${platform}:${key}`;
 }
 
 /** The value the store has now, without waiting for the settings file (before it loads: the localStorage copy). */

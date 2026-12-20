@@ -727,3 +727,92 @@ export function carryRoles(prevConfig: Record<string, unknown>, freshConfig: Rec
   out.roles = kept;
   return out;
 }
+
+// ------------------------------------------------------------------------------------------------ robot profiles (P20)
+// Widget bindings by robot profile (FRC-SPEC §2.4 and §3.4, plan item 12 prerequisite P20): one team's two robots can
+// name their topics differently, so a card's chosen topics are kept per robot profile id.  The card's own keys (topic,
+// binding, series.N.topic, items.N.topic) are the DEFAULT_ROBOT_PROFILE's bindings, exactly as 1.x saves them, so every
+// existing layout already is "migrated to default" and a 1.x app still reads it.  Another profile's choices live under
+// config.profileBindings[<id>][<key>] and win over the card's own keys for that profile.  Nothing picks a profile other
+// than the default yet (robot profiles come with plan S5), so 1.x renders exactly as before.
+
+/** The robot profile every 1.x binding belongs to. */
+export const DEFAULT_ROBOT_PROFILE = 'default';
+
+/** The config key that holds other profiles' bindings. */
+export const PROFILE_BINDINGS_KEY = 'profileBindings';
+
+/** Profile id -> config key -> the chosen topic name (or Binding for the key 'binding'). */
+export type ProfileBindings = Record<string, Partial<Record<RoleKey, string | Binding>>>;
+
+/** The profileBindings of a config, cleaned: only objects of role keys; an empty result is null. */
+function profileBindingsOf(config: Record<string, unknown>): ProfileBindings | null {
+  const raw = config[PROFILE_BINDINGS_KEY];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: ProfileBindings = {};
+  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id || !keys || typeof keys !== 'object' || Array.isArray(keys)) continue;
+    const kept: Partial<Record<RoleKey, string | Binding>> = {};
+    for (const [k, v] of Object.entries(keys as Record<string, unknown>)) {
+      if (isRoleKey(k) && (typeof v === 'string' || (v && typeof v === 'object'))) kept[k] = v as string | Binding;
+    }
+    if (Object.keys(kept).length) out[id] = kept;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The config a card uses for a robot profile: the config itself for the default profile (or a profile with no choices of
+ * its own), else a copy with that profile's choices written over the card's keys.  The input is never changed.
+ */
+export function configForProfile(config: Record<string, unknown>, profileId: string = DEFAULT_ROBOT_PROFILE): Record<string, unknown> {
+  if (profileId === DEFAULT_ROBOT_PROFILE) return config;
+  const mine = profileBindingsOf(config)?.[profileId];
+  if (!mine) return config;
+  const out: Record<string, unknown> = { ...config };
+  for (const [k, v] of Object.entries(mine)) writeKey(out, k as RoleKey, v);
+  return out;
+}
+
+/**
+ * A copy of `config` with `value` chosen at `key` for a robot profile: the card's own key for the default profile,
+ * config.profileBindings[profileId][key] for another (an empty value removes that profile's choice).
+ */
+export function setProfileBinding(config: Record<string, unknown>, profileId: string, key: RoleKey, value: string | Binding): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...config };
+  if (profileId === DEFAULT_ROBOT_PROFILE) {
+    writeKey(out, key, value);
+    return out;
+  }
+  const all: ProfileBindings = { ...(profileBindingsOf(config) ?? {}) };
+  const mine: Partial<Record<RoleKey, string | Binding>> = { ...(all[profileId] ?? {}) };
+  if (isEmptyValue(key, value)) delete mine[key];
+  else mine[key] = value;
+  if (Object.keys(mine).length) all[profileId] = mine;
+  else delete all[profileId];
+  if (Object.keys(all).length) out[PROFILE_BINDINGS_KEY] = all;
+  else delete out[PROFILE_BINDINGS_KEY];
+  return out;
+}
+
+/**
+ * The one-time storage migration of a card's bindings to robot profiles: bindings saved without a profile (every 1.x
+ * card) are the default profile's, which is where they already are, so such a config comes back as the same object.
+ * A config that holds choices under profileBindings.default (never written by Kinetic, but possible in a hand-edited
+ * file) has them moved into the card's own keys; unreadable profileBindings are dropped.  Running it again changes
+ * nothing.  dashboard/layoutPersistence.ts runs it on every card it loads (validateLayout), so the next save keeps the
+ * migrated form.
+ */
+export function migrateProfileBindings(config: Record<string, unknown>): Record<string, unknown> {
+  if (!(PROFILE_BINDINGS_KEY in config)) return config;
+  const all = profileBindingsOf(config);
+  const out: Record<string, unknown> = { ...config };
+  const def = all?.[DEFAULT_ROBOT_PROFILE];
+  if (def) {
+    for (const [k, v] of Object.entries(def)) writeKey(out, k as RoleKey, v);
+    delete all![DEFAULT_ROBOT_PROFILE];
+  }
+  if (all && Object.keys(all).length) out[PROFILE_BINDINGS_KEY] = all;
+  else delete out[PROFILE_BINDINGS_KEY];
+  return out;
+}

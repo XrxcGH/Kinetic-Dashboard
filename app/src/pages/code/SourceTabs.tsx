@@ -4,7 +4,8 @@ import type { BuildInfo } from '@shared/protocol';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
-import { isConnecting, robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
+import { isConnecting, useRobot, useRobotUrl } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
 import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
 import { dirName, joinPath } from '../../lib/paths';
@@ -189,7 +190,7 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
     if (!dest) return;
     setDownloadDir(dest);
     try {
-      const ep = robotServerEndpoint();
+      const ep = robotFiles().downloadEndpoint();
       if (ctx.info?.isFtcProject) {
         const r = await native.robot.downloadSourceAsProject(ep.host, ep.port, dest, ctx.dir, ep.rcPort);
         setResult({ dir: r.dir, buildable: r.buildable });

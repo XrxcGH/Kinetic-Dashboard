@@ -10,8 +10,9 @@
 // header says why once.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
-import { HTTP_ENDPOINTS, type TopicInfo, type TunableField, type TunableGroup } from '@shared/protocol';
-import { robotHttpUrl, useRobot } from '../robot/store';
+import type { TopicInfo, TunableField, TunableGroup } from '@shared/protocol';
+import { useRobot } from '../robot/store';
+import { robotFiles } from '../robot/files';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
 import {
@@ -650,7 +651,7 @@ export default function TunablesPage() {
     if (!fromProject && !(connected && robotHasSource)) return;
     let alive = true;
     const names = classKey.split('|');
-    const load = fromProject ? native.source.fieldDocs(projectDir, names) : robotFieldDocs(robotHttpUrl(HTTP_ENDPOINTS.sourceZip), buildKey, names);
+    const load = fromProject ? native.source.fieldDocs(projectDir, names) : robotFieldDocs((init) => robotFiles().sourceZip(init), buildKey, names);
     load.then((d) => alive && setDocs(indexDocs(Array.isArray(d) ? d : []))).catch(() => alive && setDocs(new Map()));
     return () => {
       alive = false;

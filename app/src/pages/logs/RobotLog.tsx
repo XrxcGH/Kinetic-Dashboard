@@ -3,15 +3,16 @@
 // OpMode runs found from Kinetic's [opmode] lines. navigate('logs', {tab: 'robot', at: wallMs}) opens it at a robot time
 // (a recording's "Show in robot log"); navigate('logs', {tab: 'robot', source: 'usb', replayOn: 'field3d'}) opens the USB
 // list, whose data logs then play on that page. The parsing is in robotLogParse.ts, the saved-search rules in savedSearches.ts.
-// Other sources (UsbLogs.tsx): the robot's log files over Wi-Fi (HTTP_ENDPOINTS.logsList), and in the desktop app the files
+// Other sources (UsbLogs.tsx): the robot's log files over Wi-Fi (the robot files service's list), and in the desktop app the files
 // of a device on a USB cable (adb), opened in the same viewer.  LogsPage keeps this tab mounted while another tab shows, so
 // the loaded log, filters, and search survive a tab switch; `active` is false then.
 // Competition mode (`competition`, desktop app only; the browser shows LogsPage's notice instead): USB is the only
 // source, after UsbLogs' confirmation; no robot request is ever made, and every request checks robotRequestsBlocked()
 // again (R704).
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { HTTP_ENDPOINTS } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
+import { fetchRobotLog } from './robotLogSource';
 import { isElectron, native } from '../../lib/ipc';
 import { useNav } from '../../lib/nav';
 import { usePersistentState } from '../../lib/storage';
@@ -92,25 +93,6 @@ interface Loaded {
   at: number;
   /** A file opened from a list (sources `files` and `usb`). */
   file?: { name: string; from: string; localPath?: string };
-}
-
-async function fetchRobotLog(source: 'tail' | 'full'): Promise<Omit<Loaded, 'at' | 'requested'>> {
-  if (robotRequestsBlocked()) throw new Error('Competition mode is on');
-  const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), source === 'full' ? 120_000 : 12_000);
-  const url = robotHttpUrl(source === 'full' ? HTTP_ENDPOINTS.robotLogFull : HTTP_ENDPOINTS.robotLog);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
-    if (source === 'full' && res.status === 404) return await fetchRobotLog('tail');
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-    const truncated = res.headers.get('X-Kinetic-Truncated') === '1';
-    return { text: await res.text(), source, truncated };
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw new Error('The robot did not answer in time');
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** "MM-DD HH:MM:SS" of a wall-clock time in the laptop's time zone (the form of the log's stamps). */
@@ -359,7 +341,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
       return;
     }
     if (!isWifiLog(held)) return;
-    const ep = robotServerEndpoint();
+    const ep = robotFiles().downloadEndpoint();
     const name = `robotControllerLog-${held === 'full' ? '' : 'tail-'}${fileStamp()}.txt`;
     setSaving(true);
     try {
