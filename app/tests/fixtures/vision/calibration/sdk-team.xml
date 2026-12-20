@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!-- Synthetic fixture for Kinetic's calibration check: made-up cameras and values. -->
+<Calibrations>
+    <!-- A commented-out entry is skipped. -->
+    <!-- <Camera vid="0x1234" pid="0x0001">
+        <Calibration
+            size="640 480"
+            focalLength="700f, 700f"
+            principalPoint="320f, 240f"
+            distortionCoefficients="0, 0, 0, 0, 0, 0, 0, 0"
+            />
+    </Camera> -->
+    <Camera vid="0x1234" pid="0x0ABC">
+        <Calibration
+            size="640 480"
+            focalLength="655.25f, 654.75f"
+            principalPoint="318.5f, 243.25f"
+            distortionCoefficients="0.0521, -0.1478f, 0, 0, 0.0913, 0, 0, 0"
+            />
+        <Calibration
+            size="1280 720"
+            focal_length="980.5, 980.1"
+            principal_point="642.2, 357.6"
+            distortion_coefficients="0.06, -0.15, 0.001, -0.002, 0.09"
+            />
+        <Calibration
+            size="320 240"
+            remove="true"
+            />
+    </Camera>
+    <Camera vid="Generic" pid="0x0042">
+        <Calibration
+            size="640 480"
+            focalLength="578.272f, 578.272f"
+            principalPoint="320f, 240f"
+            distortionCoefficients="0, 0, 0, 0, 0, 0, 0, 0"
+            />
+    </Camera>
+</Calibrations>

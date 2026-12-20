@@ -217,7 +217,7 @@ function guessField(list: TunableField[], re: RegExp, not: string[] = []): strin
 }
 
 /** A number box that keeps its own text while typing; a whole number from min to max is applied as it is typed. */
-function ChannelBox({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange(v: number): void }) {
+export function ChannelBox({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange(v: number): void }) {
   const [text, setText] = useState(String(value));
   const focused = useRef(false);
   useEffect(() => {

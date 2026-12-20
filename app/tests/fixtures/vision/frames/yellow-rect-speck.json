@@ -1,0 +1,76 @@
+{
+  "description": "A 6 x 4 yellow rectangle, a one-pixel yellow speck that opening removes, and a green distractor the threshold leaves out.",
+  "palette": {
+    ".": [
+      60,
+      60,
+      60
+    ],
+    "Y": [
+      230,
+      200,
+      40
+    ],
+    "G": [
+      40,
+      200,
+      60
+    ]
+  },
+  "rows": [
+    "..............",
+    "..YYYYYY......",
+    "..YYYYYY...Y..",
+    "..YYYYYY......",
+    "..YYYYYY..GG..",
+    "..........GG..",
+    ".............."
+  ],
+  "settings": {
+    "space": "HSV",
+    "ranges": [
+      {
+        "lower": [
+          20,
+          100,
+          100
+        ],
+        "upper": [
+          35,
+          255,
+          255
+        ]
+      }
+    ],
+    "roi": null,
+    "open": true,
+    "close": false
+  },
+  "expected": {
+    "maskPixels": 24,
+    "blobs": [
+      {
+        "pixels": 24,
+        "area": 15,
+        "hullArea": 15,
+        "perimeter": 16,
+        "density": 1,
+        "aspect": 1.666667,
+        "circularity": 0.736311,
+        "box": {
+          "cx": 4.5,
+          "cy": 2.5,
+          "long": 5,
+          "short": 3,
+          "angleDeg": 0
+        },
+        "bounds": {
+          "x": 2,
+          "y": 1,
+          "width": 6,
+          "height": 4
+        }
+      }
+    ]
+  }
+}

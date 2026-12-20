@@ -1,0 +1,72 @@
+{
+  "description": "A two-pixel-wide diagonal yellow bar: its box fit turns 45 degrees and its aspect is high.",
+  "palette": {
+    ".": [
+      60,
+      60,
+      60
+    ],
+    "Y": [
+      230,
+      200,
+      40
+    ]
+  },
+  "rows": [
+    "YY.......",
+    ".YY......",
+    "..YY.....",
+    "...YY....",
+    "....YY...",
+    ".....YY..",
+    "......YY.",
+    "........."
+  ],
+  "settings": {
+    "space": "HSV",
+    "ranges": [
+      {
+        "lower": [
+          20,
+          100,
+          100
+        ],
+        "upper": [
+          35,
+          255,
+          255
+        ]
+      }
+    ],
+    "roi": null,
+    "open": false,
+    "close": false
+  },
+  "expected": {
+    "maskPixels": 14,
+    "blobs": [
+      {
+        "pixels": 14,
+        "area": 6,
+        "hullArea": 6,
+        "perimeter": 18.970563,
+        "density": 1,
+        "aspect": 13,
+        "circularity": 0.209508,
+        "box": {
+          "cx": 3.5,
+          "cy": 3,
+          "long": 9.192388,
+          "short": 0.707107,
+          "angleDeg": 45
+        },
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 8,
+          "height": 7
+        }
+      }
+    ]
+  }
+}
