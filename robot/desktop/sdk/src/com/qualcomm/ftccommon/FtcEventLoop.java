@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * simulator host: building the hardware map (set it with {@code getOpModeManager().setHardwareMap(...)}) and, each
  * cycle, calling {@code getOpModeManager().runActiveOpMode(...)} with its gamepads and then {@link #loop()}. On a robot
  * FIRST's {@code loop()} makes the {@code runActiveOpMode} call itself, with the Driver Station's gamepads, and also
- * sends gamepad and battery telemetry; this one does neither, so the host owns the gamepads and the OpMode cadence.
+ * sends gamepad and battery telemetry; this loop does neither, so the host owns the gamepads and the OpMode cadence
+ * ({@link #processCommand} still sends the battery report with each command, as FIRST's does).
  * USB attachment and the Robot Controller screen have no desktop counterpart and are ignored.
  */
 @SuppressWarnings("WeakerAccess")
@@ -98,22 +99,29 @@ public class FtcEventLoop extends FtcEventLoopBase {
         super.teardown();
     }
 
+    /**
+     * FIRST's order: the battery report first, then the base class's commands, then the OpMode commands for a command
+     * the base class did not stop.
+     */
     @Override public CallbackResult processCommand(Command command) throws InterruptedException, RobotCoreException {
-        String name = command.getName();
-        String extra = command.getExtra();
-        if (CommandList.CMD_INIT_OP_MODE.equals(name)) {
-            handleCommandInitOpMode(extra);
-            return CallbackResult.HANDLED;
+        ftcEventLoopHandler.sendBatteryInfo();
+        CallbackResult result = super.processCommand(command);
+        if (!result.stopDispatch()) {
+            CallbackResult localResult = CallbackResult.HANDLED;
+            String name = command.getName();
+            String extra = command.getExtra();
+            if (CommandList.CMD_INIT_OP_MODE.equals(name)) {
+                handleCommandInitOpMode(extra);
+            } else if (CommandList.CMD_RUN_OP_MODE.equals(name)) {
+                handleCommandRunOpMode(extra);
+            } else if (CommandList.CMD_SET_MATCH_NUMBER.equals(name)) {
+                handleCommandSetMatchNumber(extra);
+            } else {
+                localResult = CallbackResult.NOT_HANDLED;
+            }
+            if (localResult == CallbackResult.HANDLED) result = localResult;
         }
-        if (CommandList.CMD_RUN_OP_MODE.equals(name)) {
-            handleCommandRunOpMode(extra);
-            return CallbackResult.HANDLED;
-        }
-        if (CommandList.CMD_SET_MATCH_NUMBER.equals(name)) {
-            handleCommandSetMatchNumber(extra);
-            return CallbackResult.HANDLED;
-        }
-        return super.processCommand(command);
+        return result;
     }
 
     @Override protected void sendOpModeList() {

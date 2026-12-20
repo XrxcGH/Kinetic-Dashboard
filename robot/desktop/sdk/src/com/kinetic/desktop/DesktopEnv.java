@@ -60,9 +60,12 @@ public final class DesktopEnv {
 
     /**
      * The one file that stands for the app's APK, for {@code Context.getPackageCodePath()}. Libraries treat that path
-     * as a single file (Sloth hashes it to notice a new app), so when the code path has more than one entry, or a
-     * folder, this is a list file under the storage root naming every entry; {@code DexFile} reads it back. Empty
-     * when the host gave no code path.
+     * as a single file (Sloth hashes it to notice a new app, and compares its uploads with the app's update time), so
+     * when the code path has more than one entry, or a folder, this is a list file under the storage root naming every
+     * entry, followed by a {@code #} line that fingerprints what the entries hold (each file's size and time, and each
+     * folder's file count, total size, and newest time). A TeamCode rebuild changes the fingerprint, so the file's
+     * contents and time change as an APK's do on a new install; {@code DexFile} reads the entries back. Empty when the
+     * host gave no code path.
      */
     public static String packageCodePath() {
         List<File> entries = codePathEntries();
@@ -71,6 +74,7 @@ public final class DesktopEnv {
         File list = new File(root(), "kinetic-code-path" + CODE_PATH_LIST_SUFFIX);
         StringBuilder b = new StringBuilder();
         for (File f : entries) b.append(f.getAbsolutePath()).append('\n');
+        b.append(FINGERPRINT_PREFIX).append(fingerprint(entries)).append('\n');
         try {
             String want = b.toString();
             byte[] have = list.isFile() ? java.nio.file.Files.readAllBytes(list.toPath()) : null;
@@ -85,16 +89,52 @@ public final class DesktopEnv {
         return list.getPath();
     }
 
+    /** Starts the list file's fingerprint line; {@link #entriesOf} skips it. */
+    static final String FINGERPRINT_PREFIX = "# build ";
+
     /**
-     * The entries a code path names: the lines of a {@link #CODE_PATH_LIST_SUFFIX} list file, or the path split on
-     * the path separator.
+     * When the app was last "installed", for {@code PackageInfo.lastUpdateTime}: the time of the file that stands for
+     * the APK ({@link #packageCodePath()}), which changes when the code does; 0 when the host gave no code path.
+     */
+    public static long packageUpdateTime() {
+        String p = packageCodePath();
+        return p.isEmpty() ? 0L : new File(p).lastModified();
+    }
+
+    /** What the code path entries hold, as one hex number: a rebuild of any class folder or jar changes it. */
+    static String fingerprint(List<File> entries) {
+        long h = 1125899906842597L;
+        for (File f : entries) {
+            long[] s = new long[3]; // files, bytes, newest time
+            stat(f, s, 0);
+            h = 31 * h + f.getAbsolutePath().hashCode();
+            for (long v : s) h = 31 * h + v;
+        }
+        return Long.toHexString(h);
+    }
+
+    private static void stat(File f, long[] s, int depth) {
+        if (f.isFile()) {
+            s[0]++;
+            s[1] += f.length();
+            s[2] = Math.max(s[2], f.lastModified());
+            return;
+        }
+        File[] kids = depth < 64 ? f.listFiles() : null;
+        if (kids == null) return;
+        for (File k : kids) stat(k, s, depth + 1);
+    }
+
+    /**
+     * The entries a code path names: the lines of a {@link #CODE_PATH_LIST_SUFFIX} list file (but its {@code #}
+     * fingerprint line), or the path split on the path separator.
      */
     public static List<File> entriesOf(String path) throws java.io.IOException {
         if (path == null || path.isEmpty()) return Collections.emptyList();
         if (path.endsWith(CODE_PATH_LIST_SUFFIX)) {
             List<File> l = new ArrayList<>();
             for (String line : java.nio.file.Files.readAllLines(new File(path).toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
-                if (!line.trim().isEmpty()) l.add(new File(line.trim()));
+                if (!line.trim().isEmpty() && !line.startsWith("#")) l.add(new File(line.trim()));
             }
             return l;
         }

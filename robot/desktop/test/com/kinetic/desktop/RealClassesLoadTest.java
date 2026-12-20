@@ -19,6 +19,7 @@ public class RealClassesLoadTest {
             "com.qualcomm.robotcore.eventloop.opmode.LinearOpMode",
             "com.qualcomm.robotcore.hardware.HardwareMap",
             "com.qualcomm.robotcore.util.RobotLog",
+            "com.qualcomm.robotcore.util.ElapsedTime",
             "com.qualcomm.hardware.lynx.LynxModule",
             "com.qualcomm.hardware.bosch.BHI260IMU",
     };
@@ -33,13 +34,13 @@ public class RealClassesLoadTest {
             "com.qualcomm.robotcore.hardware.PIDFCoefficients",
             "com.qualcomm.robotcore.hardware.PwmControl$PwmRange",
             "com.qualcomm.robotcore.hardware.QuaternionBasedImuHelper",
-            "com.qualcomm.robotcore.util.ElapsedTime",
             "com.qualcomm.robotcore.util.Range",
             "com.qualcomm.hardware.rev.RevTouchSensor",
             "com.qualcomm.hardware.rev.RevHubOrientationOnRobot",
             "com.qualcomm.hardware.gobilda.GoBildaPinpointDriver",
             "com.qualcomm.hardware.sparkfun.SparkFunOTOS",
             "org.firstinspires.ftc.robotcore.internal.opmode.TelemetryImpl",
+            "org.firstinspires.ftc.robotcore.internal.system.Deadline", // FIRST's, on the desktop SDK's ElapsedTime
             "org.firstinspires.ftc.robotcore.external.navigation.AngleUnit",
             "org.firstinspires.ftc.robotcore.external.navigation.Pose2D",
             "org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles",

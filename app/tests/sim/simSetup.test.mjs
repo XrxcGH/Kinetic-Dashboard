@@ -14,11 +14,12 @@ import {
   SIM_ROBOT_XML_REL,
   SIM_UNITS,
   checkSimBindings,
+  liveProvenance,
   newSimConfig,
   parseSimConfig,
   serializeSimConfig,
 } from '../../shared/simConfig.ts';
-import { buildDraft, checkDraft, cornerOf, guessMecanum, guessTank, mechanismFromKinetic } from '../../src/pages/code/sim/simSetupModel.ts';
+import { buildDraft, checkDraft, cornerOf, guessMecanum, guessTank, mechanismFromKinetic, readActiveConfig } from '../../src/pages/code/sim/simSetupModel.ts';
 import { newMechanism } from '../../src/mechanisms/types.ts';
 
 const REPO = new URL('../../../', import.meta.url);
@@ -291,6 +292,102 @@ test('a re-opened file keeps its values and follows the configuration', () => {
   assert.deepEqual(config.motors.flywheel, { catalogId: null, custom: null });
   assert.equal(config.robot.massLb, existing.robot.massLb);
   assert.deepEqual(notes, ['Left out the motor models of "gone": the configuration no longer has them.']);
+});
+
+test('a re-opened file drops the servos the configuration lost, and their provenance', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const existing = parseSimConfig(JSON.parse(read(GOLDEN))).config;
+  existing.servos.old_servo = { kind: 'servo', rangeDeg: 180, secPer60Deg: 0.2 };
+  existing.provenance['servos.old_servo'] = 'typed';
+  existing.motors.gone = { catalogId: 'gobilda-5203-312', custom: null };
+  existing.provenance['motors.gone'] = 'typed';
+  const { config, notes } = buildDraft({ configuration: cfg, ref: { name: 'Two Hubs', source: 'robot', file: SIM_ROBOT_XML_REL }, project: null, catalog, existing });
+  assert.equal(config.servos.old_servo, undefined);
+  assert.deepEqual(notes, [
+    'Left out the motor models of "gone": the configuration no longer has them.',
+    'Left out the servo settings of "old_servo": the configuration no longer has them.',
+  ]);
+  assert.equal(config.provenance['servos.old_servo'], undefined);
+  assert.equal(config.provenance['motors.gone'], undefined);
+  assert.equal(config.provenance['servos.claw'], existing.provenance['servos.claw']);
+});
+
+test('the saved file keeps only provenance that names a value', () => {
+  const golden = read(GOLDEN).replace(/\r\n/g, '\n');
+  const c = parseSimConfig(JSON.parse(golden)).config;
+  const live = { ...c.provenance };
+  Object.assign(c.provenance, {
+    'motors.removed': 'typed',
+    'servos.removed': 'typed',
+    'mechanisms.Removed.gearing': 'typed',
+    'mechanisms.Lift.comIn': 'typed', // an arm field on a lift
+    'odometry.pods.0.xIn': 'typed', // OTOS has no pods
+    'odometry.forwardPodYIn': 'typed', // a Pinpoint field
+    'imu.logo': 'typed',
+    'robot.nothing': 'typed',
+    other: 'typed',
+  });
+  c.imu = null;
+  delete live['imu.logo'];
+  assert.deepEqual(liveProvenance(c), live);
+  assert.equal(serializeSimConfig(c), golden.replace(/"imu": \{[^}]*\}/, '"imu": null'));
+  // a removed drivetrain, and a pod field that exists
+  c.drivetrain = null;
+  c.odometry = { kind: 'deadWheels2', pods: [{ encoder: 'arm', direction: 'forward', xIn: 0, yIn: 0, wheelDiameterIn: 1.26, ticksPerRev: 2000, reversed: false }] };
+  c.provenance['odometry.pods.0.xIn'] = 'typed';
+  const kept = Object.keys(liveProvenance(c));
+  assert.ok(kept.includes('odometry.pods.0.xIn'));
+  assert.ok(!kept.some((k) => k.startsWith('drivetrain.') || k.startsWith('odometry.offset')), kept.join(', '));
+});
+
+test('a motor or servo named "__proto__" or "constructor" is only a name', () => {
+  const xml =
+    '<Robot type="FirstInspires-FTC"><LynxUsbDevice name="P" serialNumber="(embedded)" parentModuleAddress="173">' +
+    '<LynxModule name="Control Hub" port="173"><goBILDA5202SeriesMotor name="__proto__" port="0" />' +
+    '<goBILDA5202SeriesMotor name="constructor" port="1" /><Servo name="__proto__" port="0" /></LynxModule></LynxUsbDevice></Robot>';
+  const cfg = parseRobotConfigXml(xml, 'x').config;
+  const { config } = buildDraft({ configuration: cfg, ref: ref('x'), project: null, catalog, existing: null });
+  assert.equal(Object.getPrototypeOf(config.motors), Object.prototype);
+  assert.deepEqual(Object.keys(config.motors).sort(), ['__proto__', 'constructor']);
+  assert.deepEqual(Object.keys(config.servos), ['__proto__']);
+  // with no model chosen yet, both motors need one: the inherited "constructor" does not count as a model
+  const check = checkDraft(config, cfg);
+  assert.deepEqual(check.issues.filter((i) => i.level === 'error').map((i) => i.message), [
+    'Choose the motor model of "__proto__".',
+    'Choose the motor model of "constructor".',
+  ]);
+  config.motors.__proto__.catalogId = 'gobilda-5203-312';
+  config.motors.constructor.catalogId = 'gobilda-5203-312';
+  const done = checkDraft(config, cfg);
+  assert.deepEqual(done.issues, []);
+  // the file round-trips with the names as plain keys
+  const back = parseSimConfig(JSON.parse(done.text));
+  assert.equal(back.ok, true, JSON.stringify(back.issues));
+  assert.deepEqual(Object.keys(back.config.motors).sort(), ['__proto__', 'constructor']);
+  assert.equal(Object.getPrototypeOf(back.config.servos), Object.prototype);
+  assert.deepEqual(back.config.servos.__proto__, config.servos.__proto__);
+  // a re-opened file keeps them
+  const again = buildDraft({ configuration: cfg, ref: ref('x'), project: null, catalog, existing: back.config });
+  assert.deepEqual(again.notes, []);
+  assert.equal(again.config.motors.__proto__.catalogId, 'gobilda-5203-312');
+});
+
+test("the robot's active configuration answer", () => {
+  const xml = '<Robot type="FirstInspires-FTC" />';
+  assert.deepEqual(readActiveConfig(200, JSON.stringify({ name: 'Robot A', file: 'Robot A.xml', modified: 1, xml })), { name: 'Robot A', xml });
+  assert.deepEqual(readActiveConfig(404, 'Not found: /api/config/active'), {
+    error: 'The robot\'s Kinetic library cannot send its active configuration. Update the Kinetic library, or use "Choose a file on the robot" instead.',
+  });
+  assert.deepEqual(readActiveConfig(404, 'The robot has no active configuration'), {
+    error: 'The robot has no active configuration. Choose a saved configuration on the robot first.',
+  });
+  assert.deepEqual(readActiveConfig(503, 'Competition mode is on, so Kinetic does not read robot files (R704)'), {
+    error: 'Competition mode is on, so Kinetic does not read robot files (R704).',
+  });
+  assert.deepEqual(readActiveConfig(500, ''), { error: 'The robot answered 500.' });
+  for (const body of ['not json', '[]', '{"name":"x"}', '{"name":1,"xml":"x"}']) {
+    assert.deepEqual(readActiveConfig(200, body), { error: 'The robot sent an unexpected answer for its active configuration.' }, body);
+  }
 });
 
 test('mechanism prefill: servo positions and motorless setups are skipped; defaults are tagged', () => {

@@ -1,6 +1,8 @@
 # Checks every push and pull request: app unit tests, both TypeScript projects, the renderer build, and the robot
 # library's JUnit tests on Windows, and the app unit tests and both TypeScript projects again on macOS (Kinetic ships a
 # Mac version too).  The robot library tests run on Windows only: robot/test/run-tests.ps1 uses Windows paths.
+# The FTC simulator's desktop SDK (robot/desktop/build.sh) builds and runs its tests on Windows and on macOS 14 (Apple
+# silicon), with the FTC libraries a team's project uses on the class path, and a real-time timing check runs on each.
 # Builds no installer and publishes nothing (release.yml does that for v* tags).
 name: CI
 
@@ -89,3 +91,128 @@ jobs:
       - name: Type check (renderer and main process)
         working-directory: app
         run: npm run typecheck
+
+  desktop-sim:
+    name: FTC simulator desktop SDK (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch the FTC SDK and the libraries a team's project uses
+        # build.sh reads FIRST's SDK, OpenFTC, ThreeTen, and JUnit from the Gradle cache layout, as a laptop that built an
+        # FTC project has them.  The libraries are FTC-SIM FS0's day-one set (Pedro Pathing, Road Runner, FTC Dashboard,
+        # FTCLib, SolversLib, and NextFTC, with what they pull in, Sloth among them), each from its own documented
+        # repository; an AAR gives its classes.jar.  Nothing is committed.
+        run: |
+          set -euo pipefail
+          M2="$HOME/.gradle/caches/modules-2/files-2.1"
+          TMP="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then TMP="$(cygpath -u "$TMP")"; fi
+          LIB="$TMP/kinetic-lib-jars"
+          mkdir -p "$LIB"
+          REPOS="https://repo1.maven.org/maven2 https://repo.dairy.foundation/releases https://maven.brott.dev"
+          fetch() { # <group> <artifact> <version> <file name> <destination>
+            local path
+            path="$(printf '%s' "$1" | tr . /)/$2/$3/$4"
+            for r in $REPOS; do
+              if curl -fsSL --retry 3 -o "$5" "$r/$path"; then return 0; fi
+            done
+            echo "::error::Could not download $1:$2:$3 ($4) from $REPOS"
+            return 1
+          }
+          cache() { # <group> <artifact> <version> <file name>: into the Gradle cache layout
+            mkdir -p "$M2/$1/$2/$3/ci"
+            fetch "$1" "$2" "$3" "$4" "$M2/$1/$2/$3/ci/$4"
+          }
+          for m in RobotCore Hardware Vision FtcCommon RobotServer Blocks OnBotJava Inspection; do
+            cache org.firstinspires.ftc "$m" 12.0.0 "$m-12.0.0.aar"
+          done
+          cache org.openftc apriltag 2.1.0 apriltag-2.1.0.aar
+          cache org.openftc easyopencv 1.7.3 easyopencv-1.7.3.aar
+          cache org.openftc opencv-repackaged-bundled-dylibs 4.10.0-A opencv-repackaged-bundled-dylibs-4.10.0-A.aar
+          cache org.threeten threetenbp 1.5.1 threetenbp-1.5.1-no-tzdb.jar
+          cache junit junit 4.13.2 junit-4.13.2.jar
+          cache org.hamcrest hamcrest-core 1.3 hamcrest-core-1.3.jar
+
+          SEP=":"
+          if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; fi
+          JARS=""
+          lib() { # <group> <artifact> <version> <jar|aar>
+            local name="$2-$3"
+            fetch "$1" "$2" "$3" "$name.$4" "$LIB/$name.$4"
+            if [ "$4" = "aar" ]; then
+              rm -rf "$LIB/x" && mkdir -p "$LIB/x"
+              (cd "$LIB/x" && jar xf "../$name.aar" classes.jar)
+              mv "$LIB/x/classes.jar" "$LIB/$1.$name.jar"
+              rm -rf "$LIB/x" "$LIB/$name.aar"
+            else
+              mv "$LIB/$name.jar" "$LIB/$1.$name.jar"
+            fi
+            local j="$LIB/$1.$name.jar"
+            if command -v cygpath >/dev/null 2>&1; then j="$(cygpath -m "$j")"; fi
+            JARS="$JARS${JARS:+$SEP}$j"
+          }
+          lib com.pedropathing revhub 3.0.1 aar
+          lib com.pedropathing tuning 1.0.0 aar
+          lib com.pedropathing core 3.0.1 jar
+          lib com.pedropathing.ivy core 1.1.1 jar
+          lib com.acmerobotics.roadrunner ftc 0.1.25 aar
+          lib com.acmerobotics.roadrunner core 1.0.1 jar
+          lib com.acmerobotics.roadrunner actions 1.0.1 jar
+          lib com.acmerobotics.dashboard dashboard 0.5.1 aar
+          lib com.acmerobotics.dashboard core 0.5.1 jar
+          lib org.ftclib.ftclib core 2.1.1 aar
+          lib org.solverslib core 0.3.6 aar
+          lib dev.nextftc.v2 robot 0.3.0 aar
+          lib dev.nextftc.v2 hardware 0.3.0 aar
+          lib dev.nextftc.v2 control 0.3.0 jar
+          lib dev.nextftc.v2 linalg 0.3.0 jar
+          lib dev.nextftc.v2 units 0.3.0 jar
+          lib dev.nextftc functional-interfaces 1.0.1 jar
+          lib dev.frozenmilk Sinister 2.3.0 jar
+          lib dev.frozenmilk.sinister Sloth 0.3.2 aar
+          lib dev.frozenmilk.dairy Util 1.2.2 jar
+          lib org.nanohttpd nanohttpd-websocket 2.3.1 jar
+          lib com.aventrix.jnanoid jnanoid 2.0.0 jar
+          lib com.fasterxml.jackson.core jackson-core 2.12.7 jar
+          lib com.fasterxml.jackson.core jackson-databind 2.12.7 jar
+          lib com.fasterxml.jackson.core jackson-annotations 2.12.7 jar
+          lib org.jetbrains.kotlin kotlin-stdlib 2.4.10 jar
+          lib org.jetbrains.kotlin kotlin-reflect 2.3.0 jar
+          lib org.jetbrains annotations 13.0 jar
+          for e in core ddense dsparse fdense fsparse cdense zdense simple; do lib org.ejml "ejml-$e" 0.41 jar; done
+          echo "KINETIC_DESKTOP_LIB_JARS=$JARS" >> "$GITHUB_ENV"
+
+      - name: Desktop SDK build and tests
+        run: robot/desktop/build.sh
+
+      - name: Every library replacement was drift-checked
+        # DriftTest prints "not checked" when a replaced library class (Sloth's PreLoadEOCV) is missing from the class path.
+        run: |
+          if grep -n 'not checked' robot/desktop/out/test.log; then
+            echo "::error::A library replacement was not drift-checked: its library jar is not in KINETIC_DESKTOP_LIB_JARS."
+            exit 1
+          fi
+
+      - name: Real-time timing check (10 s at 1 kHz, at most 1% missed steps)
+        run: java robot/desktop/tools/TimingCheck.java 10 1
+
+      - name: Keep the test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-sim-test-log-${{ matrix.os }}
+          path: robot/desktop/out/test.log
+          if-no-files-found: ignore

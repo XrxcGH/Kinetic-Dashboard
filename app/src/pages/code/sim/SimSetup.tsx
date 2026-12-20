@@ -1,7 +1,8 @@
 // The simulator's first-run form (FTC-SIM-SPEC §5.1 "First-run setup" and FS3): load the robot configuration (a saved
-// file, or pulled from the robot over adb), show its devices and what the simulator binds each one to, fill the
-// physical constants (prefilled from kinetic.project.json and the motor catalog), and save kinetic-sim.json and a copy
-// of the configuration into the project.  Not in the navigation yet: FS6's Run in simulator button opens it.
+// file, the robot's active configuration over the connection, or a file pulled from the robot over adb), show its
+// devices and what the simulator binds each one to, fill the physical constants (prefilled from kinetic.project.json and
+// the motor catalog), and save kinetic-sim.json and a copy of the configuration into the project.  Not in the navigation
+// yet: FS6's Run in simulator button opens it.
 // The pure part (draft, prefill, checks) is simSetupModel.ts.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import catalogJson from '@shared/motorCatalog.json';
@@ -26,7 +27,9 @@ import {
   SIM_DEFAULTS,
   SIM_PLANTS,
   SIM_ROBOT_XML_REL,
+  ownValue,
   parseSimConfig,
+  setOwn,
   type SimBinding,
   type SimConfigFile,
   type SimConfigurationRef,
@@ -42,18 +45,21 @@ import { PRODUCT } from '@shared/names';
 import { ipcErrorText, isElectron, native } from '../../../lib/ipc';
 import { joinPath } from '../../../lib/paths';
 import { vocab } from '../../../lib/vocab';
-import { useRobot } from '../../../robot/store';
+import { robotFiles as robotFilesService } from '../../../robot/files';
+import { robotRequestsBlocked, useRobot } from '../../../robot/store';
 import { useCompetitionOff } from '../../../robot/selectors';
 import { Icon } from '../../../components/icons';
 import { Callout, CardHead, EmptyState, PathText } from '../../../components/pageKit';
 import { notify } from '../../../components/toast';
 import { AsyncButton } from '../shared';
-import { buildDraft, checkDraft, defaultServo } from './simSetupModel';
+import { buildDraft, checkDraft, defaultServo, readActiveConfig } from './simSetupModel';
 import './simSetup.css';
 
 const CATALOG = parseMotorCatalog(catalogJson).motors;
 const PROJECT_JSON_PLACES = [`TeamCode/src/main/assets/kinetic/${AUTO_PROJECT_FILE}`, AUTO_PROJECT_FILE];
 const OTHER = '__other__';
+/** How long the robot has to send its active configuration. */
+const ACTIVE_CONFIG_TIMEOUT_MS = 8000;
 
 interface Source {
   xml: string;
@@ -255,6 +261,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
   const [loading, setLoading] = useState(true);
   const competition = useCompetitionOff();
   const activeConfig = useRobot((s) => s.devices?.configName ?? null);
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
 
   // pull from the robot
   const [adbDevices, setAdbDevices] = useState<AdbDevice[] | null>(null);
@@ -349,14 +356,57 @@ export function SimSetupCard({ dir }: { dir: string }) {
     }
   };
 
-  const pullRobotFile = async () => {
-    if (!robotFile) return;
+  /** Puts back the project's configuration copy as it was before a pull that did not give a configuration. */
+  const restoreCopy = async (path: string, before: string | null) => {
     try {
-      const local = await native.adb.pullLog(robotFile, serial);
-      const xml = await native.fs.readText(local);
+      if (before != null) await native.fs.writeText(path, before);
+      else if (await native.fs.exists(path)) await native.fs.trash(path);
+    } catch {
+      // the pull's own error is the one to show
+    }
+  };
+
+  // a pulled configuration lands in the project, as the copy the simulator reads (TeamCode/kinetic-sim-robot.xml)
+  const pullRobotFile = async () => {
+    if (!robotFile || !dir) return;
+    const dest = joinPath(dir, SIM_ROBOT_XML_REL);
+    const before = await readIf(dest);
+    try {
+      await native.adb.pullLog(robotFile, serial, dest);
+      const xml = await native.fs.readText(dest);
       if (await start(xml, configNameFromPath(robotFile), 'robot', null)) notify(`Pulled the configuration "${configNameFromPath(robotFile)}" from the robot.`, 'ok');
+      else await restoreCopy(dest, before);
     } catch (e) {
+      await restoreCopy(dest, before);
       setError(ipcErrorText(e));
+    }
+  };
+
+  // the robot's active configuration over the current connection (Wi-Fi, or the USB cable's forwards); read only
+  const pullActiveConfig = async () => {
+    if (!dir) return;
+    if (robotRequestsBlocked()) return setError('Competition mode is on, so Kinetic does not reach the robot.');
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), ACTIVE_CONFIG_TIMEOUT_MS);
+    let status = 0;
+    let text = '';
+    try {
+      const res = await robotFilesService().activeConfig({ cache: 'no-store', signal: ctrl.signal });
+      status = res.status;
+      text = await res.text();
+    } catch {
+      return setError('Could not reach the robot. Check the connection, then try again.');
+    } finally {
+      window.clearTimeout(timer);
+    }
+    const got = readActiveConfig(status, text);
+    if ('error' in got) return setError(got.error);
+    if (!(await start(got.xml, got.name, 'robot', null))) return;
+    try {
+      await native.fs.writeText(joinPath(dir, SIM_ROBOT_XML_REL), got.xml);
+      notify(`Pulled the active configuration "${got.name}" from the robot.`, 'ok');
+    } catch (e) {
+      setError(`Could not save the configuration copy in TeamCode: ${ipcErrorText(e)}`);
     }
   };
 
@@ -412,11 +462,25 @@ export function SimSetupCard({ dir }: { dir: string }) {
           </AsyncButton>
           <AsyncButton
             className="btn"
+            onClick={pullActiveConfig}
+            disabled={competition || !connected}
+            title={
+              competition
+                ? 'Competition mode is on, so Kinetic does not reach the robot.'
+                : !connected
+                  ? 'Connect to the robot first.'
+                  : "Read the robot's active configuration over the current connection (read-only)"
+            }
+          >
+            <Icon name="wifi" size={15} /> Pull the active configuration
+          </AsyncButton>
+          <AsyncButton
+            className="btn"
             onClick={findRobotFiles}
             disabled={competition}
             title={competition ? 'Competition mode is on, so Kinetic does not reach the robot.' : 'List the configurations saved on the robot (adb, read-only)'}
           >
-            <Icon name="usb" size={15} /> Pull from the robot
+            <Icon name="usb" size={15} /> Choose a file on the robot
           </AsyncButton>
         </div>
         {robotFiles && robotFiles.length > 0 && (
@@ -665,7 +729,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
           <Section title="Motors" sub="The model sets each motor's speed, torque, and encoder counts. The configuration names only the motor family.">
             <div className="sim-stack">
               {motors.map((d) => {
-                const m = draft.motors[d.name];
+                const m = ownValue(draft.motors, d.name);
                 const value = !m ? '' : m.custom ? OTHER : (m.catalogId ?? '');
                 return (
                   <div key={d.name} className="sim-motor">
@@ -678,10 +742,13 @@ export function SimSetupCard({ dir }: { dir: string }) {
                       onChange={(v) =>
                         edit(
                           (c) =>
-                            (c.motors[d.name] =
+                            setOwn(
+                              c.motors,
+                              d.name,
                               v === OTHER
-                                ? { catalogId: null, custom: c.motors[d.name]?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
-                                : { catalogId: v, custom: null }),
+                                ? { catalogId: null, custom: ownValue(c.motors, d.name)?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
+                                : { catalogId: v, custom: null },
+                            ),
                           `motors.${d.name}`,
                         )
                       }
@@ -708,17 +775,17 @@ export function SimSetupCard({ dir }: { dir: string }) {
                 {devices
                   .filter((d) => d.kind === 'servo' || d.kind === 'crServo')
                   .map((d) => {
-                    const s = draft.servos[d.name] ?? defaultServo(d.kind === 'crServo');
+                    const s = ownValue(draft.servos, d.name) ?? defaultServo(d.kind === 'crServo');
                     return (
                       <div key={d.name} className="sim-grid">
                         <span className="sim-field-label sim-servo-name mono">{d.name}</span>
                         {s.kind === 'servo' ? (
                           <>
-                            <NumField label="Range" unit="°" value={s.rangeDeg} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => (c.servos[d.name] = { ...(c.servos[d.name] as typeof s), rangeDeg: v ?? NaN }), `servos.${d.name}`)} />
-                            <NumField label="Speed" unit="s per 60°" value={s.secPer60Deg} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => (c.servos[d.name] = { ...(c.servos[d.name] as typeof s), secPer60Deg: v ?? NaN }), `servos.${d.name}`)} />
+                            <NumField label="Range" unit="°" value={s.rangeDeg} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), rangeDeg: v ?? NaN }), `servos.${d.name}`)} />
+                            <NumField label="Speed" unit="s per 60°" value={s.secPer60Deg} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), secPer60Deg: v ?? NaN }), `servos.${d.name}`)} />
                           </>
                         ) : (
-                          <NumField label="Free speed" unit="rpm" value={s.freeRpm} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => (c.servos[d.name] = { kind: 'crServo', freeRpm: v ?? NaN }), `servos.${d.name}`)} />
+                          <NumField label="Free speed" unit="rpm" value={s.freeRpm} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { kind: 'crServo', freeRpm: v ?? NaN }), `servos.${d.name}`)} />
                         )}
                       </div>
                     );

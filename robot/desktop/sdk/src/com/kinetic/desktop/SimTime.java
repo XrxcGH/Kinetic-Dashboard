@@ -5,6 +5,11 @@ package com.kinetic.desktop;
  * would sleep, spin, or wait for the event loop; the host installs a {@link Driver} that decides what a yield means
  * (real time, or one lockstep plant step). With no driver installed it behaves like the SDK on a robot: the wall clock,
  * {@code Thread.yield()} for idle, and a 1 ms sleep between iterative loop calls.
+ * <p>
+ * The clock also drives FIRST's {@code ElapsedTime} (the desktop SDK's stand-in reads {@link #nanoTime()}), so team
+ * timers and the SDK's own (the telemetry transmission interval, {@code Deadline}) follow simulated time. A driver
+ * whose clock stands still between yield points should answer {@link Driver#nanoTime()} from the wall clock on threads
+ * it does not step (FIRST's background threads wait on {@code Deadline}).
  */
 public final class SimTime {
     private SimTime() {
@@ -23,7 +28,12 @@ public final class SimTime {
         /** Between two {@code init_loop()} calls of an iterative OpMode. */
         INIT_LOOP,
         /** Between two {@code loop()} calls of an iterative OpMode. */
-        LOOP
+        LOOP,
+        /**
+         * {@code telemetry.update()} called by a LinearOpMode's own code, after the update ran (see {@link SimTelemetry}).
+         * The wall clock does nothing here, as on a robot; a lockstep host may count it as a step (FS0's rule).
+         */
+        TELEMETRY_UPDATE
     }
 
     /** Installed by the host. Calls come from the OpMode's own thread. */
@@ -52,7 +62,7 @@ public final class SimTime {
         public boolean yieldPoint(Yield kind) throws InterruptedException {
             if (kind == Yield.LOOP || kind == Yield.INIT_LOOP) {
                 Thread.sleep(1);
-            } else if (kind != Yield.WAIT_FOR_START) {
+            } else if (kind != Yield.WAIT_FOR_START && kind != Yield.TELEMETRY_UPDATE) {
                 Thread.yield();
             }
             return false;

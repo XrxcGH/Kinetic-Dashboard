@@ -1,12 +1,12 @@
 package com.qualcomm.robotcore.eventloop.opmode;
 
+import com.kinetic.desktop.SimTelemetry;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeServices;
-import org.firstinspires.ftc.robotcore.internal.opmode.TelemetryImpl;
 import org.firstinspires.ftc.robotcore.internal.opmode.TelemetryInternal;
 
 import java.util.concurrent.CancellationException;
@@ -25,7 +25,8 @@ abstract class OpModeInternal {
 
     public volatile Gamepad gamepad1 = null;
     public volatile Gamepad gamepad2 = null;
-    public Telemetry telemetry = new TelemetryImpl((OpMode) this);
+    /** FIRST's TelemetryImpl, with the simulator's telemetry.update() yield point (see SimTelemetry). */
+    public Telemetry telemetry = new SimTelemetry((OpMode) this);
     public volatile HardwareMap hardwareMap = null;
     public int msStuckDetectStop = 900;
 

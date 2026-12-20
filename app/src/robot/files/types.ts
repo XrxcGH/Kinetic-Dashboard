@@ -52,6 +52,8 @@ export interface RobotFiles {
   putAuto(path: string, text: string, init?: RobotFilesInit): Promise<Response>;
   /** Auto Builder: deletes one auto file (RobotAutoDeleteResult JSON).  Gated. */
   deleteAuto(path: string, init?: RobotFilesInit): Promise<Response>;
+  /** The robot's active hardware configuration as ActiveConfigJson (404 when it has none, or on an older library). */
+  activeConfig(init?: RobotFilesInit): Promise<Response>;
   /** The dashboard layout stored on the robot (404 when none). */
   getLayout(init?: RobotFilesInit): Promise<Response>;
   /** Stores a dashboard layout on the robot; the robot's answer.  Gated. */

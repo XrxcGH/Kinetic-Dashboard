@@ -19,6 +19,8 @@ public class PackageManager {
         p.packageName = packageName;
         p.versionName = DesktopEnv.APP_VERSION;
         p.applicationInfo = getApplicationInfo(packageName, flags);
+        // the code path's time stands for the install time, so a TeamCode rebuild is a new install (Sloth reads it)
+        p.firstInstallTime = p.lastUpdateTime = DesktopEnv.packageUpdateTime();
         return p;
     }
 

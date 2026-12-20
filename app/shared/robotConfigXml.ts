@@ -122,54 +122,155 @@ interface Node {
   children: Node[];
 }
 
-function unescapeXml(s: string): string {
-  return s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (all, e: string) => {
-    const k = e.toLowerCase();
-    if (k === 'lt') return '<';
-    if (k === 'gt') return '>';
-    if (k === 'amp') return '&';
-    if (k === 'quot') return '"';
-    if (k === 'apos') return "'";
-    const code = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
-    return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+// As strict as the Java twin's XML reader (the JDK's, with DOCTYPEs refused): a file one side rejects, the other does
+// too.  Names follow XML 1.0; entities are the five predefined ones and character references to characters XML allows.
+
+const NAME_START = ':A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\u{10000}-\\u{EFFFF}';
+const NAME_RE = new RegExp(`[${NAME_START}][${NAME_START}\\-.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040]*`, 'uy');
+const SPACE_RE = /[ \t\r\n]*/y;
+const NOT_XML_CHAR = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+const PREDEFINED: Readonly<Record<string, string>> = Object.freeze({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" });
+
+const isXmlChar = (code: number): boolean =>
+  code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff);
+
+/** Decodes the references in text or an attribute value; null when one is not well formed or not allowed. */
+function unescapeXml(s: string): string | null {
+  let ok = true;
+  const out = s.replace(/&([^;&<]*);?/g, (all, e: string) => {
+    if (!all.endsWith(';')) ok = false;
+    else if (Object.prototype.hasOwnProperty.call(PREDEFINED, e)) return PREDEFINED[e];
+    else if (/^#[0-9]+$/.test(e) || /^#x[0-9a-fA-F]+$/.test(e)) {
+      const code = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      if (isXmlChar(code)) return String.fromCodePoint(code);
+      ok = false;
+    } else ok = false;
+    return all;
   });
+  return ok ? out : null;
 }
 
-function attributes(src: string): Record<string, string> | null {
-  const out: Record<string, string> = {};
-  const re = /\s*([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gy;
-  let i = 0;
-  for (let m = re.exec(src); m; m = re.exec(src)) {
-    out[m[1]] = unescapeXml(m[2] ?? m[3] ?? '');
-    i = re.lastIndex;
-  }
-  return src.slice(i).trim() === '' ? out : null;
+/** Defines an own property, so a name such as "__proto__" is a plain key and never the object's prototype. */
+function setOwn(o: Record<string, string>, k: string, v: string): void {
+  Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
 }
 
 /** The element tree, or a reason the text is not well-formed XML. */
 function parseXml(xml: string): { root: Node } | { error: string } {
-  const text = xml.replace(/^\uFEFF/, '');
-  if (/<!DOCTYPE/i.test(text)) return { error: 'it has a DOCTYPE, which a configuration never has' };
-  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|<|([^<]+)/g;
+  // line ends become \n, as an XML reader sees them
+  const text = xml.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const badChar = NOT_XML_CHAR.exec(text);
+  if (badChar) {
+    return { error: `it has the character U+${(badChar[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}, which XML does not allow` };
+  }
   const stack: Node[] = [];
   let root: Node | null = null;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    const all = m[0];
-    if (all.startsWith('<!--') || all.startsWith('<?') || all.startsWith('<![CDATA[')) continue;
-    if (m[5] !== undefined) {
-      if (m[5].trim() !== '' && stack.length === 0) return { error: 'it has text outside the root element' };
+  let i = 0;
+  const name = (): string | null => {
+    NAME_RE.lastIndex = i;
+    const m = NAME_RE.exec(text);
+    if (!m) return null;
+    i = NAME_RE.lastIndex;
+    return m[0];
+  };
+  const space = (): boolean => {
+    SPACE_RE.lastIndex = i;
+    SPACE_RE.exec(text);
+    const moved = SPACE_RE.lastIndex > i;
+    i = SPACE_RE.lastIndex;
+    return moved;
+  };
+  if (/^<\?xml[ \t\n?]/.test(text)) {
+    const end = text.indexOf('?>');
+    if (end < 0) return { error: 'the XML declaration is not closed' };
+    if (!/^<\?xml[ \t\n]+version[ \t\n]*=[ \t\n]*(["'])1\.[0-9]+\1/.test(text)) {
+      return { error: 'the XML declaration does not start with its version' };
+    }
+    i = end + 2;
+  }
+  while (i < text.length) {
+    const lt = text.indexOf('<', i);
+    const chars = text.slice(i, lt < 0 ? text.length : lt);
+    if (chars !== '') {
+      if (stack.length === 0 && /[^ \t\n]/.test(chars)) return { error: 'it has text outside the root element' };
+      if (chars.includes(']]>')) return { error: 'its text has "]]>" outside a CDATA section' };
+      if (unescapeXml(chars) === null) return { error: 'its text has an "&" that does not start a known entity' };
+    }
+    if (lt < 0) break;
+    i = lt;
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4);
+      if (end < 0) return { error: 'a comment is not closed' };
+      const body = text.slice(i + 4, end);
+      if (body.includes('--') || body.endsWith('-')) return { error: 'a comment has "--" inside it' };
+      i = end + 3;
       continue;
     }
-    if (all === '<') return { error: 'a tag is not closed' };
-    const [, close, name, rest, selfClose] = m;
-    if (close) {
+    if (text.startsWith('<?', i)) {
+      i += 2;
+      const target = name();
+      if (target === null) return { error: 'a processing instruction has no name' };
+      if (target.toLowerCase() === 'xml') return { error: 'the XML declaration is not at the very start' };
+      const end = text.indexOf('?>', i);
+      if (end < 0) return { error: 'a processing instruction is not closed' };
+      i = end + 2;
+      continue;
+    }
+    if (text.startsWith('<![CDATA[', i)) {
+      if (stack.length === 0) return { error: 'it has a CDATA section outside the root element' };
+      const end = text.indexOf(']]>', i + 9);
+      if (end < 0) return { error: 'a CDATA section is not closed' };
+      i = end + 3;
+      continue;
+    }
+    if (text.startsWith('<!DOCTYPE', i)) return { error: 'it has a DOCTYPE, which a configuration never has' };
+    if (text.startsWith('</', i)) {
+      i += 2;
+      const close = name();
+      space();
+      if (close === null || text[i] !== '>') return { error: 'an end tag is not well formed' };
+      i++;
       const top = stack.pop();
-      if (!top || top.name !== name) return { error: `</${name}> does not match ${top ? `<${top.name}>` : 'any open tag'}` };
+      if (!top || top.name !== close) return { error: `</${close}> does not match ${top ? `<${top.name}>` : 'any open tag'}` };
       continue;
     }
-    const attrs = attributes(rest);
-    if (!attrs) return { error: `the attributes of <${name}> are not well formed` };
-    const node: Node = { name, attrs, children: [] };
+    i++;
+    const tag = name();
+    if (tag === null) return { error: 'a tag is not closed' };
+    const attrs: Record<string, string> = {};
+    let selfClose = false;
+    for (;;) {
+      const spaced = space();
+      if (text.startsWith('/>', i)) {
+        selfClose = true;
+        i += 2;
+        break;
+      }
+      if (text[i] === '>') {
+        i++;
+        break;
+      }
+      if (i >= text.length) return { error: `<${tag}> is not closed` };
+      const a = spaced ? name() : null;
+      if (a === null) return { error: `the attributes of <${tag}> are not well formed` };
+      space();
+      if (text[i] !== '=') return { error: `the attributes of <${tag}> are not well formed` };
+      i++;
+      space();
+      const quote = text[i];
+      if (quote !== '"' && quote !== "'") return { error: `the attributes of <${tag}> are not well formed` };
+      const end = text.indexOf(quote, i + 1);
+      if (end < 0) return { error: `<${tag}> is not closed` };
+      const raw = text.slice(i + 1, end);
+      i = end + 1;
+      if (raw.includes('<')) return { error: `the attribute ${a} of <${tag}> has a "<" in its value` };
+      // tab and line ends in a value become spaces before references are decoded, as XML normalizes them
+      const value = unescapeXml(raw.replace(/[\t\n]/g, ' '));
+      if (value === null) return { error: `the attribute ${a} of <${tag}> has an "&" that does not start a known entity` };
+      if (Object.prototype.hasOwnProperty.call(attrs, a)) return { error: `<${tag}> has the attribute ${a} twice` };
+      setOwn(attrs, a, value);
+    }
+    const node: Node = { name: tag, attrs, children: [] };
     if (stack.length) stack[stack.length - 1].children.push(node);
     else if (root) return { error: 'it has more than one root element' };
     else root = node;
@@ -219,7 +320,8 @@ export function configNameFromPath(path: string): string {
 export function parseRobotConfigXml(
   xml: string,
   fallbackName?: string | null,
-  kindOf: (tag: string) => SimDeviceKind | undefined = (t) => SDK_DEVICE_TAGS[t],
+  kindOf: (tag: string) => SimDeviceKind | undefined = (t) =>
+    Object.prototype.hasOwnProperty.call(SDK_DEVICE_TAGS, t) ? SDK_DEVICE_TAGS[t] : undefined,
 ): ParseConfigResult {
   const doc = parseXml(xml);
   if ('error' in doc) return { ok: false, error: `This file is not a robot configuration (it is not valid XML: ${doc.error}).` };

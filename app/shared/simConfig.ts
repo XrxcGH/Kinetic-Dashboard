@@ -262,6 +262,16 @@ export interface SimIssue {
 export type SimParse = { ok: true; config: SimConfigFile; issues: SimIssue[] } | { ok: false; issues: SimIssue[] };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** An own entry's value, never an inherited one (a device named "constructor" or "__proto__" is just a name). */
+export function ownValue<T>(rec: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined;
+}
+
+/** Sets an own entry, so a device named "__proto__" is a plain key and never the record's prototype. */
+export function setOwn<T>(rec: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(rec, key, { value, enumerable: true, writable: true, configurable: true });
+}
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const has = <T extends readonly string[]>(list: T, v: unknown): v is T[number] => typeof v === 'string' && (list as readonly string[]).includes(v);
 
@@ -579,9 +589,9 @@ export function parseSimConfig(raw: unknown): SimParse {
   }
 
   const motors: Record<string, SimMotor> = {};
-  for (const [name, v] of Object.entries(r.obj(raw.motors, 'motors'))) motors[name] = readMotor(r, v, name);
+  for (const [name, v] of Object.entries(r.obj(raw.motors, 'motors'))) setOwn(motors, name, readMotor(r, v, name));
   const servos: Record<string, SimServo> = {};
-  for (const [name, v] of Object.entries(r.obj(raw.servos, 'servos'))) servos[name] = readServo(r, v, `servos.${name}`);
+  for (const [name, v] of Object.entries(r.obj(raw.servos, 'servos'))) setOwn(servos, name, readServo(r, v, `servos.${name}`));
 
   const mechanisms: SimMechanism[] = [];
   if (!Array.isArray(raw.mechanisms)) r.error('mechanisms', 'mechanisms must be a list.');
@@ -594,7 +604,7 @@ export function parseSimConfig(raw: unknown): SimParse {
 
   const provenance: Record<string, SimProvenance> = {};
   for (const [k, v] of Object.entries(r.obj(raw.provenance, 'provenance'))) {
-    if (has(SIM_PROVENANCES, v)) provenance[k] = v;
+    if (has(SIM_PROVENANCES, v)) setOwn(provenance, k, v);
     else r.warn(`provenance.${k}`, `provenance.${k} must be one of ${SIM_PROVENANCES.join(', ')}; it was left out.`);
   }
 
@@ -647,6 +657,51 @@ export function drivetrainMotorNames(d: SimDrivetrain): string[] {
 
 // ------------------------------------------------------------------------------------------------ write
 
+/**
+ * The provenance entries that still name a value in the file: a field of the robot, battery, drivetrain, odometry (or
+ * one of its pods), or IMU that exists; a motor or servo the file has (or a field under it); or a field of a mechanism
+ * the file has.  An entry left behind by a removed motor, servo, mechanism, pod, drivetrain, or odometry kind is not.
+ */
+export function liveProvenance(c: SimConfigFile): Record<string, SimProvenance> {
+  const field = (o: object | null, f: string): boolean =>
+    o !== null && Object.prototype.hasOwnProperty.call(o, f) && (o as Record<string, unknown>)[f] !== undefined;
+  const under = (key: string, prefix: string, names: Iterable<string>): boolean => {
+    for (const n of names) if (key === `${prefix}${n}` || key.startsWith(`${prefix}${n}.`)) return true;
+    return false;
+  };
+  const live = (key: string): boolean => {
+    const dot = key.indexOf('.');
+    const head = dot < 0 ? key : key.slice(0, dot);
+    const rest = dot < 0 ? '' : key.slice(dot + 1);
+    switch (head) {
+      case 'robot':
+        return field(c.robot, rest);
+      case 'battery':
+        return field(c.battery, rest);
+      case 'drivetrain':
+        return field(c.drivetrain, rest);
+      case 'imu':
+        return field(c.imu, rest);
+      case 'odometry': {
+        const pod = /^pods\.(\d+)\.(.+)$/.exec(rest);
+        if (pod) return 'pods' in c.odometry && field(c.odometry.pods[Number(pod[1])] ?? null, pod[2]);
+        return rest !== 'pods' && field(c.odometry, rest);
+      }
+      case 'motors':
+        return under(key, 'motors.', Object.keys(c.motors));
+      case 'servos':
+        return under(key, 'servos.', Object.keys(c.servos));
+      case 'mechanisms':
+        return c.mechanisms.some((m) => key.startsWith(`mechanisms.${m.name}.`) && field(m, key.slice(`mechanisms.${m.name}.`.length)));
+      default:
+        return false;
+    }
+  };
+  const out: Record<string, SimProvenance> = {};
+  for (const [k, v] of Object.entries(c.provenance)) if (live(k)) setOwn(out, k, v);
+  return out;
+}
+
 function ordered(c: SimConfigFile): Record<string, unknown> {
   const mech = (m: SimMechanism): Record<string, unknown> => {
     const o: Record<string, unknown> = { name: m.name, plant: m.plant, motors: [...m.motors], encoder: m.encoder, gearing: m.gearing };
@@ -682,11 +737,14 @@ function ordered(c: SimConfigFile): Record<string, unknown> {
     motors: sortKeys(c.motors, (m) => ({ catalogId: m.catalogId, custom: m.custom && { ...m.custom } })),
     servos: sortKeys(c.servos, (s) => ({ ...s })),
     mechanisms: c.mechanisms.map(mech),
-    provenance: sortKeys(c.provenance, (p) => p),
+    provenance: sortKeys(liveProvenance(c), (p) => p),
   };
 }
 
-/** The file's text: stable key order (motors, servos, and provenance by name, in code point order), two-space indent, LF, final newline. */
+/**
+ * The file's text: stable key order (motors, servos, and provenance by name, in code point order), two-space indent, LF,
+ * final newline.  Provenance entries that no longer name a value are left out ({@link liveProvenance}).
+ */
 export function serializeSimConfig(c: SimConfigFile): string {
   return `${JSON.stringify(ordered(c), null, 2)}\n`;
 }
@@ -754,13 +812,13 @@ export function checkSimBindings(c: SimConfigFile, devices: readonly SimDeviceRe
     const b = (to: SimBinding['to'], detail = ''): SimBinding => ({ device: d.name, kind: d.kind, to, detail });
     switch (d.kind) {
       case 'motor':
-        if (!c.motors[d.name]) issues.push({ level: 'error', path: `motors.${d.name}`, message: `Choose the motor model of "${d.name}".` });
+        if (!ownValue(c.motors, d.name)) issues.push({ level: 'error', path: `motors.${d.name}`, message: `Choose the motor model of "${d.name}".` });
         if (dtMotors.includes(d.name)) return b('drivetrain');
         if (mechOf.has(d.name)) return b('mechanism', mechOf.get(d.name));
         return b('free', podPorts.has(d.name) ? 'its encoder port reads an odometry pod' : 'spins with no load');
       case 'servo':
       case 'crServo': {
-        const s = c.servos[d.name];
+        const s = ownValue(c.servos, d.name);
         if (!s) issues.push({ level: 'error', path: `servos.${d.name}`, message: `Set the speed of the servo "${d.name}".` });
         else if ((s.kind === 'crServo') !== (d.kind === 'crServo')) {
           issues.push({ level: 'error', path: `servos.${d.name}`, message: `"${d.name}" is ${d.kind === 'crServo' ? 'a continuous rotation servo' : 'a servo'} in the configuration, but the file sets it as ${s.kind === 'crServo' ? 'a continuous rotation servo' : 'a servo'}.` });

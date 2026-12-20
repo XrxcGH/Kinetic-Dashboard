@@ -8,6 +8,7 @@ import android.os.Build;
 import com.kinetic.Kinetic;
 import com.kinetic.KineticRoles;
 import com.kinetic.adapt.KineticCoexist;
+import com.kinetic.core.ActiveConfigRoute;
 import com.kinetic.core.AssetLister;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.LogSink;
@@ -144,6 +145,7 @@ public final class KineticHooks {
             core.setRobotLogFile(new File(AppUtil.FIRST_FOLDER, "robotControllerLog.txt"));
         }
         core.setMatchLogDir(new File(AppUtil.FIRST_FOLDER, "matchlogs")); // the FTC match logs (/api/logs/list)
+        core.route(ActiveConfigRoute.PATH, new ActiveConfigRoute(core, FtcPlatform.activeConfigSource()));
         try {
             // the other dashboards and libraries in the robot code (class probes only: nothing of theirs starts here),
             // set before the server starts so every hello has them; Panels' Limelight state is read after the attach

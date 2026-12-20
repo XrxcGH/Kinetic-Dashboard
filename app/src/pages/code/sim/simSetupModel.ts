@@ -7,9 +7,12 @@ import { IMU_TAGS, OTOS_TAG, PINPOINT_TAG, type RobotConfiguration } from '../..
 import {
   SIM_DEFAULTS,
   checkSimBindings,
+  liveProvenance,
   newSimConfig,
+  ownValue,
   parseSimConfig,
   serializeSimConfig,
+  setOwn,
   type SimBinding,
   type SimConfigFile,
   type SimConfigurationRef,
@@ -194,13 +197,16 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
   if (existing) {
     const c: SimConfigFile = structuredClone(existing);
     c.configuration = { ...ref };
-    for (const d of motorDevices) if (!c.motors[d.name]) c.motors[d.name] = { catalogId: TAG_CATALOG[d.tag] ?? null, custom: null };
-    for (const d of servoDevices) if (!c.servos[d.name]) c.servos[d.name] = defaultServo(d.kind === 'crServo');
+    for (const d of motorDevices) if (!ownValue(c.motors, d.name)) setOwn(c.motors, d.name, { catalogId: ownValue(TAG_CATALOG, d.tag) ?? null, custom: null });
+    for (const d of servoDevices) if (!ownValue(c.servos, d.name)) setOwn(c.servos, d.name, defaultServo(d.kind === 'crServo'));
     const gone = Object.keys(c.motors).filter((n) => !motorNames.includes(n));
     for (const n of gone) delete c.motors[n];
     const servoNames = servoDevices.map((d) => d.name);
-    for (const n of Object.keys(c.servos)) if (!servoNames.includes(n)) delete c.servos[n];
+    const goneServos = Object.keys(c.servos).filter((n) => !servoNames.includes(n));
+    for (const n of goneServos) delete c.servos[n];
     if (gone.length) notes.push(`Left out the motor models of ${gone.map((n) => `"${n}"`).join(', ')}: the configuration no longer has them.`);
+    if (goneServos.length) notes.push(`Left out the servo settings of ${goneServos.map((n) => `"${n}"`).join(', ')}: the configuration no longer has them.`);
+    c.provenance = liveProvenance(c);
     return { config: c, notes };
   }
 
@@ -273,14 +279,14 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
     if (dtNames.has(d.name) && driveCatalog) {
       m.catalogId = driveCatalog.id;
       prov[`motors.${d.name}`] = provOf('motor');
-    } else if (TAG_CATALOG[d.tag]) {
-      m.catalogId = TAG_CATALOG[d.tag];
+    } else if (ownValue(TAG_CATALOG, d.tag)) {
+      m.catalogId = ownValue(TAG_CATALOG, d.tag) ?? null;
       prov[`motors.${d.name}`] = 'datasheet';
     }
-    c.motors[d.name] = m;
+    setOwn(c.motors, d.name, m);
   }
   for (const d of servoDevices) {
-    c.servos[d.name] = defaultServo(d.kind === 'crServo');
+    setOwn(c.servos, d.name, defaultServo(d.kind === 'crServo'));
     prov[`servos.${d.name}`] = 'default';
   }
 
@@ -302,8 +308,8 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
     notes.push(...got.notes);
     if (k.physics.motor && catalog.some((x) => x.id === k.physics.motor)) {
       for (const n of got.mechanism.motors) {
-        if (c.motors[n]) {
-          c.motors[n] = { catalogId: k.physics.motor, custom: null };
+        if (ownValue(c.motors, n)) {
+          setOwn(c.motors, n, { catalogId: k.physics.motor, custom: null });
           prov[`motors.${n}`] = 'datasheet';
         }
       }
@@ -332,6 +338,34 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
 
 export function defaultServo(cr: boolean): SimConfigFile['servos'][string] {
   return cr ? { kind: 'crServo', freeRpm: SIM_DEFAULTS.crServoFreeRpm } : { kind: 'servo', rangeDeg: SIM_DEFAULTS.servoRangeDeg, secPer60Deg: SIM_DEFAULTS.servoSecPer60Deg };
+}
+
+// ------------------------------------------------------------------------------------------------ active configuration
+
+const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
+
+/**
+ * The robot's answer to GET /api/config/active (shared/protocol.ts ActiveConfigJson) as the configuration's name and
+ * XML, or the sentence to show: an older library that lacks the endpoint, no active configuration, competition mode, or
+ * an unexpected answer.
+ */
+export function readActiveConfig(status: number, text: string): { name: string; xml: string } | { error: string } {
+  const body = text.trim();
+  if (status === 404 && body.startsWith('Not found:')) {
+    return { error: 'The robot\'s Kinetic library cannot send its active configuration. Update the Kinetic library, or use "Choose a file on the robot" instead.' };
+  }
+  if (status === 404) return { error: `${sentence(body || 'The robot has no active configuration')} Choose a saved configuration on the robot first.` };
+  if (status !== 200) return { error: sentence(body || `The robot answered ${status}`) };
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return { error: 'The robot sent an unexpected answer for its active configuration.' };
+  }
+  if (!isObj(v) || typeof v.name !== 'string' || typeof v.xml !== 'string') {
+    return { error: 'The robot sent an unexpected answer for its active configuration.' };
+  }
+  return { name: v.name, xml: v.xml };
 }
 
 // ------------------------------------------------------------------------------------------------ checks
