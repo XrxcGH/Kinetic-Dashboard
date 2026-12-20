@@ -1,0 +1,22 @@
+# generated on 2026-12-20 by a synthetic fixture for Kinetic's calibration check (not a real camera)
+{
+    'lensmodel':  'LENSMODEL_OPENCV8',
+
+    # intrinsics are fx,fy,cx,cy,distortion0,distortion1,....
+    'intrinsics': [ 612.5, 611.9, 322.4, 238.7, 0.0812, -0.1934, 0.00042, -0.00031, 0.0571, 0.0012, -0.0021, 0.0034,],
+
+    'valid_intrinsics_region': [
+    [ 10, 10 ],
+    [ 630, 10 ],
+    [ 630, 470 ],
+    [ 10, 470 ],
+    [ 10, 10 ],
+    ],
+
+    # extrinsics: the pose of this camera in the reference frame
+    'extrinsics': [ 0, 0, 0, 0, 0, 0,],
+
+    'imagersize': [ 640, 480,],
+
+    'icam_intrinsics': 0,
+}
