@@ -1,6 +1,6 @@
 # Vision
 
-How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It also covers the tools that use vision: fusing it with odometry, the accuracy test, the tag map, the Color tuner, camera video in recordings, and the Frame library. It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
+How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It also covers the tools that use vision: fusing it with odometry, the accuracy test, the tag map, the Color tuner, camera video in recordings, and the Frame library. Distance sensors drawn on the field are here too ([Range sensors](#range-sensors)). It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
 
 Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools stop in competition mode (see [Competition mode](#competition-mode)).
 
@@ -15,6 +15,7 @@ Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools s
 - [Camera pose](#camera-pose)
 - [Fusing vision with odometry](#fusing-vision-with-odometry)
 - [The fusion card](#the-fusion-card)
+- [Range sensors](#range-sensors)
 - [Tools](#tools)
 - [Accuracy test](#accuracy-test)
 - [Tag map](#tag-map)
@@ -229,6 +230,42 @@ The Fusion card on the Vision page reads those topics for each estimator the rob
 
 With no estimator on the robot, the card does not show. A robot library older than the one that sends `<name>/mode` and `<name>/stdDevs` shows **Not reported** for them: update the library. The simulator runs an estimator in Shadow, so the card works with no robot: start it with `--sim-camera` and raise `Sim/odometryDrift` to watch the counts move.
 
+## Range sensors
+
+A distance sensor (time of flight, ultrasonic, or any sensor that measures a straight line) can show on the [Field widget](widgets.md) as a line from the sensor to the point it measured. That makes it easy to see what the sensor is looking at: a wall, a game element, or your own robot's arm. `KineticRangeSensor` draws it for you. Tell it once where the sensor sits on the robot, then give it the robot pose each loop and either the reading your code uses or the reason it does not:
+
+```java
+KineticRangeSensor front = new KineticRangeSensor("Front distance")
+        .mount(7, 0, 0)          // 7 in ahead of the robot's center, 0 in to the left, pointing forward
+        .maxRangeIn(48);         // optional: draw a rejected reading as a dashed line this long
+
+// every loop:
+double d = frontSensor.getDistance(DistanceUnit.INCH);
+if (d < 48) {
+    front.reading(d);
+} else {
+    front.reject("Out of range");    // your words, shown as you wrote them
+}
+Pose p = follower.getPose();
+front.robotPose(p.getX(), p.getY(), p.getHeading()).send();
+```
+
+**Mount.** `mount(forwardIn, leftIn, facingDeg)` is measured from the point your robot pose describes, usually the robot's center. The angle is in degrees, counter-clockwise from the robot's front: 0 points forward, 90 left, 180 back, and -90 right. The robot pose is in inches with the heading in radians, the way Pedro Pathing and Road Runner report it. Call `frame("ftc")` when your poses are in the FTC frame (see [Field frames](robot-api.md#field-frames)).
+
+**The reason is yours.** Kinetic never decides whether a reading is good. Your code checks it (too far, too close, a sudden jump, or the sensor sees your own mechanism) and calls `reject(...)` with a short reason, and Kinetic shows that text as you wrote it. Keep it to a few words, since it is drawn on the field.
+
+**What the Field widget shows.**
+
+| Your call | Drawing |
+|---|---|
+| `reading(d)` | A solid line from the sensor to the measured point, with a small circle there |
+| `reject(reason)` with `maxRangeIn` | A dashed line as long as the maximum range, with the reason at its end |
+| `reject(reason)` without `maxRangeIn` | The reason at the sensor |
+
+A rejected reading is dashed, so it reads differently from a good one without relying on color. The drawing uses the Field widget's default color; `color("#rrggbb")` picks another. Nothing is drawn until the first `robotPose(...)`, and the drawing is sent again only when it changes.
+
+**Topics.** `send()` publishes `<name>/valid` (true after a reading, false after a rejection), `<name>/distanceIn` (in inches, only after a reading), `<name>/reason` (your text, or empty after a reading), and the drawing `Field/<name>`. Plot `<name>/distanceIn` on a graph to watch the sensor's noise. In your own code, `hitX()` and `hitY()` give the field point of the latest reading. The name must differ from your camera and pose estimator names, because a name is one set of topics. In competition mode nothing is published, and `hitX()` and `hitY()` still work.
+
 ## Tools
 
 The **Tools** card at the top of the Vision page has a button for each tool, each with one short line that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner**.
@@ -324,5 +361,6 @@ The [3D Field](field-3d.md) page checks a camera's placement against what it rep
 
 - A webcam's image through the robot (see [Streams and bandwidth](#streams-and-bandwidth)).
 - A calibration check for a camera (see [Calibration](#calibration)).
+- Range sensors in the 3D Field, in the simulator, or in the pose estimator (see [Range sensors](#range-sensors)).
 
 Kinetic reads the poses you send and never moves your robot: applying a correction from the estimator is your code's call (see [Fusing vision with odometry](#fusing-vision-with-odometry)).
