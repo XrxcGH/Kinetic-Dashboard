@@ -196,7 +196,8 @@ test('theme presets (THEME-SPEC 1.3): the contract the Settings gallery, the aud
     assert.match(p.id, /^[a-z]+$/);
     assert.match(p.primary, /^#[0-9a-f]{6}$/);
     assert.match(p.accent, /^#[0-9a-f]{6}$/);
-    assert.ok(p.name.length <= 6, `${p.name} fits a gallery card`);
+    // "Groundwork" (the default) is the longest; the UI audit checks the gallery card at every window size.
+    assert.ok(p.name.length <= 10, `${p.name} fits a gallery card`);
   }
   assert.equal(THEME_PRESETS[0].primary, DEFAULT_ACCENT);
   assert.deepEqual(

@@ -63,7 +63,7 @@ export const THEME_TOKENS: readonly ThemeToken[] = [
   { name: '--overlay', cls: 'S', dark: 'rgba(9, 5, 16, 0.62)', light: 'rgba(30, 21, 48, 0.4)' },
   { name: '--scroll-thumb', cls: 'S', dark: '#4a3c6e', light: '#c5b6de' },
   { name: '--scroll-thumb-hover', cls: 'S', dark: '#6b5a98', light: '#9f8bc4' },
-  { name: '--iris-light', cls: 'S', dark: '#b79ce0', light: '#b79ce0' },
+  { name: '--iris-light', cls: 'S', dark: '#a98cd1', light: '#a98cd1' },
   { name: '--card-head-bg', cls: 'R', dark: '#6b4a94', light: '#6b4a94' },
   { name: '--card-head-bg-active', cls: 'R', dark: '#7d5aa8', light: '#5a3d80' },
   { name: '--tabstrip-bg', cls: 'R', dark: '#4e356e', light: '#4e356e' },
