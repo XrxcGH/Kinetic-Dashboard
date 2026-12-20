@@ -146,10 +146,13 @@ test('the connection bar has the alliance chip: color, a shape per alliance, and
   assert.match(bar, /startMatchAlliance\(\);\n\s*linkPracticeAlliance\(\);/);
   assert.match(bar, /aria-disabled=\{locked \|\| undefined\}/);
   assert.match(bar, /onClick=\{\(\) => void swapMatchAlliance\(\)\}/);
-  const css = read('src/shell/shell.css');
-  // A circle for red and a square for blue: never color alone.
-  assert.match(css, /\.connbar-alliance-mark \{[^}]*border-radius: 50%;/);
-  assert.match(css, /\.connbar-alliance\.blue \.connbar-alliance-mark \{[^}]*border-radius: 2px;/);
+  // The chip draws the shared alliance badge (FRC plan P17): a circle for red and a square for blue, never color alone.
+  assert.match(bar, /<AllianceBadge alliance=\{alliance\} iconOnly=\{iconOnly\} inMark \/>/);
+  const css = read('src/components/AllianceBadge.css');
+  assert.match(css, /\.alliance-badge-glyph \{[^}]*border-radius: 50%;/);
+  assert.match(css, /\.alliance-badge\.blue \.alliance-badge-glyph \{[^}]*border-radius: 2px;/);
+  // One width for both words, so a swap never moves the bar.
+  assert.match(read('src/shell/shell.css'), /\.connbar-alliance \{[^}]*min-width: 5\.75em;/);
 });
 
 test('Practice and Shooter read the match-wide alliance', () => {

@@ -387,6 +387,15 @@
   background: var(--pm-pollen);
   vertical-align: -1px;
 }
+/* The alliance picker draws the shared alliance badge (components/AllianceBadge.css: a circle for red, a square for
+   blue) in the page's alliance colors, outlined like the piece swatches. */
+.pm-alliance-badge {
+  --alliance-red: var(--pm-red);
+  --alliance-blue: var(--pm-blue);
+}
+.pm-alliance-badge .alliance-badge-glyph {
+  border: 1px solid var(--border-strong);
+}
 .pm-swatch.red,
 .pm-piece.red .pm-swatch {
   background: var(--pm-red);

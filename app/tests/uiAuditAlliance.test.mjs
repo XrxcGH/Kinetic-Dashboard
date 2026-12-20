@@ -1,7 +1,8 @@
 // The UI audit's alliance-color-only rule (FRC plan P17; scripts/ui-audit/checks.js) on small fixtures, in a real
 // headless browser: a synthetic color-only mark fails, while the shipped forms pass (the connection bar's alliance
-// chip with its word, its icon-only form with a glyph and the word in its name, the Autos page's alliance chip, and
-// the Auto Builder's preview buttons with a swatch inside).  Skipped when no Edge or Chrome is installed
+// chip with its word, its icon-only form with a glyph and the word in its name, the Autos page's alliance chip, the
+// Auto Builder's preview buttons, and the Practice alliance picker, all drawn as the shared AllianceBadge with its own
+// stylesheet, components/AllianceBadge.css).  Skipped when no Edge or Chrome is installed
 // (UI_AUDIT_BROWSER names one).  Nothing is written to disk.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -40,7 +41,18 @@ after(async () => {
   await browser?.close();
 });
 
+const BADGE_CSS = fs.readFileSync(path.join(HERE, '..', 'src', 'components', 'AllianceBadge.css'), 'utf8');
+/** components/AllianceBadge.tsx's markup: the glyph, then the word unless icon-only (then, with no host mark, a name). */
+const badge = (a, { word = a === 'red' ? 'Red' : 'Blue', iconOnly = false, inMark = false, cls = '' } = {}) =>
+  `<span class="alliance-badge ${a}${cls ? ` ${cls}` : ''}"${inMark ? '' : ` data-alliance="${a}"`}` +
+  `${iconOnly && !inMark ? ` role="img" aria-label="${a === 'red' ? 'Red' : 'Blue'} alliance"` : ''}>` +
+  '<span class="alliance-badge-glyph" data-alliance-glyph aria-hidden="true"></span>' +
+  (iconOnly ? '' : `<span class="alliance-badge-word">${word}</span>`) +
+  '</span>';
+
 const STYLE = `<style>
+  :root { --route-red: #c62828; --route-blue: #1565c0; }
+  ${BADGE_CSS}
   body { margin: 0; padding: 24px; font: 14px/1.4 Arial, sans-serif; color: #111; background: #fff; display: flex; gap: 16px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 2px solid #c62828; border-radius: 8px; background: #fff; color: #111; font: 14px Arial, sans-serif; }
   .chip.blue { border-color: #1565c0; }
@@ -81,19 +93,27 @@ test('a glyph without the word in the accessible name fails', { skip }, async ()
 
 test('the connection bar chip passes with its word and in its icon-only form', { skip }, async () => {
   const found = await allianceFindings(
-    '<button class="chip connbar-alliance red" data-alliance="red" aria-label="Red alliance. Switch to Blue"><span class="mark" data-alliance-glyph aria-hidden="true"></span><span>Red</span></button>' +
-      '<button class="chip connbar-alliance blue icon-only" data-alliance="blue" aria-label="Blue alliance. Switch to Red" title="Blue alliance"><span class="mark" data-alliance-glyph aria-hidden="true"></span></button>',
+    `<button class="chip connbar-alliance red" data-alliance="red" aria-label="Red alliance. Switch to Blue">${badge('red', { inMark: true })}</button>` +
+      `<button class="chip connbar-alliance blue icon-only" data-alliance="blue" aria-label="Blue alliance. Switch to Red" title="Blue alliance">${badge('blue', { inMark: true, iconOnly: true })}</button>`,
   );
   assert.deepEqual(found, []);
 });
 
-test("the Autos page chip and the Auto Builder's preview buttons (a swatch inside a labeled button) pass", { skip }, async () => {
+test("the Autos page chip, the Auto Builder's preview buttons, and the Practice alliance picker pass", { skip }, async () => {
   const found = await allianceFindings(
-    '<span class="chip rs-chip rs-alliance red"><span class="dot rs-dot" aria-hidden="true"></span>Red alliance</span>' +
-      '<div class="seg ab-alliance"><button class="ab-alliance-red"><span class="dot ab-alliance-swatch ab-swatch-red" aria-hidden="true"></span>Red</button>' +
-      '<button class="ab-alliance-blue"><span class="dot ab-alliance-swatch ab-swatch-blue" aria-hidden="true"></span>Blue</button></div>',
+    badge('red', { word: 'Red alliance', cls: 'chip rs-chip rs-alliance' }) +
+      `<div class="seg ab-alliance"><button class="ab-alliance-red">${badge('red', { inMark: true })}</button>` +
+      `<button class="ab-alliance-blue">${badge('blue', { inMark: true })}</button></div>` +
+      `<div class="seg"><button>${badge('red', { cls: 'pm-alliance-badge' })}</button><button>${badge('blue', { cls: 'pm-alliance-badge' })}</button></div>`,
   );
   assert.deepEqual(found, []);
+});
+
+test('an icon-only badge on its own passes by its name; its glyph with no word and no name fails', { skip }, async () => {
+  assert.deepEqual(await allianceFindings(badge('blue', { iconOnly: true })), []);
+  const found = await allianceFindings('<span class="alliance-badge blue" data-alliance="blue"><span class="alliance-badge-glyph" data-alliance-glyph aria-hidden="true"></span></span>');
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].data, { alliance: 'blue', glyph: true });
 });
 
 test('elements without an alliance class or attribute are not marks (a red game piece swatch)', { skip }, async () => {

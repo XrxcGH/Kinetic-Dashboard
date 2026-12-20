@@ -89,6 +89,8 @@
   transition: background-color var(--dur, 160ms) var(--ease, ease), color var(--dur, 160ms) var(--ease, ease),
     border-color var(--dur, 160ms) var(--ease, ease);
 }
+/* The alliance chip is the shared alliance badge (components/AllianceBadge.css draws the glyph, a circle for red and
+   a square for blue, in the same route tokens as --rs-red and --rs-blue). */
 .rs-alliance {
   color: var(--text);
 }
@@ -97,20 +99,6 @@
 }
 .rs-alliance.blue {
   border-color: var(--rs-blue);
-}
-.rs-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.rs-alliance.red .rs-dot {
-  background: var(--rs-red);
-}
-.rs-alliance.blue .rs-dot {
-  /* a square for blue, so the two alliances differ in shape as well as color */
-  border-radius: 2px;
-  background: var(--rs-blue);
 }
 .rs-status.run {
   background: var(--accent);

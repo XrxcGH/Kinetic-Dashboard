@@ -1,0 +1,30 @@
+/* The alliance badge (components/AllianceBadge.tsx; FRC plan P17): the alliance color, a 10 px glyph that differs in
+   shape (a circle for red, a square for blue), and the word.  The layout rules use :where() so a host's own classes
+   (a chip's gap or padding) always win.  A host may set --alliance-red and --alliance-blue to its own AA-checked
+   tokens; the default is the Field route layer's (styles/brand.css).  Reduced motion collapses the transitions through
+   the duration tokens. */
+
+:where(.alliance-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* Centered on the text line inside a host that is not a flex box (a Seg button); the word stays centered with the
+     glyph when the badge is itself a taller chip (the Autos page's 24 px route chip). */
+  vertical-align: middle;
+}
+:where(.alliance-badge-word) {
+  min-width: 0;
+}
+.alliance-badge-glyph {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--alliance-red, var(--route-red, var(--stop)));
+  transition: border-radius var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.alliance-badge.blue .alliance-badge-glyph {
+  border-radius: 2px;
+  background: var(--alliance-blue, var(--route-blue, var(--series-6)));
+}

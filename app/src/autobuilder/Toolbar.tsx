@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AllianceColor } from '@shared/protocol';
 import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
+import { AllianceBadge } from '../components/AllianceBadge';
 import { ExportAllDialog } from '../components/export/ExportAllDialog';
 import { ExportPngDialog } from '../components/export/ExportPngDialog';
 import { makeRouteSheetAdapter } from '../components/export/routeSheetAdapter';
@@ -288,8 +289,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
                 aria-pressed={shown === a}
                 onClick={() => s.setView({ alliance: a === drawn ? null : a })}
               >
-                <span className={`ab-alliance-swatch ab-swatch-${a}`} aria-hidden />
-                {a === 'red' ? 'Red' : 'Blue'}
+                <AllianceBadge alliance={a} inMark />
               </button>
             ))}
           </div>

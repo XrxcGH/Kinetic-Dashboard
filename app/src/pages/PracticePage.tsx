@@ -45,6 +45,7 @@ import { Icon } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { Callout } from '../components/pageKit';
 import { Seg } from '../components/pickers';
+import { AllianceBadge } from '../components/AllianceBadge';
 import { assessList, sourceLine } from '@shared/season';
 import {
   abortPracticeMatch,
@@ -239,8 +240,11 @@ function attachToTestDay(link: TestDayLink | null, rec: PracticeMatch): string {
 
 // ------------------------------------------------------------------------------------------------ setup
 
-/** A visible label and a segmented control (components/pickers Seg: one Tab stop, arrow keys move the choice). */
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; swatch?: string }[]; onChange(v: T): void }) {
+/**
+ * A visible label and a segmented control (components/pickers Seg: one Tab stop, arrow keys move the choice).  An
+ * option with an alliance draws the shared alliance badge (components/AllianceBadge.tsx): its glyph and the label.
+ */
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; alliance?: AllianceId }[]; onChange(v: T): void }) {
   return (
     <div className="pm-field">
       <span className="pm-field-label" aria-hidden>
@@ -252,11 +256,12 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
         onChange={onChange}
         options={options.map((o) => ({
           value: o.id,
-          label: (
-            <>
-              {o.swatch && <span className={`pm-swatch ${o.swatch}`} aria-hidden />}
+          label: o.alliance ? (
+            <AllianceBadge alliance={o.alliance} className="pm-alliance-badge">
               {o.label}
-            </>
+            </AllianceBadge>
+          ) : (
+            o.label
           ),
         }))}
       />
@@ -432,7 +437,7 @@ export default function PracticePage() {
     { id: 'solo', label: 'Solo: our robot' },
     { id: 'two', label: pack.robotsPerAlliance === 2 ? 'Two robots' : `${pack.robotsPerAlliance} robots` },
   ];
-  const allianceOptions = pack.alliances.map((a) => ({ id: a, label: cap(a), swatch: a }));
+  const allianceOptions = pack.alliances.map((a) => ({ id: a, label: cap(a), alliance: a }));
 
   return (
     <div className="pm-page fade-in">

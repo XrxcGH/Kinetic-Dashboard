@@ -20,9 +20,9 @@
   box-shadow: var(--focus-ring);
 }
 
-/* The match-wide alliance chip (shell/ConnectionBar.tsx AllianceChip): the alliance color as the border and a mark
-   that differs in shape (a circle for red, a square for blue), with the word in the text color, like the Autos page's
-   alliance chip (pages/autos/routeSteps.css).  One width for both words, so a swap never moves the bar. */
+/* The match-wide alliance chip (shell/ConnectionBar.tsx AllianceChip): the alliance color as the border around the
+   shared alliance badge (components/AllianceBadge.css: a circle for red, a square for blue, and the word in the text
+   color), like the Autos page's alliance chip.  One width for both words, so a swap never moves the bar. */
 .connbar-alliance {
   flex: none;
   gap: 6px;
@@ -38,18 +38,6 @@
 .connbar-alliance.blue {
   border-color: var(--route-blue, var(--series-6));
 }
-.connbar-alliance-mark {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--route-red, var(--stop));
-  transition: border-radius var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-.connbar-alliance.blue .connbar-alliance-mark {
-  border-radius: 2px;
-  background: var(--route-blue, var(--series-6));
-}
 .connbar-alliance.locked {
   cursor: not-allowed;
 }
@@ -57,6 +45,6 @@
   transform: none;
   box-shadow: none;
 }
-.connbar-alliance.locked .connbar-alliance-word {
+.connbar-alliance.locked .alliance-badge-word {
   color: var(--text-2);
 }
