@@ -432,7 +432,40 @@
         "rev-hd-hex-up-60",
         "sdk",
         "custom"
-      ]
+      ],
+      "check": "set"
+    },
+    {
+      "id": "Setup.ODOMETRY_POD",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Setup"
+      ],
+      "member": "ODOMETRY_POD",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Setup.ODOMETRY_POD",
+        "kind": "staticField"
+      },
+      "group": "Setup",
+      "label": "Odometry pod",
+      "valueKind": "enum",
+      "enumValues": [
+        "gobilda-4bar",
+        "gobilda-swingarm",
+        "custom"
+      ],
+      "check": "set",
+      "when": {
+        "localizer": [
+          "pinpoint",
+          "deadWheels3",
+          "deadWheels2"
+        ]
+      }
     },
     {
       "id": "Drive.FRONT_LEFT_DIRECTION",
@@ -613,7 +646,7 @@
         "kind": "staticField"
       },
       "valid": {
-        "min": 1,
+        "min": 0,
         "max": 10000
       },
       "group": "Drive",
@@ -800,7 +833,8 @@
         "otos",
         "deadWheels3",
         "deadWheels2"
-      ]
+      ],
+      "check": "set"
     },
     {
       "id": "Localizer.PINPOINT_X_POD_OFFSET_IN",
@@ -882,7 +916,7 @@
         "kind": "staticField"
       },
       "valid": {
-        "min": 1,
+        "min": 0,
         "max": 100
       },
       "group": "Localizer",
@@ -1132,7 +1166,7 @@
         "kind": "staticField"
       },
       "valid": {
-        "min": 1,
+        "min": 0,
         "max": 5000
       },
       "group": "Localizer",
@@ -4160,7 +4194,8 @@
       "enumValues": [
         "limelight",
         "webcam"
-      ]
+      ],
+      "check": "set"
     },
     {
       "id": "Vision.PIPELINE",

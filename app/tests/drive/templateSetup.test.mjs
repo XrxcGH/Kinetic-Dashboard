@@ -4,9 +4,10 @@
 // catalog copy, the project file that follows the drive motor, the PUSH_FORWARD and VMAX catalog cross-check, and the
 // PathPlanner export's drive motor.
 //
-// The committed template fixtures stay at template bdc7b24, which has none of the new selectors: the entries this file
-// needs (Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, Mechanisms.*.MOTOR, ...) are added to an in-memory copy of the fixture
-// map here, as the template lanes (fb-setup, fb-derive, fb-mech, fb-auto) will add them to the real one.
+// The committed template fixtures are at template 7c97e99, which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, check set on
+// Localizer.TYPE and Vision.BACKEND, and the drive and pod ticks fields at 0. The entries it does not ship yet (tiers,
+// Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR selector) are added to an in-memory copy
+// of the fixture map here, as the template lanes (fb-mech, fb-auto) will add them to the real one.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +56,7 @@ function rcTarget(id, extra) {
   };
 }
 
-/** The fixture map plus the entries the template lanes add (test fixture only; the committed map stays at bdc7b24). */
+/** The fixture map plus the entries it does not ship yet (test fixture only; the committed map is at 7c97e99). */
 function mapWithSelectors({ tiers, localizerAuto = true } = {}) {
   const m = structuredClone(MAP);
   const loc = m.targets.find((t) => t.id === 'Localizer.TYPE');
@@ -63,8 +64,6 @@ function mapWithSelectors({ tiers, localizerAuto = true } = {}) {
   const vis = m.targets.find((t) => t.id === 'Vision.BACKEND');
   vis.enumValues = [AUTO, 'webcam', 'limelight'];
   m.targets.push(
-    rcTarget('Setup.DRIVE_MOTOR', { valueKind: 'enum', enumValues: MOTOR_CHOICES, check: 'set', group: 'Setup' }),
-    rcTarget('Setup.ODOMETRY_POD', { valueKind: 'enum', enumValues: ['gobilda-4bar', 'gobilda-swingarm', MOTOR_CUSTOM], check: 'set', group: 'Setup' }),
     rcTarget('Setup.LEDS', { valueKind: 'enum', enumValues: [AUTO, 'gobildaRgb', 'blinkin', 'none'], check: 'set', group: 'Setup' }),
     rcTarget('Mechanisms.Lift.MOTOR', { valueKind: 'enum', enumValues: MOTOR_CHOICES, mechanism: 'Lift' }),
     rcTarget('Mechanisms.Lift.GEAR_RATIO', { valueKind: 'number', units: 'ratio', mechanism: 'Lift' }),
@@ -74,7 +73,7 @@ function mapWithSelectors({ tiers, localizerAuto = true } = {}) {
   return m;
 }
 
-/** RobotConstants source with these static fields set (a field that is not in the text is added to Setup). */
+/** RobotConstants source with these static fields set (a field that is not in the text goes into an appended class). */
 function rcWith(values) {
   let text = RC_TEXT;
   const setup = [];
@@ -82,7 +81,7 @@ function rcWith(values) {
     const member = id.split('.').pop();
     const lit = typeof v === 'string' ? `"${v}"` : String(v);
     const re = new RegExp(`(\\b${member}\\s*=\\s*)("(?:[^"\\\\]|\\\\.)*"|[^;]+);`);
-    if (re.test(text) && !id.startsWith('Setup.') && !id.startsWith('Mechanisms.Lift.MOTOR') && !/SPOOL|Lift\.GEAR/.test(id)) text = text.replace(re, `$1${lit};`);
+    if (re.test(text) && !id.startsWith('Mechanisms.Lift.MOTOR') && !/SPOOL|Lift\.GEAR/.test(id)) text = text.replace(re, `$1${lit};`);
     else setup.push([id, lit]);
   }
   // Fields the fixture does not have yet go into nested classes appended to RobotConstants (only the reader sees them).
@@ -110,12 +109,16 @@ function rcWith(values) {
 
 // ------------------------------------------------------------------------------------------------ FB-L6: the map schema
 
-test('the bdc7b24 fixture map has no presets and no motor selectors, and still loads with no errors', () => {
+test('the 7c97e99 fixture map has no presets, one motor selector (Setup.DRIVE_MOTOR), and loads with no errors', () => {
   const tpl = parseTemplateProject(MAP);
   assert.deepEqual(tpl.errors, []);
   assert.deepEqual(tpl.tiers, {});
-  assert.deepEqual(motorSelectors(tpl, MOTORS), []);
+  assert.deepEqual(motorSelectors(tpl, MOTORS).map((t) => t.id), ['Setup.DRIVE_MOTOR']);
+  assert.deepEqual(tpl.targets.find((t) => t.id === 'Setup.DRIVE_MOTOR').enumValues, MOTOR_CHOICES);
   assert.deepEqual(motorSelectorProblems(tpl, MOTORS), []);
+  const pod = tpl.targets.find((t) => t.id === 'Setup.ODOMETRY_POD');
+  assert.deepEqual(pod.enumValues, ['gobilda-4bar', 'gobilda-swingarm', MOTOR_CUSTOM]);
+  assert.equal(pod.check, 'set');
 });
 
 test('tiers: each preset keeps only values its target allows, and names the rest', () => {
@@ -245,10 +248,11 @@ test('the selection reads from the template source: selectors, ticks, and geomet
   assert.equal(v['Localizer.TYPE'], 'pinpoint');
   assert.equal(v['Drive.WHEEL_DIAMETER_IN'], 4.094);
   for (const id of Object.keys(v)) assert.ok(setupTargetIds().includes(id), id);
-  // The bdc7b24 fixture: no selectors, the shipped non-zero ticks.
+  // The 7c97e99 fixture as shipped: the goBILDA 312 and its 4-bar pod, with the drive ticks at 0 (derive).
   const plain = templateCodeValues(parseTemplateProject(MAP), [{ path: RC_FILE, text: RC_TEXT }]);
-  assert.equal(plain['Setup.DRIVE_MOTOR'], undefined);
-  assert.equal(plain['Drive.TICKS_PER_REV'], 537.7);
+  assert.equal(plain['Setup.DRIVE_MOTOR'], 'gobilda-5203-312');
+  assert.equal(plain['Setup.ODOMETRY_POD'], 'gobilda-4bar');
+  assert.equal(plain['Drive.TICKS_PER_REV'], 0);
 });
 
 // ------------------------------------------------------------------------------------------------ KR 24: motor selectors
@@ -264,7 +268,7 @@ test('KR 24: motor selectors copy the catalog ids plus sdk and custom', () => {
     "Setup.DRIVE_MOTOR does not offer rev-hd-hex-up-60, which Kinetic's motor catalog has.",
     "Setup.DRIVE_MOTOR offers gobilda-5203-30, which Kinetic's motor catalog does not have.",
   ]);
-  // Pinned on the committed fixture: whenever the template map gains motor selectors, they agree with the catalog.
+  // Pinned on the committed fixture: its motor selectors agree with the catalog.
   assert.deepEqual(motorSelectorProblems(parseTemplateProject(MAP), MOTORS), []);
 });
 

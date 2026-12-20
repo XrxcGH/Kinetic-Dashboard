@@ -105,11 +105,19 @@ public final class RobotConstants {
         // rev-hd-hex; rev-hd-hex-20-spur or rev-hd-hex-40-spur; rev-hd-hex-up-5, -up-20, or -up-60. "sdk" reads the
         // ticks and free speed from the motor type set in the Driver Station configuration (the REV spur, Core Hex,
         // NeveRest, Tetrix, Matrix, and Studica types; not the goBILDA or UltraPlanetary types, which cover many
-        // ratios). "custom": type Drive.TICKS_PER_REV yourself. The drive still uses Drive.TICKS_PER_REV; the INIT
-        // report warns when it is more than 5% from this motor's.
+        // ratios). "custom": type Drive.TICKS_PER_REV yourself. While Drive.TICKS_PER_REV is 0, the drive takes this
+        // motor's ticks; a typed value wins, and the INIT report warns when it is more than 5% from this motor's.
         @KineticTunable(label = "Drive motor", whileRunning = false,
                 description = "The drive gearmotor: a Kinetic catalog id, sdk (the configured motor type), or custom.")
         public static String DRIVE_MOTOR = "gobilda-5203-312";
+
+        // The odometry pods, for the Pinpoint and dead wheels: gobilda-4bar or gobilda-swingarm (the two pods the
+        // Pinpoint driver knows), or custom. While Localizer.PINPOINT_POD_TICKS_PER_MM is 0, the Pinpoint takes the
+        // driver's own setting for this pod; while Localizer.DEAD_WHEEL_TICKS_PER_IN is 0, dead wheels take this pod's
+        // ticks per inch. "custom": type the field your localizer uses. A typed value always wins.
+        @KineticTunable(label = "Odometry pod", whileRunning = false,
+                description = "The odometry pod: gobilda-4bar, gobilda-swingarm, or custom (type the ticks yourself).")
+        public static String ODOMETRY_POD = "gobilda-4bar";
     }
 
     // ------------------------------------------------------------------------------------------------ Hardware
@@ -196,10 +204,12 @@ public final class RobotConstants {
         @KineticTunable(label = "Wheel diameter", units = "in", min = 1, max = 8, step = 0.01, whileRunning = false,
                 description = "Drive wheel diameter (goBILDA 104 mm mecanum wheels are 4.094 in).")
         public static double WHEEL_DIAMETER_IN = 4.094;
-        @KineticTunable(label = "Ticks per revolution", units = "ticks", min = 1, max = 10000, step = 0.1,
+        // 0: from Setup.DRIVE_MOTOR (537.7 for the gobilda-5203-312 example). A typed value replaces it.
+        @KineticTunable(label = "Ticks per revolution", units = "ticks", min = 0, max = 10000, step = 0.1,
                 whileRunning = false,
-                description = "Encoder ticks per turn of the motor's output shaft (a goBILDA 312 RPM motor is 537.7).")
-        public static double TICKS_PER_REV = 537.7;
+                description = "Encoder ticks per turn of the motor's output shaft; 0 takes the drive motor's "
+                        + "(a goBILDA 312 RPM motor is 537.7).")
+        public static double TICKS_PER_REV = 0;
         @KineticTunable(label = "Gear ratio", units = "ratio", min = 0.01, max = 100, step = 0.01, whileRunning = false,
                 description = "Motor output turns per wheel turn: 1 for direct drive, above 1 when geared down, "
                         + "below 1 when geared up.")
@@ -254,10 +264,12 @@ public final class RobotConstants {
                 whileRunning = false,
                 description = "How far forward of the tracking center the strafe (y) pod is; behind is negative.")
         public static double PINPOINT_Y_POD_OFFSET_IN = 0.0;
-        @KineticTunable(label = "Pinpoint pod resolution", units = "ticks/mm", min = 1, max = 100, step = 0.0001,
+        // 0: the Pinpoint driver's own setting for Setup.ODOMETRY_POD. Drive Tuning or a typed value replaces it.
+        @KineticTunable(label = "Pinpoint pod resolution", units = "ticks/mm", min = 0, max = 100, step = 0.0001,
                 whileRunning = false,
-                description = "Pod ticks per millimeter: 19.894 for a goBILDA 4-bar pod, 13.263 for a swingarm pod.")
-        public static double PINPOINT_POD_TICKS_PER_MM = 19.89436789;
+                description = "Pod ticks per millimeter; 0 takes the odometry pod's (19.894 for a goBILDA 4-bar pod, "
+                        + "13.263 for a swingarm pod).")
+        public static double PINPOINT_POD_TICKS_PER_MM = 0;
         @KineticTunable(label = "Pinpoint x pod direction", whileRunning = false,
                 description = "Flip it if x counts down when the robot drives forward.")
         public static EncoderDirection PINPOINT_X_DIRECTION = EncoderDirection.FORWARD;
@@ -287,10 +299,12 @@ public final class RobotConstants {
         public static double OTOS_ANGULAR_SCALAR = 1.0;
 
         // Dead wheels (robot frame: x forward, y left, from the tracking center)
-        @KineticTunable(label = "Dead wheel ticks per inch", units = "ticks/in", min = 1, max = 5000, step = 0.1,
+        // 0: from Setup.ODOMETRY_POD (505.317 for a goBILDA 4-bar pod). Drive Tuning or a typed value replaces it.
+        @KineticTunable(label = "Dead wheel ticks per inch", units = "ticks/in", min = 0, max = 5000, step = 0.1,
                 whileRunning = false,
-                description = "Encoder ticks per inch of travel (a 2000-tick, 32 mm goBILDA pod is about 505.3).")
-        public static double DEAD_WHEEL_TICKS_PER_IN = 505.3;
+                description = "Encoder ticks per inch of travel; 0 takes the odometry pod's (a goBILDA 4-bar pod is "
+                        + "about 505.3).")
+        public static double DEAD_WHEEL_TICKS_PER_IN = 0;
         @KineticTunable(label = "Left parallel pod y", units = "in", min = -24, max = 24, step = 0.05,
                 whileRunning = false,
                 description = "How far left of the tracking center the left parallel pod is (the two-wheel pod too).")
