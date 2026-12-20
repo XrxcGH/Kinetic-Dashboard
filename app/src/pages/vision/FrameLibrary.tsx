@@ -164,14 +164,14 @@ const liveTelemetry = (): TelemetrySnapshot => snapshotTelemetry(useRobot.getSta
 
 // ------------------------------------------------------------------------------------------------ recordings
 
-interface VideoRecording {
+export interface VideoRecording {
   name: string;
   file: string;
   cameras: VideoSidecarInfo[];
 }
 
 /** The listed recordings with camera video, newest first (the 50 newest recordings are looked at). */
-async function listVideoRecordings(): Promise<VideoRecording[]> {
+export async function listVideoRecordings(): Promise<VideoRecording[]> {
   const all = await native.recorder.list();
   const names = new Set(all.map((r) => r.name));
   // the sidecar index files (<recording>.<camera>.frames) are not recordings
@@ -187,7 +187,7 @@ async function listVideoRecordings(): Promise<VideoRecording[]> {
 }
 
 /** `count` frames spread over one recorded camera, each with the recording's telemetry at its time. */
-async function framesFromRecording(rec: VideoRecording, camera: VideoSidecarInfo, count: number): Promise<Omit<FrameEntry, 'id'>[]> {
+export async function framesFromRecording(rec: VideoRecording, camera: VideoSidecarInfo, count: number): Promise<Omit<FrameEntry, 'id'>[]> {
   const [index, text] = await Promise.all([readSidecarIndex(rec.file, camera.camera, camera.frames), native.recorder.read(rec.file)]);
   const parsed = parseRecording(rec.name, text);
   const t0 = parsed.entries[0]?.lt ?? index[0]?.lt ?? 0;
@@ -232,7 +232,7 @@ function summaryText(entries: readonly FrameEntry[]): string {
   return `${entries.length} ${entries.length === 1 ? 'frame' : 'frames'}: ${list}.`;
 }
 
-const MAX_PULL = 50;
+export const MAX_PULL = 50;
 
 function FrameLibrary({ onClose }: { onClose(): void }) {
   const uid = useId();

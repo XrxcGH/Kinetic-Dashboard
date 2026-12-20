@@ -1,0 +1,110 @@
+/* Calibration check dialog (pages/vision/CalibrationCheck.tsx, item 11 S34).  It reuses the color tuner's groups, notes,
+   chips, and tables (colorTuner.css).  Here: the input (the file text and the typed boxes) beside the results (the
+   checks, the values, and the SDK entry), stacked when narrow.  Text wraps instead of clipping; the entry wraps its long
+   lines; every check shows an icon and words. */
+.vp-cc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-cc-main {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(min(100%, 300px), 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .vp-cc-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.vp-cc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-cc-area {
+  min-height: 150px;
+  font-size: 12.5px;
+}
+.vp-cc-error {
+  color: var(--stop);
+}
+.vp-cc-boxes {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  align-items: end;
+}
+.vp-cc-wide {
+  grid-column: 1 / -1;
+}
+.vp-cc-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-cc-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.vp-cc-unit .input {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.vp-cc-pick {
+  flex: 1 1 200px;
+  max-width: 100%;
+  min-width: 0;
+}
+/* one badge column as wide as the widest badge ("Not checked"), shared by every row through subgrid */
+.vp-cc-checks {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-cc-check {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.vp-cc-check .badge {
+  justify-self: start;
+}
+.vp-cc-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .vp-cc-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vp-cc-check {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+.vp-cc-values th {
+  width: 46%;
+  color: var(--text-2);
+}
+.vp-cc-values td {
+  overflow-wrap: anywhere;
+}
+.vp-cc-xml {
+  margin: 0;
+}

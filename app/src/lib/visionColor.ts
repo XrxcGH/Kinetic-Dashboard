@@ -3,8 +3,11 @@
 // picked pixels with a margin (red's hue wraps at 0/180, so its picks give two ranges), a mask from an image and the
 // bounds (inside a region of interest), opening and closing with a 3 x 3 square, and the region-of-interest conversions
 // (an OpenCV Rect: x, y, width, and height in image pixels; or a unity-center double[4]: left, top, right, and bottom
-// from -1 to 1 with y up) to and from image pixels.
-// No React and no DOM: node-tested by tests/vision/visionColor.test.mjs (type stripping; no imports).
+// from -1 to 1 with y up) to and from image pixels.  The recorded-frame runs (V27; item 11 plan S31) add the blob stats
+// the SDK's ColorBlobLocatorProcessor reports (outer contours, contour area, density, box-fit aspect, and circularity)
+// and one run of a frame: threshold, then opening and closing, then the blobs.
+// No React and no DOM: node-tested by tests/vision/visionColor.test.mjs and tests/vision/frameRuns.test.mjs (type
+// stripping; no imports).
 
 export type ColorSpace = 'HSV' | 'YCrCb';
 /** Three channels: hue, saturation, and value (HSV) or Y, Cr, and Cb (YCrCb), each on OpenCV's 8-bit scale. */
@@ -353,4 +356,338 @@ export function boundToValue(bound: Triple, f: TunableLike, whole = false): numb
     out.push(whole ? Math.round(v) : v);
   }
   return out;
+}
+
+// ------------------------------------------------------------------------------------------------ blobs (frame runs)
+// The stats follow the SDK's ColorBlobLocatorProcessor (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs"), which runs
+// OpenCV's findContours (outer contours only) on the mask and reads each contour:
+// - the contour is the blob's outer border, traced through pixel centers (pixel (x, y) is the point (x, y)), as
+//   findContours gives it (Suzuki and Abe's border following, 8-connected blobs);
+// - area is the contour's polygon area (OpenCV's contourArea), not the pixel count: a filled w x h rectangle has area
+//   (w - 1)(h - 1), and holes inside a blob are not taken off; `pixels` is the pixel count;
+// - density = area / the area of the contour's convex hull;
+// - the box fit is the smallest rotated rectangle around the contour (OpenCV's minAreaRect), and aspect = its long side
+//   / its short side (1 or more);
+// - circularity = 4πA / P², with P the closed contour's length (OpenCV's arcLength).
+// A blob inside a hole of another blob has no outer contour of its own in that mode, so it is left out.  Where the
+// SDK would divide by zero (a single pixel or a one-pixel-wide line), density and circularity are 0, and aspect is 1 for
+// a single pixel and Infinity for a line.
+
+/** A point in image pixels: a pixel's center, so pixel (x, y) is the point (x, y). */
+export interface ImagePoint {
+  x: number;
+  y: number;
+}
+
+/** A rotated rectangle (OpenCV's minAreaRect): its center, its long and short sides, and the long side's direction. */
+export interface BoxFit {
+  cx: number;
+  cy: number;
+  long: number;
+  short: number;
+  /** The direction of the long side in degrees, from +x toward +y (down the image), 0 up to 180. */
+  angleDeg: number;
+}
+
+/** One blob of a mask and its stats. */
+export interface Blob {
+  /** The outer border through pixel centers, in tracing order (as findContours gives it). */
+  contour: ImagePoint[];
+  /** How many mask pixels the blob holds. */
+  pixels: number;
+  /** The contour's polygon area (the SDK's contour area). */
+  area: number;
+  /** The area of the contour's convex hull. */
+  hullArea: number;
+  /** The closed contour's length. */
+  perimeter: number;
+  /** area / hull area, 0 to 1. */
+  density: number;
+  /** The box fit's long side / short side. */
+  aspect: number;
+  /** 4πA / P², 0 to about 1 (a circle). */
+  circularity: number;
+  box: BoxFit;
+  /** The smallest upright rectangle around the blob's pixels (OpenCV's boundingRect). */
+  bounds: PixelRect;
+}
+
+/** The settings of one frame run: the threshold, the region of interest, and the morphology. */
+export interface FrameRunSettings {
+  space: ColorSpace;
+  ranges: readonly ColorRange[];
+  /** Only this part of the frame is run (the whole frame when absent), as the SDK crops to its region of interest. */
+  roi?: PixelRect | null;
+  /** Opening (erode, then dilate) with a 3 x 3 square, before closing. */
+  open?: boolean;
+  /** Closing (dilate, then erode) with a 3 x 3 square, after opening. */
+  close?: boolean;
+}
+
+/** What one frame run gives: the mask (the whole frame, 0 outside the region), its pixel count, and the blobs. */
+export interface FrameRun {
+  mask: Uint8Array;
+  maskPixels: number;
+  blobs: Blob[];
+}
+
+// The 8 neighbor directions, counterclockwise as seen on the image (y down): east, northeast, north, and so on.
+const DIR_X = [1, 1, 0, -1, -1, -1, 0, 1];
+const DIR_Y = [0, -1, -1, -1, 0, 1, 1, 1];
+const dirOf = (dx: number, dy: number): number => {
+  for (let d = 0; d < 8; d++) if (DIR_X[d] === dx && DIR_Y[d] === dy) return d;
+  return 0;
+};
+
+/** The outer border of the blob whose first pixel (top row, then leftmost) is (x0, y0): Suzuki and Abe's step 3. */
+function traceOuter(mask: Uint8Array, w: number, h: number, x0: number, y0: number): ImagePoint[] {
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] !== 0;
+  // the first neighbor clockwise from the west (the pixel before this one in its row, always background)
+  let first = -1;
+  for (let k = 0; k < 8 && first < 0; k++) {
+    const d = (4 - k + 8) % 8;
+    if (on(x0 + DIR_X[d], y0 + DIR_Y[d])) first = d;
+  }
+  if (first < 0) return [{ x: x0, y: y0 }];
+  const x1 = x0 + DIR_X[first];
+  const y1 = y0 + DIR_Y[first];
+  const out: ImagePoint[] = [];
+  let px = x1;
+  let py = y1;
+  let cx = x0;
+  let cy = y0;
+  for (;;) {
+    // the next border pixel: counterclockwise around the current one, starting just after the previous one
+    const back = dirOf(px - cx, py - cy);
+    let nx = px;
+    let ny = py;
+    for (let k = 1; k <= 8; k++) {
+      const d = (back + k) % 8;
+      if (on(cx + DIR_X[d], cy + DIR_Y[d])) {
+        nx = cx + DIR_X[d];
+        ny = cy + DIR_Y[d];
+        break;
+      }
+    }
+    out.push({ x: cx, y: cy });
+    if (nx === x0 && ny === y0 && cx === x1 && cy === y1) break;
+    px = cx;
+    py = cy;
+    cx = nx;
+    cy = ny;
+  }
+  return out;
+}
+
+/** The polygon's area (the shoelace formula; the sign dropped). */
+export function polygonArea(pts: readonly ImagePoint[]): number {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    s += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(s) / 2;
+}
+
+/** The closed polygon's length (OpenCV's arcLength with closed = true). */
+export function closedLength(pts: readonly ImagePoint[]): number {
+  if (pts.length < 2) return 0;
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    s += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return s;
+}
+
+/** The convex hull (Andrew's monotone chain), counterclockwise with y up; collinear points dropped. */
+export function convexHull(pts: readonly ImagePoint[]): ImagePoint[] {
+  const p = [...new Map(pts.map((q) => [`${q.x},${q.y}`, q])).values()].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: ImagePoint, a: ImagePoint, b: ImagePoint) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: ImagePoint[] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: ImagePoint[] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+const angle180 = (dx: number, dy: number) => {
+  const a = (((Math.atan2(dy, dx) * 180) / Math.PI) % 180 + 180) % 180;
+  return a > 180 - 1e-9 ? 0 : a;
+};
+
+/** The smallest rotated rectangle around the points (rotating calipers over the hull's edges). */
+export function minAreaBox(pts: readonly ImagePoint[]): BoxFit {
+  const hull = convexHull(pts);
+  if (!hull.length) return { cx: 0, cy: 0, long: 0, short: 0, angleDeg: 0 };
+  if (hull.length === 1) return { cx: hull[0].x, cy: hull[0].y, long: 0, short: 0, angleDeg: 0 };
+  let best: BoxFit | null = null;
+  let bestArea = Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len === 0) continue;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
+    // the normal (-uy, ux); every hull point projected on both
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const q of hull) {
+      const u = q.x * ux + q.y * uy;
+      const v = -q.x * uy + q.y * ux;
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (v < v0) v0 = v;
+      if (v > v1) v1 = v;
+    }
+    const du = u1 - u0;
+    const dv = v1 - v0;
+    const area = du * dv;
+    if (area < bestArea - 1e-9) {
+      bestArea = area;
+      const um = (u0 + u1) / 2;
+      const vm = (v0 + v1) / 2;
+      best = {
+        cx: um * ux - vm * uy,
+        cy: um * uy + vm * ux,
+        long: Math.max(du, dv),
+        short: Math.min(du, dv),
+        angleDeg: du >= dv ? angle180(ux, uy) : angle180(-uy, ux),
+      };
+    }
+  }
+  return best ?? { cx: hull[0].x, cy: hull[0].y, long: 0, short: 0, angleDeg: 0 };
+}
+
+/**
+ * The blobs of a w x h mask (8-connected), largest contour area first, each with the stats the SDK reports.  A blob
+ * inside a hole of another blob is left out (outer contours only).
+ */
+export function findBlobs(mask: Uint8Array, w: number, h: number): Blob[] {
+  // an empty image (a region of interest with no width or height) has no blobs
+  if (!(w > 0 && h > 0)) return [];
+  const n = w * h;
+  // background reachable from the image's edge (4-connected, the partner of 8-connected blobs); the rest are holes
+  const outside = new Uint8Array(n);
+  const stack: number[] = [];
+  const seedOutside = (p: number) => {
+    if (!mask[p] && !outside[p]) {
+      outside[p] = 1;
+      stack.push(p);
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    seedOutside(x);
+    seedOutside((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    seedOutside(y * w);
+    seedOutside(y * w + w - 1);
+  }
+  while (stack.length) {
+    const p = stack.pop() as number;
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x > 0) seedOutside(p - 1);
+    if (x + 1 < w) seedOutside(p + 1);
+    if (y > 0) seedOutside(p - w);
+    if (y + 1 < h) seedOutside(p + w);
+  }
+  const label = new Int32Array(n);
+  const blobs: Blob[] = [];
+  let next = 0;
+  for (let p0 = 0; p0 < n; p0++) {
+    if (!mask[p0] || label[p0]) continue;
+    // a new blob: p0 is its first pixel in raster order; label it, count it, and find its upright bounds
+    next++;
+    label[p0] = next;
+    stack.push(p0);
+    let pixels = 0;
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    while (stack.length) {
+      const p = stack.pop() as number;
+      const x = p % w;
+      const y = (p - x) / w;
+      pixels++;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (let d = 0; d < 8; d++) {
+        const xx = x + DIR_X[d];
+        const yy = y + DIR_Y[d];
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q = yy * w + xx;
+        if (mask[q] && !label[q]) {
+          label[q] = next;
+          stack.push(q);
+        }
+      }
+    }
+    const x0 = p0 % w;
+    const y0 = (p0 - x0) / w;
+    // the pixel before the first one in its row is background: inside a hole means the blob sits inside another one
+    if (x0 > 0 && !outside[p0 - 1]) continue;
+    const contour = traceOuter(mask, w, h, x0, y0);
+    const area = polygonArea(contour);
+    const hullArea = polygonArea(convexHull(contour));
+    const perimeter = closedLength(contour);
+    const box = minAreaBox(contour);
+    blobs.push({
+      contour,
+      pixels,
+      area,
+      hullArea,
+      perimeter,
+      density: hullArea > 0 ? area / hullArea : 0,
+      aspect: box.short > 0 ? box.long / box.short : box.long > 0 ? Infinity : 1,
+      circularity: perimeter > 0 ? (4 * Math.PI * area) / (perimeter * perimeter) : 0,
+      box,
+      bounds: { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 },
+    });
+  }
+  // largest contour area first (the SDK's default sort), then more pixels, then top to bottom and left to right
+  return blobs.sort((a, b) => b.area - a.area || b.pixels - a.pixels || a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x);
+}
+
+/**
+ * One run of a frame: the threshold inside the region of interest, opening and closing when asked, and the blobs.  As
+ * the SDK crops to its region before the morphology, the morphology and the blobs see only the region: the region's
+ * edge is the image's edge for them, and nothing spreads past it.
+ */
+export function runFrame(img: RgbaImage, settings: FrameRunSettings): FrameRun {
+  const { width: w, height: h } = img;
+  const r = settings.roi ? clampRect(settings.roi, w, h) : { x: 0, y: 0, width: w, height: h };
+  const full = maskFromImage(img, settings.space, settings.ranges, r);
+  let sub = new Uint8Array(r.width * r.height);
+  for (let y = 0; y < r.height; y++) sub.set(full.subarray((r.y + y) * w + r.x, (r.y + y) * w + r.x + r.width), y * r.width);
+  if (settings.open) sub = openMask(sub, r.width, r.height);
+  if (settings.close) sub = closeMask(sub, r.width, r.height);
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < r.height; y++) mask.set(sub.subarray(y * r.width, (y + 1) * r.width), (r.y + y) * w + r.x);
+  const blobs = findBlobs(sub, r.width, r.height);
+  if (r.x || r.y) {
+    for (const b of blobs) {
+      b.contour = b.contour.map((q) => ({ x: q.x + r.x, y: q.y + r.y }));
+      b.box = { ...b.box, cx: b.box.cx + r.x, cy: b.box.cy + r.y };
+      b.bounds = { ...b.bounds, x: b.bounds.x + r.x, y: b.bounds.y + r.y };
+    }
+  }
+  return { mask, maskPixels: maskCount(mask), blobs };
 }

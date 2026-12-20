@@ -1,0 +1,74 @@
+/* Frame runs dialog (pages/vision/FrameRuns.tsx, item 11 S32).  It reuses the color tuner's layout (colorTuner.css: the
+   pictures beside the settings, stacked when narrow) and the frame library's list (frameLibrary.css).  Here: the blob
+   table under the pictures, the frame list and the region boxes on the side.  Text wraps instead of clipping; the
+   table and the list scroll inside their own boxes. */
+.vp-fr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-fr-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-fr-canvas {
+  cursor: default;
+}
+.vp-fr-rec {
+  flex: 1 1 200px;
+  max-width: 100%;
+  min-width: 0;
+}
+.vp-fr-blobs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.vp-fr-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--panel);
+}
+.vp-fr-table th,
+.vp-fr-table td {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.vp-fr-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.vp-fr-list {
+  max-height: 220px;
+}
+.vp-fr-region {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 64px), 1fr));
+}
+.vp-fr-part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-fr-part .vp-ct-num {
+  width: 100%;
+}
+/* The table's box scrolls, so it takes the focus for the keyboard: an inset ring (an outside one would be clipped). */
+.vp-fr-table-wrap:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
