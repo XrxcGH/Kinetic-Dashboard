@@ -15,7 +15,7 @@
 //   Data payloads by type: double = 8-byte IEEE 754; float = 4-byte IEEE 754; int64 = 8-byte signed; boolean = 1 byte
 //   (0 or 1); string and json = UTF-8 bytes (no length: the payload size is the length); double[], float[], int64[], and
 //   boolean[] = the elements back to back; string[] = a 4-byte count, then each string as a 4-byte length and UTF-8
-//   bytes. Any other type (raw, struct, msgpack, ...) is read as its raw bytes.
+//   bytes. Any other type (raw, struct, msgpack, ...) is read as its raw bytes, and written from bytes (WpilogBytesType).
 //
 // Metadata is a string; Kinetic writes JSON objects there (parseWpilogMetadata reads them back).
 // Pure TypeScript with no DOM use, so node --test runs it directly.
@@ -25,10 +25,40 @@ export const WPILOG_VERSION = 0x0100;
 
 const MAGIC = 'WPILOG';
 
-/** Types the writer accepts. */
+/** Types the writer accepts (Kinetic's own topic types; see also WPILOG_NUMBER_TYPES and WpilogBytesType). */
 export const WPILOG_WRITE_TYPES = ['double', 'boolean', 'string', 'json', 'double[]', 'string[]', 'boolean[]'] as const;
 
 export type WpilogWriteType = (typeof WPILOG_WRITE_TYPES)[number];
+
+/**
+ * The other number types the writer accepts (plan item 12 P7, for NT4 topics): float = 4-byte IEEE 754, int64 = 8-byte
+ * signed (a whole number within Number.MAX_SAFE_INTEGER), and their arrays.
+ */
+export const WPILOG_NUMBER_TYPES = ['float', 'int64', 'float[]', 'int64[]'] as const;
+
+export type WpilogNumberType = (typeof WPILOG_NUMBER_TYPES)[number];
+
+/**
+ * Types whose payload the writer takes as bytes (a Uint8Array, written as given; the reader gives them back as bytes):
+ * raw, msgpack, protobuf and proto:<Name>, a WPILib struct (struct:<Name> or struct:<Name>[]), and a struct schema
+ * (structschema, the text of an entry named ".schema/struct:<Name>").  Plan item 12 P7.
+ */
+export type WpilogBytesType = 'raw' | 'msgpack' | 'protobuf' | 'structschema' | `struct:${string}` | `proto:${string}`;
+
+/** Every type the writer accepts. */
+export type WpilogAnyWriteType = WpilogWriteType | WpilogNumberType | WpilogBytesType;
+
+/** true for a type whose payload the writer takes as bytes (WpilogBytesType). */
+export function isWpilogBytesType(type: string): type is WpilogBytesType {
+  return (
+    type === 'raw' ||
+    type === 'msgpack' ||
+    type === 'protobuf' ||
+    type === 'structschema' ||
+    /^struct:[^[\]]+(\[\])?$/.test(type) ||
+    /^proto:.+$/.test(type)
+  );
+}
 
 /** A decoded record value. Types the reader does not decode (raw, struct, ...) give their payload bytes. */
 export type WpilogValue = number | boolean | string | number[] | string[] | boolean[] | Uint8Array;
@@ -111,6 +141,18 @@ class ByteSink {
     this.length += 8;
   }
 
+  f32(v: number): void {
+    this.room(4);
+    this.view.setFloat32(this.length, v, true);
+    this.length += 4;
+  }
+
+  i64(v: number): void {
+    this.room(8);
+    this.view.setBigInt64(this.length, BigInt(v), true);
+    this.length += 8;
+  }
+
   bytes(b: Uint8Array): void {
     this.room(b.length);
     this.buf.set(b, this.length);
@@ -148,14 +190,33 @@ function checkTimestamp(us: number): number {
   return Math.round(us);
 }
 
-function isWriteType(type: string): type is WpilogWriteType {
-  return (WPILOG_WRITE_TYPES as readonly string[]).includes(type);
+function isWriteType(type: string): type is WpilogAnyWriteType {
+  return (WPILOG_WRITE_TYPES as readonly string[]).includes(type) || (WPILOG_NUMBER_TYPES as readonly string[]).includes(type) || isWpilogBytesType(type);
 }
 
+const isInt64 = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x);
+
 /** The payload bytes of one value, or null when the value does not fit the type. */
-function encodeValue(type: WpilogWriteType, value: unknown): Uint8Array | null {
+function encodeValue(type: WpilogAnyWriteType, value: unknown): Uint8Array | null {
+  if (isWpilogBytesType(type)) return value instanceof Uint8Array ? value.slice() : null;
   const out = new ByteSink(16);
   switch (type) {
+    case 'float':
+      if (typeof value !== 'number') return null;
+      out.f32(value);
+      break;
+    case 'int64':
+      if (!isInt64(value)) return null;
+      out.i64(value);
+      break;
+    case 'float[]':
+      if (!Array.isArray(value) || !value.every((x) => typeof x === 'number')) return null;
+      for (const x of value as number[]) out.f32(x);
+      break;
+    case 'int64[]':
+      if (!Array.isArray(value) || !value.every(isInt64)) return null;
+      for (const x of value as number[]) out.i64(x);
+      break;
     case 'double':
       if (typeof value !== 'number') return null;
       out.f64(value);
@@ -194,7 +255,7 @@ function encodeValue(type: WpilogWriteType, value: unknown): Uint8Array | null {
  */
 export class WpilogWriter {
   private readonly out = new ByteSink();
-  private readonly open = new Map<number, WpilogWriteType>();
+  private readonly open = new Map<number, WpilogAnyWriteType>();
   private nextId = 1;
 
   constructor(extraHeader = '') {
@@ -215,8 +276,20 @@ export class WpilogWriter {
     this.out.bytes(payload);
   }
 
-  /** Starts an entry and returns its id. `metadata`: a string, or any value written as JSON (Kinetic writes objects). */
+  /**
+   * Starts an entry of one of Kinetic's own types (WPILOG_WRITE_TYPES) and returns its id. `metadata`: a string, or any
+   * value written as JSON (Kinetic writes objects). Any other type throws a TypeError; use startAny for those.
+   */
   start(name: string, type: WpilogWriteType, metadata?: unknown, us = 0): number {
+    if (!(WPILOG_WRITE_TYPES as readonly string[]).includes(type)) throw new TypeError(`The WPILOG writer does not write type "${String(type)}".`);
+    return this.startAny(name, type, metadata, us);
+  }
+
+  /**
+   * Starts an entry of any type the writer encodes (Kinetic's types, WPILOG_NUMBER_TYPES, and WpilogBytesType) and
+   * returns its id. Plan item 12 P7, for NT4 topics and WPILib structs.
+   */
+  startAny(name: string, type: WpilogAnyWriteType, metadata?: unknown, us = 0): number {
     if (!isWriteType(type)) throw new TypeError(`The WPILOG writer does not write type "${String(type)}".`);
     checkTimestamp(us); // before taking an id, so a refused call changes nothing
     const id = this.nextId++;
@@ -251,7 +324,7 @@ export class WpilogWriter {
     this.open.delete(id);
   }
 
-  private typeOf(id: number): WpilogWriteType {
+  private typeOf(id: number): WpilogAnyWriteType {
     const type = this.open.get(id);
     if (!type) throw new RangeError(`WPILOG entry ${id} is not open.`);
     return type;
@@ -259,8 +332,8 @@ export class WpilogWriter {
 
   /**
    * Appends one value to an open entry. The value must fit the entry's type (a number for double, a string for string,
-   * an array of numbers for double[], and so on; json takes JSON text or any value to write as JSON); otherwise this
-   * throws a TypeError and writes nothing.
+   * an array of numbers for double[], and so on; json takes JSON text or any value to write as JSON; a bytes type takes a
+   * Uint8Array); otherwise this throws a TypeError and writes nothing.
    */
   append(id: number, value: unknown, us: number): void {
     const type = this.typeOf(id);

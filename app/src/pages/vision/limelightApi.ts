@@ -1,8 +1,8 @@
 // The Vision page's Limelight client (VISION-TOOLS-SPEC §4.5 and §3.6; item 7c plan S13).  Every request goes through
 // the robot: Kinetic's allow-listed REST proxy at /limelight/api/<path> on the robot's port (core/LimelightApi.java),
-// never straight to the Limelight.  The caller passes the URL builder (robotHttpUrl from robot/store.ts) and the
-// competition mode gate (robotRequestsBlocked), so this file has no runtime imports and node tests load it directly
-// with a fake fetch.
+// never straight to the Limelight.  The caller passes the URL builder (the robot files service's cameraProxy), the
+// competition mode gate (robotRequestsBlocked), and the robot-write gate for POSTs (robot/writeGate.ts
+// cameraPostRefusal), so this file has no runtime imports and node tests load it directly with a fake fetch.
 //
 // Limits: the proxy has a 2 s connect and a 3 s read timeout, but the read timeout is per read, so a slow answer can
 // take longer; the client has its own deadline (LIMELIGHT_DEADLINE_MS).  The proxy runs one request per path at a time
@@ -95,10 +95,12 @@ type FetchLike = (url: string, init?: { method?: string; cache?: 'no-store'; sig
 }>;
 
 export interface LimelightClientOptions {
-  /** The full URL of a path on the robot (robotHttpUrl). */
+  /** The full URL of a path on the robot (robot/files cameraProxy). */
   url(path: string): string;
   /** True while competition mode is on: nothing is sent (robotRequestsBlocked). */
   blocked?(): boolean;
+  /** Why a POST to `path` is refused (the robot-write gate, robot/writeGate.ts cameraPostRefusal), or null when it may go. */
+  writeGate?(path: string): string | null;
   /** Defaults to the global fetch. */
   fetch?: FetchLike;
   /** The client's deadline for one request, in milliseconds. */
@@ -174,6 +176,8 @@ export function createLimelightClient(o: LimelightClientOptions): LimelightClien
     },
     async post(path, query) {
       if (o.blocked?.()) return fail('competition');
+      const refused = o.writeGate?.(path) ?? null;
+      if (refused) return fail('forbidden', null, refused);
       if (posting.has(path)) return fail('busy');
       posting.add(path);
       try {

@@ -6,7 +6,9 @@
 // robot's Limelight proxy (limelightApi.ts); while competition mode is on the card says the proxy is off and sends
 // nothing.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { robotHttpUrl, robotRequestsBlocked, robotUrl, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, robotUrl, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
+import { cameraPostRefusal } from '../../robot/writeGate';
 import { HeadButton, InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE } from '../../components/notConnected';
@@ -54,9 +56,12 @@ const WEB_UI_PORT = 5801;
 const STREAM_PORT = 5800;
 
 let shared: LimelightClient | null = null;
-/** The one client of the app: requests through the robot (robotHttpUrl), none in competition mode. */
+/**
+ * The one client of the app: requests through the robot's camera proxy (robot/files cameraProxy), none in competition
+ * mode, and POSTs only when the robot-write gate allows them.
+ */
 function client(): LimelightClient {
-  return (shared ??= createLimelightClient({ url: robotHttpUrl, blocked: () => robotRequestsBlocked() }));
+  return (shared ??= createLimelightClient({ url: (p) => robotFiles().cameraProxy(p), blocked: () => robotRequestsBlocked(), writeGate: cameraPostRefusal }));
 }
 
 /**

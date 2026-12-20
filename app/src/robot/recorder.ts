@@ -13,7 +13,8 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
+import { isReplaying, linkStats, onRobotMessage, robotNowMs, robotRequestsBlocked, useRobot } from './store';
+import { robotFiles } from './files';
 import { isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp } from '../lib/files';
@@ -105,7 +106,7 @@ function startVideo(file: string) {
   const sources: ReturnType<typeof streamSource>[] = [];
   try {
     const names = uniqueCameraNames(cams.map((c) => c.name));
-    cams.forEach((c, i) => sources.push(streamSource(names[i], robotHttpUrl(c.url), captureFps(c.stream?.maxFps))));
+    cams.forEach((c, i) => sources.push(streamSource(names[i], robotFiles().cameraProxy(c.url), captureFps(c.stream?.maxFps))));
     const sidecar = new VideoSidecar(sources, {
       append: (camera, lt, jpeg) => native.recorderVideo.append(file, camera, lt, jpeg),
       note: (label, lt) => void addMark({ kind: 'note', label }, lt),

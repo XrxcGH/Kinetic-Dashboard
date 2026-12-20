@@ -4,11 +4,15 @@
 //   - Entry name = "/" + topic name ("Shooter/Velocity" -> "/Shooter/Velocity"). Importing strips one leading "/";
 //     a name without one (another tool's, such as "DS:enabled") is kept as the topic name.
 //   - Types: numbers -> double, booleans -> boolean, text -> string, numeric arrays -> double[], text arrays ->
-//     string[], boolean arrays -> boolean[], and json topics (field overlays, routes) -> json.
-//   - Poses (kind "pose") -> double[] [x, y, θ], in meters and radians by default (option: inches). Kinetic poses are
-//     inches; the fourth pose element (AprilTags in view) is not exported.
+//     string[], boolean arrays -> boolean[], and json topics (field overlays, routes) -> json.  Program-agnostic (plan
+//     item 12 P8): NT4 topics keep their type (int -> int64, float -> float, their arrays, and raw, msgpack, protobuf,
+//     and struct topics as their bytes, under their own type name).
+//   - Poses (kind "pose") -> double[] [x, y, θ], in meters and radians by default (option: inches). A pose is read in
+//     its topic's units: meters when meta.units is "m", else inches (Kinetic's FTC poses); the fourth pose element
+//     (AprilTags in view) is not exported.
 //   - Metadata: a JSON object {"source":"kinetic", ...} with the topic's kind, role, group, units, and frame (pose, path,
-//     field, and route topics), the keys that are set. A pose's units are "m" or "in", whichever the export used.
+//     field, and route topics; any frame name), the keys that are set. A pose's units are "m" or "in", whichever the
+//     export used.
 //   - Recording marks (PRACTICE-MATCH-SPEC §4.9, ParsedRecording.marks) -> one string entry "Kinetic/Marks" (no leading
 //     "/", so no topic can collide with it), one record per mark at its time. Each record is the mark as JSON, the
 //     recording file's mark object: {"kind", "label", "data"?}. Imported back as marks; a record that is plain text
@@ -19,7 +23,7 @@
 import type { TopicInfo, TopicKind, TopicType, TopicValue } from '@shared/protocol';
 import type { ReplayEntry } from '../robot/store';
 import { toMark, type Mark, type RecordingMark } from '../robot/events.ts';
-import { parseWpilogMetadata, WpilogWriter, type WpilogFile, type WpilogValue, type WpilogWriteType } from './wpilog.ts';
+import { isWpilogBytesType, parseWpilogMetadata, WpilogWriter, type WpilogAnyWriteType, type WpilogFile, type WpilogValue } from './wpilog.ts';
 
 /** The one entry that holds a recording's marks. */
 export const WPILOG_MARKS_ENTRY = 'Kinetic/Marks';
@@ -42,19 +46,29 @@ export function topicName(entry: string): string {
   return entry.startsWith('/') ? entry.slice(1) : entry;
 }
 
-/** The WPILOG type of a Kinetic topic type (they share names). */
-const ENTRY_TYPE: Record<TopicType, WpilogWriteType> = {
-  double: 'double',
-  boolean: 'boolean',
-  string: 'string',
-  'double[]': 'double[]',
-  'string[]': 'string[]',
-  'boolean[]': 'boolean[]',
-  json: 'json',
+/** The WPILOG type of a topic type that is not the same name in WPILOG (NT4's int and float). */
+const ENTRY_TYPE_RENAMED: Readonly<Record<string, WpilogAnyWriteType>> = {
+  int: 'int64',
+  'int[]': 'int64[]',
+  float: 'float',
+  'float[]': 'float[]',
 };
 
+/** Kinetic's topic types, written under the same name. */
+const SAME_NAME: ReadonlySet<string> = new Set(['double', 'boolean', 'string', 'double[]', 'string[]', 'boolean[]', 'json']);
+
+/**
+ * The WPILOG type of a topic type: Kinetic's types share names; NT4's int and float become int64 and float; raw,
+ * msgpack, protobuf, and struct types keep their name (bytes).  null for a type with no WPILOG equivalent.
+ */
+export function entryTypeOf(type: TopicType | string): WpilogAnyWriteType | null {
+  if (SAME_NAME.has(type)) return type as WpilogAnyWriteType;
+  return ENTRY_TYPE_RENAMED[type] ?? (isWpilogBytesType(type) ? type : null);
+}
+
 /** The WPILOG type for a value seen before (or without) its topic's announcement. */
-function typeOfValue(v: unknown): WpilogWriteType | null {
+function typeOfValue(v: unknown): WpilogAnyWriteType | null {
+  if (v instanceof Uint8Array) return 'raw';
   if (typeof v === 'number') return 'double';
   if (typeof v === 'boolean') return 'boolean';
   if (typeof v === 'string') return 'string';
@@ -81,14 +95,22 @@ export function topicMetadata(t: TopicInfo | undefined, poseUnits: PoseUnits = '
   if (typeof meta.group === 'string') md.group = meta.group;
   if (t.kind === 'pose') md.units = poseUnits;
   else if (typeof meta.units === 'string') md.units = meta.units;
-  if (t.kind && FRAMED.has(t.kind) && (meta.frame === 'ftc' || meta.frame === 'pedro')) md.frame = meta.frame;
+  if (t.kind && FRAMED.has(t.kind) && typeof meta.frame === 'string' && meta.frame) md.frame = meta.frame;
   return md;
 }
 
-/** A Kinetic pose value [x, y, heading, tags?] (inches, radians) as the exported [x, y, θ]; null when not a pose. */
-export function poseToEntry(v: unknown, units: PoseUnits = 'm'): number[] | null {
+/** The units a pose topic's values are in: meters when its meta.units says "m", else inches (Kinetic's FTC poses). */
+export function poseSourceUnits(t: TopicInfo | undefined): PoseUnits {
+  return (t?.meta as Record<string, unknown> | undefined)?.units === 'm' ? 'm' : 'in';
+}
+
+/**
+ * A pose value [x, y, heading, tags?] (in `from` units, inches by default, and radians) as the exported [x, y, θ] in
+ * `units`; null when not a pose.
+ */
+export function poseToEntry(v: unknown, units: PoseUnits = 'm', from: PoseUnits = 'in'): number[] | null {
   if (!Array.isArray(v) || v.length < 3 || !v.slice(0, 3).every((x) => typeof x === 'number')) return null;
-  const k = units === 'm' ? METERS_PER_INCH : 1;
+  const k = units === from ? 1 : units === 'm' ? METERS_PER_INCH : 1 / METERS_PER_INCH;
   return [v[0] * k, v[1] * k, v[2]];
 }
 
@@ -186,20 +208,20 @@ export function recordingToWpilog(
   }
 
   const writer = new WpilogWriter(opts.extraHeader ?? 'Kinetic');
-  const ids = new Map<string, { id: number; type: WpilogWriteType; pose: boolean }>();
+  const ids = new Map<string, { id: number; type: WpilogAnyWriteType; pose: boolean; from: PoseUnits }>();
   const entries: string[] = [];
   const skipped: { name: string; reason: string }[] = [];
   for (const name of order) {
     const t = info.get(name);
-    const type = t ? ENTRY_TYPE[t.type] : typeOfValue(firstValue.get(name));
+    const type = t ? entryTypeOf(t.type) : typeOfValue(firstValue.get(name));
     if (!type) {
       skipped.push({ name, reason: t ? `its type ${String(t.type)} has no WPILOG equivalent` : 'its values have no WPILOG type' });
       continue;
     }
     const pose = t?.kind === 'pose';
-    const entryType: WpilogWriteType = pose ? 'double[]' : type;
-    const id = writer.start(entryName(name), entryType, topicMetadata(t, poseUnits));
-    ids.set(name, { id, type: entryType, pose });
+    const entryType: WpilogAnyWriteType = pose ? 'double[]' : type;
+    const id = writer.startAny(entryName(name), entryType, topicMetadata(t, poseUnits));
+    ids.set(name, { id, type: entryType, pose, from: poseSourceUnits(t) });
     entries.push(entryName(name));
   }
 
@@ -211,8 +233,8 @@ export function recordingToWpilog(
     if (!e) return;
     // The robot sends NaN in a number array as null (JSON has no NaN; "NaN = not set" in Limelight/det and mechanism
     // State arrays): write it back as NaN, so such a record is kept rather than left out.
-    const raw = !e.pose && e.type === 'double[]' && Array.isArray(value) ? value.map((x) => (x === null ? NaN : x)) : value;
-    const v = e.pose ? poseToEntry(raw, poseUnits) : e.type === 'json' && typeof raw !== 'string' ? JSON.stringify(raw) : raw;
+    const raw = !e.pose && (e.type === 'double[]' || e.type === 'float[]') && Array.isArray(value) ? value.map((x) => (x === null ? NaN : x)) : value;
+    const v = e.pose ? poseToEntry(raw, poseUnits, e.from) : e.type === 'json' && typeof raw !== 'string' ? JSON.stringify(raw) : raw;
     if (v === null || v === undefined || !fits(e.type, v)) {
       skippedValues++;
       return;
@@ -250,10 +272,18 @@ export function recordingToWpilog(
 }
 
 /** true when the value is one the writer takes for the type. */
-function fits(type: WpilogWriteType, v: unknown): boolean {
+function fits(type: WpilogAnyWriteType, v: unknown): boolean {
+  if (isWpilogBytesType(type)) return v instanceof Uint8Array;
   switch (type) {
     case 'double':
+    case 'float':
       return typeof v === 'number';
+    case 'int64':
+      return typeof v === 'number' && Number.isSafeInteger(v);
+    case 'float[]':
+      return Array.isArray(v) && v.every((x) => typeof x === 'number');
+    case 'int64[]':
+      return Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isSafeInteger(x));
     case 'boolean':
       return typeof v === 'boolean';
     case 'string':

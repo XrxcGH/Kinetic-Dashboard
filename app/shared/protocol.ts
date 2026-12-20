@@ -84,7 +84,25 @@ export const HTTP_ENDPOINTS = {
 // Topics (NetworkTables-like key/value entries)
 // ---------------------------------------------------------------------------------------------------------------
 
-export type TopicType = 'double' | 'boolean' | 'string' | 'double[]' | 'string[]' | 'boolean[]' | 'json';
+/** The topic types the Kinetic robot library sends (every FTC topic is one of these). */
+export type KineticTopicType = 'double' | 'boolean' | 'string' | 'double[]' | 'string[]' | 'boolean[]' | 'json';
+
+export const KINETIC_TOPIC_TYPES: readonly KineticTopicType[] = ['double', 'boolean', 'string', 'double[]', 'string[]', 'boolean[]', 'json'];
+
+/**
+ * The other NetworkTables 4 topic types (FRC-SPEC §3.3, plan item 12 P7), for the NT4 transport and WPILOG files: int,
+ * float, and their arrays; raw bytes, msgpack, and protobuf (WPILib names protobuf topics "proto:<Message>"); and WPILib
+ * structs, "struct:<Name>" for one value and "struct:<Name>[]" for an array (decoded by src/lib/struct.ts).  The Kinetic
+ * server never sends them.
+ */
+export type Nt4TopicType = 'int' | 'float' | 'int[]' | 'float[]' | 'raw' | 'msgpack' | 'protobuf' | `proto:${string}` | `struct:${string}`;
+
+export type TopicType = KineticTopicType | Nt4TopicType;
+
+/** true for a type the Kinetic robot library sends (KINETIC_TOPIC_TYPES). */
+export function isKineticTopicType(type: string): type is KineticTopicType {
+  return (KINETIC_TOPIC_TYPES as readonly string[]).includes(type);
+}
 
 /** A hint telling the dashboard which widget suits a topic best. */
 export type TopicKind =

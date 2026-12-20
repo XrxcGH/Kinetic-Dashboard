@@ -4,14 +4,16 @@
 //     Open pulls a file into <userData>/robot-logs/<serial>/ and shows it in the viewer; Save as… pulls it where the
 //     user picks; "Pull configuration files" copies FIRST/*.xml.  Nothing on the device changes.  USB needs no robot Wi-Fi.  In competition mode it
 //     asks first ("never while queued or on the field", Q5) and offers USB devices only, never Wi-Fi adb (R704).
-//   WifiLogFiles: the same list over the robot Wi-Fi, from HTTP_ENDPOINTS.logsList (robots with features.logsFull).
+//   WifiLogFiles: the same list over the robot Wi-Fi, from the robot files service (robot/files listLogs; robots with
+//     features.logsFull).
 // The path rules live in shared/ipc.ts (usbCandidates, isDevicePullPath); electron/ipc/adb.ts enforces them again.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HTTP_ENDPOINTS } from '@shared/protocol';
 import { PRODUCT } from '@shared/names';
 import { USB_LOG_DIRS, usbCandidates, usbLocalName, type AdbDevice, type UsbFileKind } from '@shared/ipc';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
-import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
+import { fetchRobotFile, fetchRobotLogList } from './robotLogSource';
 import { browserDownload } from '../../lib/files';
 import { formatBytes } from '../../lib/format';
 import { notify, notifyError } from '../../components/toast';
@@ -410,28 +412,6 @@ interface RobotListed {
   modified: number;
 }
 
-async function fetchRobot(path: string, timeoutMs: number): Promise<Response> {
-  if (robotRequestsBlocked()) throw new Error('Competition mode is on');
-  const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(robotHttpUrl(path), { signal: ctrl.signal, cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-    return res;
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw new Error('The robot did not answer in time');
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Fetches one listed robot file (HTTP_ENDPOINTS.logFile); the robot sends at most its last 32 MB. */
-async function fetchRobotFile(name: string): Promise<{ text: string; truncated: boolean }> {
-  const res = await fetchRobot(HTTP_ENDPOINTS.logFile + encodeURIComponent(name), 120_000);
-  return { text: await res.text(), truncated: res.headers.get('X-Kinetic-Truncated') === '1' };
-}
-
 export function WifiLogFiles({ reload, hasLog, listOpen, onListOpen, onOpen }: PanelProps) {
   const status = useRobot((s) => s.status);
   const [files, setFiles] = useState<ListedFile[] | null>(null);
@@ -442,8 +422,7 @@ export function WifiLogFiles({ reload, hasLog, listOpen, onListOpen, onOpen }: P
   const refresh = useCallback(async () => {
     setListing(true);
     try {
-      const res = await fetchRobot(HTTP_ENDPOINTS.logsList, 12_000);
-      const raw: unknown = await res.json();
+      const raw: unknown = await fetchRobotLogList();
       const list = (Array.isArray(raw) ? raw : []).filter(
         (f): f is RobotListed => !!f && typeof f.name === 'string' && typeof f.size === 'number' && typeof f.modified === 'number',
       );
@@ -484,7 +463,7 @@ export function WifiLogFiles({ reload, hasLog, listOpen, onListOpen, onOpen }: P
         if (!dest) return;
         setBusy(`save:${f.id}`);
         if (robotRequestsBlocked()) throw new Error('Competition mode is on');
-        const ep = robotServerEndpoint();
+        const ep = robotFiles().downloadEndpoint();
         const written = (await native.robot.downloadRobotFile(ep.host, ep.port, f.name, dest, ep.rcPort)) || dest;
         notify(`Saved ${f.name} to ${written}.`, 'ok', { action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(written) } });
       } else {

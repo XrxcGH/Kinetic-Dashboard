@@ -189,7 +189,8 @@ test('Robot Web Apps renders the card between "On the robot" and "Tools and docs
 test('the card is live only, reads /api/info, and links to "Before an event"', () => {
   const src = read('../src/pages/integrations/RunningAlongside.tsx');
   assert.match(src, /if \(!live\) return null;/, 'hidden during a replay');
-  assert.match(src, /robotHttpUrl\(HTTP_ENDPOINTS\.info\)/);
+  // Through the robot files service (robot/files, plan item 12 P1): /api/info on the Kinetic server.
+  assert.match(src, /robotFiles\(\)\.info\(/);
   assert.match(src, /AbortSignal\.timeout\(INFO_TIMEOUT_MS\)/);
   assert.match(src, /robotRequestsBlocked\(st\)/, 'no request in competition mode');
   assert.match(src, /openDoc\('integrations\.md', 'before-an-event'\)/);

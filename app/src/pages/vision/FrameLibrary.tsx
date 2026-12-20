@@ -19,7 +19,9 @@ import { notify, notifyError } from '../../components/toast';
 import { EmptyState } from '../../components/pageKit';
 import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
 import { isElectron, native } from '../../lib/ipc';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
+import { cameraPostRefusal } from '../../robot/writeGate';
 import { isLimelightCamera, readSidecarFrame, readSidecarIndex, useRobotCameras } from '../../widgets/special/CameraWidget';
 import { isSidecarIndexName } from '../../robot/videoSidecar';
 import { parseRecording } from '../logs/recording';
@@ -154,9 +156,12 @@ async function grabStreamPng(url: string, camera: string): Promise<{ bytes: Uint
 }
 
 let llClient: LimelightClient | null = null;
-/** The library's Limelight client: requests through the robot's proxy (robotHttpUrl), none in competition mode. */
+/**
+ * The library's Limelight client: requests through the robot's camera proxy (robot/files cameraProxy), none in
+ * competition mode, and POSTs only when the robot-write gate allows them.
+ */
 function limelight(): LimelightClient {
-  return (llClient ??= createLimelightClient({ url: robotHttpUrl, blocked: () => robotRequestsBlocked() }));
+  return (llClient ??= createLimelightClient({ url: (p) => robotFiles().cameraProxy(p), blocked: () => robotRequestsBlocked(), writeGate: cameraPostRefusal }));
 }
 
 /** The telemetry of this moment (the robot store's values, live or replayed). */
@@ -297,7 +302,7 @@ function FrameLibrary({ onClose }: { onClose(): void }) {
     try {
       const telemetry = liveTelemetry();
       const wallMs = Date.now();
-      const png = await grabStreamPng(robotHttpUrl(cam.url), cam.name);
+      const png = await grabStreamPng(robotFiles().cameraProxy(cam.url), cam.name);
       const r = frameLibrary.add([{ source: 'app', wallMs, camera: cam.name, image: { bytes: png.bytes, mime: 'image/png', width: png.width, height: png.height }, telemetry }]);
       added(r.added, r.dropped, `a picture from ${cam.name}`);
     } catch (e) {

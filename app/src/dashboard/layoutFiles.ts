@@ -9,7 +9,7 @@ import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { plural } from '../lib/text';
 import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
-import { robotHttpUrl, useRobot } from '../robot/store';
+import { robotFiles } from '../robot/files';
 
 /**
  * File > New layout… (Ctrl+N): asks for a name ("New layout", or "New layout 2" and so on when it is taken), then starts
@@ -69,7 +69,7 @@ export async function openLayoutFile() {
 export async function fetchRobotLayout(): Promise<DashboardLayout> {
   let res: Response;
   try {
-    res = await fetch(robotHttpUrl('/api/layout'), { cache: 'no-store' });
+    res = await robotFiles().getLayout({ cache: 'no-store' });
   } catch {
     // The browser's own text here is "Failed to fetch".
     throw new Error('Could not reach the robot to ask for its layout.');
@@ -88,7 +88,7 @@ export async function fetchRobotLayout(): Promise<DashboardLayout> {
 export async function saveLayoutToRobot() {
   const layout = useLayout.getState().layout;
   try {
-    const r = await useRobot.getState().request({ t: 'layoutPut', layout });
+    const r = await robotFiles().putLayout(layout);
     if (!r.ok) throw new Error(r.error || 'The robot refused the layout.');
     notify(shortcutLabel('Layout uploaded to the robot. Other laptops can download it with Ctrl+D.'), 'ok');
   } catch (e) {

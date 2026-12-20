@@ -27,6 +27,7 @@ import LogsPage from './LogsPage';
 import DocsPage from './DocsPage';
 import SettingsPage from './SettingsPage';
 import { readJSON } from '../lib/storage';
+import { listedFor, type Capability, type ProgramId } from '@shared/program/types';
 
 export interface PageDef {
   id: string;
@@ -39,6 +40,10 @@ export interface PageDef {
   hint: string;
   /** Listed only when it applies to the robot (or the user chose Always); see useNavPages. */
   optional?: boolean;
+  /** The programs that list this page (plan P9); absent = both. Nothing filters on it before the program store (S2). */
+  programs?: ProgramId[];
+  /** What the active platform must provide to list this page (plan P21); absent = nothing. Filtered from S2 on. */
+  requires?: Capability[];
 }
 
 export const pages: PageDef[] = [
@@ -78,6 +83,15 @@ export const pages: PageDef[] = [
   { id: 'docs', label: 'Help', icon: '?', section: 'Help', component: DocsPage, hint: 'How to use Kinetic' },
   { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
 ];
+
+/**
+ * The pages a program and platform list (plan P9 and P21): those whose `programs` include `program` and whose
+ * `requires` the platform's capabilities meet.  Not used by the navigation yet (the program store, plan S2, wires it);
+ * every 1.x page has neither field, so FTC lists every page.
+ */
+export function pagesFor(program: ProgramId, have: readonly Capability[], list: readonly PageDef[] = pages): PageDef[] {
+  return listedFor(list, program, have);
+}
 
 // ------------------------------------------------------------------------------------------------ page visibility
 

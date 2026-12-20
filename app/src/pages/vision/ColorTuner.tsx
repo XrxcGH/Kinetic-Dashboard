@@ -24,7 +24,8 @@ import { Icon } from '../../components/icons';
 import { Callout } from '../../components/pageKit';
 import { notify } from '../../components/toast';
 import { useLiveTuningLocked } from '../../components/tunables/TunableEditor';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
 import { listText } from '../../lib/text';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
@@ -323,7 +324,7 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
     if (freezeRef.current.view) return;
     onClose();
   };
-  const stream = useStreamFrame(live && cam ? robotHttpUrl(cam.url) : null, cam?.name ?? '', frozen);
+  const stream = useStreamFrame(live && cam ? robotFiles().cameraProxy(cam.url) : null, cam?.name ?? '', frozen);
   const seedFrame = useMemo(() => (seed ? new ImageData(new Uint8ClampedArray(seed.frame.data), seed.frame.width, seed.frame.height) : null), [seed]);
   const frame: ImageData | null = seedFrame ?? stream.frame;
   const fw = frame?.width ?? 0;

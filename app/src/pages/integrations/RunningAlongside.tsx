@@ -4,8 +4,9 @@
 // seconds after start-up, and the hello is not sent again), so the card reads /api/info on mount, after each new hello,
 // and with its Refresh button, and shows the hello's copy until then.  The rows come from coexist.ts.
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_PORT, HTTP_ENDPOINTS, type CoexistEntry, type HelloMsg, type ServerPortInfo } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { DEFAULT_PORT, type CoexistEntry, type HelloMsg, type ServerPortInfo } from '@shared/protocol';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
 import { portReasonText } from '../../robot/portProbe';
 import { openDoc } from '../../lib/nav';
 import { PRODUCT } from '@shared/names';
@@ -37,7 +38,7 @@ export function RunningAlongside() {
     if (!h || st.status !== 'connected' || st.source !== 'live' || robotRequestsBlocked(st)) return;
     setBusy(true);
     try {
-      const r = await fetch(robotHttpUrl(HTTP_ENDPOINTS.info), { cache: 'no-store', signal: AbortSignal.timeout(INFO_TIMEOUT_MS) });
+      const r = await robotFiles().info({ cache: 'no-store', signal: AbortSignal.timeout(INFO_TIMEOUT_MS) });
       if (!r.ok) return;
       const j = (await r.json()) as { coexist?: unknown; serverPort?: unknown };
       if (useRobot.getState().hello !== h) return;

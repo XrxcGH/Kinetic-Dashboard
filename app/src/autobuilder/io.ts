@@ -14,7 +14,6 @@
 import {
   AUTO_PROJECT_FILE,
   AUTO_TOPICS,
-  HTTP_ENDPOINTS,
   type KAuto,
   type KPath,
   type KProject,
@@ -30,7 +29,9 @@ import { isElectron, native } from '../lib/ipc';
 import { baseName } from '../lib/paths';
 import { osWord } from '../lib/platform';
 import { listText } from '../lib/text';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
+import { robotRequestsBlocked, useRobot } from '../robot/store';
+import { robotFiles, type RobotFilesInit } from '../robot/files';
+import { WriteRefusedError } from '../robot/writeGate';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
 import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, type LoadedText } from './ioCore';
@@ -111,16 +112,21 @@ export function robotConnected(): boolean {
 
 // ------------------------------------------------------------------------------------------------ robot HTTP
 
-async function robotFetch(rel: string | null, init?: RequestInit): Promise<Response> {
+/**
+ * One Auto Builder request through the robot files service (robot/files): `call` gets the fetch options (no cache, the
+ * timeout's signal).  rel = null for the file list.
+ */
+async function robotFetch(rel: string | null, call: (init: RobotFilesInit) => Promise<Response>): Promise<Response> {
   // Competition mode: no robot request at all (the usual "not connected" error).
   if (robotRequestsBlocked()) throw new Error('Not connected to the robot: competition mode is on in Settings');
-  const path = rel === null ? HTTP_ENDPOINTS.autos : `${HTTP_ENDPOINTS.autosFile}?path=${encodeURIComponent(rel)}`;
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), ROBOT_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
-  } catch {
+    res = await call({ cache: 'no-store', signal: ctrl.signal });
+  } catch (e) {
+    // The robot-write gate refused the write: its reason, not "could not reach".
+    if (e instanceof WriteRefusedError) throw e;
     throw new Error(`Could not reach the robot at ${robotAddress()}`);
   } finally {
     window.clearTimeout(timer);
@@ -142,23 +148,23 @@ async function robotFetch(rel: string | null, init?: RequestInit): Promise<Respo
 }
 
 export async function robotList(): Promise<RobotAutoList> {
-  const r = await robotFetch(null);
+  const r = await robotFetch(null, (init) => robotFiles().listAutos(init));
   const v = (await r.json()) as RobotAutoList;
   if (!v || !Array.isArray(v.files)) throw new Error('The robot sent an unexpected file list');
   return v;
 }
 
 export async function robotRead(rel: string): Promise<string> {
-  return (await robotFetch(rel)).text();
+  return (await robotFetch(rel, (init) => robotFiles().getAuto(rel, init))).text();
 }
 
 export async function robotWrite(rel: string, text: string): Promise<RobotAutoPutResult> {
-  const r = await robotFetch(rel, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
+  const r = await robotFetch(rel, (init) => robotFiles().putAuto(rel, text, init));
   return (await r.json()) as RobotAutoPutResult;
 }
 
 export async function robotDelete(rel: string): Promise<RobotAutoDeleteResult> {
-  const r = await robotFetch(rel, { method: 'DELETE' });
+  const r = await robotFetch(rel, (init) => robotFiles().deleteAuto(rel, init));
   return (await r.json()) as RobotAutoDeleteResult;
 }
 

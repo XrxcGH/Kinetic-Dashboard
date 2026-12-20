@@ -5,10 +5,11 @@
 // interest (components/cameraOverlay.tsx, VISION-TOOLS-SPEC §4.3), and saves PNG snapshots with the overlays shown.  Its
 // waiting, offline, "no camera", and error screens are the shared WidgetState.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
+import type { CameraInfo, HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useThrottledRobot } from '../../dashboard/widgetEnv';
-import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl, useRobot } from '../../robot/store';
+import { robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl, useRobot } from '../../robot/store';
+import { robotFiles } from '../../robot/files';
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
@@ -259,7 +260,7 @@ async function refreshCameras() {
   if (pollInflight || !hello || st.status !== 'connected' || st.source !== 'live' || robotRequestsBlocked(st)) return;
   pollInflight = true;
   try {
-    const r = await fetch(robotHttpUrl(HTTP_ENDPOINTS.info), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    const r = await robotFiles().info({ cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (!r.ok) return;
     const j = (await r.json()) as { cameras?: unknown };
     if (!Array.isArray(j?.cameras) || useRobot.getState().hello !== hello) return;
@@ -592,7 +593,7 @@ export function CameraView({
       : config.source === 'direct'
         ? robotUrl(config.directPort || 5800, '/', 'http', { host, link })
         : cam
-          ? robotHttpUrl(cam.url)
+          ? robotFiles().cameraProxy(cam.url)
           : '';
   // Replay: the recording's camera video (item 7c S33) plays instead of the stream, for a robot camera or a robot port.
   const replayVideoOn = replay && config.source !== 'custom';
