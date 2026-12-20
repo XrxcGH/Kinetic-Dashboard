@@ -15,15 +15,18 @@ import com.kinetic.auto.KineticProject;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.GamepadState;
+import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.sim.physics.DrivePlant;
+import com.kinetic.sim.physics.MotorModel;
 
 import java.io.File;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +52,15 @@ import java.util.Set;
  *   buttons), "Auto" (the template's Auto Builder autos, installed like the demo's examples by {@link SimAuto} and run
  *   by {@link KineticAuto} on the plant through the project's mecanum math; named commands log and finish at once),
  *   and "Vision check" (nothing moves; the camera's lines, with {@link FakeCamera} as the stream), plus
- *   "Kinetic Drive Tuning" exactly as in {@code --profile drive}.</li>
+ *   "Kinetic Drive Tuning" exactly as in {@code --profile drive} and "Kinetic Device Tester" (the simulator's tester
+ *   on the four drive motors, which move the plant).</li>
+ *   <li>The resolved hardware selection (TEMPLATE-SPEC Amendment FB-L6), as the template's {@code SetupTopics}
+ *   publishes it at INIT of its own OpModes: {@code Setup/<target id>} for the four selectors (the resolved id, never
+ *   {@code auto}: {@code auto} resolves against this robot's configured devices) and the seven ticks fields where 0
+ *   means derive (a typed non-zero value, else the value derived from the motor catalog or the SDK's pod
+ *   resolution).</li>
+ *   <li>A generic low tag set ({@link #lowTags()}) beside the demo tags, so the template's level camera sees a tag
+ *   from the start pose; --tag-layout's tags replace both.</li>
  * </ul>
  * Everything here runs on the simulator thread ({@link KineticSim#step}). Java 8.
  */
@@ -74,10 +85,58 @@ final class TemplateRobot {
     static final String ROBOT_CHECK = "To check the rest of the robot, open Hardware > Robot health in the Kinetic "
             + "app, and test each device with the Device Tester.";
 
+    // ---- the resolved selection (TEMPLATE-SPEC Amendment FB-L6; the template's hardware/SetupTopics.java)
+    /** Every topic's name starts with this, then the target id ({@code SETUP_TOPIC_PREFIX} in templateSetup.ts). */
+    static final String SETUP_PREFIX = "Setup/";
+    /** The selectors the template publishes, in its order (target ids). */
+    static final String DRIVE_MOTOR = "Setup.DRIVE_MOTOR", ODOMETRY_POD = "Setup.ODOMETRY_POD",
+            LOCALIZER = "Localizer.TYPE", VISION_BACKEND = "Vision.BACKEND";
+    static final String[] SETUP_SELECTORS = {DRIVE_MOTOR, ODOMETRY_POD, LOCALIZER, VISION_BACKEND};
+    /** The seven ticks fields where 0 means derive, in the template's order ({@code DERIVED_TICKS} in the app). */
+    static final String[] SETUP_TICKS = {"Drive.TICKS_PER_REV", "Localizer.PINPOINT_POD_TICKS_PER_MM",
+            "Localizer.DEAD_WHEEL_TICKS_PER_IN", "Mechanisms.Lift.TICKS_PER_IN", "Mechanisms.Arm.TICKS_PER_DEG",
+            "Mechanisms.Turret.TICKS_PER_DEG", "Mechanisms.Flywheel.TICKS_PER_REV"};
+    /** The selector value that leaves the choice to the robot's configuration. */
+    static final String SELECT_AUTO = "auto";
+    /** Motor selector values that are not catalog rows: the configured SDK motor type, or typed ticks. */
+    static final String MOTOR_SDK = "sdk", MOTOR_CUSTOM = "custom";
+    /** {@code Localizer.TYPE} ids, in the template's detection order for {@code auto} (driveEncoders last). */
+    static final String[] LOCALIZERS = {"pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders"};
+    /** {@code Vision.BACKEND} ids. */
+    static final String WEBCAM = "webcam", LIMELIGHT = "limelight";
+    /** The SDK's goBILDA pods ({@code GoBildaOdometryPods}): ids, and ticks per mm as the SDK holds them (float). */
+    static final String POD_4BAR = "gobilda-4bar", POD_SWINGARM = "gobilda-swingarm";
+    static final float POD_4BAR_TICKS_PER_MM = 19.89436789f, POD_SWINGARM_TICKS_PER_MM = 13.26291192f;
+    static final double MM_PER_IN = 25.4;
+    /**
+     * The mechanism motor ids the template's {@code HardwareSelection.Inputs} uses while {@code RobotConstants} has no
+     * {@code Mechanisms.<Name>.MOTOR} constant (its {@code DEFAULT_<NAME>_MOTOR}): a mechanism ticks field of 0 derives
+     * from these, as on the robot. A {@code MOTOR} constant, once the template has one, wins.
+     */
+    static final String[][] MECHANISM_MOTOR_DEFAULTS = {{"Mechanisms.Lift.MOTOR", "gobilda-5203-312"},
+            {"Mechanisms.Arm.MOTOR", "gobilda-5203-117"}, {"Mechanisms.Turret.MOTOR", "gobilda-5203-117"},
+            {"Mechanisms.Flywheel.MOTOR", "gobilda-5203-6000"}};
+    /** The ticks fields' topic names, built once. */
+    static final String[] SETUP_TICK_TOPICS = new String[SETUP_TICKS.length];
+
+    static {
+        for (int i = 0; i < SETUP_TICKS.length; i++) SETUP_TICK_TOPICS[i] = SETUP_PREFIX + SETUP_TICKS[i];
+    }
+
+    // ---- the low tag set (no game or team data: a plain post of tags for the level camera)
+    /** The low tags' ids: 101 to 104, clear of every FTC season's field tags so far. */
+    static final int LOW_FIRST_TAG = 101;
+    /** The low tags' center height and side, inches: a level camera at the template's 8 in sees them. */
+    static final double LOW_TAG_Z_IN = 6, LOW_TAG_SIZE_IN = 4;
+    /** Half the post's width, inches: each tag sits this far from the field's center, facing out. */
+    static final double LOW_POST_HALF_IN = 2;
+
     final KineticSim sim;
     final KineticSim.DriveRig rig;
     /** The compiled RobotConstants, or null when the run-sim scripts did not compile it in. */
     final Class<?> constants;
+    /** The motor catalog (--motor-catalog; the run-sim scripts pass app/shared/motorCatalog.json). */
+    final MotorModel.Catalog catalog;
     /** Tests only: the Auto Builder files the "Auto" OpMode reads (null: the robot server's, under --storage). */
     AutoFiles autoFiles;
 
@@ -105,14 +164,25 @@ final class TemplateRobot {
     private boolean autoEnded;
     /** Steps on which a field wall stopped the robot (tests: a template auto never reaches one). */
     int wallStops;
+    /** The ticks fields' derived values at the last INIT ({@code NaN}: none), and what each topic last sent. */
+    private final double[] setupDerived = new double[SETUP_TICKS.length], setupSent = new double[SETUP_TICKS.length];
+    /** True while a template OpMode that built the robot (TeleOp, Auto, or Vision check) is in INIT or running. */
+    private boolean setupLive;
+    private SimCamera.Tag[] tagsRed, tagsBlue, tagsAll;
 
     TemplateRobot(KineticSim sim, long seed) {
+        this(sim, seed, null);
+    }
+
+    /** The template robot; a null catalog means the simulator's built-in rows only. */
+    TemplateRobot(KineticSim sim, long seed, MotorModel.Catalog catalog) {
         if (sim == null || sim.driveRig == null) {
             throw new IllegalArgumentException("The template robot needs the drive rig");
         }
         this.sim = sim;
         this.rig = sim.driveRig;
         this.constants = loadConstants();
+        this.catalog = catalog != null ? catalog : MotorModel.Catalog.builtInOnly();
         this.visionRnd = new Random(seed ^ 0x7E3A1L);
         rig.plant.place(START_X, START_Y, START_H);
         sim.poseX = START_X;
@@ -157,8 +227,12 @@ final class TemplateRobot {
     String summary() {
         return "Template profile: the Kinetic starter template's robot (generic mecanum drive, "
                 + rig.plant.localizerKind() + " localizer, no game mechanisms); OpModes \"" + TELEOP + "\", \"" + AUTO
-                + "\", \"" + VISION_CHECK + "\", and \"" + KineticCore.DRIVE_TUNING_OPMODE + "\""
-                + (constants == null ? " (RobotConstants not compiled in, so no template tunables)" : "");
+                + "\", \"" + VISION_CHECK + "\", \"" + KineticCore.DRIVE_TUNING_OPMODE + "\", and \""
+                + KineticCore.DEVICE_TESTER_OPMODE + "\""
+                + "; low tags " + LOW_FIRST_TAG + " to " + (LOW_FIRST_TAG + 3) + " at the field's center (--tag-layout"
+                + " replaces them)"
+                + (constants == null ? " (RobotConstants not compiled in, so no template tunables or Setup topics)"
+                : "");
     }
 
     /** The configured devices: the four drive motors, the Pinpoint, the IMU, and the Limelight. */
@@ -178,6 +252,9 @@ final class TemplateRobot {
         return l;
     }
 
+    /** The configured devices, read by {@code auto}'s detection (they never change). */
+    private static final List<DeviceInfo> DEVICES = configuredDevices();
+
     /** The OpModes the Driver Station lists. */
     List<OpModeInfo> opModes() {
         List<OpModeInfo> l = new ArrayList<OpModeInfo>();
@@ -185,6 +262,7 @@ final class TemplateRobot {
         l.add(new OpModeInfo(VISION_CHECK, "Diagnostics", "TELEOP", "ANDROID_STUDIO"));
         l.add(new OpModeInfo(AUTO, "", "AUTONOMOUS", "ANDROID_STUDIO"));
         l.add(new OpModeInfo(KineticCore.DRIVE_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
+        l.add(new OpModeInfo(KineticCore.DEVICE_TESTER_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
         return l;
     }
 
@@ -210,6 +288,7 @@ final class TemplateRobot {
     void onInit(String name) {
         heldBefore.clear();
         hasCommand = false;
+        setupLive = false;
         rig.io.setPowers(new double[DrivePlant.MOTORS]);
         if (KineticCore.DRIVE_TUNING_OPMODE.equals(name)) {
             // as in the drive profile: a fresh runner each INIT, registered while INIT or running
@@ -217,6 +296,19 @@ final class TemplateRobot {
             sim.core.setTestHandler(rig);
             return;
         }
+        if (KineticCore.DEVICE_TESTER_OPMODE.equals(name)) {
+            // as the demo robot's tester: a new guard each INIT, and the app's device commands while INIT or running
+            sim.testerReset();
+            sim.core.setHwSetHandler(new HwSetHandler() {
+                @Override
+                public String handle(String device, String prop, double value) {
+                    return sim.testerCommand(device, prop, value);
+                }
+            });
+            return;
+        }
+        // the template's Robot (built in the INIT of TeleOp, Auto, and Vision check) publishes its resolved selection
+        publishSetup();
         mecanum = KineticMecanum.fromProject(KineticAuto.project());
         if (AUTO.equals(name)) autoInit();
         else Kinetic.driveMode(defaultMode());
@@ -245,6 +337,7 @@ final class TemplateRobot {
             logStatus();
         }
         hasCommand = false;
+        setupLive = false;
         rig.io.setPowers(new double[DrivePlant.MOTORS]);
     }
 
@@ -259,6 +352,7 @@ final class TemplateRobot {
         boolean running = "RUNNING".equals(sim.state);
         boolean live = running || "INIT".equals(sim.state);
         boolean driveTuning = sim.driveTuningActive();
+        boolean tester = KineticCore.DEVICE_TESTER_OPMODE.equals(active);
         sim.simHubs.readToggles();
         if (driveTuning) rig.setAutoPush(Kinetic.toggle(KineticSim.DriveRig.AUTO_PUSH, true));
 
@@ -269,6 +363,8 @@ final class TemplateRobot {
             autoLoop(running);
         } else if (running && TELEOP.equals(active)) {
             teleOp(sim.gamepad1 != null ? sim.gamepad1 : new GamepadState(), sim.gamepad2);
+        } else if (live && tester) {
+            testerLoop();
         } else if (!driveTuning) {
             rig.io.setPowers(new double[DrivePlant.MOTORS]); // the Vision check and no OpMode: nothing moves
         }
@@ -302,6 +398,9 @@ final class TemplateRobot {
         publishDrive();
         publishOdometry();
         stepVision();
+        if (setupLive && live) updateSetup();
+        // the Device Tester's sensor watches (the IMU follows the plant's heading); every watch ends outside the tester
+        sim.testerSensors.stepWatches(tester && live && !sim.core.off(), sim.heading, sim.clockMs());
         if (tick % 50 == 0) Kinetic.battery(KineticSim.round2(sim.battery));
         sim.publishStatus();
         if (live) publishTelemetry(active, "INIT".equals(sim.state));
@@ -315,6 +414,20 @@ final class TemplateRobot {
             }
             Kinetic.loop();
         }
+    }
+
+    /**
+     * One step of "Kinetic Device Tester": the simulator's tester (dead-man, guard, and checks) sets the drive motors'
+     * powers, and the plant moves with them, so a sign check or pair nudge reads the plant's encoders.
+     */
+    void testerLoop() {
+        sim.applyTesterCommands(sim.t());
+        double[] pw = new double[DrivePlant.MOTORS];
+        for (int i = 0; i < MOTORS.length && i < pw.length; i++) {
+            double[] m = sim.motors.get(MOTORS[i]);
+            pw[i] = m == null ? 0 : m[0];
+        }
+        rig.io.setPowers(pw);
     }
 
     /**
@@ -588,8 +701,8 @@ final class TemplateRobot {
             sim.llTagIds = new int[0];
             return;
         }
-        String backend = text("Vision.BACKEND", "webcam");
-        boolean limelight = "limelight".equalsIgnoreCase(backend);
+        String backend = visionBackend();
+        boolean limelight = LIMELIGHT.equals(backend);
         if (camera == null || !backend.equals(cameraBackend)) {
             camera = limelight ? SimCamera.limelight3A() : SimCamera.webcam640();
             cameraBackend = backend;
@@ -641,13 +754,36 @@ final class TemplateRobot {
         sim.llTagIds = Arrays.copyOf(tagIds, n);
     }
 
-    /** The simulator's tags: the --tag-layout tags, or both alliances' demo tags. */
+    /** The simulator's tags: the --tag-layout tags, or both alliances' demo tags and the low tags. */
     SimCamera.Tag[] tags() {
         SimCamera.Tag[] red = sim.simTagsRed, blue = sim.simTagsBlue;
-        if (red == blue) return red;
-        SimCamera.Tag[] all = Arrays.copyOf(red, red.length + blue.length);
-        System.arraycopy(blue, 0, all, red.length, blue.length);
-        return all;
+        if (sim.simLayoutTags != null || red == blue) return red;
+        if (tagsAll == null || red != tagsRed || blue != tagsBlue) {
+            SimCamera.Tag[] low = lowTags();
+            SimCamera.Tag[] all = Arrays.copyOf(red, red.length + blue.length + low.length);
+            System.arraycopy(blue, 0, all, red.length, blue.length);
+            System.arraycopy(low, 0, all, red.length + blue.length, low.length);
+            tagsRed = red;
+            tagsBlue = blue;
+            tagsAll = all;
+        }
+        return tagsAll;
+    }
+
+    /**
+     * The low tag set: four {@link #LOW_TAG_SIZE_IN} in tags on a post at the field's center, {@link #LOW_TAG_Z_IN} in
+     * up, one facing each wall (ids {@link #LOW_FIRST_TAG} toward the audience wall, then the right, far, and left
+     * walls, Pedro frame). The demo tags are about 50 in up, out of a level camera's view; from the template's start
+     * pose its level camera sees the first of these about 52 in ahead. Generic: no game element and no team's data.
+     */
+    static SimCamera.Tag[] lowTags() {
+        double c = KineticSim.FIELD / 2, h = LOW_POST_HALF_IN, z = LOW_TAG_Z_IN, s = LOW_TAG_SIZE_IN;
+        return new SimCamera.Tag[]{
+                new SimCamera.Tag(LOW_FIRST_TAG, c, c - h, z, 0, -1, 0, s),
+                new SimCamera.Tag(LOW_FIRST_TAG + 1, c + h, c, z, 1, 0, 0, s),
+                new SimCamera.Tag(LOW_FIRST_TAG + 2, c, c + h, z, 0, 1, 0, s),
+                new SimCamera.Tag(LOW_FIRST_TAG + 3, c - h, c, z, -1, 0, 0, s),
+        };
     }
 
     // ------------------------------------------------------------------------------------------------ telemetry
@@ -656,6 +792,11 @@ final class TemplateRobot {
     void publishTelemetry(String active, boolean init) {
         List<String[]> items = new ArrayList<String[]>();
         List<Object[]> caps = new ArrayList<Object[]>();
+        if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+            // the simulator's tester lines (KineticDeviceTester.showTelemetry), published by the simulator
+            sim.publishTelemetry(sim.gamepad1 != null ? sim.gamepad1 : new GamepadState(), 0, "", "");
+            return;
+        }
         if (KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, rig.telemetryLine(!init)});
             sim.soloLines(items, rig.soloPrompt);
@@ -676,7 +817,7 @@ final class TemplateRobot {
                 KineticSim.add(items, caps, "Camera", "off: set RobotConstants.Vision.ENABLED to true to check it",
                         null);
             } else {
-                KineticSim.add(items, caps, "Camera", text("Vision.BACKEND", "webcam") + ", OK", null);
+                KineticSim.add(items, caps, "Camera", visionBackend() + ", OK", null);
                 KineticSim.add(items, caps, "Tags seen", tagsText(), tagsSeen);
                 KineticSim.add(items, caps, "Vision pose", visionPose ? String.format(Locale.US,
                         "x %.1f in, y %.1f in, heading %.1f deg (ftc frame, %d tags)", visionFtc[0], visionFtc[1],
@@ -707,6 +848,180 @@ final class TemplateRobot {
 
     private static String pose(double x, double y, double headingRad) {
         return String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", x, y, Math.toDegrees(headingRad));
+    }
+
+    // ------------------------------------------------------------------------------------------------ Setup topics
+
+    /**
+     * The resolved selection as the template's {@code SetupTopics} publishes it, topic name to value, in its order:
+     * each selector's resolved id (a String; none for an id the template does not know, which its validation reports),
+     * then each ticks field's resolved number (a Double). Empty when RobotConstants is not compiled in.
+     */
+    Map<String, Object> setupTopics() {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        if (constants == null) return out;
+        for (String id : SETUP_SELECTORS) {
+            String v = resolvedSelector(id);
+            if (v != null) out.put(SETUP_PREFIX + id, v);
+        }
+        for (int i = 0; i < SETUP_TICKS.length; i++) out.put(SETUP_TICK_TOPICS[i], resolvedTicks(i, derivedTicks(i)));
+        return out;
+    }
+
+    /**
+     * INIT of a template OpMode, as the template's Robot does: the ticks are derived once (its {@code Derived}), and
+     * every topic is sent.
+     */
+    void publishSetup() {
+        if (constants == null) return;
+        for (int i = 0; i < SETUP_TICKS.length; i++) setupDerived[i] = derivedTicks(i);
+        for (String id : SETUP_SELECTORS) {
+            String v = resolvedSelector(id);
+            if (v != null) Kinetic.put(SETUP_PREFIX + id, v);
+        }
+        for (int i = 0; i < SETUP_TICKS.length; i++) {
+            setupSent[i] = resolvedTicks(i, setupDerived[i]);
+            Kinetic.put(SETUP_TICK_TOPICS[i], setupSent[i]);
+        }
+        setupLive = true;
+    }
+
+    /** Once per loop: sends a ticks topic again when its value changed (a field tuned live), as SetupTopics.update. */
+    void updateSetup() {
+        for (int i = 0; i < SETUP_TICKS.length; i++) {
+            double v = resolvedTicks(i, setupDerived[i]);
+            if (Double.doubleToLongBits(v) == Double.doubleToLongBits(setupSent[i])) continue;
+            setupSent[i] = v;
+            Kinetic.put(SETUP_TICK_TOPICS[i], v);
+        }
+    }
+
+    /** A ticks field as the template's {@code Resolved}: a typed non-zero value wins; at 0 the derived one, else 0. */
+    double resolvedTicks(int i, double derived) {
+        double typed = num(SETUP_TICKS[i], 0);
+        if (typed != 0) return typed;
+        return derived > 0 && !Double.isInfinite(derived) ? derived : typed;
+    }
+
+    /**
+     * A ticks field's derived value ({@code NaN}: none), as the template's {@code Derived}: the drive's and a
+     * mechanism's from the selected motor's catalog row (encoder counts per output turn) and the typed gear ratio and
+     * spool diameter, the pods' from the SDK's resolution (ticks per mm as a float; dead wheels x 25.4). {@code sdk}
+     * derives nothing here: the simulated configuration gives no SDK motor type.
+     */
+    double derivedTicks(int i) {
+        switch (i) {
+            case 0:
+                return cpr(DRIVE_MOTOR);
+            case 1:
+                return podTicksPerMm(text(ODOMETRY_POD, null));
+            case 2:
+                return podTicksPerMm(text(ODOMETRY_POD, null)) * MM_PER_IN;
+            case 3: {
+                double spool = num("Mechanisms.Lift.SPOOL_DIAMETER_IN", Double.NaN);
+                double g = gear("Mechanisms.Lift.GEAR_RATIO");
+                return spool > 0 ? cpr("Mechanisms.Lift.MOTOR") * g / (Math.PI * spool) : Double.NaN;
+            }
+            case 4:
+                return cpr("Mechanisms.Arm.MOTOR") * gear("Mechanisms.Arm.GEAR_RATIO") / 360;
+            case 5:
+                return cpr("Mechanisms.Turret.MOTOR") * gear("Mechanisms.Turret.GEAR_RATIO") / 360;
+            default:
+                return cpr("Mechanisms.Flywheel.MOTOR");
+        }
+    }
+
+    /**
+     * The encoder counts per output turn of the catalog motor a selector names (a mechanism's: the template's default
+     * id while it has no such constant, {@link #MECHANISM_MOTOR_DEFAULTS}), or {@code NaN}.
+     */
+    private double cpr(String selector) {
+        String fallback = null;
+        for (String[] d : MECHANISM_MOTOR_DEFAULTS) if (d[0].equals(selector)) fallback = d[1];
+        String id = motorId(text(selector, fallback));
+        MotorModel m = id == null || MOTOR_SDK.equals(id) || MOTOR_CUSTOM.equals(id) ? null : catalog.find(id);
+        return m == null ? Double.NaN : m.encoderCountsPerRev;
+    }
+
+    /** A typed gear ratio: 1 when the field is missing, {@code NaN} when it is not positive. */
+    private double gear(String path) {
+        double g = num(path, 1);
+        return g > 0 ? g : Double.NaN;
+    }
+
+    /** The SDK pod's ticks per mm (its float), or {@code NaN} for {@code custom} or an unknown id. */
+    static double podTicksPerMm(String pod) {
+        if (POD_4BAR.equals(pod)) return POD_4BAR_TICKS_PER_MM;
+        if (POD_SWINGARM.equals(pod)) return POD_SWINGARM_TICKS_PER_MM;
+        return Double.NaN;
+    }
+
+    /** A motor selector's id when the template knows it (a catalog row, {@code sdk}, or {@code custom}), else null. */
+    String motorId(String v) {
+        if (v == null) return null;
+        if (MOTOR_SDK.equals(v) || MOTOR_CUSTOM.equals(v)) return v;
+        return catalog.find(v) != null ? v : null;
+    }
+
+    /**
+     * A selector's resolved id: the code's own id when it is valid, {@code auto} resolved against this robot's
+     * configured devices (the template's detection order), or null for an id the template does not know.
+     */
+    String resolvedSelector(String id) {
+        String v = text(id, null);
+        if (v == null) return null;
+        if (DRIVE_MOTOR.equals(id)) return motorId(v);
+        if (ODOMETRY_POD.equals(id)) {
+            return POD_4BAR.equals(v) || POD_SWINGARM.equals(v) || MOTOR_CUSTOM.equals(v) ? v : null;
+        }
+        if (LOCALIZER.equals(id)) {
+            if (SELECT_AUTO.equals(v)) return detectedLocalizer();
+            return Arrays.asList(LOCALIZERS).contains(v) ? v : null;
+        }
+        if (VISION_BACKEND.equals(id)) {
+            if (SELECT_AUTO.equals(v)) return detectedVision();
+            return WEBCAM.equals(v) || LIMELIGHT.equals(v) ? v : null;
+        }
+        return null;
+    }
+
+    /** The camera this robot runs: {@code Vision.BACKEND} resolved, or the webcam (the template's default). */
+    String visionBackend() {
+        String v = resolvedSelector(VISION_BACKEND);
+        return v != null ? v : WEBCAM;
+    }
+
+    /**
+     * {@code Localizer.TYPE = auto} on this robot's configured devices, in the template's order: a Pinpoint, an OTOS,
+     * three dead-wheel encoders, two plus an IMU, else the drive encoders.
+     */
+    String detectedLocalizer() {
+        List<DeviceInfo> d = DEVICES;
+        if (hasType(d, "Pinpoint")) return LOCALIZERS[0];
+        if (hasType(d, "OTOS")) return LOCALIZERS[1];
+        boolean parLeft = hasName(d, text("Hardware.PAR_LEFT", "parLeft"));
+        boolean parRight = hasName(d, text("Hardware.PAR_RIGHT", "parRight"));
+        boolean perp = hasName(d, text("Hardware.PERP", "perp"));
+        if (parLeft && parRight && perp) return LOCALIZERS[2];
+        if (parLeft && perp && hasType(d, "IMU")) return LOCALIZERS[3];
+        return LOCALIZERS[4];
+    }
+
+    /** {@code Vision.BACKEND = auto} on this robot's configured devices: a Limelight, else the webcam. */
+    String detectedVision() {
+        List<DeviceInfo> d = DEVICES;
+        if (hasType(d, "Limelight")) return LIMELIGHT;
+        return WEBCAM;
+    }
+
+    private static boolean hasType(List<DeviceInfo> devices, String type) {
+        for (DeviceInfo i : devices) if (i.type != null && i.type.contains(type)) return true;
+        return false;
+    }
+
+    private static boolean hasName(List<DeviceInfo> devices, String name) {
+        for (DeviceInfo i : devices) if (i.name.equals(name)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------ RobotConstants

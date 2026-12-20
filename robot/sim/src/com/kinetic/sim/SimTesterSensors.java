@@ -127,6 +127,14 @@ final class SimTesterSensors {
         touch = Kinetic.topic(TOUCH_TOGGLE).description(TOUCH_HELP).toggle(false);
         distanceMm = Kinetic.topic(DISTANCE_NUMBER).description(DISTANCE_HELP).units("mm").min(0).max(DISTANCE_MAX_MM)
                 .step(10).number(DISTANCE_DEFAULT_MM);
+        stepWatches(testerOn, heading, nowMs);
+    }
+
+    /**
+     * {@link #step} without the touch and distance inputs (the template profile has neither): follows the heading for
+     * the IMU, and steps or ends the watches.
+     */
+    void stepWatches(boolean testerOn, double heading, long nowMs) {
         double deg = Math.toDegrees(KineticSim.wrap(heading));
         if (!Double.isNaN(lastHeading) && nowMs > lastMs) {
             rateDegPerSec = Math.toDegrees(KineticSim.wrap(heading - lastHeading)) * 1000.0 / (nowMs - lastMs);
