@@ -593,7 +593,7 @@
 .ctl-combo-list > li:hover,
 .ctl-combo-list > li.active {
   background: var(--panel-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--btn-primary-border);
 }
 .ctl-mods {
   display: flex;

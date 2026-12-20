@@ -1514,6 +1514,11 @@
   outline: none;
   box-shadow: var(--focus-ring);
 }
+/* Groundwork (no data-theme-colors): Iris Deep is 1.6:1 on the dark panels, so the selected tab also draws the primary
+   button edge, as .tab.active does (Iris Ink and the derived themes keep their look). */
+:root:not([data-theme-colors]) .sd-tab.active:not(:focus-visible) {
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
+}
 .sd-body {
   flex: 1;
   display: flex;
@@ -1772,6 +1777,10 @@
 .wg-cat:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+/* Groundwork: the selected category's edge is the primary button edge (Iris Deep alone is 1.6:1 on the dark panel). */
+:root:not([data-theme-colors]) .wg-cat.active {
+  border-color: var(--btn-primary-border);
 }
 .wg-list {
   flex: 1;
