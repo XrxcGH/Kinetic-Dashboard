@@ -159,7 +159,7 @@ test('the twin constants of item 6 C8 still exist, and their strings belong to t
 
 test('proper nouns come from the nav labels, app/shared, and the theme presets', () => {
   const nouns = properNouns();
-  for (const n of ['Drive Station', 'Shooter & Vision', 'Code & Deploy', 'Auto Builder', 'goBILDA', 'HD Hex Motor', 'Kinetic', 'Iris', 'BIOBUZZ']) {
+  for (const n of ['Drive Station', 'Shooter & Vision', 'Code & Deploy', 'Auto Builder', 'goBILDA', 'HD Hex Motor', 'Kinetic', 'Groundwork', 'BIOBUZZ']) {
     assert.ok(nouns.includes(n), n);
   }
   assert.deepEqual(nouns, [...nouns].sort());

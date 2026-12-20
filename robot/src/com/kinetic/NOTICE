@@ -1,0 +1,14 @@
+Kinetic
+Copyright 2026 Eric Dean
+
+Kinetic is licensed under the Apache License, Version 2.0. The full text is in
+the LICENSE file that comes with this NOTICE.
+
+Third-party software that ships with the Kinetic app keeps its own license. Those
+notices are in app/build/licenses/THIRD-PARTY-NOTICES.md in the Kinetic source,
+and in the licenses folder of an installed Kinetic app.
+
+FIRST's official field CAD and FIRST Tech Challenge match audio, when bundled with
+Kinetic, remain FIRST's. They are not covered by the Apache License. FIRST, FIRST
+Tech Challenge, and FTC are trademarks of FIRST (For Inspiration and Recognition
+of Science and Technology).

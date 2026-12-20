@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes.pedro2;
 
 /** A path over one curve with a heading mode (synthetic; Pedro 2.x shape). */

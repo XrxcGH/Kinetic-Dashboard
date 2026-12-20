@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes.pedro2;
 
 /** A pose shaped like Pedro Pathing 2.x's (synthetic): x and y in inches, heading in radians. */

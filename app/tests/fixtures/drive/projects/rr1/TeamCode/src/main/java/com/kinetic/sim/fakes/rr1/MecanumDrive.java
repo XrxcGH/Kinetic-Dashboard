@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes.rr1;
 
 import com.kinetic.sim.fakes.Action;

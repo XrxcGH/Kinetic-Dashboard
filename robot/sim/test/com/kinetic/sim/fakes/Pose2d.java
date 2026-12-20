@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes;
 
 /** Stand-in for Road Runner 1.0's Pose2d (synthetic): inches and radians. */

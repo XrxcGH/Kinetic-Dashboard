@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes;
 
 /** Stand-in for Pedro Pathing 3's Matrix (synthetic): only the diagonal factory Drive Tuning writes. */

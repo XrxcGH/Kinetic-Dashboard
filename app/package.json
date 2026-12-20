@@ -1,11 +1,11 @@
 {
   "name": "kinetic",
   "productName": "Kinetic",
-  "version": "1.9.8",
+  "version": "1.9.9",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
   "author": "Eric Dean",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -90,6 +90,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "licenses/LICENSE"
+      },
+      {
+        "from": "../NOTICE",
+        "to": "licenses/NOTICE"
       }
     ],
     "win": {
