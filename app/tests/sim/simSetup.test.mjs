@@ -1,0 +1,304 @@
+// Tests for the simulator's robot description (FTC-SIM-SPEC FS3): the kinetic-sim.json schema and validator
+// (app/shared/simConfig.ts) and the first-run form's draft and checks (app/src/pages/code/sim/simSetupModel.ts).
+// Acceptance: a fixture configuration plus form input gives a file that binds every device, and the file round-trips.
+// The golden file robot/desktop/fixtures/config/control-hub-expansion-hub.kinetic-sim.json is the simulator host's
+// fixture too.  Generic names and values; no team data.
+// Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseMotorCatalog } from '../../shared/motorCatalog.ts';
+import { configNameFromPath, parseRobotConfigXml } from '../../shared/robotConfigXml.ts';
+import {
+  SIM_ROBOT_XML_REL,
+  SIM_UNITS,
+  checkSimBindings,
+  newSimConfig,
+  parseSimConfig,
+  serializeSimConfig,
+} from '../../shared/simConfig.ts';
+import { buildDraft, checkDraft, cornerOf, guessMecanum, guessTank, mechanismFromKinetic } from '../../src/pages/code/sim/simSetupModel.ts';
+import { newMechanism } from '../../src/mechanisms/types.ts';
+
+const REPO = new URL('../../../', import.meta.url);
+const read = (rel) => readFileSync(fileURLToPath(new URL(rel, REPO)), 'utf8');
+const catalog = parseMotorCatalog(JSON.parse(read('app/shared/motorCatalog.json'))).motors;
+const configOf = (name) => parseRobotConfigXml(read(`robot/desktop/fixtures/config/${name}`), configNameFromPath(name)).config;
+const ref = (name) => ({ name, source: 'file', file: SIM_ROBOT_XML_REL });
+const GOLDEN = 'robot/desktop/fixtures/config/control-hub-expansion-hub.kinetic-sim.json';
+
+/** A generic kinetic.project.json robot: what the Auto Builder and the Mechanisms page save. */
+function project() {
+  const lift = newMechanism('lift');
+  lift.motors = [{ name: 'lift_left', direction: 'FORWARD', encoder: true }, { name: 'lift_right', direction: 'REVERSE', follower: true }];
+  lift.limitSwitch = 'lift_bottom';
+  lift.units = 'in';
+  lift.ticksPerUnit = 100;
+  lift.calibration = { zeroTicks: 0, topTicks: 2500, encoderSign: 1, horizontalTicks: null, measuredAt: '2026-01-01' };
+  lift.physics.motor = 'rev-hd-hex-20-spur';
+  lift.physics.gearing = 1;
+  lift.physics.spoolDiameterIn = 1.4;
+  lift.physics.movingMassLb = { value: 3.5, source: 'measured' };
+  const arm = newMechanism('arm');
+  arm.motors = [{ name: 'arm', direction: 'FORWARD', encoder: true }];
+  arm.units = 'deg';
+  arm.ticksPerUnit = 4;
+  arm.calibration = { zeroTicks: 0, topTicks: 600, encoderSign: 1, horizontalTicks: 120, measuredAt: '2026-01-01' };
+  arm.physics.gearing = 3;
+  arm.physics.movingMassLb = { value: 1.2, source: 'estimated' };
+  arm.physics.comOffsetIn = { x: 6, y: 0, z: 8, source: 'estimated' };
+  const fly = newMechanism('flywheel');
+  fly.motors = [{ name: 'flywheel', direction: 'FORWARD', encoder: true }];
+  fly.physics.motor = 'gobilda-5203-6000';
+  fly.physics.moiLbIn2 = { value: 4.2, source: 'measured' };
+  const wrist = newMechanism('servo');
+  wrist.servo = 'wrist';
+  return {
+    version: 1,
+    robot: {
+      widthIn: 17, lengthIn: 17.5, bumperIn: 0, drivetrain: 'mecanum', trackWidthIn: 14, wheelbaseIn: 12.5, wheelDiameterIn: 4.094,
+      maxWheelSpeedIn: 60, motor: { rpm: 312, gearRatio: 1 }, massLb: 28, moiLbIn2: null, trackingOffset: { xIn: 0, yIn: 0 },
+      provenance: { massLb: 'measured', wheelDiameterIn: 'datasheet' },
+      mechanisms: [
+        { name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0, kinetic: lift },
+        { name: 'Arm', xIn: 0, yIn: 0, headingDeg: 0, kinetic: arm },
+        { name: 'Shooter', xIn: 0, yIn: 0, headingDeg: 0, kinetic: fly },
+        { name: 'Wrist', xIn: 0, yIn: 0, headingDeg: 0, kinetic: wrist },
+        { name: 'No setup', xIn: 0, yIn: 0, headingDeg: 0 },
+      ],
+    },
+  };
+}
+
+test('drive motor names: corners and sides', () => {
+  assert.equal(cornerOf('left_front_drive'), 'frontLeft');
+  assert.equal(cornerOf('rightRear'), 'backRight');
+  assert.equal(cornerOf('fr'), 'frontRight');
+  assert.equal(cornerOf('BL_motor'), 'backLeft');
+  assert.equal(cornerOf('left_drive'), null);
+  assert.equal(cornerOf('lift_left'), null);
+  assert.deepEqual(guessMecanum(['left_front_drive', 'left_back_drive', 'right_front_drive', 'right_back_drive', 'arm']), {
+    frontLeft: 'left_front_drive', backLeft: 'left_back_drive', frontRight: 'right_front_drive', backRight: 'right_back_drive',
+  });
+  assert.equal(guessMecanum(['fl', 'fr', 'bl']), null);
+  assert.equal(guessMecanum(['fl', 'frontLeft', 'fr', 'bl', 'br']), null);
+  assert.deepEqual(guessTank(['left_drive', 'right_drive', 'arm']), { left: ['left_drive'], right: ['right_drive'] });
+  assert.equal(guessTank(['lift_left', 'lift_right']), null);
+});
+
+test('a Control Hub alone with no saved Kinetic data: defaults, guesses, and what is left to choose', () => {
+  const cfg = configOf('control-hub.xml');
+  const { config, notes } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: null, catalog });
+  assert.equal(config.drivetrain.type, 'mecanum');
+  assert.deepEqual(config.drivetrain.motors, { frontLeft: 'left_front_drive', backLeft: 'left_back_drive', frontRight: 'right_front_drive', backRight: 'right_back_drive' });
+  assert.deepEqual(config.odometry.kind, 'pinpoint');
+  assert.equal(config.odometry.device, 'pinpoint');
+  assert.deepEqual(config.imu, { device: 'imu', logo: 'UP', usb: 'FORWARD' });
+  assert.deepEqual(Object.keys(config.motors).sort(), ['left_back_drive', 'left_front_drive', 'right_back_drive', 'right_front_drive']);
+  assert.ok(Object.values(config.motors).every((m) => m.catalogId === null && m.custom === null));
+  assert.deepEqual(config.servos, { claw: { kind: 'servo', rangeDeg: 270, secPer60Deg: 0.25 }, intake_roller: { kind: 'crServo', freeRpm: 50 } });
+  assert.equal(config.provenance['robot.massLb'], 'default');
+  assert.ok(notes.includes('Choose the model of 4 motors: the configuration does not say which gearbox they have.'), notes.join('\n'));
+
+  const check = checkDraft(config, cfg);
+  assert.equal(check.text, null);
+  const errors = check.issues.filter((i) => i.level === 'error').map((i) => i.message);
+  assert.ok(errors.includes('Choose the motor model of "left_front_drive".'), errors.join('\n'));
+  assert.equal(errors.length, 4, errors.join('\n'));
+
+  // form input: the four drive motors are goBILDA 312s
+  for (const n of Object.keys(config.motors)) config.motors[n] = { catalogId: 'gobilda-5203-312', custom: null };
+  const ok = checkDraft(config, cfg);
+  assert.deepEqual(ok.issues, []);
+  assert.ok(ok.text);
+  assert.deepEqual(ok.bindings.map((b) => [b.device, b.to]), [
+    ['left_front_drive', 'drivetrain'], ['left_back_drive', 'drivetrain'], ['right_front_drive', 'drivetrain'], ['right_back_drive', 'drivetrain'],
+    ['claw', 'servo'], ['intake_roller', 'servo'], ['lift_bottom', 'inert'], ['arm_pot', 'inert'], ['imu', 'imu'], ['pinpoint', 'odometry'],
+    ['Webcam 1', 'inert'],
+  ]);
+});
+
+test('acceptance: a Control Hub plus Expansion Hub configuration plus form input binds every device', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const { config, notes } = buildDraft({ configuration: cfg, ref: ref(cfg.name), project: project(), catalog });
+  // prefilled from kinetic.project.json
+  assert.equal(config.robot.massLb, 28);
+  assert.equal(config.provenance['robot.massLb'], 'measured');
+  assert.equal(config.drivetrain.trackWidthIn, 14);
+  assert.equal(config.provenance['drivetrain.wheelDiameterIn'], 'datasheet');
+  assert.equal(config.motors.left_front_drive.catalogId, 'gobilda-5203-312');
+  assert.equal(config.motors.lift_left.catalogId, 'rev-hd-hex-20-spur');
+  assert.equal(config.motors.flywheel.catalogId, 'gobilda-5203-6000');
+  assert.equal(config.motors.arm.catalogId, null, 'a Core Hex is not in the catalog');
+  assert.deepEqual(config.mechanisms.map((m) => [m.name, m.plant]), [['Lift', 'elevator'], ['Arm', 'arm'], ['Shooter', 'flywheel']]);
+  const lift = config.mechanisms[0];
+  assert.deepEqual(lift.motors, ['lift_left', 'lift_right']);
+  assert.equal(lift.encoder, 'lift_left');
+  assert.equal(lift.travelIn, 25);
+  assert.equal(config.provenance['mechanisms.Lift.travelIn'], 'measured');
+  assert.deepEqual(lift.limitSwitches, [{ device: 'lift_bottom', at: 'min' }]);
+  const arm = config.mechanisms[1];
+  assert.equal(arm.comIn, 10);
+  assert.deepEqual([arm.minDeg, arm.maxDeg, arm.startDeg], [-30, 120, -30]);
+  assert.equal(config.odometry.kind, 'otos');
+  assert.ok(notes.some((n) => n.startsWith('Filled 3 mechanisms')), notes.join('\n'));
+
+  // form input: the Core Hex arm motor typed by hand, and the OTOS offsets
+  config.motors.arm = { catalogId: null, custom: { freeRpm: 125, stallTorqueNm: 3.2, stallCurrentA: 4.4, freeCurrentA: 0.3, encoderCountsPerRev: 288 } };
+  config.provenance['motors.arm'] = 'typed';
+  config.odometry.offsetXIn = -3;
+  config.odometry.offsetYIn = 1.5;
+  config.provenance['odometry.offsetXIn'] = 'typed';
+  config.provenance['odometry.offsetYIn'] = 'typed';
+
+  const check = checkDraft(config, cfg);
+  assert.deepEqual(check.issues, []);
+  assert.equal(check.bindings.length, cfg.devices.length);
+  assert.deepEqual(Object.fromEntries(check.bindings.map((b) => [b.device, b.detail ? `${b.to}: ${b.detail}` : b.to])), {
+    lift_left: 'mechanism: Lift',
+    lift_right: 'mechanism: Lift',
+    arm: 'mechanism: Arm',
+    flywheel: 'mechanism: Shooter',
+    wrist: 'servo',
+    claw: 'servo',
+    lift_bottom: 'limit: Lift (bottom)',
+    sample_color: 'inert: reads zeros until this sensor type is simulated',
+    front_distance: 'inert: reads zeros until this sensor type is simulated',
+    left_front_drive: 'drivetrain',
+    left_back_drive: 'drivetrain',
+    right_front_drive: 'drivetrain',
+    right_back_drive: 'drivetrain',
+    imu: 'imu',
+    otos: 'odometry',
+    limelight: 'inert: builds, and reports no detections until vision is simulated',
+  });
+
+  // the golden file (the simulator host's fixture): byte for byte
+  assert.equal(check.text, read(GOLDEN).replace(/\r\n/g, '\n'));
+});
+
+test('round trip: parse(serialize(x)) is x, and serialize(parse(golden)) is the golden text', () => {
+  const text = read(GOLDEN).replace(/\r\n/g, '\n');
+  const p = parseSimConfig(JSON.parse(text));
+  assert.equal(p.ok, true, JSON.stringify(p.issues));
+  assert.deepEqual(p.issues, []);
+  assert.equal(serializeSimConfig(p.config), text);
+  const again = parseSimConfig(JSON.parse(serializeSimConfig(p.config)));
+  assert.deepEqual(again.config, p.config);
+  assert.deepEqual(p.config.units, SIM_UNITS);
+  // tank, dead wheels, a simple plant, and an empty file round-trip too
+  const c = newSimConfig({ name: 'x', source: 'robot', file: 'TeamCode/kinetic-sim-robot.xml' });
+  c.drivetrain = { type: 'tank', motors: { left: ['l1', 'l2'], right: ['r1', 'r2'] }, wheelDiameterIn: 4, gearRatio: 1.5, trackWidthIn: 15, wheelbaseIn: 0, strafeEfficiency: 1 };
+  c.odometry = {
+    kind: 'deadWheels3',
+    pods: [
+      { encoder: 'l1', direction: 'forward', xIn: 0, yIn: 6, wheelDiameterIn: 1.26, ticksPerRev: 2000, reversed: false },
+      { encoder: 'r1', direction: 'forward', xIn: 0, yIn: -6, wheelDiameterIn: 1.26, ticksPerRev: 2000, reversed: true },
+      { encoder: 'l2', direction: 'strafe', xIn: -3, yIn: 0, wheelDiameterIn: 1.26, ticksPerRev: 2000, reversed: false },
+    ],
+  };
+  c.mechanisms = [{ name: 'Turret', plant: 'simple', motors: ['t'], encoder: null, gearing: 10, moiLbIn2: 12, minDeg: -90, maxDeg: 90, startDeg: 0, limitSwitches: [] }];
+  for (const n of ['l1', 'l2', 'r1', 'r2', 't']) c.motors[n] = { catalogId: 'gobilda-5203-435', custom: null };
+  const back = parseSimConfig(JSON.parse(serializeSimConfig(c)));
+  assert.equal(back.ok, true, JSON.stringify(back.issues));
+  assert.deepEqual(back.config, c);
+  const empty = newSimConfig({ name: '', source: 'file', file: 'TeamCode/kinetic-sim-robot.xml' });
+  assert.deepEqual(parseSimConfig(JSON.parse(serializeSimConfig(empty))).config, empty);
+});
+
+test('the validator: versions, units, ranges, and one motor per job', () => {
+  const golden = () => JSON.parse(read(GOLDEN));
+  const errors = (raw) => {
+    const p = parseSimConfig(raw);
+    assert.equal(p.ok, false);
+    return p.issues.filter((i) => i.level === 'error').map((i) => i.message);
+  };
+  assert.deepEqual(errors([]), ['The simulator file is not a JSON object.']);
+  assert.deepEqual(errors({ ...golden(), format: 'x' }), ['This is not a kinetic-sim.json file (format must be "kinetic-sim").']);
+  assert.deepEqual(errors({ ...golden(), version: 2 }), ['This simulator file was made by a newer Kinetic (version 2). Update Kinetic to use it.']);
+  assert.deepEqual(errors({ ...golden(), version: undefined }), ['The simulator file has no valid version (expected 1).']);
+
+  const g = golden();
+  g.units.length = 'mm';
+  assert.deepEqual(errors(g), ['units.length must be "in" in version 1.']);
+  const w = golden();
+  w.drivetrain.wheelDiameterIn = 40;
+  w.robot.massLb = 0;
+  assert.deepEqual(errors(w), [
+    'robot.massLb is 0; it must be more than 0 and at most 200.',
+    'drivetrain.wheelDiameterIn is 40; it must be at least 0.5 and at most 12.',
+  ]);
+  const twice = golden();
+  twice.mechanisms[0].motors.push('left_front_drive');
+  assert.deepEqual(errors(twice), ['The motor "left_front_drive" is in the drivetrain and the mechanism "Lift"; a motor drives one thing.']);
+  const wheel = golden();
+  wheel.drivetrain.motors.backRight = wheel.drivetrain.motors.frontRight;
+  assert.deepEqual(errors(wheel), [`The motor "${wheel.drivetrain.motors.frontRight}" is chosen for two drive wheels; each wheel needs its own motor.`]);
+  const enc = golden();
+  enc.mechanisms[0].encoder = 'arm';
+  assert.deepEqual(errors(enc), ['mechanisms.0.encoder "arm" must be one of the mechanism\'s motors.']);
+  const arm = golden();
+  arm.mechanisms[1].startDeg = 170;
+  assert.deepEqual(errors(arm), ['mechanisms.1.startDeg must be between minDeg and maxDeg.']);
+  const imu = golden();
+  imu.imu.usb = 'DOWN';
+  assert.deepEqual(errors(imu), ['imu.logo and imu.usb must face along different axes.']);
+  const path = golden();
+  path.configuration.file = '../outside.xml';
+  assert.deepEqual(errors(path), ['configuration.file must be a path inside the project folder.']);
+  const pods = golden();
+  pods.odometry = { kind: 'deadWheels2', pods: [] };
+  assert.deepEqual(errors(pods), ['odometry.pods must list 2 pods for deadWheels2.']);
+
+  // unknown keys are warnings and are dropped
+  const extra = golden();
+  extra.someday = true;
+  extra.robot.color = 'red';
+  const p = parseSimConfig(extra);
+  assert.equal(p.ok, true);
+  assert.deepEqual(p.issues.map((i) => i.message), [
+    'someday is not a version 1 setting; it was left out.',
+    'robot.color is not a version 1 setting; it was left out.',
+  ]);
+  assert.equal('someday' in p.config, false);
+});
+
+test('binding messages: missing names, wrong kinds, and models of devices the configuration lacks', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const c = parseSimConfig(JSON.parse(read(GOLDEN))).config;
+  c.drivetrain.motors.frontLeft = 'left_drive';
+  c.mechanisms[0].limitSwitches = [{ device: 'claw', at: 'max' }];
+  c.motors.old_motor = { catalogId: 'gobilda-5203-312', custom: null };
+  delete c.servos.wrist;
+  const { issues } = checkSimBindings(c, cfg.devices);
+  assert.deepEqual(issues.map((i) => `${i.level}: ${i.message}`), [
+    'warning: The drive motor "left_drive" is not in the configuration. The simulator creates it when the code asks for it.',
+    'error: The limit switch of "Lift" "claw" is a servo (Servo) in the configuration, not a digital device or analog input.',
+    'error: Set the speed of the servo "wrist".',
+    'warning: "old_motor" has a motor model but is not in the configuration.',
+  ]);
+});
+
+test('a re-opened file keeps its values and follows the configuration', () => {
+  const cfg = configOf('control-hub-expansion-hub.xml');
+  const existing = parseSimConfig(JSON.parse(read(GOLDEN))).config;
+  existing.motors.gone = { catalogId: 'gobilda-5203-312', custom: null };
+  delete existing.motors.flywheel;
+  const { config, notes } = buildDraft({ configuration: cfg, ref: { name: 'Two Hubs', source: 'robot', file: SIM_ROBOT_XML_REL }, project: project(), catalog, existing });
+  assert.equal(config.configuration.source, 'robot');
+  assert.equal(config.motors.gone, undefined);
+  assert.deepEqual(config.motors.flywheel, { catalogId: null, custom: null });
+  assert.equal(config.robot.massLb, existing.robot.massLb);
+  assert.deepEqual(notes, ['Left out the motor models of "gone": the configuration no longer has them.']);
+});
+
+test('mechanism prefill: servo positions and motorless setups are skipped; defaults are tagged', () => {
+  assert.equal(mechanismFromKinetic('Wrist', newMechanism('servo'), catalog), null);
+  assert.equal(mechanismFromKinetic('Empty', newMechanism('lift'), catalog), null);
+  const roller = newMechanism('roller');
+  roller.motors = [{ name: 'intake', direction: 'FORWARD' }];
+  const got = mechanismFromKinetic('Intake', roller, catalog);
+  assert.deepEqual(got.mechanism, { name: 'Intake', plant: 'simple', motors: ['intake'], encoder: null, gearing: 1, limitSwitches: [], moiLbIn2: 10, minDeg: null, maxDeg: null, startDeg: 0 });
+  assert.equal(got.provenance['mechanisms.Intake.moiLbIn2'], 'default');
+});
