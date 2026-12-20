@@ -22,6 +22,7 @@ import { Card, IC, Icon, Row } from './blocks';
 import { inchesText, normalizeRobotExtents, ROBOT_EXTENTS_SETTING } from '../../widgets/special/fieldConfig';
 import type { RobotExtents } from '../../field/routePlan';
 import { SimCommandSetting } from '../field3d/SourceBar';
+import { SeasonEditor } from '../../practice/SeasonEditor';
 
 export function ProjectTab() {
   const [dir, setDir] = useProjectDir();
@@ -380,6 +381,7 @@ function SeasonCard() {
   const [fd] = useFieldAppDefaults();
   const [issue, setIssue] = useState<{ file: string; errors: SeasonError[]; warn: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<SeasonEntry | null>(null);
   // The card shows the files as they are now: read the imported packs and the project's season key again on open.
   useEffect(() => {
     void loadImportedSeasons(true);
@@ -401,6 +403,8 @@ function SeasonCard() {
   const broken = imported.filter((e) => !e.pack);
   const calc = pack ? scoreCalculatorUrl(pack) : null;
   const comparePreset = project?.fieldPreset ?? fd.preset ?? DEFAULT_FIELD_PRESET;
+  // Edit a copy starts from the active pack, else the automatic one ("None" is active); an imported pack is edited.
+  const editSource = activeEntry ?? autoEntry ?? null;
   const presetMismatch = !!pack?.fieldPreset && pack.fieldPreset !== comparePreset;
   const open = (url: string) => openExternal(url, (e) => notifyError('Could not open the page', e));
 
@@ -588,6 +592,9 @@ function SeasonCard() {
         <button className="btn" disabled={!activeEntry} onClick={() => void doExport()}>
           Export pack…
         </button>
+        <button className="btn" disabled={!editSource?.pack} onClick={() => setEditing(editSource)}>
+          {editSource?.origin === 'imported' ? 'Edit pack…' : 'Edit a copy…'}
+        </button>
         {activeEntry?.origin === 'imported' && (
           <button className="btn ghost" onClick={() => void doRemove(activeEntry)}>
             Remove imported pack
@@ -597,6 +604,7 @@ function SeasonCard() {
       <p className="hint settings-note">
         Scores and estimates in Kinetic are for practice. The referees and the official Score Calculator decide match scores.
       </p>
+      {editing && <SeasonEditor entry={editing} byProject={byProject} onClose={() => setEditing(null)} />}
     </Card>
   );
 }
