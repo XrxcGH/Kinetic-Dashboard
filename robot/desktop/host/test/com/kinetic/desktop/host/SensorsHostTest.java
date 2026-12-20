@@ -5,11 +5,18 @@ import com.kinetic.desktop.TestRobot;
 import com.kinetic.desktop.config.RobotConfigXml;
 import com.kinetic.desktop.host.testcode.HostSensorOpMode;
 import com.kinetic.desktop.sensors.OutputLog;
+import com.kinetic.sim.physics.MotorModel;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DistanceSensor;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.RobotLog;
+
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 import org.junit.After;
 import org.junit.Test;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -65,6 +72,34 @@ public class SensorsHostTest {
             assertTrue("only the HuskyLens is unsimulated: " + l, !l.contains("not simulated yet") || l.contains("\"lens\""));
         }
         assertEquals("GREEN", binder.sensors().outputs().latest(OutputLog.BLINKIN, "lights"));
+    }
+
+    /** The host attaches the sensors to the drivetrain: a forward distance sensor closes on the wall as the robot drives. */
+    @Test public void aDistanceSensorFollowsTheSimulatedRobotTowardAWall() throws Exception {
+        AndroidShims.assume(getClass());
+        File config = new File(System.getProperty("kinetic.desktop.fixtures"), "config");
+        File testDir = new File(System.getProperty("kinetic.desktop.testDir"));
+        host = new SimHost(new SimHost.Options().robot(TestRobot.get()).mode(SimClock.Mode.LOCKSTEP).stepMillis(10)
+                .binder(ConfigBinder.fromFile(new File(config, "control-hub-expansion-hub.xml"))).listener(events)
+                .simFile(new File(config, "control-hub-expansion-hub.kinetic-sim.json"))
+                .catalog(MotorModel.Catalog.load(new File(testDir, "../../../app/shared/motorCatalog.json")))).start();
+        HardwareMap map = host.binder().hardwareMap();
+        DistanceSensor front = map.get(DistanceSensor.class, "front_distance");
+        double before = front.getDistance(DistanceUnit.INCH);
+        assertEquals("from the field center to the wall", 72, before, 0.5);
+        for (String n : new String[]{"left_front_drive", "left_back_drive"}) {
+            map.get(DcMotor.class, n).setDirection(DcMotor.Direction.REVERSE);
+        }
+        String[] drive = {"left_front_drive", "left_back_drive", "right_front_drive", "right_back_drive"};
+        for (String n : drive) map.get(DcMotor.class, n).setPower(0.5);
+        steps(100);
+        for (String n : drive) map.get(DcMotor.class, n).setPower(0);
+        steps(100); // stopped, so the sensor's last measurement is where the robot stands
+        double[] pose = host.physics().drivetrain().truePose();
+        assertTrue("the robot drove forward: " + pose[0], pose[0] > 5);
+        double after = front.getDistance(DistanceUnit.INCH);
+        assertTrue("the reading closed on the wall: " + before + " then " + after, after < before - 5);
+        assertEquals("the sensor sits where the robot is", 72 - pose[0], after, 0.5);
     }
 
     private void steps(int n) throws InterruptedException {

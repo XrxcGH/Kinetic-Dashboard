@@ -371,6 +371,7 @@ public final class SimHost implements AutoCloseable {
         }
         binder.addSimDevices(file, drive);
         physics = SimPhysics.bind(binder.hardware(), file, drive, catalog);
+        binder.attachSensors(physics);
         for (String w : physics.warnings()) notice(w);
         final HubCallCost cost = new HubCallCost();
         SimHub.setCallListener((hub, what) -> {
