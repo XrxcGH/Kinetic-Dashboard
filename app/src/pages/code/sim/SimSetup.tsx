@@ -3,7 +3,10 @@
 // devices and what the simulator binds each one to, fill the physical constants (prefilled from kinetic.project.json and
 // the motor catalog), and save kinetic-sim.json and a copy of the configuration into the project.  Not in the navigation
 // yet: FS6's Run in simulator button opens it.
-// The pure part (draft, prefill, checks) is simSetupModel.ts.
+// Loading or pulling a configuration only fills the form: TeamCode/kinetic-sim-robot.xml and kinetic-sim.json are written
+// on Save (user, 2026-12-20), and leaving the page with unsaved changes asks first.  A value still at its generic default
+// shows a "Default" tag and a short hint on how to measure it.
+// The pure part (draft, prefill, checks, unsaved, hints) is simSetupModel.ts.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
@@ -29,11 +32,14 @@ import {
   SIM_ROBOT_XML_REL,
   ownValue,
   parseSimConfig,
+  serializeSimConfig,
   setOwn,
   type SimBinding,
   type SimConfigFile,
   type SimConfigurationRef,
+  type SimDrivetrainType,
   type SimMechanism,
+  type SimMotor,
   type SimOdometry,
   type SimOdometryKind,
   type SimPlant,
@@ -43,16 +49,29 @@ import type { AdbDevice } from '@shared/ipc';
 import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { PRODUCT } from '@shared/names';
 import { ipcErrorText, isElectron, native } from '../../../lib/ipc';
+import { navigate, useNav } from '../../../lib/nav';
 import { joinPath } from '../../../lib/paths';
 import { vocab } from '../../../lib/vocab';
 import { robotFiles as robotFilesService } from '../../../robot/files';
 import { robotRequestsBlocked, useRobot } from '../../../robot/store';
 import { useCompetitionOff } from '../../../robot/selectors';
 import { Icon } from '../../../components/icons';
+import { askConfirm } from '../../../components/Modal';
 import { Callout, CardHead, EmptyState, PathText } from '../../../components/pageKit';
 import { notify } from '../../../components/toast';
 import { AsyncButton } from '../shared';
-import { buildDraft, checkDraft, defaultServo, readActiveConfig } from './simSetupModel';
+import {
+  SIM_HAS_XDRIVE,
+  XDRIVE,
+  buildDraft,
+  checkDraft,
+  defaultHint,
+  defaultServo,
+  leaveNeedsConfirm,
+  readActiveConfig,
+  setupUnsaved,
+  type SavedSetup,
+} from './simSetupModel';
 import './simSetup.css';
 
 const CATALOG = parseMotorCatalog(catalogJson).motors;
@@ -60,6 +79,35 @@ const PROJECT_JSON_PLACES = [`TeamCode/src/main/assets/kinetic/${AUTO_PROJECT_FI
 const OTHER = '__other__';
 /** How long the robot has to send its active configuration. */
 const ACTIVE_CONFIG_TIMEOUT_MS = 8000;
+
+const LEAVE_TITLE = 'Leave without saving the simulator robot?';
+const LEAVE_MESSAGE = 'The simulator robot has changes that are not saved in TeamCode. Save them first, or leave without saving.';
+const LEAVE_OK = 'Leave without saving';
+
+/** The mounted form's unsaved state, for the page or panel that hosts it (FS6) to ask before closing it. */
+let unsavedNow = false;
+
+/** True while the simulator robot form shows changes that are not saved in the project. */
+export function hasUnsavedSimSetup(): boolean {
+  return unsavedNow;
+}
+
+/** Asks before discarding the form's unsaved changes; true when there are none or the team chose to leave. */
+export function confirmLeaveSimSetup(): Promise<boolean> {
+  return unsavedNow ? askConfirm({ title: LEAVE_TITLE, message: LEAVE_MESSAGE, okLabel: LEAVE_OK, danger: true }) : Promise.resolve(true);
+}
+
+/** Asks before a load or pull replaces unsaved changes. */
+function confirmReplace(): Promise<boolean> {
+  return unsavedNow
+    ? askConfirm({
+        title: 'Replace the unsaved simulator robot?',
+        message: 'The simulator robot has changes that are not saved. Loading another configuration replaces them.',
+        okLabel: 'Replace them',
+        danger: true,
+      })
+    : Promise.resolve(true);
+}
 
 interface Source {
   xml: string;
@@ -108,7 +156,42 @@ const BINDING_LABELS: Record<SimBinding['to'], string> = {
   odometry: 'Odometry',
   inert: 'Inert',
 };
-const PROVENANCE_WORDS: Record<string, string> = { measured: 'measured', datasheet: 'datasheet', estimated: 'estimated', default: 'default' };
+const PROVENANCE_WORDS: Record<string, string> = { measured: 'measured', datasheet: 'datasheet', estimated: 'estimated' };
+const DRIVE_LABELS: Record<string, string> = { mecanum: 'Mecanum', [XDRIVE]: 'X-drive', tank: 'Tank' };
+const DRIVE_CHOICES: SimDrivetrainType[] = ['mecanum', ...(SIM_HAS_XDRIVE ? [XDRIVE] : []), 'tank'];
+const MECH_FIELDS = ['gearing', 'movingMassLb', 'spoolDiameterIn', 'travelIn', 'comIn', 'moiLbIn2', 'minDeg', 'maxDeg', 'startDeg'] as const;
+const CUSTOM_FIELDS = ['freeRpm', 'stallTorqueNm', 'stallCurrentA', 'freeCurrentA', 'encoderCountsPerRev'] as const;
+
+/** Tags the values a mechanism gained (added, or a new plant) as generic defaults. */
+function tagNewDefaults(c: SimConfigFile, before: SimMechanism | null, after: SimMechanism): void {
+  for (const f of MECH_FIELDS) {
+    if (after[f] !== undefined && (!before || before[f] === undefined)) setOwn(c.provenance, `mechanisms.${after.name}.${f}`, 'default');
+  }
+}
+
+/** Tags the numbers of a newly chosen odometry kind as generic defaults. */
+function tagOdometryDefaults(c: SimConfigFile): void {
+  const o = c.odometry as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(o)) if (typeof v === 'number') setOwn(c.provenance, `odometry.${k}`, 'default');
+  if ('pods' in c.odometry) {
+    c.odometry.pods.forEach((_, i) => {
+      for (const f of ['xIn', 'yIn', 'wheelDiameterIn', 'ticksPerRev']) setOwn(c.provenance, `odometry.pods.${i}.${f}`, 'default');
+    });
+  }
+}
+
+/** Marks or clears a mechanism motor's "Mounted mirrored" flag (motors.<name>.reversed, written only when true). */
+function setMirrored(c: SimConfigFile, name: string, on: boolean): void {
+  const m = ownValue(c.motors, name);
+  if (!m) return;
+  if (on) m.reversed = true;
+  else delete m.reversed;
+}
+
+/** Clears the flag on motors that are in no mechanism any more (one may still be in another while the team edits). */
+function dropStrayMirrored(c: SimConfigFile, names: readonly string[]): void {
+  for (const n of names) if (!c.mechanisms.some((x) => x.motors.includes(n))) setMirrored(c, n, false);
+}
 
 /** A mechanism with the fields of its plant (values kept where the plants share them). */
 function withPlant(m: SimMechanism, plant: SimPlant): SimMechanism {
@@ -156,6 +239,7 @@ function NumField({
   nullable,
   step,
   hint,
+  at,
 }: {
   label: string;
   unit?: string;
@@ -166,6 +250,8 @@ function NumField({
   nullable?: boolean;
   step?: number;
   hint?: string;
+  /** The value's dotted path, for its "measure it" hint while it is a default (defaultHint). */
+  at?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? (value == null || !Number.isFinite(value) ? '' : String(value));
@@ -177,11 +263,15 @@ function NumField({
     const v = Number(t);
     if (t !== '' && Number.isFinite(v)) onChange(v);
   };
+  const isDefault = prov === 'default';
   const word = prov ? PROVENANCE_WORDS[prov] : undefined;
+  const measure = isDefault && at ? defaultHint(at) : null;
+  const shownHint = measure ?? hint;
   return (
     <label className="sim-field">
       <span className="sim-field-label">
         {label}
+        {isDefault && <span className="sim-default">Default</span>}
         {word && <span className="sim-prov">{word}</span>}
       </span>
       <span className="sim-input-unit">
@@ -202,7 +292,7 @@ function NumField({
         />
         {unit && <span className="sim-unit">{unit}</span>}
       </span>
-      {hint && <span className="hint">{hint}</span>}
+      {shownHint && <span className="hint">{shownHint}</span>}
     </label>
   );
 }
@@ -259,6 +349,8 @@ export function SimSetupCard({ dir }: { dir: string }) {
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  /** What the project holds (read or last saved), or null when it has no kinetic-sim.json yet. */
+  const [saved, setSaved] = useState<SavedSetup | null>(null);
   const competition = useCompetitionOff();
   const activeConfig = useRobot((s) => s.devices?.configName ?? null);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
@@ -271,8 +363,9 @@ export function SimSetupCard({ dir }: { dir: string }) {
 
   const simPath = dir ? joinPath(dir, SIM_CONFIG_REL) : '';
 
+  /** Fills the form from a configuration; `fromProject` marks it as what the project already holds (not unsaved). */
   const start = useCallback(
-    async (xml: string, fallbackName: string, kind: SimConfigurationRef['source'], existing: SimConfigFile | null) => {
+    async (xml: string, fallbackName: string, kind: SimConfigurationRef['source'], existing: SimConfigFile | null, fromProject = false) => {
       const parsed = parseRobotConfigXml(xml, fallbackName);
       if (!parsed.ok) {
         setError(parsed.error);
@@ -283,6 +376,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
       const built = buildDraft({ configuration: parsed.config, ref, project, catalog: CATALOG, existing });
       setSource({ xml, configuration: parsed.config, ref });
       setDraft(built.config);
+      if (fromProject) setSaved({ text: serializeSimConfig(built.config), xml });
       setNotes(built.notes);
       setError(null);
       return true;
@@ -297,6 +391,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
     setDraft(null);
     setNotes([]);
     setError(null);
+    setSaved(null);
     if (!dir || !isElectron) {
       setLoading(false);
       return;
@@ -317,7 +412,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
       const xml = await readIf(joinPath(dir, p.config.configuration.file));
       if (!live) return;
       if (xml == null) return setError(`The configuration copy ${p.config.configuration.file} is missing. Load the configuration again.`);
-      await start(xml, p.config.configuration.name, p.config.configuration.source, p.config);
+      await start(xml, p.config.configuration.name, p.config.configuration.source, p.config, true);
     })().finally(() => live && setLoading(false));
     return () => {
       live = false;
@@ -325,6 +420,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
   }, [dir, start]);
 
   const openFile = async () => {
+    if (!(await confirmReplace())) return;
     const f = await native.dialog.openFile('Choose the robot configuration file (.xml)', [{ name: 'Robot configuration', extensions: ['xml'] }]);
     if (!f) return;
     try {
@@ -356,28 +452,15 @@ export function SimSetupCard({ dir }: { dir: string }) {
     }
   };
 
-  /** Puts back the project's configuration copy as it was before a pull that did not give a configuration. */
-  const restoreCopy = async (path: string, before: string | null) => {
-    try {
-      if (before != null) await native.fs.writeText(path, before);
-      else if (await native.fs.exists(path)) await native.fs.trash(path);
-    } catch {
-      // the pull's own error is the one to show
-    }
-  };
-
-  // a pulled configuration lands in the project, as the copy the simulator reads (TeamCode/kinetic-sim-robot.xml)
+  // a pulled configuration fills the form only; adb puts the file in Kinetic's robot-logs folder, not in the project
   const pullRobotFile = async () => {
     if (!robotFile || !dir) return;
-    const dest = joinPath(dir, SIM_ROBOT_XML_REL);
-    const before = await readIf(dest);
+    if (!(await confirmReplace())) return;
     try {
-      await native.adb.pullLog(robotFile, serial, dest);
-      const xml = await native.fs.readText(dest);
-      if (await start(xml, configNameFromPath(robotFile), 'robot', null)) notify(`Pulled the configuration "${configNameFromPath(robotFile)}" from the robot.`, 'ok');
-      else await restoreCopy(dest, before);
+      const local = await native.adb.pullLog(robotFile, serial);
+      const xml = await native.fs.readText(local);
+      if (await start(xml, configNameFromPath(robotFile), 'robot', null)) notify(`Pulled the configuration "${configNameFromPath(robotFile)}" from the robot. Save to keep it.`, 'ok');
     } catch (e) {
-      await restoreCopy(dest, before);
       setError(ipcErrorText(e));
     }
   };
@@ -386,6 +469,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
   const pullActiveConfig = async () => {
     if (!dir) return;
     if (robotRequestsBlocked()) return setError('Competition mode is on, so Kinetic does not reach the robot.');
+    if (!(await confirmReplace())) return;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), ACTIVE_CONFIG_TIMEOUT_MS);
     let status = 0;
@@ -401,16 +485,47 @@ export function SimSetupCard({ dir }: { dir: string }) {
     }
     const got = readActiveConfig(status, text);
     if ('error' in got) return setError(got.error);
-    if (!(await start(got.xml, got.name, 'robot', null))) return;
-    try {
-      await native.fs.writeText(joinPath(dir, SIM_ROBOT_XML_REL), got.xml);
-      notify(`Pulled the active configuration "${got.name}" from the robot.`, 'ok');
-    } catch (e) {
-      setError(`Could not save the configuration copy in TeamCode: ${ipcErrorText(e)}`);
-    }
+    if (await start(got.xml, got.name, 'robot', null)) notify(`Pulled the active configuration "${got.name}" from the robot. Save to keep it.`, 'ok');
   };
 
   const check = useMemo(() => (draft && source ? checkDraft(draft, source.configuration) : null), [draft, source]);
+  const unsaved = setupUnsaved(saved, check?.serialized ?? null, source?.xml ?? null);
+  useEffect(() => {
+    unsavedNow = unsaved;
+  }, [unsaved]);
+
+  // Leaving the page with unsaved changes asks first (every way of leaving goes through lib/nav.ts navigate()); as on
+  // the Mechanisms page, the navigation is put back at once, then the confirmation decides.
+  useEffect(() => {
+    const home = useNav.getState().page;
+    let reverting = false;
+    let leaving = false;
+    const unsub = useNav.subscribe((s, prev) => {
+      if (reverting) return;
+      if (leaving) {
+        leaving = false;
+        return;
+      }
+      if (!leaveNeedsConfirm(home, prev.page, s.page, unsavedNow)) return;
+      const target = { page: s.page, params: s.params };
+      reverting = true;
+      try {
+        navigate(prev.page, prev.params);
+      } finally {
+        reverting = false;
+      }
+      void askConfirm({ title: LEAVE_TITLE, message: LEAVE_MESSAGE, okLabel: LEAVE_OK, danger: true }).then((ok) => {
+        if (!ok) return;
+        leaving = true;
+        navigate(target.page, target.params);
+      });
+    });
+    return () => {
+      unsub();
+      unsavedNow = false;
+    };
+  }, []);
+
   const issueAt = useCallback((path: string) => !!check?.issues.some((i) => i.level === 'error' && (i.path === path || i.path.startsWith(`${path}.`))), [check]);
 
   /** Changes the draft; a typed value's provenance becomes "typed". */
@@ -429,6 +544,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
     try {
       await native.fs.writeText(joinPath(dir, SIM_ROBOT_XML_REL), source.xml);
       await native.fs.writeText(simPath, check.text);
+      setSaved({ text: check.text, xml: source.xml });
       notify(`Saved ${SIM_CONFIG_FILE} and the configuration copy in TeamCode.`, 'ok');
     } catch (e) {
       notify(`Could not save: ${ipcErrorText(e)}`, 'err');
@@ -587,9 +703,9 @@ export function SimSetupCard({ dir }: { dir: string }) {
 
           <Section title="Robot and battery">
             <div className="sim-grid">
-              <NumField label="Mass" unit="lb" value={draft.robot.massLb} prov={prov('robot.massLb')} invalid={issueAt('robot.massLb')} onChange={(v) => edit((c) => (c.robot.massLb = v ?? NaN), 'robot.massLb')} />
-              <NumField label="Width" unit="in" value={draft.robot.widthIn} prov={prov('robot.widthIn')} invalid={issueAt('robot.widthIn')} onChange={(v) => edit((c) => (c.robot.widthIn = v ?? NaN), 'robot.widthIn')} />
-              <NumField label="Length" unit="in" value={draft.robot.lengthIn} prov={prov('robot.lengthIn')} invalid={issueAt('robot.lengthIn')} onChange={(v) => edit((c) => (c.robot.lengthIn = v ?? NaN), 'robot.lengthIn')} />
+              <NumField label="Mass" unit="lb" value={draft.robot.massLb} prov={prov('robot.massLb')} at="robot.massLb" invalid={issueAt('robot.massLb')} onChange={(v) => edit((c) => (c.robot.massLb = v ?? NaN), 'robot.massLb')} />
+              <NumField label="Width" unit="in" value={draft.robot.widthIn} prov={prov('robot.widthIn')} at="robot.widthIn" invalid={issueAt('robot.widthIn')} onChange={(v) => edit((c) => (c.robot.widthIn = v ?? NaN), 'robot.widthIn')} />
+              <NumField label="Length" unit="in" value={draft.robot.lengthIn} prov={prov('robot.lengthIn')} at="robot.lengthIn" invalid={issueAt('robot.lengthIn')} onChange={(v) => edit((c) => (c.robot.lengthIn = v ?? NaN), 'robot.lengthIn')} />
               <NumField
                 label="Turning inertia"
                 unit="lb·in²"
@@ -600,8 +716,8 @@ export function SimSetupCard({ dir }: { dir: string }) {
                 hint="Empty: estimated from mass and size"
                 onChange={(v) => edit((c) => (c.robot.moiLbIn2 = v), 'robot.moiLbIn2')}
               />
-              <NumField label="Battery, no load" unit="V" value={draft.battery.openCircuitVolts} prov={prov('battery.openCircuitVolts')} invalid={issueAt('battery.openCircuitVolts')} onChange={(v) => edit((c) => (c.battery.openCircuitVolts = v ?? NaN), 'battery.openCircuitVolts')} />
-              <NumField label="Battery resistance" unit="Ω" value={draft.battery.internalOhms} prov={prov('battery.internalOhms')} invalid={issueAt('battery.internalOhms')} onChange={(v) => edit((c) => (c.battery.internalOhms = v ?? NaN), 'battery.internalOhms')} />
+              <NumField label="Battery, no load" unit="V" value={draft.battery.openCircuitVolts} prov={prov('battery.openCircuitVolts')} at="battery.openCircuitVolts" invalid={issueAt('battery.openCircuitVolts')} onChange={(v) => edit((c) => (c.battery.openCircuitVolts = v ?? NaN), 'battery.openCircuitVolts')} />
+              <NumField label="Battery resistance" unit="Ω" value={draft.battery.internalOhms} prov={prov('battery.internalOhms')} at="battery.internalOhms" invalid={issueAt('battery.internalOhms')} onChange={(v) => edit((c) => (c.battery.internalOhms = v ?? NaN), 'battery.internalOhms')} />
             </div>
           </Section>
 
@@ -609,11 +725,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
             <PickField
               label="Type"
               value={draft.drivetrain?.type ?? 'none'}
-              options={[
-                { value: 'none', label: 'No drivetrain' },
-                { value: 'mecanum', label: 'Mecanum' },
-                { value: 'tank', label: 'Tank' },
-              ]}
+              options={[{ value: 'none', label: 'No drivetrain' }, ...DRIVE_CHOICES.map((t) => ({ value: t, label: DRIVE_LABELS[t] }))]}
               onChange={(t) =>
                 edit((c) => {
                   if (t === 'none') {
@@ -622,15 +734,19 @@ export function SimSetupCard({ dir }: { dir: string }) {
                     return;
                   }
                   const prev = c.drivetrain;
+                  // mecanum and X-drive name a motor per corner (kept when switching between them); tank lists sides
+                  const corners = prev && 'frontLeft' in prev.motors ? { ...prev.motors } : { frontLeft: '', frontRight: '', backLeft: '', backRight: '' };
                   c.drivetrain = {
                     type: t,
-                    motors: t === 'mecanum' ? { frontLeft: '', frontRight: '', backLeft: '', backRight: '' } : { left: [], right: [] },
+                    motors: t === 'tank' ? { left: [], right: [] } : corners,
                     wheelDiameterIn: prev?.wheelDiameterIn ?? SIM_DEFAULTS.wheelDiameterIn,
                     gearRatio: prev?.gearRatio ?? SIM_DEFAULTS.gearRatio,
                     trackWidthIn: prev?.trackWidthIn ?? SIM_DEFAULTS.trackWidthIn,
                     wheelbaseIn: prev?.wheelbaseIn ?? SIM_DEFAULTS.wheelbaseIn,
                     strafeEfficiency: t === 'mecanum' ? SIM_DEFAULTS.strafeEfficiency : 1,
                   };
+                  if (!prev) for (const f of ['wheelDiameterIn', 'gearRatio', 'trackWidthIn', 'wheelbaseIn']) setOwn(c.provenance, `drivetrain.${f}`, 'default');
+                  if (t === 'mecanum') setOwn(c.provenance, 'drivetrain.strafeEfficiency', 'default');
                 })
               }
             />
@@ -675,16 +791,17 @@ export function SimSetupCard({ dir }: { dir: string }) {
                   )}
                 </div>
                 <div className="sim-grid">
-                  <NumField label="Wheel diameter" unit="in" value={draft.drivetrain.wheelDiameterIn} prov={prov('drivetrain.wheelDiameterIn')} invalid={issueAt('drivetrain.wheelDiameterIn')} onChange={(v) => edit((c) => (c.drivetrain!.wheelDiameterIn = v ?? NaN), 'drivetrain.wheelDiameterIn')} />
-                  <NumField label="Gear ratio" unit="motor : wheel" value={draft.drivetrain.gearRatio} prov={prov('drivetrain.gearRatio')} invalid={issueAt('drivetrain.gearRatio')} onChange={(v) => edit((c) => (c.drivetrain!.gearRatio = v ?? NaN), 'drivetrain.gearRatio')} />
-                  <NumField label="Track width" unit="in" value={draft.drivetrain.trackWidthIn} prov={prov('drivetrain.trackWidthIn')} invalid={issueAt('drivetrain.trackWidthIn')} onChange={(v) => edit((c) => (c.drivetrain!.trackWidthIn = v ?? NaN), 'drivetrain.trackWidthIn')} />
-                  <NumField label="Wheelbase" unit="in" value={draft.drivetrain.wheelbaseIn} prov={prov('drivetrain.wheelbaseIn')} invalid={issueAt('drivetrain.wheelbaseIn')} onChange={(v) => edit((c) => (c.drivetrain!.wheelbaseIn = v ?? NaN), 'drivetrain.wheelbaseIn')} />
+                  <NumField label="Wheel diameter" unit="in" value={draft.drivetrain.wheelDiameterIn} prov={prov('drivetrain.wheelDiameterIn')} at="drivetrain.wheelDiameterIn" invalid={issueAt('drivetrain.wheelDiameterIn')} onChange={(v) => edit((c) => (c.drivetrain!.wheelDiameterIn = v ?? NaN), 'drivetrain.wheelDiameterIn')} />
+                  <NumField label="Gear ratio" unit="motor : wheel" value={draft.drivetrain.gearRatio} prov={prov('drivetrain.gearRatio')} at="drivetrain.gearRatio" invalid={issueAt('drivetrain.gearRatio')} onChange={(v) => edit((c) => (c.drivetrain!.gearRatio = v ?? NaN), 'drivetrain.gearRatio')} />
+                  <NumField label="Track width" unit="in" value={draft.drivetrain.trackWidthIn} prov={prov('drivetrain.trackWidthIn')} at="drivetrain.trackWidthIn" invalid={issueAt('drivetrain.trackWidthIn')} onChange={(v) => edit((c) => (c.drivetrain!.trackWidthIn = v ?? NaN), 'drivetrain.trackWidthIn')} />
+                  <NumField label="Wheelbase" unit="in" value={draft.drivetrain.wheelbaseIn} prov={prov('drivetrain.wheelbaseIn')} at="drivetrain.wheelbaseIn" invalid={issueAt('drivetrain.wheelbaseIn')} onChange={(v) => edit((c) => (c.drivetrain!.wheelbaseIn = v ?? NaN), 'drivetrain.wheelbaseIn')} />
                   {draft.drivetrain.type === 'mecanum' && (
                     <NumField
                       label="Strafe efficiency"
                       unit="0 to 1"
                       value={draft.drivetrain.strafeEfficiency}
                       prov={prov('drivetrain.strafeEfficiency')}
+                      at="drivetrain.strafeEfficiency"
                       invalid={issueAt('drivetrain.strafeEfficiency')}
                       onChange={(v) => edit((c) => (c.drivetrain!.strafeEfficiency = v ?? NaN), 'drivetrain.strafeEfficiency')}
                     />
@@ -707,7 +824,12 @@ export function SimSetupCard({ dir }: { dir: string }) {
                     (k === 'pinpoint' && !devices.some((d) => d.tag === PINPOINT_TAG)) ||
                     (k === 'otos' && !devices.some((d) => d.tag === OTOS_TAG)),
                 }))}
-                onChange={(k) => edit((c) => (c.odometry = odometryOf(k, devices, motors.map((d) => d.name))))}
+                onChange={(k) =>
+                  edit((c) => {
+                    c.odometry = odometryOf(k, devices, motors.map((d) => d.name));
+                    tagOdometryDefaults(c);
+                  })
+                }
               />
               <PickField
                 label="IMU"
@@ -740,29 +862,44 @@ export function SimSetupCard({ dir }: { dir: string }) {
                       invalid={issueAt(`motors.${d.name}`)}
                       options={[...CATALOG.map((c) => ({ value: c.id, label: `${c.vendor} ${c.model}` })), { value: OTHER, label: 'Other (type values)' }]}
                       onChange={(v) =>
-                        edit(
-                          (c) =>
-                            setOwn(
-                              c.motors,
-                              d.name,
-                              {
-                                ...(v === OTHER
-                                  ? { catalogId: null, custom: ownValue(c.motors, d.name)?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
-                                  : { catalogId: v, custom: null }),
-                                ...(ownValue(c.motors, d.name)?.reversed ? { reversed: true } : {}),
-                              },
-                            ),
-                          `motors.${d.name}`,
-                        )
+                        edit((c) => {
+                          const had = ownValue(c.motors, d.name);
+                          const next: SimMotor =
+                            v === OTHER
+                              ? { catalogId: null, custom: had?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
+                              : { catalogId: v, custom: null };
+                          if (had?.reversed) next.reversed = true;
+                          setOwn(c.motors, d.name, next);
+                          for (const f of CUSTOM_FIELDS) {
+                            const key = `motors.${d.name}.custom.${f}`;
+                            if (v !== OTHER) delete c.provenance[key];
+                            else if (!had?.custom) setOwn(c.provenance, key, 'default');
+                          }
+                        }, `motors.${d.name}`)
                       }
                     />
                     {m?.custom && (
                       <div className="sim-grid">
-                        <NumField label="Free speed" unit="rpm" value={m.custom.freeRpm} onChange={(v) => edit((c) => (c.motors[d.name].custom!.freeRpm = v ?? NaN))} invalid={issueAt(`motors.${d.name}.custom.freeRpm`)} />
-                        <NumField label="Stall torque" unit="N·m" value={m.custom.stallTorqueNm} onChange={(v) => edit((c) => (c.motors[d.name].custom!.stallTorqueNm = v ?? NaN))} invalid={issueAt(`motors.${d.name}.custom.stallTorqueNm`)} />
-                        <NumField label="Stall current" unit="A" value={m.custom.stallCurrentA} onChange={(v) => edit((c) => (c.motors[d.name].custom!.stallCurrentA = v ?? NaN))} invalid={issueAt(`motors.${d.name}.custom.stallCurrentA`)} />
-                        <NumField label="Free current" unit="A" value={m.custom.freeCurrentA} onChange={(v) => edit((c) => (c.motors[d.name].custom!.freeCurrentA = v ?? NaN))} invalid={issueAt(`motors.${d.name}.custom.freeCurrentA`)} />
-                        <NumField label="Encoder counts" unit="per output turn" value={m.custom.encoderCountsPerRev} onChange={(v) => edit((c) => (c.motors[d.name].custom!.encoderCountsPerRev = v ?? NaN))} invalid={issueAt(`motors.${d.name}.custom.encoderCountsPerRev`)} />
+                        {(
+                          [
+                            ['freeRpm', 'Free speed', 'rpm'],
+                            ['stallTorqueNm', 'Stall torque', 'N·m'],
+                            ['stallCurrentA', 'Stall current', 'A'],
+                            ['freeCurrentA', 'Free current', 'A'],
+                            ['encoderCountsPerRev', 'Encoder counts', 'per output turn'],
+                          ] as const
+                        ).map(([f, label, unit]) => (
+                          <NumField
+                            key={f}
+                            label={label}
+                            unit={unit}
+                            value={m.custom![f]}
+                            prov={prov(`motors.${d.name}.custom.${f}`)}
+                            at={`motors.${d.name}.custom.${f}`}
+                            invalid={issueAt(`motors.${d.name}.custom.${f}`)}
+                            onChange={(v) => edit((c) => (c.motors[d.name].custom![f] = v ?? NaN), `motors.${d.name}.custom.${f}`)}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -784,11 +921,11 @@ export function SimSetupCard({ dir }: { dir: string }) {
                         <span className="sim-field-label sim-servo-name mono">{d.name}</span>
                         {s.kind === 'servo' ? (
                           <>
-                            <NumField label="Range" unit="°" value={s.rangeDeg} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), rangeDeg: v ?? NaN }), `servos.${d.name}`)} />
-                            <NumField label="Speed" unit="s per 60°" value={s.secPer60Deg} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), secPer60Deg: v ?? NaN }), `servos.${d.name}`)} />
+                            <NumField label="Range" unit="°" value={s.rangeDeg} prov={prov(`servos.${d.name}`)} at={`servos.${d.name}.rangeDeg`} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), rangeDeg: v ?? NaN }), `servos.${d.name}`)} />
+                            <NumField label="Speed" unit="s per 60°" value={s.secPer60Deg} prov={prov(`servos.${d.name}`)} at={`servos.${d.name}.secPer60Deg`} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { ...((ownValue(c.servos, d.name) ?? s) as typeof s), secPer60Deg: v ?? NaN }), `servos.${d.name}`)} />
                           </>
                         ) : (
-                          <NumField label="Free speed" unit="rpm" value={s.freeRpm} prov={prov(`servos.${d.name}`)} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { kind: 'crServo', freeRpm: v ?? NaN }), `servos.${d.name}`)} />
+                          <NumField label="Free speed" unit="rpm" value={s.freeRpm} prov={prov(`servos.${d.name}`)} at={`servos.${d.name}.freeRpm`} invalid={issueAt(`servos.${d.name}`)} onChange={(v) => edit((c) => setOwn(c.servos, d.name, { kind: 'crServo', freeRpm: v ?? NaN }), `servos.${d.name}`)} />
                         )}
                       </div>
                     );
@@ -800,16 +937,18 @@ export function SimSetupCard({ dir }: { dir: string }) {
           <Section title="Mechanisms" sub="Motors that are not in the drivetrain or a mechanism spin with no load.">
             <div className="sim-stack">
               {draft.mechanisms.map((m, i) => (
-                <MechanismFields key={i} m={m} i={i} motorOptions={motorOptions} switchOptions={switchOptions} edit={edit} issueAt={issueAt} prov={prov} />
+                <MechanismFields key={i} m={m} i={i} motorModels={draft.motors} motorOptions={motorOptions} switchOptions={switchOptions} edit={edit} issueAt={issueAt} prov={prov} />
               ))}
               <div className="cd-actions">
                 <button
                   type="button"
                   className="btn"
                   onClick={() =>
-                    edit((c) =>
-                      c.mechanisms.push(withPlant({ name: `Mechanism ${c.mechanisms.length + 1}`, plant: 'simple', motors: [], encoder: null, gearing: 1, limitSwitches: [] }, 'simple')),
-                    )
+                    edit((c) => {
+                      const added = withPlant({ name: `Mechanism ${c.mechanisms.length + 1}`, plant: 'simple', motors: [], encoder: null, gearing: 1, limitSwitches: [] }, 'simple');
+                      c.mechanisms.push(added);
+                      tagNewDefaults(c, null, added);
+                    })
                   }
                 >
                   <Icon name="plus" size={15} /> Add a mechanism
@@ -840,6 +979,7 @@ export function SimSetupCard({ dir }: { dir: string }) {
                 </ul>
               </Callout>
             )}
+            {unsaved && <p className="hint">Not saved yet. Nothing is written to TeamCode until you save.</p>}
             <div className="cd-field-note">
               <span>Saves to</span>
               <PathText path={simPath} />
@@ -883,6 +1023,7 @@ function OdometryFields({
       unit={unit}
       value={(o as unknown as Record<string, number>)[key]}
       prov={prov(`odometry.${key}`)}
+      at={`odometry.${key}`}
       invalid={issueAt(`odometry.${key}`)}
       onChange={(v) => edit((c) => ((c.odometry as unknown as Record<string, number>)[key] = v ?? NaN), `odometry.${key}`)}
     />
@@ -930,14 +1071,17 @@ function OdometryFields({
               invalid={issueAt('odometry.pods')}
               onChange={(v) => setPod(i, (x) => (x.direction = v))}
             />
-            <NumField label="Ahead of center" unit="in" value={p.xIn} invalid={issueAt(`odometry.pods.${i}.xIn`)} onChange={(v) => setPod(i, (x) => (x.xIn = v ?? NaN), 'xIn')} />
-            <NumField label="Left of center" unit="in" value={p.yIn} invalid={issueAt(`odometry.pods.${i}.yIn`)} onChange={(v) => setPod(i, (x) => (x.yIn = v ?? NaN), 'yIn')} />
-            <NumField label="Wheel diameter" unit="in" value={p.wheelDiameterIn} invalid={issueAt(`odometry.pods.${i}.wheelDiameterIn`)} onChange={(v) => setPod(i, (x) => (x.wheelDiameterIn = v ?? NaN), 'wheelDiameterIn')} />
-            <NumField label="Encoder counts" unit="per turn" value={p.ticksPerRev} invalid={issueAt(`odometry.pods.${i}.ticksPerRev`)} onChange={(v) => setPod(i, (x) => (x.ticksPerRev = v ?? NaN), 'ticksPerRev')} />
-            <label className="sim-check sim-check-field">
-              <input type="checkbox" checked={p.reversed} onChange={(e) => setPod(i, (x) => (x.reversed = e.target.checked))} />
-              <span>Reversed</span>
-            </label>
+            <NumField label="Ahead of center" unit="in" value={p.xIn} prov={prov(`odometry.pods.${i}.xIn`)} at={`odometry.pods.${i}.xIn`} invalid={issueAt(`odometry.pods.${i}.xIn`)} onChange={(v) => setPod(i, (x) => (x.xIn = v ?? NaN), 'xIn')} />
+            <NumField label="Left of center" unit="in" value={p.yIn} prov={prov(`odometry.pods.${i}.yIn`)} at={`odometry.pods.${i}.yIn`} invalid={issueAt(`odometry.pods.${i}.yIn`)} onChange={(v) => setPod(i, (x) => (x.yIn = v ?? NaN), 'yIn')} />
+            <NumField label="Wheel diameter" unit="in" value={p.wheelDiameterIn} prov={prov(`odometry.pods.${i}.wheelDiameterIn`)} at={`odometry.pods.${i}.wheelDiameterIn`} invalid={issueAt(`odometry.pods.${i}.wheelDiameterIn`)} onChange={(v) => setPod(i, (x) => (x.wheelDiameterIn = v ?? NaN), 'wheelDiameterIn')} />
+            <NumField label="Encoder counts" unit="per turn" value={p.ticksPerRev} prov={prov(`odometry.pods.${i}.ticksPerRev`)} at={`odometry.pods.${i}.ticksPerRev`} invalid={issueAt(`odometry.pods.${i}.ticksPerRev`)} onChange={(v) => setPod(i, (x) => (x.ticksPerRev = v ?? NaN), 'ticksPerRev')} />
+            <div className="sim-field">
+              <span className="sim-field-label">Counts</span>
+              <label className="sim-check sim-check-field">
+                <input type="checkbox" checked={p.reversed} onChange={(e) => setPod(i, (x) => (x.reversed = e.target.checked))} />
+                <span>Reversed</span>
+              </label>
+            </div>
           </div>
         </fieldset>
       ))}
@@ -948,6 +1092,7 @@ function OdometryFields({
 function MechanismFields({
   m,
   i,
+  motorModels,
   motorOptions,
   switchOptions,
   edit,
@@ -956,6 +1101,8 @@ function MechanismFields({
 }: {
   m: SimMechanism;
   i: number;
+  /** The file's motor models, for each motor's "Mounted mirrored" flag. */
+  motorModels: Readonly<Record<string, SimMotor>>;
   motorOptions: { value: string; label: string }[];
   switchOptions: { value: string; label: string }[];
   edit: Edit;
@@ -971,12 +1118,13 @@ function MechanismFields({
       unit={unit}
       value={m[field]}
       prov={prov(`mechanisms.${m.name}.${field}`)}
+      at={`mechanisms.${m.name}.${field}`}
       invalid={issueAt(`${p}.${field}`)}
       onChange={(v) => set((x) => ((x as unknown as Record<string, number>)[field] = v ?? NaN), field)}
     />
   );
   const stop = (field: 'minDeg' | 'maxDeg', label: string) => (
-    <NumField key={field} label={label} unit="°" nullable value={m[field]} prov={prov(`mechanisms.${m.name}.${field}`)} invalid={issueAt(`${p}.${field}`)} onChange={(v) => set((x) => (x[field] = v), field)} />
+    <NumField key={field} label={label} unit="°" nullable value={m[field]} prov={prov(`mechanisms.${m.name}.${field}`)} at={`mechanisms.${m.name}.${field}`} invalid={issueAt(`${p}.${field}`)} onChange={(v) => set((x) => (x[field] = v), field)} />
   );
   const sw = m.limitSwitches[0];
   return (
@@ -1002,7 +1150,18 @@ function MechanismFields({
             }
           />
         </label>
-        <PickField label="Plant" value={m.plant} options={SIM_PLANTS.map((k) => ({ value: k, label: PLANT_LABELS[k] }))} onChange={(k) => edit((c) => (c.mechanisms[i] = withPlant(c.mechanisms[i], k)))} />
+        <PickField
+          label="Plant"
+          value={m.plant}
+          options={SIM_PLANTS.map((k) => ({ value: k, label: PLANT_LABELS[k] }))}
+          onChange={(k) =>
+            edit((c) => {
+              const before = c.mechanisms[i];
+              c.mechanisms[i] = withPlant(before, k);
+              tagNewDefaults(c, before, c.mechanisms[i]);
+            })
+          }
+        />
         {num('gearing', 'Gearing', 'motor : output')}
       </div>
       <fieldset className="sim-checks">
@@ -1013,9 +1172,11 @@ function MechanismFields({
               type="checkbox"
               checked={m.motors.includes(o.value)}
               onChange={(e) =>
-                set((x) => {
+                edit((c) => {
+                  const x = c.mechanisms[i];
                   x.motors = e.target.checked ? [...x.motors, o.value] : x.motors.filter((n) => n !== o.value);
                   if (x.encoder && !x.motors.includes(x.encoder)) x.encoder = null;
+                  if (!e.target.checked) dropStrayMirrored(c, [o.value]);
                 })
               }
             />
@@ -1023,6 +1184,18 @@ function MechanismFields({
           </label>
         ))}
       </fieldset>
+      {m.motors.length > 0 && (
+        <fieldset className="sim-checks">
+          <legend className="sim-field-label">Mounted mirrored</legend>
+          {m.motors.map((n) => (
+            <label key={n} className="sim-check">
+              <input type="checkbox" checked={!!ownValue(motorModels, n)?.reversed} onChange={(e) => edit((c) => setMirrored(c, n, e.target.checked))} />
+              <span className="mono">{n}</span>
+            </label>
+          ))}
+          <span className="hint sim-checks-hint">Check each motor that is mounted facing the other way (your code sets it to REVERSE).</span>
+        </fieldset>
+      )}
       <div className="sim-grid">
         <PickField
           label="Encoder"
@@ -1057,7 +1230,8 @@ function MechanismFields({
         <button type="button" className="btn ghost small" onClick={() =>
             edit((c) => {
               const from = `mechanisms.${c.mechanisms[i].name}.`;
-              c.mechanisms.splice(i, 1);
+              const [gone] = c.mechanisms.splice(i, 1);
+              dropStrayMirrored(c, gone.motors);
               for (const k of Object.keys(c.provenance)) if (k.startsWith(from)) delete c.provenance[k];
             })
           }>
