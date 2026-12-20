@@ -196,17 +196,10 @@
   align-items: center;
   gap: 6px;
 }
-.ab-alliance-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+/* Each button draws the shared alliance badge (components/AllianceBadge.css: a circle for red, a square for blue, and
+   the word); the outline keeps the glyph's edge visible on the active segment. */
+.ab-alliance .alliance-badge-glyph {
   border: 1px solid var(--border-strong);
-}
-.ab-swatch-red {
-  background: var(--route-red);
-}
-.ab-swatch-blue {
-  background: var(--route-blue);
 }
 
 .ab-busy {

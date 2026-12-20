@@ -1,6 +1,8 @@
 // The season guides stay true to the code (item 7b plan S11):
 //   - the example pack in docs/seasons.md loads with no errors and no notes, and times a 30 s AUTO;
 //   - the validation messages docs/seasons.md quotes are the validator's own words;
+//   - the keys FRC wave 1 added (item 12 plan P12 and P22: units, frame, tiers, byTier, the reserved seasonIds, the
+//     FTC minVersions keys, one endgame cue) are in the format table, with the notes in the validator's own words;
 //   - docs/practice-match.md names the shipped pack's tip count params by their labels in Settings, and the
 //     practice-estimate line every export carries.
 // Run: npm test   (node --test)
@@ -53,4 +55,41 @@ test('docs/seasons.md quotes the validator and the timing it describes', () => {
 test('docs/practice-match.md uses the shipped pack param labels and the estimate line', () => {
   for (const p of biobuzz.params) assert.ok(practiceDoc.includes(`**${p.label}**`), `practice-match.md should name "${p.label}"`);
   assert.ok(practiceDoc.includes('Practice estimate. Official scores come from the referees.'));
+});
+
+test('docs/seasons.md documents the keys FRC wave 1 added, quoting the validator notes', () => {
+  // The format table names each key.
+  for (const key of ['`units`', '`frame`', '`tiers`', '`byTier`', '`tba`', '`frcEvents`', '`statbotics`', '`pedro`', '`wpilib-blue`']) {
+    assert.ok(seasonsDoc.includes(key), `docs/seasons.md should name ${key}`);
+  }
+  assert.match(seasonsDoc, /reads `byTier` first, then `regional` or `championship`, then `default`/);
+  assert.match(seasonsDoc, /a pack of another program can be imported if it names `units` and `frame`, but it never becomes active/);
+  // The notes it quotes are the validator's own words.
+  const example = firstJsonBlock(seasonsDoc);
+  const notes = (raw) => validateSeason(raw).warnings.map((w) => w.message);
+  const reserved = notes({ ...example, seasonIds: { tba: 2027 } });
+  assert.deepEqual(reserved, ['This version of Kinetic keeps the season id "tba" but does not use it yet.']);
+  assert.ok(seasonsDoc.includes(reserved[0]), 'the reserved seasonIds note');
+  const minVersion = notes({ ...example, minVersions: { wpilib: '2027.1.1' } });
+  assert.deepEqual(minVersion, ['This version of Kinetic does not use the minimum "wpilib" for FTC packs.']);
+  assert.ok(seasonsDoc.includes(minVersion[0]), 'the minVersions note');
+  const frame = notes({ ...example, units: 'in', frame: 'wpilib-blue' });
+  assert.deepEqual(frame, ['The frame "wpilib-blue" is in meters, but the pack\'s units are inches.']);
+  assert.ok(seasonsDoc.includes(frame[0]), 'the frame unit note');
+  const cues = [...example.cues, { id: 'final10', label: 'Final 10 seconds', phase: 'teleop', remainingS: 10, style: 'endgame' }];
+  const endgame = notes({ ...example, cues });
+  assert.deepEqual(endgame, ['Cues "final20" and "final10" are both endgame cues; only the earlier one in the match starts the endgame.']);
+  assert.ok(seasonsDoc.includes(endgame[0]), 'the second endgame cue note');
+  // The keys as documented validate: FTC defaults, a tier, and a byTier threshold.
+  const tiered = {
+    ...example,
+    units: 'in',
+    frame: 'pedro',
+    tiers: { dcmp: { label: 'District championship' } },
+    rankingPoints: [{ id: 'scorer', label: 'SCORER', rp: 1, metric: 'count:goal', threshold: { default: 10, byTier: { dcmp: 12 } } }],
+  };
+  const v = validateSeason(tiered);
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.warnings, []);
+  assert.ok(validateSeason({ ...tiered, tiers: { default: { label: 'Default' } } }).errors.some((e) => e.path === 'tiers.default'), 'the tier id "default" is refused');
 });

@@ -11,6 +11,7 @@ import { scrollBehavior } from '../../lib/a11y';
 import { useRouteProgress, useTopicNamesOfKind } from '../../robot/discover';
 import { fmt1, fmtCount, parseRoutePlan, planDurationSec, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from '../../field/routePlan';
 import { Empty, Icon } from '../../components/panelKit';
+import { AllianceBadge } from '../../components/AllianceBadge';
 import { useOpModeSeen } from '../../widgets/basic/common';
 import './routeSteps.css';
 
@@ -273,10 +274,9 @@ export function RouteSteps({ topic }: { topic?: string }) {
         </div>
         <div className="rs-chips">
           {plan.alliance && (
-            <span className={`rs-chip rs-alliance ${plan.alliance}`}>
-              <span className="rs-dot" aria-hidden />
+            <AllianceBadge alliance={plan.alliance} className="rs-chip rs-alliance">
               {allianceText(plan.alliance)}
-            </span>
+            </AllianceBadge>
           )}
           <span className="rs-chip">{plural(n, 'step', 'steps')}</span>
           {dur != null && dur > 0 && <span className="rs-chip">{fmt1(dur)} s planned</span>}

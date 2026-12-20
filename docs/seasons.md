@@ -43,21 +43,23 @@ A pack is one JSON file. The keys Kinetic reads:
 |---|---|---|
 | `format` | yes | `"kinetic.season/1"`. A pack of another format number is refused with a plain message. |
 | `id` | yes | Lowercase letters, digits, and dashes, such as `ftc-2026-biobuzz`. Also the file name of an imported pack. |
-| `name`, `years`, `program` | yes | Shown as "BIOBUZZ 2026-27"; `program` is `FTC`. |
+| `name`, `years`, `program` | yes | Shown as "BIOBUZZ 2026-27"; `program` is `FTC`. This version of Kinetic uses FTC packs only: a pack of another program can be imported if it names `units` and `frame`, but it never becomes active. |
 | `activeFrom`, `activeTo` | no | Dates (`YYYY-MM-DD`), used only to pick the automatic pack. |
-| `seasonIds` | no | The season's number in other systems: `ftcEventsApi`, `ftcScout`, and `eventPortal`. `eventPortal` builds the Score Calculator link. |
+| `seasonIds` | no | The season's number in other systems: `ftcEventsApi`, `ftcScout`, and `eventPortal`. `eventPortal` builds the Score Calculator link. `tba`, `frcEvents`, and `statbotics` are kept for FRC seasons. A key Kinetic does not use yet gets a note, such as "This version of Kinetic keeps the season id "tba" but does not use it yet." |
 | `source` | yes | `document`, `version`, `url`, and `checkedOn` (a date), and optionally `teamUpdatesThrough` and `qaUrl`. Shown as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual and the Q&A. |
 | `changelog` | no | `[{ version, date, note }]`: your one-line notes per Team Update. |
 | `fieldPreset` | no | The field the pack's zones belong to (`biobuzz-2026`). Season rules warns when the project's field is another one. |
-| `tagLayout`, `minVersions` | no | The AprilTag layout id, and the software versions a rule asks for (`sdk`, `rcApp`, `hubFirmware`, `rule`). Checked when present, not used yet. |
+| `tagLayout`, `minVersions` | no | The AprilTag layout id, and the software versions a rule asks for (`sdk`, `rcApp`, `hubFirmware`, `rule`). Checked when present, not used yet. Another `minVersions` key in an FTC pack gets a note, such as "This version of Kinetic does not use the minimum "wpilib" for FTC packs." |
+| `units`, `frame` | no, for FTC | The unit and the frame of the pack's field numbers. `units` is `in` or `m`; `frame` is `pedro`, `ftc`, or `wpilib-blue`. An FTC pack may leave them out (inches and `pedro`); a pack of another program must name both. A frame in another unit gets a note, such as "The frame "wpilib-blue" is in meters, but the pack's units are inches." |
+| `tiers` | no | The pack's own event tiers, for numbers that change with the event: `{ "<tier id>": { "label": "District championship" } }`. A tier id starts with a lowercase letter, uses letters, digits, and dashes, and is not `default`. |
 | `alliances`, `robotsPerAlliance` | yes | `["red", "blue"]` and `2`. |
 | `periods` | yes | `[{ id, label, seconds, driverControl, scoring? }]` in order: AUTO first, then any transition, then TELEOP. |
-| `cues` | no | `[{ id, label, phase, remainingS, tone?, style? }]`. `phase` is a period id; `tone` is `chime` (FIRST's wind chimes), `whistle` (FIRST's whistle), or any other name (Kinetic's plain cue tone); `style` is `endgame` or `info`. |
+| `cues` | no | `[{ id, label, phase, remainingS, tone?, style? }]`. `phase` is a period id; `tone` is `chime` (FIRST's wind chimes), `whistle` (FIRST's whistle), or any other name (Kinetic's plain cue tone); `style` is `endgame` or `info`. Give one cue `endgame`: with two, the pack gets a note, such as "Cues "final20" and "final10" are both endgame cues; only the earlier one in the match starts the endgame." |
 | `elements` | yes | `[{ id, label, colorName, count?, perAlliance?, diameterIn?, owned? }]`. `owned: true` makes a red and a blue variant (`nectar:red`, `nectar:blue`). |
 | `staging` | no | `preload` (`{ element, count, rule? }`), `startInZones` (`[{ zone, element, count }]`), and `reserve` (a human player's staged pieces: `{ element, staged, perAchievement: { id, ownOnly }, allAt: { remainingS }, rule, derived }`). |
 | `params` | no | Values your team sets: `[{ id, label, unit, default, kind, element?, rule? }]`. `kind` is `measured` (measured on your field) or `rule`; `"default": null` means "not set". |
 | `achievements` | yes | The scoring achievements (below). |
-| `rankingPoints` | no | `[{ id, label, rp, metric?, threshold? }]`. `threshold` has `default` and optionally `regional` and `championship`; `null` shows "TBA". A ranking point with no metric (WIN, TIE) needs an opponent and is not counted in practice. |
+| `rankingPoints` | no | `[{ id, label, rp, metric?, threshold? }]`. `threshold` has `default` and optionally `regional`, `championship`, and `byTier` (`{ "<tier id>": number }`, each a tier from `tiers`). For an event tier, Kinetic reads `byTier` first, then `regional` or `championship`, then `default`; `null` shows "TBA". A ranking point with no metric (WIN, TIE) needs an opponent and is not counted in practice. |
 | `tiebreakers` | no | Metrics in order (below). `random`, if used, comes last. |
 | `fouls` | yes | `{ minor, major, creditTo: "opponent" }`: points per foul, which go to the other alliance. |
 | `rules` | no | `[{ id, headline, penalty, unit?, refs?, check?, role? }]`. `headline` is 12 words at most, in your own words. `check` is a rule check (below). `role` is `telemetry` or `wireless` for the rules about tools like Kinetic. |

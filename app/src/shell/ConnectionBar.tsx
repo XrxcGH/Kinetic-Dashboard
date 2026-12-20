@@ -20,6 +20,7 @@ import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { AllianceBadge } from '../components/AllianceBadge';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
@@ -513,9 +514,9 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
  * The match-wide alliance: a Red or Blue chip (the alliance color, a circle for red and a square for blue, and the
  * word) that swaps the alliance everywhere: the Field cards, Practice, Shooter, and the robot.  While the connected
  * robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar the word moves
- * into the label and the tooltip; the shape still tells the two apart.  This is the alliance badge every alliance mark
- * follows (FRC plan P17): data-alliance names the mark and data-alliance-glyph its shape, and the UI audit's
- * alliance-color-only rule (scripts/ui-audit/checks.js) fails a mark that shows color alone.
+ * into the label and the tooltip; the shape still tells the two apart.  The button is the mark (data-alliance) and draws
+ * the shared alliance badge (components/AllianceBadge.tsx, FRC plan P17) inside it; the UI audit's alliance-color-only
+ * rule (scripts/ui-audit/checks.js) fails a mark that shows color alone.
  */
 function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
   const alliance = useMatchAlliance();
@@ -535,8 +536,7 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
       title={tip}
       onClick={() => void swapMatchAlliance()}
     >
-      <span className="connbar-alliance-mark" data-alliance-glyph aria-hidden />
-      {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+      <AllianceBadge alliance={alliance} iconOnly={iconOnly} inMark />
     </button>
   );
 }
