@@ -206,3 +206,26 @@ For a mechanism whose group has a setpoint and a measured topic (as `Kinetic.mec
 - **START**: each OpMode run from its START, in the mechanism's units. The statistics are each run's first step.
 
 Pick the runs (**Pick 2 to 4 runs**). The table has one column per run and a row each for **Rise 10–90%**, **Dead time**, **Overshoot**, **Settle to 5%**, **Settle to 2%**, **ITAE**, **Steady error**, and **RMS error**. The best value in each row is marked "(best)" in words, never by color alone.
+
+## Vision fusion what-if
+
+**Vision fusion what-if** appears in the recording viewer when the recording has a camera pose (role `visionPose`, such as `Field/Limelight`) and an odometry pose. It reruns the pose estimator (see [Fusing vision with odometry](vision.md#fusing-vision-with-odometry)) on the recording with the std devs and gates you change, and compares the result with the settings the recording started with. Use it to try a gate before you change your code. Nothing is sent to the robot.
+
+Click **Open the what-if**. With more than one camera pose, pick the camera. A note says how many frames and odometry poses the recording has: it keeps the newest value the app received, so the replay sees fewer loops and frames than the robot did.
+
+**Settings.** **Vision std devs** (for one tag up close; the estimator scales them with the range and the tag count) and **Odometry std devs**, each for x, y, and heading. Under **Gates**, the **Chi-square gate**, **Max jump (in)**, and **Recover after (frames)**. **More settings** adds the other gates and scales: max age, max range for one tag, max spin, max speed, min area, min interval, the multi-tag scale, the distance scale, and the buffer. A gate set to 0 is off. **Reset to starting settings** puts them back.
+
+The starting settings are `KineticPoseEstimator`'s defaults, with the std devs and gates the recording holds (and, for the simulator's estimator, its field bounds). A recording rarely holds the base vision std devs, because the robot publishes the latest accepted frame's, scaled by its range: if your code sets other values, enter them here.
+
+**Chi-square gate.** It refuses a frame that is too far from the fused pose for the std devs to explain: its d² (the difference over x, y, and heading, weighted by the std devs) is over a limit for 3 degrees of freedom. Choose **Off** or a share: **90% (6.251)**, **95% (7.815)**, **99% (11.345)**, or **99.9% (16.266)**, the share of frames a right model keeps. Start with 99%. Tune the std devs with the [Accuracy test](vision.md#accuracy-test) first: with untuned std devs the gate rarely fires. A frame that the jump gate's recovery lets through is never refused. This gate runs only in the app: the robot's estimator does not have it yet.
+
+**Results.**
+
+- A summary. When the recording has the actual pose (`Field/Truth`, from the simulator with `--sim-camera`), it gives the position error (RMS) of odometry alone, the starting settings, and the what-if. Otherwise it says how far the what-if path moves from the starting path.
+- **NEES** (simulator recordings only): how sure the estimator is of its pose compared with its real error, averaged over the run. About 3 is right for x, y, and heading. Much higher means it is surer than its error shows, so try larger odometry std devs; much lower means it is less sure than it needs to be, so try smaller ones. The actual pose of a real robot is not known exactly, so it is not computed there.
+- A table of the frames per decision for **Starting** and **What-if**, with the **Change**. **By JUMP recovery** counts the accepted frames that the jump gate's recovery let through.
+- The field, with the odometry only, the actual pose when there is one, and the starting and what-if paths, and a plot over time: the position error when there is an actual pose, else each path's distance from odometry.
+
+The replay always runs in Shadow. When the robot's estimator was in Apply, its odometry already holds the robot's corrections, and the what-if adds its own on top, so the section warns you: record in Shadow for a clean comparison. A simulator recording uses each camera frame at the loop it was made in. A robot recording places each frame at its capture time when it has one, else at the time it arrived; a frame's tag range is the nearest tag's, the one range the camera publishes.
+
+To try it with no robot, record a simulator run (see [Try it with no robot](vision.md#try-it-with-no-robot)). Start the simulator with `--sim-camera --odometry-error typical`, or raise `Sim/odometryDrift`, so the odometry has errors for vision to correct.

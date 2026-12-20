@@ -1,0 +1,189 @@
+/* The Replay what-if under a recording (FusionReplay.tsx, item 11 S37).  Wraps from two columns to one on narrow
+   windows; every text block may wrap, so nothing is clipped from 1000 px wide to 4K. */
+.rec-fusion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.rec-fusion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2, 8px);
+  row-gap: 4px;
+  min-width: 0;
+}
+.rec-fusion-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.rec-fusion-head .hint {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rec-fusion-head .btn {
+  gap: 6px;
+}
+.rec-fusion-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+}
+.rec-fusion-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.rec-fusion-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px 20px;
+  align-items: start;
+  min-width: 0;
+}
+.rec-fusion-settings,
+.rec-fusion-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.rec-fusion-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rec-fusion-group legend,
+.rec-fusion-sub {
+  padding: 0;
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rec-fusion-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+}
+.rec-fusion-field {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between; /* inputs line up when a label wraps */
+  gap: 3px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.rec-fusion-field > span:first-child {
+  overflow-wrap: anywhere;
+}
+.rec-fusion-field .input,
+.rec-fusion-field .select {
+  width: 100% !important;
+  min-width: 0;
+}
+.rec-fusion-wide {
+  grid-column: 1 / -1;
+}
+.rec-fusion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rec-fusion-actions .btn {
+  gap: 6px;
+}
+.rec-fusion-summary {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.rec-fusion-counts .table td,
+.rec-fusion-counts .table th {
+  padding: 6px 10px;
+}
+.rec-fusion-counts .num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.rec-fusion-counts tbody th {
+  position: static;
+  background: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+.rec-fusion-counts tbody tr:last-child th {
+  border-bottom: 0;
+}
+.rec-fusion-counts .rec-fusion-subrow th {
+  padding-left: 24px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.rec-fusion-map,
+.rec-fusion-over {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.rec-fusion-map svg {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1 / 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.rec-fusion-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.rec-fusion-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rec-fusion-legend svg {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 8px;
+  border: 0;
+  background: none;
+  aspect-ratio: auto;
+}

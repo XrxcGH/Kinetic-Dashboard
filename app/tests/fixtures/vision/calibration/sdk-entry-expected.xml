@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Calibrations>
+    <!-- Synthetic camera, calibrated with MRCAL -->
+    <Camera vid="0x1234" pid="0x0ABC">
+        <Calibration
+            size="640 480"
+            focalLength="612.5f, 611.9f"
+            principalPoint="322.4f, 238.7f"
+            distortionCoefficients="0.0812, -0.1934, 0.00042, -0.00031, 0.0571, 0.0012, -0.0021, 0.0034"
+            />
+    </Camera>
+</Calibrations>

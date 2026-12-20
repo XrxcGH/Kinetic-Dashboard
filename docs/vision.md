@@ -1,6 +1,6 @@
 # Vision
 
-How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It also covers the tools that use vision: fusing it with odometry, the accuracy test, the tag map, the Color tuner, camera video in recordings, and the Frame library. It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
+How Kinetic works with a Limelight 3A or a USB webcam: what the rules allow, what the **Vision** page shows, and the conventions behind the numbers (MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and decimation). It also covers the tools that use vision: fusing it with odometry, the accuracy test, the tag map, the Color tuner, camera video in recordings, the Frame library, frame runs, and the calibration check. Distance sensors drawn on the field are here too ([Range sensors](#range-sensors)). To aim a turret, the drivetrain, or an intake at what the camera sees, see [Vision-driven mechanisms](vision-mechanisms.md). It is for any FTC team. Your robot code sends the values; see [Robot library API](robot-api.md#vision) for the calls.
 
 Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools stop in competition mode (see [Competition mode](#competition-mode)).
 
@@ -15,12 +15,15 @@ Kinetic is a practice, test-day, and pit tool. Streams and the Limelight tools s
 - [Camera pose](#camera-pose)
 - [Fusing vision with odometry](#fusing-vision-with-odometry)
 - [The fusion card](#the-fusion-card)
+- [Range sensors](#range-sensors)
 - [Tools](#tools)
 - [Accuracy test](#accuracy-test)
 - [Tag map](#tag-map)
 - [Color tuner](#color-tuner)
 - [Camera video and the frame library](#camera-video-and-the-frame-library)
+- [Frame runs](#frame-runs)
 - [Calibration](#calibration)
+- [Calibration check](#calibration-check)
 - [Exposure and gain](#exposure-and-gain)
 - [Decimation](#decimation)
 - [Competition mode](#competition-mode)
@@ -70,7 +73,7 @@ A camera picture goes from the camera, through the robot, to the laptop over the
 
 | Card | What it shows | When it appears |
 |---|---|---|
-| **Tools** | One button for each of the [tools](#tools): **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner** | Always, even with the robot off |
+| **Tools** | One button for each of the [tools](#tools): **Tag map**, **Accuracy test**, **Frame library**, **Color tuner**, **Frame runs**, and **Calibration check** | Always, even with the robot off |
 | **Limelight** | The Limelight's temperature, CPU use, frame rate, and active pipeline; the **Pipelines** list with a **Switch** button; **Live results** (target found, tx, ty, latency, the Limelight's own robot pose, and a table of the AprilTags it sees); **Capture snapshot**; and buttons for the Limelight's web pages and camera stream | The robot has a Limelight (a camera or `Limelight/` topics, or a Limelight 3A in the hardware configuration), and in competition mode too, to say its proxy is off |
 | **MegaTag and odometry** | A map of the robot near itself or on the whole field with the MegaTag 1, MegaTag 2, and odometry poses, and a chart of each camera pose's position error against odometry. With no camera pose from the robot, it says why and what sends one (see [MegaTag 1 and MegaTag 2](#megatag-1-and-megatag-2)) | The robot has a Limelight |
 | **Cameras** | Each camera with its caps and live counters, the total data rate and its warning, and the one-viewer advice | The robot lists a camera or sends a vision topic |
@@ -216,6 +219,8 @@ A frame that is accepted pulls the fused pose toward vision by a gain per axis: 
 
 **Topics.** `send()` publishes `Field/<name>` (role `fusedPose`), `<name>/decision` (role `visionDecision`), `<name>/correction` (the correction this loop, `[dx, dy, dHeading]`, shown in both modes), `<name>/counts` (one count per decision), `<name>/mode` (`shadow` or `apply`), and `<name>/stdDevs` (`[vision x, y, heading, odometry x, y, heading]` in inches and radians). The list is in [Vision topics](protocol.md#vision-topics). In competition mode the math still runs and nothing is published.
 
+**Try other settings on a recording.** Before you change the std devs or a gate in your code, the recording viewer's [Vision fusion what-if](logs-replay.md#vision-fusion-what-if) reruns the estimator on a recording with the values you change and compares the fused path and the frames per decision. It also has a chi-square gate to try, which the robot's estimator does not have yet.
+
 ## The fusion card
 
 The Fusion card on the Vision page reads those topics for each estimator the robot runs. It reads topics only, so it asks the robot for nothing.
@@ -229,9 +234,45 @@ The Fusion card on the Vision page reads those topics for each estimator the rob
 
 With no estimator on the robot, the card does not show. A robot library older than the one that sends `<name>/mode` and `<name>/stdDevs` shows **Not reported** for them: update the library. The simulator runs an estimator in Shadow, so the card works with no robot: start it with `--sim-camera` and raise `Sim/odometryDrift` to watch the counts move.
 
+## Range sensors
+
+A distance sensor (time of flight, ultrasonic, or any sensor that measures a straight line) can show on the [Field widget](widgets.md) as a line from the sensor to the point it measured. That makes it easy to see what the sensor is looking at: a wall, a game element, or your own robot's arm. `KineticRangeSensor` draws it for you. Tell it once where the sensor sits on the robot, then give it the robot pose each loop and either the reading your code uses or the reason it does not:
+
+```java
+KineticRangeSensor front = new KineticRangeSensor("Front distance")
+        .mount(7, 0, 0)          // 7 in ahead of the robot's center, 0 in to the left, pointing forward
+        .maxRangeIn(48);         // optional: draw a rejected reading as a dashed line this long
+
+// every loop:
+double d = frontSensor.getDistance(DistanceUnit.INCH);
+if (d < 48) {
+    front.reading(d);
+} else {
+    front.reject("Out of range");    // your words, shown as you wrote them
+}
+Pose p = follower.getPose();
+front.robotPose(p.getX(), p.getY(), p.getHeading()).send();
+```
+
+**Mount.** `mount(forwardIn, leftIn, facingDeg)` is measured from the point your robot pose describes, usually the robot's center. The angle is in degrees, counter-clockwise from the robot's front: 0 points forward, 90 left, 180 back, and -90 right. The robot pose is in inches with the heading in radians, the way Pedro Pathing and Road Runner report it. Call `frame("ftc")` when your poses are in the FTC frame (see [Field frames](robot-api.md#field-frames)).
+
+**The reason is yours.** Kinetic never decides whether a reading is good. Your code checks it (too far, too close, a sudden jump, or the sensor sees your own mechanism) and calls `reject(...)` with a short reason, and Kinetic shows that text as you wrote it. Keep it to a few words, since it is drawn on the field.
+
+**What the Field widget shows.**
+
+| Your call | Drawing |
+|---|---|
+| `reading(d)` | A solid line from the sensor to the measured point, with a small circle there |
+| `reject(reason)` with `maxRangeIn` | A dashed line as long as the maximum range, with the reason at its end |
+| `reject(reason)` without `maxRangeIn` | The reason at the sensor |
+
+A rejected reading is dashed, so it reads differently from a good one without relying on color. The drawing uses the Field widget's default color; `color("#rrggbb")` picks another. Nothing is drawn until the first `robotPose(...)`, and the drawing is sent again only when it changes.
+
+**Topics.** `send()` publishes `<name>/valid` (true after a reading, false after a rejection), `<name>/distanceIn` (in inches, only after a reading), `<name>/reason` (your text, or empty after a reading), and the drawing `Field/<name>`. Plot `<name>/distanceIn` on a graph to watch the sensor's noise. In your own code, `hitX()` and `hitY()` give the field point of the latest reading. The name must differ from your camera and pose estimator names, because a name is one set of topics. In competition mode nothing is published, and `hitX()` and `hitY()` still work.
+
 ## Tools
 
-The **Tools** card at the top of the Vision page has a button for each tool, each with one short line that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, and **Color tuner**.
+The **Tools** card at the top of the Vision page has a button for each tool, each with one short line that says what it does. They open as dialogs and work with the robot off, except where a tool needs a live camera or vision pose (each section says so). In order: **Tag map**, **Accuracy test**, **Frame library**, **Color tuner**, [Frame runs](#frame-runs), and [Calibration check](#calibration-check).
 
 ## Accuracy test
 
@@ -241,8 +282,9 @@ The **Tools** card at the top of the Vision page has a button for each tool, eac
 2. **Marks for tag** lists 4 marks by default: 24 and 72 inches from the tag, at 0 and 30 degrees, each in floor words such as "24 in straight out from tag 12, facing it". **More marks** adds 48 and 96 inches. Under **Details**, set your own **Distances (in)**, **Angles off the tag (°)**, and **Samples per mark** (30 by default, 5 to 500), and see each mark's x, y, and heading. The test holds up to 24 marks.
 3. Put the robot on a mark with its center over the spot and facing the tag, then press **Record in 5 s** on its row and step out of the camera's view. Any key or a click cancels the countdown. When it ends, Kinetic waits until the vision pose holds still for 1 second, records, plays a sound, and selects the next mark; **Esc** or **STOP** stops it, and nothing is kept for that mark. In the simulator, drive the robot onto the mark first. A badge says whether the vision pose is current, and **Record in 5 s** stays off, with **Waiting for a vision pose** beside the selected mark's button, until a current vision pose arrives.
 4. Each mark gets a row in **Results**: the **Samples** kept out of the frames taken, the **Dropout** (frames with no valid vision pose), the **Bias** (the mean vision pose minus the mark), the **Std dev** (its spread), and the **Expected error (estimate)**, a pinhole estimate from 1 pixel of tag size and 1 degree of bearing. It is an estimate, not a measurement. A mark with fewer than 5 samples says **Too few**: press **Record again in 5 s**.
-5. **Suggested estimator std devs** gives x, y, and heading from the marks, with a `visionStdDevs` line to **Copy** into your code. Each mark's error is divided by the estimator's distance factor before they are averaged, so the suggestion fits one tag in view; the estimator scales it for two or more tags.
-6. **Export CSV** saves the table. **Clear results** starts over.
+5. **Suggested estimator std devs** gives x, y, and heading from the marks, with a `visionStdDevs` line to **Copy** into your code. Each mark's error is divided by the estimator's distance factor, 1 + d²/kd, before they are averaged, so the suggestion fits one tag in view; the estimator scales it for two or more tags.
+6. **Distance scale** says which kd the suggestion used. When the marks' distances span at least 12 inches and the error grows with distance the way the estimator's model expects, Kinetic fits kd from the marks' position error against d². The line then gives the fitted kd and the marks it came from, and the code holds a second line, `distanceScaleIn2(...)`. Copy both lines together, because the std devs were worked out with that kd. Otherwise the line keeps the estimator's default (46,500 in²) and says why: the marks need two distances at least 12 inches apart, the error did not grow with distance, or it grew faster than the model allows (record a mark closer to the tag, or record again).
+7. **Export CSV** saves the table. Its suggestion columns end with `kd_in2` and `kd_source`, which reads `fit` for a fitted kd and `default` for the default. **Clear results** starts over.
 
 Positions are in Kinetic's FTC frame, in inches from the field center. A camera pose that is a few degrees off shows up here as a bias that grows with distance: fix [Camera pose](#camera-pose) before you trust the std devs.
 
@@ -283,6 +325,17 @@ The color tuner does not save anything on the robot: use **Keep on robot** and *
 
 Each frame shows its time, camera, recording, size, and the values the robot sent at that moment (the key ones first, then **All values**). **Save picture** saves one image, **Remove** drops a frame, **Export** writes the whole library as one JSON file with the pictures inside, and **Clear all** empties it after asking. The library keeps the newest 100 frames in memory until you close the app, so export first to keep them.
 
+## Frame runs
+
+**Frame runs** runs a color threshold on saved frames, so you can check one set of bounds against many pictures at once (different lighting, distances, and backgrounds) instead of the one live picture the Color tuner shows. It works with the robot off, and it sends nothing to the robot.
+
+1. **Frames from.** **Frame library** uses the library's frames that have a picture (**Open frame library** adds more). **Recording** pulls 1 to 50 frames, spread evenly, from a recording with camera video (desktop app only), without adding them to the library.
+2. **Threshold.** The settings are the Color tuner's: **HSV** or **YCrCb**, two ranges for red in HSV, the bounds of each channel, a region, and the **Cleanup** (opening removes specks, closing fills holes, with 3 by 3 steps). The region is x, y, width, and height in the frame's pixels; a frame of another size uses the same share of its picture. **Read from robot** loads the robot's tunables named `lower`, `upper`, and `roi`, the same way the Color tuner finds them. When the robot has them, the dialog reads them once by itself.
+3. **Results.** The selected frame shows its picture with every blob outlined (the 20 largest numbered) and its mask, with a table of the 50 largest blobs: **Area**, **Density**, **Aspect**, **Circularity**, and **Center**. They are the stats the SDK's color blob locator gives: the contour area, the area over the convex hull's, the long side over the short side of the fitted box (**n/a** for a line one pixel wide), and 4π times the area over the perimeter squared. Every frame runs in the background once the settings stop changing, and the frame list shows each one's blob count.
+4. **Export for VisionBench** writes a new folder named `Kinetic frame run` with the date and time: the frames as they were recorded (`frame-001.png` or `.jpg`, and so on), `kinetic-frame-run.json` (the settings, the tunable values, and each frame's blob stats), and `README.txt`. The README says how to use the frames as image sources in VisionBench, and has Java field lines with the values to paste into your pipeline, so its tunable fields start where you left them. In a browser, the files download one by one instead, up to 30.
+
+Kinetic runs the frames on the laptop from the saved pictures, so the result is close to what the robot sees but not the same (see the Color tuner's [mask preview](#color-tuner)). Opening the export in VisionBench has not been checked yet.
+
 ## Calibration
 
 A camera's calibration (its focal length and lens distortion) decides how accurate a tag's distance and angles are. A webcam's size and lens vary from unit to unit.
@@ -291,7 +344,32 @@ A camera's calibration (its focal length and lens distortion) decides how accura
 - To make your own, use free tools on your laptop: [MRCAL](https://mrcal.secretsauce.net/) or [3DF Zephyr](https://www.3dflow.net/). The [FTC camera calibration guide](https://ftc-docs.firstinspires.org/en/latest/programming_resources/vision/camera_calibration/camera-calibration.html) shows how to give the result to the SDK.
 - The Limelight has its own calibration tool in its web page, with a printed ChArUco board.
 
-Kinetic does not calibrate a camera in this version.
+Kinetic does not calibrate a camera in this version. It checks a webcam calibration you made, and writes it in the SDK's format: see [Calibration check](#calibration-check).
+
+## Calibration check
+
+**Calibration check** reads a webcam calibration, checks its numbers, and writes the entry the FTC SDK reads. It works with the robot off. Kinetic checks a calibration; it does not make one.
+
+1. **Open file** or paste the text: an MRCAL camera model (`.cameramodel`), an SDK calibration XML file, or the values from a 3DF Zephyr calibration. When the file does not give the image size, enter the **Width** and **Height** the camera was calibrated at. An SDK file with several entries gets an **Entry** picker, one per camera and image size. Notes say what was left out, such as MRCAL's thin-prism terms, which the SDK has no place for.
+2. Enter what the file may not hold: the **Reprojection error** your calibration tool reported (it replaces one the file gives), and any of the **Datasheet field of view** values (horizontal, vertical, or diagonal, for the same image size).
+3. Read the checks. Each has a badge with an icon and a word (**Pass**, **Warning**, **Fail**, or **Not checked**), and one line above them sums them up. A **Values** table shows the size, fx and fy, cx and cy, the distortion, and the field of view the values give.
+
+| Check | What it looks at |
+|---|---|
+| **Values** | The focal lengths are above 0 and the principal point is inside the image. When they are not, the calibration fails and the other checks are not run. |
+| **Reprojection error** | Under 1 pixel is good. Higher: take more images, sharper and at more angles, and calibrate again. |
+| **Field of view** | Within about 10 degrees of the datasheet. Further off usually means a calibration for another camera or another image size. |
+| **Principal point** | Within 5% of the width and height from the image center. |
+| **Aspect (fx / fy)** | From 0.99 to 1.01, since webcam pixels are square. |
+| **SDK default** | Warns when fx and fy are both 578.272, the values the SDK uses when it has no calibration for the camera and image size. Tag distances are off until you add a calibration. |
+
+Only values that cannot be used fail; everything else is a warning to read before you use the calibration.
+
+**SDK entry.** Enter the camera's **Vendor id** and **Product id** (filled in from an SDK file). On Windows, Device Manager shows them in the camera's hardware ids (VID and PID). **Copy entry** copies the `<Camera>` entry to paste into a calibration file you already have, and **Save file** saves a whole calibration file named `webcam-calibration-<vid>-<pid>-<w>x<h>.xml` (the ids, then the image width and height in pixels). Upload that file on the Control Hub's Manage page; the SDK then uses it when the camera streams at that size. Both buttons stay off, and the **SDK entry** section says why, while the values cannot be used or an id is not valid. Warnings do not block them.
+
+Kinetic's wording for the upload step, and whether the Manage page takes a file with this name, have not been checked on a Control Hub yet. If the upload refuses the file, follow the [FTC camera calibration guide](https://ftc-docs.firstinspires.org/en/latest/programming_resources/vision/camera_calibration/camera-calibration.html).
+
+For a Limelight, use the calibration tool in its web page: the calibration check does not read a Limelight's calibration in this version.
 
 ## Exposure and gain
 
@@ -316,13 +394,16 @@ Turn it on and off as described in [Competition mode](robot-api.md#competition-m
 
 ## Try it with no robot
 
-The simulator plays a demo Limelight whose results come from its camera's geometry: it reports the goal's tags that the camera would see from where the robot is (in front of it, inside the image, in range, facing the lens, and large enough), with their tx, ty, and ta. Start it with `--sim-camera` to add the per-detection values and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; and `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct. The simulator also answers the Limelight card's requests with a fake Limelight, runs a pose estimator in Shadow (the Fusion card), and, with `--sim-camera`, plays a `Webcam` camera for the Color tuner. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
+The simulator plays a demo Limelight whose results come from its camera's geometry: it reports the goal's tags that the camera would see from where the robot is (in front of it, inside the image, in range, facing the lens, and large enough), with their tx, ty, and ta. Start it with `--sim-camera` to add the per-detection values and publish a second MegaTag pose; `--tag-layout` puts the tags where a layout file says; `Sim/odometryDrift` makes the odometry drift so a pose estimate has something to correct; and `--odometry-error typical` (or `calibrated` or `rough`) makes the odometry err the way dead wheels and an IMU do, growing with distance and turning. With `--sim-camera`, `Field/Truth` gives the true pose. The simulator also answers the Limelight card's requests with a fake Limelight, runs a pose estimator in Shadow (the Fusion card), and, with `--sim-camera`, plays a `Webcam` camera for the Color tuner. A recording of a simulator run started with `--sim-camera` gives the [Vision fusion what-if](logs-replay.md#vision-fusion-what-if) the true pose to compare with. The flags are in the simulator section of the library README (`robot/README.md` in the repository).
 
 The [3D Field](field-3d.md) page checks a camera's placement against what it reports: **Camera check** compares the predicted and measured tx and ty for each tag in view, **Camera view** shows what the camera should see, and the **View cone** switch draws each camera's view on the field.
 
 ## Not in this version
 
 - A webcam's image through the robot (see [Streams and bandwidth](#streams-and-bandwidth)).
-- A calibration check for a camera (see [Calibration](#calibration)).
+- Making a calibration: the [Calibration check](#calibration-check) checks one you made with another tool.
+- Reading a Limelight's calibration into the calibration check. For now, check a Limelight with the calibration tool in its web page.
+- A chi-square gate in the robot's `KineticPoseEstimator`: the gate in the [Vision fusion what-if](logs-replay.md#vision-fusion-what-if) runs only in the app, to see what it would do.
+- Range sensors in the 3D Field, in the simulator, or in the pose estimator (see [Range sensors](#range-sensors)).
 
 Kinetic reads the poses you send and never moves your robot: applying a correction from the estimator is your code's call (see [Fusing vision with odometry](#fusing-vision-with-odometry)).

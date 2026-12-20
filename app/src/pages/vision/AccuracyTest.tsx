@@ -53,6 +53,8 @@ import {
   DEFAULT_DISTANCES_IN,
   DEFAULT_SAMPLES,
   DISTANCE_RANGE_IN,
+  ESTIMATOR_KD_IN2,
+  FIT_MIN_SPAN_IN,
   FRAMES_PER_SAMPLE_LIMIT,
   MAX_MARKS,
   MIN_SAMPLES,
@@ -62,12 +64,16 @@ import {
   buildMarks,
   classifyFrame,
   distanceFactor,
+  distanceScaleSnippet,
   expectedError,
+  fitDistanceScale,
   markOnField,
   markStats,
   parseNumberList,
   stdDevSnippet,
   suggestStdDevs,
+  suggestionKd,
+  type DistanceScaleFit,
   type FrameSample,
   type Mark,
   type MarkStats,
@@ -286,6 +292,21 @@ const liveKey = (r: LiveReading) =>
 // ------------------------------------------------------------------------------------------------ formatting
 
 const fmt = (v: number, d = 1) => (Number.isFinite(v) ? (Number(v.toFixed(d)) + 0).toFixed(d) : '–');
+/** A distance scale in words: "46,500 in²". */
+export const kdWords = (kdIn2: number) => `${kdIn2.toLocaleString('en-US')} in²`;
+
+/** The distance-scale line under the suggestion: the fitted kd, or the default and why there is no fit. */
+export function fitWords(fit: DistanceScaleFit): string {
+  if (fit.ok) {
+    const at = `${fit.marks} mark${fit.marks === 1 ? '' : 's'} at ${fit.distances} distances`;
+    return `Distance scale: kd ${kdWords(fit.kdIn2)}, fitted from ${at} (the default is ${kdWords(ESTIMATOR_KD_IN2)}).`;
+  }
+  const keep = `Distance scale: the default, kd ${kdWords(ESTIMATOR_KD_IN2)}.`;
+  if (fit.problem === 'flat') return `${keep} The error did not grow with distance at these marks, so there is no scale to fit.`;
+  if (fit.problem === 'steep')
+    return `${keep} The error grew faster with distance than the estimator's model allows, so no fit is suggested. Record a mark closer to the tag, or record again.`;
+  return `${keep} Record marks at two distances at least ${FIT_MIN_SPAN_IN} in apart to fit your own.`;
+}
 const deg = (r: number) => (r * 180) / Math.PI;
 
 interface StatusView {
@@ -631,7 +652,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
     return out;
   }, [marks, byMark]);
   const results = useMemo(() => marks.filter((m) => stats[m.id]).map((m) => ({ mark: m, stats: stats[m.id] })), [marks, stats]);
-  const suggestion = useMemo(() => suggestStdDevs(results), [results]);
+  const fit = useMemo(() => fitDistanceScale(results), [results]);
+  const kd = suggestionKd(fit);
+  const suggestion = useMemo(() => suggestStdDevs(results, kd), [results, kd]);
   const byMarkRef = useRef(byMark);
   byMarkRef.current = byMark;
   const allDone = marks.length > 0 && marks.every((m) => stats[m.id]?.enough);
@@ -647,7 +670,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
 
   const exportCsv = () => {
     if (!tag || !results.length) return;
-    const text = accuracyCsv(layout.name, tag.id, marks, stats, suggestion);
+    const text = accuracyCsv(layout.name, tag.id, marks, stats, suggestion, kd, fit.ok);
     saveTextFile(`vision-accuracy-tag${tag.id}-${fileStamp()}.csv`, text, [{ name: 'CSV', extensions: ['csv'] }], 'text/csv').then(
       (path) => {
         if (path) notify(path === 'download' ? 'Downloaded the accuracy test CSV.' : `Saved ${path}.`, 'ok');
@@ -655,12 +678,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
       (e) => notifyError('Could not save the CSV file', e),
     );
   };
-  const snippet = suggestion ? stdDevSnippet(suggestion) : '';
+  const snippet = suggestion ? [stdDevSnippet(suggestion), ...(fit.ok ? [distanceScaleSnippet(fit.kdIn2)] : [])].join('\n') : '';
   const copySnippet = () => {
     if (!snippet) return;
     navigator.clipboard.writeText(snippet).then(
-      () => notify('Copied the visionStdDevs line.', 'ok'),
-      (e) => notifyError('Could not copy the line', e),
+      () => notify(fit.ok ? 'Copied the visionStdDevs and distanceScaleIn2 lines.' : 'Copied the visionStdDevs line.', 'ok'),
+      (e) => notifyError(fit.ok ? 'Could not copy the lines' : 'Could not copy the line', e),
     );
   };
 
@@ -1039,6 +1062,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                     x {suggestion.xIn} in, y {suggestion.yIn} in, heading {suggestion.headingRad} rad, from {suggestion.marks} mark
                     {suggestion.marks === 1 ? '' : 's'}.
                   </p>
+                  <p className="vp-acc-note" data-vp="accuracy-fit">
+                    {fitWords(fit)}
+                  </p>
                   <div className="vp-acc-code">
                     <code className="mono">{snippet}</code>
                     <button type="button" className="btn small" onClick={copySnippet}>
@@ -1050,9 +1076,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
                 <p className="hint vp-acc-note">Record at least one mark with {MIN_SAMPLES} or more samples to get a suggestion.</p>
               )}
               <p className="hint vp-acc-note">
-                Each mark&apos;s error (bias and std dev together) is divided by the estimator&apos;s distance factor, 1 + d²/kd with kd =
-                46,500 in² ({fmt(distanceFactor(60), 2)} at 60 in), using the mark&apos;s distance as the tag range; the suggestion is
-                their root mean square, for one tag in view. The estimator scales it by multiTagScale when it sees two or more tags.
+                Each mark&apos;s error (bias and std dev together) is divided by the estimator&apos;s distance factor, 1 + d²/kd, using the
+                mark&apos;s distance as the tag range; the suggestion is their root mean square, for one tag in view. The estimator scales
+                it by multiTagScale when it sees two or more tags. The distance scale kd is fitted from the marks&apos; position error
+                against d² when their distances span at least {FIT_MIN_SPAN_IN} in and the error grows with distance as the model
+                expects; otherwise it is the default,{' '}
+                {`${kdWords(ESTIMATOR_KD_IN2)} (a factor of ${fmt(distanceFactor(60), 2)} at 60 in).`}
               </p>
             </section>
           </>
