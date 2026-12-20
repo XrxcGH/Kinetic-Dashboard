@@ -720,6 +720,7 @@ public final class SimHost implements AutoCloseable {
             forward(k -> k.onOpModePreInit(opMode));
             String name = name();
             if (name == null || opMode == null) return;
+            binder.resetOffMapForOpMode(); // FIRST resets the hardware map's devices at INIT; these are not in it
             lastOpMode = name;
             current = opMode;
             // a linear OpMode's telemetry.update() is a yield point through the desktop SDK's SimTelemetry, which stays

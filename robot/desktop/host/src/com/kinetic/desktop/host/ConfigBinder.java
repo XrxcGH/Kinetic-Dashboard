@@ -90,6 +90,8 @@ public final class ConfigBinder implements MissingDevices.Resolver {
     private final SimHardware hardware;
     private final HardwareMap map;
     private final List<SimHardware> created = new ArrayList<SimHardware>();
+    /** Hardware whose controllers are not in the hardware map (created devices' and Servo Hubs' hubs), reset by the host. */
+    private final List<SimHardware> offMap = new ArrayList<SimHardware>();
     private final Set<String> notBuilt = new LinkedHashSet<String>();
     private final Map<String, String> notices = new LinkedHashMap<String, String>();
     private final List<String> pending = new ArrayList<String>();
@@ -433,6 +435,7 @@ public final class ConfigBinder implements MissingDevices.Resolver {
                 else put(map, d.name(), built);
             }
             hardware.absorb(sim);
+            offMap.add(sim);
             notice("servohub:" + h.name(), "The Servo Hub \"" + h.name() + "\" is not simulated yet as its own device;"
                     + " its servo ports are simulated as on a REV hub.");
         }
@@ -606,9 +609,51 @@ public final class ConfigBinder implements MissingDevices.Resolver {
         return out;
     }
 
-    /** Marks a created device's hubs hidden: no idle current of their own, and Control Hub call costs (SimPhysics). */
-    private static void hide(SimHardware sim) {
-        for (SimHub h : sim.hubs().values()) h.setHidden(true);
+    /**
+     * Marks a created device's hubs hidden: no idle current of their own, and Control Hub call costs (SimPhysics). Their
+     * bulk caching follows the configured hub the device would sit on (the Control Hub, else the first configured hub),
+     * so its reads ride in that hub's bulk reads, and the host resets them at each OpMode's INIT as FIRST resets the map.
+     */
+    private void hide(SimHardware sim) {
+        SimHub leader = configuredHub();
+        for (SimHub h : sim.hubs().values()) {
+            h.setHidden(true);
+            h.follow(leader);
+        }
+        synchronized (this) {
+            offMap.add(sim);
+        }
+    }
+
+    /** The Control Hub, else the first configured hub; null when the configuration has none. */
+    private SimHub configuredHub() {
+        SimHub first = null;
+        for (Map.Entry<String, SimHub> e : hardware.hubs().entrySet()) {
+            SimHub h = e.getValue();
+            if (h.hidden() || hardwareOf(e.getKey()) != null) continue; // a created device's or a Servo Hub's hub
+            if (hardware.module(e.getKey()).getModuleAddress() == SimHardwareBuilder.CONTROL_HUB_ADDRESS) return h;
+            if (first == null) first = h;
+        }
+        return first;
+    }
+
+    private SimHardware hardwareOf(String hubName) {
+        synchronized (this) {
+            for (SimHardware s : offMap) if (s.hubs().containsKey(hubName)) return s;
+        }
+        return null;
+    }
+
+    /**
+     * As FIRST resets every device in the hardware map at an OpMode's INIT (motors float at 0, servos off, bulk caching
+     * OFF): the same for the hardware the map does not hold, the created devices' and the Servo Hubs' hubs.
+     */
+    public void resetOffMapForOpMode() {
+        List<SimHardware> all;
+        synchronized (this) {
+            all = new ArrayList<SimHardware>(offMap);
+        }
+        for (SimHardware s : all) s.resetForOpMode();
     }
 
     private static HardwareDevice deviceNamed(SimHardware sim, String name) {

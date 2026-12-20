@@ -71,6 +71,9 @@ public final class SimHub {
     private volatile String firmwareVersion = "HW: 20, Maj: 1, Min: 8, Eng: 2";
     private final List<String> warnings = Collections.synchronizedList(new ArrayList<String>());
     private volatile boolean hidden;
+    /** The configured hub a hidden hub's devices would sit on: its bulk caching mode and cache clears apply here too. */
+    private volatile SimHub leader;
+    private final List<SimHub> followers = new java.util.concurrent.CopyOnWriteArrayList<SimHub>();
 
     public SimHub(int address) {
         this.address = address;
@@ -93,6 +96,24 @@ public final class SimHub {
         this.hidden = hidden;
     }
 
+    /**
+     * Makes this (hidden) hub follow {@code configured}, the hub its devices would sit on on a robot: this hub uses that
+     * hub's bulk caching mode, drops its cache when that hub's is cleared or caching turns OFF, and its bulk reads cost
+     * no call of their own (on a robot the values come in that hub's bulk read). Null stops following.
+     */
+    public void follow(SimHub configured) {
+        SimHub old = leader;
+        if (old != null) old.followers.remove(this);
+        leader = configured == this ? null : configured;
+        if (leader != null) leader.followers.add(this);
+        clearBulkCache();
+    }
+
+    /** The hub this one follows, or null. */
+    public SimHub leader() {
+        return leader;
+    }
+
     // ------------------------------------------------------------------------------------------------ bulk reads
 
     public void addBulkSource(BulkSource source) {
@@ -101,7 +122,10 @@ public final class SimHub {
         }
     }
 
+    /** The bulk caching mode in effect: the followed hub's, when this hub follows one. */
     public LynxModule.BulkCachingMode bulkCachingMode() {
+        SimHub l = leader;
+        if (l != null) return l.bulkCachingMode();
         synchronized (cacheLock) {
             return mode;
         }
@@ -114,12 +138,14 @@ public final class SimHub {
             if (m == LynxModule.BulkCachingMode.OFF) clearCacheLocked();
             mode = m;
         }
+        if (m == LynxModule.BulkCachingMode.OFF) for (SimHub f : followers) f.clearBulkCache();
     }
 
     public void clearBulkCache() {
         synchronized (cacheLock) {
             clearCacheLocked();
         }
+        for (SimHub f : followers) f.clearBulkCache();
     }
 
     private void clearCacheLocked() {
@@ -136,9 +162,10 @@ public final class SimHub {
         }
         for (BulkSource s : list) s.snapshot(snapshot);
         bulkReads++;
-        call("bulk read");
+        LynxModule.BulkCachingMode m = bulkCachingMode();
+        if (leader == null) call("bulk read"); // a follower's values come in its configured hub's bulk read
         synchronized (cacheLock) {
-            if (mode != LynxModule.BulkCachingMode.OFF) {
+            if (m != LynxModule.BulkCachingMode.OFF) {
                 cache = snapshot;
                 readFromCache.clear();
             }
@@ -152,6 +179,7 @@ public final class SimHub {
      */
     public Object read(String key, java.util.concurrent.Callable<Object> fresh) {
         Map<String, Object> c;
+        LynxModule.BulkCachingMode mode = bulkCachingMode();
         synchronized (cacheLock) {
             if (mode == LynxModule.BulkCachingMode.OFF) {
                 c = null;
