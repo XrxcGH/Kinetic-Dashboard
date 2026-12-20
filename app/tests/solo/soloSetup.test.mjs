@@ -89,7 +89,7 @@ test('Run tests uses the clear floor only while the distance field is empty; a t
   assert.match(run, /opts: \{ variant, distanceIn: numOrUndef\(distance\),/);
   // a lane that cannot fit the floor blocks START (it never runs the full default) until a distance is typed
   assert.match(run, /: laneIn === null && !typedDistance\.trim\(\)\s*\? laneDistanceReason\(test, variant, setup\?\.clearFloorIn\)\s*: null;/);
-  assert.match(run, /const blockedReason = gateReason \?\? nameProblem \?\? fieldProblem;/);
+  assert.match(run, /const blockedReason = gateReason \?\? turnReason \?\? nameProblem \?\? fieldProblem;/);
 });
 
 // ------------------------------------------------------------------------------------------------ Setup in one screen
