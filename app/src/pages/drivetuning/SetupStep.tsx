@@ -27,11 +27,13 @@ import { testSession, useTestSession } from '../../robot/testSession';
 import { pedro2Map, PROFILES, type Pedro2Mode } from '../../tuning/drive/profiles';
 import type { DetectResult } from '../../tuning/drive/detect';
 import { CornerDiagram } from './CornerDiagram';
-import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
+import { derivedCodeNote, initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
+import { useSetupResolution } from '../../lib/useSetupResolution';
+import { TEMPLATE_SELECTORS } from '../../lib/templateSetup';
 import { drivePage, useDrivePage } from './pageStore';
 import type { DriveGate } from './pageState';
 import { profileLabel, profileSwitchLosses } from './ProfilePicker';
-import type { ProfileId } from '../../tuning/drive/targetMap';
+import { kineticFollower, type ProfileId } from '../../tuning/drive/targetMap';
 import { SafetyCard } from './SafetyCard';
 import {
   CLEAR_FLOOR_CHOICES,
@@ -92,6 +94,15 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   // The full name list is open under More: the names that need a fix are then edited there, not twice.
   const [namesOpen, setNamesOpen] = useState(false);
   const formId = useId();
+  // A starter template whose Localizer.TYPE is `auto` (FB-L5): the robot's configuration decides, so say what was used.
+  const published = useSetupResolution(project?.dir);
+  const reported = published?.[TEMPLATE_SELECTORS.localizer];
+  const autoNote =
+    profile === 'template' && project?.templateLocalizer === 'auto'
+      ? typeof reported === 'string' && (LOCALIZER_KINDS as readonly string[]).includes(reported)
+        ? `Your template leaves the localizer to the robot, which reported ${LOCALIZER_LABELS[reported as DriveLocalizerKind]}.`
+        : "Your template leaves the localizer to the robot, which has not reported its choice yet. Pick the one it uses."
+      : null;
 
   // A setup to edit from the start; names fill in from the robot's configuration when it arrives.  A setup made before
   // the configuration arrived is made again from it (the localizer too: a Pinpoint on the robot), unless it was edited.
@@ -423,18 +434,29 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
             <span>Drive</span>
             <select className="select small" value={setup.drive} onChange={(e) => edit({ drive: e.target.value as DriveSetup['drive'] })}>
               <option value="mecanum">Mecanum (four wheels, strafes)</option>
+              {(kineticFollower(profile) || profile === 'measure' || setup.drive === 'xdrive') && <option value="xdrive">X-drive (omni wheels at 45°, strafes)</option>}
               <option value="tank">Tank (left and right sides)</option>
             </select>
           </label>
           <label className="dt-field">
             <span>Localizer</span>
-            <select className="select small" value={setup.localizer} onChange={(e) => edit({ localizer: e.target.value as DriveLocalizerKind, locNames: {} })}>
+            <select
+              className="select small"
+              value={setup.localizer}
+              onChange={(e) => edit({ localizer: e.target.value as DriveLocalizerKind, locNames: {} })}
+              aria-describedby={autoNote ? `${formId}-auto` : undefined}
+            >
               {LOCALIZER_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {LOCALIZER_LABELS[k]}
                 </option>
               ))}
             </select>
+            {autoNote && (
+              <span id={`${formId}-auto`} className="dt-field-hint" data-setup-auto-localizer>
+                {autoNote}
+              </span>
+            )}
           </label>
           <label className="dt-checkline">
             <input type="checkbox" checked={setup.usesImu} onChange={(e) => edit({ usesImu: e.target.checked })} />
@@ -465,6 +487,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
                         <td>{t.label ?? t.member}</td>
                         <td className="mono">
                           {valueText(codeValues[t.id])} {t.units && codeValues[t.id] !== undefined ? <span className="dt-units">{t.units}</span> : null}
+                          {derivedCodeNote(project, t, codeValues[t.id]) && <span className="dt-field-hint dt-derived-note">{derivedCodeNote(project, t, codeValues[t.id])}</span>}
                         </td>
                         <td className="dt-where">{codeWhere[t.id] ?? (project ? 'Not found' : '—')}</td>
                         <td>{APPLIES_SHORT[t.applies]}</td>

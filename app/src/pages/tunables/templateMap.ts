@@ -6,8 +6,12 @@
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
 import type { TargetEdit, TunableChange } from '@shared/ipc';
 import type { TunableField, TunableGroup } from '@shared/protocol';
+import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
 import type { TemplateProject, TemplateTarget } from '../../lib/templateProject.ts';
-import { targetEdit } from '../drivetuning/applyModel.ts';
+import {
+  derivedTicksNote, driveMotorProjectValues, effectiveTicks, isDerivedTicks, TEMPLATE_SELECTORS, type SetupProjectValue, type SetupValue,
+} from '../../lib/templateSetup.ts';
+import { getProjectValue, targetEdit } from '../drivetuning/applyModel.ts';
 
 /** Runtime kinds that name a Java field by its fully qualified path (class + "." + field). */
 const FIELD_RUNTIME = new Set(['staticField', 'nestedField']);
@@ -94,4 +98,76 @@ export function splitByMap(changes: readonly TunableChange[], project: TemplateP
 /** The key that ties a change to its preview result and back. */
 export function changeKey(c: Pick<TunableChange, 'className' | 'field'>): string {
   return `${c.className}#${c.field}`;
+}
+
+// ------------------------------------------------------------------------------------------------ the selection (FB-L5)
+
+/** The live values of the template's mapped fields, by target id (the robot sends its selectors as tunables). */
+export function tunableSetupValues(groups: readonly TunableGroup[], project: TemplateProject | null | undefined): Record<string, SetupValue> {
+  const out: Record<string, SetupValue> = {};
+  if (!project) return out;
+  for (const g of groups) {
+    for (const f of g.fields) {
+      const v = scalar(f.value);
+      const t = v === null ? null : mapTargetFor(f, project);
+      if (t && v !== null && !(t.id in out)) out[t.id] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * A derivable ticks field at 0 means "derive" (design 2.6): its description starts with what the robot runs (its
+ * published value, else the value derived from the selection here).  Other fields and groups are kept as they are.
+ */
+export function withDerivedNotes(
+  groups: TunableGroup[],
+  project: TemplateProject | null | undefined,
+  published: Readonly<Record<string, SetupValue>> | null | undefined,
+  motors: readonly CatalogMotor[],
+): TunableGroup[] {
+  if (!project) return groups;
+  const code = tunableSetupValues(groups, project);
+  let changedAny = false;
+  const out = groups.map((g) => {
+    let changed = false;
+    const fields = g.fields.map((f) => {
+      if (f.value !== 0) return f;
+      const t = mapTargetFor(f, project);
+      if (!t || !isDerivedTicks(t.id)) return f;
+      const note = derivedTicksNote(effectiveTicks(t.id, code, published, motors), t.units, (n) => String(Number(n.toPrecision(6))));
+      const own = typeof f.description === 'string' ? f.description.trim() : '';
+      changed = true;
+      return { ...f, description: own ? `${note} ${own}` : note };
+    });
+    if (!changed) return g;
+    changedAny = true;
+    return { ...g, fields };
+  });
+  return changedAny ? out : groups;
+}
+
+/** One kinetic.project.json value a selector change updates, with what the file holds now. */
+export interface ProjectFollowRow {
+  path: string;
+  before: unknown;
+  after: SetupProjectValue['value'];
+}
+
+/**
+ * The kinetic.project.json values that follow the drive motor selector when this write changes it (design 2.6 rule 7):
+ * null when no mapped change is the drive motor, or nothing in the file needs to change.
+ */
+export function selectorProjectWrite(
+  mapped: readonly MappedChange[],
+  projectJson: Readonly<Record<string, unknown>> | null | undefined,
+  motors: readonly CatalogMotor[],
+): { motorId: string; values: SetupProjectValue[]; rows: ProjectFollowRow[] } | null {
+  const m = mapped.find((x) => x.edit.id === TEMPLATE_SELECTORS.driveMotor && typeof x.change.value === 'string');
+  if (!m || !projectJson) return null;
+  const motorId = m.change.value as string;
+  const values = driveMotorProjectValues(motorId, projectJson, motors);
+  if (!values.length) return null;
+  const rows = values.map((v) => ({ path: [...v.path, v.key].join('.'), before: getProjectValue(projectJson, v.path, v.key), after: v.value }));
+  return { motorId, values, rows };
 }

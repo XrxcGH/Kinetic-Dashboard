@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
 import type { TemplateProject } from '../../lib/templateProject';
+import type { SetupValue } from '../../lib/templateSetup';
 import type { DetectResult } from '../../tuning/drive/detect';
 import type { ProfileId } from '../../tuning/drive/targetMap';
 import type { ResultKey } from '../../tuning/drive/order';
@@ -30,6 +31,8 @@ export interface ProjectRead {
   template?: TemplateProject | null;
   /** The localizer the template's code picks (RobotConstants.Localizer.TYPE in the template), when it can be read. */
   templateLocalizer?: DriveLocalizerKind | null;
+  /** What the template's code holds for its selectors, derivable ticks, and drive geometry (lib/templateSetup.ts). */
+  templateValues?: Record<string, SetupValue>;
 }
 
 /** One finished (or stopped) test run, kept with its samples. */

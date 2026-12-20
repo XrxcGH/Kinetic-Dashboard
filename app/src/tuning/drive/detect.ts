@@ -9,7 +9,7 @@
 //
 // Pure module (node tests import it): no I/O; the caller reads the files.  `import type` only from @shared.
 import type { DriveLocalizerKind } from '@shared/protocol';
-import { TUNABLE_PROFILES, listWords, loadTemplateTargetMap, type AnchorMap, type DriveKind, type ProfileId, type TargetAnchor } from './targetMap.ts';
+import { TUNABLE_PROFILES, kineticFollower, listWords, loadTemplateTargetMap, type AnchorMap, type DriveKind, type ProfileId, type TargetAnchor } from './targetMap.ts';
 
 /** Gradle files read for library coordinates, relative to the project root (IntegrationsPage reads the same list). */
 export const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
@@ -553,7 +553,9 @@ export function detectProfile(input: DetectInput): DetectResult {
     else if (!localizer && findWord(sources, /(?<![.\w])SparkFunOTOS\b/)) localizer = 'otos';
   } else {
     const dt = project?.robot?.drivetrain;
+    // X-drive only where Kinetic's own follower and project file drive the robot; other libraries drive it as mecanum.
     if (dt === 'tank') drive = 'tank';
+    else if (dt === 'xdrive' && (kineticFollower(profile) || profile === 'measure')) drive = 'xdrive';
     if (findWord(sources, /(?<![.\w])GoBildaPinpointDriver\b/)) localizer = 'pinpoint';
     else if (findWord(sources, /(?<![.\w])SparkFunOTOS\b/)) localizer = 'otos';
   }

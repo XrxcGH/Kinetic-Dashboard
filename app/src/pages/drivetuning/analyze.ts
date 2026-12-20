@@ -28,7 +28,7 @@
 // Works for any team and any drive library: nothing here names a team or a robot.
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
 import type { DriveLocalizerKind, DriveTestKind, HubFacing } from '@shared/protocol';
-import { targetsFor, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
+import { holonomicDrive, targetsFor, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import {
@@ -49,6 +49,8 @@ import { rr05ResultKey, rr05Targets, rr05Values } from '../../tuning/drive/profi
 import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
+import { theoryCheck } from '../../tuning/drive/push.ts';
+import type { DriveCatalogRef } from '../../lib/templateSetup.ts';
 import { listText, plural } from '../../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ types
@@ -99,8 +101,27 @@ export interface TestAnalysis {
   /** Warnings the student should read before accepting. */
   warnings: string[];
   scatter?: ScatterSpec;
+  /** The catalog cross-check (PUSH_FORWARD and VMAX on a starter template with a catalog motor or pod; KR 19). */
+  checks?: CatalogCheck[];
   /** Inch and volt values later tests reuse ("inPerTick", "kS.V", "kV.Vin", "kA.Vin2", "trackWidthIn", ...). */
   canon: Record<string, number>;
+}
+
+/**
+ * A measured value beside the value Kinetic's motor catalog (or the SDK's pod data) gives for the selected hardware
+ * (DRIVE-TUNING-SPEC §3.5 "Kinetic thresholds"; FTC backends design FB-L5, KR 19).
+ */
+export interface CatalogCheck {
+  label: string;
+  measured: number;
+  catalog: number;
+  units: string;
+  /** The catalog motor or pod id the value came from. */
+  basis: string;
+  /** Signed fraction, (measured − catalog) / catalog. */
+  diff: number;
+  /** Over the 5% ticks threshold (THEORY_TOLERANCE): a wrong catalog id, wheel, or pulley.  Speeds are never flagged. */
+  flag: boolean;
 }
 
 /** What the analysis needs besides the run itself. */
@@ -122,6 +143,8 @@ export interface AnalyzeContext {
   params?: Record<string, unknown>;
   /** Gains the student typed for FEEDBACK (result key → value). */
   typedGains?: Record<string, number>;
+  /** The starter template's catalog values for the PUSH_FORWARD and VMAX cross-check (driveData templateCatalogRef). */
+  catalog?: DriveCatalogRef | null;
   /** Variants of this test already accepted this session ("left"), so a result does not ask for one again. */
   doneVariants?: readonly string[];
   /**
@@ -196,8 +219,31 @@ function analysis(test: DriveTestKind, partial: Partial<TestAnalysis>): TestAnal
     notes,
     warnings: partial.warnings ?? [],
     scatter: partial.scatter,
+    ...(partial.checks?.length ? { checks: partial.checks } : {}),
     canon: partial.canon ?? {},
   };
+}
+
+/** One line for a catalog check that is not flagged (a flagged one is in the warnings). */
+export function catalogCheckText(c: CatalogCheck): string {
+  const u = c.units ? ` ${c.units}` : '';
+  if (c.units === 'in/s') {
+    return `${c.label}: ${fmtValue(c.measured, 4)}${u}, ${fmtPct(c.measured / c.catalog)} of the free speed ${fmtValue(c.catalog, 4)}${u} from ${c.basis} (catalog).`;
+  }
+  return `${c.label}: ${fmtValue(c.measured, 4)}${u}; ${c.basis} gives ${fmtValue(c.catalog, 4)} (catalog, ${c.diff >= 0 ? '+' : ''}${fmtPct(c.diff)}).`;
+}
+
+/** A ticks check: flagged over 5% (THEORY_TOLERANCE), with a warning that names both numbers. */
+function ticksCheck(label: string, measured: number, catalog: number | null | undefined, basis: string, warnings: string[]): CatalogCheck | null {
+  if (!(measured > 0) || !(typeof catalog === 'number' && catalog > 0)) return null;
+  const { flag } = theoryCheck(measured, catalog);
+  const diff = (measured - catalog) / catalog;
+  if (flag) {
+    warnings.push(
+      `${label}: measured ${fmtValue(measured, 4)}, but ${basis} gives ${fmtValue(catalog, 4)} (${diff >= 0 ? '+' : ''}${fmtPct(diff)}). Check the selected motor or pod, the wheel diameter, and the gear ratio.`,
+    );
+  }
+  return { label, measured, catalog, units: 'ticks per in', basis, diff, flag };
 }
 
 /** The note on a finished run whose numbers this library has no place for. */
@@ -454,6 +500,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
   const warnings: string[] = [];
   const values: MeasuredValue[] = [];
   const canon: Record<string, number> = {};
+  const checks: CatalogCheck[] = [];
   const typed = num(ctx.typedDistanceIn) > 0;
   if (typed && measured > 0) {
     const err = (measured - dist) / dist;
@@ -478,6 +525,19 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
     if (finite(ticks) && ticks > 0) {
       const inPerTick = dist / ticks;
       canon.inPerTick = inPerTick;
+      // The catalog cross-check (KR 19): drive-encoder ticks against the drive motor's, pod ticks against the pod's.
+      const ref = ctx.catalog;
+      if (ref) {
+        // Every drive encoder must count (a pod robot may leave some unplugged or reversed): else no drive-encoder check.
+        const mags = wheels.map((x) => Math.abs(x));
+        const top = mags.length ? Math.max(...mags) : 0;
+        const wheelTicks = top > 0 && mags.every((x) => x >= 0.5 * top) ? mags.reduce((sum, x) => sum + x, 0) / mags.length : NaN;
+        const podCount = pods.length && (usePods || loc === 'pinpoint') ? (loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0]) : NaN;
+        const c1 = ref.motorId && wheelTicks > 0 ? ticksCheck('Drive encoder ticks per inch', wheelTicks / dist, ref.ticksPerIn, ref.motorId, warnings) : null;
+        const c2 = ref.podId && podCount > 0 ? ticksCheck('Pod ticks per inch', podCount / dist, ref.podTicksPerIn, ref.podId, warnings) : null;
+        if (c1) checks.push(c1);
+        if (c2) checks.push(c2);
+      }
       if (ctx.profile === 'rr1') {
         values.push({ key: 'inPerTick', label: 'Inches per tick', value: inPerTick, units: 'in per tick', estimator: RR, inches: `${fmtValue(1 / inPerTick, 4)} ticks per in` });
       } else if (ctx.profile === 'pedro3' && usePods) {
@@ -510,7 +570,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
       if (ctx.profile === 'rr1') values.push({ key: 'lateralInPerTick', label: 'Lateral inches per tick', value: lateralInPerTick, units: 'in per tick', estimator: RR });
       else if (ctx.profile === 'pedro3' && usePods) values.push({ key: 'strafeTicksToInches', label: 'Strafe inches per tick', value: lateralInPerTick, units: 'in per tick', estimator: PEDRO });
       const known = num(ctx.known?.inPerTick);
-      if (known > 0 && ctx.drive === 'mecanum') {
+      if (known > 0 && holonomicDrive(ctx.drive)) {
         const m = known / lateralInPerTick;
         canon.strafeMultiplier = m;
         if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
@@ -526,6 +586,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
     produces: lateral ? ['lateralInPerTick'] : ['inPerTick'],
     notes,
     warnings,
+    checks,
     canon,
   });
 }
@@ -758,7 +819,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   // the turn radius r (×1: one wheel's surface speed against the turn rate) and turn it into the track width Kinetic's
   // own drive turns with: tank wheels at ω × trackWidth / 2 (KineticDrivetrains.tank), so 2r; mecanum wheels at
   // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so 2r − wheelbase.
-  const factor = rr ? deadWheelTrackFactor(ctx.drive) : 1;
+  const factor = rr ? deadWheelTrackFactor(holonomicDrive(ctx.drive) ? 'mecanum' : 'tank') : 1;
   const base = trimMask(n);
   // Road Runner with drive encoders: kS and kV come from this ramp (wheel speed against volts).
   const vels = [0, 1, 2, 3].map((i) => column(run, `vel${i}`));
@@ -808,10 +869,16 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
       const wb = num(ctx.known?.wheelbaseIn);
       if (!(wb > 0))
         return refused('RAMP_ANGULAR', "Set the Wheelbase in the Auto Builder's Project settings (Robot tab) first: Kinetic turns a mecanum robot with (track width + wheelbase) / 2.", { scatter, notes: [radiusNote] });
-      tw = 2 * radius - wb;
+      // An X-drive turns about its half diagonal (KineticProject.effectiveRadiusIn): radius² = (tw / 2)² + (wb / 2)².
+      const xdrive = ctx.drive === 'xdrive';
+      tw = xdrive ? (2 * radius > wb ? Math.sqrt(4 * radius * radius - wb * wb) : NaN) : 2 * radius - wb;
       if (!(tw > 0))
         return refused('RAMP_ANGULAR', `The Wheelbase (${fmtValue(wb, 4)} in) is at least twice the turn radius, so it looks wrong. Check it in the Auto Builder's Project settings (Robot tab).`, { scatter, notes: [radiusNote] });
-      kineticNotes.push(`Kinetic turns a mecanum robot with (track width + wheelbase) / 2, so the track width shown is twice the turn radius minus the wheelbase (${fmtValue(wb, 4)} in).`);
+      kineticNotes.push(
+        xdrive
+          ? `Kinetic turns an X-drive about its half diagonal, so the track width shown is √((2 × turn radius)² − wheelbase²), with the wheelbase ${fmtValue(wb, 4)} in.`
+          : `Kinetic turns a mecanum robot with (track width + wheelbase) / 2, so the track width shown is twice the turn radius minus the wheelbase (${fmtValue(wb, 4)} in).`,
+      );
     }
     canon.turnRadiusIn = radius;
     kineticNotes.unshift(radiusNote);
@@ -1070,13 +1137,20 @@ function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     // Pedro Pathing 2.x MecanumConstants .xVelocity(v) and .yVelocity(v) (§3.11): the same last-10 estimator.
     if (vf > 0) values.push({ key: 'xVelocity', label: 'Forward top speed', value: vf, units: 'in/s', estimator: PEDRO });
     if (vl > 0) values.push({ key: 'yVelocity', label: 'Strafe top speed', value: vl, units: 'in/s', estimator: PEDRO });
-    if (vf > 0 && !(vl > 0) && ctx.drive === 'mecanum') notes.push('Run it again forward, then left, for the strafe top speed.');
+    if (vf > 0 && !(vl > 0) && holonomicDrive(ctx.drive)) notes.push('Run it again forward, then left, for the strafe top speed.');
   } else if (ctx.profile === 'rr1') {
     if (vf > 0) values.push({ key: 'maxWheelVel', label: 'Max wheel velocity', value: Number((vf * 0.85).toFixed(1)), units: 'in/s', estimator: KINETIC_SUGGEST, suggestion: true, inches: `85% of ${fmtValue(vf, 4)} in/s` });
   } else if (vf > 0) {
     values.push({ key: 'maxWheelSpeedIn', label: 'Max wheel speed', value: Number(vf.toFixed(1)), units: 'in/s', estimator: KINETIC_SUGGEST, suggestion: true });
   }
-  return analysis('VMAX', { values, produces: ['vmax'], notes, warnings, canon });
+  // The catalog cross-check (KR 19): the measured top speed beside the drive motor's free wheel speed.  Information
+  // only: a loaded robot is slower than free speed, and the 5% threshold is for ticks.
+  const ref = ctx.catalog;
+  const free = ref?.freeSpeedInPerS;
+  const checks: CatalogCheck[] = ref && ref.motorId && vf > 0 && typeof free === 'number' && free > 0
+    ? [{ label: 'Forward top speed', measured: vf, catalog: free, units: 'in/s', basis: ref.motorId, diff: (vf - free) / free, flag: false }]
+    : [];
+  return analysis('VMAX', { values, produces: ['vmax'], notes, warnings, checks, canon });
 }
 
 function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
@@ -1148,7 +1222,7 @@ function analyzeDecelPedro2(run: TestRun, ctx: AnalyzeContext, trials: Record<st
     `${label}: ${fmtValue(st.mean, 4)} in/s² over ${plural(st.n, 'trial')}${st.n > 1 ? ` (spread ${fmtPct(Math.abs(st.spread))})` : ''}. Negative: Pedro Pathing 2.x keeps the slowdown as a signed acceleration.`,
   ];
   if (fromSamples < st.n) notes.push('Some trials had no coast samples, so their value comes from the speed lost over the coast time.');
-  if (dir === 'forward' && ctx.drive === 'mecanum' && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the lateral value.');
+  if (dir === 'forward' && holonomicDrive(ctx.drive) && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the lateral value.');
   return analysis('DECEL', { values, produces: ['decel'], notes, canon: { [dir === 'left' ? 'decelStrafe' : 'decelForward']: Math.abs(st.mean) } });
 }
 

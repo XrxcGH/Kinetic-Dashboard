@@ -9,7 +9,7 @@
 // hook that reads through the desktop app is lib/useTemplateProject.ts.
 import type { DriveTarget } from '../tuning/drive/targetMap.ts';
 import { blankComments } from '../tuning/drive/detect.ts';
-import { loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
+import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { compareVersions, extractVersion } from '../../shared/semver.ts';
 
 /** Where the template's map sits in a project (TA/kinetic.template.json in TEMPLATE-SPEC). */
@@ -46,9 +46,17 @@ export interface TemplateProject {
   byGroup: Record<string, TemplateTarget[]>;
   byMechanism: Record<string, TemplateTarget[]>;
   byPoi: Record<string, TemplateTarget[]>;
-  /** One sentence per problem in the file (from loadTemplateTargetMap); empty when it is all valid. */
+  /**
+   * The kit presets (TEMPLATE-SPEC FB-L6 `tiers`): preset name, then target id to the literal the preset writes, in file
+   * order.  Only values valid for their target are kept; the rest are named in `errors`.  Empty when the file has none.
+   */
+  tiers: Record<string, Record<string, TierValue>>;
+  /** One sentence per problem in the file (from loadTemplateTargetMap, then the tiers); empty when it is all valid. */
   errors: string[];
 }
+
+/** A literal a kit preset writes. */
+export type TierValue = string | number | boolean;
 
 const DEFAULT_NAME = 'Kinetic starter template';
 
@@ -92,6 +100,7 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
     }
   }
   const targets = r.map.targets as TemplateTarget[];
+  const tiers = parseTiers(obj.tiers, targets);
   return {
     format: text(obj.format),
     template: { name: text(tpl.name) ?? DEFAULT_NAME, version: text(tpl.version), kineticVersion: text(tpl.kineticVersion) },
@@ -100,8 +109,55 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
     byGroup: groupBy(targets, 'group'),
     byMechanism: groupBy(targets, 'mechanism'),
     byPoi: groupBy(targets, 'poi'),
-    errors: r.errors,
+    tiers: tiers.tiers,
+    errors: [...r.errors, ...tiers.errors],
   };
+}
+
+/**
+ * The top-level `tiers` object (TEMPLATE-SPEC FB-L6): {"starter": {"Localizer.TYPE": "driveEncoders", ...}, ...}.  A
+ * value is kept only when its target is in the map and the value passes the target's own check (an enum value must be
+ * one of its enumValues), so a preset never writes what the map refuses.  Absent: no presets.
+ */
+/** Targets a kit preset never sets (FB-L6 `tiers`; design 2.8): vendor and tier are independent of the chassis. */
+const NOT_IN_PRESETS = new Set(['robot.drivetrain', 'Setup.DRIVE_MOTOR', 'Setup.ODOMETRY_POD']);
+
+function parseTiers(raw: unknown, targets: readonly TemplateTarget[]): { tiers: Record<string, Record<string, TierValue>>; errors: string[] } {
+  const tiers: Record<string, Record<string, TierValue>> = {};
+  const errors: string[] = [];
+  if (raw === undefined) return { tiers, errors };
+  if (!isRecord(raw)) return { tiers, errors: ['tiers must be an object of presets.'] };
+  const byId = new Map(targets.map((t) => [t.id, t]));
+  for (const [name, values] of Object.entries(raw)) {
+    if (!isRecord(values)) {
+      errors.push(`tiers.${name} must be an object of target ids and values.`);
+      continue;
+    }
+    const out: Record<string, TierValue> = {};
+    for (const [id, v] of Object.entries(values)) {
+      const t = byId.get(id);
+      if (!t) {
+        errors.push(`tiers.${name}: ${id} is not a target in this map.`);
+        continue;
+      }
+      if (NOT_IN_PRESETS.has(id)) {
+        errors.push(`tiers.${name}: ${id} is never in a preset (a team picks its drivetrain, drive motor, and pod itself).`);
+        continue;
+      }
+      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') {
+        errors.push(`tiers.${name}: ${id} must be a string, a number, or true or false.`);
+        continue;
+      }
+      const problem = checkValue(t, v);
+      if (problem) {
+        errors.push(`tiers.${name}: ${id}: ${problem}`);
+        continue;
+      }
+      out[id] = v;
+    }
+    tiers[name] = out;
+  }
+  return { tiers, errors };
 }
 
 /** Reads the project's map through `read` (a path relative to the project root; null when the file is absent). */

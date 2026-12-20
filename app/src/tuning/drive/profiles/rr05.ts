@@ -292,8 +292,8 @@ export function rr05Values(canon: Readonly<Record<string, number>>, opts: Rr05Va
   if (pos(canon['kV.Vin'])) put('DriveConstants.kV', voltsToPower(canon['kV.Vin'], volts));
   if (fin(canon['kS.V'])) put('DriveConstants.kStatic', voltsToPower(canon['kS.V'], volts));
   if (fin(canon['kA.Vin2'])) put('DriveConstants.kA', voltsToPower(canon['kA.Vin2'], volts));
-  if (pos(canon.turnRadiusIn)) put('DriveConstants.TRACK_WIDTH', canon.turnRadiusIn * deadWheelTrackFactor(drive));
-  if (drive === 'mecanum') put('SampleMecanumDrive.LATERAL_MULTIPLIER', rr05LateralFromCanon(canon));
+  if (pos(canon.turnRadiusIn)) put('DriveConstants.TRACK_WIDTH', canon.turnRadiusIn * deadWheelTrackFactor(drive === 'tank' ? 'tank' : 'mecanum'));
+  if (drive !== 'tank') put('SampleMecanumDrive.LATERAL_MULTIPLIER', rr05LateralFromCanon(canon));
   if (pos(canon.vmaxForward)) put('DriveConstants.MAX_VEL', Number((canon.vmaxForward * 0.85).toFixed(1)));
   if (pos(canon.parSeparationIn)) put('StandardTrackingWheelLocalizer.LATERAL_DISTANCE', canon.parSeparationIn);
   if (fin(canon.yPodOffset)) put('StandardTrackingWheelLocalizer.FORWARD_OFFSET', canon.yPodOffset);
