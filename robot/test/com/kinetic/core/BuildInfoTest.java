@@ -6,6 +6,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 /** hello.build and /api/build leave out an empty build user or computer instead of sending "". */
 public class BuildInfoTest {
@@ -33,5 +34,36 @@ public class BuildInfoTest {
         Map<String, Object> b = buildInfo("{\"commit\":\"abc1234\",\"user\":\"student\",\"host\":\"laptop\"}");
         assertEquals("student", b.get("user"));
         assertEquals("laptop", b.get("host"));
+    }
+
+    // --- i3-prov (R35, QB-F16): the Driver Station line for a dirty build ---
+
+    private static String notice(final String json) {
+        KineticCore core = new KineticCore();
+        core.setAssets(new AssetProvider() {
+            @Override
+            public byte[] read(String path) {
+                return json != null && "kinetic/build.json".equals(path) ? json.getBytes(WsCodec.UTF8) : null;
+            }
+        });
+        return core.dirtyBuildNotice();
+    }
+
+    @Test
+    public void aDirtyBuildNamesItsBranchAndShortCommit() {
+        assertEquals("Built with uncommitted changes (main@0123456)",
+                notice("{\"commit\":\"0123456789abcdef\",\"branch\":\"main\",\"dirty\":true}"));
+        assertEquals("Built with uncommitted changes (0123456)", notice("{\"commit\":\"0123456789abcdef\",\"dirty\":true}"));
+        assertEquals("Built with uncommitted changes", notice("{\"dirty\":true}"));
+    }
+
+    @Test
+    public void aCleanBuildOrNoSnapshotHasNoNotice() {
+        assertNull(notice("{\"commit\":\"0123456789abcdef\",\"branch\":\"main\",\"dirty\":false}"));
+        assertNull(notice("{\"commit\":\"0123456789abcdef\",\"branch\":\"main\"}"));
+        assertNull(notice("{\"dirty\":\"true\"}"));
+        assertNull(notice(null));
+        assertNull(notice("not json"));
+        assertNull(new KineticCore().dirtyBuildNotice());
     }
 }

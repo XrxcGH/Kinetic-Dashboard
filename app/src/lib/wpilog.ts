@@ -478,3 +478,53 @@ export function readWpilog(data: Uint8Array | ArrayBuffer): WpilogFile {
   }
   return { version, extraHeader, entries, badRecords, truncated };
 }
+
+// ------------------------------------------------------------------------------------------------ build header
+// --- i3-prov (R35, QB-F16) --- the robot code build in the extra header (INTEROP-SPEC §6.6)
+
+/** The robot code build a Kinetic export names in its extra header: a subset of the robot's `kinetic/build.json`. */
+export interface WpilogBuild {
+  /** Full git commit hash. */
+  commit: string;
+  branch?: string;
+  /** The checkout had uncommitted changes when the robot app was built. */
+  dirty?: boolean;
+  /** ISO-8601 build time. */
+  time?: string;
+}
+
+/** The extra header text Kinetic writes when the recording carries no build. */
+export const KINETIC_EXTRA_HEADER = 'Kinetic';
+
+/** Longest branch or time text read back from a header (a foreign file can hold anything). */
+const BUILD_TEXT_MAX = 200;
+
+/**
+ * The extra header for a Kinetic export: `Kinetic` when there is no build with a commit, else the JSON object
+ * `{"source":"kinetic","build":{"commit","branch","dirty","time"}}` (only the fields the build has, in that order). The
+ * builder's user and computer names and the commit message are left out, so a shared file does not carry them.
+ */
+export function kineticExtraHeader(build: { commit?: unknown; branch?: unknown; dirty?: unknown; time?: unknown } | null | undefined): string {
+  if (!build || typeof build.commit !== 'string' || !build.commit) return KINETIC_EXTRA_HEADER;
+  const b: WpilogBuild = { commit: build.commit };
+  if (typeof build.branch === 'string' && build.branch) b.branch = build.branch;
+  if (typeof build.dirty === 'boolean') b.dirty = build.dirty;
+  if (typeof build.time === 'string' && build.time) b.time = build.time;
+  return JSON.stringify({ source: 'kinetic', build: b });
+}
+
+/** The build a Kinetic extra header names (kineticExtraHeader), or null for any other header. */
+export function readKineticBuild(extraHeader: string): WpilogBuild | null {
+  const o = parseWpilogMetadata(extraHeader.trim());
+  if (!o || o.source !== 'kinetic') return null;
+  const raw = o.build;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.commit !== 'string' || !/^[0-9a-f]{4,64}$/i.test(r.commit)) return null;
+  const b: WpilogBuild = { commit: r.commit };
+  if (typeof r.branch === 'string' && r.branch) b.branch = r.branch.slice(0, BUILD_TEXT_MAX);
+  if (typeof r.dirty === 'boolean') b.dirty = r.dirty;
+  if (typeof r.time === 'string' && r.time) b.time = r.time.slice(0, BUILD_TEXT_MAX);
+  return b;
+}
+// --- end i3-prov ---

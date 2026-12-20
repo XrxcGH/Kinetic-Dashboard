@@ -16,7 +16,7 @@ import { LINK_LATENCY_KEY, LINK_LATENCY_LABEL } from '../../robot/linkStats.ts';
 import { isBrownoutMin } from '../../robot/hubs.ts';
 import { matchWarning, newWarnings } from '../../robot/hubWarnings.ts';
 import { BROWNOUT_V } from '../../robot/powerLimits.ts';
-import { readWpilog } from '../../lib/wpilog.ts';
+import { readKineticBuild, readWpilog, type WpilogBuild } from '../../lib/wpilog.ts';
 import { wpilogToKinetic } from '../../lib/wpilogMap.ts';
 
 export type { RecordingMark } from '../../robot/events.ts';
@@ -69,6 +69,8 @@ export interface WpilogImportInfo {
   skippedRecords: number;
   /** The file ends in the middle of a record (a log cut off by a power loss, for example). */
   truncated: boolean;
+  /** The robot code build a Kinetic export names in its extra header (i3-prov, R35), when it names one. */
+  build?: WpilogBuild;
 }
 
 export function parseRecording(name: string, text: string): ParsedRecording {
@@ -186,6 +188,7 @@ export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer):
   const t0 = entries.length ? entries[0].lt : t0Us / 1000;
   const marks: RecordingMark[] = imp.marks.map(({ us, ...mark }) => ({ ...mark, lt: us / 1000, t: (us / 1000 - t0) / 1000 }));
   const durationMs = entries.length ? entries[entries.length - 1].lt - entries[0].lt : 0;
+  const build = readKineticBuild(imp.extraHeader); // i3-prov (R35)
   return {
     name,
     entries,
@@ -193,9 +196,34 @@ export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer):
     marks,
     badLines: 0,
     durationMs,
-    wpilog: { extraHeader: imp.extraHeader, kept: imp.kept, skipped: imp.skipped, skippedRecords: imp.skippedRecords, truncated: imp.truncated },
+    wpilog: {
+      extraHeader: imp.extraHeader,
+      kept: imp.kept,
+      skipped: imp.skipped,
+      skippedRecords: imp.skippedRecords,
+      truncated: imp.truncated,
+      ...(build ? { build } : {}),
+    },
   };
 }
+
+// --- i3-prov (R35, QB-F16) --- the robot code build, for the WPILOG extra header and the import summary
+/**
+ * The build the recording's last `hello` with a commit names (the robot's `kinetic/build.json`), else the build an
+ * imported Kinetic WPILOG's header names (`wpilog`, so exporting an import again keeps it), or null.
+ */
+export function recordingBuild(entries: readonly ReplayEntry[], wpilog?: { build?: WpilogBuild }): BuildInfo | null {
+  let build: BuildInfo | null = null;
+  for (const { m } of entries) if (m.t === 'hello' && m.build?.commit) build = m.build;
+  return build ?? wpilog?.build ?? null;
+}
+
+/** A build in words, such as "main@0123456, with uncommitted changes". */
+export function buildText(build: { commit?: string; branch?: string; dirty?: boolean }): string {
+  const label = `${build.branch ? `${build.branch}@` : ''}${(build.commit ?? '').slice(0, 7)}`;
+  return build.dirty ? `${label}, with uncommitted changes` : label;
+}
+// --- end i3-prov ---
 
 // robot/selectors.ts buildLabel, repeated here because selectors.ts imports the robot store (not node-importable).
 // Keep the two identical.
@@ -308,6 +336,8 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
   for (const a of rec.appSeries ?? []) {
     topics.push({ name: a.name, type: 'double', units: a.units, samples: a.v.length, numeric: a.v.length, label: a.label });
   }
+  // An imported WPILOG has no hello: the build its Kinetic header names (i3-prov, R35).
+  if (!build && rec.wpilog?.build) build = buildLabel(rec.wpilog.build) ?? undefined;
   return { messages: rec.entries.length, durationMs: rec.durationMs, byType, topics, opModes: Array.from(opModes), logs, robotName, sim, build };
 }
 

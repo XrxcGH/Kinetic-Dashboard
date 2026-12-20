@@ -8,6 +8,8 @@
 import type { RecordingMark } from '../../robot/events';
 import type { ReplayEntry } from '../../robot/store';
 import { recordingToWpilog, type WpilogExportResult } from '../../lib/wpilogMap.ts';
+import { kineticExtraHeader, type WpilogBuild } from '../../lib/wpilog.ts';
+import { recordingBuild } from './recording.ts';
 
 /** The native calls the open needs (window.kinetic in the app; fakes in the test). */
 export interface AdvantageScopeIo {
@@ -52,9 +54,16 @@ export function advantageScopeFileName(recName: string): string {
   return `${named || 'recording'}.wpilog`;
 }
 
-/** The recording as WPILOG bytes for AdvantageScope: every topic and mark, poses in meters. */
-export function advantageScopeWpilog(rec: { entries: readonly ReplayEntry[]; marks?: readonly RecordingMark[] }): WpilogExportResult {
-  return recordingToWpilog({ entries: rec.entries, marks: rec.marks }, { poseUnits: 'm' });
+/** The recording as WPILOG bytes for AdvantageScope: every topic and mark, poses in meters, and the build header (R35). */
+export function advantageScopeWpilog(rec: {
+  entries: readonly ReplayEntry[];
+  marks?: readonly RecordingMark[];
+  wpilog?: { build?: WpilogBuild };
+}): WpilogExportResult {
+  return recordingToWpilog(
+    { entries: rec.entries, marks: rec.marks },
+    { poseUnits: 'm', extraHeader: kineticExtraHeader(recordingBuild(rec.entries, rec.wpilog)) },
+  );
 }
 
 /**

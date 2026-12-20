@@ -2,9 +2,12 @@
 // every topic and mark of the recording to a .wpilog file (lib/wpilogMap.ts recordingToWpilog) with the pose units
 // picked in its dialog, and, for a recording imported from a WPILOG file (recording.ts wpilogToRecording), a button
 // with what the import kept and skipped that opens the full list. Mounted with one line in RecordingViewer.tsx.
+// The file's extra header names the robot code build the recording came from (i3-prov, R35; lib/wpilog.ts
+// kineticExtraHeader), and the import dialog shows the build a Kinetic file names.
 import { useMemo, useState } from 'react';
-import type { ParsedRecording, WpilogImportInfo } from './recording';
+import { buildText, recordingBuild, type ParsedRecording, type WpilogImportInfo } from './recording';
 import { recordingToWpilog, type PoseUnits } from '../../lib/wpilogMap';
+import { kineticExtraHeader } from '../../lib/wpilog';
 import { saveBinaryFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
@@ -68,7 +71,11 @@ export function WpilogExport({ rec }: { rec: ParsedRecording }) {
 function WpilogExportDialog({ rec, onClose }: { rec: ParsedRecording; onClose(): void }) {
   const [units, setUnits] = useState<PoseUnits>(storedUnits);
   const [busy, setBusy] = useState(false);
-  const result = useMemo(() => recordingToWpilog({ entries: rec.entries, marks: rec.marks }, { poseUnits: units }), [rec, units]);
+  const build = useMemo(() => recordingBuild(rec.entries, rec.wpilog), [rec]);
+  const result = useMemo(
+    () => recordingToWpilog({ entries: rec.entries, marks: rec.marks }, { poseUnits: units, extraHeader: kineticExtraHeader(build) }),
+    [rec, units, build],
+  );
   const topicCount = result.entries.length - (rec.marks.length ? 1 : 0);
 
   const pickUnits = (u: PoseUnits) => {
@@ -137,6 +144,11 @@ function WpilogExportDialog({ rec, onClose }: { rec: ParsedRecording; onClose():
           <strong>{plural(topicCount, 'topic', 'topics')}</strong>, <strong>{plural(rec.marks.length, 'mark', 'marks')}</strong>, and{' '}
           <strong>{plural(result.records, 'record', 'records')}</strong> in all.
         </div>
+        {build && (
+          <div className="hint" style={{ overflowWrap: 'anywhere' }}>
+            Names the robot code it came from: <span className="mono">{buildText(build)}</span>.
+          </div>
+        )}
         {result.skippedValues > 0 && (
           <div className="hint">Leaves out {plural(result.skippedValues, 'value', 'values')} that did not fit the type of their topic.</div>
         )}
@@ -162,10 +174,16 @@ function WpilogImportDialog({ name, info, onClose }: { name: string; info: Wpilo
         <div>
           <span className="mono">{name}</span>: <strong>{importSummaryText(info)}</strong>.
         </div>
-        {info.extraHeader && (
-          <div className="hint">
-            File header: <span className="mono">{info.extraHeader}</span>
+        {info.build ? (
+          <div className="hint" style={{ overflowWrap: 'anywhere' }}>
+            Robot code: <span className="mono">{buildText(info.build)}</span>
           </div>
+        ) : (
+          info.extraHeader && (
+            <div className="hint">
+              File header: <span className="mono">{info.extraHeader}</span>
+            </div>
+          )
         )}
         {info.truncated && <div className="hint">The file ends partway through a record, so its last record is missing.</div>}
         {info.skippedRecords > 0 && (

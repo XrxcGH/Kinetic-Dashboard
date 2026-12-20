@@ -1365,6 +1365,32 @@ public final class KineticCore {
         return buildInfo;
     }
 
+    // --- i3-prov (R35, QB-F16) --- the Driver Station line for a build with uncommitted changes
+    /**
+     * The Driver Station warning for a robot app built from a checkout with uncommitted changes ({@code dirty} in
+     * {@code kinetic/build.json}), such as {@code "Built with uncommitted changes (main@abc1234)"}, or null for a clean
+     * build, a build without git, or an app built without the Kinetic build snapshot. {@code ftc/KineticTelemetry} shows
+     * it during INIT only, as a line of text; it never stops an OpMode. Never throws.
+     *
+     * @return the warning text, or null when there is nothing to warn about
+     */
+    public String dirtyBuildNotice() {
+        try {
+            Map<String, Object> b = buildInfo();
+            if (b == null || !Boolean.TRUE.equals(b.get("dirty"))) return null;
+            Object commit = b.get("commit");
+            Object branch = b.get("branch");
+            String c = commit instanceof String ? (String) commit : "";
+            if (c.length() > 7) c = c.substring(0, 7);
+            String label = branch instanceof String && !((String) branch).isEmpty()
+                    ? (c.isEmpty() ? (String) branch : branch + "@" + c) : c;
+            return label.isEmpty() ? "Built with uncommitted changes" : "Built with uncommitted changes (" + label + ")";
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+    // --- end i3-prov ---
+
     private boolean isSourceAvailable() {
         Boolean s = sourceAvailable;
         if (s == null) {
