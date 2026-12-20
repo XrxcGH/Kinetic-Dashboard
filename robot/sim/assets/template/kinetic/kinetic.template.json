@@ -3,7 +3,7 @@
   "template": {
     "name": "Kinetic FTC Template",
     "version": "1.0.0",
-    "kineticVersion": "1.9.8"
+    "kineticVersion": "1.9.9"
   },
   "placeholders": [
     {
