@@ -148,7 +148,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
     { kind: 'sep' },
     { label: 'Compare with the robot', onSelect: () => void refreshRobot(), disabled: loc.kind === 'robot', desc: 'Find files that differ from the robot' },
     { kind: 'sep' },
-    { label: 'Import a file…', onSelect: () => void importFile() },
+    { label: 'Import a file…', onSelect: () => void importFile(), desc: 'Kinetic files, or PathPlanner paths, autos, settings, and navgrids' },
     { label: entry ? `Export ${entry.name}…` : 'Export the open file…', onSelect: () => s.active && void exportFile(s.active), disabled: !s.active },
     { label: 'Export the project settings…', onSelect: () => void exportFile('project') },
     {

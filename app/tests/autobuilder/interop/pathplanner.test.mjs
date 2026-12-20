@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultProject, defaultRobot, normalizeAuto, normalizePath, normalizeProject, parsePathText, serializePath } from '../../../src/autobuilder/model.ts';
+import { defaultProject, defaultRobot, normalizeAuto, normalizePath, normalizeProject, parsePathText, serializePath, serializeProject } from '../../../src/autobuilder/model.ts';
 import { fromPedro, rotationFromPedro } from '../../../src/autobuilder/math/frames.ts';
 import { wrapDeg } from '../../../src/autobuilder/math/trajectory.ts';
 import { InteropError, isLossless, mergeReports } from '../../../src/autobuilder/interop/report.ts';
@@ -15,6 +15,7 @@ import {
   IN_PER_M, LB_PER_KG, LBIN2_PER_KGM2, PATHPLANNER_MOTOR_NAMES, batteryScaleFor, fieldMap, importAuto, importNavgrid, importPath,
   importSettings, mergeCells,
 } from '../../../src/autobuilder/interop/pathplanner.ts';
+import { detectImportKind, importKindProblem, needsFieldOptions, planPathPlannerImport } from '../../../src/autobuilder/interop/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIX = join(here, '..', '..', 'fixtures', 'interop', 'pathplanner');
@@ -431,4 +432,151 @@ test('report helpers: merge keeps order and drops repeated lines; lossless means
   assert.deepEqual(mergeReports(a, b), { converted: ['A', 'B', 'C'], approximated: ['D'], dropped: [] });
   assert.equal(isLossless(a), true);
   assert.equal(isLossless(b), false);
+});
+
+// ------------------------------------------------------------------------------------------------ io dispatch (S4)
+
+test('io dispatch: detectImportKind sorts Kinetic, PathPlanner, Choreo, and unknown files by name and content', () => {
+  const project = JSON.parse(serializeProject(defaultProject()));
+  const cases = [
+    ['paths/Sample Curve.path', read('paths/Sample Curve.path'), 'pp-path'],
+    ['Two Piece.auto', read('autos/Two Piece.auto'), 'pp-auto'],
+    ['settings.json', read('settings.json'), 'pp-settings'],
+    ['settings-tank.json', read('settings-tank.json'), 'pp-settings'],
+    ['navgrid.json', read('navgrid.json'), 'pp-navgrid'],
+    ['grid copy.json', read('navgrid.json'), 'pp-navgrid'],
+    ['kinetic.project.json', project, 'kinetic-project'],
+    ['backup.json', project, 'kinetic-project'],
+    ['settings.json', project, 'kinetic-project'],
+    ['notes.json', { hello: 1 }, 'kinetic-project'],
+    ['settings.json', undefined, 'pp-settings'],
+    ['navgrid.json', undefined, 'pp-navgrid'],
+    ['C:\\robot\\Left.KPATH', undefined, 'kinetic-path'],
+    ['Left.kauto', undefined, 'kinetic-auto'],
+    ['Robot.chor', {}, 'choreo-project'],
+    ['Swoop.traj', {}, 'choreo-traj'],
+    ['photo.png', undefined, 'unknown'],
+  ];
+  for (const [name, json, kind] of cases) assert.equal(detectImportKind(name, json), kind, name);
+  assert.equal(importKindProblem('pp-path'), null);
+  assert.match(importKindProblem('choreo-traj'), /Choreo/);
+  assert.match(importKindProblem('unknown'), /PathPlanner \.path, \.auto, settings\.json, and navgrid\.json/);
+  assert.equal(needsFieldOptions(['pp-settings']), false);
+  assert.equal(needsFieldOptions(['pp-settings', 'pp-navgrid']), true);
+});
+
+test('io dispatch: a synthetic PathPlanner project plans paths, autos, and project changes; taken names are renamed, never overwritten', () => {
+  const base = defaultProject();
+  const before = JSON.stringify(base);
+  const src = (fileName, fixture) => ({ fileName, kind: detectImportKind(fileName, read(fixture)), json: read(fixture) });
+  const sources = [
+    src('Two Piece.auto', 'autos/Two Piece.auto'),
+    src('Sample Curve.path', 'paths/Sample Curve.path'),
+    src('Old Style.path', 'paths/Old Style.path'),
+    src('settings.json', 'settings.json'),
+    src('navgrid.json', 'navgrid.json'),
+    src('Choreo Run.auto', 'autos/Choreo Run.auto'),
+    { fileName: 'Swoop.traj', kind: 'choreo-traj', json: {} },
+  ];
+  const taken = (kind, name) => kind === 'path' && name === 'Sample Curve';
+  const plan = planPathPlannerImport(sources, { sourceFieldSizeIn: base.fieldSizeIn, originCorner: 'redAudience' }, { project: base, taken });
+  assert.equal(JSON.stringify(base), before, 'the project given is not changed');
+
+  // outcomes in the order picked
+  assert.deepEqual(plan.files.map((f) => f.fileName), sources.map((s) => s.fileName));
+  const byName = Object.fromEntries(plan.files.map((f) => [f.fileName, f]));
+
+  // paths: the taken name is renamed, the other kept
+  assert.deepEqual(plan.paths.map((p) => p.name), ['Sample Curve 2', 'Old Style']);
+  assert.equal(byName['Sample Curve.path'].target, 'Path “Sample Curve 2”');
+  assert.ok(byName['Sample Curve.path'].notes.some((n) => n.level === 'info' && /already has a path named “Sample Curve”/.test(n.text)));
+  for (const p of plan.paths) {
+    assert.equal(p.frame, base.frame);
+    normalizedSame('path', p);
+  }
+
+  // the auto follows the renamed path and warns about the one that is missing
+  assert.equal(plan.autos.length, 1);
+  const auto = plan.autos[0];
+  assert.equal(auto.name, 'Two Piece');
+  const refs = [];
+  const walk = (n) => (n.type === 'path' ? refs.push(n.path) : n.children?.forEach(walk));
+  walk(auto.command);
+  assert.deepEqual(refs, ['Sample Curve 2', 'Old Style', 'Park near side']);
+  assert.ok(byName['Two Piece.auto'].notes.some((n) => n.level === 'warn' && /“Park near side”/.test(n.text)), 'missing path note');
+  normalizedSame('auto', auto);
+
+  // Choreo files are refused with a plain sentence (item 11 S5 adds them)
+  assert.match(byName['Choreo Run.auto'].error, /Choreo/);
+  assert.match(byName['Swoop.traj'].error, /Choreo/);
+  assert.equal(byName['Choreo Run.auto'].target, null);
+
+  // project: robot values typed, no-go areas appended with fresh ids, linked waypoints registered
+  const p = plan.project;
+  assert.ok(p, 'the project changes');
+  assert.equal(p.robot.provenance.massLb, 'typed');
+  assert.equal(byName['settings.json'].target, 'Robot settings in Project settings');
+  const added = p.keepOut.slice(base.keepOut.length);
+  assert.ok(added.length > 0, 'no-go areas added');
+  assert.deepEqual(p.keepOut.slice(0, base.keepOut.length), base.keepOut, 'existing no-go areas kept');
+  assert.equal(new Set(p.keepOut.map((k) => k.id)).size, p.keepOut.length, 'ids are unique');
+  assert.ok(added.every((k) => k.marginIn === 0));
+  assert.ok('Start spot' in p.linkedWaypoints, 'linked waypoint name registered');
+  const n = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.ok(n.ok, n.ok ? '' : n.error);
+  assert.deepEqual(n.value, p);
+
+  assert.equal(plan.summary, `2 paths, 1 auto, the robot settings, and ${added.length} no-go area${added.length === 1 ? '' : 's'}`);
+
+  // a second navgrid import does not reuse the first one's ids
+  const again = planPathPlannerImport([src('navgrid.json', 'navgrid.json')], { sourceFieldSizeIn: base.fieldSizeIn, originCorner: 'redAudience' }, { project: p, taken: () => false });
+  const ids = again.project.keepOut.map((k) => k.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('io dispatch: two files with the same name, an unreadable file, and nothing to import', () => {
+  const base = defaultProject();
+  const choice = { sourceFieldSizeIn: base.fieldSizeIn, originCorner: 'redAudience' };
+  const path = read('paths/Sample Curve.path');
+  const plan = planPathPlannerImport(
+    [
+      { fileName: 'Sample Curve.path', kind: 'pp-path', json: path },
+      { fileName: 'Sample Curve.path', kind: 'pp-path', json: path },
+      { fileName: 'Broken.path', kind: 'pp-path', json: undefined },
+      { fileName: 'Bad.path', kind: 'pp-path', json: { waypoints: [] } },
+    ],
+    choice,
+    { project: base, taken: () => false },
+  );
+  assert.deepEqual(plan.paths.map((p) => p.name), ['Sample Curve', 'Sample Curve 2']);
+  assert.ok(plan.files[1].notes.some((n) => /another file of this import/.test(n.text)));
+  assert.equal(plan.files[2].error, 'The file is not JSON.');
+  assert.match(plan.files[3].error, /at least two waypoints/);
+  assert.equal(plan.summary, '2 paths');
+  // linked waypoints only: the project still changes
+  assert.ok(plan.project && 'Start spot' in plan.project.linkedWaypoints);
+
+  // a 64-character name is cut to fit its number; an auto's taken name; a linked name the project has elsewhere
+  const long = 'L'.repeat(64);
+  const auto = read('autos/Two Piece.auto');
+  const elsewhere = { ...base, linkedWaypoints: { 'Start spot': { x: 1, y: 1 } } };
+  const edge = planPathPlannerImport(
+    [
+      { fileName: `${long}.path`, kind: 'pp-path', json: path },
+      { fileName: `${long}.path`, kind: 'pp-path', json: path },
+      { fileName: 'Two Piece.auto', kind: 'pp-auto', json: auto },
+    ],
+    choice,
+    { project: elsewhere, taken: (kind, name) => kind === 'auto' && name === 'Two Piece' },
+  );
+  assert.deepEqual(edge.paths.map((p) => p.name), [long, `${'L'.repeat(62)} 2`]);
+  assert.equal(edge.autos[0].name, 'Two Piece 2');
+  assert.ok(edge.files[2].notes.some((n) => /already has an auto named “Two Piece”/.test(n.text)));
+  assert.ok(edge.files[0].notes.some((n) => n.level === 'warn' && /“Start spot” is already a linked waypoint/.test(n.text)));
+  assert.deepEqual(edge.project, null, 'the linked waypoint the project has is kept');
+
+  const none = planPathPlannerImport([{ fileName: 'x.png', kind: 'unknown', json: undefined }], choice, { project: base, taken: () => false });
+  assert.equal(none.summary, '');
+  assert.equal(none.project, null);
+  assert.match(none.files[0].error, /does not recognize/);
 });
