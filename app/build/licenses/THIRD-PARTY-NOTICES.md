@@ -1,9 +1,10 @@
 # Third-party notices
 
-Kinetic is licensed under the Apache License 2.0; its LICENSE and NOTICE files ship in this folder. It ships with the
-open-source packages below, which keep their own licenses. This file lists the packages added for the Robot 3D viewer
-and CAD import and for the Pedro Pathing AutoTune bridge, the FIRST match sounds, and the fallback voice of the practice
-match sounds. Every other package keeps its license file inside the app.
+Kinetic is licensed under the Apache License 2.0. Its LICENSE and NOTICE files are at the root of the Kinetic source,
+and the installed app ships them next to this file. Kinetic ships with the open-source packages below, which keep their
+own licenses. This file lists the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing
+AutoTune bridge, the FIRST match sounds, and the fallback voice of the practice match sounds. Every other package keeps
+its license file inside the app.
 
 | Package | Version | License | How Kinetic uses it |
 | --- | --- | --- | --- |
