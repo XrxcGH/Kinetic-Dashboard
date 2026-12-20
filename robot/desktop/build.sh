@@ -2,15 +2,20 @@
 # Builds and tests the Kinetic desktop SDK (the FTC simulator's stand-ins for the SDK classes that need Android).
 #   1. Takes FIRST's FTC SDK classes from the local Gradle cache (each module's AAR, classes.jar plus its libs/); nothing
 #      is downloaded and nothing is copied into the repo (it all goes to robot/desktop/out, which git ignores).
-#   2. Compiles robot/desktop/sdk/src (every lane's sources) as Java 8 against those jars.
-#   3. Compiles robot/desktop/fixtures (FIRST's sample OpModes) and robot/desktop/test against the desktop SDK FIRST on
-#      the classpath, then FIRST's jars, the way the simulator loads them (the desktop SDK shadows a real class of the
-#      same name).
-#   4. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
+#   2. Generates the R classes FIRST's classes read (com.qualcomm.robotcore.R and the others) from the AARs' R.txt
+#      with tools/GenerateR.java, into out/r (a robot gets them from the app build; the simulator from the team's R.jar).
+#   3. Compiles robot/desktop/config/src (the robot configuration reader) and robot/desktop/sdk/src (every lane's
+#      sources, including the Android stand-ins) as Java 8 against those jars.
+#   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
+#      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
+#      loads them (the desktop SDK shadows a real class of the same name).
+#   5. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
 # Usage: ./build.sh [--verbose] [--sdk-version 12.0.0]
-# KINETIC_DESKTOP_LIB_JARS (optional): more jars, separated by the platform's path separator, for the signature-drift
-# test to scan for references into the desktop SDK (for example a project's Pedro Pathing or NextFTC jars).
+# KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by the platform's path separator (for example a
+# project's Pedro Pathing, NextFTC, or Sloth jars). The drift tests scan them for references into the desktop SDK and
+# check the desktop SDK's library replacements against them, and the tests run with them on the class path, as a
+# team's code does.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/out"
@@ -53,29 +58,30 @@ HAMCREST="$(find "$M2/org.hamcrest/hamcrest-core/1.3" -name 'hamcrest-core-1.3.j
 
 # ---- FIRST's FTC SDK classes from the Gradle cache (extracted once per AAR into out/sdk-jars/<version>)
 SDKJ="$OUT/sdk-jars/$VERSION"
-mkdir -p "$SDKJ/libs" "$SDKJ/compile-only"
+mkdir -p "$SDKJ/libs"
 SDK_JARS=""
+AARS=""
 for m in RobotCore Hardware Vision FtcCommon RobotServer Blocks OnBotJava Inspection; do
   aar="$(find "$M2/org.firstinspires.ftc/$m/$VERSION" -name "$m-$VERSION.aar" 2>/dev/null | head -n 1)"
   [ -n "$aar" ] || fail "FTC SDK $VERSION ($m) is not in the Gradle cache ($M2). Build an FTC project that uses SDK $VERSION once, then run this again."
+  AARS="$AARS$SEP$(wp "$aar")"
   if [ ! -f "$SDKJ/$m.jar" ] || [ "$aar" -nt "$SDKJ/$m.jar" ]; then
     x="$SDKJ/x-$m"
     rm -rf "$x" && mkdir -p "$x"
-    (cd "$x" && "$JAR" xf "$(wp "$aar")" classes.jar libs assets/java/android.jar) || fail "Could not read $aar"
+    (cd "$x" && "$JAR" xf "$(wp "$aar")" classes.jar libs) || fail "Could not read $aar"
     [ -f "$x/classes.jar" ] || fail "$aar has no classes.jar"
     if [ -d "$x/libs" ]; then
       for l in "$x"/libs/*.jar; do
         case "$(basename "$l")" in javac.jar) ;; *) cp "$l" "$SDKJ/libs/" ;; esac  # OnBotJava's compiler is not needed
       done
     fi
-    # OnBotJava carries Android's API stubs; used only to compile when no lane has added the android.* stand-ins yet
-    [ -f "$x/assets/java/android.jar" ] && cp "$x/assets/java/android.jar" "$SDKJ/compile-only/android.jar"
     mv "$x/classes.jar" "$SDKJ/$m.jar"
     rm -rf "$x"
   fi
   SDK_JARS="$SDK_JARS$SEP$(wp "$SDKJ/$m.jar")"
 done
 SDK_JARS="${SDK_JARS#"$SEP"}"
+AARS="${AARS#"$SEP"}"
 # FIRST's vision module needs OpenFTC's AprilTag, EasyOpenCV, and OpenCV classes (AARs in the cache; newest version)
 for dep in apriltag easyopencv opencv-repackaged-bundled-dylibs; do
   aar="$(find "$M2/org.openftc/$dep" -name "$dep-*.aar" 2>/dev/null | sort | tail -n 1)"
@@ -96,15 +102,10 @@ for dep in "org.threeten/threetenbp:threetenbp-*-no-tzdb.jar"; do
   j="$(find "$M2/${dep%%:*}" -name "${dep#*:}" 2>/dev/null | sort | tail -n 1)"
   [ -n "$j" ] && SDK_JARS="$SDK_JARS$SEP$(wp "$j")"
 done
-COMPILE_EXTRA=""
-if [ ! -f "$HERE/sdk/src/android/content/Context.java" ] && [ -f "$SDKJ/compile-only/android.jar" ]; then
-  COMPILE_EXTRA="$SEP$(wp "$SDKJ/compile-only/android.jar")"
-fi
 TESTCP="$(wp "$JUNIT")$SEP$(wp "$HAMCREST")"
 
 LOG="$OUT/test.log"
-rm -rf "$OUT/sdk" "$OUT/fixtures" "$OUT/test"
-mkdir -p "$OUT/sdk" "$OUT/fixtures" "$OUT/test"
+for d in r-src r config sdk fixtures kinetic test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
 : > "$LOG"
 
 # javac over every .java file under a folder (quoted: a folder name may contain spaces)
@@ -115,30 +116,55 @@ compile() { # <name> <source folder> <out folder> <classpath>
   else sed 's/.*/"&"/' "$OUT/$1-list.txt" > "$OUT/$1-sources.txt"; fi
   echo "== javac $1 ($(wc -l < "$OUT/$1-list.txt" | tr -d ' ') files)" >> "$LOG"
   # run from out/: on an error javac may leave a javac.*.args file in its working folder
-  (cd "$OUT" && "$JAVAC" --release 8 -encoding UTF-8 -nowarn -Xlint:none -XDsuppressNotes -implicit:none -cp "$4" \
-    -d "$(wp "$3")" @"$(wp "$OUT/$1-sources.txt")") >> "$LOG" 2>&1
+  _name="$1"; _out="$3"; _cp="${4:-}"
+  if [ -n "$_cp" ]; then set -- -cp "$_cp"; else set --; fi  # the generated R classes and the config reader need none
+  (cd "$OUT" && "$JAVAC" --release 8 -encoding UTF-8 -nowarn -Xlint:none -XDsuppressNotes -implicit:none "$@" \
+    -d "$(wp "$_out")" @"$(wp "$OUT/$_name-sources.txt")") >> "$LOG" 2>&1
 }
 SDKOUT="$(wp "$OUT/sdk")"
-compile sdk "$HERE/sdk/src" "$OUT/sdk" "$SDK_JARS$COMPILE_EXTRA" || { [ -n "$VERBOSE" ] && cat "$LOG" || tail -n 30 "$LOG"; fail "desktop SDK did not compile (log: $LOG)"; }
-compile fixtures "$HERE/fixtures" "$OUT/fixtures" "$SDKOUT$SEP$SDK_JARS$COMPILE_EXTRA" || { tail -n 30 "$LOG"; fail "fixtures did not compile against the desktop SDK (log: $LOG)"; }
-compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$(wp "$OUT/fixtures")$SEP$SDK_JARS$SEP$TESTCP$COMPILE_EXTRA" || { tail -n 30 "$LOG"; fail "tests did not compile (log: $LOG)"; }
+ROUT="$(wp "$OUT/r")"
+CONFIGOUT="$(wp "$OUT/config")"
+FIXOUT="$(wp "$OUT/fixtures")"
+TESTOUT="$(wp "$OUT/test")"
+echo "== R classes from the AARs" >> "$LOG"
+# shellcheck disable=SC2086
+(IFS="$SEP"; "$JAVA" "$(wp "$HERE/tools/GenerateR.java")" "$(wp "$OUT/r-src")" $AARS) >> "$LOG" 2>&1 \
+  || { tail -n 30 "$LOG"; fail "the R classes could not be generated from the AARs (log: $LOG)"; }
+compile r "$OUT/r-src" "$OUT/r" "" || { tail -n 30 "$LOG"; fail "the generated R classes did not compile (log: $LOG)"; }
+compile config "$HERE/config/src" "$OUT/config" "" || { tail -n 30 "$LOG"; fail "the robot configuration reader did not compile (log: $LOG)"; }
+compile sdk "$HERE/sdk/src" "$OUT/sdk" "$ROUT$SEP$SDK_JARS" || { [ -n "$VERBOSE" ] && cat "$LOG" || tail -n 30 "$LOG"; fail "desktop SDK did not compile (log: $LOG)"; }
+compile fixtures "$HERE/fixtures" "$OUT/fixtures" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "fixtures did not compile against the desktop SDK (log: $LOG)"; }
+# Kinetic's robot library must keep compiling against the desktop SDK plus FIRST's jars (the simulator runs it)
+compile kinetic "$(dirname "$HERE")/src/com/kinetic" "$OUT/kinetic" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "Kinetic's robot library (robot/src/com/kinetic) did not compile against the desktop SDK (log: $LOG)"; }
+compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "tests did not compile (log: $LOG)"; }
 
 CLASSES="$(cd "$HERE/test" && find . -name '*Test.java' | sed -e 's#^\./##' -e 's#\.java$##' -e 's#/#.#g' | sort)"
 [ -n "$CLASSES" ] || fail "no *Test classes under $HERE/test"
-RUNCP="$(wp "$OUT/test")$SEP$(wp "$OUT/fixtures")$SEP$SDKOUT$SEP$SDK_JARS$SEP$TESTCP"
+LIBJARS="${KINETIC_DESKTOP_LIB_JARS:-}"
+LIBCP=""; [ -n "$LIBJARS" ] && LIBCP="$SEP$LIBJARS"
+# library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
+RUNCP="$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS$LIBCP$SEP$TESTCP"
+# a java argument file: the class path appears more than once and is long (each line quoted; no backslashes)
+{
+  for a in -Xmx1g -Djava.awt.headless=true \
+    "-Dkinetic.desktop.sdkClasses=$SDKOUT" "-Dkinetic.desktop.sdkJars=$SDK_JARS" "-Dkinetic.desktop.libJars=$LIBJARS" \
+    "-Dkinetic.desktop.testDir=$(wp "$HERE/test")" "-Dkinetic.desktop.fixtures=$(wp "$HERE/fixtures")" \
+    "-Dkinetic.desktop.sdkVersion=$VERSION" \
+    "-Dkinetic.desktop.root=$(wp "$OUT/sim-root")" "-Dkinetic.desktop.codePath=$TESTOUT$SEP$FIXOUT$SEP$SDK_JARS$LIBCP" \
+    "-Dkinetic.desktop.values=$AARS" "-Dkinetic.desktop.config=$(wp "$HERE/fixtures/config/sample-robot.xml")" \
+    -cp "$RUNCP"; do
+    printf '"%s"\n' "$a"
+  done
+} > "$OUT/junit.args"
 echo "== junit" >> "$LOG"
 # shellcheck disable=SC2086
-"$JAVA" -Xmx1g -Djava.awt.headless=true \
-  "-Dkinetic.desktop.sdkClasses=$SDKOUT" "-Dkinetic.desktop.sdkJars=$SDK_JARS" \
-  "-Dkinetic.desktop.libJars=${KINETIC_DESKTOP_LIB_JARS:-}" "-Dkinetic.desktop.testDir=$(wp "$HERE/test")" \
-  "-Dkinetic.desktop.fixtures=$(wp "$HERE/fixtures")" "-Dkinetic.desktop.sdkVersion=$VERSION" \
-  -cp "$RUNCP" org.junit.runner.JUnitCore $CLASSES >> "$LOG" 2>&1
+"$JAVA" @"$(wp "$OUT/junit.args")" org.junit.runner.JUnitCore $CLASSES >> "$LOG" 2>&1
 RC=$?
 [ -n "$VERBOSE" ] && cat "$LOG"
+SKIPPED="$(grep -o 'SKIPPED (needs' "$LOG" | wc -l | tr -d ' ')"
+[ $RC -eq 0 ] && [ "$SKIPPED" -gt 0 ] && fail "$SKIPPED tests were skipped because the desktop SDK's Android stand-ins did not load (log: $LOG)"
 if [ $RC -eq 0 ]; then
-  SKIPPED="$(grep -o 'SKIPPED (needs' "$LOG" | wc -l | tr -d ' ')"
-  NOTE=""; [ "$SKIPPED" -gt 0 ] && NOTE=", $SKIPPED skipped until the Android stand-ins (lane FS1b) are present"
-  echo "desktop SDK (FTC SDK $VERSION): $(grep -E '^OK \(' "$LOG" | tail -n 1)$NOTE"
+  echo "desktop SDK (FTC SDK $VERSION): $(grep -E '^OK \(' "$LOG" | tail -n 1)"
   echo "OK"
   exit 0
 fi

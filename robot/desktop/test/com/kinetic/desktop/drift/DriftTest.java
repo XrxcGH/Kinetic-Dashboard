@@ -54,6 +54,12 @@ public class DriftTest {
             "org/firstinspires/ftc/vision/VisionPortalImpl",
             "org/firstinspires/ftc/vision/apriltag/AprilTagProcessorImpl",
             "com/qualcomm/hardware/limelightvision/Limelight3A",
+    };
+    /**
+     * Replacements of library classes, checked when the library is on the class path (the build adds the jars named
+     * by KINETIC_DESKTOP_LIB_JARS; a team's simulator run always has them).
+     */
+    private static final String[] EXPECTED_FROM_LIBRARIES = {
             "dev/frozenmilk/sinister/util/PreLoadEOCV",
     };
 
@@ -69,6 +75,10 @@ public class DriftTest {
     @Test public void replacementsAreFoundInTheRealJars() {
         assertFalse("no SDK jars on the class path", index.jars.isEmpty());
         for (String n : EXPECTED) assertTrue(n + " is not a replacement of a jar class", replaced.contains(n));
+        for (String n : EXPECTED_FROM_LIBRARIES) {
+            if (index.jarClasses.containsKey(n)) assertTrue(n + " is not a replacement of a jar class", replaced.contains(n));
+            else System.out.println("drift: " + n + " not checked (its library is not on the class path)");
+        }
     }
 
     @Test public void replacementsKeepTheRealShape() throws IOException {

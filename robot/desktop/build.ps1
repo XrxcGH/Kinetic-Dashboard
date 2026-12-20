@@ -2,15 +2,19 @@
 # Windows twin of build.sh; both do the same steps:
 #   1. Takes FIRST's FTC SDK classes from the local Gradle cache (each module's AAR, classes.jar plus its libs/); nothing
 #      is downloaded and nothing is copied into the repo (it all goes to robot/desktop/out, which git ignores).
-#   2. Compiles robot/desktop/sdk/src (every lane's sources) as Java 8 against those jars.
-#   3. Compiles robot/desktop/fixtures (FIRST's sample OpModes) and robot/desktop/test against the desktop SDK FIRST on
-#      the classpath, then FIRST's jars, the way the simulator loads them (the desktop SDK shadows a real class of the
-#      same name).
-#   4. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
+#   2. Generates the R classes FIRST's classes read (com.qualcomm.robotcore.R and the others) from the AARs' R.txt
+#      with tools/GenerateR.java, into out/r (a robot gets them from the app build; the simulator from the team's R.jar).
+#   3. Compiles robot/desktop/config/src (the robot configuration reader) and robot/desktop/sdk/src (every lane's
+#      sources, including the Android stand-ins) as Java 8 against those jars.
+#   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
+#      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
+#      loads them (the desktop SDK shadows a real class of the same name).
+#   5. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
 # Usage: .\build.ps1 [-Verbose] [-SdkVersion 12.0.0]
-# KINETIC_DESKTOP_LIB_JARS (optional): more jars, separated by ';', for the signature-drift test to scan for references
-# into the desktop SDK (for example a project's Pedro Pathing or NextFTC jars).
+# KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by ';' (for example a project's Pedro Pathing, NextFTC,
+# or Sloth jars). The drift tests scan them for references into the desktop SDK and check the desktop SDK's library
+# replacements against them, and the tests run with them on the class path, as a team's code does.
 [CmdletBinding()]
 param([string]$SdkVersion = $(if ($env:KINETIC_FTC_SDK_VERSION) { $env:KINETIC_FTC_SDK_VERSION } else { '12.0.0' }))
 $ErrorActionPreference = 'Stop'
@@ -63,14 +67,16 @@ if (-not $junit -or -not $hamcrest) {
 
 # ---- FIRST's FTC SDK classes from the Gradle cache (extracted once per AAR into out/sdk-jars/<version>)
 $sdkj = Join-Path $out "sdk-jars\$SdkVersion"
-New-Item -ItemType Directory -Force (Join-Path $sdkj 'libs'), (Join-Path $sdkj 'compile-only') | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $sdkj 'libs') | Out-Null
 $sdkJars = @()
+$aars = @()
 foreach ($m in 'RobotCore', 'Hardware', 'Vision', 'FtcCommon', 'RobotServer', 'Blocks', 'OnBotJava', 'Inspection') {
     $aar = Get-ChildItem (Join-Path $m2 "org.firstinspires.ftc\$m\$SdkVersion") -Recurse -Filter "$m-$SdkVersion.aar" -File -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if (-not $aar) {
         Stop-Build "FTC SDK $SdkVersion ($m) is not in the Gradle cache ($m2). Build an FTC project that uses SDK $SdkVersion once, then run this again."
     }
+    $aars += $aar.FullName
     $target = Join-Path $sdkj "$m.jar"
     if (-not (Test-Path $target) -or $aar.LastWriteTime -gt (Get-Item $target).LastWriteTime) {
         $x = Join-Path $sdkj "x-$m"
@@ -78,7 +84,7 @@ foreach ($m in 'RobotCore', 'Hardware', 'Vision', 'FtcCommon', 'RobotServer', 'B
         New-Item -ItemType Directory -Force $x | Out-Null
         Push-Location $x
         $ErrorActionPreference = 'Continue' # jar warns on stderr about entries a module does not have
-        try { & $jar xf $aar.FullName classes.jar libs assets/java/android.jar 2>&1 | Out-Null } finally {
+        try { & $jar xf $aar.FullName classes.jar libs 2>&1 | Out-Null } finally {
             $ErrorActionPreference = 'Stop'
             Pop-Location
         }
@@ -89,9 +95,6 @@ foreach ($m in 'RobotCore', 'Hardware', 'Vision', 'FtcCommon', 'RobotServer', 'B
             Get-ChildItem $libs -Filter *.jar -File | Where-Object { $_.Name -ne 'javac.jar' } |
                 ForEach-Object { Copy-Item $_.FullName (Join-Path $sdkj 'libs') -Force }
         }
-        # OnBotJava carries Android's API stubs; used only to compile when no lane has added the android.* stand-ins yet
-        $stubs = Join-Path $x 'assets\java\android.jar'
-        if (Test-Path $stubs) { Copy-Item $stubs (Join-Path $sdkj 'compile-only\android.jar') -Force }
         Move-Item (Join-Path $x 'classes.jar') $target -Force
         Remove-Item -Recurse -Force $x
     }
@@ -125,14 +128,9 @@ $sdkJars += Get-ChildItem (Join-Path $sdkj 'libs') -Filter *.jar -File | Sort-Ob
 $threeten = Find-Jar 'org.threeten\threetenbp' 'threetenbp-*-no-tzdb.jar'
 if ($threeten) { $sdkJars += $threeten }
 $sdkCp = $sdkJars -join ';'
-$compileExtra = ''
-$stubJar = Join-Path $sdkj 'compile-only\android.jar'
-if (-not (Test-Path (Join-Path $here 'sdk\src\android\content\Context.java')) -and (Test-Path $stubJar)) {
-    $compileExtra = ";$stubJar"
-}
 $testCp = "$junit;$hamcrest"
 
-foreach ($d in 'sdk', 'fixtures', 'test') {
+foreach ($d in 'r-src', 'r', 'config', 'sdk', 'fixtures', 'kinetic', 'test', 'sim-root') {
     $p = Join-Path $out $d
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
     New-Item -ItemType Directory -Force $p | Out-Null
@@ -150,7 +148,8 @@ function Invoke-Javac([string]$name, [string]$source, [string]$classes, [string]
     Push-Location $out
     try {
         $ErrorActionPreference = 'Continue'
-        & $javac --release 8 -encoding UTF-8 -nowarn -Xlint:none -XDsuppressNotes -implicit:none -cp $classpath -d $classes "@$argFile" 2>&1 |
+        $cpArgs = if ($classpath) { @('-cp', $classpath) } else { @() }
+        & $javac --release 8 -encoding UTF-8 -nowarn -Xlint:none -XDsuppressNotes -implicit:none @cpArgs -d $classes "@$argFile" 2>&1 |
             ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
         $ok = $LASTEXITCODE -eq 0
     } finally {
@@ -161,18 +160,38 @@ function Invoke-Javac([string]$name, [string]$source, [string]$classes, [string]
 }
 function Show-LogTail { Get-Content $log -Tail 30 | ForEach-Object { Write-Output $_ } }
 
+$rSrc = Join-Path $out 'r-src'
+$rOut = Join-Path $out 'r'
+$configOut = Join-Path $out 'config'
 $sdkOut = Join-Path $out 'sdk'
 $fixturesOut = Join-Path $out 'fixtures'
+$kineticOut = Join-Path $out 'kinetic'
 $testOut = Join-Path $out 'test'
-if (-not (Invoke-Javac 'sdk' (Join-Path $here 'sdk\src') $sdkOut "$sdkCp$compileExtra")) {
+Add-Content -Encoding UTF8 $log '== R classes from the AARs'
+$ErrorActionPreference = 'Continue'
+& $java (Join-Path $here 'tools\GenerateR.java') $rSrc @aars 2>&1 | ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
+$rc = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($rc -ne 0) { Show-LogTail; Stop-Build "the R classes could not be generated from the AARs (log: $log)" }
+if (-not (Invoke-Javac 'r' $rSrc $rOut '')) { Show-LogTail; Stop-Build "the generated R classes did not compile (log: $log)" }
+if (-not (Invoke-Javac 'config' (Join-Path $here 'config\src') $configOut '')) {
+    Show-LogTail
+    Stop-Build "the robot configuration reader did not compile (log: $log)"
+}
+if (-not (Invoke-Javac 'sdk' (Join-Path $here 'sdk\src') $sdkOut "$rOut;$sdkCp")) {
     if ($verbose) { Get-Content $log } else { Show-LogTail }
     Stop-Build "desktop SDK did not compile (log: $log)"
 }
-if (-not (Invoke-Javac 'fixtures' (Join-Path $here 'fixtures') $fixturesOut "$sdkOut;$sdkCp$compileExtra")) {
+if (-not (Invoke-Javac 'fixtures' (Join-Path $here 'fixtures') $fixturesOut "$sdkOut;$rOut;$sdkCp")) {
     Show-LogTail
     Stop-Build "fixtures did not compile against the desktop SDK (log: $log)"
 }
-if (-not (Invoke-Javac 'test' (Join-Path $here 'test') $testOut "$sdkOut;$fixturesOut;$sdkCp;$testCp$compileExtra")) {
+# Kinetic's robot library must keep compiling against the desktop SDK plus FIRST's jars (the simulator runs it)
+if (-not (Invoke-Javac 'kinetic' (Join-Path (Split-Path -Parent $here) 'src\com\kinetic') $kineticOut "$sdkOut;$rOut;$sdkCp")) {
+    Show-LogTail
+    Stop-Build "Kinetic's robot library (robot/src/com/kinetic) did not compile against the desktop SDK (log: $log)"
+}
+if (-not (Invoke-Javac 'test' (Join-Path $here 'test') $testOut "$sdkOut;$configOut;$fixturesOut;$rOut;$sdkCp;$testCp")) {
     Show-LogTail
     Stop-Build "tests did not compile (log: $log)"
 }
@@ -183,23 +202,37 @@ $classes = @(Get-ChildItem $testDir -Filter '*Test.java' -File -Recurse | ForEac
     ($rel -replace '\.java$', '') -replace '[\\/]', '.'
 } | Sort-Object)
 if ($classes.Count -eq 0) { Stop-Build "no *Test classes under $testDir" }
-$runCp = "$testOut;$fixturesOut;$sdkOut;$sdkCp;$testCp"
-$libJars = if ($env:KINETIC_DESKTOP_LIB_JARS) { $env:KINETIC_DESKTOP_LIB_JARS } else { '' }
+$libJars = if ($env:KINETIC_DESKTOP_LIB_JARS) { $env:KINETIC_DESKTOP_LIB_JARS.Trim(';') } else { '' }
+$libCp = if ($libJars) { ";$libJars" } else { '' }
+# library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
+$runCp = "$testOut;$fixturesOut;$sdkOut;$configOut;$rOut;$sdkCp$libCp;$testCp"
+# A java argument file: the class path appears more than once and is long (forward slashes; a backslash escapes there)
+$runArgs = Join-Path $out 'junit.args'
+@(
+    '-Xmx1g', '-Djava.awt.headless=true',
+    "-Dkinetic.desktop.sdkClasses=$sdkOut", "-Dkinetic.desktop.sdkJars=$sdkCp", "-Dkinetic.desktop.libJars=$libJars",
+    "-Dkinetic.desktop.testDir=$testDir", "-Dkinetic.desktop.fixtures=$(Join-Path $here 'fixtures')",
+    "-Dkinetic.desktop.sdkVersion=$SdkVersion",
+    # what the simulated robot sees: its storage root, the code a dex scan walks, FIRST's resources, the active config
+    "-Dkinetic.desktop.root=$(Join-Path $out 'sim-root')", "-Dkinetic.desktop.codePath=$testOut;$fixturesOut;$sdkCp$libCp",
+    "-Dkinetic.desktop.values=$($aars -join ';')",
+    "-Dkinetic.desktop.config=$(Join-Path $here 'fixtures\config\sample-robot.xml')",
+    '-cp', $runCp
+) | ForEach-Object { '"' + ($_ -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $runArgs
 Add-Content -Encoding UTF8 $log '== junit'
 $ErrorActionPreference = 'Continue'
-& $java -Xmx1g '-Djava.awt.headless=true' "-Dkinetic.desktop.sdkClasses=$sdkOut" "-Dkinetic.desktop.sdkJars=$sdkCp" `
-    "-Dkinetic.desktop.libJars=$libJars" "-Dkinetic.desktop.testDir=$testDir" `
-    "-Dkinetic.desktop.fixtures=$(Join-Path $here 'fixtures')" "-Dkinetic.desktop.sdkVersion=$SdkVersion" `
-    -cp $runCp org.junit.runner.JUnitCore @classes 2>&1 | ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
+& $java "@$runArgs" org.junit.runner.JUnitCore @classes 2>&1 | ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
 $rc = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($verbose) { Get-Content $log }
 $text = Get-Content $log -Raw
+$skipped = ([regex]::Matches($text, 'SKIPPED \(needs')).Count
+if ($rc -eq 0 -and $skipped -gt 0) {
+    Stop-Build "$skipped tests were skipped because the desktop SDK's Android stand-ins did not load (log: $log)"
+}
 if ($rc -eq 0) {
-    $skipped = ([regex]::Matches($text, 'SKIPPED \(needs')).Count
-    $note = if ($skipped -gt 0) { ", $skipped skipped until the Android stand-ins (lane FS1b) are present" } else { '' }
     $okLine = (Select-String -Path $log -Pattern '^OK \(' | Select-Object -Last 1).Line
-    Write-Output "desktop SDK (FTC SDK $SdkVersion): $okLine$note"
+    Write-Output "desktop SDK (FTC SDK $SdkVersion): $okLine"
     Write-Output 'OK'
     exit 0
 }

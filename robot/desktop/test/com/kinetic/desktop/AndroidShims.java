@@ -5,8 +5,8 @@ import org.junit.Assume;
 /**
  * FIRST's kept classes reach Android at run time in a few places (motor types through ConfigurationTypeManager, the
  * IMU's mounting math through android.opengl.Matrix, telemetry through OpModeManagerImpl's Context fields). The
- * desktop SDK's android/** stand-ins come from lane FS1b; until they are on the class path, tests that need them are
- * skipped (and build.sh says how many).
+ * desktop SDK's android/** stand-ins supply them. A test that needs them is skipped if they did not load, and
+ * build.ps1 and build.sh then fail, naming how many were skipped.
  */
 public final class AndroidShims {
     private AndroidShims() {
@@ -25,7 +25,7 @@ public final class AndroidShims {
     /** Skips the calling test when the Android stand-ins are missing. */
     public static void assume(Class<?> test) {
         if (!present()) {
-            System.out.println("SKIPPED (needs the desktop SDK's Android stand-ins, lane FS1b): " + test.getSimpleName());
+            System.out.println("SKIPPED (needs the desktop SDK's Android stand-ins): " + test.getSimpleName());
         }
         Assume.assumeTrue(present());
     }
