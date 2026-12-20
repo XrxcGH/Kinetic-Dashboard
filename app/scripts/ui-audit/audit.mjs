@@ -5410,6 +5410,53 @@ async function visitVisionFrameRunsTool(page, combo, p, kit) {
 }
 // --- end v3-runs ---
 
+// --- v3-cal: the calibration check visit (item 11 plan S34) ---
+VISION_TOOL_VISITS.push({ id: 'calibrationCheck', state: 'Tool: Calibration check (made-up file)', run: visitVisionCalibrationCheckTool });
+
+/**
+ * Calibration check (S34, V28): opened from the Tools card, then filled by CalibrationCheck.tsx's seed
+ * (window.__kineticCalibrationCheckSeed, dev builds while the audit runs) with a made-up SDK file of two entries, a typed
+ * reprojection error, and a datasheet field of view, so the file text, the entry picker, the six checks (warnings among
+ * them, each with its words), the values, and the SDK entry are laid out; captured and closed.  It never opens or saves
+ * a file and never reads a robot.
+ */
+async function visitVisionCalibrationCheckTool(page, combo, p, kit) {
+  const state = 'Tool: Calibration check (made-up file)';
+  await openVisionTool(page, 'Calibration check', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticCalibrationCheckSeed === 'function' ? window.__kineticCalibrationCheckSeed() : null));
+  if (!seeded) throw new Error('window.__kineticCalibrationCheckSeed is missing (a production build?): the calibration check was not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="calibration-check"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="calibration-checks"] .vp-cc-check`).length === 6 &&
+        !!document.querySelector(`${m} [data-vp="calibration-entry"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('The calibration check did not show the made-up file’s six checks and its SDK entry');
+    });
+  await kit.settle(page, 300);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    return {
+      worst: el.querySelector('[data-vp="calibration-checks"]')?.getAttribute('data-worst') || '',
+      warns: el.querySelectorAll('.vp-cc-check[data-status="warn"]').length,
+      words: [...el.querySelectorAll('.vp-cc-check .badge')].every((b) => (b.textContent || '').trim().length > 0),
+      entries: el.querySelectorAll('select option').length,
+      verdict: (el.querySelector('[data-vp="calibration-verdict"]')?.textContent || '').trim(),
+    };
+  }, M);
+  if (seen.worst !== 'warn' || !seen.warns) throw new Error(`The made-up calibration should warn, but its worst check is "${seen.worst}"`);
+  if (!seen.words) throw new Error('A calibration check status has no words (color alone)');
+  if (seen.entries !== 2) throw new Error(`The entry picker should list the made-up file’s 2 entries, not ${seen.entries}`);
+  log(`Vision: Calibration check in ${combo.label}: ${seen.warns} warnings; ${seen.verdict}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-cal ---
+
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
