@@ -9,9 +9,10 @@
 //   - exponential backoff with full jitter on 429, 5xx, and network failures, Retry-After honored; no retry on 4xx;
 //   - requests only under the source's base URL, and no redirects followed (a 3xx is an error).
 //
-// Ported from the author's FRC-Tools `@courier/ledger` PoliteClient (relicensed to MIT with Kinetic, FRC-SPEC Q8).
-// The sources and their chosen limits are the callers' (FRC plan S74 and S133; FTCScout, FTC Events, and Nexus limits
-// come from S0a).  Keys never live here: `credentials` is read at each request (from keys.ts in the main process).
+// Ported from the author's FRC-Tools `@courier/ledger` PoliteClient (relicensed to Apache 2.0 with Kinetic,
+// FRC-SPEC Q8). The sources and their chosen limits are the callers' (FRC plan S74 and S133; FTCScout, FTC Events,
+// and Nexus limits come from S0a).  Keys never live here: `credentials` is read at each request (from keys.ts in the
+// main process).
 //
 // Node-only (no electron import), so `node --test` can load it: fetch, clock, and jitter are injected.
 
