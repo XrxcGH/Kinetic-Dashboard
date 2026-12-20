@@ -16,6 +16,8 @@ robot/sim/out/
 robot/sim/data/
 # run-tests.ps1 classes
 robot/test/out/
+# robot/desktop/build.ps1 / build.sh classes, extracted FTC SDK jars, and test log
+robot/desktop/out/
 # KineticSim default --storage when run by hand
 kinetic-sim-data/
 
