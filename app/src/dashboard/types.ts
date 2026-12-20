@@ -3,6 +3,7 @@
 import type { ComponentType } from 'react';
 import type { TopicInfo } from '@shared/protocol';
 import type { Capability, ProgramId } from '@shared/program/types';
+import type { FileTag } from '@shared/fileTag';
 
 export type WidgetCategory = 'Values' | 'Graphs' | 'Inputs' | 'Robot' | 'Field & Vision' | 'Tuning' | 'Testing';
 
@@ -94,7 +95,8 @@ export interface DashboardTab {
   mode?: TabMode;
 }
 
-export interface DashboardLayout {
+/** A layout file.  The tag keys (program, units, platform; shared/fileTag.ts) are present only when the file has them. */
+export interface DashboardLayout extends Partial<FileTag> {
   version: 1;
   tabs: DashboardTab[];
 }

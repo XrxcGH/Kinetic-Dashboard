@@ -1,6 +1,7 @@
 // The app-wide Field and robot defaults as plain types and constants (no React, zustand, IPC, or window), so pure
 // modules such as widgets/special/fieldConfig.ts can import them under a node test.  lib/appSettings re-exports them
 // with the store and hook that read and write the setting.
+import { FTC_DEFAULT_ROBOT_SIZE_IN } from '../../shared/program/ftc.ts';
 
 /** 'auto': the frame the robot code names (Kinetic.setFieldFrame), else Pedro. */
 export type FieldFrameSetting = 'auto' | 'pedro' | 'ftc';
@@ -17,5 +18,8 @@ export interface FieldAppDefaults {
   robotL?: number;
 }
 
-/** Robot footprint (in) when neither the widget, the robot code, nor the app setting gives one: the FTC size limit. */
-export const DEFAULT_ROBOT_SIZE_IN = 18;
+/**
+ * Robot footprint (in) when neither the widget, the robot code, nor the app setting gives one: the FTC size limit
+ * (shared/program/ftc.ts, item 12 plan P3).
+ */
+export const DEFAULT_ROBOT_SIZE_IN = FTC_DEFAULT_ROBOT_SIZE_IN;

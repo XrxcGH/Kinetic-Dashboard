@@ -5,6 +5,7 @@
 // periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
+import { FTC_RC_ROBOT_NAME_TEAM } from '@shared/platform/ftc-rc';
 import { isConnecting, useRobot } from '../../robot/store';
 import { parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
@@ -39,7 +40,7 @@ function TeamCard() {
   const empty = !team.number && !team.name;
   // A robot named the FTC way ("12345-RC") offers its digits, filled in only on click.
   const robotName = useRobot((s) => s.hello?.robot.name);
-  const suggested = !team.number ? /^(\d{1,6})-RC$/.exec(robotName ?? '')?.[1] : undefined;
+  const suggested = !team.number ? FTC_RC_ROBOT_NAME_TEAM.exec(robotName ?? '')?.[1] : undefined;
   return (
     <Card id="team" title="Team" sub="Shown in the status bar and on exported images." icon={IC.robot} wide>
       <div className="settings-rows">

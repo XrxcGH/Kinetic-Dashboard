@@ -3,6 +3,7 @@
 // belong to it, indented "> ..." lines are callouts (STOP boxes), and indented "<!-- kinetic-check: <id> -->" lines name
 // the item's auto-checks (DIAGNOSTICS-SPEC §4.8; the ids live in autoChecks.ts, and an unknown id is kept for the page
 // to flag).  A check line is invisible in other Markdown viewers and never lands in the item's body.
+import { isMarkdownTagLine } from '../../../shared/fileTag.ts';
 
 export interface ChecklistItem {
   kind: 'item';
@@ -80,6 +81,8 @@ export function parseChecklist(markdown: string): Checklist {
   };
 
   for (const raw of lines) {
+    // The file's program tag line (shared/fileTag.ts, item 12 plan P19) is not checklist text.
+    if (isMarkdownTagLine(raw)) continue;
     const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
     const item = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/.exec(raw);
     if (heading) {

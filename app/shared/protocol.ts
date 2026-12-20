@@ -12,10 +12,14 @@
  * Time: every "ts" is ROBOT time in milliseconds since the Kinetic server started (monotonic, double).
  */
 
+import { FTC_RC_DEFAULT_HOST, FTC_RC_PORTS } from './platform/ftc-rc.ts';
+import { FTC_MATCH_RULES } from './program/ftc.ts';
+
 export const PROTOCOL_VERSION = 1;
-export const DEFAULT_PORT = 5810;
+/** The robot server's port (the values live in shared/platform/ftc-rc.ts, item 12 plan P3). */
+export const DEFAULT_PORT = FTC_RC_PORTS.default;
 /** The port the robot tries when DEFAULT_PORT is in use, or first when it yields 5810 to NextFTC (server.json). */
-export const FALLBACK_PORT = 5812;
+export const FALLBACK_PORT = FTC_RC_PORTS.fallback;
 /**
  * Why the robot server is on its port: 'configured' = the port from server.json (5810 by default); 'fallback-busy' =
  * the configured port was in use when the Robot Controller app started; 'fallback-nextftc' = NextFTC's telemetry server
@@ -35,7 +39,7 @@ export const COEXIST_IDS = ['ftcDashboard', 'ftcDashboardLimelight', 'panels', '
   'nextFtcCore', 'ivy', 'nextControl', 'nextFtcV2OpMode', 'ftclib', 'solverslib', 'pedroAutoTune'] as const;
 /** One hello.coexist entry: a tool found in the robot code (id from COEXIST_IDS; unknown ids are allowed). */
 export interface CoexistEntry { id: string; version?: string; ports?: number[]; note?: string }
-export const DEFAULT_ROBOT_HOST = '192.168.43.1';
+export const DEFAULT_ROBOT_HOST = FTC_RC_DEFAULT_HOST;
 
 export const HTTP_ENDPOINTS = {
   info: '/api/info', // HelloMsg payload (without t)
@@ -1237,8 +1241,11 @@ export const LIVE_TUNING_TOPIC = 'Kinetic/LiveTuning';
 // ---- competition mode (FTC Competition Manual rules MATCH_RULES.telemetry and MATCH_RULES.wireless: no third-party
 // Wi-Fi telemetry during matches)
 
-/** Competition Manual rule numbers quoted in the UI (one place; see docs/controllers.md "Match rules").  [NV for 2026-27] */
-export const MATCH_RULES = { telemetry: 'R704', wireless: 'R904' } as const;
+/**
+ * Competition Manual rule numbers quoted in the UI (one place; see docs/controllers.md "Match rules"; the values live in
+ * shared/program/ftc.ts).  [NV for 2026-27]
+ */
+export const MATCH_RULES = FTC_MATCH_RULES;
 
 /** Flag file on the Robot Controller: while it exists, the Kinetic server does not run (adb shell rm it to undo). */
 export const COMPETITION_FLAG_FILE = '/sdcard/FIRST/kinetic.competition';

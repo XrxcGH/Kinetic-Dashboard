@@ -22,6 +22,8 @@
   ],
   "fieldPreset": "biobuzz-2026",
   "tagLayout": "biobuzz",
+  "units": "in",
+  "frame": "pedro",
   "alliances": ["red", "blue"],
   "robotsPerAlliance": 2,
   "periods": [

@@ -1,6 +1,7 @@
 // One test session per checklist file: item results, notes, fill-in blanks, and captured robot values.
 // Saved in localStorage so a crash or restart never loses the morning's results; exported as a markdown report.
 import { BLANK, type Checklist, type ChecklistItem } from './parse';
+import { stampMarkdownTag, type FileTag } from '../../../shared/fileTag.ts';
 
 export type ItemStatus = 'todo' | 'pass' | 'fail' | 'skip';
 
@@ -144,8 +145,11 @@ export function fillBlanks(line: string, values: string[], start: number): { tex
   return { text, used: i };
 }
 
-/** A markdown report of the session: summary table, every item with its result, notes, blanks, and captures. */
-export function reportMarkdown(s: Session, list: Checklist): string {
+/**
+ * A markdown report of the session: summary table, every item with its result, notes, blanks, and captures.  `tag`:
+ * the report's program and platform tag line (item 12 plan P19), added only when it is not FTC's.
+ */
+export function reportMarkdown(s: Session, list: Checklist, tag?: Partial<FileTag> | null): string {
   const counts = { pass: 0, fail: 0, skip: 0, todo: 0 };
   for (const item of list.items) counts[s.results[item.id]?.status ?? 'todo']++;
   const out: string[] = [];
@@ -190,5 +194,5 @@ export function reportMarkdown(s: Session, list: Checklist): string {
     }
   }
   out.push('');
-  return out.join('\n');
+  return stampMarkdownTag(out.join('\n'), tag);
 }

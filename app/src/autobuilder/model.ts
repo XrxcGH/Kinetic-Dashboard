@@ -8,6 +8,7 @@ import type {
   KProject, KRobotConfig, KRobotEnvelope, KRotationTarget, KWaypoint, Provenance,
 } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
+import { pickFileTag, stampFileTag } from '../../shared/fileTag.ts';
 import { isProvenance } from '../mechanisms/types.ts';
 
 export type FileKind = 'path' | 'auto';
@@ -399,7 +400,8 @@ function parsePathObj(o: Obj, fileName: string | undefined, warnings: string[]):
   };
   if (typeof o.folder === 'string' && o.folder) path.folder = o.folder;
   if (typeof o.holonomic === 'boolean') path.holonomic = o.holonomic;
-  return path;
+  // The program, units, and platform tag (item 12 plan P19) rides along for canonicalPath to write back.
+  return Object.assign(path, pickFileTag(o));
 }
 
 function parseAutoObj(o: Obj, fileName: string | undefined, warnings: string[]): KAuto {
@@ -418,7 +420,7 @@ function parseAutoObj(o: Obj, fileName: string | undefined, warnings: string[]):
   }
   const auto: KAuto = { version: 1, name: fileName ?? name, startingPose, resetPose: boolOr(o.resetPose, true), command };
   if (typeof o.folder === 'string' && o.folder) auto.folder = o.folder;
-  return auto;
+  return Object.assign(auto, pickFileTag(o));
 }
 
 function parsePid(v: unknown, where: string, def: KPid): KPid {
@@ -897,11 +899,12 @@ export function canonicalPath(p: KPath): KPath {
     reversed: p.reversed,
   };
   if (typeof p.holonomic === 'boolean') out.holonomic = p.holonomic;
-  return out;
+  // A tag the file had is written last; an FTC file (no tag) saves exactly as before.
+  return stampFileTag(out, pickFileTag(p));
 }
 
 export function canonicalAuto(a: KAuto): KAuto {
-  return {
+  const out: KAuto = {
     version: 1,
     name: a.name,
     ...(a.folder ? { folder: a.folder } : {}),
@@ -909,6 +912,7 @@ export function canonicalAuto(a: KAuto): KAuto {
     resetPose: a.resetPose !== false,
     command: cmd(a.command),
   };
+  return stampFileTag(out, pickFileTag(a));
 }
 
 function shapeOut(s: KKeepOutShape): KKeepOutShape {

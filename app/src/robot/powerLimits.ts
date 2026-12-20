@@ -1,12 +1,15 @@
 // Battery and hub power limits shared by the status bar, the battery widgets, the Robot health cards, and the
-// diagnostics helpers (robot/hubs.ts), plus the Robot health settings' values and defaults.  Pure (no imports), so
-// node tests and other pure modules can use it; robot/selectors.ts re-exports the power limits and lib/appSettings.ts
-// the settings (with their storage keys) for the React side.
+// diagnostics helpers (robot/hubs.ts), plus the Robot health settings' values and defaults.  Pure (only the pure
+// shared/program and shared/platform constants, item 12 plan P3), so node tests and other pure modules can use it;
+// robot/selectors.ts re-exports the power limits and lib/appSettings.ts the settings (with their storage keys) for the
+// React side.
+import { FTC_RC_DIAG_DEFAULTS, FTC_RC_POWER } from '../../shared/platform/ftc-rc.ts';
+import { FTC_BATTERY } from '../../shared/program/ftc.ts';
 
 /** Below this many volts the battery is low (red). */
-export const BATTERY_LOW = 12;
+export const BATTERY_LOW = FTC_BATTERY.low;
 /** Below this many volts the battery is getting low (amber). */
-export const BATTERY_WARN = 12.6;
+export const BATTERY_WARN = FTC_BATTERY.warn;
 
 export type BatteryLevel = 'low' | 'warn' | 'good';
 
@@ -15,22 +18,22 @@ export function batteryLevel(volts: number): BatteryLevel {
 }
 
 /** A hub input at or below this many volts while code runs is a brownout sign (REV Control Hub troubleshooting). */
-export const BROWNOUT_V = 9;
+export const BROWNOUT_V = FTC_RC_POWER.brownoutV;
 /** The lowest input voltage a REV hub is rated for (REV Control Hub basics). */
-export const HUB_MIN_INPUT_V = 8;
+export const HUB_MIN_INPUT_V = FTC_RC_POWER.hubMinInputV;
 /** Below this many volts the hub LED blinks orange (REV LED codes). */
-export const HUB_LED_ORANGE_V = 7;
+export const HUB_LED_ORANGE_V = FTC_RC_POWER.hubLedOrangeV;
 /**
  * Two hubs on one battery that differ by more than this at rest point at a plug or cable (Kinetic proposal from the
  * research runs; confirmed or changed by the on-robot measurement, DIAGNOSTICS T10).
  */
-export const HUB_GAP_V = 0.5;
+export const HUB_GAP_V = FTC_RC_POWER.hubGapV;
 /** The full scale of a motor current bar, in amps (REV's continuous motor port rating). */
-export const MOTOR_BAR_MAX_A = 10;
+export const MOTOR_BAR_MAX_A = FTC_RC_POWER.motorBarMaxA;
 /** The hub firmware the SDK itself warns below. */
-export const HUB_FIRMWARE_FLOOR = '1.8.2';
+export const HUB_FIRMWARE_FLOOR = FTC_RC_POWER.hubFirmwareFloor;
 /** A hub reading at or below this many volts means no battery (USB power only), not a brownout (as PowerGuard). */
-export const NO_BATTERY_V = 0.5;
+export const NO_BATTERY_V = FTC_RC_POWER.noBatteryV;
 
 // ------------------------------------------------------------------------------------------------ Robot health settings
 
@@ -47,7 +50,7 @@ export interface DiagSettings {
 }
 
 /** Defaults: 8 A is Kinetic's proposal, below REV's 10 A continuous motor port rating (PowerGuard uses the same). */
-export const DIAG_SETTING_DEFAULTS: Readonly<DiagSettings> = { motorWarnAmps: 8, testerLimitAmps: 8, autoHubSampling: true };
+export const DIAG_SETTING_DEFAULTS: Readonly<DiagSettings> = { ...FTC_RC_DIAG_DEFAULTS };
 
 /** Allowed ranges, in amps.  The tester accepts down to 0.1 A only to check the guard on a free-spinning motor. */
 export const MOTOR_WARN_AMPS_RANGE = { min: 1, max: 15 } as const;
