@@ -1,5 +1,7 @@
 package com.kinetic.desktop.physics;
 
+import com.kinetic.desktop.hardware.SimHardware;
+import com.kinetic.desktop.hardware.SimHardwareBuilder;
 import com.kinetic.desktop.hardware.SimHub;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -103,5 +105,26 @@ public class HubCallCostTest {
         SimHub hub = b.hardware.hub("Control Hub");
         assertTrue(cost.costNanos(hub, "read") > 0);
         assertTrue(cost.totalNanos() > 0);
+    }
+
+    @Test
+    public void createdHubsDrawNoIdleCurrentAndCostAsTheControlHub() {
+        for (boolean withControlHub : new boolean[]{true, false}) {
+            SimHardwareBuilder b = new SimHardwareBuilder();
+            SimHardware hw = (withControlHub ? b.controlHub("Main") : b.expansionHub("Main", 2)).motor(0, "drive").build();
+            // a device the configuration lacks, on a hidden hub as the host's binder makes it
+            SimHardware made = new SimHardwareBuilder().expansionHub("Kinetic created devices 1", 99).motor(0, "lift").build();
+            made.hub("Kinetic created devices 1").setHidden(true);
+            hw.absorb(made);
+            SimPhysics physics = SimPhysics.bind(hw, null, PhysicsBench.catalog());
+            physics.step(0.01);
+            SimHub main = hw.hub("Main"), created = hw.hub("Kinetic created devices 1");
+            assertEquals("the real hub draws its idle current", SimPhysics.HUB_IDLE_A, main.current(), 1e-9);
+            assertEquals("the hidden hub draws none of its own", 0, created.current(), 1e-9);
+            assertEquals("only the real hub loads the battery", SimPhysics.HUB_IDLE_A, physics.battery().loadA(), 1e-9);
+            physics.assignLinks(cost);
+            assertEquals(withControlHub ? HubCallCost.Link.EMBEDDED : HubCallCost.Link.USB, cost.link(main));
+            assertEquals("a created device costs as on the Control Hub", HubCallCost.Link.EMBEDDED, cost.link(created));
+        }
     }
 }

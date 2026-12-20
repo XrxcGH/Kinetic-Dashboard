@@ -70,6 +70,7 @@ public final class SimHub {
     private volatile String usbConnection = "USB (embedded)";
     private volatile String firmwareVersion = "HW: 20, Maj: 1, Min: 8, Eng: 2";
     private final List<String> warnings = Collections.synchronizedList(new ArrayList<String>());
+    private volatile boolean hidden;
 
     public SimHub(int address) {
         this.address = address;
@@ -77,6 +78,19 @@ public final class SimHub {
 
     public int address() {
         return address;
+    }
+
+    /**
+     * True for a hub the simulator made to hold devices the robot's configuration lacks (never in the hardware map). On a
+     * robot those devices would sit on a hub already counted, so the physics gives a hidden hub no idle current of its
+     * own and costs its calls as the Control Hub's.
+     */
+    public boolean hidden() {
+        return hidden;
+    }
+
+    public void setHidden(boolean hidden) {
+        this.hidden = hidden;
     }
 
     // ------------------------------------------------------------------------------------------------ bulk reads

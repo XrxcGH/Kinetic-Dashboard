@@ -4,6 +4,7 @@ import com.kinetic.desktop.AndroidShims;
 import com.kinetic.desktop.hardware.SimHardware;
 import com.kinetic.desktop.hardware.SimHardwareBuilder;
 import com.kinetic.sim.physics.DrivePlant;
+import com.kinetic.sim.physics.MotorModel;
 import com.qualcomm.hardware.motors.GoBILDA5202Series;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -294,5 +295,84 @@ public class SimDrivetrainTest {
         DriveTestRobots.run(dt, 0.5);
         assertTrue("forward in the code is forward on the field: " + dt.x(), dt.x() > 5);
         assertEquals(0, dt.heading(), 0.01);
+    }
+
+    @Test
+    public void warnsWhenTheSimFilesImuIsNotInTheConfiguration() {
+        AndroidShims.assume(getClass());
+        DriveSpec spec = DriveTestRobots.mecanumSpec();
+        SimDrivetrain named = new SimDrivetrain(spec, DriveTestRobots.mecanumHardware(), DriveErrors.NONE, 1);
+        assertEquals("the configuration has the IMU", 0, named.warnings().size());
+
+        spec.imuDevice = "imu2";
+        spec.imuLogo = "LEFT";
+        spec.imuUsb = "UP";
+        SimDrivetrain missing = new SimDrivetrain(spec, DriveTestRobots.mecanumHardware(), DriveErrors.NONE, 1);
+        assertEquals(missing.warnings().toString(), 1, missing.warnings().size());
+        String w = missing.warnings().get(0);
+        assertTrue(w, w.contains("\"imu2\"") && w.contains("no IMU by that name") && w.contains("logo UP, USB FORWARD"));
+
+        // the hub IMU the configuration has reads the turn as mounted flat, not on its edge as the sim file says
+        SimHardware hw = DriveTestRobots.mecanumHardware();
+        SimDrivetrain dt = new SimDrivetrain(spec, hw, DriveErrors.NONE, 1);
+        IMU imu = hw.hardwareMap().get(IMU.class, "imu");
+        imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+        DriveTestRobots.drive(hw.hardwareMap(), 0, 0, 0.4);
+        DriveTestRobots.run(dt, 1.0);
+        assertEquals(dt.heading(), imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS), 1e-4);
+
+        // the odometry chip the simulator adds is in the warnings too
+        DriveSpec pin = DriveTestRobots.mecanumSpec();
+        pin.odometry = DriveSpec.OdometryKind.PINPOINT;
+        pin.odometryDevice = "pinpoint";
+        SimDrivetrain added = new SimDrivetrain(pin, DriveTestRobots.mecanumHardware(), DriveErrors.NONE, 1);
+        assertEquals(added.warnings().toString(), 1, added.warnings().size());
+        assertTrue(added.warnings().get(0), added.warnings().get(0).contains("Pinpoint named \"pinpoint\""));
+    }
+
+    @Test
+    public void mixedDriveMotorsEachUseTheirOwnModel() {
+        AndroidShims.assume(getClass());
+        MotorModel slow = DriveTestRobots.CATALOG.get(DriveTestRobots.MOTOR);
+        // a generic faster motor with a different winding and encoder (typed values, as a sim file's custom motor)
+        MotorModel fast = new MotorModel("custom-fast", "", "typed values", 435, 1.85, 9.2, 0.3, 12.0, 384.5,
+                "kinetic-sim.json", MotorModel.ESTIMATE, 1, 1);
+        DriveSpec same = DriveTestRobots.mecanumSpec();
+        DriveSpec mixed = DriveTestRobots.mecanumSpec();
+        mixed.motors.put(DriveTestRobots.FR, fast);
+        mixed.motors.put(DriveTestRobots.BR, fast);
+        assertEquals(fast, mixed.driveMotor(DriveTestRobots.FR));
+        assertEquals("the plant's battery model is still the first motor's", slow, mixed.driveMotor());
+
+        // the chassis pools the four motors: its gains lie between the all-slow and the all-fast robot's
+        DriveSpec allFast = DriveTestRobots.mecanumSpec();
+        for (String n : allFast.driveMotorNames()) allFast.motors.put(n, fast);
+        DrivePlant.Truth ts = same.truth(), tm = mixed.truth(), tf = allFast.truth();
+        assertTrue(ts.kV + " > " + tm.kV + " > " + tf.kV, ts.kV > tm.kV && tm.kV > tf.kV);
+        assertTrue(ts.kA + ", " + tm.kA + ", " + tf.kA, Math.min(ts.kA, tf.kA) < tm.kA && tm.kA < Math.max(ts.kA, tf.kA));
+        // one model for all four is the single-motor formula, as before
+        double rIn = same.wheelDiameterIn / 2;
+        assertEquals(same.gearRatio / (slow.kvRadPerSecPerVolt * rIn), ts.kV, 1e-12);
+
+        // each port's current and encoder follow its own motor
+        SimHardware hw = DriveTestRobots.mecanumHardware();
+        SimDrivetrain dt = new SimDrivetrain(mixed, hw, DriveErrors.NONE, 1);
+        DriveTestRobots.drive(hw.hardwareMap(), 0.5, 0, 0);
+        DriveTestRobots.run(dt, 1.0);
+        double volts = dt.plant().batteryVoltsExact(), shaft = dt.plant().velocity(DrivePlant.X) / rIn * mixed.gearRatio;
+        for (String n : dt.driveMotors()) {
+            MotorModel own = mixed.driveMotor(n);
+            int port = dt.driveMotors().indexOf(n);
+            double expected = Math.abs(own.currentPerMotorA(dt.plant().power(port) * volts, shaft));
+            assertEquals(n + "'s current", expected, hw.motor(n).current(), 1e-9);
+        }
+        assertTrue("the two models draw differently", Math.abs(hw.motor(DriveTestRobots.FR).current()
+                - hw.motor(DriveTestRobots.FL).current()) > 0.05);
+        HardwareMap map = hw.hardwareMap();
+        double fl = map.get(DcMotor.class, DriveTestRobots.FL).getCurrentPosition();
+        double fr = map.get(DcMotor.class, DriveTestRobots.FR).getCurrentPosition();
+        assertEquals("the same wheel travel in each motor's own counts", fast.encoderCountsPerRev / slow.encoderCountsPerRev,
+                fr / fl, 0.01);
     }
 }
