@@ -251,6 +251,27 @@ test('the validator: versions, units, ranges, and one motor per job', () => {
   const pods = golden();
   pods.odometry = { kind: 'deadWheels2', pods: [] };
   assert.deepEqual(errors(pods), ['odometry.pods must list 2 pods for deadWheels2.']);
+  const amps = golden();
+  amps.motors.arm.custom.freeCurrentA = 4.4;
+  assert.deepEqual(errors(amps), ['motors.arm.custom.freeCurrentA must be less than stallCurrentA.']);
+  const notMech = golden();
+  notMech.motors.left_front_drive.reversed = true;
+  assert.deepEqual(errors(notMech), ['motors.left_front_drive.reversed is for a mechanism\'s motors; "left_front_drive" is in no mechanism.']);
+  const flag = golden();
+  flag.motors.lift_right.reversed = 'yes';
+  assert.deepEqual(errors(flag), ['motors.lift_right.reversed must be true or false.']);
+
+  // a mirrored mechanism motor: read, kept, and written only when true
+  const mirrored = golden();
+  mirrored.motors.lift_right.reversed = true;
+  mirrored.motors.lift_left.reversed = false;
+  const mp = parseSimConfig(mirrored);
+  assert.equal(mp.ok, true);
+  assert.equal(mp.config.motors.lift_right.reversed, true);
+  assert.equal('reversed' in mp.config.motors.lift_left, false);
+  const text = serializeSimConfig(mp.config);
+  assert.equal(JSON.parse(text).motors.lift_right.reversed, true);
+  assert.equal('reversed' in JSON.parse(text).motors.lift_left, false);
 
   // unknown keys are warnings and are dropped
   const extra = golden();

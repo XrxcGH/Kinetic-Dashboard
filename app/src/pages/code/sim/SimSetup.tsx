@@ -745,9 +745,12 @@ export function SimSetupCard({ dir }: { dir: string }) {
                             setOwn(
                               c.motors,
                               d.name,
-                              v === OTHER
-                                ? { catalogId: null, custom: ownValue(c.motors, d.name)?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
-                                : { catalogId: v, custom: null },
+                              {
+                                ...(v === OTHER
+                                  ? { catalogId: null, custom: ownValue(c.motors, d.name)?.custom ?? { freeRpm: 300, stallTorqueNm: 1, stallCurrentA: 9, freeCurrentA: 0.3, encoderCountsPerRev: 560 } }
+                                  : { catalogId: v, custom: null }),
+                                ...(ownValue(c.motors, d.name)?.reversed ? { reversed: true } : {}),
+                              },
                             ),
                           `motors.${d.name}`,
                         )

@@ -90,6 +90,11 @@ export interface SimCustomMotor {
 export interface SimMotor {
   catalogId: string | null;
   custom: SimCustomMotor | null;
+  /**
+   * Mounted mirrored on its mechanism (optional; mechanism motors only): FORWARD code power turns the mechanism its
+   * negative way, so code that sets REVERSE on this motor moves it positive, as on the robot.
+   */
+  reversed?: boolean;
 }
 
 export interface SimMecanumMotors {
@@ -338,7 +343,7 @@ const TOP_KEYS = ['format', 'version', 'units', 'configuration', 'robot', 'batte
 function readMotor(r: Reader, v: unknown, name: string): SimMotor {
   const path = `motors.${name}`;
   const o = r.obj(v, path);
-  r.unknownKeys(o, path, ['catalogId', 'custom']);
+  r.unknownKeys(o, path, ['catalogId', 'custom', 'reversed']);
   const catalogId = o.catalogId === null || o.catalogId === undefined ? null : r.str(o, 'catalogId', path);
   let custom: SimCustomMotor | null = null;
   if (o.custom !== null && o.custom !== undefined) {
@@ -352,10 +357,14 @@ function readMotor(r: Reader, v: unknown, name: string): SimMotor {
       freeCurrentA: r.num(c, 'freeCurrentA', p, 0, 200),
       encoderCountsPerRev: r.num(c, 'encoderCountsPerRev', p, 0, 1e6, true),
     };
+    if (isNum(custom.freeCurrentA) && isNum(custom.stallCurrentA) && !(custom.freeCurrentA < custom.stallCurrentA)) {
+      r.error(`${p}.freeCurrentA`, `${p}.freeCurrentA must be less than stallCurrentA.`);
+    }
   }
+  const reversed = o.reversed === undefined || o.reversed === null ? false : r.bool(o, 'reversed', path);
   if (catalogId === null && custom === null) r.error(path, `Choose the motor model of "${name}".`);
   else if (catalogId !== null && custom !== null) r.error(path, `${path} has a catalog motor and typed values; keep one.`);
-  return { catalogId, custom };
+  return reversed ? { catalogId, custom, reversed } : { catalogId, custom };
 }
 
 function readDrivetrain(r: Reader, v: unknown): SimDrivetrain | null {
@@ -624,6 +633,11 @@ export function parseSimConfig(raw: unknown): SimParse {
     }
   }
   mechanisms.forEach((m, i) => m.motors.forEach((n) => claim(n, `the mechanism "${m.name}"`, `mechanisms.${i}.motors`)));
+  for (const [n, m] of Object.entries(motors)) {
+    if (m.reversed && !mechanisms.some((x) => x.motors.includes(n))) {
+      r.error(`motors.${n}.reversed`, `motors.${n}.reversed is for a mechanism's motors; "${n}" is in no mechanism.`);
+    }
+  }
   if (odometry.kind === 'driveEncoders' && !drivetrain) r.error('odometry.kind', 'Drive encoder odometry needs a drivetrain.');
 
   const issues = r.issues;
@@ -734,7 +748,7 @@ function ordered(c: SimConfigFile): Record<string, unknown> {
     },
     odometry: 'pods' in c.odometry ? { kind: c.odometry.kind, pods: c.odometry.pods.map((p) => ({ ...p })) } : { ...c.odometry },
     imu: c.imu && { device: c.imu.device, logo: c.imu.logo, usb: c.imu.usb },
-    motors: sortKeys(c.motors, (m) => ({ catalogId: m.catalogId, custom: m.custom && { ...m.custom } })),
+    motors: sortKeys(c.motors, (m) => ({ catalogId: m.catalogId, custom: m.custom && { ...m.custom }, ...(m.reversed ? { reversed: true } : {}) })),
     servos: sortKeys(c.servos, (s) => ({ ...s })),
     mechanisms: c.mechanisms.map(mech),
     provenance: sortKeys(liveProvenance(c), (p) => p),
