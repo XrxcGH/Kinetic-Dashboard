@@ -3521,6 +3521,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
     if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
+    if (p.id === 'logs') await visitFusionReplay(page, combo, p);
     if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
@@ -4639,6 +4640,111 @@ async function visitStepAnalysis(page, combo, p) {
       await scrollToEl(page, '.rec-step');
       await settle(page, 200);
       await captureHere(page, combo, p, 'Compare runs: Lift at START');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Logs: Replay what-if
+/**
+ * Logs & Recordings, the vision fusion Replay what-if under a recording (item 11 S37, VISION-TOOLS-SPEC §4.6), in the
+ * deep combos: opens app/tests/fixtures/logs/fusion-replay-recording.jsonl (a simulator run with the actual pose, a
+ * bump with JUMP frames and recovery, and the robot's own estimator) through "Open file…", then (1) the what-if open
+ * with the starting settings (the summary with the position error and NEES, the counts table, the field paths, and the
+ * error plot), (2) the chi-square gate at 99% with vision std devs of 1 in (the gate's row and the JUMP recovery line),
+ * and (3) More settings open. The viewer is closed after, and the page's tab restored. The section shows only with a
+ * recording that has a camera pose, so the visit fails when `.rec-fusion` is missing.
+ */
+async function visitFusionReplay(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'fusion-replay-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const press = (label) =>
+    page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.rec-fusion button')].find((x) => (x.textContent || '').trim().endsWith(l));
+      b?.focus();
+      b?.click();
+      return !!b;
+    }, label);
+  /** Types a value into the field labeled `label` in the fieldset with legend `group`, then Enter (NumberInput commits). */
+  const typeInto = async (group, label, value) => {
+    const handle = await page.evaluateHandle(
+      (g, l) => {
+        const set = [...document.querySelectorAll('.rec-fusion fieldset')].find((f) => f.querySelector('legend')?.textContent?.trim() === g);
+        const field = [...(set?.querySelectorAll('.rec-fusion-field') ?? [])].find((f) => f.querySelector('span')?.textContent?.trim() === l);
+        return field?.querySelector('input') ?? null;
+      },
+      group,
+      label,
+    );
+    const input = handle.asElement();
+    if (!input) throw new Error(`No "${label}" field under ${group}`);
+    await input.click({ clickCount: 3 });
+    await page.keyboard.type(String(value));
+    await page.keyboard.press('Enter');
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Replay what-if', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-fusion', { timeout: 8000 });
+      if (!(await press('Open the what-if'))) throw new Error('No "Open the what-if" button');
+      await page.waitForSelector('.rec-fusion .rec-fusion-counts tbody tr', { timeout: 5000 });
+      await page.waitForSelector('.rec-fusion .rec-plot-wrap canvas', { timeout: 5000 });
+      const text = await page.evaluate(() => document.querySelector('.rec-fusion')?.textContent || '');
+      if (!/NEES/.test(text)) throw new Error('The what-if has no NEES line for the simulator recording');
+      if (!/By JUMP recovery/.test(text)) throw new Error('The counts table has no JUMP recovery line');
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Replay what-if');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Replay what-if: chi-square gate', async () => {
+      const sel = await page.evaluate(() => {
+        const s = [...document.querySelectorAll('.rec-fusion select')].find((x) => /chi-square/i.test(x.closest('.rec-fusion-field')?.textContent || ''));
+        if (s) s.setAttribute('data-audit-gate', '1');
+        return !!s;
+      });
+      if (!sel) throw new Error('No chi-square gate picker');
+      await page.select('.rec-fusion select[data-audit-gate="1"]', '11.345');
+      await typeInto('Vision std devs', 'X (in)', 1);
+      await typeInto('Vision std devs', 'Y (in)', 1);
+      await page.waitForFunction(() => /Chi-square gate/.test(document.querySelector('.rec-fusion-counts')?.textContent || ''), { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: chi-square gate');
+    });
+    await step(combo, p, 'Replay what-if: more settings', async () => {
+      if (!(await press('More settings'))) throw new Error('No "More settings" button');
+      await page.waitForFunction(() => [...document.querySelectorAll('.rec-fusion-settings button')].some((b) => /Fewer settings/.test(b.textContent || '')), { timeout: 3000 });
+      await settle(page, 300);
+      await scrollToEl(page, '.rec-fusion-settings');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: more settings');
     });
   } finally {
     await closeViewer().catch(() => {});

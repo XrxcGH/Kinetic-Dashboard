@@ -46,6 +46,7 @@ import { robotWallAt } from './robotLogParse';
 import { setTab } from './logsUi';
 import { ModelCheck } from './ModelCheck';
 import { StepAnalysis } from './StepAnalysis';
+import { FusionReplay } from './FusionReplay';
 import { isElectron } from '../../lib/ipc';
 import { Seg } from '../../components/pickers';
 import { readSidecarFrame, useRecordingVideo, useSidecarFrame } from '../../widgets/special/CameraWidget';
@@ -278,6 +279,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
       <RecordingVideoView rec={rec} plotHost={plotWrapRef} />
       <ModelCheck rec={rec} />
       <StepAnalysis rec={rec} />
+      <FusionReplay rec={rec} />
       <div className="hint">
         Drag across the chart to zoom in; double-click to zoom out. {events.length > 0 ? 'Click an event to zoom to it. ' : ''}
         Replay plays the recording through the dashboard, graphs, telemetry, and every other page as if the robot were live.
