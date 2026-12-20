@@ -9,7 +9,7 @@
 // hook that reads through the desktop app is lib/useTemplateProject.ts.
 import type { DriveTarget } from '../tuning/drive/targetMap.ts';
 import { blankComments } from '../tuning/drive/detect.ts';
-import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
+import { checkValue, listWords, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { compareVersions, extractVersion } from '../../shared/semver.ts';
 
 /** Where the template's map sits in a project (TA/kinetic.template.json in TEMPLATE-SPEC). */
@@ -47,16 +47,47 @@ export interface TemplateProject {
   byMechanism: Record<string, TemplateTarget[]>;
   byPoi: Record<string, TemplateTarget[]>;
   /**
-   * The kit presets (TEMPLATE-SPEC FB-L6 `tiers`): preset name, then target id to the literal the preset writes, in file
-   * order.  Only values valid for their target are kept; the rest are named in `errors`.  Empty when the file has none.
+   * The tier presets (TEMPLATE-SPEC FB-L6 `tiers`) by name, in file order.  Only values valid for their target are kept;
+   * the rest are named in `errors`, except a value its target does not list yet (`pending`).  Empty when the file has none.
    */
-  tiers: Record<string, Record<string, TierValue>>;
-  /** One sentence per problem in the file (from loadTemplateTargetMap, then the tiers); empty when it is all valid. */
+  tiers: Record<string, TemplatePreset>;
+  /** The chassis presets (TEMPLATE-SPEC FB-L6 `chassisPresets`) by name, in file order, read like `tiers`. */
+  chassisPresets: Record<string, ChassisPreset>;
+  /** One sentence per problem in the file (from loadTemplateTargetMap, then the presets); empty when it is all valid. */
   errors: string[];
 }
 
 /** A literal a kit preset writes. */
 export type TierValue = string | number | boolean;
+
+/** One kit preset: its text and the literals it writes once, as New project applies it (FB-L7). */
+export interface TemplatePreset {
+  /** The preset's `label`, or its name when it has none. */
+  label: string;
+  /** The preset's `description`, or null. */
+  description: string | null;
+  /** Target id to the literal it writes: only values their target allows. */
+  values: Record<string, TierValue>;
+  /**
+   * Values a later template version adds to their target (a choice its enumValues do not list yet, such as
+   * `driveEncoders` before lane fb-auto).  Not an error of the map, but a preset with any is never offered.
+   */
+  pending: Record<string, TierValue>;
+  /** Keys the file gives that were refused (each named in TemplateProject.errors); a preset with any is never offered. */
+  invalid: string[];
+}
+
+/** A chassis preset also sets the project's drivetrain (kinetic.project.json `robot.drivetrain`, never a target). */
+export interface ChassisPreset extends TemplatePreset {
+  drivetrain: string | null;
+}
+
+/** The preset keys that are text, not target ids (a target id always has a period). */
+export const PRESET_TEXT_KEYS = ['label', 'description'] as const;
+/** The project-file field a chassis preset may set (TEMPLATE-SPEC C1: the drivetrain switch). */
+export const PRESET_DRIVETRAIN_KEY = 'robot.drivetrain';
+/** The drivetrains a preset may name (targetMap.ts DriveKind). */
+const PRESET_DRIVETRAINS = ['mecanum', 'xdrive', 'tank'];
 
 const DEFAULT_NAME = 'Kinetic starter template';
 
@@ -100,7 +131,8 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
     }
   }
   const targets = r.map.targets as TemplateTarget[];
-  const tiers = parseTiers(obj.tiers, targets);
+  const tiers = parsePresets('tiers', obj.tiers, targets);
+  const chassis = parsePresets('chassisPresets', obj.chassisPresets, targets);
   return {
     format: text(obj.format),
     template: { name: text(tpl.name) ?? DEFAULT_NAME, version: text(tpl.version), kineticVersion: text(tpl.kineticVersion) },
@@ -109,55 +141,96 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
     byGroup: groupBy(targets, 'group'),
     byMechanism: groupBy(targets, 'mechanism'),
     byPoi: groupBy(targets, 'poi'),
-    tiers: tiers.tiers,
-    errors: [...r.errors, ...tiers.errors],
+    tiers: tiers.presets,
+    chassisPresets: chassis.presets as Record<string, ChassisPreset>,
+    errors: [...r.errors, ...tiers.errors, ...chassis.errors],
   };
 }
 
-/**
- * The top-level `tiers` object (TEMPLATE-SPEC FB-L6): {"starter": {"Localizer.TYPE": "driveEncoders", ...}, ...}.  A
- * value is kept only when its target is in the map and the value passes the target's own check (an enum value must be
- * one of its enumValues), so a preset never writes what the map refuses.  Absent: no presets.
- */
-/** Targets a kit preset never sets (FB-L6 `tiers`; design 2.8): vendor and tier are independent of the chassis. */
-const NOT_IN_PRESETS = new Set(['robot.drivetrain', 'Setup.DRIVE_MOTOR', 'Setup.ODOMETRY_POD']);
+/** Targets a tier preset never sets (FB-L6 `tiers`; design 2.8): vendor and tier are independent of the chassis. */
+const NOT_IN_TIERS = new Set([PRESET_DRIVETRAIN_KEY, 'Setup.DRIVE_MOTOR', 'Setup.ODOMETRY_POD']);
 
-function parseTiers(raw: unknown, targets: readonly TemplateTarget[]): { tiers: Record<string, Record<string, TierValue>>; errors: string[] } {
-  const tiers: Record<string, Record<string, TierValue>> = {};
+/**
+ * The top-level `tiers` and `chassisPresets` objects (TEMPLATE-SPEC FB-L6), flat:
+ * {"starter": {"label": "Starter", "description": "...", "Localizer.TYPE": "driveEncoders", ...}, ...}.  `label` and
+ * `description` are text; every other key is a target id, and a value is kept only when its target is in the map and
+ * the value passes the target's own check (an enum value must be one of its enumValues), so a preset never writes what
+ * the map refuses.  An enum value the target does not list yet is `pending`, not an error.  A tier never sets the
+ * drivetrain, the drive motor, or the pod; a chassis preset sets `robot.drivetrain` and ids only (enum targets), never a
+ * dimension (design K7).  Absent: no presets.
+ */
+function parsePresets(key: 'tiers' | 'chassisPresets', raw: unknown, targets: readonly TemplateTarget[]): { presets: Record<string, TemplatePreset>; errors: string[] } {
+  const presets: Record<string, TemplatePreset> = {};
   const errors: string[] = [];
-  if (raw === undefined) return { tiers, errors };
-  if (!isRecord(raw)) return { tiers, errors: ['tiers must be an object of presets.'] };
+  if (raw === undefined) return { presets, errors };
+  if (!isRecord(raw)) return { presets, errors: [`${key} must be an object of presets.`] };
+  const chassis = key === 'chassisPresets';
   const byId = new Map(targets.map((t) => [t.id, t]));
   for (const [name, values] of Object.entries(raw)) {
+    const at = `${key}.${name}`;
     if (!isRecord(values)) {
-      errors.push(`tiers.${name} must be an object of target ids and values.`);
+      errors.push(`${at} must be an object of target ids and values.`);
       continue;
     }
-    const out: Record<string, TierValue> = {};
+    const p: TemplatePreset = chassis ? ({ label: name, description: null, values: {}, pending: {}, invalid: [], drivetrain: null } as ChassisPreset) : { label: name, description: null, values: {}, pending: {}, invalid: [] };
+    const refuse = (id: string, message: string) => {
+      errors.push(`${at}: ${message}`);
+      p.invalid.push(id);
+    };
     for (const [id, v] of Object.entries(values)) {
-      const t = byId.get(id);
-      if (!t) {
-        errors.push(`tiers.${name}: ${id} is not a target in this map.`);
+      if ((PRESET_TEXT_KEYS as readonly string[]).includes(id)) {
+        if (text(v) === null) refuse(id, `${id} must be text.`);
+        else if (id === 'label') p.label = text(v)!;
+        else p.description = text(v);
         continue;
       }
-      if (NOT_IN_PRESETS.has(id)) {
-        errors.push(`tiers.${name}: ${id} is never in a preset (a team picks its drivetrain, drive motor, and pod itself).`);
+      if (chassis && id === PRESET_DRIVETRAIN_KEY) {
+        if (typeof v === 'string' && PRESET_DRIVETRAINS.includes(v)) (p as ChassisPreset).drivetrain = v;
+        else refuse(id, `${id} must be ${listWords(PRESET_DRIVETRAINS)}.`);
+        continue;
+      }
+      if (!chassis && NOT_IN_TIERS.has(id)) {
+        refuse(id, `${id} is never in a preset (a team picks its drivetrain, drive motor, and pod itself).`);
+        continue;
+      }
+      const t = byId.get(id);
+      if (!t) {
+        refuse(id, `${id} is not a target in this map.`);
         continue;
       }
       if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') {
-        errors.push(`tiers.${name}: ${id} must be a string, a number, or true or false.`);
+        refuse(id, `${id} must be a string, a number, or true or false.`);
+        continue;
+      }
+      if (chassis && t.valueKind !== 'enum') {
+        refuse(id, `${id} is not a choice; a chassis preset sets ids only, never a dimension.`);
+        continue;
+      }
+      if (t.valueKind === 'enum' && typeof v === 'string' && v && t.enumValues && !t.enumValues.includes(v)) {
+        p.pending[id] = v;
         continue;
       }
       const problem = checkValue(t, v);
       if (problem) {
-        errors.push(`tiers.${name}: ${id}: ${problem}`);
+        refuse(id, `${id}: ${problem}`);
         continue;
       }
-      out[id] = v;
+      p.values[id] = v;
     }
-    tiers[name] = out;
+    presets[name] = p;
   }
-  return { tiers, errors };
+  return { presets, errors };
+}
+
+/**
+ * The presets New project may offer, in file order: those with nothing pending and nothing refused, so a preset is
+ * applied whole or not at all.  A tier is not offered before lane fb-auto in any case (FTC backends design 4.3); that
+ * is the caller's rule.
+ */
+export function offeredPresets<P extends TemplatePreset>(presets: Readonly<Record<string, P>>): { name: string; preset: P }[] {
+  return Object.entries(presets)
+    .filter(([, p]) => Object.keys(p.pending).length === 0 && p.invalid.length === 0)
+    .map(([name, preset]) => ({ name, preset }));
 }
 
 /** Reads the project's map through `read` (a path relative to the project root; null when the file is absent). */

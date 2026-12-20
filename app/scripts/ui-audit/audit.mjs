@@ -6006,6 +6006,7 @@ async function visitNewProject(page, combo, p) {
   const screens = [
     ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
     ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
+    ['kit', 'New project: kit', '[data-np-kit-hint]'],
     ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
     ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
     ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],

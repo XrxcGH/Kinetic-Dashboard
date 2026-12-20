@@ -85,13 +85,15 @@ function listFiles(dir, rel = '') {
 }
 
 test('info() in a development build: available, with app/shared/templateInfo.json', async () => {
-  const info = await T.templateInfo();
+  const { newProject, ...info } = await T.templateInfo();
   const shared = JSON.parse(fs.readFileSync(path.join(APP, 'shared', T.TEMPLATE_INFO_FILE), 'utf8'));
   assert.deepEqual(info, { available: true, ...shared });
+  // The drive questions come from the zip itself (FB-L7; tests/template/templatePresets.test.mjs pins them).
+  assert.equal(newProject.drivetrain, 'mecanum');
   // The copy next to the zip says the same (packaged builds and KINETIC_TEMPLATE_DIR read that one).
   process.env.KINETIC_TEMPLATE_DIR = TPL_DIR;
   try {
-    assert.deepEqual(await T.templateInfo(), { available: true, ...shared });
+    assert.deepEqual(await T.templateInfo(), { available: true, ...shared, newProject });
   } finally {
     delete process.env.KINETIC_TEMPLATE_DIR;
   }

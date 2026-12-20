@@ -3,22 +3,41 @@
 // (globalThis.__kineticAudit), like bridgeAuditSeed.dev.ts.  A plain browser shows Code & Deploy's desktop-only
 // fallback, so window.__kineticNewProjectSeed(state) lays out the Template tab and the New project dialog there through
 // NewProjectDialog's preview (CodePage mounts NewProjectPreviewHost in dev builds):
-//   unavailable (the tab without a template), form (prefilled), advanced (open, with a package), problems (a reserved
+//   unavailable (the tab without a template), form (prefilled), kit (a chassis preset picked, with its description),
+//   advanced (open, with a package), problems (a reserved
 //   folder name, a 6-digit team number, and a bad package), running, success (committed, with START_HERE.md and Android
 //   Studio), successInitOnly, error (the folder is not empty), and reset (closes it).
 // A preview is a layout only: the dialog makes no native call and nothing is created.  Generic names only.
 import type { TemplateCreateResult, TemplateInfo } from '@shared/ipc';
 import { newProjectPreview, type NewProjectPreview } from './NewProjectDialog';
-import { defaults, editForm, targetPath } from './newProjectModel';
+import { defaults, editForm, pickKit, targetPath } from './newProjectModel';
 
-export type NewProjectSeedState = 'unavailable' | 'form' | 'advanced' | 'problems' | 'running' | 'success' | 'successInitOnly' | 'error' | 'reset';
+export type NewProjectSeedState = 'unavailable' | 'form' | 'kit' | 'advanced' | 'problems' | 'running' | 'success' | 'successInitOnly' | 'error' | 'reset';
 
-const INFO: TemplateInfo = { available: true, name: 'Kinetic FTC template', version: '1.0.0', kineticVersion: '1.10.0' };
+/** The drive questions, as template.info reads them from a template with one chassis preset (FB-L7). */
+const DRIVE: NonNullable<TemplateInfo['newProject']> = {
+  drivetrain: 'mecanum',
+  drivetrains: ['mecanum', 'tank'],
+  driveMotor: {
+    value: 'gobilda-5203-312',
+    choices: ['gobilda-5203-435', 'gobilda-5203-312', 'gobilda-5203-223', 'rev-hd-hex-20-spur', 'rev-hd-hex-up-20', 'rev-hd-hex-up-60', 'sdk', 'custom'],
+  },
+  chassisPresets: [
+    {
+      name: 'kit-starter',
+      label: 'Starter kit',
+      description: "The kit's robot: a tank drive on the kit's drive motors. Measure the wheels and type their diameter.",
+      drivetrain: 'tank',
+      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+    },
+  ],
+};
+const INFO: TemplateInfo = { available: true, name: 'Kinetic FTC template', version: '1.0.0', kineticVersion: '1.10.0', newProject: DRIVE };
 const CURRENT = 'C:\\Users\\Student\\Documents\\Robotics\\FtcRobotController';
 const TOOLS = { git: true, androidStudio: true };
 
 /** The prefilled form, as Settings > Network would fill it in. */
-const form = () => defaults({ number: '12345', name: 'Robotics club' }, CURRENT);
+const form = () => defaults({ number: '12345', name: 'Robotics club' }, CURRENT, DRIVE);
 
 /** A made-up log in the main process's words (electron/ipc/template.ts and templateCreate.ts). */
 function log(dir: string, git: TemplateCreateResult['git']): string[] {
@@ -48,6 +67,8 @@ function layout(s: Exclude<NewProjectSeedState, 'reset'>): NewProjectPreview {
       return { ...base, kind: 'tab', info: { available: false } };
     case 'form':
       return { ...base, form: f };
+    case 'kit':
+      return { ...base, form: pickKit(f, DRIVE, 'kit-starter') };
     case 'advanced':
       return { ...base, form: editForm(f, { javaPackage: 'org.example.robot' }), advancedOpen: true };
     case 'problems':
