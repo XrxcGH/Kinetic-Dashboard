@@ -1421,6 +1421,13 @@ input[type='range'].tn-range:disabled {
   font-size: 13px;
   color: var(--stop);
 }
+/* kinetic.project.json values that follow a new drive motor (FB-L5). */
+.tn-diff-follow {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
 .tn-diff-code {
   border-radius: var(--radius-sm, 8px);
   border: 1px solid var(--border);

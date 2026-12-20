@@ -23,8 +23,8 @@ import { playCue } from '../../tuning/runCues';
 import { getRunSettings, useRunBusy, useRunSettings } from '../../tuning/runSettings';
 import { clearChordTarget, setChordTarget } from '../../tuning/useGamepadRemote';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
-import { targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
-import { analyzeRun, BRAKE_ROOM_HINT, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
+import { kineticFollower, targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
+import { analyzeRun, BRAKE_ROOM_HINT, catalogCheckText, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
 import { changeText, getProjectValue, projectForRun, targetKey, valueText } from './applyModel';
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
@@ -334,7 +334,7 @@ function TestCard({
 
   const manual = step.state === 'manual';
   const startable = !!info && step.state !== 'later' && !manual && test !== 'VALIDATE';
-  const kineticFeedback = test === 'FEEDBACK' && profile === 'kinetic';
+  const kineticFeedback = test === 'FEEDBACK' && kineticFollower(profile);
   // Road Runner 1.0's FEEDBACK runs through the team's own drive (OrderStep.follower "rr1"; DriveFollowTests.TeamFeedback).
   const teamFeedback = test === 'FEEDBACK' && step.follower === 'rr1';
   const gainInputs = kineticFeedback || teamFeedback;
@@ -941,6 +941,18 @@ function ResultCard({
             </tbody>
           </table>
         </div>
+      )}
+      {a.checks && a.checks.some((c) => !c.flag) && (
+        <ul className="dt-checks" data-catalog-check>
+          {a.checks
+            .filter((c) => !c.flag)
+            .map((c) => (
+              <li key={c.label} className="dt-check dt-check-unknown">
+                <LineIcon className="dt-ic" d={LINE_ICONS.info} size={16} />
+                <span>{catalogCheckText(c)}</span>
+              </li>
+            ))}
+        </ul>
       )}
       {listedWarnings.length > 0 && (
         <ul className="dt-checks">

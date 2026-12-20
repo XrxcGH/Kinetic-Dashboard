@@ -1,11 +1,11 @@
 {
   "name": "kinetic",
   "productName": "Kinetic",
-  "version": "1.9.8",
+  "version": "1.9.9",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
   "author": "Eric Dean",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -22,6 +22,7 @@
     "dist:mac:dir": "npm run build && node scripts/prepack.mjs && electron-builder --mac dir --universal",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
+    "template:pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/template-pack.mjs",
     "lint:copy": "node scripts/copy-lint/lint.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
   },
@@ -65,11 +66,27 @@
         ]
       },
       {
+        "from": "resources/template",
+        "to": "template",
+        "filter": [
+          "kinetic-ftc-template.zip",
+          "templateInfo.json"
+        ]
+      },
+      {
         "from": "build/licenses",
         "to": "licenses",
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "licenses/LICENSE"
+      },
+      {
+        "from": "../NOTICE",
+        "to": "licenses/NOTICE"
       }
     ],
     "win": {

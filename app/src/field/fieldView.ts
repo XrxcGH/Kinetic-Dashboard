@@ -682,6 +682,20 @@ export class Placer {
     this.add(o);
   }
 
+  /**
+   * Whether a line registered so far runs through the box, or a soft area (a robot footprint) reaches into it.  For a
+   * label placed early that paints at flush (a tile label in its band): by then every layer has registered its shapes.
+   */
+  runsUnder(r: BoxRect): boolean {
+    const n = this.gather(r.x, r.y, r.w, r.h);
+    for (let i = 0; i < n; i++) {
+      const o = this.hits[i];
+      if (o.k === OB_SEG && segHitsRect(o.x0, o.y0, o.x1, o.y1, r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5)) return true;
+      if (o.k === OB_SOFT && distToRect(o.x + o.r, o.y + o.r, r.x, r.y, r.w, r.h) < o.r) return true;
+    }
+    return false;
+  }
+
   /** How crowded a box is (for choosing a corner): dots, shapes, labels, and boxes under it, plus soft areas. */
   areaCost(r: BoxRect): number {
     let cost = 0;
@@ -1178,11 +1192,13 @@ function drawTileLabels(ctx: CanvasRenderingContext2D, v: View, tiles: number, P
           const inside = box.x + box.w > f.x && box.x < f.x + f.w && box.y + box.h > f.y && box.y < f.y + f.h;
           // In the band: drawn at the flush, over anything a later layer runs across the band (a robot's odometry
           // ring, a footprint at the field edge), with a halo in the stage color so such a line never cuts a glyph.
+          // When such a line or footprint does run under the label, it goes on a chip in the stage color instead, like
+          // a crossed label on the field (the halo alone still leaves the line under the letter).
           const paint = () =>
             drawChipText(ctx, text, box, {
               font,
               color: P.muted,
-              bg: inside && crossed ? P.panel : null,
+              bg: inside ? (crossed ? P.panel : null) : band && pl.runsUnder(box) ? P.bg2 : null,
               halo: inside ? P.fieldBg : P.bg2,
               padX: 3,
               padY: 1,

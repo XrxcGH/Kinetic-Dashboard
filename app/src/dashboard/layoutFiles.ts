@@ -1,14 +1,18 @@
-// Layout files and the robot's copy: start a new layout, save a copy as a JSON file, open one, and download or upload
-// the layout stored on the robot (GET /api/layout, {t:'layoutPut'}).
+// Layout files and the robot's copy: start a new layout, save a copy as a JSON file, open one, open the robot
+// project's own layout (item 9 S17b), and download or upload the layout stored on the robot (GET /api/layout,
+// {t:'layoutPut'}).
 import type { DashboardLayout } from './types';
 import { exportLayoutJson, listLayouts, newLayout, parseLayoutJson, replaceLayout, useLayout, validateLayout } from './layoutStore';
+import { PROJECT_LAYOUT_PATH } from './projectLayout';
 import { freeLayoutName, layoutNameProblem, NEW_LAYOUT_NAME } from './layoutRev';
 import { noteLayoutFrom } from './widgetFactory';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
-import { plural } from '../lib/text';
+import { listText, plural } from '../lib/text';
 import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
+import { isElectron, native } from '../lib/ipc';
+import { joinPath } from '../lib/paths';
 import { robotHttpUrl, useRobot } from '../robot/store';
 
 /**
@@ -61,6 +65,47 @@ export async function openLayoutFile() {
     }
   } catch (e) {
     notifyError('Could not open the layout', e);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ project layout
+
+/**
+ * The layout a robot project keeps in TeamCode/src/main/assets/kinetic/layout.json, validated but not yet fitted
+ * (replaceLayout applies today's minimum sizes and says when widgets were enlarged).  null in a plain browser, with no
+ * folder, or when the project has no such file; throws when the file is not a Kinetic layout.
+ */
+export async function readProjectLayout(dir: string): Promise<DashboardLayout | null> {
+  if (!dir || !isElectron) return null;
+  const path = joinPath(dir, PROJECT_LAYOUT_PATH);
+  if (!(await native.fs.exists(path))) return null;
+  return validateLayout(parseLayoutJson(await native.fs.readText(path)));
+}
+
+/**
+ * Asks, then replaces the tabs with the project's layout (Ctrl+Z undoes it).  `layout` is the copy already read (read
+ * again when absent).  Returns true when the layout was replaced.
+ */
+export async function openProjectLayout(dir: string, layout?: DashboardLayout | null): Promise<boolean> {
+  try {
+    const next = layout ?? (await readProjectLayout(dir));
+    if (!next) throw new Error(`This project has no ${PROJECT_LAYOUT_PATH}.`);
+    const ok = await askConfirm({
+      title: "Use this project's dashboard layout?",
+      message: shortcutLabel(
+        `It has ${plural(next.tabs.length, 'tab')} (${listText(next.tabs.map((t) => t.name))}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
+      ),
+      okLabel: 'Replace my tabs',
+    });
+    if (!ok) return false;
+    replaceLayout(next);
+    // Like a layout from a file: the side panel closes, and the setup prompts wait until the layout is edited.
+    noteLayoutFrom('file');
+    notify("Now showing the project's dashboard layout.", 'ok');
+    return true;
+  } catch (e) {
+    notifyError("Could not open the project's layout", e);
+    return false;
   }
 }
 

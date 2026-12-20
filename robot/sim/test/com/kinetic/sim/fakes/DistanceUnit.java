@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes;
 
 /** Stand-in for the SDK's DistanceUnit (synthetic). */

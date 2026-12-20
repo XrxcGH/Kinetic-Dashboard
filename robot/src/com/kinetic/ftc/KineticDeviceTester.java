@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.ftc;
 
 import com.kinetic.Kinetic;
@@ -5,6 +6,7 @@ import com.kinetic.core.HubReader;
 import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
+import com.kinetic.core.TesterSnapshot;
 import com.kinetic.core.TesterWatch;
 import com.kinetic.tuning.TuneLimits;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -18,6 +20,7 @@ import com.qualcomm.robotcore.hardware.DistanceSensor;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
@@ -89,6 +92,13 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * published and is logged once as "Not reported by this SDK". A watch reads only: it drives no motor or servo and runs
  * no {@link PowerGuard} action.
  *
+ * <p>Settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47): {@code snapshot} (the value is ignored) reads one motor,
+ * servo, or continuous servo on this OpMode's thread and publishes {@code Tester/Snapshot/<name>} once, a JSON string
+ * built by {@link TesterSnapshot}: the run mode, direction, zero-power behavior, PIDF per run mode and the position
+ * tolerance (DcMotorEx), and the PWM range (a servo with PwmControl). A setting this SDK does not report is left out.
+ * A snapshot reads only: it drives nothing, runs while the OpMode is in INIT or running, and is never refused for a
+ * latched trip or a running check.
+ *
  * <p>Output cap (SOLO-TESTING-SPEC §5 Phase C, QB-G26): every command that powers a motor or continuous servo stays
  * within the team's output cap ({@code Kinetic.tuning.maxPower}, or the Kinetic default 0.6 when the team's code sets
  * none; {@link TuneLimits#teamMax()}), the same maximum the tuning tests use. {@code power}, the sign check, and the pair
@@ -122,7 +132,7 @@ public class KineticDeviceTester extends LinearOpMode {
     static final String PAIR_TOPIC = "Tester/Pair/Result";
     /** Every hwSet prop this OpMode takes, for the unknown-prop error (KineticCore lists the same in its own). */
     static final String PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch";
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot";
     /** The props that name a device. */
     static final Set<String> DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
             "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch"));
@@ -257,6 +267,7 @@ public class KineticDeviceTester extends LinearOpMode {
                 queue.add(new Cmd(null, "currentLimit", value));
                 return value == 0 ? "Current checks off for this session" : "Current limit " + amps(value) + " A";
             }
+            if (TesterSnapshot.PROP.equals(prop)) return snapshotCommand(name); // reads only
             if (!DEVICE_PROPS.contains(prop)) {
                 throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + PROPS + ")");
             }
@@ -458,6 +469,67 @@ public class KineticDeviceTester extends LinearOpMode {
         if (value == 1) refuseWhileTripped(); // off is the safe state: never refused
         queue.add(new Cmd(name, "pwmEnable", value));
         return value == 1 ? name + " PWM on" : name + " PWM off (the servo goes limp)";
+    }
+
+    // ------------------------------------------------------------------------------------------------ settings snapshot
+
+    /** snapshot on the handler thread: the device must be a motor, servo, or continuous servo; the OpMode thread reads it. */
+    private String snapshotCommand(String name) {
+        if (find(name) == null) {
+            throw new IllegalArgumentException("No motor, servo, or continuous servo named '" + name
+                    + "' in the active configuration");
+        }
+        queue.add(new Cmd(name, TesterSnapshot.PROP, 0));
+        return TesterSnapshot.accepted(name);
+    }
+
+    /**
+     * Reads one device's settings on this thread and publishes {@code Tester/Snapshot/<name>} once. Each read is on its
+     * own: a getter this SDK or device lacks leaves that setting out. Moves nothing.
+     */
+    private void publishSnapshot(String name) {
+        HardwareDevice d = find(name);
+        if (d == null) return;
+        TesterSnapshot s = new TesterSnapshot(name, FtcPlatform.typeOf(d), Math.round(KineticCore.now()));
+        if (d instanceof DcMotor) {
+            DcMotor m = (DcMotor) d;
+            try {
+                s.mode(m.getMode().name());
+            } catch (Throwable ignored) {
+            }
+            try {
+                s.zeroPower(m.getZeroPowerBehavior().name());
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            if (d instanceof DcMotorSimple) s.direction(((DcMotorSimple) d).getDirection().name());
+            else if (d instanceof Servo) s.direction(((Servo) d).getDirection().name());
+        } catch (Throwable ignored) {
+        }
+        if (d instanceof DcMotorEx) {
+            DcMotorEx m = (DcMotorEx) d;
+            for (String mode : TesterSnapshot.PIDF_MODES) {
+                try {
+                    PIDFCoefficients c = m.getPIDFCoefficients(DcMotor.RunMode.valueOf(mode));
+                    if (c != null) s.pidf(mode, c.p, c.i, c.d, c.f);
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                s.positionTolerance(m.getTargetPositionTolerance());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (d instanceof PwmControl) {
+            try {
+                PwmControl.PwmRange r = ((PwmControl) d).getPwmRange();
+                if (r != null) s.pwm(r.usPulseLower, r.usPulseUpper);
+            } catch (Throwable ignored) {
+            }
+        }
+        Kinetic.put(TesterSnapshot.topic(name), s.json());
+        lastMessage = TesterSnapshot.published(name);
     }
 
     // ------------------------------------------------------------------------------------------------ Robot Check watch
@@ -688,6 +760,10 @@ public class KineticDeviceTester extends LinearOpMode {
             }
             if ("pwmLow".equals(c.prop) || "pwmHigh".equals(c.prop) || "pwmEnable".equals(c.prop)) {
                 applyPwm(c);
+                return;
+            }
+            if (TesterSnapshot.PROP.equals(c.prop)) {
+                publishSnapshot(c.name); // reads only: a running check and the holds go on
                 return;
             }
             if (run != null && ("power".equals(c.prop) || "velocity".equals(c.prop))

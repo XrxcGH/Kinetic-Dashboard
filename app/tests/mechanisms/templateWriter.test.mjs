@@ -26,8 +26,11 @@ import {
   readTemplateMap,
   templateCall,
   templateClassFile,
+  templateDevices,
   templateMapNotice,
+  templateMapReadOf,
 } from '../../src/mechanisms/templateWriter.ts';
+import { TEMPLATE_MAP_PATH, parseTemplateProject } from '../../src/lib/templateProject.ts';
 import { newMechanism } from '../../src/mechanisms/types.ts';
 import { validArm, validLift } from './helpers.mjs';
 
@@ -110,6 +113,77 @@ test('no map, or a map Kinetic cannot read, leaves path A off', () => {
   const r = matchSection('Lift', validLift(), readTemplateMap(JSON.stringify(data)));
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'The starter template has no section for Lift, so Kinetic saves it as its own class.');
+});
+
+test('the map reader is the project loader (lib/templateProject.ts): one path, one parse, the same read', () => {
+  assert.equal(TEMPLATE_MAP_FILE, TEMPLATE_MAP_PATH);
+  const p = parseTemplateProject(MAP_TEXT);
+  assert.deepEqual(templateMapReadOf(p), READ);
+  assert.equal(templateMapReadOf(null).ok, false);
+  // a byte order mark is the loader's to drop
+  assert.equal(readTemplateMap(`\uFEFF${MAP_TEXT}`).entries.length, READ.entries.length);
+  assert.match(readTemplateMap('not json').errors[0], /not valid JSON/);
+  assert.match(readTemplateMap('{"format":"kinetic.template/1"}').errors[0], /no target list/);
+  const src = readFileSync(new URL('../../src/mechanisms/templateWriter.ts', import.meta.url), 'utf8');
+  assert.match(src, /from '\.\.\/lib\/templateProject\.ts';/);
+  assert.doesNotMatch(src, /JSON\.parse|'TeamCode\/src\/main\/assets/, 'no second reader or path');
+});
+
+// ------------------------------------------------------------------------------------------------ device names (item 9 S17c)
+
+const PROJECT = parseTemplateProject(MAP_TEXT);
+
+test('device names: a fresh mechanism of a template section gets the map\'s devices in one edit', () => {
+  const lift = templateDevices('Lift', newMechanism('lift'), PROJECT);
+  assert.equal(lift.section, 'Lift');
+  assert.deepEqual(lift.names, ['liftLeft', 'liftRight', 'liftDown']);
+  assert.deepEqual(lift.patch.motors, [
+    { name: 'liftLeft', direction: 'FORWARD', encoder: true },
+    { name: 'liftRight', direction: 'FORWARD', follower: true },
+  ]);
+  assert.equal(lift.patch.physics.motorCount, 2);
+  assert.equal(lift.patch.limitSwitch, 'liftDown');
+  // any case; an arm has a limit switch, a turret none
+  const arm = templateDevices('arm', newMechanism('arm'), PROJECT);
+  assert.deepEqual([arm.patch.motors, arm.patch.limitSwitch], [[{ name: 'arm', direction: 'FORWARD', encoder: true }], 'armDown']);
+  assert.equal('limitSwitch' in templateDevices('TURRET', newMechanism('turret'), PROJECT).patch, false);
+  // a flywheel's second motor follows; an intake's motor has no encoder; a claw gets its servo
+  assert.deepEqual(templateDevices('Flywheel', newMechanism('flywheel'), PROJECT).patch.motors.map((m) => [m.name, !!m.encoder, !!m.follower]), [
+    ['flywheel', true, false],
+    ['flywheel2', false, true],
+  ]);
+  assert.deepEqual(templateDevices('Intake', newMechanism('roller'), PROJECT).patch.motors, [{ name: 'intake', direction: 'FORWARD' }]);
+  const claw = templateDevices('Claw', newMechanism('servo'), PROJECT);
+  assert.deepEqual([claw.names, claw.patch], [['claw'], { servo: 'claw' }]);
+});
+
+test('device names: only empty fields are filled, and nothing is offered once they are set', () => {
+  const k = { ...newMechanism('lift'), motors: [{ name: 'myLift', direction: 'REVERSE', encoder: true }, { name: '', direction: 'FORWARD', follower: true }] };
+  const r = templateDevices('Lift', k, PROJECT);
+  assert.deepEqual(r.patch.motors, [k.motors[0], { name: 'liftLeft', direction: 'FORWARD', follower: true }], 'a typed name and its direction stay');
+  assert.equal(r.patch.limitSwitch, 'liftDown');
+  const done = { ...k, motors: [{ name: 'liftLeft', direction: 'FORWARD', encoder: true }, { name: 'liftRight', direction: 'FORWARD', follower: true }], limitSwitch: 'mySwitch' };
+  assert.equal(templateDevices('Lift', done, PROJECT).patch, null, 'a switch of your own stays');
+  assert.equal(templateDevices('Claw', { ...newMechanism('servo'), servo: 'gripper' }, PROJECT).patch, null);
+});
+
+test('device names: no map, another name or type, a wrist, or no hardware for the section offers nothing', () => {
+  assert.equal(templateDevices('Lift', newMechanism('lift'), null), null);
+  assert.equal(templateDevices('Elevator', newMechanism('lift'), PROJECT), null);
+  assert.equal(templateDevices('Lift', newMechanism('arm'), PROJECT), null, 'an arm named Lift is not the Lift section');
+  assert.equal(templateDevices('Arm', { ...newMechanism('arm'), mountedOn: 'Shoulder' }, PROJECT), null, 'a wrist');
+  const data = JSON.parse(MAP_TEXT);
+  data.hardware = Object.fromEntries(Object.entries(data.hardware).filter(([role]) => !role.startsWith('Lift.')));
+  assert.equal(templateDevices('Lift', newMechanism('lift'), parseTemplateProject(data)), null);
+});
+
+test('the Devices step offers the map\'s names through the one project loader, as one undoable edit', () => {
+  const src = readFileSync(new URL('../../src/pages/mechanisms/DevicesStep.tsx', import.meta.url), 'utf8');
+  assert.match(src, /import \{ useTemplateProject \} from '\.\.\/\.\.\/lib\/useTemplateProject';/);
+  assert.match(src, /const fromTemplate = templateDevices\(name, k, template\);/);
+  assert.match(src, /\{fromTemplate\?\.patch && \(/, 'shown only while something is left to fill');
+  assert.match(src, /onEdit\(fromTemplate\.patch\)/);
+  assert.doesNotMatch(src, /useEffect\([^)]*fromTemplate/, 'never filled without a click');
 });
 
 // ------------------------------------------------------------------------------------------------ the section

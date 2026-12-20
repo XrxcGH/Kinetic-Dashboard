@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes;
 
 /** Stand-in for Pedro Pathing 3's PiecewiseInterpolator (synthetic): each until(t, part) covers the path up to t. */

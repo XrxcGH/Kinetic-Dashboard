@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
@@ -95,7 +96,7 @@ import java.util.zip.ZipOutputStream;
  * group, and units, while the topic names stay the ones the sim published before roles existed.
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
- * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
+ * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms|template]
  * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout FILE]
  * [--no-fake-limelight] [--headless] [--speed max|N] [--physics-flywheel]
  *
@@ -135,7 +136,9 @@ import java.util.zip.ZipOutputStream;
  * physics-backed mechanism devices to the demo robot ({@link MechanismRig}: a two-motor lift with a limit switch, an arm,
  * a positional wrist servo, a launcher flywheel, and a turret on a slip ring; mechanism tests end to end through
  * {@link SimTuneIO}, the mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have
- * ports; the demo's topics stay as they are.
+ * ports; the demo's topics stay as they are. {@code template} ({@link TemplateRobot}) is the Kinetic starter template's
+ * robot in place of the demo robot: the drive profile's plant with no game mechanisms, the template's topic names,
+ * tunables, and OpModes, and its Auto Builder files as the default --examples.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -205,7 +208,10 @@ public final class KineticSim {
 
     /** --profile values. */
     static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
-    static final String[] PROFILES = {PROFILE_DEMO, PROFILE_DRIVE, PROFILE_MECHANISMS};
+    // --- tpl-sim --- (plan item 9 S18: the starter template's robot)
+    static final String PROFILE_TEMPLATE = "template";
+    // --- end tpl-sim ---
+    static final String[] PROFILES = {PROFILE_DEMO, PROFILE_DRIVE, PROFILE_MECHANISMS, PROFILE_TEMPLATE};
 
     static boolean isProfile(String p) {
         return Arrays.asList(PROFILES).contains(p);
@@ -328,6 +334,8 @@ public final class KineticSim {
     DriveRig driveRig;
     /** --profile mechanisms: the mechanism plants, their devices, faults, and the mechanism runner (null otherwise). */
     MechanismRig mechRig;
+    /** --profile template: the starter template's robot on {@link #driveRig}'s plant (null otherwise). */
+    TemplateRobot templateRobot; // --- tpl-sim ---
     /** Positional servos: name -> {position} (the mechanisms profile's wrist; none on the demo robot). */
     final Map<String, double[]> servos = new LinkedHashMap<String, double[]>();
 
@@ -640,7 +648,7 @@ public final class KineticSim {
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
-                        + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N] [--hubs N]"
+                        + " [--profile demo|drive|mechanisms|template] [--motor-catalog FILE] [--seed N] [--hubs N]"
                         + " [--faults F]"
                         // --- v1-simcam ---
                         + " [--sim-camera]"
@@ -667,8 +675,19 @@ public final class KineticSim {
                 usage("--profile P", "demo (default): the demo robot; drive: adds the \""
                         + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds"
                         + " the \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit"
-                        + " switch, an arm, a wrist servo, a launcher flywheel, and a turret (default --hubs 3)");
+                        + " switch, an arm, a wrist servo, a launcher flywheel, and a turret (default --hubs 3)"
+                        + "; template: the Kinetic starter template's robot (its topics, tunables, and OpModes on the"
+                        + " drive plant, no game mechanisms; default --examples robot/sim/assets/template/kinetic)");
                 // --- end m2-turret ---
+                // --- tpl-sim --- (the template profile's low tags and Setup topics)
+                usage("", "with --profile template, four generic AprilTags (ids " + TemplateRobot.LOW_FIRST_TAG
+                        + " to " + (TemplateRobot.LOW_FIRST_TAG + 3) + ", " + fmt0(TemplateRobot.LOW_TAG_SIZE_IN)
+                        + " in) stand on a post at the field's center, " + fmt0(TemplateRobot.LOW_TAG_Z_IN)
+                        + " in up, one facing each wall, beside the demo tags, so the template's level camera sees"
+                        + " a tag from the start pose; --sim-camera --tag-layout F replaces both. The template's"
+                        + " OpModes publish their resolved hardware selection as Setup/<target id> topics at INIT,"
+                        + " and \"" + KineticCore.DEVICE_TESTER_OPMODE + "\" drives the four drive motors");
+                // --- end tpl-sim ---
                 usage("--motor-catalog F", "motor catalog JSON for the physics profiles (the run-sim scripts pass"
                         + " app/shared/motorCatalog.json when it exists)");
                 usage("--seed N", "seed of every noise source (default " + SIM_SEED + " for the demo, 1 for the"
@@ -736,7 +755,7 @@ public final class KineticSim {
             }
         }
         if (!isProfile(profile)) {
-            System.err.println("Unknown --profile \"" + profile + "\": use demo, drive, or mechanisms.");
+            System.err.println("Unknown --profile \"" + profile + "\": use demo, drive, mechanisms, or template.");
             System.exit(2);
         }
         long seed = seedArg != null ? seedArg : defaultSeed(profile);
@@ -774,6 +793,15 @@ public final class KineticSim {
                     + truth.localizer + " localizer; select \"" + KineticCore.DRIVE_TUNING_OPMODE + "\" to run tests"
                     + (sim.driveRig.hardwareMap() == null ? " (fake team classes not compiled in)" : ""));
         }
+        // --- tpl-sim --- (plan item 9 S18: the template robot on the drive plant; its autos are the default examples)
+        if (PROFILE_TEMPLATE.equals(profile)) {
+            DrivePlant.Truth truth = new DrivePlant.Truth();
+            sim.driveRig = new DriveRig(truth, catalog.get(truth.motorId), seed, sim.simHubs, sim.simGamepads);
+            sim.templateRobot = new TemplateRobot(sim, seed, catalog); // the catalog: Setup/<target id> ticks
+            if (examples == null) examples = TemplateRobot.findExamples();
+            System.out.println(sim.templateRobot.summary());
+        }
+        // --- end tpl-sim ---
         // --- m2-sim ---
         sim.simClock = headless || speedArg != null && speedArg != 1;
         if (speedArg != null) sim.speed = speedArg;
@@ -946,7 +974,7 @@ public final class KineticSim {
 
             @Override
             public String configName() {
-                return "Demo robot (sim)";
+                return templateRobot != null ? "Template robot (sim)" : "Demo robot (sim)"; // --- tpl-sim ---
             }
         });
         core.setHardwareMonitor(simHubs); // devices and hubs (hello features.diag)
@@ -958,43 +986,51 @@ public final class KineticSim {
             }
         });
         core.setGamepadSource(simGamepads);
-        core.camera("Limelight", new FakeCamera(this));
-        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
-                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
+        // --- tpl-sim --- (the template robot: its camera is "Vision", and it has the drive motors only)
+        core.camera(templateRobot != null ? TemplateRobot.VISION : "Limelight", new FakeCamera(this));
+        for (String m : templateRobot != null ? TemplateRobot.MOTORS : new String[]{Hardware.FRONT_LEFT_MOTOR,
+                Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR, Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL,
+                Hardware.INTAKE_MOTOR}) {
             motors.put(m, new double[3]);
         }
-        for (String s : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
+        for (String s : templateRobot != null ? new String[0] : new String[]{Hardware.FEEDER,
+                Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
             crServos.put(s, new double[3]);
         }
+        // --- end tpl-sim ---
         if (mechRig != null) mechRig.addDevices(motors, servos);
         if (physicsFlywheel != null) physicsFlywheel.addDevices(motors, servos); // --- m2-sim ---
 
         // team-style registrations before the server starts (saved overrides are applied at start)
-        Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
-        Kinetic.tunables(DemoConstants.class);
-        route();
-        alliance();
-        Kinetic.button("Shooter/Record row");
-        Kinetic.toggle("Drive/Slow mode", false);
-        Kinetic.driveMode(); // the Drive mode card: robot-centric until the app picks field-centric
-        Kinetic.number("Shooter/Offset tps", 0);
-        Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
-        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
-        declareControls();
-        setUpRoleTopics();
-        // --- v1-simcam ---
-        setUpSimCamera(); // the simulated camera's outputs and the Sim/odometryDrift number
-        // --- end v1-simcam ---
-        // --- v1-simll ---
-        if (simLayoutTags != null) useTagLayout(simLayoutTags);
-        if (fakeLimelightOn) startFakeLimelight();
-        // --- end v1-simll ---
-        // --- v2-simest ---
-        setUpSimFusion(); // every profile: the pose estimator in SHADOW ("Field/Fused" and "Fused/...")
-        if (simCameraGate) setUpSimColor(); // --sim-camera: the "Webcam" camera and its Sim/Color tunables
-        // --- end v2-simest ---
-        if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
-        if (physicsFlywheel != null) physicsFlywheel.setUpTopics(); // --- m2-sim --- (Flywheel gains, Sim/Shooter/*)
+        if (templateRobot != null) {
+            templateRobot.setUp(); // --- tpl-sim --- (the template's own registrations, none of the demo robot's)
+        } else {
+            Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
+            Kinetic.tunables(DemoConstants.class);
+            route();
+            alliance();
+            Kinetic.button("Shooter/Record row");
+            Kinetic.toggle("Drive/Slow mode", false);
+            Kinetic.driveMode(); // the Drive mode card: robot-centric until the app picks field-centric
+            Kinetic.number("Shooter/Offset tps", 0);
+            Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
+            simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
+            declareControls();
+            setUpRoleTopics();
+            // --- v1-simcam ---
+            setUpSimCamera(); // the simulated camera's outputs and the Sim/odometryDrift number
+            // --- end v1-simcam ---
+            // --- v1-simll ---
+            if (simLayoutTags != null) useTagLayout(simLayoutTags);
+            if (fakeLimelightOn) startFakeLimelight();
+            // --- end v1-simll ---
+            // --- v2-simest ---
+            setUpSimFusion(); // every profile: the pose estimator in SHADOW ("Field/Fused" and "Fused/...")
+            if (simCameraGate) setUpSimColor(); // --sim-camera: the "Webcam" camera and its Sim/Color tunables
+            // --- end v2-simest ---
+            if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
+            if (physicsFlywheel != null) physicsFlywheel.setUpTopics(); // --- m2-sim --- (Flywheel gains, Sim/Shooter/*)
+        }
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
         loopDelayMs();
 
@@ -1156,6 +1192,7 @@ public final class KineticSim {
             Kinetic.put("Tester/Fault", "");
         }
         if (isKineticAuto(name)) simAuto.stop();
+        if (templateRobot != null) templateRobot.onStop(name); // --- tpl-sim ---
         if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(name)) {
             driveRig.stopNow("The " + name + " OpMode stopped.");
             core.removeTestHandler(driveRig);
@@ -1184,6 +1221,12 @@ public final class KineticSim {
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
         soloInit(); // --- solo-c3 ---
+        // --- tpl-sim --- (the template robot's OpModes, Drive Tuning included)
+        if (templateRobot != null) {
+            templateRobot.onInit(active);
+            return;
+        }
+        // --- end tpl-sim ---
         if (mechRig != null) {
             if (KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
                 // like the robot's OpMode: a fresh runner each INIT, registered while INIT or running; the motors keep
@@ -1223,6 +1266,12 @@ public final class KineticSim {
     }
 
     void onStart() {
+        // --- tpl-sim ---
+        if (templateRobot != null) {
+            templateRobot.onStart(active);
+            return;
+        }
+        // --- end tpl-sim ---
         // a chooser change that arrived after the last INIT tick still counts: the route locks from here on
         if (isAuto(active)) syncRoutePlan(true);
         stepIdx = 0;
@@ -1562,6 +1611,12 @@ public final class KineticSim {
     static final double SIM_F_REF = 14.0, SIM_P_REF = 30.0;
 
     void step(int tick) {
+        // --- tpl-sim --- (the template robot steps on its own: none of the demo robot's behavior or topics)
+        if (templateRobot != null) {
+            templateRobot.step(tick);
+            return;
+        }
+        // --- end tpl-sim ---
         simTime += DT;
         Runnable r;
         while ((r = commands.poll()) != null) r.run();
@@ -2665,6 +2720,7 @@ public final class KineticSim {
      * ({@link MechanismRig#configuredDevices()}, and its turret's).
      */
     List<DeviceInfo> profileDevices() {
+        if (templateRobot != null) return TemplateRobot.configuredDevices(); // --- tpl-sim ---
         List<DeviceInfo> l = configuredDevices();
         if (mechRig != null) l.addAll(MechanismRig.configuredDevices());
         if (mechRig != null) l.addAll(mechRig.turretDevices()); // --- m2-turret --- (empty without the turret)
@@ -3164,7 +3220,7 @@ public final class KineticSim {
     static final String TESTER_COMPETITION = "Competition mode is on: the Device Tester sends no device commands (R704)";
     /** Every hwSet prop the Device Tester takes, for the unknown-prop error. */
     static final String TESTER_PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch"; // --- dg-robot ---
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot"; // --- dg-robot ---
     /** The props that name a device. */
     static final Set<String> TESTER_DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
             "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch")); // --- dg-robot ---
@@ -3237,6 +3293,9 @@ public final class KineticSim {
             return value == 0 ? "Current checks off for this session"
                     : String.format(Locale.US, "Current limit %.1f A", value);
         }
+        // --- m3-snap --- (snapshot: reads a device's settings, drives nothing)
+        if (SimTesterSnapshot.handles(prop)) return SimTesterSnapshot.command(this, name);
+        // --- end m3-snap ---
         if (!TESTER_DEVICE_PROPS.contains(prop)) {
             throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + TESTER_PROPS + ")");
         }
@@ -4047,6 +4106,7 @@ public final class KineticSim {
      * Mechanism Tuning" with --profile mechanisms.
      */
     List<OpModeInfo> opModeList() {
+        if (templateRobot != null) return templateRobot.opModes(); // --- tpl-sim --- (the template's, not the demo's)
         List<OpModeInfo> l = new ArrayList<OpModeInfo>(Arrays.asList(OPMODES));
         if (driveRig != null) l.add(new OpModeInfo(KineticCore.DRIVE_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
         if (mechRig != null) {
@@ -5229,6 +5289,15 @@ public final class KineticSim {
             if (type != null) throw new IllegalArgumentException(name + " is a " + type + ", not a motor.");
             throw new IllegalArgumentException("No motor named " + name + " in the configuration.");
         }
+
+        // --- m3-snap --- (plan item 11 S47: the Device Tester's settings snapshot reads a port, never makes one)
+        /** The simulated motor on {@code name}'s port, or null when none was made. */
+        SimMotor snapshotPort(String name) {
+            synchronized (lock) {
+                return ports.get(name);
+            }
+        }
+        // --- end m3-snap ---
 
         @Override
         public SimTuneIO.Switch digital(String name) {

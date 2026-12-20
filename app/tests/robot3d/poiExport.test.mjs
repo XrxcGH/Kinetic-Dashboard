@@ -10,8 +10,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   COMPONENT_NOTE, JAVA_CLASS_NAME, applyMechanismPoints, componentPois, defaultMechanismChoice, fieldAxis, fixed, isJavaIdentifier, javaConstants,
-  javaStem, javaStems, matchTunables, nameWords, numericTunables, planMechanismPoints, poisJava, tunableValue, unitOfText,
+  javaStem, javaStems, hintsFirst, matchTunables, nameWords, numericTunables, planMechanismPoints, poisJava, templateTunableHints, tunableValue,
+  unitOfText,
 } from '../../src/field/3d/poiExport.ts';
+import { parseTemplateProject } from '../../src/lib/templateProject.ts';
 import { poiToMechanism } from '../../shared/robot3dFrames.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -232,6 +234,51 @@ test('tunables: the template seam (hints) wins over the name rules for its field
       ['CAMERA_X_IN', 'Shooter exit', 'x', false, 'in', 'name', 'hint'],
     ],
   );
+});
+
+test('tunables: the starter template map hints its POI fields, by runtime path or id, and those rows come first (item 9 S17c)', () => {
+  // the template fixture S13 commits (robot/sim/assets/template/kinetic); no target id is assumed, only that some carry `poi`
+  const tpl = parseTemplateProject(fs.readFileSync(path.join(APP, '..', 'robot', 'sim', 'assets', 'template', 'kinetic', 'kinetic.template.json'), 'utf8'));
+  const poiTargets = tpl.targets.filter((t) => t.poi);
+  assert.ok(poiTargets.length > 0, 'the template map places at least one point');
+  // the robot's tunables for those entries: the first half found by runtime path (JVM className), the rest by id only
+  const fields = poiTargets.map((t, i) => {
+    const group = t.classChain.join('.');
+    const className = i % 2 === 0 ? t.runtime.path.slice(0, -(t.member.length + 1)).replace(/\.(?=[^.]*$)/, '$') : 'org.example.Other';
+    return field(t.member, { group, className, units: '' });
+  });
+  const other = field('UNRELATED_X_IN', { group: 'RobotConstants.Drive' });
+  const hints = templateTunableHints(tpl.targets, [other, ...fields]);
+  assert.deepEqual(hints.map((h) => h.field), fields.map((f) => f.id), 'one hint per mapped field, none for a field the map does not name');
+  for (const [i, h] of hints.entries()) {
+    assert.equal(h.poi, poiTargets[i].poi);
+    if (poiTargets[i].note) assert.equal(h.note, poiTargets[i].note);
+  }
+  // the map's own point, named like the entries' `poi`: every hinted field gets a hint row, and the axis comes from its name
+  const point = poi('tpl', { name: poiTargets[0].poi, type: 'camera', xIn: 3, yIn: 2, zIn: 9, yawDeg: 10, pitchDeg: 20, rollDeg: 0 });
+  const s = hintsFirst(matchTunables([point], [other, ...fields], hints));
+  const mapped = s.filter((r) => r.reason === 'hint');
+  assert.ok(mapped.length > 0);
+  assert.deepEqual(s.slice(0, mapped.length), mapped, 'the template rows come first');
+  for (const r of mapped) {
+    const t = poiTargets.find((x) => x.member === r.field.name);
+    if (t.poi === point.name && /^(in|deg)$/.test(t.units)) assert.equal(r.unitFrom, 'hint');
+  }
+  // RIGHT on a template field is Y, negated (the name rule still gives the sign)
+  const right = mapped.find((r) => /RIGHT/.test(r.field.name));
+  if (right) assert.deepEqual([right.axis, right.negate], ['y', true]);
+  // no point of that name: no hint row, and the name rules may still suggest one
+  assert.equal(matchTunables([poi('x', { name: 'Elsewhere' })], fields, hints).some((r) => r.reason === 'hint'), false);
+  assert.deepEqual(templateTunableHints([], fields), []);
+  assert.deepEqual(hintsFirst([]), []);
+});
+
+test('the dialog reads the template through the one project loader and puts its rows first', () => {
+  const dialog = read('src/pages/field3d/PoiExportDialog.tsx');
+  assert.match(dialog, /import \{ useTemplateProject \} from '\.\.\/\.\.\/lib\/useTemplateProject';/);
+  assert.match(dialog, /templateTunableHints\(template\.targets, fields\)/);
+  assert.match(dialog, /hintsFirst\(matchTunables\(pois, fields, hints\)\)/);
+  assert.doesNotMatch(dialog, /kinetic\.template\.json/, 'no second map reader');
 });
 
 test('tunables: numericTunables keeps the single-number fields of every group in order', () => {

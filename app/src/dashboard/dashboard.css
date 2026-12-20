@@ -1219,6 +1219,21 @@
 .wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) {
   opacity: 0.92;
 }
+/* A status badge's text keeps AA under that dim: the dim takes about 0.7 off a status color on its tint (go on Paper is
+   4.98:1, and 4.28:1 dimmed), so in a dimmed card the text moves 15% toward --text, which gives that back.  The tint
+   and the dim stay as they are.  tests/offlineDimBadges.test.mjs checks every theme preset in both modes. */
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.ok {
+  color: color-mix(in srgb, var(--go) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.warn {
+  color: color-mix(in srgb, var(--warn) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.err {
+  color: color-mix(in srgb, var(--stop) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.info {
+  color: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
 
 .wf-drop-tag {
   position: absolute;
@@ -1982,4 +1997,47 @@
 /* A locked canvas: cards keep the default cursor on their title bars. */
 .dash-canvas.locked .wf-title {
   cursor: default;
+}
+
+/* ---------------------------------------------------------------- project layout offer (ProjectLayoutOffer.tsx) */
+/* A slim card between the tab strip and the grid; the grid scales into the space left. */
+.dash-project-offer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 8px 0;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft);
+  color: var(--text);
+  min-width: 0;
+}
+.dash-project-offer-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+.dash-project-offer-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.dash-project-offer-title {
+  font-weight: 600;
+}
+.dash-project-offer-text > p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.dash-project-offer-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }

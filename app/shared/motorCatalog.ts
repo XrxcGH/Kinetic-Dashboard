@@ -146,15 +146,57 @@ export const inLbToNm = (inLb: number): number => inLb * NM_PER_IN_LB;
 export const ozInToNm = (ozIn: number): number => ozIn * NM_PER_OZ_IN;
 export const rpmToRadPerS = (rpm: number): number => (rpm * 2 * Math.PI) / 60;
 
+// ------------------------------------------------------------------------------------------------ motor model
+
+// The simulator's DC motor model at the output shaft (robot/sim MotorModel.java, MECHANISM-TOOLS-SPEC §5.1), one motor:
+// I = (V - w / kV) / R and T = kT * I - kT * Ifree * sign(w), with R = Vnominal / Istall, kT = Tstall / Istall, and
+// kV = wfree / (Vnominal - Ifree * R).  At nominal volts the motor stalls at exactly the stall torque and current and
+// spins freely at exactly the free speed and current; the free-current term is the gearbox's friction.
+// app/tests/plantGolden.test.mjs checks these against the Java model (app/tests/fixtures/plants/motor-golden.json).
+
+/** Winding resistance (ohm), torque per amp (N·m/A), and speed per volt (rad/s per V); NaN when free >= stall current. */
+export function motorConstants(motor: CatalogMotor): { resistanceOhm: number; ktNmPerAmp: number; kvRadPerSPerVolt: number } {
+  const resistanceOhm = motor.nominalVolts / motor.stallCurrentA;
+  const headroom = motor.nominalVolts - motor.freeCurrentA * resistanceOhm;
+  return {
+    resistanceOhm,
+    ktNmPerAmp: motor.stallTorqueNm / motor.stallCurrentA,
+    kvRadPerSPerVolt: headroom > 0 ? rpmToRadPerS(motor.freeRpm) / headroom : NaN,
+  };
+}
+
+/**
+ * Output-shaft free speed in rad/s.  With volts: kV · (|V| − Ifree·R), never negative (the free current takes the first
+ * volts, so a motor below Ifree·R does not turn).  Without: the catalog's free speed at nominalVolts.
+ */
+export function freeSpeedRadPerS(motor: CatalogMotor, volts?: number): number {
+  if (volts === undefined) return rpmToRadPerS(motor.freeRpm);
+  const { resistanceOhm, kvRadPerSPerVolt } = motorConstants(motor);
+  return kvRadPerSPerVolt * Math.max(0, Math.abs(volts) - motor.freeCurrentA * resistanceOhm);
+}
+
+/** Current of one motor (A, signed) at volts with the output shaft turning at shaftRadPerS. */
+export function motorCurrentA(motor: CatalogMotor, volts: number, shaftRadPerS: number): number {
+  const { resistanceOhm, kvRadPerSPerVolt } = motorConstants(motor);
+  return (volts - shaftRadPerS / kvRadPerSPerVolt) / resistanceOhm;
+}
+
+/** Output-shaft torque of one motor (N·m, signed), less the gearbox friction the free current implies. */
+export function motorTorqueNm(motor: CatalogMotor, volts: number, shaftRadPerS: number): number {
+  const { ktNmPerAmp } = motorConstants(motor);
+  return ktNmPerAmp * motorCurrentA(motor, volts, shaftRadPerS) - ktNmPerAmp * motor.freeCurrentA * Math.sign(shaftRadPerS);
+}
+
 /**
  * Wheel-surface free speed in in/s: the motor's output free speed through an external reduction (motor output turns
  * per wheel turn, 1 = direct drive) on a wheel of this diameter.  The VMAX card shows it beside the measured value.
- * Optional volts scales the speed linearly from nominalVolts (a DC motor's free speed is proportional to voltage).
+ * Optional volts gives the free speed at that voltage as the simulator's motor model does, kV · (|V| − Ifree·R)
+ * (freeSpeedRadPerS), so it is not quite proportional to the voltage; without volts it is the catalog's free speed.
  */
 export function freeSpeedInPerS(motor: CatalogMotor, wheelDiameterIn: number, externalRatio = 1, volts?: number): number {
   if (!positive(wheelDiameterIn) || !positive(externalRatio)) return NaN;
-  const scale = volts === undefined ? 1 : volts / motor.nominalVolts;
-  return ((motor.freeRpm * scale) / 60 / externalRatio) * Math.PI * wheelDiameterIn;
+  if (volts === undefined) return (motor.freeRpm / 60 / externalRatio) * Math.PI * wheelDiameterIn;
+  return ((freeSpeedRadPerS(motor, volts) / externalRatio) * wheelDiameterIn) / 2;
 }
 
 /**
