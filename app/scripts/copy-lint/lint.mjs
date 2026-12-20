@@ -20,11 +20,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { extractFile, positionAt, symbolMatches } from './extract.mjs';
-import { RULES, checkText } from './rules.mjs';
+import { PROGRAM_NOUNS, RULES, checkText } from './rules.mjs';
 
 export const LINT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(LINT_DIR, '..', '..', '..');
 export const ALLOW_DIR = join(LINT_DIR, 'allow');
+export const PROGRAM_NOUN_LEDGER = join(LINT_DIR, 'program-nouns.json');
 
 // ------------------------------------------------------------------------------------------------ sources (§2.1)
 
@@ -61,6 +62,25 @@ export function sourceFiles(repo = REPO) {
   for (const f of SOURCE_FILES) if (existsSync(join(repo, f))) out.push(f);
   return [...new Set(out)].sort();
 }
+
+// ------------------------------------------------------------------------------------------------ programs (FRC P11)
+
+/**
+ * Whose words a file holds, for the word lists keyed by program (terms.json `programs`): 'frc' or 'ftc' for a file
+ * under a folder of that name (app/src/robot/frc/, docs/frc/, robot/src/com/kinetic/ftc/), 'ftc' for the rest of the
+ * FTC library and its simulator (robot/), and 'shared' for everything else (code and guides both programs use).
+ */
+export function programOf(file) {
+  const parts = toPosix(file).split('/');
+  if (parts.includes('frc')) return 'frc';
+  if (parts.includes('ftc')) return 'ftc';
+  if (parts[0] === 'robot') return 'ftc';
+  return 'shared';
+}
+
+/** The vocabulary table itself (FRC P24): the one place the program nouns are written, so program-noun skips it. */
+export const VOCABULARY_FILES = new Set(['app/src/lib/vocab.ts']);
+const RULES_BUT_PROGRAM_NOUN = Object.keys(RULES).filter((r) => r !== 'program-noun');
 
 // ------------------------------------------------------------------------------------------------ areas
 
@@ -175,7 +195,9 @@ export function lintFiles(files, { repo = REPO, area = null, areaData = loadArea
       const itemArea = twinOf(areaData, item)?.area ?? fileArea;
       if (area && itemArea !== area) continue;
       items++;
-      for (const f of checkText(item.text, { kind: item.kind, file, line: item.line, properNouns: nouns })) {
+      const ctx = { kind: item.kind, file, line: item.line, properNouns: nouns, program: programOf(file) };
+      if (VOCABULARY_FILES.has(file)) ctx.rules = RULES_BUT_PROGRAM_NOUN;
+      for (const f of checkText(item.text, ctx)) {
         const pos = positionAt(item, f.index);
         findings.push({
           area: itemArea,
@@ -306,14 +328,73 @@ export function applyExceptions(findings, { allow = [] } = {}) {
   return { fresh, allowed, staleAllow };
 }
 
+// ------------------------------------------------------------------------------------------------ program nouns (FRC P24)
+
+/**
+ * The program-noun ledger (program-nouns.json): for each file, how many hard-coded program nouns of each kind its
+ * shared UI text held when the rule came in (FRC plan P24), before the strings are routed through vocab(key).  It only
+ * goes down: a file over its count has a new hard-coded noun (every match of that noun in the file is shown, since the
+ * lint cannot tell which one is new), and a file under its count leaves a stale count to lower.  A file with no entry
+ * may hold none.  {"files": {"app/src/x.tsx": {"OpMode": 3}}}
+ */
+export function loadProgramNounLedger(file = PROGRAM_NOUN_LEDGER) {
+  if (!existsSync(file)) return {};
+  const v = JSON.parse(readFileSync(file, 'utf8'));
+  const files = v && typeof v === 'object' && v.files && typeof v.files === 'object' ? v.files : null;
+  if (!files) throw new Error('program-nouns.json must hold {"files": {...}}');
+  return files;
+}
+
+/** The program noun a match counts as (the singular: "OpModes" counts as "OpMode"). */
+export const programNounOf = (match) => (PROGRAM_NOUNS.includes(match) ? match : PROGRAM_NOUNS.includes(match.replace(/s$/, '')) ? match.replace(/s$/, '') : match);
+
+/**
+ * Splits findings into fresh ones and those the ledger excuses (program-noun findings of a file and noun within the
+ * file's count).  With `files` (a whole-repo run), also reports stale counts: {file, noun, ledger, found}.
+ */
+export function applyProgramNounLedger(findings, ledger, { files = null } = {}) {
+  const groups = new Map();
+  const fresh = [];
+  for (const f of findings) {
+    if (f.rule !== 'program-noun') {
+      fresh.push(f);
+      continue;
+    }
+    const key = `${f.file}\u0000${programNounOf(f.match)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  }
+  let ledgered = 0;
+  for (const [key, list] of groups) {
+    const [file, noun] = key.split('\u0000');
+    const allowed = ledger[file]?.[noun] ?? 0;
+    if (list.length <= allowed) ledgered += list.length;
+    else for (const f of list) fresh.push({ ...f, suggestion: `${f.suggestion}; program-nouns.json allows ${allowed} "${noun}" in this file, found ${list.length}` });
+  }
+  const staleLedger = [];
+  if (files) {
+    const read = new Set(files);
+    for (const [file, counts] of Object.entries(ledger)) {
+      for (const [noun, n] of Object.entries(counts)) {
+        const found = read.has(file) ? (groups.get(`${file}\u0000${noun}`)?.length ?? 0) : 0;
+        if (found < n) staleLedger.push({ file, noun, ledger: n, found });
+      }
+    }
+  }
+  return { fresh: fresh.sort(cmpFinding), ledgered, staleLedger };
+}
+
 /** Everything the CLI and copyLint.test.mjs need: the run, the exceptions, and the per-area counts. */
-export async function runLint({ repo = REPO, area = null, allowDir = ALLOW_DIR, workers = null } = {}) {
+export async function runLint({ repo = REPO, area = null, allowDir = ALLOW_DIR, workers = null, ledgerFile = PROGRAM_NOUN_LEDGER } = {}) {
   const areaData = loadAreas();
   if (area && !areaData.byId.has(area)) throw new UsageError(`Unknown area "${area}". Areas: ${[...areaData.byId.keys()].join(', ')}`);
   const ids = area ? [area] : [...areaData.byId.keys()];
   const run = await lintRepo({ repo, area, areaData, workers });
   const allow = ids.flatMap((id) => loadAllow(id, allowDir));
-  const ex = applyExceptions(run.findings, { allow });
+  const allowed = applyExceptions(run.findings, { allow });
+  // Stale ledger counts only on a whole-repo run: one area may hold only part of a file's strings (its twins).
+  const led = applyProgramNounLedger(allowed.fresh, loadProgramNounLedger(ledgerFile), { files: area ? null : sourceFiles(repo) });
+  const ex = { ...allowed, fresh: led.fresh, ledgered: led.ledgered, staleLedger: led.staleLedger };
   const perArea = {};
   for (const id of ids) perArea[id] = { findings: 0, errors: 0, warnings: 0, fresh: 0 };
   for (const f of run.findings) {
@@ -381,7 +462,7 @@ async function main(argv) {
     console.error(e instanceof UsageError ? e.message : `copy lint: ${e.message}`);
     return 2;
   }
-  const bad = r.fresh.length + r.staleAllow.length + r.unassigned.length + r.allowProblems.length;
+  const bad = r.fresh.length + r.staleAllow.length + r.staleLedger.length + r.unassigned.length + r.allowProblems.length;
   if (o.json) {
     console.log(
       JSON.stringify(
@@ -394,6 +475,7 @@ async function main(argv) {
           findings: r.fresh,
           allowed: r.allowed,
           staleAllow: r.staleAllow,
+          programNouns: { ledgered: r.ledgered, staleLedger: r.staleLedger },
           unassigned: r.unassigned,
           allowProblems: r.allowProblems,
         },
@@ -405,12 +487,13 @@ async function main(argv) {
   }
   for (const f of r.fresh) console.log(line(f));
   for (const e of r.staleAllow) console.log(`stale allow/${e.area}.json entry (matches nothing; remove it): ${e.file} ${e.rule} ${JSON.stringify(e.text)}`);
+  for (const s of r.staleLedger) console.log(`stale program-nouns.json count (lower it to ${s.found}): ${s.file} ${JSON.stringify(s.noun)} ${s.ledger}`);
   for (const u of r.unassigned) console.log(`${u.file}: in ${u.areas.length ? u.areas.join(' and ') : 'no area'}; every file needs exactly one area glob in areas.json`);
   for (const p of r.allowProblems) console.log(p);
   const errors = r.fresh.filter((f) => f.level === 'error').length;
   console.log(
     `${r.fresh.length} finding${r.fresh.length === 1 ? '' : 's'} (${errors} error${errors === 1 ? '' : 's'}, ${r.fresh.length - errors} warning${r.fresh.length - errors === 1 ? '' : 's'}), ` +
-      `${r.allowed} allowed; ${r.files} files, ${r.items} strings, ${r.ms} ms.`,
+      `${r.allowed} allowed, ${r.ledgered} program nouns in program-nouns.json; ${r.files} files, ${r.items} strings, ${r.ms} ms.`,
   );
   return bad ? 1 : 0;
 }

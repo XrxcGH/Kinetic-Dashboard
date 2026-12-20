@@ -29,6 +29,8 @@
 //   titlebar-height                .titlebar height is not --titlebar-h (within 0.5 px), or --titlebar-h is under 40
 //   tabstrip-tool-clip, tabstrip-tool-contrast  the Dashboard tab-strip tools: cut, or text under 4.5:1 and icons,
 //                                  borders, switch tracks and thumbs, pressed fills, and the focus ring under 3:1
+//   alliance-color-only            an alliance mark (data-alliance, or an "alliance" class with a red or blue class)
+//                                  with no word, and no glyph with the word in its accessible name (never color alone)
 //
 // __kineticAuditClips() (below) is also installed before the app loads (audit.mjs, right after prelude.js): it notes
 // the canvas clip region on every stroked line the prelude records, and canvas-label-on-line tests only the part of
@@ -190,6 +192,7 @@ function __kineticAuditClips() {
     'titlebar-height': 2,
     'tabstrip-tool-clip': 3,
     'tabstrip-tool-contrast': 2,
+    'alliance-color-only': 3,
   };
 
   const OVERLAY_ID = '__kinetic_audit_overlay';
@@ -1657,6 +1660,56 @@ function __kineticAuditClips() {
       }
     }
 
+    /**
+     * Alliance marks are never color alone (FRC plan P17; the shipped form is the 1.9.6 alliance chip: the alliance
+     * color, a glyph that differs in shape, and the word).  A mark is an element with data-alliance="red" or "blue", or
+     * one whose classes hold an "alliance" class and a red or blue class (connbar-alliance red, rs-alliance blue,
+     * ab-alliance-red).  Only the outermost mark is judged (a swatch inside a labeled button is part of the button).
+     * It passes when it shows the word ("Red" or "Blue"), or a glyph ([data-alliance-glyph]) with the word in its
+     * accessible name (the chip's icon-only form); otherwise it is alliance-color-only.
+     */
+    function checkAllianceMarks() {
+      const markColor = (el) => {
+        const a = el.getAttribute('data-alliance');
+        if (a === 'red' || a === 'blue') return a;
+        if (!el.classList || ![...el.classList].some((c) => /alliance/i.test(c))) return null;
+        for (const c of el.classList) {
+          const m = /(?:^|-)(red|blue)$/i.exec(c);
+          if (m) return m[1].toLowerCase();
+        }
+        return null;
+      };
+      for (const el of all) {
+        const color = markColor(el);
+        if (!color || ignored(el)) continue;
+        let outer = true;
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+          if (markColor(up)) {
+            outer = false;
+            break;
+          }
+        }
+        if (!outer) continue;
+        const word = color === 'red' ? /\bred\b/i : /\bblue\b/i;
+        const shown = texts.some((t) => el.contains(t.el) && !srOnly(t.el) && !inkless(t.el) && word.test(t.text));
+        if (shown) continue;
+        const glyph = (el.hasAttribute('data-alliance-glyph') ? [el] : [...el.querySelectorAll('[data-alliance-glyph]')]).some((g) => allSet.has(g));
+        const name = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.textContent || ''}`;
+        if (glyph && word.test(name)) continue;
+        const Word = color === 'red' ? 'Red' : 'Blue';
+        add(
+          'alliance-color-only',
+          el,
+          R(el),
+          labelOf(el) || `${Word} alliance mark`,
+          glyph
+            ? `A ${color} alliance mark shows a glyph but "${Word}" is in neither its text nor its accessible name.`
+            : `A ${color} alliance mark is color only: show the word "${Word}", or a glyph (data-alliance-glyph) with "${Word}" in its accessible name.`,
+          { alliance: color, glyph },
+        );
+      }
+    }
+
     {
       const bar = document.querySelector('.titlebar');
       if (bar && allSet.has(bar) && !ignored(bar)) {
@@ -1669,6 +1722,7 @@ function __kineticAuditClips() {
         checkTitlebarHeight(bar);
       }
       checkTabstripTools();
+      checkAllianceMarks();
     }
 
     stats.ms = Math.round(performance.now() - t0);

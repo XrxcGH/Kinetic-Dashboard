@@ -5,7 +5,8 @@
 // (SolversLib and FTCLib feedforward, PIDF, and Motor coefficients, T34) are built by pathC.ts and turned into writer
 // TargetEdits here (pathCTargetEdits, through INTEROP T25's patterns in electron/lib/javaPatterns.ts).  Pure and
 // test-importable (node --test): no React, no IPC.  app/tests/codegen.golden.test.mjs compares the output with the
-// checked-in robot/examples/mechanisms/*Mechanism.java.
+// checked-in robot/examples/mechanisms/*Mechanism.java.  Path B is the `kinetic-ftc` backend of the codegen backend
+// registry (backends/index.ts, FRC plan P10), where other robot libraries' backends sit beside it.
 import type { TargetEdit, TargetShape, TunableChange } from '../../shared/ipc.ts';
 import { ftclibTarget } from '../../electron/lib/javaPatterns.ts';
 import type { PathCForm } from './pathC.ts';

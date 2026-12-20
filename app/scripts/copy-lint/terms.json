@@ -132,6 +132,19 @@
     "Groundwork",
     "Iris"
   ],
+  "programs": {
+    "$comment": "Word lists keyed by program (FRC plan P11). Each program's terms, properNouns, and programNouns are added to the shared lists above when the lint reads text of that program: a file under a folder named ftc or frc, or the FTC library (robot/). Code both programs run (app/) reads every program's lists. programNouns are the words shared UI text must take from vocab(key) in app/src/lib/vocab.ts (the program-noun rule); the FRC lists are filled by FRC plan S13 (FRC words and FIRST defined terms).",
+    "ftc": {
+      "terms": [],
+      "properNouns": [],
+      "programNouns": ["FTC", "OpMode", "Control Hub", "Driver Hub"]
+    },
+    "frc": {
+      "terms": [],
+      "properNouns": [],
+      "programNouns": []
+    }
+  },
   "thirdPartyNames": {
     "$comment": "Names other software or the Competition Manual writes its own way (C13). They keep their own case and spelling: the sentence-case and us-spelling rules skip them. Matched case-insensitively as whole phrases, so keep out single common words (such as FTC Dashboard's Config tab or the Robot Controller's Manage page): they would hide Kinetic's own labels, and quoted names are skipped anyway.",
     "names": [

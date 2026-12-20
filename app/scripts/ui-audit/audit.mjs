@@ -3511,6 +3511,7 @@ const CHECK_INFO = {
   'tabstrip-tool-clip': 'Tab-strip tool cut',
   'tabstrip-tool-contrast': 'Tab-strip tool under 4.5:1 text or 3:1 non-text',
   'statusbar-fault-fit': 'Status bar fault chip cut, or the bar overflows',
+  'alliance-color-only': 'Alliance mark shown by color alone',
 };
 const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
 /** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */

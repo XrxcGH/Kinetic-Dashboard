@@ -1,0 +1,386 @@
+{
+  "$comment": "Program-noun ledger (FRC plan P24; scripts/copy-lint/README.md). How many hard-coded program nouns (FTC, OpMode, Control Hub, Driver Hub) the shared UI text of each file held on 2026-12-19, before routing through vocab(key) in app/src/lib/vocab.ts. Counts only go down: route a string through vocab(key) and lower the count (the lint names the stale count); a new hard-coded noun fails the lint. Never raise a count.",
+  "files": {
+    "app/electron/ipc/project.ts": {
+      "FTC": 1
+    },
+    "app/electron/ipc/robot.ts": {
+      "FTC": 1
+    },
+    "app/electron/lib/templateCreate.ts": {
+      "FTC": 1
+    },
+    "app/package.json": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/autobuilder/AutoBuilderPage.tsx": {
+      "FTC": 1
+    },
+    "app/src/autobuilder/Toolbar.tsx": {
+      "FTC": 1
+    },
+    "app/src/autobuilder/io.ts": {
+      "FTC": 2
+    },
+    "app/src/autobuilder/panels/ProjectSettingsDialog.tsx": {
+      "FTC": 2
+    },
+    "app/src/components/OpModeRunner.tsx": {
+      "Driver Hub": 2,
+      "OpMode": 16
+    },
+    "app/src/components/WidgetState.tsx": {
+      "OpMode": 1
+    },
+    "app/src/components/diag/HubLedHelp.tsx": {
+      "Control Hub": 4,
+      "FTC": 1
+    },
+    "app/src/components/diag/Rhc2Handoff.tsx": {
+      "Control Hub": 1
+    },
+    "app/src/components/diag/diagSample.ts": {
+      "OpMode": 1
+    },
+    "app/src/components/notConnected.tsx": {
+      "Control Hub": 1
+    },
+    "app/src/components/tunables/tunableMeta.ts": {
+      "FTC": 3,
+      "OpMode": 1
+    },
+    "app/src/controllers/renderSheet.ts": {
+      "OpMode": 1
+    },
+    "app/src/controllers/ui/BindingsCard.tsx": {
+      "OpMode": 1
+    },
+    "app/src/controllers/ui/ScanImportDialog.tsx": {
+      "OpMode": 1
+    },
+    "app/src/controllers/ui/SourceBar.tsx": {
+      "OpMode": 4
+    },
+    "app/src/dashboard/SlotHelpDialog.tsx": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/SlotState.tsx": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/TabBar.tsx": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/TopicTree.tsx": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/dashKeys.ts": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/dashMenus.tsx": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/defaultTabDefs.ts": {
+      "OpMode": 1
+    },
+    "app/src/dashboard/layoutPersistence.ts": {
+      "OpMode": 5
+    },
+    "app/src/dashboard/slotHelp.ts": {
+      "OpMode": 1
+    },
+    "app/src/field/tagLayouts.ts": {
+      "FTC": 1
+    },
+    "app/src/pages/AutosPage.tsx": {
+      "OpMode": 3
+    },
+    "app/src/pages/DriveTuningPage.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/DriverPage.tsx": {
+      "OpMode": 24
+    },
+    "app/src/pages/HardwarePage.tsx": {
+      "OpMode": 7
+    },
+    "app/src/pages/IntegrationsPage.tsx": {
+      "Control Hub": 2,
+      "FTC": 8,
+      "OpMode": 1
+    },
+    "app/src/pages/LogsPage.tsx": {
+      "Control Hub": 2
+    },
+    "app/src/pages/MechanismsPage.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/PracticePage.tsx": {
+      "OpMode": 2
+    },
+    "app/src/pages/ShooterPage.tsx": {
+      "OpMode": 4
+    },
+    "app/src/pages/TestDayPage.tsx": {
+      "OpMode": 2
+    },
+    "app/src/pages/TunablesPage.tsx": {
+      "FTC": 2,
+      "OpMode": 1
+    },
+    "app/src/pages/autos/RouteSteps.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/code/BuildTab.tsx": {
+      "FTC": 2
+    },
+    "app/src/pages/code/DeployTab.tsx": {
+      "Control Hub": 2,
+      "FTC": 1
+    },
+    "app/src/pages/code/ProjectCard.tsx": {
+      "Control Hub": 1,
+      "FTC": 5
+    },
+    "app/src/pages/code/SourceTabs.tsx": {
+      "FTC": 1
+    },
+    "app/src/pages/driver/gamepad/GamepadPanel.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/driver/gamepad/state.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/drivetuning/BridgePanel.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/drivetuning/RunStep.tsx": {
+      "Driver Hub": 1
+    },
+    "app/src/pages/drivetuning/SafetyCard.tsx": {
+      "Driver Hub": 1
+    },
+    "app/src/pages/drivetuning/applyModel.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/drivetuning/pageState.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/editor/EditorWorkbench.tsx": {
+      "FTC": 1
+    },
+    "app/src/pages/editor/FileTree.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/editor/lang/ftcApi.ts": {
+      "Control Hub": 1,
+      "OpMode": 5
+    },
+    "app/src/pages/editor/lang/javaComplete.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/editor/lang/javaLint.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/hardware/HealthSection.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/hardware/LoopCard.tsx": {
+      "OpMode": 4
+    },
+    "app/src/pages/index.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/integrations/coexist.ts": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/logs/RecordingViewer.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/logs/Recordings.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/logs/RobotLog.tsx": {
+      "Control Hub": 4,
+      "OpMode": 4
+    },
+    "app/src/pages/logs/StepAnalysis.tsx": {
+      "OpMode": 2
+    },
+    "app/src/pages/logs/UsbLogs.tsx": {
+      "Control Hub": 2,
+      "Driver Hub": 3
+    },
+    "app/src/pages/mechanisms/CalibrateStep.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/mechanisms/CheckStep.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/mechanisms/FlywheelTools.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/mechanisms/SaveStep.tsx": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/settings/AboutTab.tsx": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/settings/AppearanceTab.tsx": {
+      "Driver Hub": 1,
+      "FTC": 1
+    },
+    "app/src/pages/settings/CompetitionCard.tsx": {
+      "FTC": 1,
+      "OpMode": 3
+    },
+    "app/src/pages/settings/ConnectOver.tsx": {
+      "Control Hub": 4
+    },
+    "app/src/pages/settings/DeveloperTab.tsx": {
+      "OpMode": 2
+    },
+    "app/src/pages/settings/LayoutsTab.tsx": {
+      "OpMode": 7
+    },
+    "app/src/pages/settings/NetworkTab.tsx": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/settings/ProjectTab.tsx": {
+      "FTC": 4
+    },
+    "app/src/pages/settings/ServerPortCard.tsx": {
+      "OpMode": 2
+    },
+    "app/src/pages/shooter/OpModesMenu.tsx": {
+      "OpMode": 6
+    },
+    "app/src/pages/shooter/ShotSession.tsx": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/testday/LivePanel.tsx": {
+      "OpMode": 6
+    },
+    "app/src/pages/testday/selfCheck.ts": {
+      "Control Hub": 1,
+      "Driver Hub": 1,
+      "OpMode": 1
+    },
+    "app/src/pages/vision/AccuracyTest.tsx": {
+      "FTC": 1
+    },
+    "app/src/pages/vision/StreamCard.tsx": {
+      "OpMode": 1
+    },
+    "app/src/pages/vision/megaTag.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/vision/pipelineGuard.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/vision/streamStats.ts": {
+      "FTC": 1
+    },
+    "app/src/practice/ClockPanel.tsx": {
+      "FTC": 2,
+      "OpMode": 1
+    },
+    "app/src/practice/clock.ts": {
+      "OpMode": 1
+    },
+    "app/src/practice/matchFlow.ts": {
+      "OpMode": 1
+    },
+    "app/src/robot/alliance.ts": {
+      "OpMode": 2
+    },
+    "app/src/robot/competitionStatus.ts": {
+      "OpMode": 2
+    },
+    "app/src/robot/deviceLinks.ts": {
+      "Control Hub": 1
+    },
+    "app/src/robot/selectors.ts": {
+      "Control Hub": 2
+    },
+    "app/src/robot/stopOpMode.ts": {
+      "OpMode": 1
+    },
+    "app/src/robot/wiringHints.ts": {
+      "Control Hub": 1,
+      "FTC": 2
+    },
+    "app/src/shell/ConnectionBar.tsx": {
+      "Control Hub": 1,
+      "OpMode": 3
+    },
+    "app/src/shell/titlebar/appMenus.ts": {
+      "OpMode": 1
+    },
+    "app/src/shell/update/UpdatePrompt.tsx": {
+      "OpMode": 2
+    },
+    "app/src/tuning/TestControls.tsx": {
+      "Driver Hub": 1
+    },
+    "app/src/tuning/runModel.ts": {
+      "Driver Hub": 8,
+      "OpMode": 1
+    },
+    "app/src/tuning/writeCode.tsx": {
+      "FTC": 1
+    },
+    "app/src/widgets/basic/RobotStatusWidget.tsx": {
+      "OpMode": 6
+    },
+    "app/src/widgets/basic/common.tsx": {
+      "OpMode": 2
+    },
+    "app/src/widgets/basic/graphs.tsx": {
+      "FTC": 1,
+      "OpMode": 1
+    },
+    "app/src/widgets/basic/inputs.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/basic/robot.tsx": {
+      "OpMode": 23
+    },
+    "app/src/widgets/special/ChooserWidgets.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/special/DriveWidgets.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/special/FieldSettings.tsx": {
+      "FTC": 2
+    },
+    "app/src/widgets/special/FieldWidget.tsx": {
+      "FTC": 1,
+      "OpMode": 4
+    },
+    "app/src/widgets/special/HubHealthWidget.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/special/LimelightWidget.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/special/MechanismViewWidget.tsx": {
+      "OpMode": 5
+    },
+    "app/src/widgets/special/MechanismWidgets.tsx": {
+      "OpMode": 2
+    },
+    "app/src/widgets/special/TunerWidgets.tsx": {
+      "OpMode": 1
+    },
+    "app/src/widgets/special/mechanismView.ts": {
+      "OpMode": 2
+    }
+  }
+}
