@@ -5,7 +5,8 @@
 // page only for such robots (useShooterPageRelevant in shooter/shooterSources.ts).  Panel settings are saved on this laptop.
 // Under the shot table, the shot log by distance (plan item 10 S36): each bin's shots since the setup changed, and
 // "promote this bin to a row" once a bin reaches the hit-rate threshold; the table itself shows the stale tags and the
-// fit overlay.
+// fit overlay.  Under the shot session, the shot analytics (item 11 S28): make rates by distance, battery, piece, and
+// result, and the cycle times.
 // The header's one "OpModes" menu (SOLO-TESTING-SPEC §4.8 Phase B; shooter/OpModesMenu.tsx) runs the shooter tuner and the
 // vision check OpModes; while one is in INIT or running, its name, state, and STOP stay in the header outside the menu.
 import { useId, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
@@ -24,6 +25,7 @@ import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';
 import { WidgetState } from '../widgets/basic/common';
 import { ShotSession, type SessionShot } from './shooter/ShotSession';
+import { ShotAnalytics } from './shooter/ShotAnalytics';
 import { useActiveSeason } from '../lib/season';
 import { usePracticeShotLink } from '../practice/clockStore';
 import { useMatchAlliance } from '../robot/alliance';
@@ -373,6 +375,12 @@ export default function ShooterPage() {
               {showTable && (
                 <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
                   <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={matchAlliance} />
+                </Panel>
+              )}
+
+              {showTable && (
+                <Panel icon="chart" title="Shot analytics" sub="Make rates and cycle times from the shot session" className="sp-span-all">
+                  <ShotAnalytics pack={seasonPack} />
                 </Panel>
               )}
 

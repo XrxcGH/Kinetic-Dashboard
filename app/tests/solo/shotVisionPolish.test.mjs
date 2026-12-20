@@ -92,11 +92,11 @@ test('the next shot to rate scrolls into view in the table box only, by the near
   assert.doesNotMatch(fx, /scrollIntoView/, 'never scrolls the page');
 });
 
-test('at 1024 px and narrower, Dip, Battery, and Pose hide so the table never scrolls sideways', () => {
+test('at 1024 px and narrower, Dip, Battery, Pose, and Predicted hide so the table never scrolls sideways', () => {
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /<table className="table sp-dense-table ss-table"/);
   const heads = [...src.matchAll(/<th className="ss-col-wide"[^>]*>\s*(\w+)\s*<\/th>/g)].map((m) => m[1]);
-  assert.deepEqual(heads, ['Dip', 'Battery', 'Pose']);
+  assert.deepEqual(heads, ['Dip', 'Battery', 'Pose', 'Predicted']);
   assert.equal((src.match(/<td[^>]*className="mono ss-col-wide"/g) ?? []).length, 3, 'one cell per hidden column');
   const css = read('src/pages/shooter/shotSession.css');
   assert.match(css, /@media \(max-width: 1024px\) \{\s*\.ss-table \.ss-col-wide \{\s*display: none;/);

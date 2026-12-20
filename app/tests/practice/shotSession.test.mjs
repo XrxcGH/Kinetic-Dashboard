@@ -236,7 +236,7 @@ test('shotContext: the main pose (heading in degrees, frame), battery by role or
 
 test('any team: a robot with no pose, battery, or size still gets a usable shot (empty fields, Scored, exports)', () => {
   const c = M.shotContext({ 'Shooter/Range': numTopic('Shooter/Range') }, { 'Shooter/Range': 40 });
-  assert.deepEqual(c, { pose: null, batteryV: null, robot: null, alliance: null });
+  assert.deepEqual(c, { pose: null, batteryV: null, robot: null, alliance: null, piece: null, predictedMiss: null });
   const s = M.applyResult({ ...shot(), ...M.contextFields(c, null) }, 'score', null);
   assert.equal(s.legal, null);
   assert.equal(M.evaluateShot(s, null).status.text, 'Scored');
@@ -244,7 +244,7 @@ test('any team: a robot with no pose, battery, or size still gets a usable shot 
   assert.equal(M.matchText(s, null), '');
   const csv = M.toCsv([s]).split('\n');
   assert.equal(csv[1].split(',').length, M.CSV_HEADER.split(',').length);
-  assert.match(csv[1], /,score,,,,,,,,Scored,,,$/);
+  assert.match(csv[1], /,score,,,,,,,,Scored,,,,,$/);
   // A pose that is not a number list, and a zero battery reading, are left out.
   const odd = M.shotContext({ 'Field/Robot': poseTopic('Field/Robot'), 'Robot/Battery': numTopic('Robot/Battery') }, { 'Field/Robot': 'x', 'Robot/Battery': 0 });
   assert.deepEqual([odd.pose, odd.batteryV, odd.frame], [null, null, undefined]);
@@ -325,7 +325,7 @@ test('shot mark: kind shot, a short label, and the record fields as data', () =>
 test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdown shows status and make rate', () => {
   assert.equal(
     M.CSV_HEADER,
-    'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period',
+    'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss',
   );
   const a = M.applyResult(shot({ id: 1, tapedIn: 49, pose: [70, 40, 90], frame: 'pedro', robot: ROBOT, batteryV: 12.4, matchId: 'm-1', matchS: 72.4, period: 'teleop', note: 'left, "low"' }), 'high', ultimateGoal, zones);
   const b = M.applyResult(shot({ id: 2, rangeIn: 60, targetTps: 1700 }), 'miss', ultimateGoal, zones);
@@ -339,11 +339,11 @@ test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdow
   assert.deepEqual([row.x, row.y, row.heading, row.frame, row.battery_v], ['70.00', '40.00', '90.0', 'pedro', '12.40']);
   assert.deepEqual([row.legal, row.status], ['false', '"Scored but penalized (GS12, MAJOR 30)"']);
   assert.deepEqual([row.match_id, row.match_s, row.period], ['m-1', '72.4', 'teleop']);
-  assert.match(csv[2], /,miss,,,,,,,,Miss,,,$/);
+  assert.match(csv[2], /,miss,,,,,,,,Miss,,,,,$/);
 
   const md = M.toMarkdown([a, b], 'SHOT_TABLE', ultimateGoal, zones);
-  assert.match(md, /\| Battery \(V\) \| Legal \| Status \| Match \| Match time \| Period \|/);
-  assert.match(md, /\| High Goal \| left, "low" \| 70\.0 \| 40\.0 \| 90\.0 \| pedro \| 12\.40 \| No \| Scored but penalized \(GS12, MAJOR 30\) \| m-1 \| 1:12 \| Driver-Controlled \|/, 'the period label comes from the pack');
+  assert.match(md, /\| Battery \(V\) \| Legal \| Status \| Match \| Match time \| Period \| Piece \| Predicted \|/);
+  assert.match(md, /\| High Goal \| left, "low" \| 70\.0 \| 40\.0 \| 90\.0 \| pedro \| 12\.40 \| No \| Scored but penalized \(GS12, MAJOR 30\) \| m-1 \| 1:12 \| Driver-Controlled \|  \|  \|/, 'the period label comes from the pack');
   assert.match(md, /Make rate: 1 of 2 \(50%\)\./);
   // The scoring rows for the shot table come from hits (taped distance when written down), penalized ones included.
   assert.match(md, /Scoring rows for SHOT_TABLE[^]*\{49\.0, 1500\.0\},\n```/);
@@ -353,6 +353,95 @@ test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdow
   for (const r of rows) assert.equal(r.split(' | ').length, n);
   // Old shots with no new fields export with empty new cells.
   const old = M.normalizeShots([{ id: 1, time: 1, rangeIn: 40, targetTps: 1400, tapedIn: null, result: 'score', note: '' }]);
-  assert.match(M.toCsv(old).split('\n')[1], /,score,,,,,,,,Scored,,,$/);
+  assert.match(M.toCsv(old).split('\n')[1], /,score,,,,,,,,Scored,,,,,$/);
   assert.match(M.toMarkdown(old, ''), /\| Score \|/);
+});
+
+// ------------------------------------------------ pieces and predictions (Queen Bee G6 and G20, item 11 S28)
+
+test('pieces: each launch row takes the piece its launch count names; nectar:red and nectar:blue stay apart; 6 rows at most', () => {
+  const base = { time: 1000, rangeIn: null, targetTps: null, tapedIn: null, result: '', note: '' };
+  const rows = M.pieceLaunchRows(
+    [
+      { delta: 1, element: 'nectar:blue' },
+      { delta: 2, element: 'pollen' },
+      { delta: 1, element: 'nectar:red' },
+    ],
+    base,
+    40,
+  );
+  assert.deepEqual(rows.map((r) => [r.id, r.piece, r.pending]), [[40, 'nectar:blue', true], [41, 'pollen', true], [42, 'pollen', true], [43, 'nectar:red', true]]);
+  // A launch count with no element keeps the base's piece (the robot's predicted piece topic), or none.
+  assert.deepEqual(M.pieceLaunchRows([{ delta: 1 }], { ...base, piece: 'pollen' }, 1).map((r) => r.piece), ['pollen']);
+  assert.equal(M.pieceLaunchRows([{ delta: 2 }], base, 1)[0].piece, undefined);
+  // The cap is for the whole batch, in the order of the launch topics.
+  const many = M.pieceLaunchRows([{ delta: 4, element: 'pollen' }, { delta: 5, element: 'nectar:red' }], base, 1);
+  assert.equal(many.length, M.MAX_ROWS_PER_LAUNCH);
+  assert.deepEqual(many.map((r) => r.piece), ['pollen', 'pollen', 'pollen', 'pollen', 'nectar:red', 'nectar:red']);
+  assert.deepEqual(new Set(many.map((r) => r.id)).size, many.length, 'ids stay unique');
+  // The piece column names it as the pack does, and the colors stay apart.
+  assert.equal(M.pieceText({ piece: 'nectar:red' }, biobuzz), 'red NECTAR');
+  assert.equal(M.pieceText({ piece: 'nectar:blue' }, biobuzz), 'blue NECTAR');
+  assert.equal(M.pieceText({ piece: 'pollen' }, biobuzz), 'POLLEN');
+  assert.equal(M.pieceText({ piece: 'pollen' }, null), 'pollen', 'no pack: the stored text');
+  assert.equal(M.pieceText({}, biobuzz), '');
+});
+
+test('predicted piece and miss: read by role at each shot mark, kept through storage and the mark, shown in words, exported', () => {
+  const topics = {
+    'Shooter/Piece': { name: 'Shooter/Piece', type: 'string', writable: false, meta: { role: M.PREDICTED_PIECE_ROLE } },
+    'Shooter/Predicted': { name: 'Shooter/Predicted', type: 'string', writable: false, meta: { role: M.PREDICTED_MISS_ROLE } },
+  };
+  const c = M.shotContext(topics, { 'Shooter/Piece': ' nectar:blue ', 'Shooter/Predicted': 'short' });
+  assert.deepEqual([c.piece, c.predictedMiss], ['nectar:blue', 'short']);
+  const s = { ...shot({ id: 9 }), ...M.contextFields(c, null) };
+  assert.deepEqual([s.piece, s.predictedMiss], ['nectar:blue', 'short']);
+  // A true or false topic, a number, an empty text, and a long text.
+  assert.equal(M.shotContext(topics, { 'Shooter/Predicted': true }).predictedMiss, 'true');
+  assert.equal(M.shotContext(topics, { 'Shooter/Predicted': 2 }).predictedMiss, '2');
+  assert.equal(M.shotContext(topics, { 'Shooter/Predicted': '  ' }).predictedMiss, null);
+  assert.equal(M.shotContext(topics, { 'Shooter/Predicted': 'x'.repeat(80) }).predictedMiss.length, M.MAX_TOPIC_TEXT);
+  assert.equal(M.shotContext({}, {}).piece, null, 'no topic: nothing read');
+  // Storage round trip; junk is dropped.
+  const back = M.normalizeShots(JSON.parse(JSON.stringify([s, { ...shot({ id: 10 }), piece: 7, predictedMiss: {} }])));
+  assert.deepEqual([back[0].piece, back[0].predictedMiss], ['nectar:blue', 'short']);
+  assert.deepEqual([back[1].piece, back[1].predictedMiss], ['7', undefined]);
+  // The shot mark carries both.
+  assert.deepEqual([M.shotMark(s, 1).data.piece, M.shotMark(s, 1).data.predictedMiss], ['nectar:blue', 'short']);
+  // In words: a result id becomes its label, true and false read as Miss and No miss, other text as sent.
+  const words = { ...ultimateGoal, results: [...ultimateGoal.results, { id: 'short', label: 'Short', symbol: '↓', tone: 'warn', hit: false }] };
+  assert.equal(M.predictedText(s, words), 'Short');
+  assert.equal(M.predictedText(s, null), 'short');
+  assert.equal(M.predictedText({ predictedMiss: 'true' }, null), 'Miss');
+  assert.equal(M.predictedText({ predictedMiss: 'false' }, null), 'No miss');
+  assert.equal(M.predictedText({ predictedMiss: 'miss' }, null), 'Miss', 'a generic word');
+  assert.equal(M.predictedText({}, null), '');
+  // Exports: the raw values at the end of the CSV, the words in the Markdown.
+  const rated = M.applyResult(s, 'score', null);
+  const row = M.toCsv([rated]).split('\n')[1];
+  assert.match(row, /,score,.*,nectar:blue,short$/);
+  assert.match(M.toMarkdown([rated], ''), /\| nectar:blue \| short \|\n/);
+  assert.match(M.toMarkdown([rated], '', biobuzz), /\| blue NECTAR \| short \|\n/);
+});
+
+test('Markdown: make rate by piece once the session has more than one piece; red and blue NECTAR are two lines', () => {
+  const t = (id, piece, result) => ({ ...shot({ id, time: id }), piece, result });
+  const shots = [t(1, 'nectar:red', 'intoCell'), t(2, 'nectar:red', 'missedHive'), t(3, 'nectar:blue', 'intoCell'), t(4, undefined, 'intoCell')];
+  const md = M.toMarkdown(shots, '', biobuzz);
+  assert.match(md, /Make rate by piece:\n\n- red NECTAR: 1 of 2 \(50%\)\n- blue NECTAR: 1 of 1 \(100%\)\n- No piece: 1 shot\n/);
+  // One piece and nothing else: no per-piece lines (they would repeat the make rate).
+  assert.doesNotMatch(M.toMarkdown(shots.slice(0, 2), '', biobuzz), /by piece/);
+});
+
+test('a pack that names short, long, left, and right misses: rating, status, and the rate need no code change', () => {
+  const extra = ['short', 'long', 'left', 'right'].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1), symbol: '✕', tone: 'warn', hit: false }));
+  const pack = { ...ultimateGoal, results: [...ultimateGoal.results, ...extra] };
+  const a = M.applyResult(shot({ id: 1 }), 'left', pack, zones);
+  const b = M.applyResult(shot({ id: 2 }), 'high', pack, zones);
+  assert.equal(M.evaluateShot(a, pack, zones).vocab.label, 'Left');
+  assert.equal(M.statusText(M.evaluateShot(a, pack, zones)), 'Left');
+  assert.deepEqual(M.sessionRate([a, b], pack, zones), { n: 2, hits: 1, rate: 0.5 });
+  // Made and Missed keep their words: Missed is still the pack's error word, not one of the new ones.
+  assert.equal(M.madeMissedWords(pack.results).missed.id, M.madeMissedWords(ultimateGoal.results).missed.id);
+  assert.match(M.toCsv([a], pack, zones).split('\n')[1], /,left,/);
 });

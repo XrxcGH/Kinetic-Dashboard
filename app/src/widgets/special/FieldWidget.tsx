@@ -2,7 +2,7 @@
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -346,6 +346,16 @@ export function useFieldSheetExport(raw: FieldConfig): {
   return { adapter, sources, alliance, view };
 }
 
+/**
+ * A drawing the page adds to the field (the Autos page's shot map), drawn with the robot's overlays and in their label
+ * layout.  `ops` gets the field's drawn size (px) and side (in) on every frame, so a layer can coarsen on a small field;
+ * keep it cheap (cache by those two).  A new `layers` array redraws the field.
+ */
+export interface FieldLayer {
+  frame: Frame;
+  ops(fieldPx: number, fieldIn: number): readonly FieldOp[];
+}
+
 export function FieldView({
   config: raw,
   setConfig,
@@ -355,6 +365,7 @@ export function FieldView({
   locked,
   briefState,
   omitTools,
+  layers,
 }: {
   config: FieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
@@ -375,6 +386,8 @@ export function FieldView({
   briefState?: boolean;
   /** Tool keys to leave out ('export' on the Autos page, whose header already has Export PNG). */
   omitTools?: readonly string[];
+  /** Drawings the page adds (FieldLayer), over the robot's overlays. */
+  layers?: readonly FieldLayer[];
 }) {
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
@@ -459,6 +472,8 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
   const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair });
   listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair };
   /** The legend under the field while the actual pose and its estimate are both drawn (f-pose; the 4 Hz readout sets it). */
@@ -567,6 +582,16 @@ export function FieldView({
       if (Array.isArray(ov.ops) && ov.ops.length) overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
       // an FTC Dashboard canvas is in the FTC frame unless the overlay names another (INTEROP-SPEC §5)
       if (Array.isArray(ov.canvas) && ov.canvas.length) canvasDraws.push({ ops: ov.canvas, frame: asFieldFrame(ov.frame) ?? 'ftc' });
+    }
+
+    // the page's own layers (the shot map), sized for the field as drawn: the same view the scene gets below
+    const pageLayers = layersRef.current;
+    if (pageLayers?.length) {
+      const px = S * sceneView(w, h, { S, rot: c.rotation, mirror: c.mirror }).scale;
+      for (const l of pageLayers) {
+        const ops = l.ops(px, S);
+        if (ops.length) overlayDraws.push({ ops, frame: l.frame });
+      }
     }
 
     // paths (the series color after the pose's when a path has no color of its own)
@@ -1376,6 +1401,7 @@ export function FieldView({
     allRouteTopics.join(),
     tool,
     fp.project,
+    layers,
     markDirty,
   ]);
   useInterval(() => {
