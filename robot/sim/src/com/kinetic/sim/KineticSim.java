@@ -678,6 +678,15 @@ public final class KineticSim {
                         + "; template: the Kinetic starter template's robot (its topics, tunables, and OpModes on the"
                         + " drive plant, no game mechanisms; default --examples robot/sim/assets/template/kinetic)");
                 // --- end m2-turret ---
+                // --- tpl-sim --- (the template profile's low tags and Setup topics)
+                usage("", "with --profile template, four generic AprilTags (ids " + TemplateRobot.LOW_FIRST_TAG
+                        + " to " + (TemplateRobot.LOW_FIRST_TAG + 3) + ", " + fmt0(TemplateRobot.LOW_TAG_SIZE_IN)
+                        + " in) stand on a post at the field's center, " + fmt0(TemplateRobot.LOW_TAG_Z_IN)
+                        + " in up, one facing each wall, beside the demo tags, so the template's level camera sees"
+                        + " a tag from the start pose; --sim-camera --tag-layout F replaces both. The template's"
+                        + " OpModes publish their resolved hardware selection as Setup/<target id> topics at INIT,"
+                        + " and \"" + KineticCore.DEVICE_TESTER_OPMODE + "\" drives the four drive motors");
+                // --- end tpl-sim ---
                 usage("--motor-catalog F", "motor catalog JSON for the physics profiles (the run-sim scripts pass"
                         + " app/shared/motorCatalog.json when it exists)");
                 usage("--seed N", "seed of every noise source (default " + SIM_SEED + " for the demo, 1 for the"
@@ -787,7 +796,7 @@ public final class KineticSim {
         if (PROFILE_TEMPLATE.equals(profile)) {
             DrivePlant.Truth truth = new DrivePlant.Truth();
             sim.driveRig = new DriveRig(truth, catalog.get(truth.motorId), seed, sim.simHubs, sim.simGamepads);
-            sim.templateRobot = new TemplateRobot(sim, seed);
+            sim.templateRobot = new TemplateRobot(sim, seed, catalog); // the catalog: Setup/<target id> ticks
             if (examples == null) examples = TemplateRobot.findExamples();
             System.out.println(sim.templateRobot.summary());
         }
