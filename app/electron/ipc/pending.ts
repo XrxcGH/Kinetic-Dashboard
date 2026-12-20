@@ -8,7 +8,7 @@
 // handler file (the test fails), and never call a channel from app/src while it is still listed here.
 //
 // Built by:  fs.writeTemp, tools.findAdvantageScope -> item 11 S11 (files.ts, tools.ts)
-//            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
+//            stats.eventsKey* -> item 11 S24 (stats.ts; stats.fetch and stats.cacheClear are built there by item 11 S22)
 //            cad.* -> item 8 S9 (cad.ts)
 import type { Handler } from './util';
 
@@ -23,8 +23,6 @@ export const PENDING_HANDLERS = {
   // --- tools.findAdvantageScope ---
   'tools.findAdvantageScope': pending,
   // --- stats ---
-  'stats.fetch': pending,
-  'stats.cacheClear': pending,
   'stats.eventsKeyStatus': pending,
   'stats.eventsKeySet': pending,
   'stats.eventsKeyRemove': pending,
