@@ -349,7 +349,7 @@ public class SimDrivetrainTest {
         mixed.motors.put(DriveTestRobots.FR, fast);
         mixed.motors.put(DriveTestRobots.BR, fast);
         assertEquals(fast, mixed.driveMotor(DriveTestRobots.FR));
-        assertEquals("the plant's battery model is still the first motor's", slow, mixed.driveMotor());
+        assertEquals("the first motor's model, for code that asks for one", slow, mixed.driveMotor());
 
         // the chassis pools the four motors: its gains lie between the all-slow and the all-fast robot's
         DriveSpec allFast = DriveTestRobots.mecanumSpec();
@@ -364,6 +364,8 @@ public class SimDrivetrainTest {
         // each port's current and encoder follow its own motor
         SimHardware hw = DriveTestRobots.mecanumHardware();
         SimDrivetrain dt = new SimDrivetrain(mixed, hw, DriveErrors.NONE, 1);
+        // the plant's battery load uses each port's own motor too
+        for (String n : dt.driveMotors()) assertEquals(n, mixed.driveMotor(n), dt.plant().motor(dt.driveMotors().indexOf(n)));
         DriveTestRobots.drive(hw.hardwareMap(), 0.5, 0, 0);
         DriveTestRobots.run(dt, 1.0);
         double volts = dt.plant().batteryVoltsExact(), shaft = dt.plant().velocity(DrivePlant.X) / rIn * mixed.gearRatio;

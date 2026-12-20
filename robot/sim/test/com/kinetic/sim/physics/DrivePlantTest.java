@@ -323,4 +323,33 @@ public class DrivePlantTest {
         own.advance(0.05);
         assertTrue("ten more amps sag the shared battery further", p.batteryVoltsExact() < own.batteryVoltsExact());
     }
+
+    @Test
+    public void eachPortCanHaveItsOwnMotorModel() {
+        MotorModel base = MotorModel.Catalog.builtInOnly().get(MotorModel.FALLBACK_ID);
+        // a generic motor with twice the stall current (typed values)
+        MotorModel hungry = new MotorModel("custom-hungry", "", "typed values", base.freeRpm, base.stallTorqueNm,
+                2 * base.stallCurrentA, base.freeCurrentA, 12.0, base.encoderCountsPerRev, "test", MotorModel.ESTIMATE, 1, 1);
+        DrivePlant.Truth t = new DrivePlant.Truth();
+        DrivePlant one = new DrivePlant(t, base, new SimFaults(), 1, null);
+        DrivePlant four = new DrivePlant(t, new SimFaults(), 1, null, new MotorModel[]{base, base, base, base});
+        DrivePlant mixed = new DrivePlant(t, new SimFaults(), 1, null, new MotorModel[]{hungry, base, hungry, base});
+        DrivePlant defaults = new DrivePlant(t, new SimFaults(), 1, null, null);
+        for (DrivePlant p : new DrivePlant[]{one, four, mixed, defaults}) {
+            powers(p, 0.6, 0, 0);
+            p.advance(0.3);
+        }
+        assertEquals("one model for all four is the single-model plant", one.motorCurrentA(), four.motorCurrentA(), 1e-12);
+        assertEquals("no models: the truth's motor", one.motorCurrentA(), defaults.motorCurrentA(), 1e-12);
+        assertEquals(hungry, mixed.motor(DrivePlant.FL));
+        assertEquals(base, mixed.motor(DrivePlant.FR));
+        assertTrue("the hungrier motors draw more: " + mixed.motorCurrentA() + " vs " + one.motorCurrentA(),
+                mixed.motorCurrentA() > one.motorCurrentA() + 0.5);
+        try {
+            new DrivePlant(t, new SimFaults(), 1, null, new MotorModel[]{base, base});
+            assertTrue("two models for four ports is refused", false);
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("one motor model per port"));
+        }
+    }
 }

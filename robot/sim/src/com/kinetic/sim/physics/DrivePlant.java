@@ -362,12 +362,31 @@ public final class DrivePlant {
      * for the other loads' own solve. The {@code batterySag} fault is left to the battery's owner.
      */
     public DrivePlant(Truth truth, MotorModel motor, SimFaults faults, long seed, BatteryModel battery) {
+        this(truth, faults, seed, battery, new MotorModel[]{motor, motor, motor, motor});
+    }
+
+    /**
+     * As {@link #DrivePlant(Truth, MotorModel, SimFaults, long, BatteryModel)}, with each port's own motor model
+     * ({@code wheelMotors[port]}: {@link #FL}, {@link #FR}, {@link #BL}, {@link #BR}; tank: left, left, right, right), so
+     * a drivetrain of mixed motors draws each motor's own current from the battery. A null array or entry is
+     * {@link Truth#motorId}'s model. The chassis's own gains stay {@link Truth}'s (the caller combines the motors there).
+     */
+    public DrivePlant(Truth truth, SimFaults faults, long seed, BatteryModel battery, MotorModel[] wheelMotors) {
         if (truth == null) throw new IllegalArgumentException("The drive plant needs its true values.");
+        if (wheelMotors != null && wheelMotors.length != MOTORS) {
+            throw new IllegalArgumentException("The drive plant needs one motor model per port (" + MOTORS + "), got "
+                    + wheelMotors.length + ".");
+        }
         this.truth = truth;
         this.faults = faults == null ? new SimFaults() : faults;
         this.rnd = new Random(seed);
-        MotorModel m = motor != null ? motor : MotorModel.Catalog.builtInOnly().get(truth.motorId);
+        MotorModel fallback = null;
         for (int i = 0; i < MOTORS; i++) {
+            MotorModel m = wheelMotors == null ? null : wheelMotors[i];
+            if (m == null) {
+                if (fallback == null) fallback = MotorModel.Catalog.builtInOnly().get(truth.motorId);
+                m = fallback;
+            }
             motors[i] = m;
             wheels[i] = new EncoderModel(truth.wheelCountsPerRev);
             wheels[i].update(0, 0);
@@ -393,6 +412,11 @@ public final class DrivePlant {
 
     public Truth truth() {
         return truth;
+    }
+
+    /** The motor model of a port ({@link #FL}, {@link #FR}, {@link #BL}, {@link #BR}). */
+    public MotorModel motor(int port) {
+        return motors[port];
     }
 
     public SimFaults faults() {

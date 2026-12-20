@@ -142,7 +142,7 @@ public final class SimDrivetrain {
         this.map = hardware.hardwareMap();
         this.errors = errors == null ? DriveErrors.NONE : errors;
         DrivePlant.Truth truth = spec.truth();
-        this.plant = new DrivePlant(truth, spec.driveMotor(), null, seed, battery);
+        this.plant = new DrivePlant(truth, null, seed, battery, plantMotors(spec));
         this.wheelRadiusIn = spec.wheelDiameterIn / 2 * spec.surfaceScale();
         this.names = Collections.unmodifiableList(spec.driveMotorNames());
         int n = names.size();
@@ -292,6 +292,26 @@ public final class SimDrivetrain {
             boolean named = spec.imuDevice != null && map.getNamesOf(imu).contains(spec.imuDevice);
             imus.put(imu, named ? mounting(spec.imuLogo, spec.imuUsb) : mounting("UP", "FORWARD"));
         }
+    }
+
+    /**
+     * Each plant port's motor model, so mixed drive motors draw their own current: mecanum and X-drive by corner, tank
+     * left, left, right, right (a side's first and second motors; one motor stands for both ports of its side).
+     */
+    static MotorModel[] plantMotors(DriveSpec spec) {
+        MotorModel[] out = new MotorModel[DrivePlant.MOTORS];
+        if (spec.type != DriveSpec.Type.TANK) {
+            List<String> names = spec.driveMotorNames();
+            for (int i = 0; i < out.length && i < names.size(); i++) out[i] = spec.driveMotor(names.get(i));
+            return out;
+        }
+        for (int side = 0; side < 2; side++) {
+            List<String> motors = side == 0 ? spec.left : spec.right;
+            if (motors.isEmpty()) continue;
+            out[2 * side] = spec.driveMotor(motors.get(0));
+            out[2 * side + 1] = spec.driveMotor(motors.get(motors.size() > 1 ? 1 : 0));
+        }
+        return out;
     }
 
     /** A hub IMU the plant moves: the Control Hub's BHI260AP, or the BNO055 of older hubs through FIRST's IMU interface. */
