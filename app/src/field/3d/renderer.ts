@@ -500,7 +500,7 @@ export class FieldRenderer {
     this.adaptive = new AdaptiveResolution({ budgetMs: expectedFrameMs(this.current, this.displayFrameMs), minScale: this.current.minScale });
 
     this.scene = new Scene();
-    this.scene.background = new Color(opts.background || '#181226');
+    this.scene.background = new Color(opts.background || '#191d22');
     const cam = new PerspectiveCamera(50, 1, 0.05, 100);
     // A first view from behind the audience wall, a little to the red side (cameraControls.ts replaces it).
     cam.position.set(-0.6, 2.6, 4.4);

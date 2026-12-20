@@ -97,8 +97,8 @@ export type PoiTheme = 'light' | 'dark';
 
 /** The panel color and text color of each default theme (app/src/styles/brand.css --panel and --text; a test compares). */
 export const POI_LABEL_THEMES: Record<PoiTheme, { bg: string; ink: string }> = {
-  light: { bg: '#fdfbff', ink: '#1e1530' },
-  dark: { bg: '#1f1832', ink: '#f5f1fb' },
+  light: { bg: '#fbf9f6', ink: '#1c2126' },
+  dark: { bg: '#222830', ink: '#f7f4ef' },
 };
 
 /** WCAG AA for label text. */
