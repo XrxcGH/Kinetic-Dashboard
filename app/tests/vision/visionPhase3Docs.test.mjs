@@ -127,11 +127,8 @@ test('robot/README.md gives the --odometry-error flag with the presets the simul
 
 // ---------------------------------------------------------------------------------------------- changelog.md
 
-test('the changelog has one Unreleased section, first, covering the vision train', () => {
-  assert.equal((changelog.match(/^## Unreleased$/gm) ?? []).length, 1);
-  assert.match(changelog, /^## Unreleased$/m);
-  assert.ok(changelog.indexOf('\n## Unreleased\n') < changelog.indexOf('\n## 1.'), 'above the released sections');
-  const s = section(changelog, 'Unreleased');
+test('the 1.9.10 changelog section covers the vision train', () => {
+  const s = section(changelog, '1.9.10');
   for (const want of ['**Frame runs**', '**Calibration check**', '`distanceScaleIn2`', '`kd_source`', '**Vision fusion what-if**', '`KineticRangeSensor`', '`--odometry-error', '**Vision-driven mechanisms**']) {
     assert.ok(s.includes(want), want);
   }
