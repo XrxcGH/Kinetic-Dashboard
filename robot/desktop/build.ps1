@@ -9,7 +9,9 @@
 #   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
 #      loads them (the desktop SDK shadows a real class of the same name).
-#   5. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
+#   5. Compiles the OpMode host (robot/desktop/host/src) and its tests (robot/desktop/host/test).
+#   6. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
+#      as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
 # Usage: .\build.ps1 [-Verbose] [-SdkVersion 12.0.0]
 # KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by ';' (for example a project's Pedro Pathing, NextFTC,
@@ -130,7 +132,7 @@ if ($threeten) { $sdkJars += $threeten }
 $sdkCp = $sdkJars -join ';'
 $testCp = "$junit;$hamcrest"
 
-foreach ($d in 'r-src', 'r', 'config', 'sdk', 'fixtures', 'kinetic', 'test', 'sim-root') {
+foreach ($d in 'r-src', 'r', 'config', 'sdk', 'fixtures', 'kinetic', 'test', 'host', 'host-test', 'sim-root') {
     $p = Join-Path $out $d
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
     New-Item -ItemType Directory -Force $p | Out-Null
@@ -167,6 +169,8 @@ $sdkOut = Join-Path $out 'sdk'
 $fixturesOut = Join-Path $out 'fixtures'
 $kineticOut = Join-Path $out 'kinetic'
 $testOut = Join-Path $out 'test'
+$hostOut = Join-Path $out 'host'
+$hostTestOut = Join-Path $out 'host-test'
 Add-Content -Encoding UTF8 $log '== R classes from the AARs'
 $ErrorActionPreference = 'Continue'
 & $java (Join-Path $here 'tools\GenerateR.java') $rSrc @aars 2>&1 | ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
@@ -195,17 +199,29 @@ if (-not (Invoke-Javac 'test' (Join-Path $here 'test') $testOut "$sdkOut;$config
     Show-LogTail
     Stop-Build "tests did not compile (log: $log)"
 }
+# the OpMode host (FS2) and its tests, which also use the desktop SDK's test helpers
+if (-not (Invoke-Javac 'host' (Join-Path $here 'host\src') $hostOut "$sdkOut;$configOut;$rOut;$sdkCp")) {
+    Show-LogTail
+    Stop-Build "the OpMode host did not compile (log: $log)"
+}
+if (-not (Invoke-Javac 'host-test' (Join-Path $here 'host\test') $hostTestOut "$hostOut;$testOut;$sdkOut;$configOut;$fixturesOut;$rOut;$sdkCp;$testCp")) {
+    Show-LogTail
+    Stop-Build "the OpMode host tests did not compile (log: $log)"
+}
 
 $testDir = Join-Path $here 'test'
-$classes = @(Get-ChildItem $testDir -Filter '*Test.java' -File -Recurse | ForEach-Object {
-    $rel = $_.FullName.Substring($testDir.Length + 1)
-    ($rel -replace '\.java$', '') -replace '[\\/]', '.'
-} | Sort-Object)
+$hostTestDir = Join-Path $here 'host\test'
+$classes = @(@(foreach ($dir in $testDir, $hostTestDir) {
+    Get-ChildItem $dir -Filter '*Test.java' -File -Recurse | ForEach-Object {
+        $rel = $_.FullName.Substring($dir.Length + 1)
+        ($rel -replace '\.java$', '') -replace '[\\/]', '.'
+    }
+}) | Sort-Object)
 if ($classes.Count -eq 0) { Stop-Build "no *Test classes under $testDir" }
 $libJars = if ($env:KINETIC_DESKTOP_LIB_JARS) { $env:KINETIC_DESKTOP_LIB_JARS.Trim(';') } else { '' }
 $libCp = if ($libJars) { ";$libJars" } else { '' }
 # library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
-$runCp = "$testOut;$fixturesOut;$sdkOut;$configOut;$rOut;$sdkCp$libCp;$testCp"
+$runCp = "$hostTestOut;$hostOut;$testOut;$fixturesOut;$sdkOut;$configOut;$rOut;$sdkCp$libCp;$testCp"
 # A java argument file: the class path appears more than once and is long (forward slashes; a backslash escapes there)
 $runArgs = Join-Path $out 'junit.args'
 @(
@@ -214,9 +230,13 @@ $runArgs = Join-Path $out 'junit.args'
     "-Dkinetic.desktop.testDir=$testDir", "-Dkinetic.desktop.fixtures=$(Join-Path $here 'fixtures')",
     "-Dkinetic.desktop.sdkVersion=$SdkVersion",
     # what the simulated robot sees: its storage root, the code a dex scan walks, FIRST's resources, the active config
-    "-Dkinetic.desktop.root=$(Join-Path $out 'sim-root')", "-Dkinetic.desktop.codePath=$testOut;$fixturesOut;$sdkCp$libCp",
+    "-Dkinetic.desktop.root=$(Join-Path $out 'sim-root')",
+    "-Dkinetic.desktop.codePath=$testOut;$hostTestOut;$fixturesOut;$sdkCp$libCp",
     "-Dkinetic.desktop.values=$($aars -join ';')",
     "-Dkinetic.desktop.config=$(Join-Path $here 'fixtures\config\sample-robot.xml')",
+    # the headless host test starts the host in its own JVM with this class path and Kinetic's library
+    "-Dkinetic.desktop.hostRunCp=$hostOut;$sdkOut;$configOut;$rOut;$fixturesOut;$sdkCp$libCp",
+    "-Dkinetic.desktop.kineticLib=$kineticOut",
     '-cp', $runCp
 ) | ForEach-Object { '"' + ($_ -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $runArgs
 Add-Content -Encoding UTF8 $log '== junit'

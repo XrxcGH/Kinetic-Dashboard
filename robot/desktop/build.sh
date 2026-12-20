@@ -9,7 +9,9 @@
 #   4. Compiles robot/desktop/fixtures (FIRST's sample OpModes), Kinetic's robot library (robot/src/com/kinetic), and
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
 #      loads them (the desktop SDK shadows a real class of the same name).
-#   5. Runs every *Test class under robot/desktop/test with JUnit 4 (from the Gradle cache, as robot/test does).
+#   5. Compiles the OpMode host (robot/desktop/host/src) and its tests (robot/desktop/host/test).
+#   6. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
+#      as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
 # Usage: ./build.sh [--verbose] [--sdk-version 12.0.0]
 # KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by the platform's path separator (for example a
@@ -105,7 +107,7 @@ done
 TESTCP="$(wp "$JUNIT")$SEP$(wp "$HAMCREST")"
 
 LOG="$OUT/test.log"
-for d in r-src r config sdk fixtures kinetic test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
+for d in r-src r config sdk fixtures kinetic test host host-test sim-root; do rm -rf "${OUT:?}/$d"; mkdir -p "$OUT/$d"; done
 : > "$LOG"
 
 # javac over every .java file under a folder (quoted: a folder name may contain spaces)
@@ -126,6 +128,9 @@ ROUT="$(wp "$OUT/r")"
 CONFIGOUT="$(wp "$OUT/config")"
 FIXOUT="$(wp "$OUT/fixtures")"
 TESTOUT="$(wp "$OUT/test")"
+HOSTOUT="$(wp "$OUT/host")"
+HOSTTESTOUT="$(wp "$OUT/host-test")"
+KINETICOUT="$(wp "$OUT/kinetic")"
 echo "== R classes from the AARs" >> "$LOG"
 # shellcheck disable=SC2086
 (IFS="$SEP"; "$JAVA" "$(wp "$HERE/tools/GenerateR.java")" "$(wp "$OUT/r-src")" $AARS) >> "$LOG" 2>&1 \
@@ -137,21 +142,26 @@ compile fixtures "$HERE/fixtures" "$OUT/fixtures" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS
 # Kinetic's robot library must keep compiling against the desktop SDK plus FIRST's jars (the simulator runs it)
 compile kinetic "$(dirname "$HERE")/src/com/kinetic" "$OUT/kinetic" "$SDKOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "Kinetic's robot library (robot/src/com/kinetic) did not compile against the desktop SDK (log: $LOG)"; }
 compile test "$HERE/test" "$OUT/test" "$SDKOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "tests did not compile (log: $LOG)"; }
+# the OpMode host (FS2) and its tests, which also use the desktop SDK's test helpers
+compile host "$HERE/host/src" "$OUT/host" "$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS" || { tail -n 30 "$LOG"; fail "the OpMode host did not compile (log: $LOG)"; }
+compile host-test "$HERE/host/test" "$OUT/host-test" "$HOSTOUT$SEP$TESTOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$FIXOUT$SEP$ROUT$SEP$SDK_JARS$SEP$TESTCP" || { tail -n 30 "$LOG"; fail "the OpMode host tests did not compile (log: $LOG)"; }
 
-CLASSES="$(cd "$HERE/test" && find . -name '*Test.java' | sed -e 's#^\./##' -e 's#\.java$##' -e 's#/#.#g' | sort)"
+CLASSES="$(for d in "$HERE/test" "$HERE/host/test"; do (cd "$d" && find . -name '*Test.java'); done | sed -e 's#^\./##' -e 's#\.java$##' -e 's#/#.#g' | sort)"
 [ -n "$CLASSES" ] || fail "no *Test classes under $HERE/test"
 LIBJARS="${KINETIC_DESKTOP_LIB_JARS:-}"
 LIBCP=""; [ -n "$LIBJARS" ] && LIBCP="$SEP$LIBJARS"
 # library jars run too (as in a team's APK), so the library replacements and the library boot tests are checked
-RUNCP="$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS$LIBCP$SEP$TESTCP"
+RUNCP="$HOSTTESTOUT$SEP$HOSTOUT$SEP$TESTOUT$SEP$FIXOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$SDK_JARS$LIBCP$SEP$TESTCP"
 # a java argument file: the class path appears more than once and is long (each line quoted; no backslashes)
 {
   for a in -Xmx1g -Djava.awt.headless=true \
     "-Dkinetic.desktop.sdkClasses=$SDKOUT" "-Dkinetic.desktop.sdkJars=$SDK_JARS" "-Dkinetic.desktop.libJars=$LIBJARS" \
     "-Dkinetic.desktop.testDir=$(wp "$HERE/test")" "-Dkinetic.desktop.fixtures=$(wp "$HERE/fixtures")" \
     "-Dkinetic.desktop.sdkVersion=$VERSION" \
-    "-Dkinetic.desktop.root=$(wp "$OUT/sim-root")" "-Dkinetic.desktop.codePath=$TESTOUT$SEP$FIXOUT$SEP$SDK_JARS$LIBCP" \
+    "-Dkinetic.desktop.root=$(wp "$OUT/sim-root")" "-Dkinetic.desktop.codePath=$TESTOUT$SEP$HOSTTESTOUT$SEP$FIXOUT$SEP$SDK_JARS$LIBCP" \
     "-Dkinetic.desktop.values=$AARS" "-Dkinetic.desktop.config=$(wp "$HERE/fixtures/config/sample-robot.xml")" \
+    "-Dkinetic.desktop.hostRunCp=$HOSTOUT$SEP$SDKOUT$SEP$CONFIGOUT$SEP$ROUT$SEP$FIXOUT$SEP$SDK_JARS$LIBCP" \
+    "-Dkinetic.desktop.kineticLib=$KINETICOUT" \
     -cp "$RUNCP"; do
     printf '"%s"\n' "$a"
   done
