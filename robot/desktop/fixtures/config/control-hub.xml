@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!-- Kinetic simulator fixture: a Control Hub alone, in the format the Robot Controller saves. Generic names; no team data. -->
+<Robot name="Control Hub Only" type="FirstInspires-FTC">
+    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+        <LynxModule name="Control Hub" port="173">
+            <goBILDA5202SeriesMotor name="left_front_drive" port="0" />
+            <goBILDA5202SeriesMotor name="left_back_drive" port="1" />
+            <goBILDA5202SeriesMotor name="right_front_drive" port="2" />
+            <goBILDA5202SeriesMotor name="right_back_drive" port="3" />
+            <Servo name="claw" port="0" />
+            <ContinuousRotationServo name="intake_roller" port="1" />
+            <RevTouchSensor name="lift_bottom" port="1" />
+            <AnalogInput name="arm_pot" port="0" />
+            <ControlHubImuBHI260AP name="imu" port="0" bus="0" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="1" />
+        </LynxModule>
+    </LynxUsbDevice>
+    <Webcam name="Webcam 1" serialNumber="VendorProduct:vendor=0x046d|product=0x0825|connection=|serial=TEST0001" autoOpen="false" />
+</Robot>

@@ -1,0 +1,171 @@
+/* The simulator's first-run form (SimSetup.tsx).  Tokens only, each with a fallback, so both themes work; the card,
+   callouts, key/value well, and actions come from code.css and pageKit.css.  Every row wraps instead of clipping. */
+.sim-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5, 20px);
+}
+.sim-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.sim-section + .sim-section {
+  padding-top: var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+}
+.sim-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sim-sub {
+  margin: -6px 0 0;
+}
+.sim-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.sim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.sim-row > .sim-field {
+  flex: 1 1 220px;
+}
+.sim-row-btn {
+  flex: none;
+}
+/* label-over-control fields in a grid that reflows to one column on a narrow card */
+.sim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: var(--space-3, 12px) var(--space-4, 16px);
+  align-items: end;
+  min-width: 0;
+}
+.sim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sim-field > .select,
+.sim-field > .input {
+  width: 100%;
+}
+.sim-field-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+/* where a prefilled value came from: muted text, not a colored pill, so it never competes with the value */
+.sim-prov {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.sim-input-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sim-input-unit > .input {
+  flex: 1 1 auto;
+  min-width: 64px;
+  width: 100%;
+}
+.sim-unit {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sim-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.sim-motor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.sim-servo-name {
+  align-self: center;
+}
+.sim-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--space-4, 16px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.sim-checks > legend {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.sim-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sim-check-field {
+  align-self: end;
+  min-height: var(--control-h, 36px);
+}
+.sim-pod,
+.sim-mech {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  margin: 0;
+  padding: var(--space-3, 12px) 14px;
+  min-width: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.sim-pod > legend,
+.sim-mech > legend {
+  padding: 0 4px;
+}
+.sim-table-box {
+  max-height: 420px;
+  overflow: auto;
+}
+.sim-table-box .table td.sim-wrap {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.sim-block {
+  display: block;
+  margin-top: 2px;
+}

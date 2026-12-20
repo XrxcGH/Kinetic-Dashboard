@@ -1,0 +1,197 @@
+{
+  "format": "kinetic-sim",
+  "version": 1,
+  "units": {
+    "length": "in",
+    "mass": "lb",
+    "angle": "deg",
+    "time": "s",
+    "inertia": "lb*in^2",
+    "torque": "N*m",
+    "voltage": "V",
+    "resistance": "ohm",
+    "current": "A",
+    "speed": "rpm"
+  },
+  "configuration": {
+    "name": "Two Hubs",
+    "source": "file",
+    "file": "TeamCode/kinetic-sim-robot.xml"
+  },
+  "robot": {
+    "massLb": 28,
+    "widthIn": 17,
+    "lengthIn": 17.5,
+    "moiLbIn2": null
+  },
+  "battery": {
+    "openCircuitVolts": 13,
+    "internalOhms": 0.03
+  },
+  "drivetrain": {
+    "type": "mecanum",
+    "motors": {
+      "frontLeft": "left_front_drive",
+      "frontRight": "right_front_drive",
+      "backLeft": "left_back_drive",
+      "backRight": "right_back_drive"
+    },
+    "wheelDiameterIn": 4.094,
+    "gearRatio": 1,
+    "trackWidthIn": 14,
+    "wheelbaseIn": 12.5,
+    "strafeEfficiency": 0.85
+  },
+  "odometry": {
+    "kind": "otos",
+    "device": "otos",
+    "offsetXIn": -3,
+    "offsetYIn": 1.5,
+    "offsetHeadingDeg": 0,
+    "linearScalar": 1,
+    "angularScalar": 1
+  },
+  "imu": {
+    "device": "imu",
+    "logo": "UP",
+    "usb": "FORWARD"
+  },
+  "motors": {
+    "arm": {
+      "catalogId": null,
+      "custom": {
+        "freeRpm": 125,
+        "stallTorqueNm": 3.2,
+        "stallCurrentA": 4.4,
+        "freeCurrentA": 0.3,
+        "encoderCountsPerRev": 288
+      }
+    },
+    "flywheel": {
+      "catalogId": "gobilda-5203-6000",
+      "custom": null
+    },
+    "left_back_drive": {
+      "catalogId": "gobilda-5203-312",
+      "custom": null
+    },
+    "left_front_drive": {
+      "catalogId": "gobilda-5203-312",
+      "custom": null
+    },
+    "lift_left": {
+      "catalogId": "rev-hd-hex-20-spur",
+      "custom": null
+    },
+    "lift_right": {
+      "catalogId": "rev-hd-hex-20-spur",
+      "custom": null
+    },
+    "right_back_drive": {
+      "catalogId": "gobilda-5203-312",
+      "custom": null
+    },
+    "right_front_drive": {
+      "catalogId": "gobilda-5203-312",
+      "custom": null
+    }
+  },
+  "servos": {
+    "claw": {
+      "kind": "servo",
+      "rangeDeg": 270,
+      "secPer60Deg": 0.25
+    },
+    "wrist": {
+      "kind": "servo",
+      "rangeDeg": 270,
+      "secPer60Deg": 0.25
+    }
+  },
+  "mechanisms": [
+    {
+      "name": "Lift",
+      "plant": "elevator",
+      "motors": [
+        "lift_left",
+        "lift_right"
+      ],
+      "encoder": "lift_left",
+      "gearing": 1,
+      "movingMassLb": 3.5,
+      "spoolDiameterIn": 1.4,
+      "travelIn": 25,
+      "limitSwitches": [
+        {
+          "device": "lift_bottom",
+          "at": "min"
+        }
+      ]
+    },
+    {
+      "name": "Arm",
+      "plant": "arm",
+      "motors": [
+        "arm"
+      ],
+      "encoder": "arm",
+      "gearing": 3,
+      "movingMassLb": 1.2,
+      "comIn": 10,
+      "minDeg": -30,
+      "maxDeg": 120,
+      "startDeg": -30,
+      "limitSwitches": []
+    },
+    {
+      "name": "Shooter",
+      "plant": "flywheel",
+      "motors": [
+        "flywheel"
+      ],
+      "encoder": "flywheel",
+      "gearing": 1,
+      "moiLbIn2": 4.2,
+      "limitSwitches": []
+    }
+  ],
+  "provenance": {
+    "battery.internalOhms": "default",
+    "battery.openCircuitVolts": "default",
+    "drivetrain.gearRatio": "typed",
+    "drivetrain.strafeEfficiency": "default",
+    "drivetrain.trackWidthIn": "typed",
+    "drivetrain.wheelDiameterIn": "datasheet",
+    "drivetrain.wheelbaseIn": "typed",
+    "mechanisms.Arm.comIn": "estimated",
+    "mechanisms.Arm.gearing": "typed",
+    "mechanisms.Arm.maxDeg": "measured",
+    "mechanisms.Arm.minDeg": "measured",
+    "mechanisms.Arm.movingMassLb": "estimated",
+    "mechanisms.Arm.startDeg": "measured",
+    "mechanisms.Lift.gearing": "typed",
+    "mechanisms.Lift.movingMassLb": "measured",
+    "mechanisms.Lift.spoolDiameterIn": "typed",
+    "mechanisms.Lift.travelIn": "measured",
+    "mechanisms.Shooter.gearing": "typed",
+    "mechanisms.Shooter.moiLbIn2": "measured",
+    "motors.arm": "typed",
+    "motors.flywheel": "datasheet",
+    "motors.left_back_drive": "typed",
+    "motors.left_front_drive": "typed",
+    "motors.lift_left": "datasheet",
+    "motors.lift_right": "datasheet",
+    "motors.right_back_drive": "typed",
+    "motors.right_front_drive": "typed",
+    "odometry.angularScalar": "default",
+    "odometry.linearScalar": "default",
+    "odometry.offsetHeadingDeg": "default",
+    "odometry.offsetXIn": "typed",
+    "odometry.offsetYIn": "typed",
+    "robot.lengthIn": "typed",
+    "robot.massLb": "measured",
+    "robot.widthIn": "typed",
+    "servos.claw": "default",
+    "servos.wrist": "default"
+  }
+}
