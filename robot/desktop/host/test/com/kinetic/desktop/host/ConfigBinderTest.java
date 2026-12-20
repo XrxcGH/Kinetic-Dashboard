@@ -1,20 +1,32 @@
 package com.kinetic.desktop.host;
 
 import com.kinetic.desktop.config.Hub;
+import com.kinetic.desktop.config.RobotConfigXml;
 import com.kinetic.desktop.hardware.MissingDevices;
+import com.kinetic.desktop.sensors.OutputLog;
+import com.qualcomm.hardware.dfrobot.HuskyLens;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.hardware.rev.Rev2mDistanceSensor;
+import com.qualcomm.hardware.rev.RevBlinkinLedDriver;
+import com.qualcomm.hardware.rev.RevColorSensorV3;
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.CompassSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.DistanceSensor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.LED;
+import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -78,8 +90,13 @@ public class ConfigBinderTest {
         }
         assertNotNull(m2.get(DigitalChannel.class, "lift_bottom"));
         assertNotNull(m2.get(Limelight3A.class, "limelight"));
-        // I2C sensors other than the IMU come with FS7: listed, not built
-        assertTrue(two.notBuilt().toString(), two.notBuilt().containsAll(Arrays.asList("otos", "sample_color", "front_distance")));
+        // FS7: the I2C sensors are FIRST's own drivers over simulated chips
+        assertNotNull(m2.get(SparkFunOTOS.class, "otos"));
+        assertNotNull(m2.get(RevColorSensorV3.class, "sample_color"));
+        assertNotNull(m2.get(NormalizedColorSensor.class, "sample_color"));
+        assertNotNull(m2.get(Rev2mDistanceSensor.class, "front_distance"));
+        assertNotNull(m2.get(DistanceSensor.class, "front_distance"));
+        assertTrue(two.notBuilt().toString(), two.notBuilt().isEmpty());
     }
 
     @Test public void aConfiguredNameAskedAsTheWrongTypeFailsWithTheSdksMessage() throws Exception {
@@ -112,12 +129,40 @@ public class ConfigBinderTest {
         assertTrue(b.takeNotices().isEmpty());
     }
 
-    @Test public void aConfiguredDeviceTheSimulatorDoesNotBuildYetFailsWithANotice() throws Exception {
-        ConfigBinder b = ConfigBinder.fromFile(fixture("control-hub-expansion-hub.xml"));
+    @Test public void aConfiguredDeviceTheSimulatorCannotBuildIsAStandInForAnInterfaceWithOneNotice() throws Exception {
+        ConfigBinder b = ConfigBinder.of(RobotConfigXml.parse("<Robot type=\"FirstInspires-FTC\">"
+                + "<LynxUsbDevice name=\"Control Hub Portal\" serialNumber=\"(embedded)\" parentModuleAddress=\"173\">"
+                + "<LynxModule name=\"Control Hub\" port=\"173\"><TeamLidar name=\"lidar\" port=\"0\" bus=\"3\" />"
+                + "</LynxModule></LynxUsbDevice></Robot>", "Stand-ins", ConfigBinder.SDK_KINDS));
         b.install();
-        expectSdkMessage(b.hardwareMap(), SparkFunOTOS.class, "otos");
+        b.takeNotices();
+        assertTrue(b.notBuilt().contains("lidar"));
+        DistanceSensor lidar = b.hardwareMap().get(DistanceSensor.class, "lidar");
+        assertEquals(0, lidar.getDistance(DistanceUnit.MM), 0);
+        assertSame(lidar, b.hardwareMap().get(DistanceSensor.class, "lidar"));
+        List<String> notices = b.takeNotices();
+        assertEquals(notices.toString(), 1, notices.size());
+        assertTrue(notices.get(0), notices.get(0).contains("\"lidar\" (TeamLidar) is not simulated yet"));
+        // a class the stand-in cannot be fails as on a robot
+        expectSdkMessage(b.hardwareMap(), SparkFunOTOS.class, "lidar");
+    }
+
+    @Test public void servoHubServosAreSimulatedOnAHiddenHub() throws Exception {
+        ConfigBinder b = ConfigBinder.of(RobotConfigXml.parse("<Robot type=\"FirstInspires-FTC\">"
+                + "<LynxUsbDevice name=\"Control Hub Portal\" serialNumber=\"(embedded)\" parentModuleAddress=\"173\">"
+                + "<LynxModule name=\"Control Hub\" port=\"173\" />"
+                + "<ServoHub name=\"Servo Hub 3\" port=\"3\"><Servo name=\"flap\" port=\"5\" />"
+                + "<RevBlinkinLedDriver name=\"glow\" port=\"2\" /></ServoHub>"
+                + "</LynxUsbDevice></Robot>", "Servo Hub", ConfigBinder.SDK_KINDS));
+        b.install();
+        Servo flap = b.hardwareMap().get(Servo.class, "flap");
+        flap.setPosition(0.75);
+        assertEquals(0.75, flap.getPosition(), 1e-9);
+        b.hardwareMap().get(RevBlinkinLedDriver.class, "glow").setPattern(RevBlinkinLedDriver.BlinkinPattern.BLUE);
+        assertEquals("BLUE", b.sensors().outputs().latest(OutputLog.BLINKIN, "glow"));
+        assertTrue(b.notBuilt().isEmpty());
         boolean noticed = false;
-        for (String n : b.notices()) noticed |= n.contains("\"otos\"") && n.contains("does not simulate");
+        for (String n : b.notices()) noticed |= n.contains("\"Servo Hub 3\"") && n.contains("not simulated yet");
         assertTrue(b.notices().toString(), noticed);
     }
 
@@ -134,6 +179,29 @@ public class ConfigBinderTest {
         assertNotNull(b.hardwareMap().get(DcMotor.class, "front_left_drive"));
         assertNotNull(b.hardwareMap().get(DigitalChannel.class, "limit"));
         assertEquals(2, b.created().size());
+    }
+
+    @Test public void createdSensorNamesAreSimulatedOrInertStandIns() {
+        ConfigBinder b = ConfigBinder.empty();
+        b.install();
+        b.takeNotices();
+        HardwareMap map = b.hardwareMap();
+        assertTrue(map.get(DistanceSensor.class, "front_distance") instanceof Rev2mDistanceSensor);
+        assertTrue(map.get(NormalizedColorSensor.class, "floor_color") instanceof RevColorSensorV3);
+        assertNotNull(map.get(AnalogInput.class, "arm_pot"));
+        assertNotNull(map.get(LED.class, "status_led"));
+        RevBlinkinLedDriver lights = map.get(RevBlinkinLedDriver.class, "lights");
+        lights.setPattern(RevBlinkinLedDriver.BlinkinPattern.RED);
+        assertEquals("RED", b.sensors().outputs().latest(OutputLog.BLINKIN, "lights"));
+        HuskyLens lens = map.get(HuskyLens.class, "lens");
+        assertEquals(0, lens.blocks().length);
+        // an interface no driver in FIRST's table implements: a minimal stand-in
+        CompassSensor compass = map.get(CompassSensor.class, "compass");
+        assertEquals(0, compass.getDirection(), 0);
+        assertEquals(7, b.created().size());
+        int inert = 0;
+        for (String n : b.takeNotices()) if (n.contains("is not simulated yet")) inert++;
+        assertEquals(2, inert);
     }
 
     private static void expectSdkMessage(HardwareMap map, Class<?> type, String name) {
