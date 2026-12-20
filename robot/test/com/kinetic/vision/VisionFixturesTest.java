@@ -65,7 +65,8 @@ public class VisionFixturesTest {
         String[] names = dir.list();
         assertNotNull(names);
         for (String n : names) {
-            if (n.endsWith(".json")) jsons.add(n);
+            // parity-expected.json is KineticPoseEstimatorParityTest's output, not a fixture
+            if (n.endsWith(".json") && !n.equals("parity-expected.json")) jsons.add(n);
         }
         String[] have = jsons.toArray(new String[0]);
         String[] want = gen.keySet().toArray(new String[0]);

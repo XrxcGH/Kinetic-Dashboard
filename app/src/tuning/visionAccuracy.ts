@@ -11,6 +11,11 @@
 // headingRad) times the distance factor 1 + d^2 / kd (d = the tag range in inches, kd = distanceScaleIn2, default
 // 46,500 in^2).  So each mark's measured error, divided by the factor at its distance, is an estimate of the base std
 // devs; the suggestion is their root mean square over the marks with enough samples, rounded up.
+//
+// The distance-scale fit (PS3 amendment R40, K12-22): with marks at two or more distances, each mark's position error
+// is fitted against d^2 as a straight line, error = base + slope * d^2, which is base * (1 + d^2 / kd) with
+// kd = base / slope.  It fits the error itself (root mean square of x and y), not squared residuals.  When the fit
+// holds, the std dev suggestion divides by the fitted factor, so its line and distanceScaleIn2's line go together.
 
 /** The default mark distances (in, from the tag) and angles (degrees off the way the tag faces, counterclockwise). */
 export const DEFAULT_DISTANCES_IN: readonly number[] = [24, 48, 72, 96];
@@ -247,6 +252,82 @@ export function stdDevSnippet(s: StdDevs, variable = 'estimator'): string {
   return `${variable}.visionStdDevs(${s.xIn}, ${s.yIn}, ${s.headingRad});`;
 }
 
+// ------------------------------------------------------------------------------------------------ distance-scale fit
+
+/** The fit needs marks with enough samples at distances at least this far apart (in). */
+export const FIT_MIN_SPAN_IN = 12;
+/** A fitted kd outside this range (in^2) is not suggested: about 4.6x and 1.004x at 60 in. */
+export const KD_FIT_RANGE_IN2 = { min: 1000, max: 1_000_000 } as const;
+/** A fitted kd is rounded to this step (in^2), like the default 46,500. */
+export const KD_FIT_STEP_IN2 = 100;
+
+/** Why there is no fit: too few distances, the error does not grow with distance, or it grows too fast for the model. */
+export type DistanceScaleFitProblem = 'distances' | 'flat' | 'steep';
+
+export type DistanceScaleFit =
+  | {
+      ok: true;
+      /** The fitted distanceScaleIn2 (in^2), rounded to KD_FIT_STEP_IN2, inside KD_FIT_RANGE_IN2. */
+      kdIn2: number;
+      /** The fitted position error at zero range (in), the line's base. */
+      baseIn: number;
+      /** Marks and distinct distances used. */
+      marks: number;
+      distances: number;
+    }
+  | { ok: false; problem: DistanceScaleFitProblem; marks: number; distances: number };
+
+/** A mark's position error: the root mean square of x and y, each sqrt(bias^2 + sd^2) (in). */
+export function positionErrorIn(s: Pick<MarkStats, 'bias' | 'sd'>): number {
+  const axis = (b: number, sd: number) => Math.hypot(Number.isFinite(b) ? b : 0, Number.isFinite(sd) ? sd : 0);
+  const ex = axis(s.bias.xIn, s.sd.xIn);
+  const ey = axis(s.bias.yIn, s.sd.yIn);
+  return Math.sqrt((ex * ex + ey * ey) / 2);
+}
+
+/**
+ * Fits KineticPoseEstimator.distanceScaleIn2 from the marks with enough samples: an ordinary least-squares line of
+ * positionErrorIn against d^2 (one point per mark), kd = intercept / slope.  No fit with fewer than two distances
+ * FIT_MIN_SPAN_IN apart, with a slope that is not positive or a kd above the range ('flat'), or with an intercept that
+ * is not positive or a kd below the range ('steep').
+ */
+export function fitDistanceScale(results: readonly MarkResult[]): DistanceScaleFit {
+  const used = results.filter((r) => r.stats.enough);
+  const ds = used.map((r) => r.mark.distanceIn);
+  const distances = new Set(ds).size;
+  const base = { marks: used.length, distances };
+  if (!used.length || Math.max(...ds) - Math.min(...ds) < FIT_MIN_SPAN_IN) return { ok: false, problem: 'distances', ...base };
+  const u = ds.map((d) => d * d);
+  const e = used.map((r) => positionErrorIn(r.stats));
+  const n = used.length;
+  const uMean = u.reduce((s, v) => s + v, 0) / n;
+  const eMean = e.reduce((s, v) => s + v, 0) / n;
+  let suu = 0;
+  let sue = 0;
+  for (let i = 0; i < n; i++) {
+    suu += (u[i] - uMean) * (u[i] - uMean);
+    sue += (u[i] - uMean) * (e[i] - eMean);
+  }
+  const slope = sue / suu;
+  const intercept = eMean - slope * uMean;
+  if (!(slope > 0)) return { ok: false, problem: 'flat', ...base };
+  if (!(intercept > 0)) return { ok: false, problem: 'steep', ...base };
+  const kd = Math.round(intercept / slope / KD_FIT_STEP_IN2) * KD_FIT_STEP_IN2;
+  if (kd > KD_FIT_RANGE_IN2.max) return { ok: false, problem: 'flat', ...base };
+  if (kd < KD_FIT_RANGE_IN2.min) return { ok: false, problem: 'steep', ...base };
+  return { ok: true, kdIn2: kd, baseIn: intercept, ...base };
+}
+
+/** The kd the suggestion uses: the fitted one when there is a fit, else the estimator's default. */
+export function suggestionKd(fit: DistanceScaleFit | null): number {
+  return fit?.ok ? fit.kdIn2 : ESTIMATOR_KD_IN2;
+}
+
+/** The Java line that applies a fitted distance scale. */
+export function distanceScaleSnippet(kdIn2: number, variable = 'estimator'): string {
+  return `${variable}.distanceScaleIn2(${kdIn2});`;
+}
+
 // ------------------------------------------------------------------------------------------------ CSV
 
 /** The mark table's CSV columns, units in the names. */
@@ -273,14 +354,15 @@ export const CSV_COLUMNS = [
 ] as const;
 
 /** The suggestion block's CSV columns. */
-export const CSV_SUGGESTION_COLUMNS = ['suggested_std_x_in', 'suggested_std_y_in', 'suggested_std_heading_rad', 'marks_used', 'kd_in2'] as const;
+export const CSV_SUGGESTION_COLUMNS = ['suggested_std_x_in', 'suggested_std_y_in', 'suggested_std_heading_rad', 'marks_used', 'kd_in2', 'kd_source'] as const;
 
 const num = (v: number, digits: number) => (Number.isFinite(v) ? String(clean(v, digits)) : '');
 const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 /**
  * The CSV text: one row per mark (CSV_COLUMNS; a mark not recorded has empty stats), then a blank line and the
- * suggestion block (CSV_SUGGESTION_COLUMNS; empty values when there is no suggestion).  LF line endings.
+ * suggestion block (CSV_SUGGESTION_COLUMNS; empty values when there is no suggestion; kd_source is "fit" when kd is the
+ * distance-scale fit, else "default").  LF line endings.
  */
 export function accuracyCsv(
   layoutName: string,
@@ -289,6 +371,7 @@ export function accuracyCsv(
   stats: Readonly<Record<string, MarkStats | undefined>>,
   suggestion: StdDevSuggestion | null,
   kd = ESTIMATOR_KD_IN2,
+  kdFitted = false,
 ): string {
   const lines: string[] = [CSV_COLUMNS.join(',')];
   for (const m of marks) {
@@ -319,10 +402,11 @@ export function accuracyCsv(
     );
   }
   lines.push('', CSV_SUGGESTION_COLUMNS.join(','));
+  const source = kdFitted ? 'fit' : 'default';
   lines.push(
     suggestion
-      ? [String(suggestion.xIn), String(suggestion.yIn), String(suggestion.headingRad), String(suggestion.marks), String(kd)].join(',')
-      : ['', '', '', '0', String(kd)].join(','),
+      ? [String(suggestion.xIn), String(suggestion.yIn), String(suggestion.headingRad), String(suggestion.marks), String(kd), source].join(',')
+      : ['', '', '', '0', String(kd), source].join(','),
   );
   return `${lines.join('\n')}\n`;
 }

@@ -1,0 +1,74 @@
+{
+  "description": "Two blue bars; the region of interest holds only the left one, whose one-pixel gap closing fills. Contours come back in whole-frame pixels.",
+  "palette": {
+    ".": [
+      60,
+      60,
+      60
+    ],
+    "B": [
+      40,
+      80,
+      220
+    ]
+  },
+  "rows": [
+    "...............",
+    ".BBBBBB.B..BBB.",
+    ".BBB.BBBB..BBB.",
+    ".BBBBBBBB..BBB.",
+    "..............."
+  ],
+  "settings": {
+    "space": "HSV",
+    "ranges": [
+      {
+        "lower": [
+          105,
+          100,
+          100
+        ],
+        "upper": [
+          125,
+          255,
+          255
+        ]
+      }
+    ],
+    "roi": {
+      "x": 1,
+      "y": 1,
+      "width": 8,
+      "height": 3
+    },
+    "open": false,
+    "close": true
+  },
+  "expected": {
+    "maskPixels": 24,
+    "blobs": [
+      {
+        "pixels": 24,
+        "area": 14,
+        "hullArea": 14,
+        "perimeter": 18,
+        "density": 1,
+        "aspect": 3.5,
+        "circularity": 0.542991,
+        "box": {
+          "cx": 4.5,
+          "cy": 2,
+          "long": 7,
+          "short": 2,
+          "angleDeg": 0
+        },
+        "bounds": {
+          "x": 1,
+          "y": 1,
+          "width": 8,
+          "height": 3
+        }
+      }
+    ]
+  }
+}
