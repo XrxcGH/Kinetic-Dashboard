@@ -68,6 +68,7 @@ import {
   leaveNeedsConfirm,
   readActiveConfig,
   setupUnsaved,
+  tagImuDefaults,
   type SavedSetup,
 } from './simSetupModel';
 import './simSetup.css';
@@ -302,6 +303,8 @@ function PickField<T extends string>({
   onChange,
   invalid,
   placeholder,
+  prov,
+  at,
 }: {
   label: string;
   value: T | '';
@@ -309,10 +312,17 @@ function PickField<T extends string>({
   onChange(v: T): void;
   invalid?: boolean;
   placeholder?: string;
+  /** The value's provenance: "default" shows the Default tag and, with `at`, its "measure it" hint (defaultHint). */
+  prov?: string;
+  at?: string;
 }) {
+  const measure = prov === 'default' && at ? defaultHint(at) : null;
   return (
     <label className="sim-field">
-      <span className="sim-field-label">{label}</span>
+      <span className="sim-field-label">
+        {label}
+        {prov === 'default' && <span className="sim-default">Default</span>}
+      </span>
       <select className="select" value={value} aria-invalid={invalid || undefined} onChange={(e) => onChange(e.target.value as T)}>
         {(value === '' || placeholder) && (
           <option value="" disabled>
@@ -325,6 +335,7 @@ function PickField<T extends string>({
           </option>
         ))}
       </select>
+      {measure && <span className="hint">{measure}</span>}
     </label>
   );
 }
@@ -816,12 +827,18 @@ export function SimSetupCard({ dir }: { dir: string }) {
                 value={draft.imu?.device ?? '__none__'}
                 options={[{ value: '__none__', label: 'None' }, ...imuOptions]}
                 invalid={issueAt('imu')}
-                onChange={(n) => edit((c) => (c.imu = n === '__none__' ? null : { device: n, logo: c.imu?.logo ?? 'UP', usb: c.imu?.usb ?? 'FORWARD' }))}
+                onChange={(n) =>
+                  edit((c) => {
+                    const added = !c.imu;
+                    c.imu = n === '__none__' ? null : { device: n, logo: c.imu?.logo ?? 'UP', usb: c.imu?.usb ?? 'FORWARD' };
+                    if (c.imu && added) tagImuDefaults(c);
+                  })
+                }
               />
               {draft.imu && (
                 <>
-                  <PickField label="Hub logo faces" value={draft.imu.logo} options={HUB_FACINGS.map((f) => ({ value: f, label: f.toLowerCase() }))} invalid={issueAt('imu.usb')} onChange={(f) => edit((c) => (c.imu!.logo = f))} />
-                  <PickField label="Hub USB ports face" value={draft.imu.usb} options={HUB_FACINGS.map((f) => ({ value: f, label: f.toLowerCase() }))} invalid={issueAt('imu.usb')} onChange={(f) => edit((c) => (c.imu!.usb = f))} />
+                  <PickField label="Hub logo faces" value={draft.imu.logo} options={HUB_FACINGS.map((f) => ({ value: f, label: f.toLowerCase() }))} invalid={issueAt('imu.usb')} prov={prov('imu.logo')} at="imu.logo" onChange={(f) => edit((c) => (c.imu!.logo = f), 'imu.logo')} />
+                  <PickField label="Hub USB ports face" value={draft.imu.usb} options={HUB_FACINGS.map((f) => ({ value: f, label: f.toLowerCase() }))} invalid={issueAt('imu.usb')} prov={prov('imu.usb')} at="imu.usb" onChange={(f) => edit((c) => (c.imu!.usb = f), 'imu.usb')} />
                 </>
               )}
             </div>

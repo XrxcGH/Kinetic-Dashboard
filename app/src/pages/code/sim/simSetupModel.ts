@@ -317,12 +317,20 @@ export function buildDraft(input: DraftInput): { config: SimConfigFile; notes: s
         }
       }
     }
+    // a motor the Mechanisms page sets to REVERSE (direction confirmed on the robot) is mounted mirrored
+    for (const m of k.motors) {
+      const sim = m.direction === 'REVERSE' && got.mechanism.motors.includes(m.name) ? ownValue(c.motors, m.name) : undefined;
+      if (sim) sim.reversed = true;
+    }
   }
   if (c.mechanisms.length) notes.push(`Filled ${c.mechanisms.length === 1 ? 'one mechanism' : `${c.mechanisms.length} mechanisms`} from the Mechanisms page.`);
 
   // IMU and odometry
   const imu = configuration.devices.find((d) => d.kind === 'i2c' && IMU_TAGS.includes(d.tag));
-  if (imu) c.imu = { device: imu.name, logo: 'UP', usb: 'FORWARD' };
+  if (imu) {
+    c.imu = { device: imu.name, logo: 'UP', usb: 'FORWARD' };
+    tagImuDefaults(c);
+  }
   const pinpoint = configuration.devices.find((d) => d.tag === PINPOINT_TAG);
   const otos = configuration.devices.find((d) => d.tag === OTOS_TAG);
   if (pinpoint) {
@@ -466,6 +474,16 @@ const SERVO_HINTS: Readonly<Record<string, string>> = {
   freeRpm: 'Count the turns in one minute at full power.',
 };
 const CUSTOM_MOTOR_HINT = "Read it from the motor's data sheet.";
+const IMU_HINTS: Readonly<Record<string, string>> = {
+  logo: 'Look at the robot: which way the REV logo on the hub faces.',
+  usb: "Look at the robot: which way the hub's USB ports face.",
+};
+
+/** Tags a newly picked IMU's mounting (logo up, USB forward) as generic defaults. */
+export function tagImuDefaults(c: SimConfigFile): void {
+  c.provenance['imu.logo'] = 'default';
+  c.provenance['imu.usb'] = 'default';
+}
 
 /**
  * The short "measure it" hint the form shows under a value still at its generic default, by the value's dotted path
@@ -489,6 +507,8 @@ export function defaultHint(path: string): string | null {
       return pick(MECHANISM_HINTS);
     case 'servos':
       return pick(SERVO_HINTS);
+    case 'imu':
+      return pick(IMU_HINTS);
     case 'motors':
       return /\.custom\.[^.]+$/.test(path) ? CUSTOM_MOTOR_HINT : null;
     default:

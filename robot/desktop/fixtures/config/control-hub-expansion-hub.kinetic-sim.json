@@ -85,7 +85,8 @@
     },
     "lift_right": {
       "catalogId": "rev-hd-hex-20-spur",
-      "custom": null
+      "custom": null,
+      "reversed": true
     },
     "right_back_drive": {
       "catalogId": "gobilda-5203-312",
@@ -163,6 +164,8 @@
     "drivetrain.trackWidthIn": "typed",
     "drivetrain.wheelDiameterIn": "datasheet",
     "drivetrain.wheelbaseIn": "typed",
+    "imu.logo": "default",
+    "imu.usb": "default",
     "mechanisms.Arm.comIn": "estimated",
     "mechanisms.Arm.gearing": "typed",
     "mechanisms.Arm.maxDeg": "measured",

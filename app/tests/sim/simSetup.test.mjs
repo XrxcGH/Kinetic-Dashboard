@@ -155,6 +155,10 @@ test('acceptance: a Control Hub plus Expansion Hub configuration plus form input
   assert.deepEqual([arm.minDeg, arm.maxDeg, arm.startDeg], [-30, 120, -30]);
   assert.equal(config.odometry.kind, 'otos');
   assert.ok(notes.some((n) => n.startsWith('Filled 3 mechanisms')), notes.join('\n'));
+  // a mechanism motor set to REVERSE on the Mechanisms page is mounted mirrored; the hub IMU's mounting is a default
+  assert.equal(config.motors.lift_right.reversed, true);
+  assert.equal('reversed' in config.motors.lift_left, false);
+  assert.deepEqual([config.provenance['imu.logo'], config.provenance['imu.usb']], ['default', 'default']);
 
   // form input: the Core Hex arm motor typed by hand, and the OTOS offsets
   config.motors.arm = { catalogId: null, custom: { freeRpm: 125, stallTorqueNm: 3.2, stallCurrentA: 4.4, freeCurrentA: 0.3, encoderCountsPerRev: 288 } };
@@ -372,8 +376,9 @@ test('the saved file keeps only provenance that names a value', () => {
   });
   c.imu = null;
   delete live['imu.logo'];
+  delete live['imu.usb'];
   assert.deepEqual(liveProvenance(c), live);
-  assert.equal(serializeSimConfig(c), golden.replace(/"imu": \{[^}]*\}/, '"imu": null'));
+  assert.equal(serializeSimConfig(c), golden.replace(/"imu": \{[^}]*\}/, '"imu": null').replace(/ {4}"imu\.(logo|usb)": "default",\n/g, ''));
   // a removed drivetrain, and a pod field that exists
   c.drivetrain = null;
   c.odometry = { kind: 'deadWheels2', pods: [{ encoder: 'arm', direction: 'forward', xIn: 0, yIn: 0, wheelDiameterIn: 1.26, ticksPerRev: 2000, reversed: false }] };
