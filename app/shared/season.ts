@@ -6,11 +6,13 @@
  * code, so Kinetic works for any FTC team and any season. With no pack, `NO_SEASON_TIMING` and `GENERIC_RESULTS` keep
  * today's behavior (30 s AUTO, no transition, 120 s TELEOP, "Endgame" at 20 s; score, high, low, and miss).
  *
- * Pure and node-importable: no runtime imports, no DOM, no I/O. Zone ids are checked here for their grammar, and against
- * the pack's `fieldPreset` when the caller passes the preset's zone ids (`validateSeason(raw, { zonesFor })`); the zones
- * themselves and `resolveZone` live in `field/presets/index.ts`, because `@shared` is the lowest layer and cannot import
- * `src/field` (item 7b plan C11).
+ * Pure and node-importable: only the pure `frame.ts` and `program/ftc.ts` imports, no DOM, no I/O. Zone ids are
+ * checked here for their grammar, and against the pack's `fieldPreset` when the caller passes the preset's zone ids
+ * (`validateSeason(raw, { zonesFor })`); the zones themselves and `resolveZone` live in `field/presets/index.ts`, because
+ * `@shared` is the lowest layer and cannot import `src/field` (item 7b plan C11).
  */
+import { FRAME_IDS, frameSpec, isFrameId, type FrameId, type LengthUnit } from './frame.ts';
+import { FTC_DEFAULT_FRAME, FTC_FIELD_UNITS, FTC_GENERIC_RESULTS, FTC_NO_SEASON_MATCH, FTC_PACK_PROGRAM } from './program/ftc.ts';
 
 // ------------------------------------------------------------------------------------------------ constants
 
@@ -52,12 +54,25 @@ export type RuleCheckKind = (typeof RULE_CHECK_KINDS)[number];
 
 // ------------------------------------------------------------------------------------------------ schema types
 
-/** Outside ids for the same season (BIOBUZZ: FTC Events API 2026, FTCScout 2026, event portal 2027). */
+/**
+ * Outside ids for the same season (BIOBUZZ: FTC Events API 2026, FTCScout 2026, event portal 2027). `tba`, `frcEvents`,
+ * and `statbotics` are the FRC sources (FRC-SPEC §3.7); this version keeps them but does not use them yet. Any other key
+ * is kept too, with a note (item 12 plan P12), so a pack from a newer Kinetic still loads.
+ */
 export interface SeasonIds {
   ftcEventsApi?: number | string;
   ftcScout?: number | string;
   eventPortal?: number | string;
+  tba?: number | string;
+  frcEvents?: number | string;
+  statbotics?: number | string;
+  [key: string]: unknown;
 }
+
+/** The season id keys this version reads. */
+export const SEASON_ID_KEYS_USED = ['ftcEventsApi', 'ftcScout', 'eventPortal'] as const;
+/** Season id keys this version knows (number or text) but does not read yet: the FRC event data sources. */
+export const SEASON_ID_KEYS_RESERVED = ['tba', 'frcEvents', 'statbotics'] as const;
 
 /** Where the numbers came from; shown as "Rules from <document> <version> (checked <checkedOn>)". */
 export interface SeasonSource {
@@ -83,7 +98,20 @@ export interface MinVersions {
   hubFirmware?: string;
   /** The rule id that requires them. */
   rule?: string;
+  /** Other programs name their own minimums (FRC-SPEC §3.7); FTC packs get a note for a key Kinetic does not use. */
+  [key: string]: string | undefined;
 }
+
+/** A pack's event tier (FRC-SPEC §3.7, item 12 plan P22): its id is the key in `tiers`, and `label` names it. */
+export interface PackTier {
+  label: string;
+}
+
+/**
+ * A number that can change with the event tier (FRC-SPEC §3.7): a plain number (or null for "not announced"), or a
+ * default with values for some tiers, `{ "default": 100, "byTier": { "dcmp": 240 } }`. `tierValue` resolves it.
+ */
+export type TieredNumber = number | null | { default: number | null; byTier?: Record<string, number | null> };
 
 /** One match period, in order. `scoring: "penalized"` marks a transition (no driver control, scoring penalized). */
 export interface Period {
@@ -205,6 +233,8 @@ export interface RpThreshold {
   default: number | null;
   regional?: number | null;
   championship?: number | null;
+  /** Values for the pack's own `tiers` (item 12 plan P22); `rpThresholdFor` reads them first. */
+  byTier?: Record<string, number | null>;
 }
 
 /** A ranking point. `win` and `tie` have no metric (not available in a solo match). `null` threshold shows "TBA". */
@@ -315,6 +345,12 @@ export interface SeasonPack {
   fieldPreset?: string;
   tagLayout?: string;
   minVersions?: MinVersions;
+  /** The unit of the pack's field numbers. FTC packs may leave it out (inches); other programs must name it. */
+  units?: LengthUnit;
+  /** The frame the pack's field numbers are in (a `FrameSpec` id). FTC packs may leave it out (`pedro`). */
+  frame?: FrameId;
+  /** The pack's event tiers, keyed by tier id, for numbers that change with the tier (`byTier`). */
+  tiers?: Record<string, PackTier>;
   alliances: AllianceId[];
   robotsPerAlliance: number;
   periods: Period[];
@@ -353,13 +389,11 @@ export interface SeasonValidation {
 
 // ------------------------------------------------------------------------------------------------ generic results
 
-/** The shot-log words with no pack: today's set (score, high, low, miss). Old stored shots map to these. */
-export const GENERIC_RESULTS: readonly ResultVocab[] = Object.freeze([
-  { id: 'score', label: 'Score', symbol: '✓', tone: 'ok', hit: true },
-  { id: 'high', label: 'High', symbol: '↑', tone: 'warn', hit: false },
-  { id: 'low', label: 'Low', symbol: '↓', tone: 'warn', hit: false },
-  { id: 'miss', label: 'Miss', symbol: '✕', tone: 'err', hit: false },
-] satisfies ResultVocab[]);
+/**
+ * The shot-log words with no pack: today's set (score, high, low, miss). Old stored shots map to these. The words live
+ * in shared/program/ftc.ts (item 12 plan P3).
+ */
+export const GENERIC_RESULTS: readonly ResultVocab[] = Object.freeze(FTC_GENERIC_RESULTS.map((r) => ({ ...r })) satisfies ResultVocab[]);
 
 /** The pack's result words, or the generic ones when there is no pack or the pack has none. */
 export function resultsFor(pack: SeasonPack | null): readonly ResultVocab[] {
@@ -410,18 +444,25 @@ function freezeTiming(t: SeasonTiming): SeasonTiming {
   return Object.freeze(t);
 }
 
-/** Timing with no season pack ("None"): today's values (AUTO 30 s, no transition, TELEOP 120 s, "Endgame" at 20 s). */
-export const NO_SEASON_TIMING: SeasonTiming = freezeTiming({
-  autoS: 30,
-  transitionS: 0,
-  teleopS: 120,
-  totalS: 150,
-  cues: [{ id: 'endgame', label: 'Endgame', phase: 'teleop', kind: 'teleop', remainingS: 20, atS: 130, style: 'endgame' }],
-  periods: [
-    { id: 'auto', label: 'Autonomous', kind: 'auto', startS: 0, endS: 30, seconds: 30, driverControl: false, penalized: false },
-    { id: 'teleop', label: 'TeleOp', kind: 'teleop', startS: 30, endS: 150, seconds: 120, driverControl: true, penalized: false },
-  ],
-});
+/**
+ * Timing with no season pack ("None"): today's values (AUTO 30 s, no transition, TELEOP 120 s, "Endgame" at 20 s), from
+ * FTC_NO_SEASON_MATCH in shared/program/ftc.ts (item 12 plan P3).
+ */
+export const NO_SEASON_TIMING: SeasonTiming = (() => {
+  const m = FTC_NO_SEASON_MATCH;
+  const totalS = m.autoS + m.teleopS;
+  return freezeTiming({
+    autoS: m.autoS,
+    transitionS: 0,
+    teleopS: m.teleopS,
+    totalS,
+    cues: [{ id: 'endgame', label: m.endgameLabel, phase: 'teleop', kind: 'teleop', remainingS: m.endgameRemainingS, atS: totalS - m.endgameRemainingS, style: 'endgame' }],
+    periods: [
+      { id: 'auto', label: m.autoLabel, kind: 'auto', startS: 0, endS: m.autoS, seconds: m.autoS, driverControl: false, penalized: false },
+      { id: 'teleop', label: m.teleopLabel, kind: 'teleop', startS: m.autoS, endS: totalS, seconds: m.teleopS, driverControl: true, penalized: false },
+    ],
+  });
+})();
 
 /** A period's kind: `penalized` scoring marks a transition, driver control marks TELEOP, anything else is AUTO. */
 export function periodKind(p: Pick<Period, 'driverControl' | 'scoring'>): PeriodKind {
@@ -470,6 +511,7 @@ export function endgameCue(timing: SeasonTiming): TimingCue | null {
 // ------------------------------------------------------------------------------------------------ id grammars
 
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+const TIER_ID_RE = /^[a-z][A-Za-z0-9-]*$/;
 const ACHIEVEMENT_ID_RE = /^[A-Za-z][A-Za-z0-9]*$/;
 const ELEMENT_ID_RE = /^[A-Za-z][A-Za-z0-9-]*$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -599,6 +641,60 @@ export function assessList(a: Achievement): AssessKind[] {
 export function sourceLine(pack: SeasonPack): string {
   const s = pack.source;
   return `Rules from ${s.document} ${s.version} (checked ${s.checkedOn})`;
+}
+
+// ------------------------------------------------------------------------------------------------ programs, units, tiers
+
+/**
+ * What a pack's `program` changes in the validator (item 12 plan P22), keyed by the upper-case program text. FTC packs
+ * may leave out `units` and `frame` (they default to inches and `pedro`), and their `minVersions` keys are the FTC ones.
+ * A program not listed here must name `units` and `frame`, and its `minVersions` keys are kept as they are.
+ */
+interface PackProgramRules {
+  units: LengthUnit;
+  frame: FrameId;
+  minVersionKeys: readonly string[];
+}
+
+const PACK_PROGRAM_RULES: Readonly<Record<string, PackProgramRules>> = {
+  [FTC_PACK_PROGRAM]: { units: FTC_FIELD_UNITS, frame: FTC_DEFAULT_FRAME, minVersionKeys: ['sdk', 'rcApp', 'hubFirmware', 'rule'] },
+};
+
+function programRules(program: unknown): PackProgramRules | null {
+  return typeof program === 'string' ? (PACK_PROGRAM_RULES[program.trim().toUpperCase()] ?? null) : null;
+}
+
+/** The unit of a pack's field numbers: its `units`, else the program's default (inches for FTC). */
+export function packUnits(pack: Pick<SeasonPack, 'program' | 'units'>): LengthUnit {
+  return pack.units ?? programRules(pack.program)?.units ?? FTC_FIELD_UNITS;
+}
+
+/** The frame of a pack's field numbers: its `frame`, else the program's default (`pedro` for FTC). */
+export function packFrame(pack: Pick<SeasonPack, 'program' | 'frame'>): FrameId {
+  return pack.frame ?? programRules(pack.program)?.frame ?? FTC_DEFAULT_FRAME;
+}
+
+/** A tiered number for an event tier: the tier's own value when the number has one, else its default. */
+export function tierValue(v: TieredNumber | undefined, tier: string): number | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'number') return v;
+  const t = v.byTier;
+  return t && Object.prototype.hasOwnProperty.call(t, tier) && t[tier] !== undefined ? t[tier] : v.default;
+}
+
+/**
+ * A ranking point's threshold for an event tier: the pack tier's value (`byTier`), else the older `regional` and
+ * `championship` keys, else `default`. Null when the ranking point has no threshold or the value is not announced.
+ */
+export function rpThresholdFor(rp: Pick<RankingPoint, 'threshold'>, tier: string): number | null {
+  const th = rp.threshold;
+  if (!th) return null;
+  if (th.byTier && Object.prototype.hasOwnProperty.call(th.byTier, tier) && th.byTier[tier] !== undefined) return th.byTier[tier];
+  if (tier === 'regional' || tier === 'championship') {
+    const legacy = th[tier];
+    if (legacy !== undefined) return legacy;
+  }
+  return th.default;
 }
 
 // ------------------------------------------------------------------------------------------------ validator
@@ -1117,9 +1213,14 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
   if (from && to && from > to) c.err('activeTo', `activeTo (${to}) is before activeFrom (${from}).`, 'Swap the two dates.');
   const ids = c.obj(pack, 'seasonIds', '', false);
   if (ids) {
-    for (const k of ['ftcEventsApi', 'ftcScout', 'eventPortal']) {
+    for (const k of [...SEASON_ID_KEYS_USED, ...SEASON_ID_KEYS_RESERVED]) {
       const v = ids[k];
       if (v !== undefined && typeof v !== 'number' && typeof v !== 'string') c.err(`seasonIds.${k}`, `"${k}" must be a number or text.`, 'Use the season number, such as 2026.');
+    }
+    // Keys this version does not read are legal and kept (item 12 plan P12); the note says they are not used yet.
+    for (const k of Object.keys(ids)) {
+      if (k === 'note' || (SEASON_ID_KEYS_USED as readonly string[]).includes(k)) continue;
+      c.warn(`seasonIds.${k}`, `This version of Kinetic keeps the season id "${k}" but does not use it yet.`, 'Nothing to fix. A newer version of Kinetic may use it.');
     }
   }
   const src = c.obj(pack, 'source', '', true);
@@ -1141,13 +1242,53 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
   });
   c.str(pack, 'fieldPreset', '', false);
   c.str(pack, 'tagLayout', '', false);
+  const progRules = programRules(pack.program);
   const mv = c.obj(pack, 'minVersions', '', false);
-  if (mv) for (const k of ['sdk', 'rcApp', 'hubFirmware', 'rule']) c.str(mv, k, 'minVersions', false);
+  if (mv) {
+    // FTC packs: the FTC keys, and a note for any other; other programs name their own keys, each a version as text.
+    const known = progRules?.minVersionKeys;
+    for (const k of known ?? Object.keys(mv)) if (k !== 'note') c.str(mv, k, 'minVersions', false);
+    if (known) {
+      for (const k of Object.keys(mv)) {
+        if (k === 'note' || known.includes(k)) continue;
+        c.warn(`minVersions.${k}`, `This version of Kinetic does not use the minimum "${k}" for ${String(pack.program).trim()} packs.`, `Use ${orList(known.map((x) => `"${x}"`), 'or')}.`);
+      }
+    }
+  }
+
+  // Units, frame, and event tiers (item 12 plan P22)
+  const units = c.oneOf(pack, 'units', '', ['in', 'm'] as const, !progRules && typeof pack.program === 'string');
+  if (pack.frame === undefined) {
+    if (!progRules && typeof pack.program === 'string') c.err('frame', '"frame" is missing.', `Name the frame of the pack's field numbers: ${FRAME_IDS.join(', ')}.`);
+  } else if (!isFrameId(pack.frame)) {
+    c.err('frame', `"frame" is ${JSON.stringify(pack.frame)}, which is not a frame Kinetic knows.`, `Use one of: ${FRAME_IDS.join(', ')}.`);
+  } else if (units !== undefined && frameSpec(pack.frame)!.unit !== units) {
+    const word = (u: LengthUnit) => (u === 'm' ? 'meters' : 'inches');
+    c.warn('frame', `The frame "${pack.frame}" is in ${word(frameSpec(pack.frame)!.unit)}, but the pack's units are ${word(units)}.`, 'Check that "units" and "frame" describe the same numbers.');
+  }
+  const tiers = c.obj(pack, 'tiers', '', false);
+  const tierIds = new Set<string>();
+  if (tiers) {
+    for (const [k, v] of Object.entries(tiers)) {
+      const tp = `tiers.${k}`;
+      if (!TIER_ID_RE.test(k) || k === 'default') {
+        c.err(tp, `The tier id "${k}" is not allowed.`, 'Use letters, digits, and dashes, starting with a lowercase letter, and not "default".');
+        continue;
+      }
+      if (!isObj(v)) {
+        c.err(tp, `Tier "${k}" must be an object.`, 'Write { "label": "District championship" }.');
+        continue;
+      }
+      c.str(v, 'label', tp, true);
+      tierIds.add(k);
+    }
+  }
 
   // Alliances
   const alliances = c.arr(pack, 'alliances', '', true);
   if (Array.isArray(pack.alliances) && (alliances.length !== 2 || !alliances.includes('red') || !alliances.includes('blue'))) {
-    c.err('alliances', 'FTC matches have a red and a blue alliance.', 'Use "alliances": ["red", "blue"].');
+    const who = typeof pack.program === 'string' && pack.program.trim() ? pack.program.trim().toUpperCase() : FTC_PACK_PROGRAM;
+    c.err('alliances', `${who} matches have a red and a blue alliance.`, 'Use "alliances": ["red", "blue"].');
   }
   c.num(pack, 'robotsPerAlliance', '', true, { min: 1, int: true });
 
@@ -1179,11 +1320,18 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
 
   // Cues
   const cues = c.arr(pack, 'cues', '', false);
-  for (const [cu, p] of c.idList(cues, 'cues', 'cue', /^[A-Za-z][A-Za-z0-9-]*$/, 'Use letters, digits, and dashes.')) {
+  let endgameCueId: string | null = null;
+  for (const [cu, p, cid] of c.idList(cues, 'cues', 'cue', /^[A-Za-z][A-Za-z0-9-]*$/, 'Use letters, digits, and dashes.')) {
     c.str(cu, 'label', p, true);
     checkPhaseTime(c, ctx, cu, p, 'phase', true);
     c.str(cu, 'tone', p, false);
-    c.oneOf(cu, 'style', p, ['endgame', 'info'] as const, false);
+    const style = c.oneOf(cu, 'style', p, ['endgame', 'info'] as const, false);
+    // The endgame start comes only from the pack (item 12 plan P22): one endgame cue.  With more than one, endgameCue()
+    // takes the earliest in the match (timing cues are sorted by time), not the first listed.
+    if (style === 'endgame') {
+      if (endgameCueId === null) endgameCueId = cid;
+      else c.warn(`${p}.style`, `Cues "${endgameCueId}" and "${cid}" are both endgame cues; only the earlier one in the match starts the endgame.`, 'Give one cue "style": "endgame", and the others "style": "info".');
+    }
   }
 
   // Elements
@@ -1293,6 +1441,13 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
       if (th) {
         if (!('default' in th)) c.err(`${p}.threshold`, '"default" is missing.', 'Add the threshold for most events, such as "default": 16.');
         for (const tier of EVENT_TIERS) if (tier in th) c.num(th, tier, `${p}.threshold`, false, { min: 0, nullable: true });
+        const byTier = c.obj(th, 'byTier', `${p}.threshold`, false);
+        if (byTier) {
+          for (const k of Object.keys(byTier)) {
+            if (!tierIds.has(k)) c.err(`${p}.threshold.byTier.${k}`, `"${k}" is not one of the pack's tiers.`, tierIds.size ? listHint(tierIds) : 'Add the tier to "tiers" first.');
+            else c.num(byTier, k, `${p}.threshold.byTier`, false, { min: 0, nullable: true });
+          }
+        }
       }
     } else if (r.threshold !== undefined) {
       c.err(`${p}.threshold`, 'A threshold needs a "metric" to compare against.', 'Add a "metric", or remove "threshold" (win and tie have neither).');

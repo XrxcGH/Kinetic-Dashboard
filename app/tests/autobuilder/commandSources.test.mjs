@@ -18,6 +18,8 @@ const stubs = {
     b.onResolve({ filter: /.*/ }, (args) => {
       if (args.kind === 'entry-point') return undefined;
       if (args.path === '@shared/protocol') return { path: join(APP, 'shared', 'protocol.ts') };
+      // protocol.ts reads its FTC values from shared/program and shared/platform (item 12 plan P3): real modules too
+      if (args.importer.startsWith(join(APP, 'shared')) && args.path.startsWith('./')) return { path: join(dirname(args.importer), args.path) };
       return { path: args.path, namespace: 'stub' };
     });
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'module.exports = {};', loader: 'js' }));

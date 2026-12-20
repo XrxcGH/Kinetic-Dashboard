@@ -6,6 +6,7 @@
 // lives here, not in @shared, because @shared is the lowest layer).  Pure: relative runtime imports carry the .ts suffix
 // so node tests can import this file.
 import type { FieldOp, KKeepOutShape, KPoint } from '@shared/protocol';
+import type { FrameId, FrameOrigin, LengthUnit } from '../../../shared/frame.ts';
 import { parseZoneRef, resolveZoneRef, type AllianceId } from '../../../shared/season.ts';
 import { pedroHeadingToFrame, pedroPointToFrame, type FieldFrame } from '../routePlan.ts';
 import { BIOBUZZ_2026 } from './biobuzz2026.ts';
@@ -21,6 +22,9 @@ export interface FieldZone {
   shape: KKeepOutShape;
 }
 
+/** How a field turns into the other alliance's view: a mirror image, or a half turn (FRC-SPEC §3.8). */
+export type FieldAllianceFlip = 'mirror' | 'rotate180';
+
 export interface FieldPreset {
   id: string;
   name: string;
@@ -32,11 +36,29 @@ export interface FieldPreset {
   zones?: readonly FieldZone[];
   /** The AprilTag layout id for this field (one of TAG_LAYOUT_IDS in field/tagLayouts); absent when none. */
   tagLayout?: string;
+  // Rectangular fields in any unit (item 12 plan P6). The drawing code still reads `size` and draws a square; these
+  // describe the field for the FRC field views (S10). FTC presets get the square defaults (`squareField`).
+  /** Field length along the drawing frame's x axis, wall to wall, in `unit`. */
+  length: number;
+  /** Field width along the drawing frame's y axis, wall to wall, in `unit`. */
+  width: number;
+  unit: LengthUnit;
+  /** Where the drawing frame's origin is (the first of `frames`). */
+  origin: FrameOrigin;
+  /** The frames poses on this field can use; the first is the drawing frame. */
+  frames: readonly FrameId[];
+  allianceFlip: FieldAllianceFlip;
 }
 
-const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES, tagLayout: 'biobuzz' };
+/** The fields a square FTC preset adds to its drawing: length and width = side, inches, Pedro and FTC frames. */
+export function squareField(size: number, allianceFlip: FieldAllianceFlip): Pick<FieldPreset, 'length' | 'width' | 'unit' | 'origin' | 'frames' | 'allianceFlip'> {
+  return { length: size, width: size, unit: 'in', origin: 'red-audience-corner', frames: ['pedro', 'ftc'], allianceFlip };
+}
 
-export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
+// BIOBUZZ's drawing is the same after a half turn (the red and blue LOAD areas and collection strips swap places).
+const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES, tagLayout: 'biobuzz', ...squareField(BIOBUZZ_2026.size, 'rotate180') };
+
+export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [], ...squareField(0, 'rotate180') }];
 
 /** The current season's field, used by new field widgets. */
 export const DEFAULT_FIELD_PRESET = BIOBUZZ_2026.id;

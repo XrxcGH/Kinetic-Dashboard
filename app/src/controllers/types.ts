@@ -2,6 +2,7 @@
 // the app setting `controls`, and the project copy controls.json.  Type-only: no runtime code, so every pure module
 // and node test can import it.
 import type { ControlId } from '@shared/protocol';
+import type { FileTag } from '@shared/fileTag';
 
 export type { ControlId } from '@shared/protocol';
 
@@ -121,7 +122,8 @@ export interface ControlsSettings {
  * removed: tombstones (profile id -> delete time, ms), so a profile deleted on one laptop does not come back from a
  * teammate's older copy.
  */
-export interface ControlsProjectFile {
+/** controls.json.  The tag keys (program, units, platform; shared/fileTag.ts) are present only when the file has them. */
+export interface ControlsProjectFile extends Partial<FileTag> {
   kinetic: 'controls';
   version: 1;
   profiles: ControlProfile[];

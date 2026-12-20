@@ -1,6 +1,7 @@
 // Reading and writing dashboard layouts: validation of layout files, the stored layouts (native.layouts.* in the
 // desktop app, localStorage in a plain browser), the copy written while the window closes, the index of named
 // layouts, and the record of what the default layout generator made.  layoutStore re-exports everything here.
+import { pickFileTag } from '@shared/fileTag';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { readLS, removeLS, writeLS } from '../lib/storage';
@@ -89,7 +90,8 @@ export function validateLayout(data: unknown): DashboardLayout {
     if (seen.has(tab.id)) tab.id = uid('tab');
     seen.add(tab.id);
   }
-  return { version: 1, tabs };
+  // The file's program, units, and platform tag rides along so a save writes it back (item 12 plan P19).
+  return { version: 1, tabs, ...pickFileTag(o) };
 }
 
 // ------------------------------------------------------------------------------------------------ stored layouts

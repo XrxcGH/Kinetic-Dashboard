@@ -2,6 +2,7 @@
 // data is flowing, which OpMode to show, the code build label, battery levels, competition mode, and the robot
 // addresses.
 import { DEFAULT_PORT, type BuildInfo, type OpModeStateMsg } from '@shared/protocol';
+import { FTC_RC_ADDRESS_PRESETS } from '@shared/platform/ftc-rc';
 import { useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { batteryTopic } from './roles';
@@ -104,9 +105,8 @@ export function addrText(host: string, port: number): string {
   return `${host}${port !== DEFAULT_PORT ? ':' + port : ''}`;
 }
 
-/** The common robot addresses: `label` and `hint` for Settings, `menuLabel` for the connection bar's menu. */
-export const ROBOT_HOSTS = [
-  { id: 'hub', addr: '192.168.43.1', label: 'Control Hub', hint: 'Robot Wi-Fi', menuLabel: 'Control Hub Wi-Fi' },
-  { id: 'phone', addr: '192.168.49.1', label: 'Phone Robot Controller', hint: 'Wi-Fi Direct', menuLabel: 'Phone Robot Controller (Wi-Fi Direct)' },
-  { id: 'sim', addr: 'localhost', label: 'Simulator', hint: 'On this laptop', menuLabel: 'Simulator on this laptop' },
-];
+/**
+ * The common robot addresses: `label` and `hint` for Settings, `menuLabel` for the connection bar's menu (the list lives
+ * in shared/platform/ftc-rc.ts, item 12 plan P3).
+ */
+export const ROBOT_HOSTS = FTC_RC_ADDRESS_PRESETS;

@@ -2,6 +2,7 @@
 // with a BOM for Excel), "Copy as Java" (Kinetic.controls), and the project copy controls.json (Q4): projectFileText,
 // parseProjectFile, mergeProjectProfiles, and projectDiff.  Pure: node --test loads it.
 import type { Binding, ControlMap, ControlProfile, ControlsProjectFile, ControlsSettings } from './types';
+import { pickFileTag, stampFileTag, type FileTag } from '../../shared/fileTag.ts';
 import { bindingKey, formatCombo } from './controlIds.ts';
 import { controlName, type FamilyDef } from './families.ts';
 import { mapBindings, normalizeProfile, normalizeRemoved } from './bindingsModel.ts';
@@ -193,14 +194,15 @@ export function copyAsJava(m: ControlMap, o: { includeUnconfirmed?: boolean } = 
 
 /**
  * The project file text: stable key order, 2-space indent, trailing newline, confirmed bindings only, and never
- * pinned or activeProfileId (they are per laptop).  removed: tombstones, written only when there are any.
+ * pinned or activeProfileId (they are per laptop).  removed: tombstones, written only when there are any.  tag: the
+ * file's program and units tag (item 12 plan P19), written last and only when it is not the FTC default.
  */
-export function projectFileText(s: Pick<ControlsSettings, 'profiles'>, removed?: Record<string, number>): string {
+export function projectFileText(s: Pick<ControlsSettings, 'profiles'>, removed?: Record<string, number>, tag?: Partial<FileTag> | null): string {
   const file: ControlsProjectFile = { kinetic: 'controls', version: 1, profiles: s.profiles.map((p) => canonicalProfile(p, confirmedOnly)) };
   const r = normalizeRemoved(removed);
   const keys = Object.keys(r).sort();
   if (keys.length) file.removed = Object.fromEntries(keys.map((k) => [k, r[k]]));
-  return `${JSON.stringify(file, null, 2)}\n`;
+  return `${JSON.stringify(stampFileTag(file, tag), null, 2)}\n`;
 }
 
 /** Validates controls.json.  Ids are kept as they are (they must match across laptops); unknown controls are kept. */
@@ -224,7 +226,7 @@ export function parseProjectFile(text: string): ParseOutcome<ControlsProjectFile
     }
   });
   const removed = normalizeRemoved(raw.removed);
-  return { ok: true, value: { kinetic: 'controls', version: 1, profiles, ...(Object.keys(removed).length ? { removed } : {}) }, warnings };
+  return { ok: true, value: { kinetic: 'controls', version: 1, profiles, ...(Object.keys(removed).length ? { removed } : {}), ...pickFileTag(raw) }, warnings };
 }
 
 /** The newest delete time per profile id from both sides. */

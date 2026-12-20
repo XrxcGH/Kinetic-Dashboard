@@ -8,6 +8,7 @@
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
 import type { ServerMsg, TopicInfo, BuildInfo, TopicValue, ValuesMsg } from '@shared/protocol';
 import { DIAG_TOPICS, roleMetaOf } from '../../../shared/protocol.ts';
+import { fileTagOfLine, type FileTag } from '../../../shared/fileTag.ts';
 import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
@@ -55,6 +56,8 @@ export interface ParsedRecording {
   durationMs: number;
   /** Set when the recording was imported from a WPILOG file: what the import kept and left out. */
   wpilog?: WpilogImportInfo;
+  /** The file's program, units, and platform tag line (shared/fileTag.ts), when it has one; absent means FTC. */
+  tag?: Partial<FileTag>;
 }
 
 /** What a WPILOG import kept and left out (wpilogToRecording), for the viewer's import summary. */
@@ -76,6 +79,7 @@ export function parseRecording(name: string, text: string): ParsedRecording {
   const rawMarks: { lt: number; mark: NonNullable<ReturnType<typeof toMark>> }[] = [];
   const app = new Map<string, { lt: number; v: number }[]>();
   let bad = 0;
+  let tag: Partial<FileTag> | null = null;
   let start = 0;
   const n = text.length;
   while (start < n) {
@@ -107,6 +111,9 @@ export function parseRecording(name: string, text: string): ParsedRecording {
             list.push({ lt: o.lt, v: raw });
           }
         }
+      } else if ('tag' in o) {
+        // The program, units, and platform tag line (item 12 plan P19); never a bad line, never a series.
+        tag = fileTagOfLine(o) ?? tag;
       } else if (Object.keys(o).length < 2) {
         bad++;
       }
@@ -139,7 +146,7 @@ export function parseRecording(name: string, text: string): ParsedRecording {
     list.sort((a, b) => a.lt - b.lt);
     appSeries.push({ ...info, lt: list.map((x) => x.lt), v: list.map((x) => x.v) });
   }
-  return { name, entries, appSeries, marks, badLines: bad, durationMs };
+  return { name, entries, appSeries, marks, badLines: bad, durationMs, ...(tag ? { tag } : {}) };
 }
 
 // ------------------------------------------------------------------------------------------------ WPILOG import

@@ -7,6 +7,7 @@
 // as it is, and the step text quotes the same limits the checks use.
 import type { AutoCheckId } from './autoChecks.ts';
 import { BATTERY_WARN, HUB_FIRMWARE_FLOOR, HUB_GAP_V } from '../../robot/powerLimits.ts';
+import { stampMarkdownTag, type FileTag } from '../../../shared/fileTag.ts';
 
 /** The title of the self-check (its first heading, which Test Day shows and keys an unsaved session by). */
 export const SELF_CHECK_TITLE = 'Pre-match self-check';
@@ -62,8 +63,9 @@ export const SELF_CHECK_IDS: readonly AutoCheckId[] = AUTO_STEPS.map((s) => s.ch
 /**
  * The Pre-match self-check as Markdown: Kinetic's checks (each step with its check comment), the Driver Station steps,
  * the robot steps, and last the competition mode step.  The team edits it and saves it in their project's docs folder.
+ * `tag`: the file's program and platform tag line (item 12 plan P19), added only when it is not FTC's.
  */
-export function selfCheckChecklist(): string {
+export function selfCheckChecklist(tag?: Partial<FileTag> | null): string {
   const step = (n: number, i: number, text: string) => `- [ ] **${n}.${i + 1}** ${text}`;
   const lines: string[] = [
     `# ${SELF_CHECK_TITLE}`,
@@ -88,5 +90,5 @@ export function selfCheckChecklist(): string {
     '  Use the Open competition mode button in the toolbar. Once it is on, Kinetic disconnects from the robot by design.',
     '',
   );
-  return lines.join('\n');
+  return stampMarkdownTag(lines.join('\n'), tag);
 }

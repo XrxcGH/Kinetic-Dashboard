@@ -24,6 +24,7 @@
 //
 // Pure and node-importable: no DOM, no three.js; relative runtime imports carry the .ts suffix.
 import type { Poi } from '../../../shared/robot3d.ts';
+import { pickFileTag, stampFileTag, type FileTag } from '../../../shared/fileTag.ts';
 import { directionFromYawPitch, mat4FromYawPitchRoll, mat4TransformDirection, poiDirection, poiMatrix } from '../../../shared/robot3dFrames.ts';
 import {
   fieldWorldBounds, frameDirToWorld, frameToWorld, pedroToWorld, poseMatrix, poseToWorld, transformDirection, transformPoint,
@@ -737,22 +738,22 @@ export function parseSavedView(raw: unknown): SavedViewParse {
   return { ok: true, view };
 }
 
-export interface SavedViewList {
+export interface SavedViewList extends Partial<FileTag> {
   format: typeof SAVED_VIEWS_FORMAT;
   views: SavedView[];
 }
 
-/** The list a page stores. */
-export function savedViewsToJson(views: readonly SavedView[]): string {
+/** The list a page stores; `tag`: its program and units tag (item 12 plan P19), written only when it is not FTC's. */
+export function savedViewsToJson(views: readonly SavedView[], tag?: Partial<FileTag> | null): string {
   const list: SavedViewList = { format: SAVED_VIEWS_FORMAT, views: views.slice(0, SAVED_VIEWS_MAX).map((v) => makeSavedView(v)) };
-  return JSON.stringify(list);
+  return JSON.stringify(stampFileTag(list, tag));
 }
 
 /**
  * A stored list: the views that parse (up to the limit, names unique: a later twin is dropped) and an error for each one
  * that does not. A list in another format, or from a newer major, gives no views and one error.
  */
-export function parseSavedViews(raw: unknown): { views: SavedView[]; errors: string[] } {
+export function parseSavedViews(raw: unknown): { views: SavedView[]; errors: string[]; tag?: Partial<FileTag> } {
   let o: unknown = raw;
   if (typeof raw === 'string') {
     try {
@@ -786,7 +787,8 @@ export function parseSavedViews(raw: unknown): { views: SavedView[]; errors: str
     names.add(key);
     views.push(r.view);
   }
-  return { views, errors };
+  const tag = pickFileTag(o);
+  return Object.keys(tag).length ? { views, errors, tag } : { views, errors };
 }
 
 /** Degrees and radians for the saved orbit. */

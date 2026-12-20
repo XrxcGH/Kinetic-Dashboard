@@ -6,7 +6,9 @@
 //   Imported packs `seasons.*` IPC (<userData>/seasons) in the desktop app; localStorage in a plain browser.
 //   Choice         app setting `season.active`: a pack id, 'none', or unset (automatic: the shipped pack whose
 //                  activeFrom..activeTo holds today, else the newest shipped pack).  A `season` key in the project's
-//                  kinetic.project.json (a pack id or 'none') wins.  A pack with validation errors is never active.
+//                  kinetic.project.json (a pack id or 'none') wins.  A pack with validation errors is never active,
+//                  and neither is a pack of another program (item 12 plan P4: the pack's `program` must match the
+//                  active program, FTC until the program switch arrives).
 //   Params         app setting `season.params.<packId>` ({paramId: number}), merged over the pack's defaults.
 //
 // With no pack ("None") every caller gets NO_SEASON_TIMING: AUTO 30 s, TELEOP 120 s, and "Endgame" at 20 s.
@@ -18,6 +20,7 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { SeasonError, SeasonPack, SeasonTiming, TimingCue } from '@shared/season';
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
+import { FTC_PROGRAM_ID } from '../../shared/program/ftc.ts';
 import { NO_SEASON_TIMING, endgameCue, seasonTiming, validateSeason } from '../../shared/season.ts';
 import biobuzz2026 from '@shared/seasons/ftc-2026-biobuzz.season.json';
 import { presetZoneIds } from '../field/presets/index.ts';
@@ -39,6 +42,9 @@ export const SEASON_LS_KEY = 'kinetic.seasons.user';
 export const SEASON_STALE_DAYS = 14;
 
 export const seasonParamsKey = (packId: string) => `${SEASON_PARAMS_PREFIX}${packId}`;
+
+/** The program whose packs can be active.  FTC until the program switch (FRC plan S2 and S3) passes another one. */
+export const SEASON_DEFAULT_PROGRAM = FTC_PROGRAM_ID;
 
 // ------------------------------------------------------------------------------------------------ pure helpers
 
@@ -112,11 +118,20 @@ export function parseSeasonText(text: string, origin: SeasonEntry['origin'], fal
 }
 
 /**
- * The automatic pack: the shipped pack whose activeFrom..activeTo holds today (the latest start wins when several
- * do), else the newest shipped pack (latest activeFrom, then latest years).  Null when no shipped pack is valid.
+ * True when the pack is for `program`: its `program` text ("FTC") against a program id ("ftc"), without regard to
+ * case or surrounding spaces.
  */
-export function defaultPackId(shipped: readonly SeasonEntry[], today: string): string | null {
-  const packs = shipped.map((e) => e.pack).filter((p): p is SeasonPack => !!p);
+export function packIsForProgram(pack: Pick<SeasonPack, 'program'>, program: string = SEASON_DEFAULT_PROGRAM): boolean {
+  return pack.program.trim().toLowerCase() === program.trim().toLowerCase();
+}
+
+/**
+ * The automatic pack: the shipped pack of `program` whose activeFrom..activeTo holds today (the latest start wins when
+ * several do), else the newest shipped pack of `program` (latest activeFrom, then latest years).  Null when no shipped
+ * pack of the program is valid.
+ */
+export function defaultPackId(shipped: readonly SeasonEntry[], today: string, program: string = SEASON_DEFAULT_PROGRAM): string | null {
+  const packs = shipped.map((e) => e.pack).filter((p): p is SeasonPack => !!p && packIsForProgram(p, program));
   if (!packs.length) return null;
   const newestFirst = [...packs].sort((a, b) => (b.activeFrom ?? '').localeCompare(a.activeFrom ?? '') || b.years.localeCompare(a.years));
   const current = newestFirst.find((p) => (!p.activeFrom || p.activeFrom <= today) && (!p.activeTo || today <= p.activeTo) && (p.activeFrom || p.activeTo));
@@ -165,31 +180,41 @@ export interface PickInput {
   choice: unknown;
   project: ProjectSeason | null;
   today: string;
+  /** The active program (a program id such as "ftc"; default SEASON_DEFAULT_PROGRAM).  Other programs' packs never count. */
+  program?: string;
 }
 
-/** A valid pack by id: shipped packs first (an imported file can never shadow a shipped pack). */
-export function findPack(id: string, shipped: readonly SeasonEntry[], imported: readonly SeasonEntry[]): SeasonPack | null {
-  return shipped.find((e) => e.pack?.id === id)?.pack ?? imported.find((e) => e.pack?.id === id)?.pack ?? null;
+/**
+ * A valid pack of `program` by id: shipped packs first (an imported file can never shadow a shipped pack).  A pack of
+ * another program is not found, so it is never active.
+ */
+export function findPack(id: string, shipped: readonly SeasonEntry[], imported: readonly SeasonEntry[], program: string = SEASON_DEFAULT_PROGRAM): SeasonPack | null {
+  const hit = (e: SeasonEntry) => e.pack?.id === id;
+  const pack = shipped.find(hit)?.pack ?? imported.find(hit)?.pack ?? null;
+  return pack && packIsForProgram(pack, program) ? pack : null;
 }
 
-/** The active season from the project, the app's choice, and the automatic default, in that order. */
-export function pickActiveSeason({ shipped, imported, choice, project, today }: PickInput): ActiveSeason {
+/**
+ * The active season from the project, the app's choice, and the automatic default, in that order.  Only packs of the
+ * active program count: a project or choice that names another program's pack is treated like a missing pack.
+ */
+export function pickActiveSeason({ shipped, imported, choice, project, today, program = SEASON_DEFAULT_PROGRAM }: PickInput): ActiveSeason {
   const projectSeason = project?.season ?? null;
   let projectMissing = false;
   if (projectSeason) {
     if (projectSeason === SEASON_NONE) return { pack: null, source: 'project', projectSeason, projectMissing, choiceMissing: false };
-    const p = findPack(projectSeason, shipped, imported);
+    const p = findPack(projectSeason, shipped, imported, program);
     if (p) return { pack: p, source: 'project', projectSeason, projectMissing, choiceMissing: false };
     projectMissing = true;
   }
   const c = typeof choice === 'string' && choice ? choice : null;
   if (c === SEASON_NONE) return { pack: null, source: 'none', projectSeason, projectMissing, choiceMissing: false };
   if (c) {
-    const p = findPack(c, shipped, imported);
+    const p = findPack(c, shipped, imported, program);
     if (p) return { pack: p, source: 'choice', projectSeason, projectMissing, choiceMissing: false };
   }
-  const id = defaultPackId(shipped, today);
-  const pack = id ? findPack(id, shipped, imported) : null;
+  const id = defaultPackId(shipped, today, program);
+  const pack = id ? findPack(id, shipped, imported, program) : null;
   return { pack, source: pack ? 'automatic' : 'none', projectSeason, projectMissing, choiceMissing: !!c };
 }
 
