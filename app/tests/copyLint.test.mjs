@@ -50,6 +50,11 @@ test('the whole repo has no copy finding outside the allow entries, and no stale
     [],
     'Allow entries that match nothing: remove them.',
   );
+  assert.deepEqual(
+    r.staleLedger.map((s) => `program-nouns.json: ${s.file} ${JSON.stringify(s.noun)} ${s.ledger} (found ${s.found})`),
+    [],
+    'Program-noun counts above what the file holds: lower each to the number found (FRC plan P24).',
+  );
   assert.deepEqual(r.allowProblems, []);
   assert.deepEqual(r.unassigned, []);
   assert.ok(r.files > 500 && r.items > 10000, `the walker read only ${r.files} files and ${r.items} strings`);

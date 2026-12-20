@@ -15,6 +15,11 @@
 // is the ConfigVar holding the object, `call` names the factory, and every target sharing that path is one argument
 // (`arg`); a live apply sends all of them together.
 //
+// Language and file agnostic (FRC plan P15): the schema checks only that `file` stays inside the project and that the
+// names and shape are nonempty strings.  It never assumes an FTC TeamCode folder, a Java file, or a known shape, so a
+// WPILib project (src/main/java/frc/robot/...), a C++ header, or a JSON file validates the same way; only the writer
+// decides which shapes it can edit (an unknown shape is shown as a manual edit).
+//
 // Pure module (node tests import it): `import type` only from @shared, erasable syntax only.
 import type { Applies, DriveLocalizerKind, DriveTestKind, TargetAccessKind, TestValueTarget } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
@@ -81,7 +86,10 @@ export interface DriveTargetValid {
 export interface DriveTarget {
   /** Stable id within the profile, e.g. "MecanumDrive.inPerTick", "ForesightConfig.headingFeedback". */
   id: string;
-  /** Path relative to the project root (TeamCode/src/main/java/...), kinetic.project.json, or an anchor token. */
+  /**
+   * Path relative to the project root, in any language or folder layout (TeamCode/src/main/java/... in an FTC project,
+   * src/main/java/frc/robot/... in a WPILib one), kinetic.project.json, or an anchor token.
+   */
   file: string;
   /** Outer class first, e.g. ["{MecanumDrive}", "Params"]; for projectJson the JSON path, e.g. ["controller", "feedforward"]. */
   classChain: string[];

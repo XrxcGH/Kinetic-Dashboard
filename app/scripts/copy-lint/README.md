@@ -53,6 +53,8 @@ over up to 4 worker threads, and `COPY_LINT_WORKERS=1` turns that off). Computed
 | `double-space` | warning | One space between words in a UI string. |
 | `ellipsis` | warning | "…", not "...". |
 | `plain-latin` | warning | "for example" and "that is" instead of "e.g." and "i.e.". |
+| `capital-first` | error | FRC text only (below): a label starts with a capital letter, the 1.9.4 rule ("Not on robot", "(Automatic)"). Code, numbers, units, and camelCase names (kP, goBILDA) may start it. |
+| `program-noun` | error | Shared app code only (below): UI text names the program, its controller, and its OpModes through `vocab(key)` (`app/src/lib/vocab.ts`), not a hard-coded "FTC", "OpMode", "Control Hub", or "Driver Hub". |
 
 Warnings count as findings: they need a fix or an allow entry too. Text inside backticks, quotes, and bold UI paths
 (`**Settings > Network**`) is skipped where the rule says so (`rules.mjs` has the details).
@@ -61,6 +63,20 @@ Warnings count as findings: they need a fix or an allow entry too. Text inside b
 list edit: the nav labels in `app/src/pages/index.ts` (page names are written exactly as the nav shows them); names in
 `app/shared` (motor vendors and models, season names, and the product name); the theme preset names in
 `app/src/lib/themePresets.ts`; and `terms.json` (`properNouns` and the canonical terms).
+
+**Word lists by program** (FRC plan P11). `terms.json` `programs.ftc` and `programs.frc` each hold `terms`,
+`properNouns`, and `programNouns`, added to the shared lists for text of that program: a file under a folder named
+`frc` or `ftc` (`docs/frc/`, `app/src/robot/frc/`, `robot/src/com/kinetic/ftc/`) is that program's, the rest of
+`robot/` is FTC, and everything else is shared and reads every program's lists (`programOf` in `lint.mjs`). FTC output
+is unchanged by this: the FTC lists hold only the program nouns. `capital-first` reads FRC text only for now.
+
+**Program nouns** (FRC plan P24). Shared UI text in `app/` must take the program's words from `vocab(key)`; a computed
+part reads as X, so routed text is never flagged. The strings written before the rule are counted per file and noun in
+`program-nouns.json`; the count only goes down. A file over its count fails (every match of that noun in the file is
+listed, since the lint cannot tell which one is new); a file under its count is a stale count, which fails until you
+lower it to the number the lint prints. Never raise a count: route the new string through `vocab(key)` (or, for a
+name of other software, add an allow entry with a reason). `app/src/lib/vocab.ts`, the vocabulary table itself, is
+exempt.
 
 **To add a term**, add `{ "canonical", "plural", "pattern", "suggest"?, "note"? }` to `terms.json` `terms` (`pattern`
 is a case-insensitive regular expression with no capture groups). **To add a proper noun**, add it to
@@ -139,7 +155,8 @@ in `allow/twins.json`.
 | `lint.mjs` | The CLI and the run (walker, areas, allow entries). |
 | `rules.mjs` | The rules (pure: `checkText(text, ctx)`). |
 | `extract.mjs` | The text extractors (TypeScript, Java, Markdown, HTML, package.json). |
-| `spelling.json`, `terms.json` | The word lists. |
+| `spelling.json`, `terms.json` | The word lists (`terms.json` `programs` keys them by program). |
+| `program-nouns.json` | The program-noun ledger: hard-coded program nouns per file, only going down. |
 | `areas.json` | Areas, their globs and lanes, and the twins. |
 | `allow/` | Reasoned exceptions, one file per area. |
 

@@ -247,6 +247,9 @@ test('rule levels and kinds match §2.2 and §2.1', () => {
     'double-space': 'warning',
     ellipsis: 'warning',
     'plain-latin': 'warning',
+    // FRC plan P11 and P24 (tests/copy-lint/programWords.test.mjs): off unless ctx.program asks for them
+    'capital-first': 'error',
+    'program-noun': 'error',
   });
   // Javadoc: spelling and terms only.
   const jd = 'Saved! The colour, size and speed of an opmode vs  e.g. Save Layout...';

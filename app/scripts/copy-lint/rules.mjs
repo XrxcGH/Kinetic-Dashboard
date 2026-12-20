@@ -4,7 +4,7 @@
 // app/src/pages/index.ts); the word lists come from spelling.json and terms.json next to this file.
 //
 //   checkText(text, ctx) -> Finding[]
-//   ctx     = { kind: 'label' | 'sentence' | 'prose' | 'heading' | 'javadoc', file, line, properNouns }
+//   ctx     = { kind: 'label' | 'sentence' | 'prose' | 'heading' | 'javadoc', file, line, properNouns, program }
 //   Finding = { rule, level, col, text, suggestion, line, index }
 //
 // `col` is 1-based within the line of `text` that holds the match (for one-line text, within `text`); `line` is
@@ -24,6 +24,16 @@
 //   double-space    warning  label, sentence two spaces inside a UI string
 //   ellipsis        warning  label, sentence "..." should be "…"
 //   plain-latin     warning  not javadoc     "e.g." and "i.e." read as "for example" and "that is"
+//   capital-first   error    label           a label starts with a capital (the 1.9.4 rule); code, units, numbers,
+//                                            and camelCase names (kP, goBILDA) may start it; only for ctx.program
+//                                            'frc' for now (on shared and FTC code it would flag composed fragments)
+//   program-noun    error    label, sentence a program noun (FTC, OpMode, Control Hub, Driver Hub) written into
+//                                            shared UI text instead of vocab(key) (app/src/lib/vocab.ts); only for
+//                                            ctx.program 'shared' (the lint passes it for app code)
+//
+// Word lists are keyed by program (FRC plan P11): terms.json `programs.<id>` adds terms, proper nouns, and program
+// nouns to the shared lists.  ctx.program picks them: 'ftc' or 'frc' reads the shared lists plus that program's,
+// 'shared' (code both programs run) reads every program's, and no program reads the shared lists alone.
 import spellingData from './spelling.json' with { type: 'json' };
 import termsData from './terms.json' with { type: 'json' };
 
@@ -49,30 +59,60 @@ export const RULES = {
   'double-space': { level: 'warning', kinds: ['label', 'sentence'], desc: 'One space between words in UI strings' },
   ellipsis: { level: 'warning', kinds: ['label', 'sentence'], desc: 'Use "…", not "..."' },
   'plain-latin': { level: 'warning', kinds: NOT_JAVADOC, desc: '"for example" and "that is" instead of "e.g." and "i.e."' },
+  'capital-first': { level: 'error', kinds: ['label'], desc: 'Labels start with a capital letter' },
+  'program-noun': {
+    level: 'error',
+    kinds: ['label', 'sentence'],
+    desc: 'Shared UI text names the program through vocab(key) (app/src/lib/vocab.ts), not a hard-coded noun',
+  },
 };
 
 // ------------------------------------------------------------------------------------------------ word lists
 
 const SPELLING = new Map(Object.entries(spellingData.words).map(([k, v]) => [k.toLowerCase(), v]));
 
+/** The programs with word lists of their own (terms.json `programs`): ftc, frc. */
+export const PROGRAMS = Object.freeze(Object.keys(termsData.programs ?? {}).filter((k) => !k.startsWith('$')));
+const programLists = (program) =>
+  program === 'shared' ? PROGRAMS.map((p) => termsData.programs[p]) : PROGRAMS.includes(program) ? [termsData.programs[program]] : [];
+
 // A term is fine as written canonically, as its plural, in all caps (a mono caps header such as "LIMELIGHT (SIM)"),
 // or as one of its extra allowed forms.
-const TERMS = termsData.terms.map((t) => {
-  const forms = [t.canonical, ...(t.plural ? [t.plural] : [])];
-  return { ...t, allow: new Set([...forms, ...forms.map((f) => f.toUpperCase()), ...(t.allow ?? [])]) };
-});
-/** One pass for every term: group i + 1 is TERMS[i] (the patterns have no capture groups of their own). */
-const TERMS_RE = new RegExp(`(?<![A-Za-z0-9_])(?:${TERMS.map((t) => `(${t.pattern})`).join('|')})(?![A-Za-z0-9_])`, 'gi');
+function buildTerms(list) {
+  const terms = list.map((t) => {
+    const forms = [t.canonical, ...(t.plural ? [t.plural] : [])];
+    return { ...t, allow: new Set([...forms, ...forms.map((f) => f.toUpperCase()), ...(t.allow ?? [])]) };
+  });
+  // One pass for every term: group i + 1 is terms[i] (the patterns have no capture groups of their own).
+  const re = new RegExp(`(?<![A-Za-z0-9_])(?:${terms.map((t) => `(${t.pattern})`).join('|')})(?![A-Za-z0-9_])`, 'gi');
+  return { terms, re };
+}
+const termsCache = new Map();
+/** The terms for a program: the shared ones plus the program's own (cached). */
+function termsFor(program) {
+  const key = program ?? '';
+  if (!termsCache.has(key)) termsCache.set(key, buildTerms([...termsData.terms, ...programLists(program).flatMap((p) => p.terms ?? [])]));
+  return termsCache.get(key);
+}
+
+/** The program nouns shared UI text must take from vocab(key): every program's, longest first, as one RegExp. */
+export const PROGRAM_NOUNS = Object.freeze([...new Set(PROGRAMS.flatMap((p) => termsData.programs[p].programNouns ?? []))]);
 
 const THIRD_PARTY = termsData.thirdPartyNames.names;
 
+/** The proper nouns the sentence-case rule knows for a program: terms.json properNouns and the capitalized terms. */
+function properNounsFor(program) {
+  const lists = programLists(program);
+  return [
+    ...new Set([
+      ...termsData.properNouns,
+      ...lists.flatMap((p) => p.properNouns ?? []),
+      ...[...termsData.terms, ...lists.flatMap((p) => p.terms ?? [])].flatMap((t) => [t.canonical, t.plural]).filter((s) => s && /^\p{Lu}/u.test(s)),
+    ]),
+  ];
+}
 /** The proper nouns the sentence-case rule knows without ctx: terms.json properNouns and the capitalized terms. */
-export const DEFAULT_PROPER_NOUNS = Object.freeze([
-  ...new Set([
-    ...termsData.properNouns,
-    ...termsData.terms.flatMap((t) => [t.canonical, t.plural]).filter((s) => s && /^\p{Lu}/u.test(s)),
-  ]),
-]);
+export const DEFAULT_PROPER_NOUNS = Object.freeze(properNounsFor(undefined));
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Whole-phrase alternation, longest first (so "Build > Make Project" wins over "Make Project"); null for none. */
@@ -82,13 +122,13 @@ const phrasesRe = (list, flags) => {
 };
 const THIRD_PARTY_RE = phrasesRe(THIRD_PARTY, 'gi');
 
-/** Proper-noun data per ctx.properNouns list (cached: the CLI passes the same array for every item). */
-const nounCache = new WeakMap();
-const DEFAULT_NOUNS = buildNouns([]);
-function buildNouns(extra) {
+/** Proper-noun data per program and ctx.properNouns list (cached: the CLI passes the same array for every item). */
+const nounCaches = new Map();
+const defaultNouns = new Map();
+function buildNouns(extra, program) {
   const singles = new Set();
   const phrases = [];
-  for (const n of [...DEFAULT_PROPER_NOUNS, ...extra]) {
+  for (const n of [...(program === undefined ? DEFAULT_PROPER_NOUNS : properNounsFor(program)), ...extra]) {
     const s = String(n).trim();
     if (!s) continue;
     if (/^[\p{L}\p{N}'’]+$/u.test(s)) singles.add(s);
@@ -96,13 +136,17 @@ function buildNouns(extra) {
   }
   return { singles, phraseRe: phrasesRe(phrases, 'g') };
 }
-function nounsFor(list) {
-  if (!list) return DEFAULT_NOUNS;
+function nounsFor(list, program) {
+  const key = program ?? '';
+  if (!defaultNouns.has(key)) defaultNouns.set(key, buildNouns([], program));
+  if (!list) return defaultNouns.get(key);
   const arr = list instanceof Set ? [...list] : Array.isArray(list) ? list : [];
-  if (!arr.length) return DEFAULT_NOUNS;
-  if (typeof list === 'object' && nounCache.has(list)) return nounCache.get(list);
-  const built = buildNouns(arr);
-  if (typeof list === 'object') nounCache.set(list, built);
+  if (!arr.length) return defaultNouns.get(key);
+  if (!nounCaches.has(key)) nounCaches.set(key, new WeakMap());
+  const cache = nounCaches.get(key);
+  if (typeof list === 'object' && cache.has(list)) return cache.get(list);
+  const built = buildNouns(arr, program);
+  if (typeof list === 'object') cache.set(list, built);
   return built;
 }
 
@@ -230,7 +274,8 @@ function usSpelling(text, masked, ctx, out) {
 }
 
 function terms(text, masked, ctx, out) {
-  for (const m of masked.matchAll(TERMS_RE)) {
+  const { terms: TERMS, re } = termsFor(ctx.program);
+  for (const m of masked.matchAll(re)) {
     const t = TERMS[m.findIndex((g, i) => i > 0 && g !== undefined) - 1];
     const w = m[0];
     if (t.allow.has(w)) continue;
@@ -400,7 +445,7 @@ function sentenceCase(text, masked, ctx, out) {
   // Only a capital after the first letter can break the rule, so most labels stop here, before any masking.
   const first = masked.search(/[\p{L}\p{N}]/u);
   if (first === -1 || !/\p{Lu}/u.test(masked.slice(first + 1))) return;
-  const nouns = nounsFor(ctx.properNouns);
+  const nouns = nounsFor(ctx.properNouns, ctx.program);
   const chars = masked.split('');
   // UI paths in bold (**Settings > Appearance**) keep their names' case.
   maskMatches(chars, /\*\*[^*\n]*>[^*\n]*\*\*/g, masked);
@@ -453,15 +498,58 @@ function sentenceCase(text, masked, ctx, out) {
   out.push(finding('sentence-case', text, flagged[0].at, text.slice(lo, hi), fixed.slice(lo, hi), ctx));
 }
 
+// Capital first ------------------------------------------------------------------------------------------------
+
+/** Lowercase words a label may start with: units and unit-like readouts ("in/s" and "ms" are code-like already). */
+const LOWER_STARTS = new Set(['s', 'ms', 'm', 'mm', 'cm', 'in', 'ft', 'deg', 'rad', 'rpm', 'rps', 'tps', 'mph', 'x', 'vs']);
+
+/**
+ * A label starts with a capital letter (the 1.9.4 rule: "Not on robot", "(Automatic)", "Then TeleOp:"). Leading
+ * symbols, punctuation, and numbers are skipped to the first word; a first word that is code (masked), a number, a
+ * camelCase or mixed-case name (kP, goBILDA, macOS, iPhone), or a unit (LOWER_STARTS) is fine.
+ */
+function capitalFirst(text, masked, ctx, out) {
+  if (ctx.program !== 'frc') return;
+  const m = /[\p{L}\p{N}]/u.exec(masked);
+  if (!m || !/\p{Ll}/u.test(m[0])) return;
+  const word = (/^[\p{L}\p{N}'’-]+/u.exec(masked.slice(m.index)) ?? [''])[0];
+  if (/x{2,}/.test(word) && /^x+$/.test(word)) return; // masked code or quote
+  if (/\p{Lu}/u.test(word) || /\p{N}/u.test(word)) return; // kP, goBILDA, macOS, v2
+  if (LOWER_STARTS.has(word.toLowerCase())) return;
+  const i = m.index;
+  const fixed = text.slice(0, i) + text[i].toUpperCase() + text.slice(i + 1);
+  out.push(finding('capital-first', text, i, text.trim(), fixed.trim(), ctx));
+}
+
+// Program nouns -------------------------------------------------------------------------------------------------
+
+const PROGRAM_NOUN_RE = phrasesRe(PROGRAM_NOUNS.flatMap((n) => [n, `${n}s`]), 'g');
+
+/**
+ * Shared UI text (code both programs run: ctx.program 'shared') names the program, its controller, and its OpModes
+ * through vocab(key) in app/src/lib/vocab.ts, so FRC shows its own words (FRC plan P24). A computed part reads as X,
+ * so routed text is never flagged. Quotes, code, and third-party names are skipped. The match is the noun as written;
+ * the suggestion names the vocab key.
+ */
+function programNoun(text, masked, ctx, out) {
+  if (ctx.program !== 'shared' || !PROGRAM_NOUN_RE) return;
+  PROGRAM_NOUN_RE.lastIndex = 0;
+  for (const m of masked.matchAll(PROGRAM_NOUN_RE)) {
+    const noun = PROGRAM_NOUNS.includes(m[0]) ? m[0] : m[0].slice(0, -1);
+    out.push(finding('program-noun', text, m.index, m[0], `vocab(...) for "${noun}" (app/src/lib/vocab.ts)`, ctx));
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ entry point
 
 /**
  * Checks one piece of visible text. Returns the findings in text order (rules interleaved by position).
  * @param {string} text
  * @param {{kind?: 'label'|'sentence'|'prose'|'heading'|'javadoc', file?: string, line?: number,
- *          properNouns?: string[]|Set<string>, rules?: string[]}} [ctx]
+ *          properNouns?: string[]|Set<string>, rules?: string[], program?: 'ftc'|'frc'|'shared'}} [ctx]
  *   `properNouns`: extra proper nouns, such as the nav page labels (pass the same array or Set every call: it is
- *   cached). `rules` (optional) limits the check to these rule ids. The rules never read ctx.file.
+ *   cached). `rules` (optional) limits the check to these rule ids. `program` picks the word lists (see the top of
+ *   this file) and turns on program-noun for 'shared'. The rules never read ctx.file.
  */
 export function checkText(text, ctx = {}) {
   if (typeof text !== 'string' || !text.trim()) return [];
@@ -483,6 +571,8 @@ export function checkText(text, ctx = {}) {
   if (on('double-space')) doubleSpace(text, code, c, out);
   if (on('ellipsis')) ellipsis(text, codeChunks, c, out);
   if (on('plain-latin')) plainLatin(text, code, c, out);
+  if (on('capital-first')) capitalFirst(text, maskThirdParty(quotes()), c, out);
+  if (on('program-noun')) programNoun(text, maskThirdParty(quotes()), c, out);
   return out.sort((a, b) => a.index - b.index);
 }
 
