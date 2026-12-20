@@ -14,6 +14,9 @@
       "FTC": 1,
       "OpMode": 1
     },
+    "app/shared/platform/ftc-rc.ts": {
+      "Control Hub": 2
+    },
     "app/src/autobuilder/AutoBuilderPage.tsx": {
       "FTC": 1
     },
@@ -88,6 +91,9 @@
     },
     "app/src/dashboard/slotHelp.ts": {
       "OpMode": 1
+    },
+    "app/src/field/3d/objectTypes.ts": {
+      "FTC": 1
     },
     "app/src/field/tagLayouts.ts": {
       "FTC": 1
@@ -180,6 +186,12 @@
       "OpMode": 1
     },
     "app/src/pages/editor/lang/javaLint.ts": {
+      "OpMode": 1
+    },
+    "app/src/pages/field3d/ObjectsPanel.tsx": {
+      "FTC": 1
+    },
+    "app/src/pages/field3d/SourceBar.tsx": {
       "OpMode": 1
     },
     "app/src/pages/hardware/HealthSection.tsx": {
@@ -304,9 +316,6 @@
     },
     "app/src/robot/deviceLinks.ts": {
       "Control Hub": 1
-    },
-    "app/src/robot/selectors.ts": {
-      "Control Hub": 2
     },
     "app/src/robot/stopOpMode.ts": {
       "OpMode": 1
