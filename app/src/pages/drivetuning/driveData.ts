@@ -7,13 +7,15 @@ import type { DeviceInfo } from '@shared/protocol';
 import type { TargetEditResult } from '@shared/ipc';
 import { isElectron, native } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
+import { parseTemplateProject, TEMPLATE_MAP_PATH } from '../../lib/templateProject';
 import { useRobot } from '../../robot/store';
 import { detectProfile, GRADLE_FILES, type DetectFile } from '../../tuning/drive/detect';
-import { resolveTargets, targetsFor, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
+import { templateUsesImu } from '../../tuning/drive/profiles';
+import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
 import type { AnalyzeContext } from './analyze';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, massKgFromProject, profileTargets, type DriveSetup } from './setupModel';
+import { blankSetup, fillNames, massKgFromProject, profileTargets, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';
 
 /** The robot's configured devices (null before the robot sent them). */
 export function useDevices(): readonly DeviceInfo[] | null {
@@ -75,21 +77,28 @@ export async function readProject(dir: string): Promise<ProjectRead> {
     }
     break;
   }
-  const templateJson = await readIf(joinPath(dir, 'TeamCode/src/main/assets/kinetic/kinetic.template.json'));
+  const templateJson = await readIf(joinPath(dir, TEMPLATE_MAP_PATH));
   const detect = detectProfile({ gradle, sources, projectJson: projectJsonText, templateJson });
-  return { dir, detect, projectJson, projectJsonFolder, sourceCount: sources.length, time: Date.now() };
+  const template = templateJson == null ? null : parseTemplateProject(templateJson);
+  const templateLocalizer = template ? templateLocalizerKind(template, sources) : null;
+  return { dir, detect, projectJson, projectJsonFolder, sourceCount: sources.length, time: Date.now(), template, templateLocalizer };
 }
 
 /**
  * The setup Setup starts from: the detected drive, localizer, and IMU use, with names from the robot's configuration;
- * Pedro Pathing 2.x's sub-mode as detected, and its robot mass from kinetic.project.json robot.massLb in kilograms.
+ * Pedro Pathing 2.x's sub-mode as detected, and its robot mass from kinetic.project.json robot.massLb in kilograms.  A
+ * starter template project starts from the localizer its code picks and the names its map gives, ahead of the guesses
+ * from the robot's configuration.
  */
 export function initialSetup(read: ProjectRead | null, devices: readonly DeviceInfo[] | null): DriveSetup {
   const d = read?.detect;
-  const s = blankSetup(d?.drive ?? 'mecanum', d?.localizer ?? (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders'), d?.usesImu ?? false);
+  const template = d?.profile === 'template' ? read?.template : null;
+  const localizer = (template && read?.templateLocalizer) || d?.localizer || (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders');
+  const usesImu = template ? templateUsesImu(template.targets, localizer) : (d?.usesImu ?? false);
+  const s = blankSetup(d?.drive ?? 'mecanum', localizer, usesImu);
   s.pedro2Mode = d?.pedro2Mode ?? null;
   s.massKg = massKgFromProject(read?.projectJson);
-  return fillNames(s, devices);
+  return fillNames(withTemplateNames(s, template), devices);
 }
 
 // ------------------------------------------------------------------------------------------------ targets
@@ -99,7 +108,7 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
  * pedro2TargetsForMode), with the anchors the project read resolved.
  */
 export function resolvedTargets(profile: ProfileId | null, setup: DriveSetup | null, read: ProjectRead | null): { targets: DriveTarget[]; unresolved: number } {
-  const all = profileTargets(profile, setup);
+  const all = profileTargets(profile, setup, read?.template);
   if (!all.length) return { targets: [], unresolved: 0 };
   const list = targetsFor(all, { drive: setup?.drive, localizer: setup?.localizer });
   const r = resolveTargets(list, read?.detect.anchors ?? {});
@@ -192,7 +201,7 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
       const sep = Math.abs(p0 - p1) * ipt;
       if (sep > 0) out.parSeparationIn = sep;
     }
-  } else if (profile === 'kinetic' && projectJson) {
+  } else if (kineticFollower(profile) && projectJson) {
     const ff = getProjectValue(projectJson, ['controller'], 'feedforward') as Record<string, unknown> | undefined;
     const scale = ff?.units === 'volts' ? 1 : 12;
     if (ff && pos(ff.kV)) out['kV.Vin'] = (ff.kV as number) * scale;
@@ -223,7 +232,8 @@ export function analyzeContext(s: DrivePageState, targets: readonly DriveTarget[
   const known = { ...knownFromCode(s.profile, targets, s.codeValues, s.project?.projectJson ?? null), ...s.canon };
   const ff = getProjectValue(s.project?.projectJson ?? null, ['controller', 'feedforward'], 'units');
   return {
-    profile: s.profile ?? 'measure',
+    // The starter template drives with the Kinetic follower: its values are analyzed as the Kinetic profile's.
+    profile: kineticFollower(s.profile) ? 'kinetic' : (s.profile ?? 'measure'),
     drive: setup?.drive ?? 'mecanum',
     localizer: setup?.localizer ?? null,
     known,

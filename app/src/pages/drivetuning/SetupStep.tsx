@@ -635,6 +635,7 @@ const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = {
   pedro2: 'Shows the builder calls for your Constants (follower, drivetrain, and localizer); loop gains stay read-only for now.',
   rr1: 'Writes MecanumDrive.Params and your localizer, the way Road Runner tuners do.',
   kinetic: 'Writes kinetic.project.json through the Auto Builder, plus your pose source calls.',
+  template: "Writes RobotConstants and kinetic.project.json, at the places the starter template's map names.",
   measure: 'Runs every test and shows the numbers; writes nothing.',
 };
 
@@ -644,7 +645,9 @@ const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = {
  */
 function LibraryLines({ value, detect, disabled, onPick }: { value: ProfileId | null; detect: DetectResult | null; disabled?: boolean; onPick(id: ProfileId): void }) {
   const name = useId();
-  const libraries = PROFILES.filter((p) => p.phase === 1);
+  // The starter template is offered only for a project that has its map (its targets come from that file).
+  const hasTemplate = value === 'template' || !!detect?.candidates.some((c) => c.profile === 'template');
+  const libraries = PROFILES.filter((p) => p.phase === 1 && (p.id !== 'template' || hasTemplate));
   const later = PROFILES.filter((p) => p.phase > 1);
   const found = !!detect && detect.evidence.length > 0;
   return (

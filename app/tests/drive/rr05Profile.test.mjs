@@ -343,14 +343,15 @@ test('the existing profiles are unchanged: the picker list, the built maps, and 
       ['pedro2', 'Pedro Pathing 2.x', 1],
       ['rr1', 'Road Runner 1.0', 1],
       ['kinetic', 'Kinetic follower', 1],
+      ['template', 'Kinetic starter template', 1],
       ['measure', 'Measure only', 1],
-      ['template', 'Kinetic starter template', 3],
       ['nextftc', 'NextFTC drive config', 3],
     ],
   );
   assert.deepEqual(PROFILES.find((p) => p.id === 'rr05'), { id: 'rr05', label: 'Road Runner 0.5.x (legacy)', phase: 1 });
-  // The picker lists it with the other followers, ahead of the Kinetic follower and Measure only.
-  assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id), ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure']);
+  // The picker lists it with the other followers, ahead of the Kinetic follower, the starter template (item 9 S16, shown
+  // for a project with its map), and Measure only.
+  assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id), ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'measure']);
   // Every profile this version can tune has a map, rr05 included.
   assert.deepEqual(Object.keys(TARGET_MAPS).sort(), [...USABLE_PROFILES].sort());
   const ids = new Set(rr05Targets.map((t) => t.id));

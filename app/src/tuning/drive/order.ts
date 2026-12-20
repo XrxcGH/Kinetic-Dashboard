@@ -347,6 +347,7 @@ export function testOrder(ctx: OrderContext): OrderStep[] {
     case 'pedro2':
       return pedro2Order(ctx);
     case 'kinetic':
+    case 'template': // the starter template drives with the Kinetic follower
       return kineticOrder(ctx);
     case 'rr05':
       return rr05Order(ctx);

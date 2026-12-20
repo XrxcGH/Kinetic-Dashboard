@@ -23,7 +23,7 @@ import { playCue } from '../../tuning/runCues';
 import { getRunSettings, useRunBusy, useRunSettings } from '../../tuning/runSettings';
 import { clearChordTarget, setChordTarget } from '../../tuning/useGamepadRemote';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
-import { targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
+import { kineticFollower, targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
 import { analyzeRun, BRAKE_ROOM_HINT, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
 import { changeText, getProjectValue, projectForRun, targetKey, valueText } from './applyModel';
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
@@ -334,7 +334,7 @@ function TestCard({
 
   const manual = step.state === 'manual';
   const startable = !!info && step.state !== 'later' && !manual && test !== 'VALIDATE';
-  const kineticFeedback = test === 'FEEDBACK' && profile === 'kinetic';
+  const kineticFeedback = test === 'FEEDBACK' && kineticFollower(profile);
   // Road Runner 1.0's FEEDBACK runs through the team's own drive (OrderStep.follower "rr1"; DriveFollowTests.TeamFeedback).
   const teamFeedback = test === 'FEEDBACK' && step.follower === 'rr1';
   const gainInputs = kineticFeedback || teamFeedback;

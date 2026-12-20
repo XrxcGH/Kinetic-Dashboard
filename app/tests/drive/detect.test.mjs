@@ -212,11 +212,20 @@ test('a declaration of setOffsets alone is not a call anchor', () => {
   assert.equal(r.anchors['call:setOffsets'], undefined);
 });
 
-test('the template is detected (a later phase) and the Kinetic follower is used meanwhile', () => {
+test('the starter template is detected and tuned (item 9 S16), and the found line names its version', () => {
   const r = detectProfile({ gradle: [], sources: [AUTO], projectJson: PROJECT, templateJson: '[]' });
   assert.equal(r.detected, 'template');
-  assert.equal(r.profile, 'kinetic');
-  assert.ok(r.notes.some((n) => /Kinetic starter template: its tuning comes in a later version, so Drive Tuning starts in the Kinetic follower\./.test(n)));
+  assert.equal(r.profile, 'template');
+  assert.deepEqual(r.evidence, ['Found kinetic.template.json.']);
+  assert.ok(!r.notes.some((n) => /later version/.test(n)));
+  const named = detectProfile({ gradle: [], sources: [AUTO], projectJson: PROJECT, templateJson: '\uFEFF{"template": {"name": "Starter", "version": "2.1.0"}, "targets": []}' });
+  assert.equal(named.profile, 'template');
+  assert.deepEqual(named.evidence, ['Found kinetic.template.json (Starter 2.1.0).']);
+  // A map Kinetic cannot read is named and not used: the Kinetic follower is used instead.
+  const bad = detectProfile({ gradle: [], sources: [AUTO], projectJson: PROJECT, templateJson: '{"targets": 3}' });
+  assert.equal(bad.profile, 'kinetic');
+  assert.ok(!bad.candidates.some((c) => c.profile === 'template'));
+  assert.ok(bad.notes.some((n) => /^Found kinetic\.template\.json, but Kinetic cannot read it: .+ Drive Tuning does not use the starter template's map\.$/.test(n)));
 });
 
 test('a NextFTC drive config is detected (a later phase) ahead of Pedro 3, and Pedro 3 is used meanwhile', () => {

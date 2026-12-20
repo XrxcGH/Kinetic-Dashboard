@@ -263,7 +263,7 @@ test('the hub of each motor is shown and never written; "you changed this in cod
 test('the existing profiles are unchanged: the picker list, the built maps, and Pedro 3 projects without NextFTC', () => {
   assert.deepEqual(
     PROFILES.map((p) => [p.id, p.phase]),
-    [['pedro3', 1], ['pedro2', 1], ['rr1', 1], ['rr05', 1], ['kinetic', 1], ['measure', 1], ['template', 3], ['nextftc', 3]],
+    [['pedro3', 1], ['pedro2', 1], ['rr1', 1], ['rr05', 1], ['kinetic', 1], ['template', 1], ['measure', 1], ['nextftc', 3]],
   );
   assert.deepEqual(Object.keys(TARGET_MAPS).sort(), [...USABLE_PROFILES].sort());
   assert.deepEqual([...USABLE_PROFILES], ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure']);
