@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.kinetic.sim.fakes;
 
 /** Stand-in for Pedro Pathing's Encoder direction constants (synthetic): doubles, 1 and -1. */

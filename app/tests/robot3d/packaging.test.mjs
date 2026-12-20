@@ -72,6 +72,24 @@ test('the license notices ship as an extraResources folder for both platforms', 
   assert.ok(fs.existsSync(path.join(APP, entry.from)));
 });
 
+test('Kinetic is Apache-2.0: package.json, LICENSE, and NOTICE agree, and the app and robot library ship both', () => {
+  assert.equal(pkg.license, 'Apache-2.0');
+  const repo = path.join(APP, '..');
+  const license = fs.readFileSync(path.join(repo, 'LICENSE'), 'utf8');
+  const notice = fs.readFileSync(path.join(repo, 'NOTICE'), 'utf8');
+  assert.match(license, /Apache License\s+Version 2\.0, January 2004/);
+  assert.match(license, /END OF TERMS AND CONDITIONS/, 'the license text is complete');
+  assert.match(notice, /^Kinetic\nCopyright \d{4} /);
+  assert.match(notice, /Apache License, Version 2\.0/);
+  for (const name of ['LICENSE', 'NOTICE']) {
+    const entry = pkg.build.extraResources.find((r) => r.to === `licenses/${name}`);
+    assert.ok(entry, `the installer ships ${name}`);
+    assert.equal(path.resolve(APP, entry.from), path.join(repo, name));
+    const lib = path.join(repo, 'robot', 'src', 'com', 'kinetic', name);
+    assert.equal(fs.readFileSync(lib, 'utf8'), fs.readFileSync(path.join(repo, name), 'utf8'), `the robot library's ${name} matches`);
+  }
+});
+
 test('build-main.mjs keeps occt-import-js external and bundles the CAD worker', () => {
   const src = fs.readFileSync(path.join(APP, 'scripts', 'build-main.mjs'), 'utf8');
   assert.match(src, /external:\s*\[\s*'electron',\s*'occt-import-js'\s*\]/);
