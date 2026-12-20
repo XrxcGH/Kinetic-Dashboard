@@ -1,8 +1,11 @@
-// Settings > About: versions, what is connected, and updates.
+// Settings > About: versions, what is connected, and updates, with the Groundwork line at the foot (brand brief 4.6).
 import { PROTOCOL_VERSION } from '@shared/protocol';
+import { GROUNDWORK_URL } from '@shared/names';
 import { useRobot } from '../../robot/store';
 import { buildLabel } from '../../robot/selectors';
-import { isElectron } from '../../lib/ipc';
+import { isElectron, openExternal } from '../../lib/ipc';
+import { notify } from '../../components/toast';
+import { GroundworkEndorsement } from '../../components/brand/GroundworkMark';
 import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
 import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
@@ -73,6 +76,20 @@ export function AboutTab() {
         } icon={IC.download} wide>
         <UpdatesPanel />
       </Card>
+      <footer className="settings-about-foot">
+        <a
+          className="gw-endorse"
+          href={GROUNDWORK_URL}
+          title={GROUNDWORK_URL}
+          aria-label="A Groundwork Robotics project: groundworkrobotics.org, opens in your browser"
+          onClick={(e) => {
+            e.preventDefault();
+            openExternal(GROUNDWORK_URL, (err) => notify(String(err), 'err'));
+          }}
+        >
+          <GroundworkEndorsement />
+        </a>
+      </footer>
     </div>
   );
 }
