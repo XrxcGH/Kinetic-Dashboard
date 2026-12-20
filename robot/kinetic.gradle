@@ -136,3 +136,138 @@ tasks.configureEach { t ->
         t.dependsOn(kineticSnapshot)
     }
 }
+
+// ---- Run in simulator (Kinetic's FTC simulator) ------------------------------------------------------------------
+// The simulator runs this project's own compiled code on the laptop (Route O of the simulator spec): the normal debug
+// compile makes ordinary class files before Android's dexer runs, so nothing is compiled a second time and the code is
+// exactly what goes to the robot.  Both tasks are lazy: they configure only when asked for, so normal builds do not
+// slow down.
+//   kineticSimPrepare  compiles the debug build's Java (and Kotlin, when the project uses it), its resources and
+//                      assets, and writes build/kinetic-sim/launch.json: the class path, Android resources, and assets
+//                      the simulator loads.  The Kinetic app runs this task, then starts the simulator itself.
+//   kineticSim         the same, then starts the simulator from the command line:
+//                        gradlew :TeamCode:kineticSim -PkineticDesktopJar=<path to kinetic-desktop.jar>
+//                      Options (all optional): -PkineticSimPort=5810, -PkineticSimMode=realtime or lockstep, and
+//                      -PkineticMotorCatalog=<motorCatalog.json> (default: the one beside kinetic-desktop.jar).
+//                      The jar can also come from the KINETIC_DESKTOP_JAR environment variable.
+// The simulator reads TeamCode/kinetic-sim.json (the robot's physics) and TeamCode/kinetic-sim-robot.xml (its robot
+// configuration) when they exist, and keeps its robot storage in build/kinetic-sim/sdcard.  FIRST's SDK comes from
+// this project's own Gradle cache, never from Kinetic.
+plugins.withId('com.android.application') {
+    def simOut = layout.buildDirectory.dir('kinetic-sim')
+    def simModuleDir = projectDir
+    def simVariant = 'debug' // the variant a robot build installs, so the simulator runs what the robot runs
+    def simTask = { String prefix, String suffix -> prefix + 'Debug' + suffix }
+
+    // What the simulator loads, as lazy file collections (resolved only when a sim task runs).
+    def simInputs = { Task t ->
+        def javac = tasks.named(simTask('compile', 'JavaWithJavac'))
+        def kotlinName = simTask('compile', 'Kotlin')
+        def hasKotlin = tasks.names.contains(kotlinName)
+        def resources = tasks.named(simTask('process', 'Resources'))
+        def assets = tasks.named(simTask('merge', 'Assets'))
+        t.dependsOn(javac, resources, assets)
+        if (hasKotlin) t.dependsOn(kotlinName)
+
+        def classDirs = files(javac.flatMap { it.destinationDirectory })
+        if (hasKotlin) classDirs = classDirs + files(tasks.named(kotlinName).flatMap { it.destinationDirectory })
+        // The app's generated R classes: FIRST's own classes read them (com.qualcomm.robotcore.R$string and others).
+        def rJar = files(providers.provider {
+            def task = resources.get()
+            def jar = null
+            try {
+                jar = task.getRClassOutputJar().getOrNull()?.asFile
+            } catch (Exception ignored) {
+                jar = null // an Android plugin without this property: the folder below
+            }
+            if (jar == null) {
+                def dir = new File(simModuleDir, "build/intermediates/compile_and_runtime_not_namespaced_r_class_jar/${simVariant}")
+                jar = dir.isDirectory() ? fileTree(dir).matching { include '**/R.jar' }.files.find { true } : null
+            }
+            jar == null ? [] : [jar]
+        })
+        def runtime = configurations.getByName(simVariant + 'RuntimeClasspath').incoming.artifactView { v ->
+            v.attributes { a -> a.attribute(Attribute.of('artifactType', String), 'android-classes-jar') }
+            v.lenient(true)
+        }.files
+        def res = configurations.getByName(simVariant + 'RuntimeClasspath').incoming.artifactView { v ->
+            v.attributes { a -> a.attribute(Attribute.of('artifactType', String), 'android-res') }
+            v.lenient(true)
+        }.files
+        def ownRes = files(new File(simModuleDir, 'src/main/res')).filter { it.isDirectory() }
+        return [
+            classPath: classDirs + rJar + runtime,
+            values   : ownRes + res,
+            assets   : files(assets.flatMap { it.outputDir }),
+        ]
+    }
+
+    def simPrepare = tasks.register('kineticSimPrepare') {
+        group = 'kinetic'
+        description = 'Compiles the debug build and writes build/kinetic-sim/launch.json for Kinetic\'s simulator.'
+        def sim = simInputs(it)
+        def launchFile = simOut.map { it.file('launch.json') }
+        def moduleDir = simModuleDir
+        def root = rootDir
+        outputs.file(launchFile)
+        outputs.upToDateWhen { false } // cheap, and the class folders it names change in place
+        doLast {
+            def paths = { FileCollection c -> c.files.collect { it.absolutePath } }
+            def assetDirs = sim.assets.files.findAll { it.isDirectory() }
+            def ownAssets = new File(moduleDir, 'src/main/assets')
+            def info = new LinkedHashMap<String, Object>()
+            info.version = 1
+            info.project = root.absolutePath
+            info.module = moduleDir.absolutePath
+            info.classPath = paths(sim.classPath)
+            info.values = paths(sim.values)
+            info.assets = assetDirs ? assetDirs.first().absolutePath : (ownAssets.isDirectory() ? ownAssets.absolutePath : null)
+            File out = launchFile.get().asFile
+            out.parentFile.mkdirs()
+            out.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)), 'UTF-8')
+            logger.lifecycle("Kinetic: the simulator's launch file is ${out} (${info.classPath.size()} class path entries)")
+        }
+    }
+
+    tasks.register('kineticSim', JavaExec) {
+        group = 'kinetic'
+        description = 'Runs this project\'s OpModes in Kinetic\'s simulator on this laptop (-PkineticDesktopJar=<jar>).'
+        dependsOn(simPrepare)
+        def sim = simInputs(it)
+        def desktopPath = providers.gradleProperty('kineticDesktopJar').orElse(providers.environmentVariable('KINETIC_DESKTOP_JAR')).orElse('')
+        def catalogPath = providers.gradleProperty('kineticMotorCatalog').orElse('')
+        def port = providers.gradleProperty('kineticSimPort').orElse('5810')
+        def mode = providers.gradleProperty('kineticSimMode').orElse('realtime')
+        def moduleDir = simModuleDir
+        def storage = simOut.map { it.dir('sdcard') }
+        // Kinetic's desktop classes first: they stand in for the SDK classes that need Android.
+        classpath = files(desktopPath.map { it ? [it] : [] }) + sim.classPath
+        mainClass = 'com.kinetic.desktop.host.HostMain'
+        workingDir = moduleDir
+        standardInput = System.in
+        argumentProviders.add({
+            def jar = desktopPath.get()
+            def args = ['--root', storage.get().asFile.absolutePath, '--port', port.get(), '--mode', mode.get()]
+            def assetDirs = sim.assets.files.findAll { it.isDirectory() }
+            if (assetDirs) args += ['--assets', assetDirs.first().absolutePath]
+            def values = sim.values.files.collect { it.absolutePath }
+            if (values) args += ['--values', values.join(File.pathSeparator)]
+            def xml = new File(moduleDir, 'kinetic-sim-robot.xml')
+            if (xml.isFile()) args += ['--config', xml.absolutePath]
+            def simFile = new File(moduleDir, 'kinetic-sim.json')
+            if (simFile.isFile()) {
+                def catalog = catalogPath.get() ?: (jar ? new File(new File(jar).parentFile, 'motorCatalog.json').absolutePath : '')
+                args += ['--sim-file', simFile.absolutePath]
+                if (catalog && new File(catalog).isFile()) args += ['--motor-catalog', catalog]
+            }
+            return args
+        } as CommandLineArgumentProvider)
+        doFirst {
+            def jar = desktopPath.get()
+            if (!jar || !new File(jar).isFile()) {
+                throw new GradleException('Kinetic\'s simulator was not found. Use Run in simulator in the Kinetic app, or pass ' +
+                    '-PkineticDesktopJar=<path to kinetic-desktop.jar> (it is in the Kinetic app\'s robot-desktop folder).')
+            }
+        }
+    }
+}

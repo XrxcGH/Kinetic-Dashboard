@@ -136,7 +136,9 @@ test('Run sim in the main process: an argument list, no shell, the project folde
   const src = read('electron/ipc/simRun.ts');
   assert.doesNotMatch(src, /shell:\s*true/);
   assert.doesNotMatch(src, /\bexec(Sync)?\(/);
-  assert.match(src, /spawn\(launch\.cmd, launch\.args, \{\s*cwd: dir,/);
+  // the 3D Field's command and FS6's Run in simulator share launchRun (one run slot, Stop, and output)
+  assert.match(src, /launchRun\(r, launch\.cmd, launch\.args, dir, /);
+  assert.match(src, /const child = spawn\(cmd, args, \{\s*cwd,/);
   assert.match(src, /args: \['\/d', '\/c', script, \.\.\.rest\]/, 'cmd.exe runs the .bat with the arguments as items');
   assert.match(src, /if \(!SIM_CMD_ARG_RE\.test\(a\)\) throw/, 'cmd.exe arguments are plain words');
   assert.match(src, /viaCmd\('\.\\\\gradlew\.bat'\)/);

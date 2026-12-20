@@ -11,15 +11,18 @@
 #      robot/desktop/test against the desktop SDK FIRST on the classpath, then FIRST's jars, the way the simulator
 #      loads them (the desktop SDK shadows a real class of the same name).
 #   5. Compiles the OpMode host (robot/desktop/host/src) and its tests (robot/desktop/host/test).
-#   6. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
+#   6. Packs the desktop jar the app ships for Run in simulator (out/dist, see below), with no FIRST class in it.
+#   7. Runs every *Test class under robot/desktop/test and robot/desktop/host/test with JUnit 4 (from the Gradle cache,
 #      as robot/test does).
 # Quiet: the full log is robot/desktop/out/test.log, and the last line is OK or FAIL.
-# Usage: .\build.ps1 [-Verbose] [-SdkVersion 12.0.0]
+# Usage: .\build.ps1 [-Verbose] [-SdkVersion 12.0.0] [-JarOnly]
+# -JarOnly stops after step 6 (the release jobs use it; the tests run in CI).
 # KINETIC_DESKTOP_LIB_JARS (optional): library jars, separated by ';' (for example a project's Pedro Pathing, NextFTC,
 # or Sloth jars). The drift tests scan them for references into the desktop SDK and check the desktop SDK's library
 # replacements against them, and the tests run with them on the class path, as a team's code does.
 [CmdletBinding()]
-param([string]$SdkVersion = $(if ($env:KINETIC_FTC_SDK_VERSION) { $env:KINETIC_FTC_SDK_VERSION } else { '12.0.0' }))
+param([string]$SdkVersion = $(if ($env:KINETIC_FTC_SDK_VERSION) { $env:KINETIC_FTC_SDK_VERSION } else { '12.0.0' }),
+    [switch]$JarOnly)
 $ErrorActionPreference = 'Stop'
 $verbose = $PSBoundParameters.ContainsKey('Verbose')
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -133,7 +136,7 @@ if ($threeten) { $sdkJars += $threeten }
 $sdkCp = $sdkJars -join ';'
 $testCp = "$junit;$hamcrest"
 
-foreach ($d in 'r-src', 'r', 'config', 'physics', 'sdk', 'fixtures', 'kinetic', 'test', 'host', 'host-test', 'sim-root') {
+foreach ($d in 'r-src', 'r', 'config', 'physics', 'sdk', 'fixtures', 'kinetic', 'test', 'host', 'host-test', 'sim-root', 'dist') {
     $p = Join-Path $out $d
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
     New-Item -ItemType Directory -Force $p | Out-Null
@@ -216,6 +219,39 @@ if (-not (Invoke-Javac 'host' (Join-Path $here 'host\src') $hostOut "$sdkOut;$ph
 if (-not (Invoke-Javac 'host-test' (Join-Path $here 'host\test') $hostTestOut "$hostOut;$testOut;$sdkOut;$physicsOut;$configOut;$fixturesOut;$rOut;$sdkCp;$testCp")) {
     Show-LogTail
     Stop-Build "the OpMode host tests did not compile (log: $log)"
+}
+
+# ---- the desktop jar for Run in simulator (the app ships out/dist in its robot-desktop folder)
+# kinetic-desktop.jar: the configuration reader, Kinetic's physics (with Kinetic's own Json and SimHandler, which load
+# ahead of a project's copy), the desktop SDK, and the host; never a FIRST class (those come from the team's own Gradle
+# cache).  motorCatalog.json: the catalog the sim file's motors name.  kinetic-desktop.json: the library version the jar
+# was built from (the app warns when a project's copy differs), the SDK version, and the Android classes the desktop SDK
+# stands in for (the app's unsupported-code report lists files that use any other Android class).
+$dist = Join-Path $out 'dist'
+$desktopJar = Join-Path $dist 'kinetic-desktop.jar'
+Add-Content -Encoding UTF8 $log "== jar $desktopJar"
+$ErrorActionPreference = 'Continue'
+& $jar --create --file $desktopJar -C $configOut . -C $physicsOut . -C $sdkOut . -C $hostOut . 2>&1 |
+    ForEach-Object { "$_" } | Add-Content -Encoding UTF8 $log
+$rc = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($rc -ne 0) { Show-LogTail; Stop-Build "the desktop jar could not be written (log: $log)" }
+Copy-Item (Join-Path (Split-Path -Parent $robotDir) 'app\shared\motorCatalog.json') (Join-Path $dist 'motorCatalog.json')
+$core = Get-Content (Join-Path $robotDir 'src\com\kinetic\core\KineticCore.java') -Raw
+$libVersion = if ($core -match 'public\s+static\s+final\s+String\s+VERSION\s*=\s*"([^"]+)"') { $Matches[1] } else { '' }
+$androidRoot = Join-Path $sdkOut 'android'
+$android = @(Get-ChildItem $androidRoot -Filter *.class -File -Recurse | Where-Object { $_.Name -notmatch '\$' } |
+    ForEach-Object { 'android.' + (($_.FullName.Substring($androidRoot.Length + 1) -replace '\.class$', '') -replace '[\\/]', '.') } |
+    Sort-Object)
+$info = [ordered]@{ format = 1; kineticVersion = $libVersion; ftcSdk = $SdkVersion; jar = 'kinetic-desktop.jar';
+    motorCatalog = 'motorCatalog.json'; android = $android }
+# LF and no byte order mark, as build.sh writes it
+$json = ($info | ConvertTo-Json -Depth 3) -replace "`r`n", "`n"
+[System.IO.File]::WriteAllText((Join-Path $dist 'kinetic-desktop.json'), $json + "`n", (New-Object System.Text.UTF8Encoding $false))
+if ($JarOnly) {
+    Write-Output "desktop jar: $desktopJar"
+    Write-Output 'OK'
+    exit 0
 }
 
 $testDir = Join-Path $here 'test'

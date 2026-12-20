@@ -7,7 +7,7 @@ The page has three parts:
 | Part | Tabs |
 |---|---|
 | **Project** | **Overview** (the folder, Git status, the library, and editors), **History** (branches and commits), and the three ways to get code: **Folder**, **GitHub**, and **Robot**. |
-| **Build & Deploy** | **Build**, **Deploy**, and **Commit**. The Commit tab shows how many files changed. |
+| **Build & Deploy** | **Build**, **Simulator**, **Deploy**, and **Commit**. The Commit tab shows how many files changed. |
 | **Output** | The steps of Build & Deploy and the live console of every build, install, and clone, whichever tab is open. |
 
 ## Choose the project
@@ -52,6 +52,24 @@ Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./grad
 - **gradlew is not executable:** a project copied from a zip file or a USB stick often loses the "executable" mark on `gradlew`. Kinetic then runs it with `/bin/sh` and says so in the console; to fix it for good, run `chmod +x gradlew` in the project folder.
 - **gradlew has Windows line endings:** a project copied from a Windows laptop can have them. Kinetic then starts the Gradle wrapper with Java directly (the same thing `gradlew` does) and says so in the console.
 - **Open in Android Studio** and **Open in VS Code** open the apps in `/Applications` (or `~/Applications`).
+
+## Run in simulator
+
+The **Simulator** tab runs your team's own code on this laptop, with no robot: the same `TeamCode`, built by the same Gradle, drives a simulated robot on the field. A bar at the top of every page says **Simulator** while Kinetic is connected to it, so nobody mistakes it for the robot.
+
+1. **Set up the simulated robot** once (the tab offers it when the project has none): the drive, its motors, and the sensors your code reads. It is saved in `TeamCode/kinetic-sim.json` and committed with the code. Without it the OpModes run, but nothing moves.
+2. Press **Run in simulator**. Kinetic builds the project for the simulator (the Output card shows the build), starts it with the JDK chosen on the **Build** tab, and connects to it. Offline builds work as on the **Build** tab.
+3. The tab says which port the simulated robot answers on and how many OpModes it found. **Open the Drive Station**, pick an OpMode, and press **INIT** and **START** as on the robot. To drive with a controller, choose **Controller** in the gamepad panel and press **Enable**: the controllers plugged into this laptop become `gamepad1` and `gamepad2`.
+4. **Stop simulator** (on the tab or in the bar) ends the simulator and everything it started.
+
+Before it runs, the tab lists the files that use code the simulator does not run yet: EasyOpenCV and OpenCV pipelines, and Android classes it does not have. VisionPortal and Limelight code runs but sees nothing yet. OpModes in other files run as usual. The simulator answers on port 5810 (or 5812, 5814, and so on when another program has it), and FTC Dashboard, when the project uses it, on port 8080. When 8080 is in use, the simulator runs without FTC Dashboard and the Output card says so.
+
+- **This project's kinetic.gradle has no simulator tasks yet:** press **Update Kinetic in this project**, which also updates the robot library.
+- **This project has an older Kinetic:** the simulator was built with the app's Kinetic, so the project's Kinetic code may behave differently. Updating Kinetic in this project fixes it.
+- **A stuck OpMode:** as on a robot, an OpMode that does not stop when asked ends the run; the message names it.
+- **The 3D Field's Run sim:** one simulator runs at a time, so stop that run before you press **Run in simulator**.
+
+The simulated robot's files (what the code writes to `/sdcard`) are kept in `TeamCode/build/kinetic-sim/sdcard`, which a Gradle clean removes. Kinetic adds two Gradle tasks to the project for this: `kineticSimPrepare` (what the app runs) and `kineticSim`, which runs the simulator from Gradle when you pass the simulator's file with `-PkineticDesktopJar=…`.
 
 ## Deploy
 

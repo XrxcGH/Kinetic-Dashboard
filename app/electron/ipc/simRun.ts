@@ -9,18 +9,30 @@
 // - When the run ends, the newest .wpilog that appeared in the log folder after the start is its "Last sim run".
 // - probe() asks localhost for /api/info, so the page can light its Sim chip without a renderer request that fails
 //   loudly in the console every few seconds.
+// - ftcSim.* (FS6 Run in simulator) uses the same run slot, Stop, and output: after the Code page has run the project's
+//   kineticSimPrepare task (the normal debug compile, through build.start), start() runs Kinetic's simulator host with
+//   the app's desktop jar first on the class path, then the team's classes, R.jar, and runtime jars from the launch file
+//   (shared/ftcSim.ts), on free ports.  The host's report lines become the status's `ftc` state and readable output.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { app } from 'electron';
 import {
-  checkSimLogDir, isGradleWrapperArg, pickSimRunLog, SIM_CMD_ARG_RE, SIM_OUTPUT_LINES, type SimRunLog, type SimRunStart, type SimRunStatus,
+  checkSimLogDir, isGradleWrapperArg, pickSimRunLog, SIM_CMD_ARG_RE, SIM_OUTPUT_LINES, type FtcSimCheck, type FtcSimStart, type SimRunLog,
+  type SimRunStart, type SimRunStatus,
 } from '../../shared/ipc';
+import {
+  applyHostEvent, argFileText, DESKTOP_INFO_FILE, FTC_SIM_ARGS_REL, FTC_SIM_LAUNCH_REL, FTC_SIM_STORAGE_REL, gradleHasSim, hostArgs,
+  hostEventText, KINETIC_CORE_REL, libraryMismatch, libraryVersionOf, newHostState, parseDesktopInfo, parseHostLine, parseLaunch, pickPorts, scanUnsupported, SIM_KINETIC_PORTS,
+  SIM_WEB_PORT, TEAMCODE_SOURCE_RELS, unsupportedLines, type DesktopInfo, type FtcSimHostState,
+} from '../../shared/ftcSim';
+import { SIM_CONFIG_REL, SIM_ROBOT_XML_REL } from '../../shared/simConfig';
 import { DEFAULT_PORT, FALLBACK_PORT } from '../../shared/protocol';
 import { detectTools } from './tools';
-import { absPath, errText, exists, isDir, isWin, killTree, spawnEnv, type Handler } from './util';
+import { absPath, errText, exists, isDir, isWin, killTree, readTextSafe, spawnEnv, type Handler } from './util';
 
 interface Run {
   child: ChildProcess | null;
@@ -36,6 +48,8 @@ interface Run {
   lastLog: SimRunLog | null;
   tail: string[];
   partial: string;
+  /** A Run in simulator run: the host's reports so far. */
+  ftc: FtcSimHostState | null;
 }
 
 let run: Run | null = null;
@@ -53,13 +67,22 @@ function status(): SimRunStatus {
     stopped: run.stopped,
     error: run.error,
     lastLog: run.lastLog,
+    ...(run.ftc ? { ftc: run.ftc } : {}),
   };
 }
 
 function push(r: Run, chunk: string, end = false) {
   const parts = (r.partial + chunk).split(/\r\n|\n|\r/);
   r.partial = end ? '' : (parts.pop() ?? '');
-  for (const p of parts) if (p || end) r.tail.push(p);
+  for (const p of parts) {
+    // the simulator host's reports update its state and show as one readable line (topic reports show nothing)
+    const e = r.ftc ? parseHostLine(p) : null;
+    if (r.ftc && e) {
+      r.ftc = applyHostEvent(r.ftc, e);
+      const text = hostEventText(e);
+      if (text) r.tail.push(text);
+    } else if (p || end) r.tail.push(p);
+  }
   if (r.tail.length > SIM_OUTPUT_LINES) r.tail.splice(0, r.tail.length - SIM_OUTPUT_LINES);
 }
 
@@ -158,8 +181,14 @@ function start(optsArg: unknown): SimRunStatus {
 
   const r: Run = {
     child: null, dir, argv, logDir: log.dir, startedAt: Date.now(), endedAt: null, exitCode: null, stopped: false, error: null,
-    lastLog: null, tail: [], partial: '',
+    lastLog: null, tail: [], partial: '', ftc: null,
   };
+  return launchRun(r, launch.cmd, launch.args, dir, runEnv(launch.gradle));
+}
+
+/** Starts a run's process in the run slot: output into its tail, its end into the status. */
+function launchRun(r: Run, cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): SimRunStatus {
+  const argv = r.argv;
   run = r;
   let finished = false;
   const finish = (code: number, error: string | null) => {
@@ -169,18 +198,20 @@ function start(optsArg: unknown): SimRunStatus {
     r.child = null;
     r.exitCode = code;
     if (error && !r.stopped) r.error = error;
+    if (r.ftc && r.ftc.phase !== 'stopped') r.ftc = { ...r.ftc, phase: 'stopped' };
     void findLog(r).then((l) => {
       r.lastLog = l;
       r.endedAt = Date.now();
     });
   };
   try {
-    const child = spawn(launch.cmd, launch.args, {
-      cwd: dir,
-      env: runEnv(launch.gradle),
+    const child = spawn(cmd, args, {
+      cwd,
+      env,
       windowsHide: true,
       detached: !isWin, // its own process group, so Stop ends the whole tree
-      stdio: ['ignore', 'pipe', 'pipe'],
+      // the simulator host reads commands on standard input and stops at its end: keep it open
+      stdio: [r.ftc ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
     r.child = child;
     r.pid = child.pid;
@@ -251,6 +282,148 @@ async function probe(): Promise<number | null> {
   return null;
 }
 
+// ------------------------------------------------------------------------------------------------ Run in simulator (FS6)
+
+/**
+ * The app's simulator files: robot/desktop/out/dist in a development build (robot/desktop/build.ps1 or build.sh writes
+ * it), the installer's robot-desktop folder, or KINETIC_DESKTOP_DIR.
+ */
+function desktopDir(): string {
+  if (process.env.KINETIC_DESKTOP_DIR) return process.env.KINETIC_DESKTOP_DIR;
+  return app.isPackaged ? path.join(process.resourcesPath, 'robot-desktop') : path.join(__dirname, '..', '..', 'robot', 'desktop', 'out', 'dist');
+}
+
+function readDesktop(): { dir: string; info: DesktopInfo } | { error: string } {
+  const dir = desktopDir();
+  const text = readTextSafe(path.join(dir, DESKTOP_INFO_FILE));
+  if (text == null) {
+    return {
+      error: app.isPackaged
+        ? 'This copy of Kinetic has no simulator files. Reinstall Kinetic.'
+        : `No simulator build in ${dir}. Run robot/desktop/build.ps1 (or build.sh) first.`,
+    };
+  }
+  const info = parseDesktopInfo(text);
+  if ('error' in info) return info;
+  if (!exists(path.join(dir, info.jar))) return { error: `The simulator jar is missing from ${dir}. Reinstall Kinetic.` };
+  return { dir, info };
+}
+
+/** Project-relative path ('/'-separated) to an absolute one. */
+const inProject = (dir: string, rel: string) => path.join(dir, ...rel.split('/'));
+
+/** The project's Kinetic library version (its KineticCore.VERSION), or null without the library. */
+const projectLibrary = (dir: string) => libraryVersionOf(readTextSafe(inProject(dir, KINETIC_CORE_REL)));
+
+/** TeamCode's Java and Kotlin sources (at most MAX_SCAN_FILES files of at most 1 MB each), for the report. */
+const MAX_SCAN_FILES = 4000;
+async function teamSources(dir: string): Promise<{ path: string; text: string }[]> {
+  const out: { path: string; text: string }[] = [];
+  const walk = async (abs: string, rel: string): Promise<void> => {
+    if (out.length >= MAX_SCAN_FILES) return;
+    const entries = await fsp.readdir(abs, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (out.length >= MAX_SCAN_FILES) return;
+      const childAbs = path.join(abs, e.name);
+      const childRel = `${rel}/${e.name}`;
+      if (e.isDirectory()) await walk(childAbs, childRel);
+      else if (e.isFile() && /\.(java|kt)$/i.test(e.name)) {
+        const st = await fsp.stat(childAbs).catch(() => null);
+        if (!st || st.size > 1024 * 1024) continue;
+        const text = await fsp.readFile(childAbs, 'utf8').catch(() => null);
+        if (text != null) out.push({ path: childRel, text });
+      }
+    }
+  };
+  for (const rel of TEAMCODE_SOURCE_RELS) await walk(inProject(dir, rel), rel);
+  return out;
+}
+
+async function ftcCheck(dirArg: unknown): Promise<FtcSimCheck> {
+  const dir = absPath(dirArg, 'The project folder');
+  const desktop = readDesktop();
+  const gradleText = readTextSafe(inProject(dir, 'TeamCode/kinetic.gradle'));
+  const android = 'error' in desktop ? [] : desktop.info.android;
+  const library = projectLibrary(dir);
+  return {
+    desktop: 'error' in desktop ? null : { jar: path.join(desktop.dir, desktop.info.jar), kineticVersion: desktop.info.kineticVersion, ftcSdk: desktop.info.ftcSdk },
+    desktopError: 'error' in desktop ? desktop.error : null,
+    gradle: gradleText == null ? 'missing' : gradleHasSim(gradleText) ? 'ok' : 'old',
+    simFile: exists(inProject(dir, SIM_CONFIG_REL)),
+    robotXml: exists(inProject(dir, SIM_ROBOT_XML_REL)),
+    unsupported: 'error' in desktop ? [] : scanUnsupported(await teamSources(dir), android),
+    projectLibrary: library,
+    libraryMismatch: 'error' in desktop ? null : libraryMismatch(library, desktop.info.kineticVersion || null),
+  };
+}
+
+/** true when nothing on this laptop listens on the port (all interfaces, as Kinetic's server binds). */
+function portFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.listen({ port, exclusive: true }, () => srv.close(() => resolve(true)));
+  });
+}
+
+async function ftcStart(optsArg: unknown): Promise<SimRunStatus> {
+  if (run && run.endedAt == null) throw new Error('A sim run is already running. Stop it first.');
+  if (!optsArg || typeof optsArg !== 'object') throw new Error('Simulator options are missing.');
+  const opts = optsArg as FtcSimStart;
+  const dir = absPath(opts.dir, 'The project folder');
+  if (!isDir(dir)) throw new Error(`The project folder was not found: ${dir}`);
+  const mode = opts.mode === 'lockstep' ? 'lockstep' : 'realtime';
+  const desktop = readDesktop();
+  if ('error' in desktop) throw new Error(desktop.error);
+  const launchText = readTextSafe(inProject(dir, FTC_SIM_LAUNCH_REL));
+  if (launchText == null) throw new Error('The project has not been built for the simulator yet. Run in simulator builds it first.');
+  const launch = parseLaunch(launchText);
+  if ('error' in launch) throw new Error(launch.error);
+  const jdk = opts.jdk ? absPath(opts.jdk, 'The JDK folder') : detectTools().recommendedJdk;
+  if (!jdk || !isDir(jdk)) throw new Error('No JDK found. Install JDK 17 (for example Eclipse Temurin 17), then press Refresh.');
+  const java = path.join(jdk, 'bin', isWin ? 'java.exe' : 'java');
+  if (!exists(java)) throw new Error(`${java} was not found. Choose another JDK on the Build tab.`);
+
+  const free = new Map<number, boolean>();
+  for (const p of [...SIM_KINETIC_PORTS, SIM_WEB_PORT]) free.set(p, await portFree(p));
+  const ports = pickPorts((p) => free.get(p) === true);
+  if ('error' in ports) throw new Error(ports.error);
+  if (run && run.endedAt == null) throw new Error('A sim run is already running. Stop it first.'); // started while the ports were checked
+
+  const simFile = inProject(dir, SIM_CONFIG_REL);
+  const robotXml = inProject(dir, SIM_ROBOT_XML_REL);
+  const catalog = path.join(desktop.dir, desktop.info.motorCatalog);
+  const args = hostArgs({
+    jar: path.join(desktop.dir, desktop.info.jar),
+    launch,
+    sep: path.delimiter,
+    root: inProject(dir, FTC_SIM_STORAGE_REL),
+    port: ports.port,
+    fallbackPort: ports.fallbackPort,
+    webPort: ports.webPort,
+    mode,
+    config: exists(robotXml) ? robotXml : null,
+    simFile: exists(simFile) ? simFile : null,
+    motorCatalog: exists(catalog) ? catalog : null,
+  });
+  const argFile = inProject(dir, FTC_SIM_ARGS_REL);
+  await fsp.mkdir(path.dirname(argFile), { recursive: true });
+  await fsp.writeFile(argFile, argFileText(args), 'utf8');
+
+  const notes = [...ports.notes];
+  const mismatch = libraryMismatch(projectLibrary(dir), desktop.info.kineticVersion || null);
+  if (mismatch) notes.push(mismatch);
+  const unsupported = unsupportedLines(scanUnsupported(await teamSources(dir), desktop.info.android));
+  // checked again with no wait before the run takes the slot: another start may have begun during the waits above
+  if (run && run.endedAt == null) throw new Error('A sim run is already running. Stop it first.');
+  hookQuit();
+  const r: Run = {
+    child: null, dir, argv: [java, `@${argFile}`], logDir: '', startedAt: Date.now(), endedAt: null, exitCode: null, stopped: false,
+    error: null, lastLog: null, tail: [...notes, ...unsupported], partial: '', ftc: newHostState(notes),
+  };
+  return launchRun(r, java, [`@${argFile}`], launch.module, spawnEnv({ ...process.env, JAVA_HOME: jdk }));
+}
+
 export const simRunHandlers = {
   'simRun.start': (opts) => start(opts),
   'simRun.stop': () => stop(),
@@ -260,4 +433,6 @@ export const simRunHandlers = {
     return run ? run.tail.slice(-n) : [];
   },
   'simRun.probe': () => probe(),
+  'ftcSim.check': (dir) => ftcCheck(dir),
+  'ftcSim.start': (opts) => ftcStart(opts),
 } satisfies Record<string, Handler>;

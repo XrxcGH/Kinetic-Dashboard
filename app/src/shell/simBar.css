@@ -1,0 +1,31 @@
+/* Sim bar (shell/SimBar.tsx): a strip under the connection bar while connected to a simulator, like the competition
+   banner.  Tokens only, each with a fallback: --text on the info soft fill (AA in both themes); it wraps on narrow
+   windows instead of being cut. */
+.sim-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1, 4px) var(--space-3, 12px);
+  min-width: 0;
+  padding: 6px var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  background: var(--info-soft, var(--panel-2));
+  color: var(--text);
+}
+.sim-bar-mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--info, var(--accent));
+}
+.sim-bar-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sim-bar .btn {
+  flex: none;
+}

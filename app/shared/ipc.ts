@@ -7,6 +7,7 @@
 
 import type { FrameMode, WindowKeyAction } from './titlebar';
 import type { DsSide } from './windowFit';
+import type { FtcSimHostState, UnsupportedFile } from './ftcSim';
 
 export type { FrameMode, WindowKeyAction } from './titlebar';
 export type { DsSide } from './windowFit';
@@ -1520,6 +1521,8 @@ export interface SimRunStatus {
   error: string | null;
   /** The run's log (set when it ends and a new .wpilog is in the log folder). */
   lastLog: SimRunLog | null;
+  /** A Run in simulator run (ftcSim.start): what Kinetic's simulator host reported.  Absent for a project's sim command. */
+  ftc?: FtcSimHostState;
 }
 
 export interface KineticNativeApi {
@@ -1533,6 +1536,44 @@ export interface KineticNativeApi {
     output(lines?: number): Promise<string[]>;
     /** The local port where a Kinetic host answers /api/info (5810, then 5812), or null. */
     probe(): Promise<number | null>;
+  };
+}
+
+// --- ftcsim-fs6 --- (FTC-SIM-SPEC FS6 Run in simulator; electron/ipc/simRun.ts, the same runner and one-run rule as
+// simRun.*, so status, stop, and output are simRun's.)  The page first runs the project's Gradle task
+// kineticSimPrepare (shared/ftcSim.ts FTC_SIM_TASK) through build.start, which compiles the normal debug build and writes
+// the launch file; ftcSim.start then starts Kinetic's simulator host on it with the app's desktop jar, on free ports.
+
+/** What Run in simulator needs, checked before it runs. */
+export interface FtcSimCheck {
+  /** The app's simulator files (null with `desktopError` when this copy of Kinetic has none). */
+  desktop: { jar: string; kineticVersion: string; ftcSdk: string } | null;
+  desktopError: string | null;
+  /** TeamCode/kinetic.gradle: missing, an older copy without the simulator tasks, or ready. */
+  gradle: 'missing' | 'old' | 'ok';
+  /** TeamCode/kinetic-sim.json and TeamCode/kinetic-sim-robot.xml exist. */
+  simFile: boolean;
+  robotXml: boolean;
+  /** Files that use what the simulator does not run yet (EasyOpenCV, OpenCV, an Android class) or runs without results. */
+  unsupported: UnsupportedFile[];
+  /** The project's Kinetic library version, and the sentence when it is not the simulator's. */
+  projectLibrary: string | null;
+  libraryMismatch: string | null;
+}
+
+export interface FtcSimStart {
+  dir: string;
+  /** JAVA_HOME (default: the recommended JDK). */
+  jdk?: string;
+  /** realtime (default) or lockstep. */
+  mode?: 'realtime' | 'lockstep';
+}
+
+export interface KineticNativeApi {
+  ftcSim: {
+    check(dir: string): Promise<FtcSimCheck>;
+    /** Starts the simulator on the launch file kineticSimPrepare wrote (rejects while any sim run is running). */
+    start(opts: FtcSimStart): Promise<SimRunStatus>;
   };
 }
 
