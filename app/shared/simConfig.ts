@@ -779,12 +779,21 @@ function kindWords(kinds: readonly SimDeviceKind[]): string {
   return `${/^[aeioI]/.test(words[0]) ? 'an' : 'a'} ${words.join(' or ')}`;
 }
 
+/** I2C devices the simulator models without a sim file entry (FS7 sensors and the hub IMUs), by tag: what each reads. */
+const SIMULATED_I2C: Readonly<Record<string, string>> = {
+  REV_VL53L0X_RANGE_SENSOR: 'measures the distance to the wall or object it faces',
+  RevColorSensorV3: 'reads the floor under it, or what it faces',
+  LynxColorSensor: 'reads the floor under it, or what it faces',
+  ControlHubImuBHI260AP: 'turns with the robot, mounted logo up, USB forward',
+  LynxEmbeddedIMU: 'turns with the robot, mounted logo up, USB forward',
+};
+
 /** What drives or reads one configured device in the simulator. */
 export interface SimBinding {
   device: string;
   kind: SimDeviceRef['kind'];
-  /** drivetrain, mechanism, free (a motor with no load), servo, limit (a limit switch), imu, odometry, encoder, or inert. */
-  to: 'drivetrain' | 'mechanism' | 'free' | 'servo' | 'limit' | 'imu' | 'odometry' | 'inert';
+  /** drivetrain, mechanism, free (a motor with no load), servo, limit (a limit switch), imu, odometry, sensor, or inert. */
+  to: 'drivetrain' | 'mechanism' | 'free' | 'servo' | 'limit' | 'imu' | 'odometry' | 'sensor' | 'inert';
   /** The mechanism's name, or a short note ("reads zeros until distance sensors are simulated"). */
   detail: string;
 }
@@ -847,6 +856,7 @@ export function checkSimBindings(c: SimConfigFile, devices: readonly SimDeviceRe
       case 'i2c':
         if (c.imu?.device === d.name) return b('imu');
         if (odoDevice === d.name) return b('odometry');
+        if (ownValue(SIMULATED_I2C, d.tag)) return b(d.tag === 'ControlHubImuBHI260AP' || d.tag === 'LynxEmbeddedIMU' ? 'imu' : 'sensor', ownValue(SIMULATED_I2C, d.tag));
         return b('inert', 'reads zeros until this sensor type is simulated');
       case 'webcam':
       case 'ethernet':

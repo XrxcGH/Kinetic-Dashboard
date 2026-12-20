@@ -153,6 +153,7 @@ const BINDING_LABELS: Record<SimBinding['to'], string> = {
   limit: 'Limit switch',
   imu: 'IMU',
   odometry: 'Odometry',
+  sensor: 'Sensor',
   inert: 'Inert',
 };
 const PROVENANCE_WORDS: Record<string, string> = { measured: 'measured', datasheet: 'datasheet', estimated: 'estimated' };
