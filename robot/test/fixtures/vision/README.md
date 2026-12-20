@@ -5,8 +5,9 @@ This folder is the only copy: the Java estimator tests and the app's TypeScript 
 same way the Auto Builder tests read `robot/test/fixtures/auto`. Every value is made up. No team code, no measured
 field CAD, and no official tag layout went into them, so they work the same for any FTC team.
 
-Do not edit the JSON by hand. `robot/test/com/kinetic/vision/VisionFixtureGen.java` writes every file, and
-`VisionFixturesTest` fails if a file differs from what the generator writes.
+Do not edit the JSON by hand. `robot/test/com/kinetic/vision/VisionFixtureGen.java` writes every fixture file, and
+`VisionFixturesTest` fails if a file differs from what the generator writes. The one other file,
+`parity-expected.json`, is the Java estimator's replay of every fixture (see "Parity" below).
 
 ## Regenerate
 
@@ -86,3 +87,18 @@ A frame with an intent fails that one gate by a clear margin and passes every ot
 order the estimator checks its gates in never changes the decision. `VisionFixturesTest` checks this from the rows
 alone. Two notes on its rules: `JUMP` is checked against the odometry pose at capture time, and a `TOO_OLD_FOR_BUFFER`
 frame is older than both `bufferSeconds` and a ring buffer of `100 × bufferSeconds` loops.
+
+## Parity
+
+`parity-expected.json` holds what `KineticPoseEstimator` does with every fixture, for the app's TypeScript port
+(`app/src/tuning/poseFusion.ts`): a SHADOW replay (reason codes, counts, the fused pose after each loop, and each
+frame's innovation and d² when it reaches the JUMP check) and an APPLY replay with a team that calls
+`setPose(fused)` on every correction. `robot/test/com/kinetic/KineticPoseEstimatorParityTest.java` writes it and fails
+when it no longer matches the estimator; `app/tests/vision/poseFusion.test.mjs` fails when the port does not match it
+(values within 1e-6). After a change to the estimator math, run the library tests once, then:
+
+```powershell
+java -cp robot/test/out com.kinetic.KineticPoseEstimatorParityTest robot/test/fixtures/vision
+```
+
+and update the port until the app test passes.

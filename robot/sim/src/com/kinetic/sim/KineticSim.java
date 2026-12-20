@@ -41,6 +41,7 @@ import com.kinetic.sim.DemoConstants.Shooter;
 import com.kinetic.sim.DemoConstants.Vision;
 import com.kinetic.sim.physics.ArmPlant;
 import com.kinetic.sim.physics.BatteryModel;
+import com.kinetic.sim.physics.OdometryErrorModel; // v3-simodo
 import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.ElevatorPlant;
 import com.kinetic.sim.physics.FlywheelLoad;
@@ -99,6 +100,7 @@ import java.util.zip.ZipOutputStream;
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
  * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout FILE]
  * [--no-fake-limelight] [--headless] [--speed max|N] [--physics-flywheel]
+ * [--odometry-error off|calibrated|typical|rough]
  *
  * <p>Simulated camera ({@link SimCamera}, the "Limelight 3A (estimate)" preset): through the Limelight handle it adds
  * {@code Limelight/det/*}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline}, {@code imageW}, {@code imageH}, and
@@ -137,6 +139,12 @@ import java.util.zip.ZipOutputStream;
  * a positional wrist servo, a launcher flywheel, and a turret on a slip ring; mechanism tests end to end through
  * {@link SimTuneIO}, the mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have
  * ports; the demo's topics stay as they are.
+ *
+ * <p>Odometry error ({@link OdometryErrorModel}, K12-23): --odometry-error with a preset other than off makes
+ * "Field/Robot" (and the odometry the pose estimator reads) the modeled estimate of a two-pod dead-wheel localizer with
+ * an IMU heading: pod scale, offset, scrub, slip, and quantization, plus IMU scale, bias, and noise, so the error grows
+ * with distance and turning. Its presets are estimates. The model draws from its own generator (seeded from --seed),
+ * so every other value stays the same; off, the default, makes no model and the output is bit-identical.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -197,6 +205,24 @@ public final class KineticSim {
     final Random simCameraRnd = new Random(simCameraSeed(SIM_SEED));
     /** XOR mask from --seed to the simulated camera's generator seed. */
     static final long SIM_CAMERA_SEED_MASK = 0x5C3AL;
+    // --- v3-simodo ---
+    /** XOR mask from --seed to the odometry error model's own generator seed. */
+    static final long ODOMETRY_ERROR_SEED_MASK = 0x0D0EL;
+    /** The seed the odometry error model starts from (set by {@link #applySeed}). */
+    long odometryErrorSeed = odometryErrorSeed(SIM_SEED);
+    /** --odometry-error: the modeled odometry that "Field/Robot" publishes, or null (off, the default). */
+    OdometryErrorModel odometryError;
+
+    /** The odometry error model's generator seed for a --seed value. */
+    static long odometryErrorSeed(long seed) {
+        return seed ^ ODOMETRY_ERROR_SEED_MASK;
+    }
+
+    /** Turns the odometry error model on with this preset (from the seed {@link #applySeed} set), or off. */
+    void useOdometryError(OdometryErrorModel.Preset preset) {
+        odometryError = preset == null || preset.isOff() ? null : new OdometryErrorModel(preset, odometryErrorSeed);
+    }
+    // --- end v3-simodo ---
 
     /** The simulated camera's generator seed for a --seed value. */
     static long simCameraSeed(long seed) {
@@ -235,6 +261,7 @@ public final class KineticSim {
         // --- v1-simcam ---
         simCameraRnd.setSeed(simCameraSeed(seed));
         // --- end v1-simcam ---
+        odometryErrorSeed = odometryErrorSeed(seed); // v3-simodo: read when useOdometryError makes the model
     }
 
     /** --hubs default: the mechanisms profile has more motors than two hubs have ports, so it starts with three. */
@@ -542,6 +569,7 @@ public final class KineticSim {
         // --- v1-simcam ---
         boolean simCameraArg = false;
         // --- end v1-simcam ---
+        OdometryErrorModel.Preset odometryErrorArg = OdometryErrorModel.OFF; // v3-simodo
         // --- v1-simll ---
         boolean noFakeLimelight = false;
         String tagLayoutArg = null;
@@ -610,6 +638,16 @@ public final class KineticSim {
                 }
             }
             // --- end p2-sim ---
+            // --- v3-simodo ---
+            else if (a.equals("--odometry-error") && i + 1 < args.length) {
+                String s = args[++i];
+                odometryErrorArg = OdometryErrorModel.preset(s);
+                if (odometryErrorArg == null) {
+                    System.err.println("--odometry-error needs " + OdometryErrorModel.ids() + ", got \"" + s + "\".");
+                    System.exit(2);
+                }
+            }
+            // --- end v3-simodo ---
             else if (a.equals("--seed") && i + 1 < args.length) {
                 String s = args[++i];
                 try {
@@ -652,6 +690,7 @@ public final class KineticSim {
                 );
                 System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
                 System.out.println("       [--season FILE|none] [--season-param NAME=VALUE]"); // --- p2-sim ---
+                System.out.println("       [--odometry-error off|calibrated|typical|rough]"); // --- v3-simodo ---
                 // --- p2-envsim ---
                 System.out.println("       [--fault envelope] (with --profile mechanisms): the lift's upper hard stop"
                         + " moves to " + fmt0(HandLift.ENVELOPE_FAULT_TOP_IN) + " in, past the 29 in expansion height");
@@ -724,6 +763,12 @@ public final class KineticSim {
                         + " Sim/Score/CellCount), and " + SeasonPack.FIRST_TIP_LAUNCHES + "=N sets the pieces for the"
                         + " first tip (default: " + SeasonPack.TIP_THRESHOLD + ")");
                 // --- end p2-sim ---
+                // --- v3-simodo ---
+                usage("--odometry-error P", OdometryErrorModel.ids() + " (default off): Field/Robot becomes the"
+                        + " modeled estimate of two odometry pods and an IMU (pod scale, offset, scrub, and slip,"
+                        + " plus IMU scale, bias, and noise), so it drifts from Field/Truth with distance and turning"
+                        + " (the presets are estimates)");
+                // --- end v3-simodo ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
                 // --- dg-robot ---
@@ -817,6 +862,13 @@ public final class KineticSim {
         // --- i2-sim ---
         sim.interopDemo = interopDemo;
         // --- end i2-sim ---
+        // --- v3-simodo ---
+        sim.useOdometryError(odometryErrorArg);
+        if (sim.odometryError != null) {
+            System.out.println("Odometry error: Field/Robot is the modeled estimate (" + sim.odometryError.summary()
+                    + "); Field/Truth is the true pose; seed " + seed);
+        }
+        // --- end v3-simodo ---
         // --- p2-sim ---
         if (seasonArg != null && !SeasonPack.NONE.equalsIgnoreCase(seasonArg.trim())) {
             List<String> notes = new ArrayList<String>();
@@ -1520,6 +1572,7 @@ public final class KineticSim {
         poseX = s0.x;
         poseY = s0.y;
         heading = s0.h;
+        if (odometryError != null) odometryError.reset(); // v3-simodo: the route sets its start pose
         stepIdx = 0;
         legIdx = 1;
         List<double[]> pts = new ArrayList<double[]>();
@@ -1843,6 +1896,15 @@ public final class KineticSim {
         // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
         // --- v1-simcam ---
         double odoX = poseX, odoY = poseY;
+        // --- v3-simodo --- (--odometry-error: the modeled estimate; off, the odometry is the true pose as before)
+        double odoH = heading;
+        if (odometryError != null) {
+            odometryError.step(poseX, poseY, heading, DT);
+            odoX = odometryError.x();
+            odoY = odometryError.y();
+            odoH = odometryError.heading();
+        }
+        // --- end v3-simodo ---
         if (simCamera != null) {
             stepOdometryDrift(odometryDrift());
             if (driftX != 0 || driftY != 0) {
@@ -1852,13 +1914,13 @@ public final class KineticSim {
             Kinetic.pose("Truth", poseX, poseY, heading, "pedro"); // the true pose (sim only, no role)
         }
         // --- end v1-simcam ---
-        odometry.pose(odoX, odoY, heading).tagsInView(tagCount);
+        odometry.pose(odoX, odoY, odoH).tagsInView(tagCount); // v3-simodo: odoH
         if (!Double.isNaN(prevPoseX)) {
             odometry.velocity((poseX - prevPoseX) / DT, (poseY - prevPoseY) / DT, wrap(heading - prevHeading) / DT);
         }
         odometry.send();
         // --- v2-simest ---
-        if (simFusion != null) simFusion.step(simTime, odoX, odoY, heading); // after the odometry and vision updates
+        if (simFusion != null) simFusion.step(simTime, odoX, odoY, odoH); // after the odometry and vision updates
         // --- end v2-simest ---
         prevPoseX = poseX;
         prevPoseY = poseY;
