@@ -23,6 +23,7 @@ import { inchesText, normalizeRobotExtents, ROBOT_EXTENTS_SETTING } from '../../
 import type { RobotExtents } from '../../field/routePlan';
 import { SimCommandSetting } from '../field3d/SourceBar';
 import { SeasonEditor } from '../../practice/SeasonEditor';
+import { PublicStatsCard } from './PublicStatsCard';
 import { useTemplateProject } from '../../lib/useTemplateProject';
 import type { TemplateMeta } from '../../lib/templateProject';
 
@@ -83,6 +84,7 @@ export function ProjectTab() {
       </Card>
       <FieldDefaultsCard />
       <SeasonCard />
+      <PublicStatsCard />
     </div>
   );
 }
