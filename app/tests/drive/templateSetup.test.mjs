@@ -4,9 +4,10 @@
 // catalog copy, the project file that follows the drive motor, the PUSH_FORWARD and VMAX catalog cross-check, and the
 // PathPlanner export's drive motor.
 //
-// The committed template fixtures are at template a9e9004, which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, check set on
-// Localizer.TYPE and Vision.BACKEND, the drive and pod ticks fields at 0, and the flat `tiers` and `chassisPresets`
-// objects (FB-L7; its starter tier writes driveEncoders, which the map lists only from lane fb-auto, so it is pending).
+// The committed template fixtures are at template 1.0.0 (f79077c), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
+// check set on Localizer.TYPE and Vision.BACKEND, the drive and pod ticks fields at 0, and the flat `tiers` and
+// `chassisPresets` objects (FB-L7; its starter tier writes driveEncoders, which the map lists only from lane fb-auto,
+// so it is pending).
 // The entries it does not ship yet (Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR
 // selector) are added to an in-memory copy of the fixture map here, as the template lanes (fb-mech, fb-auto) will add
 // them to the real one.
@@ -111,7 +112,7 @@ function rcWith(values) {
 
 // ------------------------------------------------------------------------------------------------ FB-L6: the map schema
 
-test('the a9e9004 fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
+test('the f79077c fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
   const tpl = parseTemplateProject(MAP);
   assert.deepEqual(tpl.errors, []);
   // The tiers, flat with their text keys.  starter's driveEncoders is not in Localizer.TYPE's enumValues until fb-auto:
