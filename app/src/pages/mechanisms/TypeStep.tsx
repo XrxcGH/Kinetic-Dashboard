@@ -2,13 +2,17 @@
 // it becomes <Name>Mechanism.java), its type (lift, arm, turret, flywheel, roller, or servo positions), its units, and
 // for lifts and arms whether gravity pulls on it.  Used for a new mechanism (a draft: Create adds it to the project),
 // for a project mechanism the wizard has not set up yet (picking a type sets it up), and for a set-up one (changing the
-// type clears what was measured for the old type, after a confirmation).
-import { useEffect, useId, useState, type ReactNode } from 'react';
+// type clears what was measured for the old type, after a confirmation).  An arm or a servo can be mounted on another
+// arm (a wrist, item 11 S46): the "Mounted on" picker lists the project's arms, read from the Auto Builder project.
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import type { KMechanism } from '@shared/protocol';
+import { useAutoBuilder } from '../../autobuilder/store';
 import {
   GRAVITY_BY_TYPE,
   MECHANISM_TYPES,
   MECHANISM_TYPE_LABELS,
   UNIT_NAMES,
+  canMountOnArm,
   isPositionType,
   type GravityKind,
   type KineticMechanism,
@@ -128,6 +132,17 @@ export function TypeStep({ name, nameProblem, nameMode, onName, type, onType, ki
   const commit = () => {
     if (nameMode === 'rename' && text !== name) onName(text.trim());
   };
+  // "Mounted on" (item 11 S46): the project's other arms, read from the Auto Builder project as the page reads them
+  const mechanisms = useAutoBuilder((s) => s.project.robot?.mechanisms);
+  const arms = useMemo(
+    () => (mechanisms ?? []).filter((m) => m.name !== name && isArmEntry(m)).map((m) => m.name),
+    [mechanisms, name],
+  );
+  const mountedOn = kinetic && typeof kinetic.mountedOn === 'string' ? kinetic.mountedOn : '';
+  // shown for an arm or a servo when the robot has another arm, and whenever a parent is set (so it can be cleared);
+  // the 'type' problems go to it only while it shows, so none is ever hidden
+  const showMount = !!kinetic && !!onEdit && (mountedOn !== '' || (canMountOnArm(kinetic.type) && arms.length > 0));
+  const allIssues = issues ?? [];
 
   return (
     <div className="mx-step-body" data-mech-body="type">
@@ -197,7 +212,18 @@ export function TypeStep({ name, nameProblem, nameMode, onName, type, onType, ki
         </div>
       </fieldset>
 
-      {kinetic && onEdit && <UnitsAndGravity kinetic={kinetic} onEdit={onEdit} issues={issues ?? []} />}
+      {kinetic && onEdit && (
+        <UnitsAndGravity kinetic={kinetic} onEdit={onEdit} issues={showMount ? allIssues.filter((i) => i.field !== 'type') : allIssues} />
+      )}
+      {kinetic && onEdit && showMount && (
+        <MountedOn
+          kinetic={kinetic}
+          current={mountedOn}
+          arms={canMountOnArm(kinetic.type) ? arms : []}
+          onEdit={onEdit}
+          issues={allIssues.filter((i) => i.field === 'type')}
+        />
+      )}
 
       {footer && <div className="mx-actions mx-actions-end">{footer}</div>}
     </div>
@@ -266,6 +292,68 @@ function UnitsAndGravity({
           {position
             ? 'Changing the units clears the soft limits, setpoints, and tuned gains, because they are measured in the old units.'
             : 'Speeds and setpoints use these units.'}
+        </span>
+      </p>
+      <Issues list={issues} />
+    </section>
+  );
+}
+
+const isArmEntry = (m: KMechanism): boolean => {
+  const k = m.kinetic;
+  return typeof k === 'object' && k !== null && (k as { type?: unknown }).type === 'arm';
+};
+
+/**
+ * "Mounted on" for an arm or a servo (a wrist on an arm, item 11 S46): None or one of the project's other arms.  A parent
+ * that is no longer an arm in the project (renamed, removed, or set on a type that cannot ride on an arm) stays
+ * selectable, so the picker shows what the file says and None clears it.  Its problems come from validate with the field
+ * 'type'.
+ */
+function MountedOn({
+  kinetic,
+  current,
+  arms,
+  onEdit,
+  issues,
+}: {
+  kinetic: KineticMechanism;
+  current: string;
+  arms: readonly string[];
+  onEdit(patch: Partial<KineticMechanism>): void;
+  issues: Issue[];
+}) {
+  const id = useId();
+  const options = current && !arms.includes(current) ? [...arms, current] : arms;
+  return (
+    <section className="mx-card" aria-labelledby={`${id}-mount`} data-mech-mount>
+      <h3 id={`${id}-mount`} className="mx-card-title">
+        Mounted on <span className="mx-optional">(optional)</span>
+      </h3>
+      <label className="mx-field mx-field-name">
+        <span>The arm it rides on</span>
+        <select
+          className="select small"
+          value={current}
+          aria-describedby={`${id}-mount-note`}
+          data-mech-mounted-on
+          onChange={(e) => onEdit({ mountedOn: e.target.value || null })}
+        >
+          <option value="">None (on the robot)</option>
+          {options.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id={`${id}-mount-note`} className="mx-note">
+        <span>
+          {kinetic.type === 'arm'
+            ? "For a wrist that rides on another arm. Gravity then uses its real angle (its own plus the arm's) every loop."
+            : kinetic.type === 'servo'
+              ? 'For a servo wrist that rides on an arm, so Kinetic knows which arm carries it.'
+              : 'Only an arm or a servo rides on an arm. Pick None to clear it.'}
         </span>
       </p>
       <Issues list={issues} />

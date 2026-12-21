@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testOrder, gateSteps, missingMessage, rrWheelPositionsAtDefaults, validationRuns, TEST_LABELS, RESULT_LABELS } from '../../src/tuning/drive/order.ts';
+import { TARGET_MAPS } from '../../src/tuning/drive/profiles/index.ts';
+import { targetsFor, USABLE_PROFILES } from '../../src/tuning/drive/targetMap.ts';
 
 const kinds = (steps) => steps.filter((s) => !s.optional).map((s) => s.test);
 
@@ -47,7 +49,7 @@ test('Pedro 3 follows the Foresight order after directions and the localizer', (
   assert.deepEqual(kinds(testOrder({ profile: 'pedro3', drive: 'mecanum', localizer: 'otos' })).slice(0, 3), ['DIRECTIONS', 'OTOS', 'VMAX']);
   assert.deepEqual(kinds(testOrder({ profile: 'pedro3', drive: 'mecanum', localizer: 'deadWheels2' })).slice(0, 5), ['DIRECTIONS', 'IMU', 'PUSH_FORWARD', 'PUSH_LATERAL', 'SPIN_OFFSETS']);
   const oq = gateSteps({ profile: 'pedro3', drive: 'mecanum', localizer: 'octoquad', results: [] });
-  assert.equal(oq.find((s) => s.test === 'OCTOQUAD').state, 'later');
+  assert.equal(oq.find((s) => s.test === 'OCTOQUAD').state, 'blocked', 'OCTOQUAD runs for real (item 11 S43): it waits for the directions, never "later"');
 });
 
 test('Kinetic follower follows §3.4', () => {
@@ -61,8 +63,15 @@ test('Measure only: every test, any order, all ready', () => {
   assert.ok(g.length >= 15);
   assert.ok(g.every((s) => s.state === 'ready'));
   assert.ok(!g.some((s) => s.test === 'VALIDATE' || s.test === 'FEEDBACK'));
-  // Later-phase profiles fall back to the Measure-only list; Pedro 2.x has its own order (pedro2.test.mjs).
-  assert.deepEqual(testOrder({ profile: 'rr05', drive: 'mecanum', localizer: null }), testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }));
+  // Pedro 2.x has its own order (pedro2.test.mjs); Road Runner 0.5.x is the Measure-only list plus the feedforward check.
+  assert.ok(!testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }).some((s) => s.test === 'FF_CHECK'), 'Measure only stores no kA');
+  const all = (steps) => steps.map((s) => s.test);
+  const rr05 = all(testOrder({ profile: 'rr05', drive: 'mecanum', localizer: null }));
+  assert.deepEqual(
+    rr05.filter((k) => k !== 'FF_CHECK'),
+    all(testOrder({ profile: 'measure', drive: 'mecanum', localizer: null })),
+  );
+  assert.equal(rr05.indexOf('FF_CHECK'), rr05.indexOf('RAMP_ANGULAR') + 1);
   assert.notDeepEqual(testOrder({ profile: 'pedro2', drive: 'mecanum', localizer: null }), testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }));
   assert.ok(!testOrder({ profile: 'measure', drive: 'tank', localizer: null }).some((s) => s.test === 'PUSH_LATERAL'));
 });
@@ -116,7 +125,7 @@ test('missingMessage groups by test with the Oxford comma', () => {
 });
 
 test('every step and result has a label', () => {
-  for (const profile of ['rr1', 'pedro3', 'kinetic', 'measure']) {
+  for (const profile of ['rr1', 'rr05', 'pedro3', 'kinetic', 'measure']) {
     for (const localizer of ['driveEncoders', 'deadWheels2', 'deadWheels3', 'pinpoint', 'otos', 'octoquad', null]) {
       for (const st of testOrder({ profile, drive: 'mecanum', localizer })) {
         assert.ok(TEST_LABELS[st.test], st.test);
@@ -136,4 +145,31 @@ test('Pedro 3 three-wheel: the IMU step only for the IMU config', () => {
   assert.ok(!plain.includes('IMU'));
   const imu = kinds(testOrder({ profile: 'pedro3', drive: 'mecanum', localizer: 'deadWheels3', usesImu: true }));
   assert.deepEqual(imu.slice(0, 5), ['DIRECTIONS', 'IMU', 'PUSH_FORWARD', 'PUSH_LATERAL', 'SPIN_OFFSETS']);
+});
+
+test('Road Runner 0.5.x and Measure only: every measured target can be filled by a test in the order (every drive and localizer)', () => {
+  const unreachable = [];
+  for (const profile of ['rr05', 'measure']) {
+    assert.ok(USABLE_PROFILES.includes(profile), profile);
+    for (const drive of ['mecanum', 'tank']) {
+      for (const localizer of ['driveEncoders', 'deadWheels2', 'deadWheels3', 'pinpoint', 'otos']) {
+        const tests = new Set(testOrder({ profile, drive, localizer }).filter((st) => !st.later).map((st) => st.test));
+        for (const t of targetsFor(TARGET_MAPS[profile].targets, { drive, localizer })) {
+          if (t.readOnly || !t.measuredBy?.length) continue;
+          if (!t.measuredBy.some((k) => tests.has(k))) unreachable.push(`${profile} ${drive} ${localizer}: ${t.id} <- ${t.measuredBy.join(', ')}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(unreachable, []);
+});
+
+test('Road Runner 0.5.x: the feedforward check waits for kS and kV from the forward ramp, then gives kA', () => {
+  const ctx = { profile: 'rr05', drive: 'mecanum', localizer: 'deadWheels3' };
+  let ff = gateSteps({ ...ctx, results: [] }).find((s) => s.test === 'FF_CHECK');
+  assert.equal(ff.state, 'blocked');
+  assert.equal(ff.message, 'Needs kS and kV from Forward ramp.');
+  ff = gateSteps({ ...ctx, results: ['kS', 'kV'] }).find((s) => s.test === 'FF_CHECK');
+  assert.equal(ff.state, 'ready');
+  assert.deepEqual(ff.produces, ['kA']);
 });

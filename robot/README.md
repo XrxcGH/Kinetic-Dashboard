@@ -314,6 +314,7 @@ robot\sim\run-sim.ps1 --interop-demo         # stand-ins for FTC Dashboard, Road
 robot\sim\run-sim.ps1 --sim-camera           # the simulated camera decides which tags the Limelight sees
 robot\sim\run-sim.ps1 --sim-camera --tag-layout app\src\field\tagLayouts\decode.json   # a season's tags, not the demo tags
 robot\sim\run-sim.ps1 --no-fake-limelight    # no fake Limelight REST server
+robot\sim\run-sim.ps1 --odometry-error typical   # Field/Robot errs like dead wheels and an IMU
 robot\sim\run-sim.ps1 --physics-flywheel     # the flywheel on a motor plant with a game-piece load
 robot\sim\run-sim.ps1 --headless --speed max # simulated time, as fast as the laptop runs
 ```
@@ -361,6 +362,20 @@ estimates for a demo robot, not measurements. The flags and two extra topics:
   something to correct. 0 turns it off and clears the drift.
 - `Field/Truth` (a pose with no role, in the Pedro frame): the demo robot's true pose, without the drift. Compare it with
   `Field/Robot` and `Field/Limelight`.
+
+**Odometry error.** `--odometry-error off|calibrated|typical|rough` (default `off`) makes `Field/Robot`, and the
+odometry the simulator's pose estimator reads, the estimate of a two-pod dead-wheel localizer with an IMU heading
+instead of the true pose. It models pod scale and offset errors, scrub, slip under hard acceleration, and encoder
+counts, plus the IMU's scale error, bias, and noise, so the error grows with distance and turning, much as a real
+robot's does, and hardly at all while the robot is parked. `calibrated` is a well-tuned robot and `rough` an untuned
+one. The presets are estimates, not measurements from a robot. The startup line names the preset and its values.
+`Field/Truth`, the true pose to compare with, is published only with `--sim-camera`. The model has its own random
+numbers, seeded from `--seed`, so the same seed gives the same run and every other value is the same as without the
+flag. A jump the robot could not drive in one step (more than 12 in or 1 rad, such as placing the robot or starting an
+auto) snaps the estimate back to the true pose. `Sim/odometryDrift` still adds its drift on top. `Drive/HeadingDeg`,
+`Robot/Velocity`, and the simulator's own auto routes still use the true pose. Record a run with the flag and
+`--sim-camera` to try the recording viewer's [Vision fusion what-if](../docs/logs-replay.md#vision-fusion-what-if) on a
+realistic error.
 
 Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
 `--port` is in use; the startup line prints the port and the reason. `--port-busy` first holds `--port` with a stand-in
@@ -458,6 +473,34 @@ source with no controller: gamepad 1 presses every button in turn (350 ms each),
 and ramps both triggers, and gamepad 2 presses the face buttons in turn. The demo only feeds the gamepad monitor; the
 simulated robot does not move. The sim's TeleOps also declare their controls with `Kinetic.controls()` (the map for
 every OpMode without its own), so the Controllers page shows them as **From robot** while a TeleOp runs.
+
+## Testkit
+
+`robot/testkit` runs a team's mechanism code in plain JUnit on a laptop against the simulator's mechanism plants. It
+builds `kinetic-testkit.jar`, which a template project keeps in `TeamCode/libs` (its `TeamCode/build.gradle` already
+adds every jar there to the unit tests):
+
+```powershell
+robot\testkit\build-testkit.ps1                             # tests, then robot\sim\out\testkit\kinetic-testkit.jar
+robot\testkit\build-testkit.ps1 -Out <project>\TeamCode\libs\kinetic-testkit.jar
+```
+
+The jar holds the mechanism plants (`ArmPlant`, `ElevatorPlant`, `SimpleMotorPlant`, `KvKaPlant`, `BatteryModel`,
+`MotorModel` with the app's motor catalog) and `com.kinetic.testkit`. It needs the Kinetic library and the FTC SDK on
+the classpath, which every Kinetic TeamCode project has.
+
+- `KineticSimHardware`: SDK devices (`DcMotorEx`, `VoltageSensor`, `DigitalChannel`) as proxies over the plants, so a
+  mechanism's hardware IO runs unchanged. Motors follow the simulator's run-mode rule. There is no `HardwareMap` (the
+  SDK's needs the robot app); hand the devices to the mechanism's IO layer.
+- `SteppedRunner`: one loop of team code, then one loop period of physics, with simulated time as Kinetic's clock.
+  Tests use it through `SimTestRunner`, so a later simulator runner can replace it.
+- `DutyClamp` and `FuseGauge`: opt-in, off unless attached. A duty clamp caps a motor's power and its change per
+  second; a fuse gauge sums the heating of the current above a rating (A²·s) and cuts its motors when it trips. They
+  have no default numbers: use your own, and label estimates as estimates.
+
+The template's `ArmSimTest` is the worked example. `robot/sim`'s `PlantGoldenTest` and the app's `plantGolden.test.mjs`
+share `app/tests/fixtures/plants/motor-golden.json`, so the app's motor math and the plants agree. After a catalog
+change, run the simulator's tests once with `KINETIC_WRITE_GOLDEN=1` to rewrite it.
 
 ## Tests
 

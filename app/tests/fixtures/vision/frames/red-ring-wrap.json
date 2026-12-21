@@ -1,0 +1,90 @@
+{
+  "description": "A red ring whose hues straddle 0/180 (two ranges), with a red dot inside its hole: outer contours only, so the dot is not a blob, but it is in the mask.",
+  "palette": {
+    ".": [
+      60,
+      60,
+      60
+    ],
+    "r": [
+      220,
+      30,
+      40
+    ],
+    "R": [
+      220,
+      40,
+      30
+    ]
+  },
+  "rows": [
+    "...........",
+    ".rRrRrRrR..",
+    ".R......r..",
+    ".r......R..",
+    ".R..rR..r..",
+    ".r..Rr..R..",
+    ".R......r..",
+    ".rRrRrRrR..",
+    "..........."
+  ],
+  "settings": {
+    "space": "HSV",
+    "ranges": [
+      {
+        "lower": [
+          170,
+          100,
+          100
+        ],
+        "upper": [
+          180,
+          255,
+          255
+        ]
+      },
+      {
+        "lower": [
+          0,
+          100,
+          100
+        ],
+        "upper": [
+          10,
+          255,
+          255
+        ]
+      }
+    ],
+    "roi": null,
+    "open": false,
+    "close": false
+  },
+  "expected": {
+    "maskPixels": 30,
+    "blobs": [
+      {
+        "pixels": 26,
+        "area": 42,
+        "hullArea": 42,
+        "perimeter": 26,
+        "density": 1,
+        "aspect": 1.166667,
+        "circularity": 0.780751,
+        "box": {
+          "cx": 4.5,
+          "cy": 4,
+          "long": 7,
+          "short": 6,
+          "angleDeg": 0
+        },
+        "bounds": {
+          "x": 1,
+          "y": 1,
+          "width": 8,
+          "height": 7
+        }
+      }
+    ]
+  }
+}

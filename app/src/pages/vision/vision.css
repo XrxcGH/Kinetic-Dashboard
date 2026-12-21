@@ -461,6 +461,8 @@
   background: var(--panel-2);
   font-size: 13px;
   overflow-wrap: anywhere;
+  /* the visionStdDevs line, and the distanceScaleIn2 line under it when kd is fitted */
+  white-space: pre-wrap;
   min-width: 0;
 }
 /* The Switch dialog: the question, then the restore checkbox. */

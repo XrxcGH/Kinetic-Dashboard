@@ -13,8 +13,14 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
-// Files skipped whole: the worked example itself and this test (its samples name team data on purpose).
-const ALLOW_FILES = ['docs/examples/team-38063.md', 'app/tests/teamAgnostic.test.mjs'];
+// Files skipped whole: the worked example itself, this test (its samples name team data on purpose), and the starter
+// template's target map, copied verbatim by template:pack (its Intake.servoLeft and Intake.servoRight targets are the
+// template's own generic names).
+const ALLOW_FILES = [
+  'docs/examples/team-38063.md',
+  'app/tests/teamAgnostic.test.mjs',
+  'robot/sim/assets/template/kinetic/kinetic.template.json',
+];
 
 // Guard tests that name team data to forbid it. Only their guard lines are skipped, so team data added anywhere
 // else in them is still caught.

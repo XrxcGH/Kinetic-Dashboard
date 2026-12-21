@@ -3497,9 +3497,11 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
   if (p.id === 'mechanisms') await visitHubGuard(page, combo, p);
   if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
+  if (p.id === 'mechanisms') await visitMechanismsWrist(page, combo, p); // tpl-dialog
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
+  if (p.id === 'code') await visitNewProject(page, combo, p); // tpl-dialog
   if (p.id === 'editor') await visitEditor(page, combo, p);
   if (p.id === 'field3d') await visitField3d(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
@@ -3521,6 +3523,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
     if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
+    if (p.id === 'logs') await visitFusionReplay(page, combo, p);
     if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
@@ -4646,6 +4649,111 @@ async function visitStepAnalysis(page, combo, p) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ Logs: Replay what-if
+/**
+ * Logs & Recordings, the vision fusion Replay what-if under a recording (item 11 S37, VISION-TOOLS-SPEC §4.6), in the
+ * deep combos: opens app/tests/fixtures/logs/fusion-replay-recording.jsonl (a simulator run with the actual pose, a
+ * bump with JUMP frames and recovery, and the robot's own estimator) through "Open file…", then (1) the what-if open
+ * with the starting settings (the summary with the position error and NEES, the counts table, the field paths, and the
+ * error plot), (2) the chi-square gate at 99% with vision std devs of 1 in (the gate's row and the JUMP recovery line),
+ * and (3) More settings open. The viewer is closed after, and the page's tab restored. The section shows only with a
+ * recording that has a camera pose, so the visit fails when `.rec-fusion` is missing.
+ */
+async function visitFusionReplay(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'fusion-replay-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const press = (label) =>
+    page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.rec-fusion button')].find((x) => (x.textContent || '').trim().endsWith(l));
+      b?.focus();
+      b?.click();
+      return !!b;
+    }, label);
+  /** Types a value into the field labeled `label` in the fieldset with legend `group`, then Enter (NumberInput commits). */
+  const typeInto = async (group, label, value) => {
+    const handle = await page.evaluateHandle(
+      (g, l) => {
+        const set = [...document.querySelectorAll('.rec-fusion fieldset')].find((f) => f.querySelector('legend')?.textContent?.trim() === g);
+        const field = [...(set?.querySelectorAll('.rec-fusion-field') ?? [])].find((f) => f.querySelector('span')?.textContent?.trim() === l);
+        return field?.querySelector('input') ?? null;
+      },
+      group,
+      label,
+    );
+    const input = handle.asElement();
+    if (!input) throw new Error(`No "${label}" field under ${group}`);
+    await input.click({ clickCount: 3 });
+    await page.keyboard.type(String(value));
+    await page.keyboard.press('Enter');
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Replay what-if', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-fusion', { timeout: 8000 });
+      if (!(await press('Open the what-if'))) throw new Error('No "Open the what-if" button');
+      await page.waitForSelector('.rec-fusion .rec-fusion-counts tbody tr', { timeout: 5000 });
+      await page.waitForSelector('.rec-fusion .rec-plot-wrap canvas', { timeout: 5000 });
+      const text = await page.evaluate(() => document.querySelector('.rec-fusion')?.textContent || '');
+      if (!/NEES/.test(text)) throw new Error('The what-if has no NEES line for the simulator recording');
+      if (!/By JUMP recovery/.test(text)) throw new Error('The counts table has no JUMP recovery line');
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Replay what-if');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Replay what-if: chi-square gate', async () => {
+      const sel = await page.evaluate(() => {
+        const s = [...document.querySelectorAll('.rec-fusion select')].find((x) => /chi-square/i.test(x.closest('.rec-fusion-field')?.textContent || ''));
+        if (s) s.setAttribute('data-audit-gate', '1');
+        return !!s;
+      });
+      if (!sel) throw new Error('No chi-square gate picker');
+      await page.select('.rec-fusion select[data-audit-gate="1"]', '11.345');
+      await typeInto('Vision std devs', 'X (in)', 1);
+      await typeInto('Vision std devs', 'Y (in)', 1);
+      await page.waitForFunction(() => /Chi-square gate/.test(document.querySelector('.rec-fusion-counts')?.textContent || ''), { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: chi-square gate');
+    });
+    await step(combo, p, 'Replay what-if: more settings', async () => {
+      if (!(await press('More settings'))) throw new Error('No "More settings" button');
+      await page.waitForFunction(() => [...document.querySelectorAll('.rec-fusion-settings button')].some((b) => /Fewer settings/.test(b.textContent || '')), { timeout: 3000 });
+      await settle(page, 300);
+      await scrollToEl(page, '.rec-fusion-settings');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: more settings');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ Dashboard: tuner stats
 /**
  * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay (plan item 10 S29), in the deep combos: finds
@@ -5256,6 +5364,100 @@ async function visitVisionColorTunerTool(page, combo, p, kit) {
   await closeVisionTool(page);
 }
 // --- end v2-color ---
+
+// --- v3-runs: the frame runs visit (item 11 plan S32) ---
+VISION_TOOL_VISITS.push({ id: 'frameRuns', state: 'Tool: Frame runs (made-up frames)', run: visitVisionFrameRunsTool });
+
+/**
+ * Frame runs (S32, V27): opened from the Tools card, then filled by FrameRuns.tsx's seed (window.__kineticFrameRunsSeed,
+ * dev builds while the audit runs) with three made-up frames, made-up tunables, and settings, so the frame with its
+ * outlined blobs, the mask, the blob table (with an "n/a" aspect for a line one pixel high), the frame list, and the
+ * settings are laid out; captured and closed.  It never reads a robot or a recording and never exports.
+ */
+async function visitVisionFrameRunsTool(page, combo, p, kit) {
+  const state = 'Tool: Frame runs (made-up frames)';
+  await openVisionTool(page, 'Frame runs', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticFrameRunsSeed === 'function' ? window.__kineticFrameRunsSeed() : null));
+  if (!seeded) throw new Error('window.__kineticFrameRunsSeed is missing (a production build?): frame runs were not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="frame-runs"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="frame-run-list"] .vp-fl-item`).length === 3 &&
+        document.querySelectorAll(`${m} [data-vp="blob-table"] tbody tr`).length > 0 &&
+        document.querySelectorAll(`${m} canvas[role="img"]`).length === 2 &&
+        !!document.querySelector(`${m} [data-vp="frame-run-progress"][data-done="true"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('Frame runs did not show the made-up frames, their blob table, and both pictures');
+    });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    const text = (s) => (el.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+    return {
+      rows: el.querySelectorAll('[data-vp="blob-table"] tbody tr').length,
+      na: [...el.querySelectorAll('[data-vp="blob-table"] tbody td')].some((td) => (td.textContent || '').trim() === 'n/a'),
+      count: text('[data-vp="frame-run-count"]'),
+      pass: text('[data-vp="frame-run-pass"]'),
+      tunables: text('[data-vp="frame-run-tunables"]'),
+    };
+  }, M);
+  if (!seen.na) throw new Error('Frame runs did not show "n/a" for the aspect of the line one pixel high');
+  log(`Vision: Frame runs in ${combo.label}: ${seen.rows} blob rows (${seen.count}); ${seen.pass} ${seen.tunables}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-runs ---
+
+// --- v3-cal: the calibration check visit (item 11 plan S34) ---
+VISION_TOOL_VISITS.push({ id: 'calibrationCheck', state: 'Tool: Calibration check (made-up file)', run: visitVisionCalibrationCheckTool });
+
+/**
+ * Calibration check (S34, V28): opened from the Tools card, then filled by CalibrationCheck.tsx's seed
+ * (window.__kineticCalibrationCheckSeed, dev builds while the audit runs) with a made-up SDK file of two entries, a typed
+ * reprojection error, and a datasheet field of view, so the file text, the entry picker, the six checks (warnings among
+ * them, each with its words), the values, and the SDK entry are laid out; captured and closed.  It never opens or saves
+ * a file and never reads a robot.
+ */
+async function visitVisionCalibrationCheckTool(page, combo, p, kit) {
+  const state = 'Tool: Calibration check (made-up file)';
+  await openVisionTool(page, 'Calibration check', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticCalibrationCheckSeed === 'function' ? window.__kineticCalibrationCheckSeed() : null));
+  if (!seeded) throw new Error('window.__kineticCalibrationCheckSeed is missing (a production build?): the calibration check was not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="calibration-check"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="calibration-checks"] .vp-cc-check`).length === 6 &&
+        !!document.querySelector(`${m} [data-vp="calibration-entry"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('The calibration check did not show the made-up file’s six checks and its SDK entry');
+    });
+  await kit.settle(page, 300);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    return {
+      worst: el.querySelector('[data-vp="calibration-checks"]')?.getAttribute('data-worst') || '',
+      warns: el.querySelectorAll('.vp-cc-check[data-status="warn"]').length,
+      words: [...el.querySelectorAll('.vp-cc-check .badge')].every((b) => (b.textContent || '').trim().length > 0),
+      entries: el.querySelectorAll('select option').length,
+      verdict: (el.querySelector('[data-vp="calibration-verdict"]')?.textContent || '').trim(),
+    };
+  }, M);
+  if (seen.worst !== 'warn' || !seen.warns) throw new Error(`The made-up calibration should warn, but its worst check is "${seen.worst}"`);
+  if (!seen.words) throw new Error('A calibration check status has no words (color alone)');
+  if (seen.entries !== 2) throw new Error(`The entry picker should list the made-up file’s 2 entries, not ${seen.entries}`);
+  log(`Vision: Calibration check in ${combo.label}: ${seen.warns} warnings; ${seen.verdict}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-cal ---
 
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
@@ -5950,3 +6152,186 @@ async function practiceStopIn(page, combo, p, scope, label) {
   return true;
 }
 // --- end solo-hw ---
+
+// --- tpl-dialog ---
+/**
+ * Code & Deploy, New robot project from the Kinetic template (item 9 S15).  With the desktop bridge (#proj-tab-template
+ * is there): the Template tab, then New project when this copy has the template (the dialog opens and is closed with
+ * Escape; nothing is created).  In a plain browser the page shows its desktop-only fallback, so the dev seed
+ * window.__kineticNewProjectSeed (code/newProjectAuditSeed.dev.ts, only while the audit runs) lays out each state as a
+ * preview that makes no native call: the tab without a template, the form, Advanced, problems, creating, created
+ * (committed, and init only), and an error.  It also checks that Escape waits while the project is being created and
+ * closes the idle dialog.  One note per combo names the states reached.
+ */
+async function visitNewProject(page, combo, p) {
+  if (await page.$('#proj-tab-template')) {
+    const was = await page.evaluate(() => document.querySelector('[role="tab"][id^="proj-tab-"][aria-selected="true"]')?.id ?? null);
+    await step(combo, p, 'Project: Template, New project', async () => {
+      await page.evaluate(() => document.getElementById('proj-tab-template')?.click());
+      await page.waitForFunction(() => document.getElementById('proj-tab-template')?.getAttribute('aria-selected') === 'true', { timeout: 3000 });
+      // template.info() answers: the New project button stops waiting (aria-busy) either way.
+      await page.waitForFunction(() => document.querySelector('#proj-panel-template [data-np-new]')?.getAttribute('aria-busy') === 'false', { timeout: 8000 });
+      const opened = await page.evaluate(() => {
+        const b = document.querySelector('#proj-panel-template [data-np-new]');
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+      });
+      if (!opened) {
+        runNotes.add('The New project dialog was not opened on the desktop: this copy of Kinetic has no robot template yet (the Template tab says so).');
+        return;
+      }
+      await page.waitForSelector('[data-np-dialog="form"] [data-np-plan]', { timeout: 4000 });
+      await settle(page, 350);
+      await capture(page, combo, p, 'New project: form', { shotAlways: true });
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+    });
+    if (was) await page.evaluate((id) => document.getElementById(id)?.click(), was).catch(() => {});
+    await settle(page, 150);
+    return;
+  }
+  const seeded = await page
+    .waitForFunction(() => typeof window.__kineticNewProjectSeed === 'function', { timeout: 5000 })
+    .then(() => true, () => false);
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › New project seed`, message: 'window.__kineticNewProjectSeed is missing (a production build?): the New project states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticNewProjectSeed(x), s);
+    if (res !== 'ok') throw new Error(`The New project seed failed for ${s}: ${res}`);
+  };
+  const count = (sel) => page.evaluate((s) => document.querySelectorAll(s).length, sel);
+  const screens = [
+    ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
+    ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
+    ['kit', 'New project: kit', '[data-np-kit-hint]'],
+    ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
+    ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
+    ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],
+    ['success', 'New project: created', '[data-np-result="committed"]'],
+    ['successInitOnly', 'New project: created, no first commit', '[data-np-result="initOnly"]'],
+    ['error', 'New project: error', '[data-np-error]'],
+  ];
+  const reached = [];
+  for (const [s, state, sel] of screens) {
+    const ok = await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'problems' && (await count('[data-np-problem]')) < 3) throw new Error('The problems state shows fewer than three fields with problems (folder, team number, and package)');
+      if (s === 'success' && (await count('[data-np-open], [data-np-doc], [data-np-studio]')) !== 3) {
+        throw new Error('The created state needs Open as project, Open START_HERE.md, and Open in Android Studio');
+      }
+      if (s === 'successInitOnly' && (await count('[data-np-studio]'))) throw new Error('Open in Android Studio shows without Android Studio');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+      if (s === 'running') {
+        // Escape waits: the call cannot be canceled.
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        if (!(await page.$('[data-np-dialog="running"]'))) throw new Error('Escape closed the New project dialog while the project was being created');
+      }
+    });
+    if (ok) reached.push(s);
+  }
+  await step(combo, p, 'New project: Escape closes the idle dialog', async () => {
+    await seed('form');
+    await page.waitForSelector('[data-np-dialog="form"]', { timeout: 4000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+  });
+  await page.evaluate(() => window.__kineticNewProjectSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+  runNotes.add(`New project (dev seed, ${combo.label}): ${reached.length ? reached.join(', ') : 'no state'} laid out.`);
+}
+
+/**
+ * Mechanisms, a servo wrist on an arm (item 11 S46, HANDOFF §E): a new Arm, then a new Servo whose Type step shows
+ * "Mounted on" with that arm picked (an error, not a skip, when the arm is not in the picker), its Devices step with
+ * "Has position feedback" on, and its Check step.  Nothing starts and nothing is saved; the servo and then the arm are
+ * removed with the Remove setup dialog, so later pages see the project unchanged.
+ */
+async function visitMechanismsWrist(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      el.click();
+      return true;
+    }, sel);
+  const created = [];
+  const newMechanism = async (type) => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click(`[data-mech-type="${type}"] input`))) throw new Error(`No ${type} type card in the Type step`);
+    await settle(page, 150);
+    const name = await page.$eval('[data-mech-name]', (el) => el.value.trim());
+    if (!(await click('[data-mech-create]'))) throw new Error(`"Create ${type}" is missing or disabled`);
+    await body('devices');
+    created.push(name);
+    return name;
+  };
+  const scrollTo = (sel) => page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), sel);
+  let arm = null;
+  let servo = null;
+  await step(combo, p, 'Wrist: new arm and servo', async () => {
+    arm = await newMechanism('arm');
+    servo = await newMechanism('servo');
+  });
+  if (arm && servo) {
+    const mounted = await step(combo, p, 'Wrist: Mounted on', async () => {
+      if (!(await click('[data-mech-step="type"]'))) throw new Error('No "type" step in the Mechanisms rail');
+      await body('type');
+      await page.waitForSelector('[data-mech-mount] [data-mech-mounted-on]', { timeout: 3000 }).catch(() => {
+        throw new Error(`The servo's Type step has no "Mounted on" card: the new arm ${arm} is not in the Auto Builder project`);
+      });
+      const options = await page.$$eval('[data-mech-mounted-on] option', (os) => os.map((o) => o.value));
+      if (!options.includes(arm)) throw new Error(`The arm ${arm} is not in the "Mounted on" picker (${options.filter(Boolean).join(', ') || 'no arms'})`);
+      await page.select('[data-mech-mounted-on]', arm);
+      await page.waitForFunction((a) => document.querySelector('[data-mech-mounted-on]')?.value === a, { timeout: 3000 }, arm);
+      await scrollTo('[data-mech-mount]');
+      await settle(page, 300);
+      await capture(page, combo, p, 'Wrist: Mounted on', { shotAlways: true });
+    });
+    if (mounted) {
+      await step(combo, p, 'Wrist: Devices, position feedback', async () => {
+        if (!(await click('[data-mech-step="devices"]'))) throw new Error('No "devices" step in the Mechanisms rail');
+        await body('devices');
+        if (!(await click('[data-mech-feedback] input'))) throw new Error('No "Has position feedback" switch for the servo');
+        await page.waitForSelector('[data-mech-feedback-input]', { timeout: 3000 });
+        await scrollTo('[data-mech-feedback]');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Devices, position feedback', { shotAlways: true });
+      });
+      await step(combo, p, 'Wrist: Check', async () => {
+        if (!(await click('[data-mech-step="check"]'))) throw new Error('No "check" step in the Mechanisms rail');
+        await body('check');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Check');
+      });
+    }
+  }
+  // Always clean up what was made (the servo first: it rides on the arm).
+  await step(combo, p, 'Wrist: remove the servo and the arm', async () => {
+    await closeDialogs(page);
+    for (const name of [...created].reverse()) {
+      if (!(await click(`[data-mech-card="${name}"]`))) throw new Error(`No card for ${name} to remove`);
+      await click('[data-mech-step="type"]');
+      await body('type');
+      if (!(await click('[data-mech-remove]'))) throw new Error(`No "Remove setup" button for ${name}`);
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+      await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+      await page.waitForFunction((n) => !document.querySelector(`[data-mech-card="${n}"]`), { timeout: 3000 }, name);
+    }
+  });
+  await closeDialogs(page);
+}
+// --- end tpl-dialog ---

@@ -1,0 +1,6 @@
+# synthetic fixture: a splined model the SDK cannot read
+{
+    'lensmodel':  'LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=16_Ny=12_fov_x_deg=70',
+    'intrinsics': [ 600, 600, 320, 240,],
+    'imagersize': [ 640, 480,],
+}

@@ -75,6 +75,13 @@ type CallArgsShape = Extract<TargetShape, { kind: 'callArgs' }> & { match?: Call
  * the call's own argument, `.driveKalmanFilterParameters(6, 1)`).  A shape without them behaves as before.
  */
 type BuilderShape = Extract<TargetShape, { kind: 'builderCall' }> & { enumType?: string; path?: ArgStep[] };
+/**
+ * Optional properties of the getterSet shape (NextFTC `NextMecanumConfig`, item 11 S42): `enumType`, the type an enum
+ * value is written with when the code has none to keep (the code's own qualifier is kept, as for every enum shape), and
+ * `receiver`, the variable the getter is called on (absent: any receiver, or none).  A shape without them finds the one
+ * `<receiver>.<getter>().set(...)` call in the class.
+ */
+type GetterSetShape = Extract<TargetShape, { kind: 'getterSet' }> & { enumType?: string; receiver?: string };
 
 /** The language of the file a writer edits. */
 export type SourceLanguage = 'java' | 'kotlin';
@@ -197,8 +204,12 @@ function checkShape(v: unknown, what: string): TargetShape {
       if (o.match !== undefined) shape.match = checkMatch(o.match, `${what}.match`);
       return shape;
     }
-    case 'getterSet':
-      return { kind, getter: checkIdent(o.getter, `${what}.getter`) };
+    case 'getterSet': {
+      const shape: GetterSetShape = { kind, getter: checkIdent(o.getter, `${what}.getter`) };
+      if (o.enumType !== undefined) shape.enumType = checkQualified(o.enumType, `${what}.enumType`);
+      if (o.receiver !== undefined) shape.receiver = checkIdent(o.receiver, `${what}.receiver`);
+      return shape;
+    }
     case 'builderCall': {
       const shape: BuilderShape = { kind, builder: checkQualified(o.builder, `${what}.builder`) };
       if (o.enumType !== undefined) shape.enumType = checkQualified(o.enumType, `${what}.enumType`);
@@ -1003,7 +1014,7 @@ function previewValue(edit: TargetEdit, kotlin = false): string {
     if (enumType && IDENT.test(v)) return `${enumType.replace(/\s+/g, '')}.${v}`;
     return kotlin ? kotlinString(v) : javaString(v);
   }
-  if (typeof v === 'string') return edit.shape.kind === 'getterSet' ? javaString(v) : v;
+  if (typeof v === 'string') return v;
   return String(v);
 }
 
@@ -1264,16 +1275,11 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
   const { shape } = edit;
   try {
     edit = normalizeEncoder(edit);
-    if (shape.kind === 'getterSet') {
-      res.status = 'manual';
-      res.error = 'Kinetic does not write getter-then-set code yet; type it by hand';
-      res.manualText = `${shape.getter}().set(${previewValue(edit)});`;
-      return { result: res, repls: [], region: [0, 0] };
-    }
+    if (shape.kind === 'getterSet') return planGetterSet(ctx, edit, res, shape as GetterSetShape);
     if (shape.kind === 'builderCall') return planBuilderCall(ctx, edit, res, shape as BuilderShape);
     if (ctx.kotlin && !kotlinWrites(shape)) {
       res.status = 'manual';
-      res.error = 'Kinetic does not write this kind of value in Kotlin files yet; edit it by hand';
+      res.error = KOTLIN_MANUAL;
       return { result: res, repls: [], region: [0, 0] };
     }
     const body = ctx.kotlin ? findKotlinChain(ctx.toks, edit.classChain, ctx.fileBase, ctx.jvmName) : findClassChain(ctx.toks, edit.classChain);
@@ -1295,6 +1301,7 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
 }
 
 const BUILDER_MANUAL = 'Kinetic does not write builder calls yet; type it by hand';
+const KOTLIN_MANUAL = 'Kinetic does not write this kind of value in Kotlin files yet; edit it by hand';
 
 /**
  * `.<member>(...)` in the chain of `new <builder>(...)` (Java) or `<builder>(...)` (Kotlin) inside the class body: the
@@ -1381,6 +1388,135 @@ function planBuilderCall(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, shap
 function ownArgs(ctx: Ctx, call: Loc): [number, number][] {
   const open = prevCode(ctx.toks, call.a);
   return tv(ctx.toks, open) === '(' ? splitArgs(ctx.toks, open, matchBracket(ctx.toks, open)) : [];
+}
+
+/**
+ * The value of a getterSet edit as code to type: a number (a whole number without ".0", because NextMecanumConfig's
+ * numbers are motor ports), true or false, `<enumType>.<NAME>`, or a string literal.
+ */
+function getterSetValue(edit: TargetEdit, shape: GetterSetShape, kotlin = false): string {
+  const v = edit.value;
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : formatDouble(v);
+  if (typeof v === 'boolean') return String(v);
+  if (shape.enumType && IDENT.test(v)) return `${shape.enumType.replace(/\s+/g, '')}.${v}`;
+  return kotlin ? kotlinString(v) : javaString(v);
+}
+
+/** Kotlin reads a Java getter as a property: getFrontLeftModule() is frontLeftModule. */
+function kotlinPropertyOf(getter: string): string {
+  const m = /^(?:get|is)([A-Z][\w$]*)$/.exec(getter);
+  return m ? m[1].charAt(0).toLowerCase() + m[1].slice(1) : `${getter}()`;
+}
+
+/**
+ * The one `[<receiver>.]<getter>().set(<value>)` call in the class body (methods, constructors, initializers, and
+ * lambdas included; comments never count): its single argument (a..b), anchored at the first token of the receiver
+ * chain.  `receiver`, when given, must be the identifier right before the getter; without it any receiver counts,
+ * calls included (`robot.getDriveConfig().getFrontLeftPort().set(0)`), so a call that is there is never reported missing.
+ */
+function locateGetterSet(ctx: Ctx, body: Body, getter: string, receiver: string | undefined, cls: string): Loc | Miss {
+  const { toks } = ctx;
+  const hits: Loc[] = [];
+  for (let i = body.open + 1; i < body.close; i++) {
+    if (toks[i].k !== 'id' || toks[i].v !== getter) continue;
+    const g0 = nextCode(toks, i);
+    if (tv(toks, g0) !== '(' || tv(toks, nextCode(toks, g0)) !== ')') continue;
+    const dot = nextCode(toks, nextCode(toks, g0));
+    const set = nextCode(toks, dot);
+    const open = nextCode(toks, set);
+    if (tv(toks, dot) !== '.' || tv(toks, set) !== 'set' || tv(toks, open) !== '(') continue;
+    const close = matchBracket(toks, open);
+    if (close < 0) continue;
+    const args = splitArgs(toks, open, close);
+    if (args.length !== 1) continue;
+    const p = prevCode(toks, i);
+    let anchor = i;
+    if (tv(toks, p) === '.') {
+      const r = prevCode(toks, p);
+      if (receiver && (toks[r]?.k !== 'id' || toks[r].v !== receiver)) continue;
+      anchor = receiverStart(toks, r);
+    } else if (receiver || tv(toks, p) === 'new') continue;
+    hits.push({ a: args[0][0], b: args[0][1], anchor, end: statementEnd(toks, close) });
+  }
+  const name = `${receiver ? receiver + '.' : ''}${getter}().set(...)`;
+  if (!hits.length) return { status: 'manual', error: `No ${name} in class ${cls}; add it by hand` };
+  if (hits.length > 1) {
+    return { status: 'manual', error: `${name} is called ${hits.length} times in class ${cls}; Kinetic cannot tell which one counts`, loc: hits[hits.length - 1] };
+  }
+  return hits[0];
+}
+
+/**
+ * The first token of the receiver chain that ends at token r (`config`, `this.config`, `robot.getDriveConfig()`,
+ * `configs[0]`): back over names, calls, and indexes joined by dots.
+ */
+function receiverStart(toks: Tok[], r: number): number {
+  let a = r;
+  for (;;) {
+    if (tv(toks, a) === ')' || tv(toks, a) === ']') {
+      a = matchBracketBack(toks, a);
+      const name = prevCode(toks, a);
+      if (toks[name]?.k !== 'id') return a; // a parenthesized expression: (cast) or (a ? b : c)
+      a = name;
+    }
+    const dot = prevCode(toks, a);
+    if (tv(toks, dot) !== '.' || dot <= 0) return a;
+    a = prevCode(toks, dot);
+  }
+}
+
+/**
+ * The receiver the class's other getter-then-set calls share (`config` in `config.getFrontLeftPort().set(0)`), so a
+ * missing call's text to type names it too; null when there is none or more than one.
+ */
+function sharedGetterReceiver(ctx: Ctx, body: Body): string | null {
+  const { toks } = ctx;
+  const seen = new Set<string>();
+  for (let i = body.open + 1; i < body.close; i++) {
+    if (toks[i].k !== 'id' || !/^(?:get|is)[A-Z]/.test(toks[i].v)) continue;
+    const g0 = nextCode(toks, i);
+    const dot = nextCode(toks, nextCode(toks, g0));
+    if (tv(toks, g0) !== '(' || tv(toks, nextCode(toks, g0)) !== ')' || tv(toks, dot) !== '.' || tv(toks, nextCode(toks, dot)) !== 'set') continue;
+    const p = prevCode(toks, i);
+    if (tv(toks, p) !== '.') {
+      seen.add('');
+      continue;
+    }
+    seen.add(squash(rangeText(ctx, receiverStart(toks, prevCode(toks, p)), prevCode(toks, p))));
+  }
+  return seen.size === 1 ? [...seen][0] || null : null;
+}
+
+/**
+ * Getter then set (NextFTC `NextMecanumConfig`, DRIVE-TUNING-SPEC §5.6): `<receiver>.<getter>().set(<value>)`.  Only the
+ * argument of the one call in the class changes; the receiver as the code writes it, the code's enum qualifier, and the
+ * code's number style are kept.  A missing call is manual with the exact text to type; Kotlin files are read-only here
+ * (manual, with the property form Kotlin uses for a Java getter).
+ */
+function planGetterSet(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, shape: GetterSetShape): Plan {
+  const value = getterSetValue(edit, shape, ctx.kotlin);
+  const recv = shape.receiver ? `${shape.receiver}.` : '';
+  if (ctx.kotlin) {
+    res.status = 'manual';
+    res.error = KOTLIN_MANUAL;
+    res.manualText = `${recv}${kotlinPropertyOf(shape.getter)}.set(${value})`;
+    return { result: res, repls: [], region: [0, 0] };
+  }
+  const body = findClassChain(ctx.toks, edit.classChain);
+  if (!body) return missPlan(ctx, res, { status: 'missing', error: `No class ${edit.classChain.join('.')} in this file` });
+  const loc = locateGetterSet(ctx, body, shape.getter, shape.receiver, edit.classChain.join('.'));
+  if (isMiss(loc)) {
+    const plan = missPlan(ctx, res, loc);
+    if (!loc.loc) {
+      const shared = shape.receiver ? null : sharedGetterReceiver(ctx, body);
+      plan.result.manualText = `${shared ? shared + '.' : recv}${shape.getter}().set(${value});`;
+    }
+    return plan;
+  }
+  const mode: Mode = shape.enumType ? { m: 'enum', enumType: shape.enumType } : { m: 'literal' };
+  const d = decide(ctx, loc, mode, edit.value, edit.replaceableDefaults);
+  if (d.kind === 'manual' && d.manualText !== undefined) d.manualText = value;
+  return finish(ctx, edit, res, loc, d);
 }
 
 /** The shapes the Kotlin mode writes: fields, constructor and factory arguments, enums, and calls (field or call sites). */
