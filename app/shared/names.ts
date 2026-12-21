@@ -16,8 +16,9 @@ export const WIFI_ADB = '192.168.43.1:5555';
 export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
 export const DEFAULT_COMMIT_MESSAGE = `Tuned values from ${PRODUCT}`;
 /**
- * The Groundwork endorsement (brand brief 4.6): Kinetic keeps its own name and icon, uses the Groundwork product colors,
- * and carries this line with the Groundwork mark (src/components/brand/groundworkGeometry.ts) in Settings > About and at
+ * The Groundwork endorsement (brand brief 4.6): Kinetic keeps its own name, icon, and palette (Iris; the Groundwork
+ * product colors are the Graphite theme), and carries this line with the Groundwork mark
+ * (src/components/brand/groundworkGeometry.ts) in Settings > About and at
  * the foot of the READMEs.  Set in Spline Sans Mono caps.
  */
 export const GROUNDWORK_LINE = 'A GROUNDWORK ROBOTICS PROJECT';
@@ -32,9 +33,9 @@ export function startupLogLine(version: string): string {
 }
 /** URL scheme the main process uses to serve local images (docs pictures). */
 export const LOCAL_FILE_SCHEME = `${LIB}-file`;
-/** --bg of the default theme in dark (Graphite) and light (Paper) (styles/brand.css): the window color before the first paint. */
-export const INK_BG = '#1c2126';
-export const PAPER_BG = '#f7f4ef';
+/** --bg of the default theme (Iris) in dark and light (styles/brand.css): the window color before the first paint. */
+export const INK_BG = '#15101f';
+export const PAPER_BG = '#f6f2fb';
 /**
  * The Kinetic assets folder of an FTC project, as path segments: Auto Builder files and the Controllers page's
  * controls.json live here (electron/ipc/autos.ts calls it PROJECT_SUFFIX).

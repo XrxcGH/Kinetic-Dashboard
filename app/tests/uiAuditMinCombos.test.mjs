@@ -77,7 +77,7 @@ test('the theme sweep: every preset in both modes on the Dashboard, plus two cus
   assert.equal(new Set(all.map((c) => c.id)).size, all.length, 'combo ids stay unique');
   const sweep = all.filter((c) => c.colors && c.size.join('x') === '1024x640' && c.scale === 1.25 && !(c.colors.primary === '#2f6f8f'));
   const presets = sweep.filter((c) => c.colors.preset !== 'custom');
-  assert.equal(presets.length, 20); // 10 presets (Groundwork, Iris Ink, and the 8 colors), both modes
+  assert.equal(presets.length, 20); // 10 presets (Iris, Graphite, and the 8 colors), both modes
   for (const c of presets) assert.deepEqual(c.pages, ['dashboard'], c.id);
   const custom = sweep.filter((c) => c.colors.preset === 'custom');
   assert.equal(custom.length, 4);

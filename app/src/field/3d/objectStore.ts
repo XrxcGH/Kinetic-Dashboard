@@ -208,8 +208,8 @@ export type ObjectTheme = 'light' | 'dark';
 
 /** The panel and text colors of the default themes (app/src/styles/brand.css --panel and --text; a test compares). */
 export const OBJECT_LABEL_THEMES: Record<ObjectTheme, { bg: string; ink: string }> = {
-  light: { bg: '#fbf9f6', ink: '#1c2126' },
-  dark: { bg: '#222830', ink: '#f7f4ef' },
+  light: { bg: '#fdfbff', ink: '#1e1530' },
+  dark: { bg: '#1f1832', ink: '#f5f1fb' },
 };
 
 /** WCAG AA for label text. */

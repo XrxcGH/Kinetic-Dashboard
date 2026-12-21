@@ -6,12 +6,15 @@
 // ./themeEngine.ts.
 import { create } from 'zustand';
 import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting } from './appSettings';
-import { deriveTheme, groundworkTheme, isDefaultInput, themeColorsAttr, themeCss, type DerivedTheme, type ThemeInput, type ThemeMode } from './themeEngine';
+import { IRIS_REF } from './themeTokens';
+import { deriveTheme, isDefaultInput, themeColorsAttr, themeCss, themeInputOf, type DerivedTheme, type ThemeInput, type ThemeMode } from './themeEngine';
 import {
   DEFAULT_RESOLVED_THEME,
   LEGACY_ACCENT_KEY,
+  PRE_RELEASE_NOTICE_KEY,
   THEME_COLORS_KEY,
   normalizeThemeColors,
+  preReleaseGraphite,
   resolveThemeColors,
   type ResolvedThemeColors,
   type ThemeColorsSetting,
@@ -76,9 +79,27 @@ export function peekResolvedThemeColors(): ResolvedThemeColors {
   return preview ? previewResolved(preview) : peekSavedThemeColors();
 }
 
-/** The tokens of a resolved theme in one mode (the Groundwork default: the brand.css values, nothing is written). */
+/** The tokens of a resolved theme in one mode (the Iris default: the brand.css values; Graphite: its fixed values). */
 export function derivedFor(resolved: ResolvedThemeColors, mode: ThemeMode): DerivedTheme {
-  return resolved.isDefault ? groundworkTheme(mode) : deriveTheme({ primary: resolved.primary, accent: resolved.accent }, mode);
+  return deriveTheme(themeInputOf(resolved) ?? { primary: IRIS_REF, accent: IRIS_REF }, mode);
+}
+
+/**
+ * The one settings rewrite at start-up (lib/themeModel.ts preReleaseGraphite): a test build before 1.9.12 saved its
+ * Groundwork default as 'iris' and wrote `groundworkNotice`.  Its 'iris' becomes 'graphite' (the same look), and the old
+ * flag is removed, so a later choice of Iris stays Iris.  Waits for the settings file.
+ */
+export async function migrateThemeColors(): Promise<void> {
+  await loadAppSettings();
+  const notice = peekAppSetting(PRE_RELEASE_NOTICE_KEY);
+  if (notice === undefined) return;
+  const raw = peekAppSetting(THEME_COLORS_KEY);
+  if (preReleaseGraphite(raw, notice)) {
+    const next = { ...normalizeThemeColors(raw), preset: 'graphite' as const };
+    void setAppSetting(THEME_COLORS_KEY, next);
+    applyThemeToDocument(themeInputOf(resolveThemeColors(next)));
+  }
+  void setAppSetting(PRE_RELEASE_NOTICE_KEY, undefined);
 }
 
 // ------------------------------------------------------------------------------------------------ the document
@@ -89,8 +110,9 @@ let appliedKey: string | null = null;
 
 /**
  * Writes a theme into the document: one <style id="kinetic-theme"> with both mode blocks and <html
- * data-theme-colors="<primary>-<accent>">.  The Groundwork default (null) removes both, so brand.css applies as is
- * (Iris Ink is the pair Iris / Iris, written like any other theme).  Idempotent.  The attribute changes last, so the style-version watcher (lib/canvas.ts) sees the new values.
+ * data-theme-colors="<primary>-<accent>">.  The default (null, or Iris / Iris) removes both, so brand.css applies as
+ * is.  Graphite (GRAPHITE_INPUT) sets data-theme-colors="graphite" only: its blocks are in brand.css.  Idempotent.  The
+ * attribute changes last, so the style-version watcher (lib/canvas.ts) sees the new values.
  */
 export function applyThemeToDocument(input: ThemeInput | null): void {
   if (typeof document === 'undefined') return;
@@ -104,12 +126,16 @@ export function applyThemeToDocument(input: ThemeInput | null): void {
     root.removeAttribute(ATTR);
     return;
   }
-  if (!style) {
-    style = document.createElement('style');
-    style.id = THEME_STYLE_ID;
-    document.head.appendChild(style);
+  const css = input ? themeCss(input) : '';
+  if (!css) style?.remove();
+  else {
+    if (!style) {
+      style = document.createElement('style');
+      style.id = THEME_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = css;
   }
-  style.textContent = themeCss(input);
   root.setAttribute(ATTR, key);
 }
 
@@ -154,7 +180,7 @@ export function commitThemeColors(next: ThemeColorsSetting, opts: { fade?: boole
   const run = () => {
     void setAppSetting(THEME_COLORS_KEY, setting);
     const r = resolveThemeColors(setting);
-    applyThemeToDocument(r.isDefault ? null : { primary: r.primary, accent: r.accent });
+    applyThemeToDocument(themeInputOf(r));
     usePreview.setState({ input: null });
   };
   // After a drag the window already shows the new colors (the preview), so applyThemeWithFade runs it directly.
@@ -223,7 +249,7 @@ export function prePaintCss(p: { dark: { bg: string; bar: string }; light: { bg:
 
 // ------------------------------------------------------------------------------------------------ title bar overlay
 
-/** The derived title bar of the saved theme in a mode, for the Electron caption overlay (null: the Iris default). */
+/** The title bar of the saved theme in a mode, for the Electron caption overlay (null: the Iris default). */
 export function overlayColorsFor(mode: ThemeMode): { bg: string; text: string; dim: string } | null {
   const r = peekSavedThemeColors();
   if (r.isDefault) return null;

@@ -60,11 +60,21 @@ test('"Kinetic" is centered under the plot, with no status text, and the footer 
   const c = rule(/\.boot-credit \{/);
   assert.deepEqual([c.position, c.bottom, c['text-align'], c['font-size']], ['absolute', '24px', 'center', '12px']);
   assert.match(c['font-family'], /^'Inter',/);
-  // Both themes before React mounts: the pre-paint script sets data-theme, and the light rule swaps the colors.
-  const light = rule(/html\[data-theme='light'\] #boot \{/);
-  assert.equal(light['--boot-text'], 'var(--text, #1c2126)');
-  assert.equal(light['--boot-mark'], 'var(--iris, #6b4a94)');
+  // Both modes before React mounts: the pre-paint script sets data-theme, and the light rule swaps the colors.  The
+  // fallbacks are Iris (the default): --text and --muted of each mode, the mark Iris Light in dark and Iris in light.
+  assert.equal(b['--boot-text'], 'var(--text, #f5f1fb)');
+  assert.equal(b['--boot-muted'], 'var(--muted, #aa9fc2)');
   assert.equal(b['--boot-mark'], 'var(--iris-light, #a98cd1)');
+  const light = rule(/html\[data-theme='light'\] #boot \{/);
+  assert.equal(light['--boot-text'], 'var(--text, #1e1530)');
+  assert.equal(light['--boot-muted'], 'var(--muted, #5f5378)');
+  assert.equal(light['--boot-mark'], 'var(--iris, #6b4a94)');
+  // A saved Graphite theme: the pre-paint script sets data-theme-colors, and the startup screen follows it.
+  assert.match(html, /a\.themeColors\.preset === 'graphite'\) document\.documentElement\.setAttribute\('data-theme-colors', 'graphite'\)/);
+  const g = rule(/html\[data-theme-colors='graphite'\] #boot \{/);
+  assert.deepEqual([g['--boot-text'], g['--boot-muted']], ['var(--text, #f7f4ef)', 'var(--muted, #b3ada4)']);
+  const gl = rule(/html\[data-theme='light'\]\[data-theme-colors='graphite'\] #boot \{/);
+  assert.deepEqual([gl['--boot-text'], gl['--boot-muted']], ['var(--text, #1c2126)', 'var(--muted, #575d63)']);
 });
 
 test('the swing: index.html holds the generated keyframes, every stop a trace of the family, the logo mid-swing', () => {

@@ -5,7 +5,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 | Tab | What is in it |
 |---|---|
 | **Network** | Your team number and name, where the robot is and how to reach it (Wi-Fi or a USB cable), competition mode, and how often widgets redraw. |
-| **Appearance** | The mode (Ink or Paper), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
+| **Appearance** | The mode (dark or light), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
 | **Developer** | Advanced options for troubleshooting. |
@@ -103,7 +103,7 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 
 | Setting | What it does |
 |---|---|
-| **Mode** | **Ink** (dark, the default) or **Paper** (light). Every theme has both. The mode button in the connection bar and **View > Mode** switch it too. |
+| **Mode** | **Dark** (the default) or **Light**. Every theme has both. The mode button in the connection bar and **View > Mode** switch it too. |
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
@@ -122,11 +122,12 @@ The **Theme** card sets Kinetic's colors: a **primary** color and an **accent** 
 - The **primary** colors the window: the title bars, the tab strip, and the tint of the backgrounds, borders, and text.
 - The **accent** colors what you interact with: links, focus rings, selections, check boxes, and primary buttons.
 
-Pick one of the presets. Each pairs an accent with a matching primary:
+Pick one of the presets. **Iris**, the Kinetic purple, is the default. **Graphite** pairs neutral gray surfaces (Graphite in the dark mode, a warm Paper white in the light mode) with Iris Deep title bars and buttons and the Iris accent, and draws cards flat, with no glow. The others pair an accent with a matching primary:
 
 | Preset | Primary | Accent |
 |---|---|---|
-| **Groundwork** (the default, in Iris purple) | Iris `#6b4a94` | Iris `#6b4a94` |
+| **Iris** (the default) | Iris `#6b4a94` | Iris `#6b4a94` |
+| **Graphite** | Iris Deep `#4e356e` | Iris `#6b4a94` |
 | **Violet** | Amethyst `#634d99` | Violet `#7a4fd0` |
 | **Orchid** | Plum `#81417e` | Orchid `#a2509e` |
 | **Indigo** | Deep indigo `#4956a0` | Indigo `#4a57b8` |
@@ -141,14 +142,14 @@ Each card shows a small window in that theme, in the current mode. Or pick **Cus
 - Each color has a color picker: drag in the square for saturation and brightness and along the strip for the hue, or type a hex code (3 or 6 digits, for example `#6b4a94`). The arrow keys move a picker by one step, and Shift+arrow by ten. Where the browser allows it, the eyedropper picks a color from the screen.
 - The window shows the new colors while you drag, and keeps them when you let go.
 - **Use the primary for the accent** gives both the same color.
-- Under each picker, small samples show the title bar and the tab strip (primary), or a primary button and a link (accent), in Ink and in Paper, each with its contrast ratio.
+- Under each picker, small samples show the title bar and the tab strip (primary), or a primary button and a link (accent), in the dark and the light mode, each with its contrast ratio.
 - **Reset to** (a preset name) goes back to the colors of the preset that Custom started from.
 
 Text stays readable on any choice, in both modes. When Kinetic has to make a title bar or a primary button a little lighter or darker for that, a note under the pickers says which color it used. Links and focus rings always use a shade of the accent that reads on each mode.
 
 The green, red, and yellow of go, stop, and warnings never change with the theme, and neither do the graph, path, and pose colors. When an accent looks like one of the status colors (for example **Moss** and go), a note says so; status buttons and chips keep their icons and labels, so they stay clear.
 
-**Revert to default** goes back to Groundwork; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
+**Revert to default** goes back to Iris; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
 
 ### Window
 

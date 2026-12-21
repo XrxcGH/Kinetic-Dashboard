@@ -218,7 +218,7 @@ function cssBlock(css, selectorRe) {
   return out;
 }
 
-test('brand.css --titlebar-* colors equal TITLEBAR_COLORS, and the default mark is titlebarAccent(Iris Light / Iris)', () => {
+test('brand.css --titlebar-* colors equal TITLEBAR_COLORS, and the default mark is titlebarAccent(Iris)', () => {
   const css = readFileSync(new URL('../src/styles/brand.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const dark = cssBlock(css, /:root,\s*:root\[data-theme='dark'\]\s*\{/);
   const light = cssBlock(css, /:root\[data-theme='light'\]\s*\{/);
@@ -229,8 +229,7 @@ test('brand.css --titlebar-* colors equal TITLEBAR_COLORS, and the default mark 
     assert.equal(t['--titlebar-muted'], p.muted, `${theme} muted`);
     assert.equal(t['--titlebar-text-dim'], p.dim, `${theme} dim`);
     assert.equal(t['--titlebar-hover'], p.hover, `${theme} hover`);
-    // the rule under the bar: --border-strong in light; in dark the guide's opaque Stone rule (--border-strong is a tint there)
-    assert.equal(t['--titlebar-divider'], theme === 'dark' ? '#545350' : t['--border-strong'], `${theme} divider`);
-    assert.equal(t['--titlebar-mark'], titlebarAccent(theme === 'dark' ? '#a98cd1' : DEFAULT_ACCENT, theme), `${theme} mark`);
+    assert.equal(t['--titlebar-divider'], t['--border-strong'] ?? dark['--border-strong'], `${theme} divider = --border-strong`);
+    assert.equal(t['--titlebar-mark'], titlebarAccent(DEFAULT_ACCENT, theme), `${theme} mark`);
   }
 });

@@ -223,7 +223,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 
 | Option | What it does |
 |---|---|
-| **Theme** | **Ink** (dark), **Paper** (light), or **Print** (white, the default). |
+| **Theme** | **Dark**, **Light**, or **Print** (white, the default). |
 | **Scale** | **1×**, **2×** (the default), or **3×**. A very large image is saved at a lower scale, and a notice says so. |
 | **Team** | Your team number and name, shared with [Settings > Network](settings.md#network): changing them here changes them there. **Edit in Settings** opens that card. |
 | **Gamepads** | **Auto** (both gamepads when gamepad 2 has a label, else gamepad 1), **Gamepad 1**, **Gamepad 2**, or **Both side by side**. |

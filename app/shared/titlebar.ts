@@ -21,13 +21,14 @@ export interface TitleBarPalette {
 }
 
 /**
- * The title bar colors of each mode in the default theme (Groundwork): the one source of truth.  brand.css and
- * index.html's pre-paint style hold copies (CSS cannot import TS); a unit test asserts they match.  Text 16.83 / 12.93,
- * muted 12.15 / 8.35, and dim 8.29 / 5.31 on the bar (dark / light); text on the hover fill 14.26 / 11.33.
+ * The title bar colors of each mode in the default theme (Iris): the one source of truth.  brand.css and index.html's
+ * pre-paint style hold copies (CSS cannot import TS); a unit test asserts they match.  Text 17.69 / 13.39, muted
+ * 12.31 / 9.14, and dim 7.92 / 5.39 on the bar (dark / light); text on the hover fill 14.67 / 11.33.  Graphite and the
+ * derived themes send their own bar (themePaint and the overlay palette).
  */
 export const TITLEBAR_COLORS: Record<TitleBarTheme, TitleBarPalette> = {
-  dark: { bg: '#111418', text: '#f7f4ef', muted: '#d6d1c8', dim: '#b3ada4', hover: '#1f2429' },
-  light: { bg: '#eae5dc', text: '#1c2126', muted: '#3a4047', dim: '#575d63', hover: '#ddd7cc' },
+  dark: { bg: '#0d0914', text: '#f5f1fb', muted: '#d2c8e4', dim: '#aa9fc2', hover: '#241b36' },
+  light: { bg: '#e7def3', text: '#1e1530', muted: '#3d3154', dim: '#5f5378', hover: '#d8cbea' },
 };
 
 function paletteOf(theme: unknown): TitleBarPalette {

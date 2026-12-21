@@ -4,8 +4,10 @@
 //
 // Migration is read-time only: `themeColors` wins when it is an object with a `preset` string; otherwise the legacy
 // `accentColor` is mapped (fromLegacyAccent).  Nothing is rewritten at start-up; the first change in Settings writes
-// `themeColors`, and `accentColor` is left in place (a downgrade still finds it) and never read again.
-import { THEME_PRESETS, DEFAULT_THEME_ID, themePreset, type ThemePresetId } from './themePresets.ts';
+// `themeColors`, and `accentColor` is left in place (a downgrade still finds it) and never read again.  Old preset ids
+// map to today's (LEGACY_PRESET_IDS).  The one exception is preReleaseGraphite(): a test build before 1.9.12 saved its
+// Groundwork default as 'iris', and lib/themeColors.ts rewrites that once to 'graphite'.
+import { THEME_PRESETS, DEFAULT_THEME_ID, GRAPHITE_THEME_ID, themePreset, type ThemePresetId } from './themePresets.ts';
 
 export type { ThemePresetId } from './themePresets.ts';
 
@@ -24,21 +26,21 @@ export interface ThemeColorsSetting {
 export const THEME_COLORS_KEY = 'themeColors';
 /** The old "Team color" setting: read when `themeColors` is missing, never written. */
 export const LEGACY_ACCENT_KEY = 'accentColor';
-/** Iris, the Kinetic purple: the primary and accent of Iris Ink and Groundwork's chrome. */
+/** Iris, the Kinetic purple: the default primary and accent. */
 export const IRIS_HEX = '#6b4a94';
 
 export const DEFAULT_THEME_COLORS: ThemeColorsSetting = { preset: 'iris', primary: '', accent: '', linkAccent: false, from: 'iris' };
 
 export interface ResolvedThemeColors {
   id: ThemePresetId | 'custom';
-  /** "Groundwork" (the default), "Violet", "Custom" */
+  /** "Iris" (the default), "Graphite", "Violet", "Custom" */
   name: string;
   /** What the engine derives from: lowercase '#rrggbb'. */
   primary: string;
   accent: string;
   /**
-   * The Groundwork default: no overrides at all (brand.css as is).  The preset 'iris', or an empty custom slot seeded from
-   * it.  Decided by the id, not the colors: Iris Ink and a custom Iris / Iris share Groundwork's Iris pair but derive.
+   * The Iris default: no overrides at all (brand.css as is).  The preset 'iris', or a custom slot that is Iris / Iris
+   * (an empty one seeded from Iris included).  Graphite is never the default, though its accent is Iris too.
    */
   isDefault: boolean;
 }
@@ -52,7 +54,39 @@ export function normalizeHex(v: unknown): string {
   return m ? `#${m[1].toLowerCase()}` : '';
 }
 
-const isPresetId = (v: unknown): v is ThemePresetId => typeof v === 'string' && !!themePreset(v);
+/**
+ * Preset ids (and names) saved by earlier builds, read for at least one release: the purple look was 'iris' in 1.9.11
+ * and 'ink' ("Iris Ink") in test builds before 1.9.12; the Groundwork product look is Graphite.  Matched case-blind,
+ * with spaces as hyphens.
+ */
+export const LEGACY_PRESET_IDS: Readonly<Record<string, ThemePresetId>> = {
+  ink: 'iris',
+  'iris-ink': 'iris',
+  'purple-ink': 'iris',
+  purple: 'iris',
+  groundwork: 'graphite',
+};
+
+/** A saved preset id as today's id: a known id as it is, an old one mapped (LEGACY_PRESET_IDS), anything else null. */
+export function presetIdOf(v: unknown): ThemePresetId | null {
+  if (typeof v !== 'string') return null;
+  if (themePreset(v)) return v as ThemePresetId;
+  const k = v.trim().toLowerCase().replace(/\s+/g, '-');
+  if (themePreset(k)) return k as ThemePresetId;
+  return LEGACY_PRESET_IDS[k] ?? null;
+}
+
+/** The app setting a test build before 1.9.12 wrote on its first launch (its Groundwork notice); never written now. */
+export const PRE_RELEASE_NOTICE_KEY = 'groundworkNotice';
+
+/**
+ * True when the saved `themeColors` is a pre-1.9.12 test build's explicit Groundwork choice: that build wrote
+ * `groundworkNotice` and stored its Groundwork default under the id 'iris'.  Those users keep the Groundwork look, now
+ * Graphite.  A 1.9.11 install never has the flag, so its 'iris' stays Iris.
+ */
+export function preReleaseGraphite(raw: unknown, preReleaseNotice: unknown): boolean {
+  return preReleaseNotice === true && !!raw && typeof raw === 'object' && !Array.isArray(raw) && (raw as { preset?: unknown }).preset === DEFAULT_THEME_ID;
+}
 
 /** The setting an old `accentColor` value means (THEME-SPEC 1.4); also what a plain hex string means to exportPalette(). */
 export function fromLegacyAccent(hex: unknown): ThemeColorsSetting {
@@ -71,20 +105,20 @@ export function fromLegacyAccent(hex: unknown): ThemeColorsSetting {
 export function normalizeThemeColors(raw: unknown, legacyAccent?: unknown): ThemeColorsSetting {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof (raw as { preset?: unknown }).preset !== 'string') return fromLegacyAccent(legacyAccent);
   const o = raw as Record<string, unknown>;
-  const preset = o.preset === 'custom' ? 'custom' : isPresetId(o.preset) ? o.preset : DEFAULT_THEME_ID;
+  const preset = o.preset === 'custom' ? 'custom' : (presetIdOf(o.preset) ?? DEFAULT_THEME_ID);
   return {
     preset,
     primary: normalizeHex(o.primary),
     accent: normalizeHex(o.accent),
     linkAccent: o.linkAccent === true,
-    from: isPresetId(o.from) ? o.from : DEFAULT_THEME_ID,
+    from: presetIdOf(o.from) ?? DEFAULT_THEME_ID,
   };
 }
 
 /**
  * What a (normalized) setting draws with.  A preset gives its primary and accent.  Custom gives `primary` and
  * (linkAccent ? primary : accent); a custom slot with no primary resolves as its `from` preset (the screen is never
- * broken), and an unlinked custom slot with no accent resolves as linked.  `isDefault` follows the id (see above).
+ * broken), and an unlinked custom slot with no accent resolves as linked.  `isDefault`: see above.
  */
 export function resolveThemeColors(s: ThemeColorsSetting): ResolvedThemeColors {
   const n = normalizeThemeColors(s);
@@ -99,11 +133,11 @@ export function resolveThemeColors(s: ThemeColorsSetting): ResolvedThemeColors {
     if (!n.primary) {
       primary = fromPreset.primary;
       accent = fromPreset.accent;
-      isDefault = fromPreset.id === DEFAULT_THEME_ID;
     } else {
       primary = n.primary;
       accent = n.linkAccent || !n.accent ? n.primary : n.accent;
     }
+    isDefault = primary === IRIS_HEX && accent === IRIS_HEX;
   } else {
     const p = themePreset(n.preset) ?? THEME_PRESETS[0];
     id = p.id;
@@ -120,5 +154,10 @@ export function resolveThemeSetting(raw: unknown, legacyAccent?: unknown): Resol
   return resolveThemeColors(normalizeThemeColors(raw, legacyAccent));
 }
 
-/** The default theme, resolved (Groundwork). */
+/** The default theme, resolved (Iris). */
 export const DEFAULT_RESOLVED_THEME: ResolvedThemeColors = resolveThemeColors(DEFAULT_THEME_COLORS);
+
+/** True for the Graphite preset (brand.css's graphite blocks, never derived). */
+export function isGraphite(r: { id: string }): boolean {
+  return r.id === GRAPHITE_THEME_ID;
+}

@@ -71,9 +71,9 @@
   min-height: calc(11in * var(--ed-md-z));
   margin: 0 auto;
   padding: max(20px, min(calc(0.85in * var(--ed-md-z)), 7%));
-  background: #fbf9f6;
+  background: #ffffff;
   border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(10, 12, 14, 0.28), 0 8px 28px rgba(10, 12, 14, 0.22);
+  box-shadow: 0 1px 3px rgba(10, 6, 18, 0.28), 0 8px 28px rgba(10, 6, 18, 0.22);
   animation: ed-md-in var(--dur, 180ms) var(--ease, ease-out);
 }
 .ed-md-page > .ed-md-doc {
@@ -81,12 +81,12 @@
   min-width: 0;
 }
 .ed-md-doc a:focus-visible {
-  outline: 2px solid #6b4a94;
+  outline: 2px solid #5a3d80;
   outline-offset: 2px;
   border-radius: 2px;
 }
 .ed-md-empty {
-  color: #575d63;
+  color: #4a4358;
   font-style: italic;
 }
 .ed-md-scroll > .empty {

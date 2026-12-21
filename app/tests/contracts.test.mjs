@@ -200,10 +200,10 @@ test('theme presets (THEME-SPEC 1.3): the contract the Settings gallery, the aud
     assert.ok(p.name.length <= 10, `${p.name} fits a gallery card`);
   }
   assert.equal(THEME_PRESETS[0].primary, DEFAULT_ACCENT);
-  // Iris Ink (second) repeats Groundwork's Iris pair; the others follow the accent presets
-  assert.deepEqual(THEME_PRESETS[1], { id: 'ink', name: 'Iris Ink', primaryName: 'Iris', primary: DEFAULT_ACCENT, accentName: 'Iris', accent: DEFAULT_ACCENT });
+  // Graphite (second) is fixed: its pair is its chrome (Iris Deep title bars, Iris accent); the others follow the accent presets
+  assert.deepEqual(THEME_PRESETS[1], { id: 'graphite', name: 'Graphite', primaryName: 'Iris Deep', primary: '#4e356e', accentName: 'Iris', accent: DEFAULT_ACCENT });
   assert.deepEqual(
-    THEME_PRESETS.filter((p) => p.id !== 'ink').map((p) => p.accent),
+    THEME_PRESETS.filter((p) => p.id !== 'graphite').map((p) => p.accent),
     ACCENT_PRESETS.map((p) => p.hex),
   );
   // the module has no runtime imports, so the UI audit can load it with a plain import (or its regex fallback)

@@ -142,7 +142,7 @@ body {
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.14em);
   text-transform: uppercase;
   transition: color var(--dur) var(--ease);
 }
@@ -849,7 +849,7 @@ body {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.12em);
   text-transform: uppercase;
 }
 .hint {
@@ -1290,16 +1290,16 @@ input[type='range']:focus-visible {
 .seg button.active {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  /* The primary button edge (Groundwork dark: Iris Light, since Iris Deep is 1.7:1 on the well; the fill color elsewhere). */
+  /* The primary button edge (Graphite dark: Iris Light, since Iris Deep is 1.7:1 on the well; the fill color elsewhere). */
   box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
-/* A theme other than Groundwork and Iris Ink (THEME-SPEC 2.10): a custom accent can bring the selected fill close to the
+/* A theme other than Iris and Graphite (THEME-SPEC 2.10): a custom accent can bring the selected fill close to the
    well, so the selected segment also gets an inset ring in its text color (a cue that is not only a fill color; same
-   height).  Groundwork and Iris Ink have no ring.  Keyboard focus keeps its ring outside. */
-:root[data-theme-colors]:not([data-theme-colors='6b4a94-6b4a94']) .seg button.active {
+   height).  Iris and Graphite have no ring.  Keyboard focus keeps its ring outside. */
+:root[data-theme-colors]:not([data-theme-colors='graphite']) .seg button.active {
   box-shadow: var(--shadow-1), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
 }
-:root[data-theme-colors]:not([data-theme-colors='6b4a94-6b4a94']) .seg button.active:focus-visible {
+:root[data-theme-colors]:not([data-theme-colors='graphite']) .seg button.active:focus-visible {
   box-shadow: var(--focus-ring), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
 }
 .seg button:where(:disabled) {
@@ -1429,7 +1429,7 @@ input[type='range']:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.12em);
   text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1677,7 +1677,7 @@ input[type='range']:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.12em);
   text-transform: uppercase;
 }
 .menu-item {

@@ -1,5 +1,6 @@
-// Kinetic is a Groundwork Robotics project (brand brief 4.6): the default theme is the Groundwork one (the Groundwork
-// product tokens: Graphite and Paper surfaces, Iris Deep chrome, the Groundwork type), and Settings > About, the READMEs, and the main
+// Kinetic is a Groundwork Robotics project (brand brief 4.6): the default theme, Iris, uses the Groundwork palette and
+// type with Kinetic's purple surfaces, Graphite (the Groundwork product tokens: Graphite and Paper surfaces, Iris Deep
+// chrome) is a preset, and Settings > About, the READMEs, and the main
 // process's first log line carry "A GROUNDWORK ROBOTICS PROJECT" with the Groundwork mark (4.2 and 4.3: 3:2:1 bars,
 // butt caps, one color).  The startup screen carries the name only (tests/brand/bootScreen.test.mjs).  Checked in the
 // sources.  Run: npm test.
@@ -34,18 +35,17 @@ function block(css, selectorRe) {
 
 const GROUNDWORK = { graphite: '#1c2126', paper: '#f7f4ef', iris: '#6b4a94', irisLight: '#a98cd1', irisDeep: '#4e356e', moss: '#3f7355' };
 
-test('the default theme is Groundwork, first in the gallery, id iris; the purple Iris Ink is the second, optional', () => {
+test('the default theme is Iris (the Kinetic purple), first in the gallery; Graphite, the Groundwork product look, is second', () => {
   assert.equal(DEFAULT_THEME_ID, 'iris');
   assert.equal(DEFAULT_THEME_COLORS.preset, 'iris');
-  const p = THEME_PRESETS[0];
-  assert.deepEqual(p, { id: 'iris', name: 'Groundwork', primaryName: 'Iris Deep', primary: GROUNDWORK.iris, accentName: 'Iris', accent: GROUNDWORK.iris });
-  assert.deepEqual(THEME_PRESETS[1], { id: 'ink', name: 'Iris Ink', primaryName: 'Iris', primary: GROUNDWORK.iris, accentName: 'Iris', accent: GROUNDWORK.iris });
-  assert.equal(DEFAULT_RESOLVED_THEME.name, 'Groundwork');
+  assert.deepEqual(THEME_PRESETS[0], { id: 'iris', name: 'Iris', primaryName: 'Iris', primary: GROUNDWORK.iris, accentName: 'Iris', accent: GROUNDWORK.iris });
+  assert.deepEqual(THEME_PRESETS[1], { id: 'graphite', name: 'Graphite', primaryName: 'Iris Deep', primary: GROUNDWORK.irisDeep, accentName: 'Iris', accent: GROUNDWORK.iris });
+  assert.equal(DEFAULT_RESOLVED_THEME.name, 'Iris');
   assert.equal(DEFAULT_RESOLVED_THEME.isDefault, true);
-  assert.match(read('src/pages/settings/ThemeCard.tsx'), /sub="Groundwork, in Graphite and Paper with Iris chrome, is the default/);
+  assert.match(read('src/pages/settings/ThemeCard.tsx'), /sub="Iris, the Kinetic purple, is the default\. Graphite pairs neutral surfaces with Iris chrome\./);
 });
 
-test('the default tokens are the Groundwork product tokens: Graphite and Paper, Iris Deep chrome, no pure black or white', () => {
+test('Iris uses the Groundwork palette and type with purple-tinted surfaces; Graphite is the Groundwork product tokens', () => {
   const css = read('src/styles/brand.css');
   const dark = block(css, /:root,\s*:root\[data-theme='dark'\]\s*\{/);
   const light = block(css, /:root\[data-theme='light'\]\s*\{/);
@@ -55,20 +55,37 @@ test('the default tokens are the Groundwork product tokens: Graphite and Paper, 
   assert.equal(dark['--moss'], GROUNDWORK.moss);
   assert.equal(dark['--graphite'], GROUNDWORK.graphite);
   assert.equal(dark['--paper'], GROUNDWORK.paper);
-  assert.equal(dark['--bg'], GROUNDWORK.graphite, 'Graphite is the dark window');
-  assert.equal(light['--bg'], GROUNDWORK.paper, 'Paper is the light window');
-  assert.equal(dark['--text'], GROUNDWORK.paper);
-  assert.equal(light['--text'], GROUNDWORK.graphite);
   for (const [mode, t] of [['dark', dark], ['light', light]]) {
+    assert.equal(t['--card-head-bg'], GROUNDWORK.iris, `${mode}: Iris title bars`);
+    assert.equal(t['--tabstrip-bg'], GROUNDWORK.irisDeep, `${mode}: an Iris Deep tab strip`);
+    for (const [k, v] of Object.entries(t)) assert.doesNotMatch(v, /#(000|fff)(000|fff)?\b/i, `${mode} ${k}: no pure black or white`);
+    // Purple-tinted, never gray: blue above green, and red above green, on every surface.
+    for (const k of ['--bg', '--bg-2', '--panel', '--panel-2']) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(t[k].slice(i, i + 2), 16));
+      assert.ok(b > g && r > g, `${mode} ${k} ${t[k]} is purple-tinted`);
+    }
+  }
+  // Iris has no separate primary button edge and focuses in its accent (the derived themes too)
+  assert.equal(dark['--btn-primary-border'], 'var(--btn-primary-bg)');
+  assert.equal(dark['--focus'], 'var(--accent)');
+  // Graphite: Graphite and Paper surfaces, Iris Deep chrome, the Iris Light edge on the dark primary button, no glow
+  const gDark = block(css, /:root\[data-theme-colors='graphite'\]:not\(\[data-theme='light'\]\)\s*\{/);
+  const gLight = block(css, /:root\[data-theme='light'\]\[data-theme-colors='graphite'\]\s*\{/);
+  const gBoth = block(css, /:root\[data-theme-colors='graphite'\]\s*\{/);
+  assert.equal(gDark['--bg'], GROUNDWORK.graphite, 'Graphite is the dark window');
+  assert.equal(gLight['--bg'], GROUNDWORK.paper, 'Paper is the light window');
+  assert.equal(gDark['--text'], GROUNDWORK.paper);
+  assert.equal(gLight['--text'], GROUNDWORK.graphite);
+  for (const [mode, t] of [['dark', gDark], ['light', gLight]]) {
     assert.equal(t['--card-head-bg'], GROUNDWORK.irisDeep, `${mode}: Iris Deep title bars`);
     assert.equal(t['--tabstrip-bg'], GROUNDWORK.irisDeep, `${mode}: an Iris Deep tab strip`);
     assert.equal(t['--btn-primary-bg'], GROUNDWORK.irisDeep, `${mode}: Iris Deep primary buttons`);
     for (const [k, v] of Object.entries(t)) assert.doesNotMatch(v, /#(000|fff)(000|fff)?\b/i, `${mode} ${k}: no pure black or white`);
   }
-  // the 1 px Iris Light edge on the dark primary button (Iris Deep alone is 1.6:1 on Graphite)
-  assert.equal(dark['--btn-primary-border'], GROUNDWORK.irisLight);
-  assert.equal(light['--accent'], GROUNDWORK.iris, 'Iris is the accent on Paper');
-  assert.equal(light['--accent-strong'], GROUNDWORK.irisDeep);
+  assert.equal(gDark['--btn-primary-border'], GROUNDWORK.irisLight);
+  assert.equal(gLight['--accent'], GROUNDWORK.iris, 'Iris is the accent on Paper');
+  assert.equal(gLight['--accent-strong'], GROUNDWORK.irisDeep);
+  assert.deepEqual([gBoth['--paper-grain'], gBoth['--shadow-1'], gBoth['--shadow-2'], gBoth['--track-label']], ['none', '0 0 0 0 transparent', '0 0 0 0 transparent', '0.15em']);
   assert.match(css, /--font-head: 'Archivo',/);
   assert.match(css, /--font-ui: 'Inter',/);
   assert.match(css, /--font-mono: 'Spline Sans Mono',/);

@@ -1956,7 +1956,7 @@ input[type='range'].bw-range:disabled {
   color: var(--stop);
 }
 /* Under the offline dim (dashboard.css, 0.92) an error line's --stop text moves 15% toward --text, as the status badges
-   do there: Groundwork dark is 4.48:1 dimmed, 5.01:1 with the mix. */
+   do there: Graphite dark is 4.48:1 dimmed, 5.01:1 with the mix. */
 .wf.offline:not(.wf-list) .bw-log-line.error,
 .wf.offline:not(.wf-list) .bw-log-line.error .bw-log-level {
   color: color-mix(in srgb, var(--stop) 85%, var(--text));

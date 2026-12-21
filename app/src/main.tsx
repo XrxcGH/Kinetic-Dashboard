@@ -8,8 +8,6 @@ import 'uplot/dist/uPlot.min.css';
 import './styles/fonts.css';
 import './styles/theme.css';
 import './styles/brand.css';
-// Before the app: it reads whether this install has run before (lib/groundworkNotice.ts).
-import { showGroundworkNoticeOnce } from './lib/groundworkNotice';
 import App from './App';
 import { dismissBoot, holdBoot } from './lib/boot';
 
@@ -26,4 +24,3 @@ createRoot(document.getElementById('root')!).render(
     <BootDone />
   </React.StrictMode>,
 );
-void showGroundworkNoticeOnce();

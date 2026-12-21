@@ -268,11 +268,12 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   }, [macFrame, scale]);
 
   // The mark, focus ring, and open-menu underline: the theme's accent, pushed to 3:1 on the theme's derived bar and its
-  // hover fill (THEME-SPEC 2.6; the Groundwork default gives brand.css's value, Iris Light in dark and Iris in light).
+  // hover fill (THEME-SPEC 2.6; the Iris default gives brand.css's value, and Graphite its own: Iris Light in dark and
+  // Iris in light).
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--titlebar-mark', derivedFor(themeColors, theme).vars['--titlebar-mark']);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolved object is new on every render; its colors are the key
-  }, [themeColors.isDefault, themeColors.primary, themeColors.accent, theme]);
+  }, [themeColors.isDefault, themeColors.id, themeColors.primary, themeColors.accent, theme]);
 
   // ---------------------------------------------------------------------------------------- modal dialogs
   useEffect(() => {

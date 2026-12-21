@@ -1514,9 +1514,9 @@
   outline: none;
   box-shadow: var(--focus-ring);
 }
-/* Groundwork (no data-theme-colors): Iris Deep is 1.6:1 on the dark panels, so the selected tab also draws the primary
-   button edge, as .tab.active does (Iris Ink and the derived themes keep their look). */
-:root:not([data-theme-colors]) .sd-tab.active:not(:focus-visible) {
+/* Graphite: Iris Deep is 1.6:1 on its dark panels, so the selected tab also draws the primary button edge, as .tab.active
+   does (Iris and the derived themes keep their look). */
+:root[data-theme-colors='graphite'] .sd-tab.active:not(:focus-visible) {
   box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 .sd-body {
@@ -1778,8 +1778,8 @@
   outline: none;
   box-shadow: var(--focus-ring);
 }
-/* Groundwork: the selected category's edge is the primary button edge (Iris Deep alone is 1.6:1 on the dark panel). */
-:root:not([data-theme-colors]) .wg-cat.active {
+/* Graphite: the selected category's edge is the primary button edge (Iris Deep alone is 1.6:1 on the dark panel). */
+:root[data-theme-colors='graphite'] .wg-cat.active {
   border-color: var(--btn-primary-border);
 }
 .wg-list {
@@ -1802,7 +1802,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.12em);
   text-transform: uppercase;
 }
 .wg-group-count {

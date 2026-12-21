@@ -14,9 +14,9 @@ import { notify } from '../../components/toast';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { useTheme } from '../../lib/theme';
 import { commitThemeColors, derivedFor, isPreviewingTheme, previewThemeColors, useResolvedThemeColors, useSavedThemeColors, useThemeColorsSetting } from '../../lib/themeColors';
-import { deriveTheme, groundworkTheme, previewSwatches, type ThemeInput, type ThemeMode } from '../../lib/themeEngine';
+import { GRAPHITE_INPUT, deriveTheme, previewSwatches, type ThemeInput, type ThemeMode } from '../../lib/themeEngine';
 import { resolveThemeColors, type ThemeColorsSetting, type ThemePresetId } from '../../lib/themeModel';
-import { THEME_PRESETS, themePreset } from '../../lib/themePresets';
+import { GRAPHITE_THEME_ID, THEME_PRESETS, themePreset } from '../../lib/themePresets';
 import { Card, IC, Icon } from './blocks';
 import { adjustmentNotice, customCardName, lookalikeNotes, presetCardName } from './themeNotice';
 import './themeCard.css';
@@ -63,8 +63,8 @@ export function ThemeCard() {
   const revert = () => {
     const prev = setting;
     commitThemeColors({ ...setting, preset: 'iris' });
-    notify('Theme set back to Groundwork.', 'info', { action: { label: 'Undo', onClick: () => commitThemeColors(prev) } });
-    // The button turns disabled: keep the keyboard focus in the card, on the Groundwork card (the first one).
+    notify('Theme set back to Iris.', 'info', { action: { label: 'Undo', onClick: () => commitThemeColors(prev) } });
+    // The button turns disabled: keep the keyboard focus in the card, on the Iris card (the first one).
     document.querySelector<HTMLElement>('#settings-theme .thc-gallery [role="radio"]')?.focus();
   };
 
@@ -75,7 +75,7 @@ export function ThemeCard() {
       id="theme"
       wide
       title="Theme"
-      sub="Groundwork, in Graphite and Paper with Iris chrome, is the default, and Iris Ink is the purple Kinetic look. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
+      sub="Iris, the Kinetic purple, is the default. Graphite pairs neutral surfaces with Iris chrome. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
       icon={IC.drop}
     >
       <div className="thc">
@@ -93,7 +93,7 @@ export function ThemeCard() {
         {selected === 'custom' && <CustomSection setting={setting} />}
         <AdjustNotice setting={setting} />
         <div className="thc-actions">
-          <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Groundwork, the default">
+          <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Iris, the default">
             <Icon d={IC.revert} size={15} />
             Revert to default
           </button>
@@ -112,10 +112,10 @@ interface GalleryProps {
   onSelect(id: CardId): void;
 }
 
-/** The 11 cards (Groundwork shows brand.css's values; the rest are derived).  A picker drag does not re-render them: only CustomSection follows the preview. */
+/** The 11 cards (Iris and Graphite show brand.css's values; the rest are derived).  A picker drag does not re-render them: only CustomSection follows the preview. */
 function Gallery({ mode, selected, customSlot, onSelect }: GalleryProps) {
   const custom = customColors(customSlot);
-  const vars = useMemo(() => THEME_PRESETS.map((p) => (p.id === 'iris' ? groundworkTheme(mode) : deriveTheme(p, mode)).vars), [mode]);
+  const vars = useMemo(() => THEME_PRESETS.map((p) => deriveTheme(p.id === GRAPHITE_THEME_ID ? GRAPHITE_INPUT : p, mode).vars), [mode]);
   const customVars = deriveTheme(custom, mode).vars;
   return (
     <div className="thc-gallery" role="radiogroup" aria-label="Theme presets" onKeyDown={(e) => rovingKeyDown(e, CARD_IDS, selected, onSelect)}>
@@ -210,8 +210,7 @@ function CustomSection({ setting }: { setting: ThemeColorsSetting }) {
   const slot = customColors(setting);
   const linked = setting.linkAccent;
   const fromPreset = themePreset(setting.from) ?? THEME_PRESETS[0];
-  // Custom derives from the Iris Ink ladder, so the Groundwork seed (the Iris pair) is named by its color.
-  const resetLabel = `Reset to ${fromPreset.id === 'iris' ? 'Iris' : fromPreset.name}`;
+  const resetLabel = `Reset to ${fromPreset.name}`;
   // The colors on screen (the preview while a picker is dragged), for the other picker's half of each preview.
   const live: ThemeInput = { primary: screen.primary, accent: screen.accent };
 

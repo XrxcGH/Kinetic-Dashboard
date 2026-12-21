@@ -153,15 +153,15 @@ export function localUrlsToFileUrls(html: string, scheme: string): string {
 }
 
 /**
- * The paper look of a rendered Markdown document, scoped to `.ed-md-doc`: a Groundwork Paper page (#fbf9f6, never pure
- * white on screen; white when printed) with Graphite text in both app themes, like a PDF.  Colors are fixed on purpose
- * (the page is paper, not app chrome) and every text color reaches WCAG AA on its background (tests/editor): text
- * #1c2126, secondary #575d63, Iris links #6b4a94, and warm neutral fills for code, quotes, and table heads.
+ * The paper look of a rendered Markdown document, scoped to `.ed-md-doc`: a white page with dark text in both app
+ * themes, like a PDF.  Colors are fixed on purpose (the page is paper, not app chrome) and every text color reaches
+ * WCAG AA on its background: text #1d1828 (16.9:1 on white), secondary #4a4358 (9.4:1), links #5a3d80 (9.2:1),
+ * code on #f3f0f8 (15.3:1), table header text on #f2eef8 (8.6:1).
  */
 export const DOC_CSS = `
 .ed-md-doc {
-  color: #1c2126;
-  background: #fbf9f6;
+  color: #1d1828;
+  background: #ffffff;
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 15px;
   line-height: 1.65;
@@ -173,41 +173,41 @@ export const DOC_CSS = `
 .ed-md-doc > :last-child { margin-bottom: 0; }
 .ed-md-doc h1, .ed-md-doc h2, .ed-md-doc h3, .ed-md-doc h4, .ed-md-doc h5, .ed-md-doc h6 {
   font-family: 'Archivo', 'Inter', 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
-  color: #161a1e;
+  color: #15111e;
   line-height: 1.25;
   overflow-wrap: anywhere;
   break-after: avoid;
   page-break-after: avoid;
 }
 .ed-md-doc h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 18px; padding-bottom: 10px; border-bottom: 2px solid #6b4a94; }
-.ed-md-doc h2 { font-size: 22px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #dcd6ca; }
+.ed-md-doc h2 { font-size: 22px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #ddd6e8; }
 .ed-md-doc h3 { font-size: 18px; margin: 26px 0 8px; }
 .ed-md-doc h4 { font-size: 15.5px; margin: 20px 0 6px; }
-.ed-md-doc h5, .ed-md-doc h6 { font-size: 13px; margin: 18px 0 6px; color: #575d63; text-transform: uppercase; letter-spacing: 0.08em; }
+.ed-md-doc h5, .ed-md-doc h6 { font-size: 13px; margin: 18px 0 6px; color: #4a4358; text-transform: uppercase; letter-spacing: 0.08em; }
 .ed-md-doc p, .ed-md-doc ul, .ed-md-doc ol, .ed-md-doc pre, .ed-md-doc blockquote, .ed-md-doc .table-wrap, .ed-md-doc dl { margin: 0 0 14px; }
 .ed-md-doc ul, .ed-md-doc ol { padding-left: 1.6em; }
 .ed-md-doc li { margin: 4px 0; }
-.ed-md-doc li::marker { color: #6b4a94; }
+.ed-md-doc li::marker { color: #5a3d80; }
 .ed-md-doc li > p { margin: 0 0 6px; }
 .ed-md-doc li > ul, .ed-md-doc li > ol { margin: 4px 0; }
 .ed-md-doc li.task { list-style: none; margin-left: -1.4em; }
-.ed-md-doc li.task > input[type='checkbox'] { margin: 0 8px 0 0; vertical-align: -2px; accent-color: #6b4a94; }
-.ed-md-doc a { color: #6b4a94; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.ed-md-doc a:hover { color: #4e356e; text-decoration-thickness: 2px; }
+.ed-md-doc li.task > input[type='checkbox'] { margin: 0 8px 0 0; vertical-align: -2px; accent-color: #5a3d80; }
+.ed-md-doc a { color: #5a3d80; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ed-md-doc a:hover { color: #3e2a5a; text-decoration-thickness: 2px; }
 .ed-md-doc strong { font-weight: 700; }
 .ed-md-doc code {
   font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
   font-size: 0.86em;
-  color: #1c2126;
-  background: #f1ede6;
-  border: 1px solid #e5e0d6;
+  color: #1d1828;
+  background: #f3f0f8;
+  border: 1px solid #e6e0ef;
   border-radius: 4px;
   padding: 1px 5px;
   overflow-wrap: anywhere;
 }
 .ed-md-doc pre {
-  background: #f4f1eb;
-  border: 1px solid #dcd6ca;
+  background: #f6f4f9;
+  border: 1px solid #ddd6e8;
   border-radius: 6px;
   padding: 12px 14px;
   overflow: auto;
@@ -219,27 +219,27 @@ export const DOC_CSS = `
   margin-right: 0;
   padding: 8px 16px;
   border-left: 4px solid #6b4a94;
-  background: #f4f1eb;
-  color: #3a4047;
+  background: #f7f4fb;
+  color: #3a3347;
 }
 .ed-md-doc blockquote > :last-child { margin-bottom: 0; }
 .ed-md-doc .table-wrap { overflow-x: auto; }
 .ed-md-doc table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.45; }
-.ed-md-doc th, .ed-md-doc td { border: 1px solid #d3ccbf; padding: 7px 10px; text-align: left; vertical-align: top; }
-.ed-md-doc th { background: #efebe4; color: #2a3036; font-weight: 700; }
+.ed-md-doc th, .ed-md-doc td { border: 1px solid #d6cfe2; padding: 7px 10px; text-align: left; vertical-align: top; }
+.ed-md-doc th { background: #f2eef8; color: #2c2439; font-weight: 700; }
 .ed-md-doc tr { break-inside: avoid; page-break-inside: avoid; }
 .ed-md-doc img { max-width: 100%; height: auto; break-inside: avoid; page-break-inside: avoid; }
-.ed-md-doc hr { border: 0; border-top: 1px solid #dcd6ca; margin: 24px 0; }
-.ed-md-doc mark { background: #ffe9a8; color: #1c2126; padding: 0 2px; border-radius: 2px; }
+.ed-md-doc hr { border: 0; border-top: 1px solid #ddd6e8; margin: 24px 0; }
+.ed-md-doc mark { background: #ffe9a8; color: #1d1828; padding: 0 2px; border-radius: 2px; }
 .ed-md-doc kbd {
   font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
   font-size: 0.82em;
   padding: 1px 5px;
-  border: 1px solid #c2bbae;
+  border: 1px solid #c9c0d8;
   border-bottom-width: 2px;
   border-radius: 4px;
-  background: #f4f1eb;
-  color: #2a3036;
+  background: #f6f4f9;
+  color: #2c2439;
 }
 `;
 
@@ -248,7 +248,6 @@ const PRINT_CSS = `
 @page { size: Letter; margin: 0.75in 0.8in; }
 html, body { margin: 0; padding: 0; background: #ffffff; }
 @media print {
-  .ed-md-doc { background: #ffffff; }
   .ed-md-doc pre { white-space: pre-wrap; overflow: visible; }
   .ed-md-doc pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .ed-md-doc .table-wrap { overflow: visible; }

@@ -1,9 +1,9 @@
-// The Iris Ink ladder (THEME-SPEC section 2.2): the value of every color token the theme engine derives, per mode, with
-// its class (section 2.3).  These are the Iris Ink preset's colors (the purple-tinted Ink and lavender Paper that were
-// Kinetic's default until 1.9.10); every theme but the default derives from them.  The default, Groundwork, is not
-// derived: it is the Groundwork product tokens of brand.css as they are, and GROUNDWORK_TOKENS below is their TS copy
-// (tests/themeEngine.test.mjs compares it to brand.css, the same pattern as TITLEBAR_COLORS).  Pure data, no runtime
-// imports.
+// The Iris ladder (THEME-SPEC section 2.2): a TS copy of the brand.css value of every color token the theme engine
+// derives, per mode, with its class (section 2.3).  These are the default theme's colors (Iris: purple-tinted dark and
+// lavender light surfaces); every preset and custom theme but Graphite derives from them.  Graphite is not derived: it
+// is the Groundwork product tokens of brand.css's :root[data-theme-colors='graphite'] blocks as they are, and
+// GRAPHITE_TOKENS below is their TS copy.  CSS cannot import TS, so tests/themeEngine.test.mjs compares both copies to
+// brand.css (the same pattern as TITLEBAR_COLORS).  Pure data, no runtime imports.
 //
 //   S       primary ladder: the token's own lightness, its chroma scaled by the primary (never above Iris's), its hue
 //           turned by the primary's hue offset from Iris
@@ -24,7 +24,7 @@ export type TokenClass = 'S' | 'R' | 'AS' | 'AR' | 'ink' | 'shadow' | 'icon' | '
 export interface ThemeToken {
   name: string;
   cls: TokenClass;
-  /** The Iris Ink value in dark and light: '#rrggbb', 'rgba(r, g, b, a)', or the full shadow / url(). */
+  /** The brand.css value in dark and light: '#rrggbb', 'rgba(r, g, b, a)', or the full shadow / url(). */
   dark: string;
   light: string;
 }
@@ -101,12 +101,12 @@ export const THEME_INKS: Record<ThemeName, { paper: string; ink: string }> = {
 export const IRIS_REF = '#6b4a94';
 
 /**
- * The default theme, Groundwork (the Groundwork product tokens, Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): a copy
- * of the brand.css :root values of every token the engine derives for the other themes (except --bg-glow: Groundwork
- * has no glow), plus --focus and the primary button edge.  The Settings gallery tile, the export tables, and the title
- * bar mark read it; brand.css itself applies it on screen.
+ * Graphite (the Groundwork product tokens, Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): a copy of brand.css's
+ * :root[data-theme-colors='graphite'] values of every token the engine derives for the other themes (except --bg-glow:
+ * Graphite has no glow), plus --focus and the primary button edge.  The Settings gallery tile, the export tables, the
+ * title bar, and the first paint read it; brand.css itself applies it on screen.
  */
-export const GROUNDWORK_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {
+export const GRAPHITE_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {
   dark: {
     '--bg': '#1c2126',
     '--bg-2': '#161a1e',
@@ -221,15 +221,15 @@ export const GROUNDWORK_TOKENS: Record<ThemeName, Readonly<Record<string, string
   },
 };
 
-/** The two inks of Groundwork in each mode: Paper (light text on chrome) and Graphite (dark text). */
-export const GROUNDWORK_INKS: Record<ThemeName, { paper: string; ink: string }> = {
+/** The two inks of Graphite in each mode: Paper (light text on chrome) and Graphite (dark text). */
+export const GRAPHITE_INKS: Record<ThemeName, { paper: string; ink: string }> = {
   dark: { paper: '#f7f4ef', ink: '#1c2126' },
   light: { paper: '#f7f4ef', ink: '#1c2126' },
 };
 
 /**
- * Fixed tokens the engine checks on derived surfaces (THEME-SPEC 2.4 row 14) and never changes.  brand.css values, as a
- * derived theme sees them (the dark --stop-soft is Iris Ink's 0.15; Groundwork's own is 0.13, brand.css).
+ * Fixed tokens the engine checks on derived surfaces (THEME-SPEC 2.4 row 14) and never changes; brand.css values (the
+ * dark --stop-soft is Iris's 0.15; Graphite's own is 0.13).
  */
 export const FIXED_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {
   dark: {

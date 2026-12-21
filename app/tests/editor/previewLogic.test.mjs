@@ -151,18 +151,18 @@ function contrast(a, b) {
 
 test('paper text colors meet WCAG AA on their backgrounds', () => {
   const pairs = [
-    ['#1c2126', '#fbf9f6'], // body text
-    ['#161a1e', '#fbf9f6'], // headings
-    ['#575d63', '#fbf9f6'], // h5/h6, empty note
-    ['#6b4a94', '#fbf9f6'], // links, list markers
-    ['#4e356e', '#fbf9f6'], // link hover
-    ['#6b4a94', '#f4f1eb'], // a link inside a blockquote
-    ['#1c2126', '#f1ede6'], // inline code
-    ['#1c2126', '#f4f1eb'], // code block
-    ['#3a4047', '#f4f1eb'], // blockquote
-    ['#2a3036', '#efebe4'], // table header
-    ['#1c2126', '#ffe9a8'], // mark
-    ['#2a3036', '#f4f1eb'], // kbd
+    ['#1d1828', '#ffffff'], // body text
+    ['#15111e', '#ffffff'], // headings
+    ['#4a4358', '#ffffff'], // h5/h6, empty note
+    ['#5a3d80', '#ffffff'], // links, list markers
+    ['#3e2a5a', '#ffffff'], // link hover
+    ['#5a3d80', '#f7f4fb'], // a link inside a blockquote
+    ['#1d1828', '#f3f0f8'], // inline code
+    ['#1d1828', '#f6f4f9'], // code block
+    ['#3a3347', '#f7f4fb'], // blockquote
+    ['#2c2439', '#f2eef8'], // table header
+    ['#1d1828', '#ffe9a8'], // mark
+    ['#2c2439', '#f6f4f9'], // kbd
   ];
   for (const [fg, bg] of pairs) {
     assert.ok(DOC_CSS.includes(fg) && DOC_CSS.includes(bg), `${fg} / ${bg} used in DOC_CSS`);

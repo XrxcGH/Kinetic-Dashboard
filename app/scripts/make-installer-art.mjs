@@ -1,15 +1,17 @@
 // Generates the installer art (Groundwork product UI guide 7.4, laid out as OpenArena's sidebar, one for one):
 //   build/installerSidebar.bmp  164 x 314, 24-bit: the NSIS Welcome and Finish pages (nsis.installerSidebar and
-//                               nsis.uninstallerSidebar).  Graphite field; the Kinetic mark in Iris Light, its ink 56 px
-//                               wide and centered on (82, 98), the center of OpenArena's 56 px mark (rows 70 to 125);
-//                               "Kinetic" in Archivo 700, 21 px, Paper, centered, its cap top on row 142 and its baseline
-//                               under row 156, as OpenArena's wordmark; "Groundwork Robotics" in Inter 500, 10 px,
-//                               #a7afb8 (7.31:1 on Graphite), centered on rows 284 to 291, 22 px above the bottom.
-//                               The name only: no Groundwork mark, no caps line, no version (Groundwork AGENTS.md,
-//                               decided 2026-12-20).  Square edges, no gradient.  The rows were measured on OpenArena's
-//                               shipped beta 2 bitmap (only measured: no OpenArena code is used here).
-//   build/dmg-background.png    540 x 380 (the dmg window): Paper, since Finder draws the icon names in black, with the
-//                               name-only credit "Groundwork Robotics" in Inter 500, #575d63, at the bottom left.
+//                               nsis.uninstallerSidebar), in Iris dark: the field is --bg #15101f; the Kinetic mark in
+//                               Iris Light #a98cd1, its ink 56 px wide and centered on column 82, its ink ending on row
+//                               125, 16 px above the wordmark's cap top, the same gap as OpenArena's mark (rows 70 to
+//                               125); "Kinetic" in Archivo 700, 21 px, --text #f5f1fb, centered, its cap top on row 142
+//                               and its baseline under row 156, as OpenArena's wordmark; "Groundwork Robotics" in Inter
+//                               500, 10 px, --muted #aa9fc2 (7.9:1 on the field), centered on rows 284 to 291, 22 px
+//                               above the bottom.  The name only: no Groundwork mark, no caps line, no version
+//                               (Groundwork AGENTS.md, decided 2026-12-20).  Square edges, no gradient.  The rows were
+//                               measured on OpenArena's shipped beta 2 bitmap (only measured: no OpenArena code is used).
+//   build/dmg-background.png    540 x 380 (the dmg window): Iris light --bg #f6f2fb, since Finder draws the icon names in
+//                               black, with the name-only credit "Groundwork Robotics" in Inter 500, --muted #5f5378
+//                               (7.0:1), at the bottom left.
 // The text is set by Chromium (Electron, offscreen) in the bundled fonts of src/assets/fonts, so it matches the app;
 // the mark comes from src/components/brand/markGeometry.ts.
 // Usage: node scripts/make-installer-art.mjs   (no arguments; rewrites both files)
@@ -27,18 +29,20 @@ const app = path.join(here, '..');
 const build = path.join(app, 'build');
 const fonts = pathToFileURL(path.join(app, 'src', 'assets', 'fonts')).href;
 
-const GRAPHITE = '#1c2126';
-const PAPER = '#f7f4ef';
+/** Iris (styles/brand.css): dark --bg, --text, and --muted, Iris Light, and light --bg and --muted. */
+const IRIS_DARK_BG = '#15101f';
+const IRIS_DARK_TEXT = '#f5f1fb';
+const IRIS_DARK_MUTED = '#aa9fc2';
 const IRIS_LIGHT = '#a98cd1';
-const SIDEBAR_CREDIT = '#a7afb8';
-const MUTED_LIGHT = '#575d63';
+const IRIS_LIGHT_BG = '#f6f2fb';
+const IRIS_LIGHT_MUTED = '#5f5378';
 
 /** The sidebar's geometry (px), measured on OpenArena's beta 2 sidebar (tests/brand/installerArt.test.mjs checks the bitmap). */
 const SIDEBAR = {
   w: 164,
   h: 314,
-  /** The mark's ink: as wide as OpenArena's 56 px mark, on its center. */
-  mark: { width: 56, cx: 82, cy: 98 },
+  /** The mark's ink: as wide as OpenArena's 56 px mark, on its column, ending on row 125 (16 px above the cap top). */
+  mark: { width: 56, cx: 82, cy: 107 },
   /** The wordmark's line box top (line-height 1), which puts its cap top on row 142. */
   word: { top: 140, size: 21, weight: 700 },
   /** The credit's line box top, which puts its cap top on row 284 and its baseline under row 291. */
@@ -72,9 +76,9 @@ const ART = [
       SIDEBAR.w,
       SIDEBAR.h,
       `${kineticMark(IRIS_LIGHT, SIDEBAR.mark)}
-       <div class="center word" style="top:${SIDEBAR.word.top}px;font-size:${SIDEBAR.word.size}px;font-weight:${SIDEBAR.word.weight};color:${PAPER}">${PRODUCT}</div>
-       <div class="center credit" style="top:${SIDEBAR.credit.top}px;font-size:${SIDEBAR.credit.size}px;font-weight:${SIDEBAR.credit.weight};color:${SIDEBAR_CREDIT}">${GROUNDWORK_NAME}</div>`,
-      GRAPHITE,
+       <div class="center word" style="top:${SIDEBAR.word.top}px;font-size:${SIDEBAR.word.size}px;font-weight:${SIDEBAR.word.weight};color:${IRIS_DARK_TEXT}">${PRODUCT}</div>
+       <div class="center credit" style="top:${SIDEBAR.credit.top}px;font-size:${SIDEBAR.credit.size}px;font-weight:${SIDEBAR.credit.weight};color:${IRIS_DARK_MUTED}">${GROUNDWORK_NAME}</div>`,
+      IRIS_DARK_BG,
     ),
   },
   {
@@ -84,8 +88,8 @@ const ART = [
     html: page(
       540,
       380,
-      `<div class="credit" style="position:absolute;left:24px;bottom:20px;height:20px;display:flex;align-items:center;font-size:11px;font-weight:500;white-space:nowrap;color:${MUTED_LIGHT}">${GROUNDWORK_NAME}</div>`,
-      PAPER,
+      `<div class="credit" style="position:absolute;left:24px;bottom:20px;height:20px;display:flex;align-items:center;font-size:11px;font-weight:500;white-space:nowrap;color:${IRIS_LIGHT_MUTED}">${GROUNDWORK_NAME}</div>`,
+      IRIS_LIGHT_BG,
     ),
   },
 ];

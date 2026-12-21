@@ -105,7 +105,7 @@
   font-weight: 500;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-label, 0.12em);
 }
 
 /* key / value facts in a soft well */

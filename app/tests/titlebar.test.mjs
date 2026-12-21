@@ -118,12 +118,12 @@ test('TITLEBAR_COLORS: opaque #rrggbb values with the spec ratios', () => {
     assert.ok(contrast(rgb(p.dim), bg) >= 4.5, `${th} dim`);
     assert.ok(contrast(rgb(p.text), rgb(p.hover)) >= 4.5, `${th} text on hover`);
   }
-  // the ratios the Groundwork product UI guide (8.2) quotes for the default bar
+  // the ratios TITLEBAR-SPEC section 3.1 quotes
   const r = (a, b) => Math.round(contrast(rgb(a), rgb(b)) * 100) / 100;
-  assert.equal(r(TITLEBAR_COLORS.dark.text, TITLEBAR_COLORS.dark.bg), 16.83);
-  assert.equal(r(TITLEBAR_COLORS.light.text, TITLEBAR_COLORS.light.bg), 12.93);
-  assert.equal(r(TITLEBAR_COLORS.dark.dim, TITLEBAR_COLORS.dark.bg), 8.29);
-  assert.equal(r(TITLEBAR_COLORS.light.dim, TITLEBAR_COLORS.light.bg), 5.31);
+  assert.equal(r(TITLEBAR_COLORS.dark.text, TITLEBAR_COLORS.dark.bg), 17.69);
+  assert.equal(r(TITLEBAR_COLORS.light.text, TITLEBAR_COLORS.light.bg), 13.39);
+  assert.equal(r(TITLEBAR_COLORS.dark.dim, TITLEBAR_COLORS.dark.bg), 7.92);
+  assert.equal(r(TITLEBAR_COLORS.light.dim, TITLEBAR_COLORS.light.bg), 5.39);
 });
 
 test('titleBarColors: opaque bar color; symbols readable focused and dimmed', () => {
@@ -357,9 +357,7 @@ test('color copies: every --titlebar-* color in brand.css and the index.html pre
       assert.equal(v.toLowerCase(), TITLEBAR_COLORS[th][COPY[k]], `${th} ${k}`);
     }
     for (const k of Object.keys(COPY)) assert.ok(k in blocks[th], `${th}: brand.css declares ${k}`);
-    // Groundwork's mark: Iris Light on the dark bar, Iris on the light one (each already 3:1, so titlebarAccent keeps it)
-    const mark = th === 'dark' ? '#a98cd1' : ACCENT_PRESETS[0].hex;
-    assert.equal(blocks[th]['--titlebar-mark'].toLowerCase(), titlebarAccent(mark, th), `${th} --titlebar-mark is titlebarAccent(${mark})`);
+    assert.equal(blocks[th]['--titlebar-mark'].toLowerCase(), titlebarAccent(ACCENT_PRESETS[0].hex, th), `${th} --titlebar-mark is titlebarAccent(Iris)`);
   }
   // index.html: the strip painted before the app loads, one per theme, is exactly the bar color
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
