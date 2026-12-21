@@ -10,10 +10,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import './templateHooks.mjs';
 import { writeZip } from '../helpers/zip.mjs';
 import { RC, templateFiles } from './fixture.mjs';
 
+const APP_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-template-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 const tplDir = path.join(root, 'template');
@@ -203,6 +205,38 @@ test('create() reports an installLib failure in one sentence', async () => {
   assert.equal(t.ok, false);
   assert.equal(t.error, 'Disk unplugged.');
   assert.equal(fs.existsSync(t.projectDir), false);
+});
+
+test("the drive (FB-L7): info() lists the bundled template's choices, and create() writes a kit or refuses a bad value", async () => {
+  clearTemplate();
+  const real = fs.readFileSync(path.join(APP_DIR, 'resources', 'template', T.TEMPLATE_ZIP));
+  fs.writeFileSync(path.join(tplDir, T.TEMPLATE_ZIP), real);
+  const info = await T.templateInfo();
+  assert.equal(info.available, true);
+  assert.equal(info.newProject.drivetrain, 'mecanum');
+  assert.deepEqual(info.newProject.chassisPresets.map((p) => p.name), ['gobilda-starter', 'rev-starter']);
+  assert.equal(info.newProject.driveMotor.value, 'gobilda-5203-312');
+  // The synthetic template has no kinetic.project.json: no drive questions.
+  clearTemplate();
+  putZip();
+  assert.equal('newProject' in (await T.templateInfo()), false);
+
+  clearTemplate();
+  fs.writeFileSync(path.join(tplDir, T.TEMPLATE_ZIP), real);
+  const r = await T.createFromTemplate(req({ chassisPreset: 'gobilda-starter', gitInit: false }), fakes().deps);
+  assert.equal(r.ok, true, r.error);
+  const project = JSON.parse(fs.readFileSync(path.join(r.projectDir, 'TeamCode', 'src', 'main', 'assets', 'kinetic', 'kinetic.project.json'), 'utf8'));
+  assert.equal(project.robot.drivetrain, 'tank');
+  assert.ok(r.log.includes('Started from the kit goBILDA FTC Starter Kit.'));
+  for (const bad of [{ driveMotor: 5 }, { drivetrain: ['tank'] }, { chassisPreset: {} }]) {
+    assert.equal((await T.createFromTemplate(req(bad), fakes().deps)).error, T.BAD_REQUEST, JSON.stringify(bad));
+  }
+  const f = fakes();
+  const refused = await T.createFromTemplate(req({ driveMotor: 'acme-9000' }), f.deps);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error, "This template's Setup.DRIVE_MOTOR does not offer acme-9000.");
+  assert.equal(fs.existsSync(refused.projectDir), false, 'nothing written');
+  assert.deepEqual(f.calls, []);
 });
 
 test('the handlers are the two template channels', () => {

@@ -108,7 +108,12 @@ test('drive helpers: expected free speed and ticks per inch', () => {
   const d = 104 / 25.4; // 104 mm mecanum wheel
   close(freeSpeedInPerS(m, d), (312 / 60) * Math.PI * d, 1e-9);
   close(freeSpeedInPerS(m, d, 2), ((312 / 60) * Math.PI * d) / 2, 1e-9, 'external reduction');
-  close(freeSpeedInPerS(m, d, 1, 6), ((312 / 60) * Math.PI * d) / 2, 1e-9, 'half voltage');
+  close(freeSpeedInPerS(m, d, 1, 12), (312 / 60) * Math.PI * d, 1e-9, 'nominal volts');
+  // below nominal: kV·(V − Ifree·R), as the simulator's MotorModel (R = 12 / 9.2 ohm, Ifree = 0.25 A), so a bit under half
+  const ifreeR = 0.25 * (12 / 9.2);
+  close(freeSpeedInPerS(m, d, 1, 6), (312 / 60) * Math.PI * d * ((6 - ifreeR) / (12 - ifreeR)), 1e-9, 'half voltage');
+  assert.ok(freeSpeedInPerS(m, d, 1, 6) < ((312 / 60) * Math.PI * d) / 2);
+  assert.equal(freeSpeedInPerS(m, d, 1, 0.2), 0, 'under Ifree·R the motor does not turn');
   close(ticksPerInch(m, d), 537.7 / (Math.PI * d), 1e-9);
   assert.ok(Number.isNaN(freeSpeedInPerS(m, 0)));
   assert.ok(Number.isNaN(ticksPerInch(m, d, -1)));

@@ -103,14 +103,11 @@ public class DriveLoopTestsTest {
             assertTrue(k, DriveTests.isKind(k));
             assertFalse(k, DriveTests.RESERVED.contains(k));
         }
-        assertEquals(Arrays.asList("OCTOQUAD"), DriveTests.RESERVED);
-        assertEquals(23, DriveTests.KINDS.size());
-        try {
-            new DriveTests(new FakeDriveIO(4)).create("OCTOQUAD");
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("not built into this version"));
-        }
+        assertTrue(DriveTests.RESERVED.isEmpty());
+        assertEquals(24, DriveTests.KINDS.size());
+        // OCTOQUAD (Phase 3, item 11 S43) moved from RESERVED to KINDS: create builds its procedure
+        assertTrue(DriveTests.isKind("OCTOQUAD"));
+        assertTrue(new DriveTests(new FakeDriveIO(4)).create("OCTOQUAD") instanceof DriveSetupTests.OctoQuadPods);
     }
 
     @Test

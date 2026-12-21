@@ -5,7 +5,8 @@
 // create() returns ok false with one sentence.  Nothing here throws for a missing template or a bad request.
 //
 // create(): checks the request, refuses a target folder that is not empty, reads the zip (electron/lib/zip.ts), builds
-// the files (electron/lib/templateCreate.ts: placeholders and the optional package move), writes them atomically, runs
+// the files (electron/lib/templateCreate.ts: placeholders, the drive with its optional chassis preset against Kinetic's
+// motor catalog, and the optional package move), writes them atomically, runs
 // installLib (the zip has no library, C5: the new project gets this app's own com.kinetic; when it fails, the written
 // files are removed again so the same folder name works next time), then, when gitInit is set,
 // git init, git add -A, and a first commit when git has a user name and email (init only when it has none; nothing
@@ -15,7 +16,9 @@ import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { CommandResult, TemplateCreateRequest, TemplateCreateResult, TemplateInfo } from '../../shared/ipc';
-import { buildFromTemplate, checkTemplateRequest, type TemplateFiles } from '../lib/templateCreate';
+import { buildFromTemplate, checkTemplateRequest, newProjectChoices, type TemplateFiles } from '../lib/templateCreate';
+import catalogJson from '../../shared/motorCatalog.json' with { type: 'json' };
+import { parseMotorCatalog } from '../../shared/motorCatalog';
 import { writeAtomic } from '../lib/atomicWrite';
 import { readZip, safeEntryPath } from '../lib/zip';
 import { plural } from '../../shared/plural';
@@ -74,6 +77,9 @@ async function readInfoFile(files: string[]): Promise<InfoFields> {
 
 const sha256 = (bytes: Uint8Array) => crypto.createHash('sha256').update(bytes).digest('hex');
 
+/** Kinetic's motor catalog: New project writes a drive motor only when it is here (or sdk, or custom). */
+const MOTORS = parseMotorCatalog(catalogJson).motors;
+
 /** The zip's bytes and its description; null bytes when the zip is missing. */
 async function loadTemplate(): Promise<{ zip: Buffer | null; info: InfoFields }> {
   const dir = templateDir();
@@ -87,13 +93,22 @@ async function loadTemplate(): Promise<{ zip: Buffer | null; info: InfoFields }>
   return { zip, info };
 }
 
-/** template.info: available only when the zip is there and matches templateInfo.json's sha256 (when it has one). */
+/**
+ * template.info: available only when the zip is there and matches templateInfo.json's sha256 (when it has one), with
+ * the drive questions New project asks of it (newProject; FB-L7).
+ */
 export async function templateInfo(): Promise<TemplateInfo> {
   try {
     const { zip, info } = await loadTemplate();
     if (!zip) return { available: false };
     if (info.sha256 && info.sha256.toLowerCase() !== sha256(zip)) return { available: false, ...info };
-    return { available: true, ...info };
+    let newProject: TemplateInfo['newProject'] | null = null;
+    try {
+      newProject = newProjectChoices(zipFiles(zip, []), MOTORS);
+    } catch {
+      newProject = null; // a template whose drive cannot be read still creates projects, without the drive questions
+    }
+    return newProject ? { available: true, ...info, newProject } : { available: true, ...info };
   } catch {
     return { available: false };
   }
@@ -124,9 +139,30 @@ function readRequest(v: unknown): TemplateCreateRequest | null {
   const teamName = s('teamName');
   const robotName = s('robotName');
   if (parentDir === null || folderName === null || teamNumber === null || teamName === null || robotName === null) return null;
-  const javaPackage = r.javaPackage === undefined || r.javaPackage === null ? undefined : s('javaPackage');
-  if (javaPackage === null) return null;
-  return { parentDir, folderName, teamNumber, teamName, robotName, javaPackage, gitInit: r.gitInit === true };
+  const optional = (k: string) => (r[k] === undefined || r[k] === null ? undefined : s(k));
+  const javaPackage = optional('javaPackage');
+  const chassisPreset = optional('chassisPreset');
+  const drivetrain = optional('drivetrain');
+  const driveMotor = optional('driveMotor');
+  if (javaPackage === null || chassisPreset === null || drivetrain === null || driveMotor === null) return null;
+  const out: TemplateCreateRequest = { parentDir, folderName, teamNumber, teamName, robotName, javaPackage, gitInit: r.gitInit === true };
+  if (chassisPreset !== undefined) out.chassisPreset = chassisPreset;
+  if (drivetrain !== undefined) out.drivetrain = drivetrain;
+  if (driveMotor !== undefined) out.driveMotor = driveMotor;
+  return out;
+}
+
+/** The zip's files by safe relative path (an entry whose path leaves the project folder is skipped, with a note). */
+function zipFiles(zip: Buffer, log: string[]): TemplateFiles {
+  const input: TemplateFiles = {};
+  for (const e of readZip(zip)) {
+    if (e.dir) continue;
+    // A backslash would be a folder separator on Windows, past safeEntryPath's '..' check.
+    const rel = e.name.includes('\\') ? null : safeEntryPath(e.name);
+    if (rel) input[rel] = e.read();
+    else log.push(`Note: skipped ${e.name} in the template (its path leaves the project folder).`);
+  }
+  return input;
 }
 
 /** The first line of a command's error output, for the log. */
@@ -205,19 +241,13 @@ async function create(reqArg: unknown, deps: TemplateDeps, log: string[]): Promi
   const { zip, info } = await loadTemplate();
   if (!zip) return done(TEMPLATE_MISSING);
   if (info.sha256 && info.sha256.toLowerCase() !== sha256(zip)) return done(TEMPLATE_DAMAGED);
-  const input: TemplateFiles = {};
+  let input: TemplateFiles;
   try {
-    for (const e of readZip(zip)) {
-      if (e.dir) continue;
-      // A backslash would be a folder separator on Windows, past safeEntryPath's '..' check.
-      const rel = e.name.includes('\\') ? null : safeEntryPath(e.name);
-      if (rel) input[rel] = e.read();
-      else log.push(`Note: skipped ${e.name} in the template (its path leaves the project folder).`);
-    }
+    input = zipFiles(zip, log);
   } catch {
     return done(TEMPLATE_DAMAGED);
   }
-  const built = buildFromTemplate(input, req);
+  const built = buildFromTemplate(input, req, MOTORS);
   log.push(...built.log);
   if (!built.ok) return done(built.problems.join(' '));
 

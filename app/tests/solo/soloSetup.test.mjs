@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../practice/seasonHooks.mjs';
 import { TEST_INFO, spaceArea } from '../../src/pages/drivetuning/testPlan.ts';
+import { PROFILES } from '../../src/tuning/drive/profiles/index.ts';
 import {
   CLEAR_FLOOR_CHOICES,
   MIN_LANE_SHARE,
@@ -89,7 +90,7 @@ test('Run tests uses the clear floor only while the distance field is empty; a t
   assert.match(run, /opts: \{ variant, distanceIn: numOrUndef\(distance\),/);
   // a lane that cannot fit the floor blocks START (it never runs the full default) until a distance is typed
   assert.match(run, /: laneIn === null && !typedDistance\.trim\(\)\s*\? laneDistanceReason\(test, variant, setup\?\.clearFloorIn\)\s*: null;/);
-  assert.match(run, /const blockedReason = gateReason \?\? nameProblem \?\? fieldProblem;/);
+  assert.match(run, /const blockedReason = gateReason \?\? turnReason \?\? nameProblem \?\? fieldProblem;/);
 });
 
 // ------------------------------------------------------------------------------------------------ Setup in one screen
@@ -137,6 +138,26 @@ test('Setup reaches Run tests in at most five decisions with a detected project'
   assert.match(src, /<div className="dt-actions dt-actions-end" style=\{STICKY_NEXT\}>/);
   assert.match(src, /position: 'sticky',\s+bottom: 0,/);
   for (const sel of ['data-step-body="setup"', 'data-setup-continue', 'data-directions-unread', 'data-pedro2-setup', 'data-pedro2-mass', '<FirmwareHandoff firmware={firmware} />']) assert.ok(src.includes(sel), sel);
+});
+
+test("Setup's More has a line for every library the picker offers, and never shows an empty one", () => {
+  const src = read('src/pages/drivetuning/SetupStep.tsx');
+  const block = /const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = \{([\s\S]*?)\n\};/.exec(src);
+  assert.ok(block, 'LIBRARY_WRITES is defined');
+  const writes = Object.fromEntries([...block[1].matchAll(/^\s*(\w+): (['"])(.*)\2,$/gm)].map((m) => [m[1], m[3]]));
+  // LibraryLines offers every phase 1 profile (the starter template only with its map).
+  const offered = PROFILES.filter((p) => p.phase === 1).map((p) => p.id);
+  assert.ok(offered.includes('rr05'), 'the picker offers Road Runner 0.5.x');
+  for (const id of offered) {
+    assert.ok(typeof writes[id] === 'string' && writes[id].trim().length > 0, `${id} has a line under More`);
+    assert.doesNotMatch(writes[id], /undefined/, id);
+  }
+  // Road Runner 0.5.x: the three classes it writes, and the two kinds of edits by hand (rr05.ts readOnly targets).
+  for (const word of ['DriveConstants', 'SampleMecanumDrive', 'StandardTrackingWheelLocalizer', 'motor velocity PID', 'final fields', 'by hand']) assert.ok(writes.rr05.includes(word), word);
+  // A profile with no line is left out, never rendered as "undefined".
+  const lib = src.slice(src.indexOf('function LibraryLines('), src.indexOf("/** The team's follower"));
+  assert.doesNotMatch(lib, /\{LIBRARY_WRITES\[p\.id\]\}/);
+  assert.match(lib, /const writes = LIBRARY_WRITES\[p\.id\];\s+return writes \? \(/);
 });
 
 // ------------------------------------------------------------------------------------------------ Calibrate auto marks

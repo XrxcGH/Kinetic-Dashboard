@@ -1,0 +1,912 @@
+{
+  "version": 1,
+  "tabs": [
+    {
+      "id": "tab-setup",
+      "name": "Setup",
+      "widgets": [
+        {
+          "id": "w-setup-status",
+          "type": "robot-status",
+          "title": "Robot status",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 4,
+          "config": {
+            "items": [
+              {
+                "row": "status",
+                "topic": ""
+              },
+              {
+                "row": "statusLevel",
+                "topic": ""
+              },
+              {
+                "row": "loopTime",
+                "topic": ""
+              }
+            ],
+            "roles": [
+              {
+                "key": "items.0.topic",
+                "bind": "status",
+                "role": "status",
+                "optional": true
+              },
+              {
+                "key": "items.1.topic",
+                "bind": "status",
+                "role": "statusLevel",
+                "optional": true
+              },
+              {
+                "key": "items.2.topic",
+                "bind": "loopTime",
+                "optional": true
+              }
+            ],
+            "slot": "setup.status"
+          }
+        },
+        {
+          "id": "w-setup-battery",
+          "type": "voltage",
+          "title": "Battery",
+          "x": 0,
+          "y": 4,
+          "w": 5,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "battery"
+              }
+            ],
+            "min": 4,
+            "max": 13,
+            "units": "V",
+            "precision": 2,
+            "warnBelow": 12.6,
+            "errBelow": 12,
+            "slot": "setup.battery"
+          }
+        },
+        {
+          "id": "w-setup-alerts",
+          "type": "alerts",
+          "title": "Alerts",
+          "x": 0,
+          "y": 6,
+          "w": 5,
+          "h": 3,
+          "config": {
+            "slot": "setup.alerts"
+          }
+        },
+        {
+          "id": "w-setup-opmode",
+          "type": "opmode-control",
+          "title": "OpMode",
+          "x": 5,
+          "y": 0,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "slot": "setup.opMode"
+          }
+        },
+        {
+          "id": "w-setup-actions",
+          "type": "input-group",
+          "title": "Robot buttons",
+          "x": 5,
+          "y": 3,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "kinds": [
+              "button",
+              "toggle"
+            ],
+            "topics": null,
+            "slot": "setup.actions"
+          }
+        },
+        {
+          "id": "w-setup-choices",
+          "type": "chooserGroup",
+          "title": "Auto choices",
+          "x": 5,
+          "y": 6,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "topics": null,
+            "slot": "setup.choices"
+          }
+        },
+        {
+          "id": "w-setup-readouts",
+          "type": "readouts",
+          "title": "Readouts",
+          "x": 9,
+          "y": 0,
+          "w": 4,
+          "h": 4,
+          "config": {
+            "items": [
+              {
+                "label": "Status",
+                "topic": "",
+                "format": "text"
+              },
+              {
+                "label": "Heading",
+                "topic": "",
+                "format": "number",
+                "units": "deg",
+                "precision": 1
+              },
+              {
+                "label": "Position",
+                "topic": "",
+                "format": "pose"
+              },
+              {
+                "label": "Tags seen",
+                "topic": "",
+                "format": "number",
+                "precision": 0
+              },
+              {
+                "label": "Game piece",
+                "topic": "",
+                "format": "bool",
+                "trueText": "Loaded",
+                "falseText": "Empty"
+              },
+              {
+                "label": "Target in view",
+                "topic": "",
+                "format": "bool",
+                "trueText": "Yes",
+                "falseText": "No"
+              }
+            ],
+            "roles": [
+              {
+                "key": "items.0.topic",
+                "bind": "status",
+                "role": "status",
+                "optional": true
+              },
+              {
+                "key": "items.1.topic",
+                "bind": "heading",
+                "optional": true
+              },
+              {
+                "key": "items.2.topic",
+                "bind": "position",
+                "optional": true
+              },
+              {
+                "key": "items.3.topic",
+                "bind": "tagCount",
+                "optional": true
+              },
+              {
+                "key": "items.4.topic",
+                "bind": "gamePiece",
+                "optional": true
+              },
+              {
+                "key": "items.5.topic",
+                "bind": "vision",
+                "optional": true
+              }
+            ],
+            "slot": "setup.readouts"
+          }
+        },
+        {
+          "id": "w-setup-looptime",
+          "type": "gauge",
+          "title": "Loop time",
+          "x": 9,
+          "y": 4,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "min": 0,
+            "max": 50,
+            "units": "ms",
+            "precision": 1,
+            "scale": "nice",
+            "slot": "setup.loopTime",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "loopTime"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-setup-camera",
+          "type": "camera",
+          "title": "Camera",
+          "x": 9,
+          "y": 6,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "source": "robot",
+            "camera": "",
+            "url": "",
+            "directPort": 5800,
+            "crosshair": true,
+            "showTarget": true,
+            "txTopic": "Limelight/tx",
+            "tyTopic": "Limelight/ty",
+            "validTopic": "Limelight/valid",
+            "hfov": 54.5,
+            "vfov": 42,
+            "showTags": true,
+            "showBoxes": true,
+            "showRoi": false,
+            "roi": {
+              "x": 25,
+              "y": 25,
+              "w": 50,
+              "h": 50
+            },
+            "overlaySource": "",
+            "tagLayout": "",
+            "slot": "setup.camera"
+          }
+        },
+        {
+          "id": "w-setup-log",
+          "type": "log",
+          "title": "Robot log",
+          "x": 13,
+          "y": 0,
+          "w": 4,
+          "h": 9,
+          "config": {
+            "minLevel": "info",
+            "slot": "setup.log"
+          }
+        }
+      ],
+      "mode": "disabled"
+    },
+    {
+      "id": "tab-autonomous",
+      "name": "Autonomous",
+      "widgets": [
+        {
+          "id": "w-auto-field",
+          "type": "field",
+          "title": "Field",
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 7,
+          "config": {
+            "poseTopics": null,
+            "pathTopics": null,
+            "overlayTopics": null,
+            "compareTopic": "Field/Vision",
+            "rotation": 0,
+            "mirror": false,
+            "fieldSize": 144,
+            "tiles": 6,
+            "trailSeconds": 10,
+            "trailBySpeed": true,
+            "showStartGhost": true,
+            "showLabels": true,
+            "smooth": true,
+            "markers": [],
+            "reference": null,
+            "routeTopics": null,
+            "showRoute": true,
+            "showLegend": true,
+            "routeLabels": true,
+            "poseSource": "auto",
+            "tagsTopic": "",
+            "showKeepOuts": false,
+            "slot": "auto.field"
+          }
+        },
+        {
+          "id": "w-auto-alerts",
+          "type": "alerts",
+          "title": "Alerts",
+          "x": 0,
+          "y": 7,
+          "w": 6,
+          "h": 2,
+          "config": {
+            "slot": "auto.alerts"
+          }
+        },
+        {
+          "id": "w-auto-timer",
+          "type": "match-timer",
+          "title": "Match time",
+          "x": 6,
+          "y": 0,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "mode": "robot",
+            "slot": "auto.timer"
+          }
+        },
+        {
+          "id": "w-auto-gamepiece",
+          "type": "boolean-box",
+          "title": "Game piece",
+          "x": 6,
+          "y": 3,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "trueText": "LOADED",
+            "falseText": "EMPTY",
+            "slot": "auto.gamePiece",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "gamePiece"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-auto-vision",
+          "type": "boolean-box",
+          "title": "Target in view",
+          "x": 6,
+          "y": 5,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "trueText": "TARGET",
+            "falseText": "NO TARGET",
+            "slot": "auto.vision",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "vision"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-auto-battery",
+          "type": "voltage",
+          "title": "Battery",
+          "x": 6,
+          "y": 7,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "battery"
+              }
+            ],
+            "min": 4,
+            "max": 13,
+            "units": "V",
+            "precision": 2,
+            "warnBelow": 12.6,
+            "errBelow": 12,
+            "slot": "auto.battery"
+          }
+        },
+        {
+          "id": "w-auto-heading",
+          "type": "gyro",
+          "title": "Heading",
+          "x": 10,
+          "y": 0,
+          "w": 3,
+          "h": 3,
+          "config": {
+            "topic": "",
+            "units": "deg",
+            "ccwPositive": true,
+            "fromPose": false,
+            "slot": "auto.heading",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "heading"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-auto-speed",
+          "type": "robot-speed",
+          "title": "Speed",
+          "x": 10,
+          "y": 3,
+          "w": 3,
+          "h": 3,
+          "config": {
+            "topic": "",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "speed"
+              }
+            ],
+            "slot": "auto.speed"
+          }
+        },
+        {
+          "id": "w-auto-readouts",
+          "type": "readouts",
+          "title": "Position",
+          "x": 10,
+          "y": 6,
+          "w": 3,
+          "h": 3,
+          "config": {
+            "items": [
+              {
+                "label": "Position",
+                "topic": "",
+                "format": "pose"
+              },
+              {
+                "label": "Tags seen",
+                "topic": "",
+                "format": "number",
+                "precision": 0
+              }
+            ],
+            "roles": [
+              {
+                "key": "items.0.topic",
+                "bind": "position",
+                "optional": true
+              },
+              {
+                "key": "items.1.topic",
+                "bind": "tagCount",
+                "optional": true
+              }
+            ],
+            "slot": "auto.readouts"
+          }
+        },
+        {
+          "id": "w-auto-opmode",
+          "type": "opmode-control",
+          "title": "Auto",
+          "x": 13,
+          "y": 0,
+          "w": 4,
+          "h": 3,
+          "config": {
+            "slot": "auto.opMode"
+          }
+        },
+        {
+          "id": "w-auto-camera",
+          "type": "camera",
+          "title": "Camera",
+          "x": 13,
+          "y": 3,
+          "w": 4,
+          "h": 4,
+          "config": {
+            "source": "robot",
+            "camera": "",
+            "url": "",
+            "directPort": 5800,
+            "crosshair": true,
+            "showTarget": true,
+            "txTopic": "Limelight/tx",
+            "tyTopic": "Limelight/ty",
+            "validTopic": "Limelight/valid",
+            "hfov": 54.5,
+            "vfov": 42,
+            "showTags": true,
+            "showBoxes": true,
+            "showRoi": false,
+            "roi": {
+              "x": 25,
+              "y": 25,
+              "w": 50,
+              "h": 50
+            },
+            "overlaySource": "",
+            "tagLayout": "",
+            "slot": "auto.camera"
+          }
+        },
+        {
+          "id": "w-auto-telemetry",
+          "type": "telemetry",
+          "title": "Telemetry",
+          "x": 13,
+          "y": 7,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "slot": "auto.telemetry"
+          }
+        }
+      ],
+      "mode": "auto"
+    },
+    {
+      "id": "tab-teleop",
+      "name": "TeleOp",
+      "widgets": [
+        {
+          "id": "w-teleop-opmode",
+          "type": "opmode-control",
+          "title": "TeleOp",
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3,
+          "config": {}
+        },
+        {
+          "id": "w-teleop-gamepiece",
+          "type": "boolean-box",
+          "title": "Game piece",
+          "x": 0,
+          "y": 3,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "trueText": "LOADED",
+            "falseText": "EMPTY",
+            "slot": "teleop.gamePiece",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "gamePiece"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-teleop-vision",
+          "type": "boolean-box",
+          "title": "Target in view",
+          "x": 0,
+          "y": 5,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "trueText": "TARGET",
+            "falseText": "NO TARGET",
+            "slot": "teleop.vision",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "vision"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-teleop-alerts",
+          "type": "alerts",
+          "title": "Alerts",
+          "x": 0,
+          "y": 7,
+          "w": 4,
+          "h": 2,
+          "config": {
+            "slot": "teleop.alerts"
+          }
+        },
+        {
+          "id": "w-teleop-field",
+          "type": "field",
+          "title": "Field",
+          "x": 4,
+          "y": 0,
+          "w": 6,
+          "h": 7,
+          "config": {
+            "poseTopics": null,
+            "pathTopics": null,
+            "overlayTopics": null,
+            "compareTopic": "Field/Vision",
+            "rotation": 0,
+            "mirror": false,
+            "fieldSize": 144,
+            "tiles": 6,
+            "trailSeconds": 10,
+            "trailBySpeed": true,
+            "showStartGhost": true,
+            "showLabels": true,
+            "smooth": true,
+            "markers": [],
+            "reference": null,
+            "routeTopics": null,
+            "showRoute": true,
+            "showLegend": true,
+            "routeLabels": true,
+            "poseSource": "auto",
+            "tagsTopic": "",
+            "showKeepOuts": false,
+            "slot": "teleop.field"
+          }
+        },
+        {
+          "id": "w-teleop-timer",
+          "type": "match-timer",
+          "title": "Match time",
+          "x": 4,
+          "y": 7,
+          "w": 6,
+          "h": 2,
+          "config": {
+            "mode": "robot",
+            "slot": "teleop.timer"
+          }
+        },
+        {
+          "id": "w-teleop-drive",
+          "type": "mecanum",
+          "title": "Drive",
+          "x": 10,
+          "y": 0,
+          "w": 4,
+          "h": 5,
+          "config": {
+            "source": "power",
+            "fl": "HW/frontLeft/power",
+            "fr": "HW/frontRight/power",
+            "bl": "HW/backLeft/power",
+            "br": "HW/backRight/power",
+            "slot": "teleop.drive"
+          }
+        },
+        {
+          "id": "w-teleop-heading",
+          "type": "gyro",
+          "title": "Heading",
+          "x": 10,
+          "y": 5,
+          "w": 4,
+          "h": 4,
+          "config": {
+            "topic": "",
+            "units": "deg",
+            "ccwPositive": true,
+            "fromPose": false,
+            "slot": "teleop.heading",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "heading"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-teleop-battery",
+          "type": "gauge",
+          "title": "Battery",
+          "x": 14,
+          "y": 0,
+          "w": 3,
+          "h": 4,
+          "config": {
+            "topic": "",
+            "min": 4,
+            "max": 13,
+            "units": "V",
+            "precision": 2,
+            "scale": "nice",
+            "warnBelow": 12.6,
+            "errBelow": 12,
+            "slot": "teleop.battery",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "battery"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-teleop-mechanisms",
+          "type": "mechanisms",
+          "title": "Mechanisms",
+          "x": 14,
+          "y": 4,
+          "w": 3,
+          "h": 5,
+          "config": {
+            "groups": null,
+            "scale": "nice",
+            "slot": "teleop.mechanisms"
+          }
+        }
+      ],
+      "mode": "teleop"
+    },
+    {
+      "id": "tab-testing",
+      "name": "Testing",
+      "widgets": [
+        {
+          "id": "w-testing-opmode",
+          "type": "opmode-control",
+          "title": "Vision check",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 3,
+          "config": {
+            "slot": "testing.opMode"
+          }
+        },
+        {
+          "id": "w-testing-commands",
+          "type": "input-group",
+          "title": "Commands",
+          "x": 0,
+          "y": 3,
+          "w": 5,
+          "h": 3,
+          "config": {
+            "kinds": [
+              "button"
+            ],
+            "topics": null,
+            "slot": "testing.commands"
+          }
+        },
+        {
+          "id": "w-testing-sliders",
+          "type": "input-group",
+          "title": "Setpoints",
+          "x": 0,
+          "y": 6,
+          "w": 5,
+          "h": 3,
+          "config": {
+            "kinds": [
+              "number"
+            ],
+            "topics": null,
+            "tunableRoles": [
+              "setpoint"
+            ],
+            "slot": "testing.sliders"
+          }
+        },
+        {
+          "id": "w-testing-tunables",
+          "type": "tunableList",
+          "title": "Tunables",
+          "x": 5,
+          "y": 0,
+          "w": 7,
+          "h": 9,
+          "config": {
+            "slot": "testing.tunables"
+          }
+        },
+        {
+          "id": "w-testing-graph",
+          "type": "graph",
+          "title": "Target vs. actual",
+          "x": 12,
+          "y": 0,
+          "w": 5,
+          "h": 3,
+          "config": {
+            "series": [
+              {
+                "topic": "",
+                "dashed": true,
+                "stepped": true
+              },
+              {
+                "topic": ""
+              }
+            ],
+            "windowSec": 10,
+            "showLegend": true,
+            "slot": "testing.graph",
+            "roles": [
+              {
+                "key": "series.1.topic",
+                "bind": "mechanism",
+                "role": "measured",
+                "group": "$first"
+              },
+              {
+                "key": "series.0.topic",
+                "bind": "mechanism",
+                "role": "setpoint",
+                "sameGroupAs": "series.1.topic",
+                "optional": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "w-testing-telemetry",
+          "type": "telemetry",
+          "title": "Telemetry",
+          "x": 12,
+          "y": 3,
+          "w": 5,
+          "h": 2,
+          "config": {
+            "slot": "testing.telemetry"
+          }
+        },
+        {
+          "id": "w-testing-battery",
+          "type": "voltage",
+          "title": "Battery",
+          "x": 12,
+          "y": 5,
+          "w": 5,
+          "h": 2,
+          "config": {
+            "topic": "",
+            "roles": [
+              {
+                "key": "topic",
+                "bind": "battery"
+              }
+            ],
+            "min": 4,
+            "max": 13,
+            "units": "V",
+            "precision": 2,
+            "warnBelow": 12.6,
+            "errBelow": 12,
+            "slot": "testing.battery"
+          }
+        },
+        {
+          "id": "w-testing-log",
+          "type": "log",
+          "title": "Robot log",
+          "x": 12,
+          "y": 7,
+          "w": 5,
+          "h": 2,
+          "config": {
+            "minLevel": "info",
+            "slot": "testing.log"
+          }
+        }
+      ],
+      "mode": "testing"
+    }
+  ]
+}

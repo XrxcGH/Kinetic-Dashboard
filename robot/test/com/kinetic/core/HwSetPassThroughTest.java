@@ -121,7 +121,7 @@ public class HwSetPassThroughTest {
     @Test
     public void aMissingPropListsEveryProp() {
         String all = "hwSet needs prop: power, position, velocity, stop, currentLimit, clearFault, signCheck,"
-                + " pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch";
+                + " pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot";
         assertEquals(all, refusal("t", "hwSet", "name", "lift", "value", 1));
         assertEquals(all, refusal("t", "hwSet", "prop", ""));
         assertTrue(tester.calls.isEmpty());

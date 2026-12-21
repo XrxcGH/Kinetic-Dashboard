@@ -41,6 +41,46 @@ test('headingLengths: the turn diameter 2r from each profile\'s track width mean
   assert.deepEqual(headingLengths('kinetic', 'mecanum', 'deadWheels3', { parSeparationIn: -1 }), {});
 });
 
+test('headingLengths: X-drive turns about its half diagonal and Road Runner 0.5.x keeps its own track width meaning', () => {
+  const tw = 12;
+  const wb = 16;
+  // Kinetic mecanum and tank, unchanged: 2r = T + W, and 2r = T.
+  assert.deepEqual(headingLengths('kinetic', 'mecanum', 'driveEncoders', { trackWidthIn: tw, wheelbaseIn: wb }), { turnDiameterIn: 28 });
+  assert.deepEqual(headingLengths('kinetic', 'tank', 'driveEncoders', { trackWidthIn: tw, wheelbaseIn: wb }), { turnDiameterIn: 12 });
+  // X-drive (Kinetic, Pedro, Measure only): the half diagonal is the turn radius (KineticProject.effectiveRadiusIn),
+  // so 2r = √(T² + W²), never T + W; no wheelbase, unknown.
+  for (const profile of ['kinetic', 'template', 'pedro3', 'measure']) {
+    assert.deepEqual(headingLengths(profile, 'xdrive', 'driveEncoders', { trackWidthIn: tw, wheelbaseIn: wb }), { turnDiameterIn: 20 }, profile);
+  }
+  assert.deepEqual(headingLengths('kinetic', 'xdrive', 'driveEncoders', { trackWidthIn: tw }), {});
+  // Road Runner 1.0 on an X-drive uses its mecanum kinematics: trackWidth = r, whatever the wheelbase.
+  assert.deepEqual(headingLengths('rr1', 'xdrive', 'driveEncoders', { trackWidthIn: 13.75, wheelbaseIn: wb }), { turnDiameterIn: 27.5 });
+  // Road Runner 0.5.x: TRACK_WIDTH is the turn radius on mecanum and twice it on tank (rr05.ts rr05Values), never
+  // track width plus wheelbase.
+  assert.deepEqual(headingLengths('rr05', 'mecanum', 'driveEncoders', { trackWidthIn: 13.75, wheelbaseIn: wb }), { turnDiameterIn: 27.5 });
+  assert.deepEqual(headingLengths('rr05', 'mecanum', 'driveEncoders', { trackWidthIn: 13.75 }), { turnDiameterIn: 27.5 });
+  assert.deepEqual(headingLengths('rr05', 'tank', 'driveEncoders', { trackWidthIn: 15, wheelbaseIn: wb }), { turnDiameterIn: 15 });
+  // A measured turn radius wins on every drive and profile: 2r.
+  for (const [profile, drive] of [
+    ['kinetic', 'mecanum'],
+    ['kinetic', 'xdrive'],
+    ['kinetic', 'tank'],
+    ['rr05', 'mecanum'],
+    ['rr05', 'tank'],
+  ]) {
+    assert.deepEqual(headingLengths(profile, drive, 'driveEncoders', { turnRadiusIn: 10, trackWidthIn: 99, wheelbaseIn: wb }), { turnDiameterIn: 20 }, `${profile} ${drive}`);
+  }
+});
+
+test("headingLengths agrees with RAMP_ANGULAR's turn radius on an X-drive (analyze.ts)", () => {
+  // analyze.ts gives an X-drive's track width as √((2r)² − W²); headingLengths from that track width gives back 2r.
+  const r = 11;
+  const wb = 13;
+  const tw = Math.sqrt(4 * r * r - wb * wb);
+  const out = headingLengths('kinetic', 'xdrive', 'driveEncoders', { trackWidthIn: tw, wheelbaseIn: wb });
+  assert.ok(Math.abs(out.turnDiameterIn - 2 * r) < 1e-9, String(out.turnDiameterIn));
+});
+
 test('baseParams sends turnDiameterIn and parSeparationIn, and the length this localizer divides by as trackWidthIn for older libraries', () => {
   const enc = blankSetup('mecanum', 'driveEncoders');
   const known = { inPerTick: 0.02, lateralInPerTick: 0.025, trackWidthIn: 14.5, wheelbaseIn: 13, parSeparationIn: 7.5 };

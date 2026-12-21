@@ -6,7 +6,7 @@ The page has three parts:
 
 | Part | Tabs |
 |---|---|
-| **Project** | **Overview** (the folder, Git status, the library, and editors), **History** (branches and commits), and the three ways to get code: **Folder**, **GitHub**, and **Robot**. |
+| **Project** | **Overview** (the folder, Git status, the library, and editors), **History** (branches and commits), **Folder**, **GitHub**, and **Robot** (the three ways to get code), and **Template** (**New project…** makes a robot project from the Kinetic starter template). |
 | **Build & Deploy** | **Build**, **Simulator**, **Deploy**, and **Commit**. The Commit tab shows how many files changed. |
 | **Output** | The steps of Build & Deploy and the live console of every build, install, and clone, whichever tab is open. |
 

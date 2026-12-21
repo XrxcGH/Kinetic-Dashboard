@@ -15,7 +15,12 @@ import { ProjectCard } from './code/ProjectCard';
 import { BuildDeployCard } from './code/BuildDeployCard';
 import { confirmLeaveSimSetup, hasUnsavedSimSetup } from './code/sim/SimSetup';
 import { OutputCard } from './code/OutputCard';
+import { NewProjectPreviewHost } from './code/NewProjectDialog';
 import './code/code.css';
+
+// Dev builds: window.__kineticNewProjectSeed for scripts/ui-audit/audit.mjs (only while the audit runs; left out of
+// production builds), which lays out the Template tab and the New project dialog in the plain browser.
+if (import.meta.env.DEV) void import('./code/newProjectAuditSeed.dev');
 
 const SUBTITLE = 'Get code, build, and deploy over Wi-Fi or USB, without Android Studio.';
 
@@ -31,6 +36,7 @@ export default function CodePage() {
         <DesktopOnly title="Desktop app only">
           Building and deploying run Gradle, git, and adb on this laptop, so they need the {PRODUCT} desktop app.
         </DesktopOnly>
+        {import.meta.env.DEV && <NewProjectPreviewHost />}
       </div>
     );
   }

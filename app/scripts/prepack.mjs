@@ -1,6 +1,8 @@
 // Runs before electron-builder: makes sure every extraResources source exists and the icons are there (Windows and
 // Mac), so packaging never fails because a source folder does not exist yet, and stops packaging when the build output
-// holds the official field CAD or the CAD import engine's wasm is missing (the Robot 3D guard below).
+// holds the official field CAD or the CAD import engine's wasm is missing (the Robot 3D guard below), or when the robot
+// template is missing or does not match its templateInfo.json (the template guard below).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,8 +11,14 @@ import { fileURLToPath } from 'node:url';
 const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
 
+const templateProblems = [];
 for (const r of pkg.build.extraResources ?? []) {
   const from = path.resolve(app, r.from);
+  // The robot template is never an empty folder: New project needs the zip npm run template:pack made.
+  if (r.to === 'template') {
+    templateProblems.push(...findTemplateProblems(from));
+    continue;
+  }
   if (!fs.existsSync(from)) {
     fs.mkdirSync(from, { recursive: true });
     console.log(`[prepack] created missing folder ${from}`);
@@ -26,6 +34,7 @@ if (!fs.existsSync(macIcon)) execFileSync(process.execPath, [makeIcon, macIcon, 
 // Robot 3D guard (item 8 S1): the official field CAD has no license, so it never ships, and the CAD import engine needs
 // occt-import-js's wasm (unpacked from app.asar by build.asarUnpack).
 const problems = [
+  ...templateProblems,
   ...findForbiddenOutputs(path.join(app, 'dist')),
   ...findForbiddenOutputs(path.join(app, 'dist-electron')),
 ];
@@ -55,6 +64,33 @@ function findForbiddenOutputs(dir, maxGlbBytes = 1024 * 1024) {
     else if (name.endsWith('.glb') && fs.statSync(full).size > maxGlbBytes) {
       found.push(`${rel}: GLB over 1 MB (a field model?) never ships`);
     }
+  }
+  return found;
+}
+
+/**
+ * Template guard (item 9 S13, TEMPLATE-SPEC C6): the bundled robot template must be there, with templateInfo.json next
+ * to it (packaged builds read that copy) holding the zip's sha256, and app/shared/templateInfo.json the same.  Returns
+ * one message per problem.
+ */
+function findTemplateProblems(dir) {
+  const fix = '(run npm run template:pack in app/)';
+  const rel = (f) => path.relative(app, f).split(path.sep).join('/');
+  const zip = path.join(dir, 'kinetic-ftc-template.zip');
+  const info = path.join(dir, 'templateInfo.json');
+  const shared = path.join(app, 'shared', 'templateInfo.json');
+  if (!fs.existsSync(zip)) return [`${rel(zip)} is missing ${fix}`];
+  let sha = '';
+  try {
+    sha = String(JSON.parse(fs.readFileSync(info, 'utf8')).sha256 ?? '');
+  } catch {
+    return [`${rel(info)} is missing or not valid JSON ${fix}`];
+  }
+  const actual = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
+  const found = [];
+  if (sha.toLowerCase() !== actual) found.push(`${rel(zip)} does not match the sha256 in ${rel(info)} ${fix}`);
+  if (fs.existsSync(shared) && !fs.readFileSync(shared).equals(fs.readFileSync(info))) {
+    found.push(`${rel(shared)} differs from ${rel(info)} ${fix}`);
   }
   return found;
 }

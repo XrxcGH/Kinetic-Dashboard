@@ -1,7 +1,7 @@
 {
   "name": "kinetic",
   "productName": "Kinetic",
-  "version": "1.9.10",
+  "version": "1.9.11",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
   "author": "Groundwork Robotics",
@@ -22,6 +22,7 @@
     "dist:mac:dir": "npm run build && node scripts/prepack.mjs && electron-builder --mac dir --universal",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
+    "template:pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/template-pack.mjs",
     "lint:copy": "node scripts/copy-lint/lint.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
   },
@@ -83,6 +84,14 @@
         "to": "docs",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "resources/template",
+        "to": "template",
+        "filter": [
+          "kinetic-ftc-template.zip",
+          "templateInfo.json"
         ]
       },
       {

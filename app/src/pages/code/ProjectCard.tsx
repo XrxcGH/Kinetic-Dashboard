@@ -1,5 +1,6 @@
 // Code & Deploy, Project card: the FTC project folder, with tabs for its status (Overview), its branches and commits
-// (History), and the three ways to get code onto this laptop (a folder, GitHub, or the robot itself).
+// (History), the three ways to get code onto this laptop (a folder, GitHub, or the robot itself), and a new project
+// from the starter template (Template).
 import { native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { askConfirm } from '../../components/Modal';
@@ -10,10 +11,10 @@ import { Icon } from '../../components/icons';
 import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
 import { navigate, openDoc, SETUP_DOC } from '../../lib/nav';
 import { AsyncButton, CardTabPanel, CardTabs, type CardTab, type Ctx } from './shared';
-import { GitHubTab, LocalTab, RobotTab } from './SourceTabs';
+import { GitHubTab, LocalTab, RobotTab, TemplateTab } from './SourceTabs';
 import { HistoryTab } from './HistoryTab';
 
-type ProjectTab = 'overview' | 'history' | 'local' | 'github' | 'robot';
+type ProjectTab = 'overview' | 'history' | 'local' | 'github' | 'robot' | 'template';
 
 export function ProjectCard({ ctx }: { ctx: Ctx }) {
   const { dir, info } = ctx;
@@ -35,6 +36,7 @@ export function ProjectCard({ ctx }: { ctx: Ctx }) {
     { id: 'local', label: 'Folder', icon: 'folder', title: 'Open a project folder on this laptop' },
     { id: 'github', label: 'GitHub', icon: 'cloud', title: 'Fetch, pull, or clone' },
     { id: 'robot', label: 'Robot', icon: 'robot', title: 'See and download the code the robot runs' },
+    { id: 'template', label: 'Template', icon: 'box', title: `Start a new robot project from the ${PRODUCT} starter template` },
   ];
   return (
     <section className="panel pg-card cd-card" aria-labelledby="proj-title">
@@ -67,6 +69,9 @@ export function ProjectCard({ ctx }: { ctx: Ctx }) {
       </CardTabPanel>
       <CardTabPanel idBase="proj" id="robot" active={tab === 'robot'}>
         <RobotTab ctx={tabCtx} />
+      </CardTabPanel>
+      <CardTabPanel idBase="proj" id="template" active={tab === 'template'}>
+        <TemplateTab ctx={tabCtx} active={tab === 'template'} />
       </CardTabPanel>
     </section>
   );
