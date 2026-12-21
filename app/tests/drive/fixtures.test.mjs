@@ -488,7 +488,8 @@ test('HEADING_ID and TRANSLATIONAL_ID identify the steady speed per power and th
 });
 
 test('FF_CHECK recovers the kA the robot applied (residual volts against reference acceleration)', () => {
-  for (const f of ofTest('FF_CHECK')) {
+  // The linear check only: the turn variant's fixtures (params.variant "turn") are checked in ffTurn.test.mjs.
+  for (const f of ofTest('FF_CHECK').filter((x) => x.params.variant !== 'turn')) {
     const ff = f.params.feedforward;
     const p = f.indexed('p').map((c) => f.col(c));
     const applied = f.col('vbatt').map((vb, i) => (vb * p.reduce((s, col) => s + col[i], 0)) / p.length);

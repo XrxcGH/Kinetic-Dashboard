@@ -1,0 +1,20 @@
+{
+  "$comment": "Pedro Pathing 3 follower constants by Quickstart tuner version (DRIVE-TUNING-SPEC §3.6 and §5.3 item 8; K12-13, QB-G36; item 11 S44). Kinetic's Foresight estimators (app/src/tuning/drive/estimators.ts resolveFollowerConstants) use the entry that matches the team's own tuner copy: first the ALPHA constant read from its ForesightTuner.java (or HeadingTuner.java), then its fingerprint (rule pedro-java-v1, as shared/pedroFingerprints.json), and otherwise the entry marked current, with a note that Kinetic could not identify the copy. Never keyed by pedroVersion: the heading alpha changed in the Quickstart tuner, not in the Pedro library. headingAlpha, primaryAlpha, and secondaryAlpha are 1/s; breakpointIn is inches; brakeKvRatio is brake kV over coast kV. Before Quickstart b8706d7 the heading alpha was 1/(0.8 tau) clamped to 4 to 18.25; that entry is not listed until a tuner copy of that era can be matched (no fingerprint of one is recorded).",
+  "format": 1,
+  "rule": "pedro-java-v1",
+  "entries": [
+    {
+      "id": "quickstart-b8706d7",
+      "status": "current",
+      "upstream": "Pedro Quickstart b8706d7 (2026-11-29, \"lower heading alpha to 12\") and later",
+      "match": { "alpha": [12], "fingerprints": [] },
+      "headingAlpha": 12,
+      "primaryAlpha": 10.2,
+      "secondaryAlpha": 6.2,
+      "breakpointIn": 2.5,
+      "brakeKvRatio": 0.85,
+      "source": "Quickstart ForesightTuner: ALPHA 12 for the heading kP; 10.2 and 6.2 for the translational primary and secondary kP, switching at 2.5 in; brake kV = 0.85 × coast kV.",
+      "basis": "The heading alpha from upstream commit b8706d7 (main 71740f7; SIM-TAKEAWAYS-TRIAGE K12-13). The other values are the ones Kinetic's estimators used before this file (estimators.ts, 1.9.x). No fingerprint of the current upstream copy is recorded yet."
+    }
+  ]
+}

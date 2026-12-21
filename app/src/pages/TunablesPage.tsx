@@ -42,6 +42,13 @@ import { confirmRevertAll, revertableCount, revertField } from '../components/tu
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
+import { changeKey, selectorProjectWrite, splitByMap, withDerivedNotes, withMapMeta } from './tunables/templateMap';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
+import { useSetupResolution } from '../lib/useSetupResolution';
+import { joinPath } from '../lib/paths';
+import { loadTemplateProject } from '../lib/templateProject';
+import { useTemplateProject } from '../lib/useTemplateProject';
 import { SnapshotModal } from './tunables/SnapshotModal';
 import {
   buildTree,
@@ -600,8 +607,33 @@ function startsCollapsed(g: TunableGroup | undefined): boolean {
   return !!g && g.fields.length > 0 && g.fields.every((f) => f.readOnly);
 }
 
+/** Kinetic's FTC motor catalog: a template ticks field at 0 derives from it, and the drive motor updates the project file. */
+const MOTORS = parseMotorCatalog(catalogJson).motors;
+/** Where a template project keeps kinetic.project.json (TEMPLATE-SPEC: TA/). */
+const PROJECT_JSON_FOLDER = 'TeamCode/src/main/assets/kinetic';
+
+/** kinetic.project.json in `dir`'s template assets, parsed now (null when absent or not JSON). */
+async function readProjectJson(dir: string): Promise<Record<string, unknown> | null> {
+  try {
+    const p = joinPath(dir, `${PROJECT_JSON_FOLDER}/kinetic.project.json`);
+    if (!(await native.fs.exists(p))) return null;
+    const v = JSON.parse((await native.fs.readText(p)).replace(/^\uFEFF/, '')) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Kinetic starter template's map in `dir`, read now (null when the folder has none). */
+function readTemplateMap(dir: string) {
+  return loadTemplateProject(async (rel) => {
+    const p = joinPath(dir, rel);
+    return (await native.fs.exists(p)) ? native.fs.readText(p) : null;
+  });
+}
+
 export default function TunablesPage() {
-  const groups = useRobot((s) => s.tunables);
+  const robotGroups = useRobot((s) => s.tunables);
   const status = useRobot((s) => s.status);
   const hasTunablesFeature = useRobot((s) => s.hello?.features.tunables);
   const topics = useRobot((s) => s.topics);
@@ -609,6 +641,11 @@ export default function TunablesPage() {
   const navParams = useNav((s) => s.params);
   const connected = status === 'connected';
   const [projectDir] = useProjectDir();
+  // A starter-template project: its map's label and units show for fields whose robot code sends none.
+  const template = useTemplateProject().project;
+  // A template ticks field at 0 means "derive": its description says what the robot runs (FB-L5).
+  const published = useSetupResolution(projectDir);
+  const groups = useMemo(() => withDerivedNotes(withMapMeta(robotGroups, template), template, published, MOTORS), [robotGroups, template, published]);
   const robotHasSource = useRobot((s) => s.hello?.features.source === true && !!s.hello?.build && s.source !== 'replay');
   const buildKey = useRobot((s) => `${s.host}:${s.port}|${s.hello?.build?.commit ?? s.hello?.build?.time ?? ''}`);
 
@@ -784,8 +821,20 @@ export default function TunablesPage() {
     }
     setBusy('write');
     try {
-      const edits = await native.source.writeTunables(dir, changes, true);
-      setDiff({ dir, changes, edits: Array.isArray(edits) ? edits : [] });
+      // Fields the project's starter-template map lists go to the file it names (no search); the rest are searched for.
+      const { mapped, rest } = splitByMap(changes, await readTemplateMap(dir));
+      // A new drive motor also updates kinetic.project.json (its rpm and, unless measured or typed, its wheel speed).
+      const follow = selectorProjectWrite(mapped, mapped.length ? await readProjectJson(dir) : null, MOTORS);
+      const [targetRes, searched] = await Promise.all([
+        mapped.length ? native.source.writeTargets(dir, mapped.map((m) => m.edit), true) : [],
+        rest.length ? native.source.writeTunables(dir, rest, true) : [],
+      ]);
+      // A target result names its class chain; it takes the field's class name so the preview matches it to the change.
+      const fromMap = (Array.isArray(targetRes) ? targetRes : []).map((r, i) => (mapped[i] ? { ...r, className: mapped[i].change.className } : r));
+      const order = new Map(changes.map((c, i) => [changeKey(c), i]));
+      const at = (e: { className: string; field: string }) => order.get(changeKey(e)) ?? changes.length;
+      const edits = [...fromMap, ...(Array.isArray(searched) ? searched : [])].sort((a, b) => at(a) - at(b));
+      setDiff({ dir, changes, edits, mapped, project: follow ? { folder: joinPath(dir, PROJECT_JSON_FOLDER), ...follow } : null });
     } catch (e) {
       notifyError('Could not prepare the code changes', e);
     } finally {

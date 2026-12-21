@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "Square test",
+  "folder": "Examples",
+  "startingPose": null,
+  "resetPose": true,
+  "command": {
+    "type": "sequential",
+    "children": [
+      {
+        "type": "named",
+        "name": "stow"
+      },
+      {
+        "type": "path",
+        "path": "Square forward"
+      },
+      {
+        "type": "path",
+        "path": "Square left"
+      },
+      {
+        "type": "path",
+        "path": "Square back"
+      },
+      {
+        "type": "path",
+        "path": "Square right"
+      }
+    ]
+  }
+}

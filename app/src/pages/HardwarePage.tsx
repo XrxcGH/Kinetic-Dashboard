@@ -52,6 +52,7 @@ import { NotConnected } from '../components/notConnected';
 import { HealthSection } from './hardware/HealthSection';
 import { WiringHints } from './hardware/WiringHints';
 import { RobotCheckCard } from './hardware/RobotCheckCard';
+import { SettingsSnapshot } from './hardware/SettingsSnapshot';
 import { TimeChart, type ChartSeries } from '../widgets/basic/TimeChart';
 import { useBoxSize } from '../components/diag/useBoxSize';
 import { ServoRangeFinder, requestHw, useServoCommand } from '../components/ServoRangeFinder';
@@ -1816,6 +1817,7 @@ export default function HardwarePage() {
       </PanelCard>
       <DeviceTester devices={devices} />
       <RobotCheckCard devices={devices} />
+      <SettingsSnapshot devices={devices} />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   toTestValueTarget,
   listWords,
   DRIVE_SHAPES,
+  TUNABLE_PROFILES,
   USABLE_PROFILES,
 } from '../../src/tuning/drive/targetMap.ts';
 import { detectProfile } from '../../src/tuning/drive/detect.ts';
@@ -28,13 +29,19 @@ const byId = (map, id) => {
   return t;
 };
 
-test('one built-in map per usable profile (Phase 1 and Pedro 2.x), and the picker lists every profile', () => {
+test('one built-in map per usable profile (Phase 1, Pedro 2.x, and Road Runner 0.5.x), and the picker lists every profile', () => {
   assert.deepEqual(Object.keys(TARGET_MAPS).sort(), [...USABLE_PROFILES].sort());
   for (const [id, map] of Object.entries(TARGET_MAPS)) assert.equal(map.profile, id);
   assert.equal(PROFILES.length, 8);
   assert.equal(profileInfo('rr1').label, 'Road Runner 1.0');
   assert.equal(profileInfo('pedro2').phase, 1, 'Pedro 2.x is built: the picker offers it');
-  assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id).sort(), [...USABLE_PROFILES].sort());
+  assert.equal(profileInfo('rr05').phase, 1, 'Road Runner 0.5.x is built: the picker offers it');
+  assert.equal(profileInfo('nextftc').phase, 3, 'NextFTC stays in a later phase until its getter names are checked');
+  assert.equal(TARGET_MAPS.nextftc, undefined, 'its map is built (profiles/nextftc.ts) but not offered');
+  // The starter template is built too (item 9 S16), but its map is the project's own kinetic.template.json.
+  assert.equal(profileInfo('template').phase, 1, 'the starter template is built: the picker offers it for a project with its map');
+  assert.equal(TARGET_MAPS.template, undefined);
+  assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id).sort(), [...TUNABLE_PROFILES].sort());
 });
 
 test('every target passes the P3 validation and the in-app extras are consistent', () => {

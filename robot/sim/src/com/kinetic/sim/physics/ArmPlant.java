@@ -10,10 +10,17 @@ package com.kinetic.sim.physics;
  *
  * <p>Inertia defaults to a point mass at the center of mass ({@code m·L²}); {@link #setInertia} replaces it. Truth for
  * fixtures: {@link #gravityHoldVolts()} is kG for a cosine feedforward (volts that hold the arm level with no friction).
+ *
+ * <p>A wrist on an arm (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): {@link #parentAngleRad(double)} gives the angle of the
+ * arm it rides on, and gravity then pulls at the sum of the two angles ({@code -m·g·L·cos(angle + parent)}), the truth a
+ * {@code KineticGains.gravityAngleOffset} feedforward matches. Off by default, so an arm on the robot is unchanged.
  * Java 8, SDK-free.
  */
 public class ArmPlant extends SimpleMotorPlant {
     private final double massKg, comM;
+    /** The parent arm's angle (rad) while this is a wrist on an arm; off (false) by default. */
+    private double parentRad;
+    private boolean hasParent;
 
     /**
      * {@code massKg} (more than zero), {@code comM}: pivot to center of mass (more than zero), the hard stops
@@ -93,8 +100,45 @@ public class ArmPlant extends SimpleMotorPlant {
         return this;
     }
 
-    /** Gravity torque about the pivot at {@code angleRad} (N·m, up is positive): {@code -m·g·L·cos(angle)}. */
+    /**
+     * A wrist on an arm: the parent arm's angle from horizontal-forward (rad, positive turns the same way as this arm's
+     * angle), set every step while the parent moves. One field write, no allocation. NaN or infinite turns the input
+     * off (gravity from this arm's own angle again), as does {@link #clearParent()}.
+     */
+    public ArmPlant parentAngleRad(double radians) {
+        hasParent = !Double.isNaN(radians) && !Double.isInfinite(radians);
+        parentRad = hasParent ? radians : 0;
+        return this;
+    }
+
+    /** Turns the parent-angle input off: gravity from this arm's own angle (the default). */
+    public ArmPlant clearParent() {
+        hasParent = false;
+        parentRad = 0;
+        return this;
+    }
+
+    /** True while the parent-angle input is on. */
+    public boolean hasParent() {
+        return hasParent;
+    }
+
+    /** The parent arm's angle (rad), or 0 while the input is off. */
+    public double parentAngleRad() {
+        return parentRad;
+    }
+
+    /** The angle gravity acts at (rad from horizontal-forward): this arm's angle, plus the parent's while it is on. */
+    public double absoluteAngleRad() {
+        return hasParent ? position() + parentRad : position();
+    }
+
+    /**
+     * Gravity torque about the pivot at {@code angleRad} (N·m, up is positive): {@code -m·g·L·cos(angle)}, and with the
+     * parent-angle input on, {@code -m·g·L·cos(angle + parent)}.
+     */
     public double gravityTorqueNm(double angleRad) {
+        if (hasParent) return -massKg * GRAVITY * comM * Math.cos(angleRad + parentRad);
         return -massKg * GRAVITY * comM * Math.cos(angleRad);
     }
 

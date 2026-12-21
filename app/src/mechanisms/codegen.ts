@@ -10,12 +10,16 @@
 import type { TargetEdit, TargetShape, TunableChange } from '../../shared/ipc.ts';
 import { ftclibTarget } from '../../electron/lib/javaPatterns.ts';
 import type { PathCForm } from './pathC.ts';
-import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, ticksToUnits, travelUnits } from './types.ts';
+import {
+  MECHANISM_TYPE_LABELS, encoderMotor, hasServoFeedback, isPositionType, parentArm, ticksToUnits, travelUnits,
+} from './types.ts';
 import type {
   AnyKineticMechanism, GainKey, GainSource, MechMotor, MechPhysics, MechanismType, MechanismUnits,
 } from './types.ts';
 import { hasErrors, isJavaIdentifier, validateMechanism } from './validate.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
+import { listText } from '../lib/text.ts';
+import { TEMPLATE_CLASS_JAVA } from './templateClasses.ts';
 
 // ------------------------------------------------------------------------------------------------ contracts
 
@@ -40,6 +44,12 @@ const POSITION_TOLERANCE: Record<MechanismUnits, number> = { in: 0.5, deg: 2, re
 const VELOCITY_TOLERANCE: Record<MechanismUnits, number> = { in: 1, deg: 10, rev: 0.5, ticks: 40 };
 /** Seconds a servo move takes before its command finishes (a servo does not report where it is). */
 const SERVO_MOVE_S = 0.5;
+/**
+ * An analog-feedback servo (item 11 S46), checked like a turret: its at-target band (servo positions), the most seconds
+ * a move may take before its command stops waiting, and the feedback volts it starts with at servo positions 0 and 1
+ * (the usual 0 to 3.3 V of an analog input; the student measures both ends).
+ */
+export const FEEDBACK_SERVO = { tolerance: 0.02, moveS: 1.0, voltsAt0: 0, voltsAt1: 3.3 } as const;
 
 const UNIT_SUFFIX: Record<MechanismUnits, string> = { in: 'IN', deg: 'DEG', rev: 'REV', ticks: 'TICKS' };
 const UNIT_WORDS: Record<MechanismUnits, string> = { in: 'inches', deg: 'degrees', rev: 'revolutions', ticks: 'encoder ticks' };
@@ -197,7 +207,11 @@ export function constantValues(m: AnyKineticMechanism): Record<string, number> {
       put('MIN_POSITION', m.servoRange.min);
       put('MAX_POSITION', m.servoRange.max);
     }
-    put('MOVE_S', SERVO_MOVE_S);
+    if (hasServoFeedback(m)) {
+      // checked like a turret: a measured position within a band, with MOVE_S as the most a move may take
+      put('TOLERANCE_POSITION', FEEDBACK_SERVO.tolerance);
+      put('MOVE_S', FEEDBACK_SERVO.moveS);
+    } else put('MOVE_S', SERVO_MOVE_S);
     return out;
   }
   if (m.units !== 'ticks' && m.ticksPerUnit != null) put(`TICKS_PER_${u}`, m.ticksPerUnit);
@@ -465,14 +479,18 @@ function setpointEnum(m: AnyKineticMechanism, what: string): string[] {
   return out;
 }
 
-function commandMethod(): string[] {
+function commandMethod(orStuck = false): string[] {
   return [
-    '    /** For autos: starts the move and finishes at the target (register it with KineticNamedCommands). */',
+    orStuck
+      ? '    /** For autos: starts the move and finishes at the target, or when stuck (register it with KineticNamedCommands). */'
+      : '    /** For autos: starts the move and finishes at the target (register it with KineticNamedCommands). */',
     '    public KineticCommand command(final Setpoint s) {',
     '        return new KineticCommand() {',
     '            @Override public void initialize() { goTo(s); }',
-    '            @Override public void execute() { } // the OpMode loop calls update()',
-    '            @Override public boolean isFinished() { return atTarget(); }',
+    orStuck
+      ? '            @Override public void execute() { } // the servo moves on its own'
+      : '            @Override public void execute() { } // the OpMode loop calls update()',
+    `            @Override public boolean isFinished() { return ${orStuck ? 'atTarget() || stuck()' : 'atTarget()'}; }`,
     '            @Override public void end(boolean interrupted) { }',
     '        };',
     '    }',
@@ -504,6 +522,8 @@ function motorClass(
   const tol = velocity ? `TOLERANCE_${u}_PER_S` : `TOLERANCE_${u}`;
   const label = name;
   const ends = endWords(type);
+  // a wrist on an arm (item 11 S46): cosine gravity adds the parent arm's angle every loop (validate checked the name)
+  const parent = type === 'arm' && gravity === 'COSINE' ? parentArm(m) : null;
 
   const imports = [
     'com.kinetic.KineticTunable',
@@ -530,6 +550,7 @@ function motorClass(
       ' * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so TeleOp keeps the',
       ' * zero that autonomous found and does not home again. After the robot is power cycled it homes on the first update().',
     );
+    if (parent) L.push(...wristComment(name, parent));
   } else {
     L.push(
       ' * <p>Call {@code init(hardwareMap)} once, then {@code update()} every loop; {@code goTo(...)} sets the speed and',
@@ -558,6 +579,7 @@ function motorClass(
     geo.push([`MIN_${u}`, n(`MIN_${u}`)], [`MAX_${u}`, n(`MAX_${u}`)]);
     L.push(...declare(tunable, geo));
     if (values[`HORIZONTAL_${u}`] !== undefined) {
+      if (parent) L.push(`    // HORIZONTAL_${u}: the reading with the wrist in line with ${parent} (parentAngle adds ${parent}'s angle)`);
       L.push(...declare(tunable, [[`HORIZONTAL_${u}`, n(`HORIZONTAL_${u}`)]]));
     }
     L.push(...declare(tunable, [['MAX_POWER', n('MAX_POWER')], [tol, n(tol)]]));
@@ -626,6 +648,7 @@ function motorClass(
   if (homing === 'limitSwitch' || homing === 'stall') {
     L.push(`    private double homeStartS = Double.NaN${homing === 'stall' ? ', stillSinceS' : ''};`, '    private boolean homeFailed;');
   }
+  if (parent) L.push(`    private double parentRadians; // ${parent}'s angle from level (radians), from parentAngle(...)`);
   L.push('');
 
   // init
@@ -732,6 +755,18 @@ function motorClass(
     '    }',
     '',
   );
+  if (parent) {
+    L.push(
+      '    /**',
+      `     * Mounted on ${parent}: its angle from level in radians (positive turns the same way as a positive angle here).`,
+      '     * Call it every loop, before update().',
+      '     */',
+      '    public void parentAngle(double radians) {',
+      '        parentRadians = radians;',
+      '    }',
+      '',
+    );
+  }
   L.push(...commandMethod(), '');
 
   // update
@@ -745,6 +780,7 @@ function motorClass(
   if (position) L.push('        if (!home()) return;');
   L.push(
     `        control.gains().set(${gainArgs});`,
+    ...(parent ? [`        control.gains().gravityAngleOffset(parentRadians); // mounted on ${parent}`] : []),
     `        setPower(control.update(${posArg}, ${enc.field}.getVelocity(), battery()));`,
     '    }',
     '',
@@ -784,6 +820,18 @@ function motorClass(
     '}',
   );
   return { imports, lines: L };
+}
+
+/** The class comment's paragraph for a wrist on an arm: what to call each loop, with an example for an arm in degrees. */
+function wristComment(name: string, parent: string): string[] {
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  const self = lower(name) === lower(parent) ? `${lower(name)}Wrist` : lower(name);
+  return [
+    ' *',
+    ` * <p>Mounted on ${parent}: call {@code parentAngle(radians)} every loop before {@code update()} with ${parent}'s angle`,
+    ' * from level, so gravity is figured at the real angle (this one\'s plus the arm\'s). For an arm in degrees:',
+    ` * {@code ${self}.parentAngle(Math.toRadians(${lower(parent)}.position() - ${mechanismClassName(parent)}.HORIZONTAL_DEG));}`,
+  ];
 }
 
 /** `a.b().c().d()` as one line, or wrapped with the dots aligned 8 spaces in when it passes 120 columns. */
@@ -887,6 +935,7 @@ function homeMethod(
 }
 
 function servoClass(name: string, className: string, m: AnyKineticMechanism, values: Record<string, number>): ClassText {
+  if (hasServoFeedback(m)) return feedbackServoClass(name, className, m, values);
   const imports = [
     'com.kinetic.KineticTunable',
     'com.kinetic.auto.KineticCommand',
@@ -942,4 +991,234 @@ function servoClass(name: string, className: string, m: AnyKineticMechanism, val
     '}',
   ];
   return { imports, lines: L };
+}
+
+/**
+ * Servo positions with analog position feedback (item 11 S46), checked like a turret: position() is measured from the
+ * feedback wire, atTarget() compares it with the target inside TOLERANCE_POSITION, and stuck() says when a move took
+ * longer than MOVE_S (blocked, or the feedback is not wired), so an auto command never waits forever.
+ */
+function feedbackServoClass(name: string, className: string, m: AnyKineticMechanism, values: Record<string, number>): ClassText {
+  const imports = [
+    'com.kinetic.KineticTunable',
+    'com.kinetic.auto.KineticCommand',
+    'com.kinetic.auto.KineticCommands',
+    'com.qualcomm.robotcore.hardware.AnalogInput',
+    'com.qualcomm.robotcore.hardware.HardwareMap',
+    'com.qualcomm.robotcore.hardware.Servo',
+  ].sort();
+  const n = (k: string) => javaNumber(values[k]);
+  const tunable = '@KineticTunable(whileRunning = false) public static double';
+  const L: string[] = [
+    '/**',
+    ` * ${name}. Generated by Kinetic Mechanism Setup on @DATE@ (range measured with the range finder; position feedback).`,
+    ' *',
+    ' * <p>Call {@code init(hardwareMap)} once, then {@code goTo(...)}; positions are kept inside the range the range finder',
+    ' * found, so the servo never pushes against its end stops. The feedback wire reports where the servo really is:',
+    ' * {@code position()} reads it, and {@code atTarget()} is true when it is within TOLERANCE_POSITION of the target.',
+    ' *',
+    ' * <p>Kinetic edits only the values in the constants block when you save from the Mechanisms page.',
+    ' */',
+    `public class ${className} {`,
+    '    // Hardware (names from the Robot Controller configuration)',
+    `    public static final String SERVO = ${javaString(m.servo ?? '')};`,
+    `    public static final String FEEDBACK = ${javaString(m.feedbackInput ?? '')}; // analog input: the position wire`,
+    '    // Range (servo positions, 0 to 1)',
+    ...declare(tunable, [['MIN_POSITION', n('MIN_POSITION')], ['MAX_POSITION', n('MAX_POSITION')]]),
+    '    // Feedback volts at servo positions 0 and 1 (measure them: send each end, then read the volts on the Hardware page)',
+    ...declare(tunable, [['VOLTS_AT_0', javaFixed(FEEDBACK_SERVO.voltsAt0)], ['VOLTS_AT_1', javaFixed(FEEDBACK_SERVO.voltsAt1)]]),
+    '    // At target within this band (servo positions); a move taking longer than MOVE_S seconds is stuck',
+    `    @KineticTunable public static double TOLERANCE_POSITION = ${n('TOLERANCE_POSITION')};`,
+    `    @KineticTunable public static double MOVE_S = ${n('MOVE_S')};`,
+    '',
+    ...setpointEnum(m, 'positions (0 to 1)'),
+    '',
+    '    private Servo servo;',
+    '    private AnalogInput feedback;',
+    '    private double target = Double.NaN, movedAtS = Double.NEGATIVE_INFINITY;',
+    '',
+    '    /** Gets the servo and its feedback input. Call once, in init. */',
+    '    public void init(HardwareMap hw) {',
+    '        servo = hw.get(Servo.class, SERVO);',
+    '        feedback = hw.get(AnalogInput.class, FEEDBACK);',
+    '    }',
+    '',
+    '    /** Moves to a named position. */',
+    '    public void goTo(Setpoint s) {',
+    '        goTo(s.position);',
+    '    }',
+    '',
+    '    /** Moves to a position, kept inside MIN_POSITION to MAX_POSITION. */',
+    '    public void goTo(double position) {',
+    '        target = Math.max(MIN_POSITION, Math.min(MAX_POSITION, position));',
+    '        servo.setPosition(target);',
+    '        movedAtS = KineticCommands.nowS();',
+    '    }',
+    '',
+    '    /** Where the servo is now (0 to 1), measured by the feedback wire. */',
+    '    public double position() {',
+    '        double span = VOLTS_AT_1 - VOLTS_AT_0;',
+    '        if (span == 0) return Double.NaN;',
+    '        return (feedback.getVoltage() - VOLTS_AT_0) / span;',
+    '    }',
+    '',
+    '    /** True when the measured position is within TOLERANCE_POSITION of the target. */',
+    '    public boolean atTarget() {',
+    '        return Math.abs(position() - target) <= TOLERANCE_POSITION;',
+    '    }',
+    '',
+    '    /** True when MOVE_S has passed since the last goTo and it is not at the target (blocked, or no feedback). */',
+    '    public boolean stuck() {',
+    '        return !atTarget() && KineticCommands.nowS() - movedAtS >= MOVE_S;',
+    '    }',
+    '',
+    ...commandMethod(true),
+    '}',
+  ];
+  return { imports, lines: L };
+}
+
+// ------------------------------------------------------------------------------------------------ path A: a missing template class
+
+/** The starter template's mechanism sections (MECHANISM-TOOLS-SPEC §6.2), in the order of RobotConstants.Mechanisms. */
+export const TEMPLATE_SECTIONS = ['Lift', 'Arm', 'Flywheel', 'Turret', 'Intake', 'Claw'] as const;
+export type TemplateSection = (typeof TEMPLATE_SECTIONS)[number];
+
+/**
+ * How a starter-template section names its setpoints: `<NAME>_<suffix>` members of RobotConstants.Mechanisms.<Section>
+ * other than the reserved ones (limits, tolerance, geometry), read by the class's Setpoint.<accessor>().  `required`:
+ * the setpoints the class itself uses by name (Intake holds after IN, Claw opens and closes).
+ */
+export interface TemplateSetpointRule {
+  suffix: string;
+  reserved: readonly string[];
+  accessor: string;
+  enumDoc: string;
+  valueDoc: string;
+  required: readonly string[];
+}
+
+export const TEMPLATE_SETPOINTS: Record<TemplateSection, TemplateSetpointRule> = {
+  Lift: { suffix: 'IN', reserved: ['TICKS_PER_IN', 'MIN_IN', 'MAX_IN', 'TOLERANCE_IN'], accessor: 'inches', enumDoc: 'The named positions', valueDoc: 'This position in inches', required: [] },
+  Arm: { suffix: 'DEG', reserved: ['TICKS_PER_DEG', 'MIN_DEG', 'MAX_DEG', 'TOLERANCE_DEG', 'HORIZONTAL_DEG'], accessor: 'degrees', enumDoc: 'The named angles', valueDoc: 'This angle in degrees', required: [] },
+  Flywheel: { suffix: 'RPM', reserved: ['MAX_RPM', 'TOLERANCE_RPM'], accessor: 'rpm', enumDoc: 'The named speeds', valueDoc: 'This speed in wheel RPM', required: [] },
+  Turret: { suffix: 'DEG', reserved: ['TICKS_PER_DEG', 'MIN_DEG', 'MAX_DEG', 'TOLERANCE_DEG'], accessor: 'degrees', enumDoc: 'The named angles', valueDoc: 'This angle in degrees', required: [] },
+  Intake: { suffix: 'POWER', reserved: ['MAX_POWER'], accessor: 'power', enumDoc: 'The named roller powers', valueDoc: 'This roller power from -1 to 1', required: ['IN', 'OUT', 'HOLD'] },
+  Claw: { suffix: 'POSITION', reserved: ['MIN_POSITION', 'MAX_POSITION'], accessor: 'position', enumDoc: 'The named positions', valueDoc: 'This servo position from 0 to 1', required: ['OPEN', 'CLOSED'] },
+};
+
+/** The setpoint names a section's members hold, in member order (STOW_IN, SCORE_IN → STOW, SCORE). */
+export function templateSetpointNames(section: TemplateSection, members: readonly string[]): string[] {
+  const rule = TEMPLATE_SETPOINTS[section];
+  const end = `_${rule.suffix}`;
+  const out: string[] = [];
+  for (const k of members) {
+    if (!k.endsWith(end) || rule.reserved.includes(k)) continue;
+    const n = k.slice(0, -end.length);
+    if (/^[A-Z][A-Z0-9_]*$/.test(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/**
+ * The RobotConstants.Hardware constant of a template hardware role (`<Section>.<device>`, TEMPLATE-SPEC C2): the section
+ * in capitals, then the device in capitals unless it is the section's only motor or servo ("Lift.left" → LIFT_LEFT,
+ * "Arm.motor" → ARM, "Flywheel.follower" → FLYWHEEL_FOLLOWER).  Null for a role with no section.
+ */
+export function hardwareConstant(role: string): string | null {
+  const m = /^([A-Za-z]\w*)\.([A-Za-z]\w*)$/.exec(role);
+  if (!m) return null;
+  const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
+  return m[2] === 'motor' || m[2] === 'servo' ? snake(m[1]) : `${snake(m[1])}_${snake(m[2])}`;
+}
+
+export interface TemplateClassInput {
+  section: TemplateSection;
+  /** RobotConstants.java as the template's map names it (project-relative). */
+  constantsFile: string;
+  /** The members of RobotConstants.Mechanisms.<Section> the map lists. */
+  members: readonly string[];
+  /** The roles of the map's `hardware` object. */
+  hardwareRoles: readonly string[];
+  /** Date in the header comment (YYYY-MM-DD); default today. */
+  date?: string;
+}
+
+export type TemplateClassResult =
+  | { ok: true; className: string; file: string; packageName: string; text: string; needs: string[] }
+  | { ok: false; error: string };
+
+function templateSetpointEnum(section: TemplateSection, names: readonly string[]): string {
+  const rule = TEMPLATE_SETPOINTS[section];
+  const value = (n: string) => `RobotConstants.Mechanisms.${section}.${n}_${rule.suffix}`;
+  const L = [
+    `    /** ${rule.enumDoc}; each reads its value from {@code RobotConstants.Mechanisms.${section}} when used. */`,
+    '    public enum Setpoint {',
+    `        ${names.join(', ')};`,
+    '',
+    `        /** ${rule.valueDoc}, from RobotConstants (tunable live). */`,
+    `        public double ${rule.accessor}() {`,
+  ];
+  if (names.length === 1) {
+    L.push(`            return ${value(names[0])};`);
+  } else {
+    L.push('            switch (this) {');
+    for (const n of names.slice(1)) L.push(`                case ${n}:`, `                    return ${value(n)};`);
+    L.push(`                case ${names[0]}:`, '                default:', `                    return ${value(names[0])};`, '            }');
+  }
+  L.push('        }', '    }');
+  return L.join('\n');
+}
+
+/**
+ * Path A, rule 2: the starter template's class for a section whose RobotConstants section exists but whose
+ * subsystems/mechanisms/<Section>.java is gone (MECHANISM-TOOLS-SPEC §4.2.2 row A, §4.2.4 template row).  The text is the
+ * template's own class (templateClasses.ts), placed next to RobotConstants.java, with the Setpoint enum built from the
+ * setpoint members the map lists.  It reads only RobotConstants.Mechanisms.<Section> members the map lists and the
+ * Hardware constants of the map's roles; when one is missing, it refuses with one sentence (never a guessed field).
+ * `needs`: the helper classes it uses (MechanismBattery, Homing, util/Units), for the caller to check they exist.
+ */
+export function generateTemplateClass(input: TemplateClassInput): TemplateClassResult {
+  const { section } = input;
+  const className = section;
+  const file = input.constantsFile.replace(/\\/g, '/');
+  const root = /\/RobotConstants\.java$/.test(file) ? packageForPath(file) : null;
+  if (!root) return { ok: false, error: `The starter template's map does not say where RobotConstants.java is, so Kinetic cannot create ${className}.java.` };
+  const dir = file.slice(0, file.lastIndexOf('/'));
+  const names = templateSetpointNames(section, input.members);
+  const missingSetpoints = TEMPLATE_SETPOINTS[section].required.filter((n) => !names.includes(n));
+  if (!names.length || missingSetpoints.length) {
+    const what = missingSetpoints.length ? listText(missingSetpoints.map((n) => `${n}_${TEMPLATE_SETPOINTS[section].suffix}`), 'and') : 'named setpoints';
+    return { ok: false, error: `RobotConstants.Mechanisms.${section} in the starter template's map has no ${what}, so Kinetic cannot create ${className}.java.` };
+  }
+  const packageName = `${root}.subsystems.mechanisms`;
+  const date = input.date ?? today();
+  const header = [
+    `// Created by Kinetic Mechanism Setup on ${date} from the starter template's map. Every value it reads is in`,
+    `// RobotConstants.Mechanisms.${section}; Kinetic never replaces this file.`,
+  ].join('\n');
+  const text = TEMPLATE_CLASS_JAVA[section]
+    .replace('@PKG@', packageName)
+    .replace(/@ROOT@/g, root)
+    .replace('@HEADER@', header)
+    .replace('@SETPOINTS@', templateSetpointEnum(section, names));
+  const have = new Set(input.members);
+  const missing: string[] = [];
+  for (const m of text.matchAll(/RobotConstants\.Mechanisms\.(\w+)\.(\w+)/g)) {
+    const k = m[1] === section ? m[2] : `${m[1]}.${m[2]}`;
+    if ((m[1] !== section || !have.has(m[2])) && !missing.includes(k)) missing.push(k);
+  }
+  const devices = new Set(input.hardwareRoles.filter((r) => r.startsWith(`${section}.`)).map(hardwareConstant));
+  for (const m of text.matchAll(/RobotConstants\.Hardware\.(\w+)/g)) {
+    const k = `the ${m[1]} device`;
+    if (!devices.has(m[1]) && !missing.includes(k)) missing.push(k);
+  }
+  if (missing.length) {
+    return { ok: false, error: `RobotConstants.Mechanisms.${section} in the starter template's map has no ${listText(missing, 'and')}, so Kinetic cannot create ${className}.java.` };
+  }
+  const needs: string[] = [];
+  if (/\bMechanismBattery\b/.test(text)) needs.push(`${dir}/subsystems/mechanisms/MechanismBattery.java`);
+  if (/\bnew Homing\(\)/.test(text)) needs.push(`${dir}/subsystems/mechanisms/Homing.java`);
+  if (text.includes(`import ${root}.util.Units;`)) needs.push(`${dir}/util/Units.java`);
+  return { ok: true, className, file: `${dir}/subsystems/mechanisms/${className}.java`, packageName, text, needs };
 }

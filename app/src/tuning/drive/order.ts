@@ -34,7 +34,8 @@ export type ResultKey =
   | 'centripetal'
   | 'odometryCheck'
   | 'localization'
-  | 'validation';
+  | 'validation'
+  | 'moi';
 
 /** Words for a result in a "Needs ..." message. */
 export const RESULT_LABELS: Record<ResultKey, string> = {
@@ -62,6 +63,7 @@ export const RESULT_LABELS: Record<ResultKey, string> = {
   odometryCheck: 'the odometry check',
   localization: 'the localization check',
   validation: 'a validation run',
+  moi: 'the moment of inertia',
 };
 
 /** Test names as the page shows them. */
@@ -109,7 +111,27 @@ export interface OrderStep {
   follower?: 'rr1';
   /** A later phase: listed with this sentence, not offered yet. */
   later?: string;
+  /**
+   * Optional variants run on the same card (testPlan.ts TestVariant with the same id), each with what it needs and
+   * gives: the Kinetic follower's FF_CHECK turn (item 11 S44).  A variant never blocks the step or later ones, and the
+   * step's list entry, selection, and done state stay keyed by the test kind (DriveTestKind is contract).
+   */
+  variants?: OrderVariant[];
 }
+
+/** One optional variant of an order step (OrderStep.variants). */
+export interface OrderVariant {
+  id: string;
+  needs: ResultKey[];
+  produces: ResultKey[];
+}
+
+/**
+ * FF_CHECK's turn variant (Phase 3, D15; DRIVE-TUNING-SPEC §3.4 "(Phase 3) FF_CHECK turn (angular kA, MOI)"): after the
+ * linear check, for the Kinetic follower only (Road Runner, Pedro, and Measure only have no MOI target).  It needs the
+ * linear kA and gives robot.moiLbIn2 (the robot's mass comes from the project).
+ */
+export const FF_TURN_VARIANT: OrderVariant = { id: 'turn', needs: ['kS', 'kV', 'kA'], produces: ['moi'] };
 
 export interface OrderContext {
   profile: ProfileId;
@@ -196,10 +218,10 @@ function pedro3Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): Orde
         s('SPIN_OFFSETS', ['inPerTick', 'lateralInPerTick'], ['podOffsets']),
       ];
     case 'octoquad':
-      return [
-        s('OCTOQUAD', ['directions'], ['podOffsets'], { later: "OctoQuad calibration comes in a later version; use Pedro's OctoQuadTuner for now." }),
-        s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
-      ];
+      // OCTOQUAD (item 11 S43): each pod's direction and ticks per inch from a push forward and a push to the left.  It
+      // reports them without a writable value (Pedro's OctoQuadConfig targets stay at phase 3 until a robot run checks
+      // them), so it gives no result a later step needs and never blocks one.  Not yet hub-tested with an OctoQuad.
+      return [s('OCTOQUAD', ['directions'], [], { optional: true }), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
     default:
       return [s('PUSH_FORWARD', ['directions'], ['inPerTick']), s('PUSH_LATERAL', ['directions'], ['lateralInPerTick']), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
   }
@@ -271,7 +293,7 @@ function kineticOrder(ctx: OrderContext): OrderStep[] {
     ...checks(located),
     s('RAMP_FORWARD', located, ['kS', 'kV']),
     s('RAMP_ANGULAR', ['kS', 'kV'], ['trackWidth'], { optional: true }),
-    s('FF_CHECK', ['kS', 'kV'], ['kA']),
+    s('FF_CHECK', ['kS', 'kV'], ['kA'], { variants: [FF_TURN_VARIANT] }),
     s('VMAX', ['kA'], ['vmax']),
     s('FEEDBACK', ['kS', 'kV', 'kA', 'vmax'], ['feedback']),
     s('VALIDATE', ['feedback'], ['validation']),
@@ -303,6 +325,18 @@ function measureOrder(ctx: OrderContext): OrderStep[] {
   return kinds.map((k) => s(k, [], [], { optional: true }));
 }
 
+/**
+ * Road Runner 0.5.x: the Measure-only list plus the feedforward check, which is the only test that fits its kA
+ * (DriveConstants.kA, measuredBy FF_CHECK), right after the ramps, as the Kinetic follower and Road Runner 1.0 run it.
+ * The forward ramp names kS and kV so a blocked check says where they come from.
+ */
+function rr05Order(ctx: OrderContext): OrderStep[] {
+  const steps = measureOrder(ctx).map((st) => (st.test === 'RAMP_FORWARD' ? { ...st, produces: ['kS', 'kV'] as ResultKey[] } : st));
+  const at = steps.findIndex((st) => st.test === 'RAMP_ANGULAR') + 1;
+  steps.splice(at, 0, s('FF_CHECK', ['kS', 'kV'], ['kA'], { optional: true }));
+  return steps;
+}
+
 /** The ordered steps for a profile, drive, and localizer (§3.4).  Later-phase profiles get the Measure-only list. */
 export function testOrder(ctx: OrderContext): OrderStep[] {
   switch (ctx.profile) {
@@ -313,10 +347,18 @@ export function testOrder(ctx: OrderContext): OrderStep[] {
     case 'pedro2':
       return pedro2Order(ctx);
     case 'kinetic':
+    case 'template': // the starter template drives with the Kinetic follower
       return kineticOrder(ctx);
+    case 'rr05':
+      return rr05Order(ctx);
     default:
       return measureOrder(ctx);
   }
+}
+
+/** The optional variants a profile's order offers on a test's card (none for most tests and profiles). */
+export function stepVariants(ctx: OrderContext, test: DriveTestKind): OrderVariant[] {
+  return testOrder(ctx).find((st) => st.test === test)?.variants ?? [];
 }
 
 export type StepState = 'done' | 'ready' | 'blocked' | 'manual' | 'later';

@@ -144,11 +144,17 @@
       "Control Hub": 2,
       "FTC": 1
     },
+    "app/src/pages/code/NewProjectDialog.tsx": {
+      "FTC": 1
+    },
     "app/src/pages/code/ProjectCard.tsx": {
       "Control Hub": 1,
       "FTC": 5
     },
     "app/src/pages/code/SourceTabs.tsx": {
+      "FTC": 1
+    },
+    "app/src/pages/code/newProjectAuditSeed.dev.ts": {
       "FTC": 1
     },
     "app/src/pages/driver/gamepad/GamepadPanel.tsx": {
