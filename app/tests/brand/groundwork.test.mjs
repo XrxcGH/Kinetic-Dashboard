@@ -1,17 +1,19 @@
 // Kinetic is a Groundwork Robotics project (brand brief 4.6): the default theme is the Groundwork one (the Groundwork
-// product tokens: Graphite and Paper surfaces, Iris Deep chrome, the Groundwork type), and the startup screen, Settings > About, the READMEs, and the main
+// product tokens: Graphite and Paper surfaces, Iris Deep chrome, the Groundwork type), and Settings > About, the READMEs, and the main
 // process's first log line carry "A GROUNDWORK ROBOTICS PROJECT" with the Groundwork mark (4.2 and 4.3: 3:2:1 bars,
-// butt caps, one color).  Checked in the sources.  Run: npm test.
+// butt caps, one color).  The startup screen carries the name only (tests/brand/bootScreen.test.mjs).  Checked in the
+// sources.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GW_PATHS, GW_STROKE, GW_VIEWBOX } from '../../src/components/brand/groundworkGeometry.ts';
-import { GROUNDWORK_LINE, GROUNDWORK_URL, PRODUCT, startupLogLine } from '../../shared/names.ts';
+import { GROUNDWORK_LINE, GROUNDWORK_URL, PRODUCT, STARTUP_CREDIT, startupLogLine } from '../../shared/names.ts';
 import { DEFAULT_THEME_ID, THEME_PRESETS } from '../../src/lib/themePresets.ts';
 import { DEFAULT_RESOLVED_THEME, DEFAULT_THEME_COLORS } from '../../src/lib/themeModel.ts';
 import { dismissBoot, holdBoot } from '../../src/lib/boot.ts';
+import { MARK_JOINS_PATH, MARK_PATH } from '../../src/components/brand/markGeometry.ts';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.join(APP, '..');
@@ -88,8 +90,6 @@ test('the Groundwork mark: the brief geometry (3:2:1 bars 18 units apart, 10 uni
     assert.doesNotMatch(src.replace(/<style>[\s\S]*?<\/style>/, ''), /<(rect|circle)\b/, `${what}: never in a container`);
   };
   has(readRepo('docs/assets/groundwork-mark.svg'), 'docs/assets/groundwork-mark.svg');
-  const html = read('index.html');
-  has(html.slice(html.indexOf('<div id="boot"')), 'index.html');
   const css = read('src/styles/theme.css');
   const mask = /--groundwork-mark-mask:\s*url\("data:image\/svg\+xml,([^"]+)"\)/.exec(css);
   assert.ok(mask, 'the docs mask');
@@ -98,14 +98,16 @@ test('the Groundwork mark: the brief geometry (3:2:1 bars 18 units apart, 10 uni
   assert.match(tsx, /stroke="currentColor" strokeWidth=\{GW_STROKE\} strokeLinecap="butt" fill="none"/);
 });
 
-test('the startup screen shows the Kinetic wordmark and the Groundwork line, and fades out once the shell mounts', () => {
+test('the startup screen carries the name only (no Groundwork mark or caps line), and fades out once the shell mounts', () => {
   const html = read('index.html');
   const boot = html.slice(html.indexOf('<div id="boot"'), html.indexOf('<div id="root">'));
   assert.ok(boot.length > 0, '#boot comes before #root');
   assert.match(boot, /<div class="boot-word">Kinetic<\/div>/);
-  assert.ok(boot.includes(`<span>${GROUNDWORK_LINE}</span>`));
+  assert.ok(boot.includes(`<div class="boot-credit">${STARTUP_CREDIT}</div>`));
+  assert.equal(STARTUP_CREDIT, 'Kinetic by Groundwork Robotics');
+  assert.ok(!boot.includes(GROUNDWORK_LINE), 'no caps line');
+  for (const d of GW_PATHS) assert.ok(!html.includes(`d="${d}"`), `no Groundwork mark: ${d}`);
   assert.match(html, /#boot \{[^}]*pointer-events: none;/, 'never takes input');
-  assert.match(html, /\.boot-gw span \{[^}]*font-family: 'Spline Sans Mono'[^}]*letter-spacing: 0\.15em;/);
   assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{\s*#boot \{\s*transition: none;/);
   const main = read('src/main.tsx');
   assert.match(main, /useEffect\(\(\) => dismissBoot\(\), \[\]\)/);
@@ -113,27 +115,35 @@ test('the startup screen shows the Kinetic wordmark and the Groundwork line, and
   assert.match(main, /<App \/>\s*<BootDone \/>/);
 });
 
-/** A minimal document with a #boot element, for boot.ts. */
+/** A minimal document with a #boot element and its two swinging parts, for boot.ts. */
 function fakeDoc() {
   const listeners = {};
+  const part = () => {
+    const props = {};
+    return { props, style: { setProperty: (k, v) => (props[k] = v) } };
+  };
+  const parts = { '.boot-trace': part(), '.boot-joins': part() };
   const el = {
     dataset: {},
     style: {},
     classes: new Set(),
     removed: false,
     classList: { add: (c) => el.classes.add(c) },
+    querySelector: (sel) => parts[sel] ?? null,
     addEventListener: (t, f) => (listeners[t] = f),
     remove: () => (el.removed = true),
-    fire: (t) => listeners[t]?.(),
+    fire: (t, target = el) => listeners[t]?.({ target }),
   };
   const doc = { documentElement: {}, getElementById: (id) => (id === 'boot' && !el.removed ? el : null) };
-  return { doc, el };
+  return { doc, el, parts };
 }
 
-test('boot.ts: holds the window color, fades once (twice is safe), and leaves at once under reduced motion', () => {
+test('boot.ts: holds the window color, settles the mark while it fades once (twice is safe), and leaves at once under reduced motion', () => {
   const saved = { matchMedia: globalThis.matchMedia, raf: globalThis.requestAnimationFrame, gcs: globalThis.getComputedStyle };
   try {
-    globalThis.getComputedStyle = () => ({ backgroundColor: 'rgb(21, 16, 31)' });
+    // The swinging parts' current frame, as getComputedStyle reports it mid-swing.
+    const mid = { d: 'path("M 44 183 C 68 183 71.6 53 134 53 C 168.6 53 176.6 93 211.3 93 H 234")', 'stroke-dashoffset': '0.4', opacity: '0' };
+    globalThis.getComputedStyle = () => ({ backgroundColor: 'rgb(21, 16, 31)', getPropertyValue: (k) => mid[k] ?? '' });
     let reduce = false;
     globalThis.matchMedia = () => ({ matches: reduce });
     const frames = [];
@@ -145,9 +155,18 @@ test('boot.ts: holds the window color, fades once (twice is safe), and leaves at
     dismissBoot(a.doc);
     dismissBoot(a.doc);
     assert.equal(frames.length, 1, 'one fade, even when called twice');
+    assert.ok(a.el.classes.has('is-ready'), 'the swing stops at once');
+    assert.equal(a.parts['.boot-trace'].props.d, mid.d, 'frozen where it was, so the settle is a transition');
+    assert.equal(a.parts['.boot-trace'].props['stroke-dashoffset'], '0.4');
+    assert.ok(!a.el.classes.has('is-leaving'));
     frames[0]();
-    assert.ok(a.el.classes.has('is-leaving'));
+    assert.ok(a.el.classes.has('is-leaving'), 'fades on the next frame, without waiting for the settle');
+    assert.equal(a.parts['.boot-trace'].props.d, `path("${MARK_PATH}")`, 'settles onto the logo');
+    assert.equal(a.parts['.boot-joins'].props.d, `path("${MARK_JOINS_PATH}")`);
+    assert.equal(a.parts['.boot-trace'].props['stroke-dashoffset'], '0', 'drawn whole');
     assert.equal(a.el.removed, false);
+    a.el.fire('transitionend', a.parts['.boot-trace']);
+    assert.equal(a.el.removed, false, "the mark's own transitionend does not end it");
     a.el.fire('transitionend');
     assert.equal(a.el.removed, true);
 
@@ -156,6 +175,7 @@ test('boot.ts: holds the window color, fades once (twice is safe), and leaves at
     dismissBoot(b.doc);
     assert.equal(b.el.removed, true, 'reduced motion: gone at once');
     assert.equal(frames.length, 1, 'with no fade');
+    assert.equal(b.parts['.boot-trace'].props.d, undefined, 'and nothing moves');
   } finally {
     globalThis.matchMedia = saved.matchMedia;
     globalThis.requestAnimationFrame = saved.raf;

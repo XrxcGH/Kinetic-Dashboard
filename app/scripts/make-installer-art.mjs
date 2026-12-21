@@ -1,13 +1,17 @@
-// Generates the installer art (Groundwork product UI guide 7.4, adapted for Kinetic):
+// Generates the installer art (Groundwork product UI guide 7.4, laid out as OpenArena's sidebar, one for one):
 //   build/installerSidebar.bmp  164 x 314, 24-bit: the NSIS Welcome and Finish pages (nsis.installerSidebar and
-//                               nsis.uninstallerSidebar).  Graphite field, "Kinetic" in Archivo 800 Paper near the top,
-//                               and at the bottom the Groundwork mark in Paper at 24 px over "A GROUNDWORK" and
-//                               "ROBOTICS PROJECT" (two lines: one is 239 px, wider than the bitmap) in Spline Sans Mono
-//                               caps, 0.15em, #b3ada4 (7.28:1 on Graphite).  Square edges, no gradient.
+//                               nsis.uninstallerSidebar).  Graphite field; the Kinetic mark in Iris Light, its ink 56 px
+//                               wide and centered on (82, 98), the center of OpenArena's 56 px mark (rows 70 to 125);
+//                               "Kinetic" in Archivo 700, 21 px, Paper, centered, its cap top on row 142 and its baseline
+//                               under row 156, as OpenArena's wordmark; "Groundwork Robotics" in Inter 500, 10 px,
+//                               #a7afb8 (7.31:1 on Graphite), centered on rows 284 to 291, 22 px above the bottom.
+//                               The name only: no Groundwork mark, no caps line, no version (Groundwork AGENTS.md,
+//                               decided 2026-12-20).  Square edges, no gradient.  The rows were measured on OpenArena's
+//                               shipped beta 2 bitmap (only measured: no OpenArena code is used here).
 //   build/dmg-background.png    540 x 380 (the dmg window): Paper, since Finder draws the icon names in black, with the
-//                               same credit in Graphite and #575d63 at the bottom left.
+//                               name-only credit "Groundwork Robotics" in Inter 500, #575d63, at the bottom left.
 // The text is set by Chromium (Electron, offscreen) in the bundled fonts of src/assets/fonts, so it matches the app;
-// the mark comes from src/components/brand/groundworkGeometry.ts.
+// the mark comes from src/components/brand/markGeometry.ts.
 // Usage: node scripts/make-installer-art.mjs   (no arguments; rewrites both files)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,8 +19,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import electronPath from 'electron';
-import { GW_PATHS, GW_STROKE, GW_VIEWBOX } from '../src/components/brand/groundworkGeometry.ts';
-import { GROUNDWORK_LINE, PRODUCT } from '../shared/names.ts';
+import { MARK_BOUNDS, MARK_DOT, MARK_JOINS_PATH, MARK_PATH, MARK_STROKE } from '../src/components/brand/markGeometry.ts';
+import { GROUNDWORK_NAME, PRODUCT } from '../shared/names.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.join(here, '..');
@@ -25,38 +29,51 @@ const fonts = pathToFileURL(path.join(app, 'src', 'assets', 'fonts')).href;
 
 const GRAPHITE = '#1c2126';
 const PAPER = '#f7f4ef';
-const MUTED_DARK = '#b3ada4';
+const IRIS_LIGHT = '#a98cd1';
+const SIDEBAR_CREDIT = '#a7afb8';
 const MUTED_LIGHT = '#575d63';
 
-const mark = (color, size) =>
-  `<svg viewBox="${GW_VIEWBOX}" width="${size}" height="${size}" aria-hidden="true"><g stroke="${color}" stroke-width="${GW_STROKE}" stroke-linecap="butt" fill="none">${GW_PATHS.map((d) => `<path d="${d}"/>`).join('')}</g></svg>`;
+/** The sidebar's geometry (px), measured on OpenArena's beta 2 sidebar (tests/brand/installerArt.test.mjs checks the bitmap). */
+const SIDEBAR = {
+  w: 164,
+  h: 314,
+  /** The mark's ink: as wide as OpenArena's 56 px mark, on its center. */
+  mark: { width: 56, cx: 82, cy: 98 },
+  /** The wordmark's line box top (line-height 1), which puts its cap top on row 142. */
+  word: { top: 140, size: 21, weight: 700 },
+  /** The credit's line box top, which puts its cap top on row 284 and its baseline under row 291. */
+  credit: { top: 283, size: 10, weight: 500 },
+};
 
-// "A GROUNDWORK ROBOTICS PROJECT" broken after its second word.
-const words = GROUNDWORK_LINE.split(' ');
-const lineA = words.slice(0, 2).join(' ');
-const lineB = words.slice(2).join(' ');
+/** The Kinetic mark, its ink exactly `width` wide (MARK_BOUNDS is the logo's outer edge), centered on (cx, cy). */
+function kineticMark(color, { width, cx, cy }) {
+  const bw = MARK_BOUNDS.x1 - MARK_BOUNDS.x0;
+  const bh = MARK_BOUNDS.y1 - MARK_BOUNDS.y0;
+  const height = (width * bh) / bw;
+  return `<svg viewBox="${MARK_BOUNDS.x0} ${MARK_BOUNDS.y0} ${bw} ${bh}" width="${width}" height="${height}" style="position:absolute;left:${cx - width / 2}px;top:${cy - height / 2}px" aria-hidden="true"><path d="${MARK_PATH}" fill="none" stroke="${color}" stroke-width="${MARK_STROKE}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${MARK_DOT.cx}" cy="${MARK_DOT.cy}" r="${MARK_DOT.r}" fill="${color}"/><path d="${MARK_JOINS_PATH}" fill="${color}"/></svg>`;
+}
 
 const page = (w, h, body, bg) => `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: 'Archivo'; font-weight: 800; src: url('${fonts}/archivo-800-latin.woff2') format('woff2'); }
-@font-face { font-family: 'Spline Sans Mono'; font-weight: 300 700; src: url('${fonts}/spline-sans-mono-400-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Archivo'; font-weight: 600 900; src: url('${fonts}/archivo-800-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 300 700; src: url('${fonts}/inter-400-latin.woff2') format('woff2'); }
 html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: ${bg}; }
-body { position: relative; -webkit-font-smoothing: antialiased; }
-.word { position: absolute; font-family: 'Archivo'; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
-.gw { position: absolute; display: flex; flex-direction: column; gap: 8px; }
-.gw svg { display: block; }
-.line { font-family: 'Spline Sans Mono'; font-weight: 500; letter-spacing: 0.15em; line-height: 1.4; text-transform: uppercase; white-space: nowrap; }
+body { position: relative; -webkit-font-smoothing: antialiased; font-synthesis: none; }
+.center { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; }
+.word { font-family: 'Archivo'; }
+.credit { font-family: 'Inter'; }
 </style></head><body>${body}</body></html>`;
 
 const ART = [
   {
     file: 'installerSidebar.bmp',
-    w: 164,
-    h: 314,
+    w: SIDEBAR.w,
+    h: SIDEBAR.h,
     html: page(
-      164,
-      314,
-      `<div class="word" style="left:16px;top:28px;font-size:30px;color:${PAPER}">${PRODUCT}</div>
-       <div class="gw" style="left:16px;bottom:16px">${mark(PAPER, 24)}<div class="line" style="font-size:10px;color:${MUTED_DARK}">${lineA}<br>${lineB}</div></div>`,
+      SIDEBAR.w,
+      SIDEBAR.h,
+      `${kineticMark(IRIS_LIGHT, SIDEBAR.mark)}
+       <div class="center word" style="top:${SIDEBAR.word.top}px;font-size:${SIDEBAR.word.size}px;font-weight:${SIDEBAR.word.weight};color:${PAPER}">${PRODUCT}</div>
+       <div class="center credit" style="top:${SIDEBAR.credit.top}px;font-size:${SIDEBAR.credit.size}px;font-weight:${SIDEBAR.credit.weight};color:${SIDEBAR_CREDIT}">${GROUNDWORK_NAME}</div>`,
       GRAPHITE,
     ),
   },
@@ -67,7 +84,7 @@ const ART = [
     html: page(
       540,
       380,
-      `<div class="gw" style="left:24px;bottom:20px;flex-direction:row;align-items:center;gap:10px">${mark(GRAPHITE, 20)}<div class="line" style="font-size:11px;color:${MUTED_LIGHT}">${GROUNDWORK_LINE}</div></div>`,
+      `<div class="credit" style="position:absolute;left:24px;bottom:20px;height:20px;display:flex;align-items:center;font-size:11px;font-weight:500;white-space:nowrap;color:${MUTED_LIGHT}">${GROUNDWORK_NAME}</div>`,
       PAPER,
     ),
   },

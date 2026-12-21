@@ -535,7 +535,7 @@ test('extractHtml: title, meta description, attributes, and body text only', () 
 
 test('extractHtml and extractPackageJson: the app shell', () => {
   const html = extractHtml('app/index.html', readFileSync(join(REPO, 'app/index.html'), 'utf8'));
-  assert.deepEqual(texts(html), ['Kinetic', 'Kinetic', 'A GROUNDWORK ROBOTICS PROJECT']);
+  assert.deepEqual(texts(html), ['Kinetic', 'Kinetic', 'Kinetic by Groundwork Robotics']);
   const pkg = extractPackageJson('app/package.json', readFileSync(join(REPO, 'app/package.json'), 'utf8'));
   assert.equal(pkg.length, 1);
   assert.equal(pkg[0].symbol, 'description');

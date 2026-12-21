@@ -17,10 +17,14 @@ export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/release
 export const DEFAULT_COMMIT_MESSAGE = `Tuned values from ${PRODUCT}`;
 /**
  * The Groundwork endorsement (brand brief 4.6): Kinetic keeps its own name and icon, uses the Groundwork product colors,
- * and carries this line with the Groundwork mark (src/components/brand/groundworkGeometry.ts) on the startup screen, in Settings > About, and at
+ * and carries this line with the Groundwork mark (src/components/brand/groundworkGeometry.ts) in Settings > About and at
  * the foot of the READMEs.  Set in Spline Sans Mono caps.
  */
 export const GROUNDWORK_LINE = 'A GROUNDWORK ROBOTICS PROJECT';
+/** The name-only credit (Groundwork AGENTS.md, decided 2026-12-20): the installer sidebar and the disk image carry it alone. */
+export const GROUNDWORK_NAME = 'Groundwork Robotics';
+/** The startup screen's footer: the name only, with no Groundwork mark and no caps line. */
+export const STARTUP_CREDIT = `${PRODUCT} by ${GROUNDWORK_NAME}`;
 export const GROUNDWORK_URL = 'https://groundworkrobotics.org';
 /** The main process's first log line: "Kinetic 1.9.9, a Groundwork Robotics project". */
 export function startupLogLine(version: string): string {

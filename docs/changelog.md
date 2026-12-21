@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Startup screen and installer**: while Kinetic starts, the Kinetic mark draws in on a step-response plot and swings about the dashed setpoint, with "Kinetic" centered under it and "Kinetic by Groundwork Robotics" at the foot, in place of the Groundwork mark and line. It settles and fades out as soon as the app is ready, and holds still when your system asks for reduced motion. The Windows installer and uninstaller now show the Kinetic mark and name with a "Groundwork Robotics" line, and the Mac disk image has the same line.
+
 ## 1.9.9
 
 - **Groundwork Robotics**: Kinetic is a Groundwork Robotics project. The default theme is now called **Groundwork** in **Settings > Appearance > Theme**; its colors are the same Iris purple, and a saved theme keeps working. The startup screen, the foot of **Settings > About** (a link to groundworkrobotics.org), the macOS About panel, and the foot of the README and of the help home show the Groundwork mark with the line "A Groundwork Robotics project".
