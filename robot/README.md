@@ -474,6 +474,34 @@ and ramps both triggers, and gamepad 2 presses the face buttons in turn. The dem
 simulated robot does not move. The sim's TeleOps also declare their controls with `Kinetic.controls()` (the map for
 every OpMode without its own), so the Controllers page shows them as **From robot** while a TeleOp runs.
 
+## Testkit
+
+`robot/testkit` runs a team's mechanism code in plain JUnit on a laptop against the simulator's mechanism plants. It
+builds `kinetic-testkit.jar`, which a template project keeps in `TeamCode/libs` (its `TeamCode/build.gradle` already
+adds every jar there to the unit tests):
+
+```powershell
+robot\testkit\build-testkit.ps1                             # tests, then robot\sim\out\testkit\kinetic-testkit.jar
+robot\testkit\build-testkit.ps1 -Out <project>\TeamCode\libs\kinetic-testkit.jar
+```
+
+The jar holds the mechanism plants (`ArmPlant`, `ElevatorPlant`, `SimpleMotorPlant`, `KvKaPlant`, `BatteryModel`,
+`MotorModel` with the app's motor catalog) and `com.kinetic.testkit`. It needs the Kinetic library and the FTC SDK on
+the classpath, which every Kinetic TeamCode project has.
+
+- `KineticSimHardware`: SDK devices (`DcMotorEx`, `VoltageSensor`, `DigitalChannel`) as proxies over the plants, so a
+  mechanism's hardware IO runs unchanged. Motors follow the simulator's run-mode rule. There is no `HardwareMap` (the
+  SDK's needs the robot app); hand the devices to the mechanism's IO layer.
+- `SteppedRunner`: one loop of team code, then one loop period of physics, with simulated time as Kinetic's clock.
+  Tests use it through `SimTestRunner`, so a later simulator runner can replace it.
+- `DutyClamp` and `FuseGauge`: opt-in, off unless attached. A duty clamp caps a motor's power and its change per
+  second; a fuse gauge sums the heating of the current above a rating (A²·s) and cuts its motors when it trips. They
+  have no default numbers: use your own, and label estimates as estimates.
+
+The template's `ArmSimTest` is the worked example. `robot/sim`'s `PlantGoldenTest` and the app's `plantGolden.test.mjs`
+share `app/tests/fixtures/plants/motor-golden.json`, so the app's motor math and the plants agree. After a catalog
+change, run the simulator's tests once with `KINETIC_WRITE_GOLDEN=1` to rewrite it.
+
 ## Tests
 
 ```powershell

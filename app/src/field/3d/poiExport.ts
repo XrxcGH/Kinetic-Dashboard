@@ -11,8 +11,8 @@
 //    or Z, YAW, PITCH, and ROLL; RIGHT, BACK, and DOWN are the same axes negated. Units come from the field's metadata,
 //    else from a unit word in its name (IN, MM, CM, M, DEG, RAD), else inches or degrees, marked as assumed. Nothing is
 //    picked for the person: the page shows each suggestion as a row they tick. `hints` is the seam for the template
-//    map (kinetic.template.json targets that carry `poi`, TEMPLATE-SPEC C2; lane tpl-mechmap): a hint names the field
-//    and the point and wins over the name rules for that field.
+//    map (kinetic.template.json targets that carry `poi`, TEMPLATE-SPEC C2; item 9 S17c `templateTunableHints`): a
+//    hint names the field and the point and wins over the name rules for that field, and its rows come first.
 // 3. Auto Builder mechanism points (`planMechanismPoints`, `applyMechanismPoints`): C10, frame-center point = POI +
 //    trackingOffset and heading = POI yaw. Height, pitch, and roll are dropped. A point updates the mechanism of the
 //    same name (case-insensitive): only xIn, yIn, and headingDeg change, and the entry's `kinetic` object and unknown
@@ -417,6 +417,59 @@ export function matchTunables(pois: readonly Poi[], fields: readonly TunableTarg
     out.push({ field: f, poiId: best.p.id, poiName: best.p.name, axis: best.axis.axis, negate: best.axis.negate, ...best.unit, reason: best.reason });
   }
   return out;
+}
+
+/**
+ * A starter-template map entry that may place a point (kinetic.template.json, TEMPLATE-SPEC C2; lib/templateProject.ts
+ * TemplateTarget has these keys).  Only the keys the hints read, so this file needs no import from the loader.
+ */
+export interface TemplatePoiTarget {
+  classChain: readonly string[];
+  member: string;
+  poi?: string;
+  units?: string;
+  label?: string;
+  note?: string;
+  runtime?: { path: string };
+}
+
+/** A hint from the template map, with the entry's own words for the row (its label and its note, when it has them). */
+export interface TemplateTunableHint extends TunableHint {
+  label?: string;
+  note?: string;
+}
+
+/** The tunable a map entry names: its runtime path (className with `$` as `.`, then the name), else its class chain and member as the id. */
+function sameField(t: TemplatePoiTarget, f: TunableTarget): boolean {
+  if (t.runtime?.path && f.className && `${f.className.replace(/\$/g, '.')}.${f.name}` === t.runtime.path) return true;
+  return f.id === [...t.classChain, t.member].join('.');
+}
+
+/**
+ * The template seam of `matchTunables` (item 9 S17c): one hint per robot tunable that a map entry with `poi` names, for
+ * that point by name, with the entry's units when they are a length or an angle.  The axis and sign still come from
+ * the field's name (CAMERA_RIGHT_IN is Y, negated), so a hint never guesses one.  Fields no entry names get none.
+ */
+export function templateTunableHints(targets: readonly TemplatePoiTarget[], fields: readonly TunableTarget[]): TemplateTunableHint[] {
+  const out: TemplateTunableHint[] = [];
+  for (const t of targets) {
+    const poi = typeof t.poi === 'string' ? t.poi.trim() : '';
+    if (!poi) continue;
+    const f = fields.find((x) => sameField(t, x));
+    if (!f || out.some((h) => h.field === f.id)) continue;
+    const hint: TemplateTunableHint = { field: f.id, poi };
+    const unit = unitOfText(t.units);
+    if (unit) hint.unit = unit;
+    if (t.label?.trim()) hint.label = t.label.trim();
+    if (t.note?.trim()) hint.note = t.note.trim();
+    out.push(hint);
+  }
+  return out;
+}
+
+/** The suggestions with the template map's rows first (each part keeps the fields' order). */
+export function hintsFirst(suggestions: readonly TunableSuggestion[]): TunableSuggestion[] {
+  return [...suggestions.filter((s) => s.reason === 'hint'), ...suggestions.filter((s) => s.reason !== 'hint')];
 }
 
 /** A point's value on an axis, in inches or degrees. */

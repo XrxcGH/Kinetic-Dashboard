@@ -58,6 +58,7 @@ import { carryRoles } from '../dashboard/roleBind';
 import { modeForOpMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
+import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -611,6 +612,7 @@ export default function DashboardPage() {
               />
             }
           />
+          <ProjectLayoutOffer />
           {tab ? (
             <div className="dash-grid-area" key={tab.id} id={DASH_GRID_PANEL_ID} role="tabpanel" aria-labelledby={dashTabId(tab.id)}>
               <Grid

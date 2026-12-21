@@ -787,3 +787,195 @@
 .cd-diff .diff-before {
   box-shadow: inset 3px 0 var(--stop);
 }
+
+/* ================================================================ New robot project (item 9 S15): the Project card's
+   Template tab and the New project dialog (NewProjectDialog.tsx).  One form, Advanced folded away, and the plan as a
+   plain list under a hairline (no box inside the dialog's box). */
+.np-lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* The audit's preview of the tab (dev builds only), under the desktop-only panel. */
+.np-preview-tab {
+  max-width: 640px;
+  margin: var(--space-5, 20px) auto 0;
+}
+.np-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.np-form,
+.np-fields,
+.np-result,
+.np-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.np-error {
+  gap: var(--space-2, 8px);
+}
+.np-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.np-fields:disabled {
+  opacity: 0.7;
+  transition: opacity var(--dur, 180ms) var(--ease, ease-out);
+}
+.np-field > .input,
+.np-field > .select {
+  width: 100%;
+  min-width: 0;
+}
+/* The drivetrain's segmented control keeps its own width (FB-L7). */
+.np-seg {
+  display: flex;
+  min-width: 0;
+}
+.np-parent > .btn {
+  flex: none;
+}
+/* Team number beside the team name; stacked when the dialog is narrow. */
+.np-row {
+  display: grid;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.np-row-team {
+  grid-template-columns: minmax(7.5rem, 10rem) minmax(0, 1fr);
+}
+@media (max-width: 560px) {
+  .np-row-team {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.np-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.np-problems > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  animation: kf-fade-in var(--dur, 180ms) var(--ease, ease-out) both;
+}
+.np-problems > li > .kicon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--stop);
+}
+.np-advanced > summary {
+  width: fit-content;
+  margin-left: -10px;
+}
+.np-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.np-git {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-3, 12px);
+  min-width: 0;
+}
+.np-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  padding-top: var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+}
+.np-plan-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.np-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.np-plan-list > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+.np-plan-list > li > .kicon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.np-plan-list > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.np-code {
+  font-size: 12.5px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.np-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2, 8px);
+  min-width: 0;
+}
+.np-result-head > .pg-path {
+  flex: 1 1 12rem;
+  font-size: 13px;
+}
+.np-log {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--space-2, 8px) var(--space-3, 12px) var(--space-2, 8px) 34px;
+  overflow: auto;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.np-log > li {
+  overflow-wrap: anywhere;
+}
+.np-log:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-problems > li {
+    animation: none;
+  }
+  .np-fields:disabled {
+    transition: none;
+  }
+}

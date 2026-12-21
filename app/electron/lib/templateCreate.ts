@@ -19,16 +19,28 @@
 //      file under TeamCode/, and every placeholder `file`, target `file`, and target `runtime.path` in
 //      kinetic.template.json follows.  The Android namespace stays org.firstinspires.ftc.teamcode, so imports of its R
 //      and BuildConfig classes are kept as they are.
+//   4. Sets the drive (FTC backends design FB-L7 and 2.8; applyDriveSetup), before the package move: an optional chassis
+//      preset of the map (chassisPresets.<name>), then the request's drivetrain and drive motor, which win.  Each value
+//      is written once as a literal: robot.drivetrain into kinetic.project.json, and each target's id into its Java
+//      field through javaPatterns (scoped by file, class chain, and member).  A value the map's enumValues do not list,
+//      or a motor that is not in Kinetic's motor catalog, is refused before anything is written.  A new drive motor also
+//      updates kinetic.project.json's motor values (shared/driveMotorProject.ts, as Tunables does).
 //
 // The zip has no library (C5): template.ts runs installLib afterwards, so the project's com.kinetic equals the app's.
-import type { TemplateCreateRequest } from '../../shared/ipc.ts';
+import type { TargetEdit, TemplateChassisPreset, TemplateCreateRequest, TemplateNewProjectChoices } from '../../shared/ipc.ts';
+import type { CatalogMotor } from '../../shared/motorCatalog.ts';
+import { driveMotorProjectValues } from '../../shared/driveMotorProject.ts';
 import { plural } from '../../shared/plural.ts';
+import { applyTargetEdits } from './javaPatterns.ts';
 
 /** File contents by '/'-separated path from the project root. */
 export type TemplateFiles = Record<string, Uint8Array>;
 
 /** The request fields buildFromTemplate reads (parentDir and gitInit are template.ts's). */
-export type TemplateValues = Pick<TemplateCreateRequest, 'folderName' | 'teamNumber' | 'teamName' | 'robotName' | 'javaPackage'>;
+export type TemplateValues = Pick<
+  TemplateCreateRequest,
+  'folderName' | 'teamNumber' | 'teamName' | 'robotName' | 'javaPackage' | 'chassisPreset' | 'drivetrain' | 'driveMotor'
+>;
 
 /** Where kinetic.template.json sits in the project (TA/ in TEMPLATE-SPEC). */
 export const TEMPLATE_MANIFEST_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
@@ -65,6 +77,9 @@ export const PACKAGE_RESERVED = 'That Java package belongs to Java, Android, the
 export const PACKAGE_LONG = `Use a Java package of at most ${PACKAGE_MAX} characters.`;
 export const MANIFEST_MISSING = 'The template has no kinetic.template.json, so Kinetic cannot set it up. Reinstall Kinetic and try again.';
 export const MANIFEST_BAD = "The template's kinetic.template.json cannot be read. Reinstall Kinetic and try again.";
+export const DRIVETRAIN_BAD = 'Choose a mecanum, X-drive, or tank drivetrain.';
+export const DRIVE_CHOICE_BAD = 'Choose the drive motor and the kit from the lists.';
+export const PROJECT_FILE_MISSING = 'The template has no kinetic.project.json, so Kinetic cannot set the drivetrain. Reinstall Kinetic and try again.';
 
 /** "Enter your team name." and the other per-name messages. */
 function nameProblems(value: unknown, what: 'team name' | 'robot name'): string[] {
@@ -124,6 +139,9 @@ export function checkTemplateRequest(req: Partial<TemplateValues>): string[] {
   out.push(...nameProblems(req.robotName, 'robot name'));
   if (req.javaPackage !== undefined && req.javaPackage !== null && typeof req.javaPackage !== 'string') out.push(PACKAGE_BAD);
   else if (req.javaPackage && req.javaPackage.trim()) out.push(...javaPackageProblems(req.javaPackage));
+  if (req.drivetrain !== undefined && !(DRIVETRAINS as readonly unknown[]).includes(req.drivetrain)) out.push(DRIVETRAIN_BAD);
+  const choice = (v: unknown) => v === undefined || (typeof v === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(v));
+  if (!choice(req.driveMotor) || !choice(req.chassisPreset)) out.push(DRIVE_CHOICE_BAD);
   return out;
 }
 
@@ -226,6 +244,228 @@ function namesOldPackage(text: string, from: string): boolean {
   return lines.some((l) => re.test(l));
 }
 
+// ---------------------------------------------------------------- drive setup (FTC backends design FB-L7 and 2.8)
+
+/** Where the Auto Builder project sits in the template (TA/ in TEMPLATE-SPEC). */
+export const PROJECT_FILE_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.project.json';
+/** The drive motor selector (a stable target id, AUD 3.0 item 2; lib/templateSetup.ts TEMPLATE_SELECTORS). */
+export const DRIVE_MOTOR_TARGET = 'Setup.DRIVE_MOTOR';
+/** robot.drivetrain values the template runs (TEMPLATE-SPEC C1; targetMap.ts DriveKind). */
+export const DRIVETRAINS = ['mecanum', 'xdrive', 'tank'] as const;
+/** The drivetrains New project offers (the user's FB-L7 scope: mecanum as shipped, and tank). */
+export const OFFERED_DRIVETRAINS = ['mecanum', 'tank'] as const;
+/** A chassis preset's project-file key, and its text keys (TEMPLATE-SPEC FB-L6; every other key is a target id). */
+const PRESET_DRIVETRAIN_KEY = 'robot.drivetrain';
+const PRESET_TEXT_KEYS = new Set(['label', 'description']);
+/** Motor selector values that are not catalog ids: the configured SDK motor type, or typed ticks. */
+const MOTOR_OTHER = ['sdk', 'custom'];
+
+/** The parts of a map target the literal writer reads. */
+interface MapTarget {
+  id: string;
+  file: string;
+  classChain: string[];
+  member: string;
+  shape: string;
+  valueKind?: string;
+  enumValues?: string[];
+}
+
+function mapTargets(manifest: Manifest): Map<string, MapTarget> {
+  const out = new Map<string, MapTarget>();
+  if (!Array.isArray(manifest.targets)) return out;
+  for (const raw of manifest.targets as unknown[]) {
+    const t = raw as Partial<MapTarget> | null;
+    if (!t || typeof t.id !== 'string' || typeof t.file !== 'string' || typeof t.member !== 'string' || !Array.isArray(t.classChain)) continue;
+    out.set(t.id, t as MapTarget);
+  }
+  return out;
+}
+
+/** A chassis preset as the map has it (values not checked yet). */
+interface RawPreset {
+  name: string;
+  label: string;
+  description: string | null;
+  drivetrain: unknown;
+  values: Record<string, unknown>;
+  /** A label or description that is not text (lib/templateProject.ts refuses it, so New project does not offer it). */
+  badText: boolean;
+}
+
+function readChassisPresets(manifest: Manifest): RawPreset[] {
+  const raw = manifest.chassisPresets;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  const out: RawPreset[] = [];
+  for (const [name, body] of Object.entries(raw as Record<string, unknown>)) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) continue;
+    const b = body as Record<string, unknown>;
+    const text = (k: string) => (typeof b[k] === 'string' && (b[k] as string).trim() ? (b[k] as string).trim() : null);
+    const values: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(b)) if (!PRESET_TEXT_KEYS.has(k) && k !== PRESET_DRIVETRAIN_KEY) values[k] = v;
+    const badText = [...PRESET_TEXT_KEYS].some((k) => k in b && text(k) === null);
+    out.push({ name, label: text('label') ?? name, description: text('description'), drivetrain: b[PRESET_DRIVETRAIN_KEY] ?? null, values, badText });
+  }
+  return out;
+}
+
+/**
+ * Why a literal cannot be written (null when it can): the target must be a static field with this value among its
+ * enumValues, and a motor selector's value a catalog motor, sdk, or custom.
+ */
+function literalProblem(t: MapTarget | undefined, id: string, value: unknown, motors: readonly CatalogMotor[]): string | null {
+  if (!t) return `This template has no ${id} setting, so Kinetic cannot set it.`;
+  if (t.shape !== 'staticField' || t.valueKind !== 'enum' || !Array.isArray(t.enumValues)) return `${id} is not a choice Kinetic can set in a new project.`;
+  if (typeof value !== 'string' || !t.enumValues.includes(value)) return `This template's ${id} does not offer ${String(value)}.`;
+  const catalog = new Set(motors.map((m) => m.id));
+  const motorSelector = id === DRIVE_MOTOR_TARGET || t.enumValues.some((v) => catalog.has(v));
+  if (motorSelector && !catalog.has(value) && !MOTOR_OTHER.includes(value)) return `${value} is not in Kinetic's motor catalog, so Kinetic cannot set ${id} to it.`;
+  return null;
+}
+
+const staticEdit = (t: MapTarget, value: string): TargetEdit => ({ id: t.id, file: t.file, classChain: [...t.classChain], member: t.member, shape: { kind: 'staticField' }, value });
+
+/** A string field's value in the template's code, read through javaPatterns (null when it is not a plain string). */
+function codeValue(files: TemplateFiles, t: MapTarget): string | null {
+  const text = files[t.file] ? decode(files[t.file]) : null;
+  if (text === null) return null;
+  const cur = applyTargetEdits(text, t.file, [staticEdit(t, '')]).results[0]?.current;
+  if (!cur || !/^"(?:[^"\\]|\\.)*"$/.test(cur)) return null;
+  try {
+    return JSON.parse(cur) as string;
+  } catch {
+    return null;
+  }
+}
+
+function readJsonObject(bytes: Uint8Array | undefined): Record<string, unknown> | null {
+  const text = bytes ? decode(bytes) : null;
+  return text === null ? null : (parseManifest(text) as Record<string, unknown> | null);
+}
+
+/**
+ * The drive questions New project asks of this template (TemplateInfo.newProject): the shipped drivetrain, the
+ * offered drivetrains, Setup.DRIVE_MOTOR's shipped value and choices, and the chassis presets whose every value can be
+ * written, whose text is text, and whose drivetrain is offered.  Null when the files are not a template or have no kinetic.project.json robot.  Tiers are not offered until
+ * lane fb-auto (design 4.3).
+ */
+export function newProjectChoices(input: TemplateFiles, motors: readonly CatalogMotor[]): TemplateNewProjectChoices | null {
+  const root = projectRoot(input);
+  if (!root) return null;
+  const files = root.files;
+  const manifest = parseManifest(decode(files[TEMPLATE_MANIFEST_PATH]));
+  if (!manifest || manifest.format !== TEMPLATE_FORMAT) return null;
+  const project = readJsonObject(files[PROJECT_FILE_PATH]);
+  const robot = project?.robot && typeof project.robot === 'object' ? (project.robot as Record<string, unknown>) : null;
+  if (!robot) return null; // no Auto Builder project: the drivetrain has nowhere to go
+  const shipped = typeof robot?.drivetrain === 'string' && (DRIVETRAINS as readonly string[]).includes(robot.drivetrain) ? robot.drivetrain : 'mecanum';
+  const targets = mapTargets(manifest);
+  const motorTarget = targets.get(DRIVE_MOTOR_TARGET);
+  let driveMotor: TemplateNewProjectChoices['driveMotor'] = null;
+  if (motorTarget) {
+    const choices = (motorTarget.enumValues ?? []).filter((v) => !literalProblem(motorTarget, DRIVE_MOTOR_TARGET, v, motors));
+    const value = codeValue(files, motorTarget);
+    if (value !== null && choices.includes(value)) driveMotor = { value, choices };
+  }
+  const drivetrains = [shipped, ...OFFERED_DRIVETRAINS.filter((d) => d !== shipped)];
+  const chassisPresets: TemplateChassisPreset[] = [];
+  for (const p of readChassisPresets(manifest)) {
+    if (p.badText) continue;
+    // A kit's drivetrain must be one the dialog shows (X-drive is not offered yet), so picking it never hides the choice.
+    if (p.drivetrain !== null && !(drivetrains as readonly unknown[]).includes(p.drivetrain)) continue;
+    if (Object.entries(p.values).some(([id, v]) => literalProblem(targets.get(id), id, v, motors))) continue;
+    chassisPresets.push({ name: p.name, label: p.label, description: p.description, drivetrain: p.drivetrain as string | null, values: p.values as Record<string, string> });
+  }
+  return { drivetrain: shipped, drivetrains, driveMotor, chassisPresets };
+}
+
+/**
+ * Writes the request's drive into the files, once, as literals (design 2.8): the chassis preset first, then the
+ * request's drivetrain and drive motor.  Returns one sentence per problem; nothing it refuses is written (the files
+ * are in memory until template.ts writes them, and it writes nothing when a problem comes back).
+ */
+export function applyDriveSetup(files: TemplateFiles, manifest: Manifest, req: TemplateValues, motors: readonly CatalogMotor[], log: string[]): string[] {
+  if (req.chassisPreset === undefined && req.drivetrain === undefined && req.driveMotor === undefined) return [];
+  const targets = mapTargets(manifest);
+  const want = new Map<string, unknown>();
+  let drivetrain: unknown;
+  if (req.chassisPreset !== undefined) {
+    const p = readChassisPresets(manifest).find((x) => x.name === req.chassisPreset);
+    if (!p) return [`This template has no kit called ${req.chassisPreset}. Choose a kit from the list.`];
+    if (p.drivetrain !== null) drivetrain = p.drivetrain;
+    for (const [id, v] of Object.entries(p.values)) want.set(id, v);
+    log.push(`Started from the kit ${p.label}.`);
+  }
+  if (req.drivetrain !== undefined) drivetrain = req.drivetrain;
+  if (req.driveMotor !== undefined) want.set(DRIVE_MOTOR_TARGET, req.driveMotor);
+
+  const problems: string[] = [];
+  if (drivetrain !== undefined && !(DRIVETRAINS as readonly unknown[]).includes(drivetrain)) problems.push(DRIVETRAIN_BAD);
+  for (const [id, v] of want) {
+    const p = literalProblem(targets.get(id), id, v, motors);
+    if (p) problems.push(p);
+  }
+  const projectBytes = files[PROJECT_FILE_PATH];
+  const project = readJsonObject(projectBytes);
+  if (drivetrain !== undefined && !project) problems.push(PROJECT_FILE_MISSING);
+  if (problems.length) return problems;
+
+  // The Java literals, one javaPatterns pass per file.
+  const byFile = new Map<string, TargetEdit[]>();
+  for (const [id, v] of want) {
+    const t = targets.get(id)!;
+    byFile.set(t.file, [...(byFile.get(t.file) ?? []), staticEdit(t, v as string)]);
+  }
+  const changed = new Set<string>();
+  for (const [file, edits] of byFile) {
+    const text = files[file] ? decode(files[file]) : null;
+    if (text === null) {
+      problems.push(`The template has no ${file}, so Kinetic cannot set ${edits.map((e) => e.id).join(', ')}.`);
+      continue;
+    }
+    const r = applyTargetEdits(text, file, edits);
+    r.results.forEach((res, i) => {
+      const e = edits[i];
+      if (res.status === 'ok') {
+        changed.add(e.id!);
+        log.push(`Set ${e.id} to ${String(e.value)} in ${file}.`);
+      } else if (res.status !== 'unchanged') {
+        problems.push(`Kinetic could not set ${e.id} in ${file}${res.error ? ` (${res.error})` : ''}.`);
+      }
+    });
+    if (r.text !== text) files[file] = encoder.encode(r.text);
+  }
+  if (problems.length) return problems;
+
+  // kinetic.project.json: the drivetrain, and the motor values that follow a new drive motor.
+  if (project && projectBytes) {
+    const robot = (project.robot && typeof project.robot === 'object' ? project.robot : (project.robot = {})) as Record<string, unknown>;
+    const notes: string[] = [];
+    if (drivetrain !== undefined && robot.drivetrain !== drivetrain) {
+      robot.drivetrain = drivetrain;
+      notes.push(`Set the drivetrain to ${String(drivetrain)} in ${PROJECT_FILE_PATH}.`);
+    }
+    const motor = want.get(DRIVE_MOTOR_TARGET);
+    if (typeof motor === 'string' && changed.has(DRIVE_MOTOR_TARGET)) {
+      const values = driveMotorProjectValues(motor, project, motors);
+      for (const v of values) {
+        let at: Record<string, unknown> = project;
+        for (const k of v.path) at = (at[k] && typeof at[k] === 'object' ? at[k] : (at[k] = {})) as Record<string, unknown>;
+        at[v.key] = v.value;
+      }
+      if (values.length) notes.push(`Set the drive motor's speed in ${PROJECT_FILE_PATH} to match ${motor}.`);
+    }
+    if (notes.length) {
+      const current = decode(projectBytes) ?? '';
+      const eol = current.includes('\r\n') ? '\r\n' : '\n';
+      const tail = /\r?\n$/.test(current) ? eol : '';
+      files[PROJECT_FILE_PATH] = encoder.encode(`${JSON.stringify(project, null, 2).replace(/\n/g, eol)}${tail}`);
+      log.push(...notes);
+    }
+  }
+  return [];
+}
+
 // ---------------------------------------------------------------- build
 
 export interface TemplateBuildResult {
@@ -247,6 +487,7 @@ interface Manifest {
   template?: { name?: unknown; version?: unknown };
   placeholders?: unknown;
   targets?: unknown;
+  chassisPresets?: unknown;
   [k: string]: unknown;
 }
 
@@ -262,10 +503,11 @@ function parseManifest(text: string | null): Manifest | null {
 }
 
 /**
- * Builds the new project's files from the template's: checks the request, applies the placeholders, and moves the
- * Java packages when javaPackage is set.  Never throws for bad input: problems come back in the result.
+ * Builds the new project's files from the template's: checks the request, applies the placeholders, sets the drive
+ * (applyDriveSetup, against `motors`, Kinetic's motor catalog), and moves the Java packages when javaPackage is set.
+ * Never throws for bad input: problems come back in the result.
  */
-export function buildFromTemplate(input: TemplateFiles, req: TemplateValues): TemplateBuildResult {
+export function buildFromTemplate(input: TemplateFiles, req: TemplateValues, motors: readonly CatalogMotor[] = []): TemplateBuildResult {
   const log: string[] = [];
   const notes: string[] = [];
   const fail = (problems: string[]): TemplateBuildResult => ({ ok: false, files: {}, log, notes, problems });
@@ -317,6 +559,10 @@ export function buildFromTemplate(input: TemplateFiles, req: TemplateValues): Te
     files[ph.file] = encoder.encode(text.replace(pattern, () => value));
     log.push(`Set the ${meaning === 'teamNumber' ? 'team number' : meaning === 'teamName' ? 'team name' : 'robot name'} in ${ph.file} (${plural(n, 'place')}).`);
   }
+
+  // The drive (FB-L7), at the template's own paths, before the package move.
+  const driveProblems = applyDriveSetup(files, manifest, req, motors, log);
+  if (driveProblems.length) return fail(driveProblems);
 
   // Package move (C14).
   const to = req.javaPackage?.trim();

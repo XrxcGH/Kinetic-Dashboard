@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "frame": "pedro",
+  "fieldPreset": "plain",
+  "fieldSizeIn": 141.348,
+  "fieldTiles": 6,
+  "robot": {
+    "widthIn": 18,
+    "lengthIn": 18,
+    "bumperIn": 0,
+    "drivetrain": "mecanum",
+    "trackWidthIn": 14,
+    "wheelbaseIn": 13,
+    "wheelDiameterIn": 4.094,
+    "maxWheelSpeedIn": 66.8807376837424,
+    "motor": {
+      "rpm": 312,
+      "gearRatio": 1
+    },
+    "massLb": 30,
+    "moiLbIn2": null,
+    "trackingOffset": {
+      "xIn": 0,
+      "yIn": 0
+    },
+    "mechanisms": [],
+    "strafeMultiplier": 1,
+    "provenance": {
+      "widthIn": "typed",
+      "lengthIn": "typed",
+      "trackWidthIn": "typed",
+      "wheelbaseIn": "typed",
+      "wheelDiameterIn": "datasheet",
+      "maxWheelSpeedIn": "estimated",
+      "massLb": "typed",
+      "strafeMultiplier": "typed"
+    }
+  },
+  "defaultConstraints": {
+    "maxVelIn": 40,
+    "maxAccIn": 40,
+    "maxDecIn": null,
+    "maxAngVelDeg": 270,
+    "maxAngAccDeg": 540,
+    "maxCentripetalIn": null,
+    "unlimited": false
+  },
+  "batteryScale": 1,
+  "allianceFlip": "mirrorX",
+  "defaultAlliance": "red",
+  "controller": {
+    "translation": {
+      "kP": 2,
+      "kI": 0,
+      "kD": 0
+    },
+    "rotation": {
+      "kP": 2,
+      "kI": 0,
+      "kD": 0
+    },
+    "feedforward": {
+      "kV": 0,
+      "kA": 0,
+      "kStatic": 0
+    }
+  },
+  "linkedWaypoints": {},
+  "keepOut": [],
+  "wallMarginIn": 0,
+  "collisionMode": "warn",
+  "namedCommands": {
+    "intake": {
+      "previewSeconds": 1,
+      "description": "Runs the intake; finishes once a game piece is held, or at once without an intake sensor."
+    },
+    "score": {
+      "previewSeconds": 1,
+      "description": "Moves to the score positions and releases the game piece; finishes once it is released."
+    },
+    "stow": {
+      "previewSeconds": 0.5,
+      "description": "Moves the lift, arm, and turret to their stow positions; finishes once they are there."
+    },
+    "eject": {
+      "previewSeconds": 0.5,
+      "description": "Runs the intake out; finishes once no game piece is held, or at once without an intake sensor."
+    }
+  }
+}

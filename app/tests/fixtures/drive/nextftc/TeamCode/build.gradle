@@ -1,0 +1,12 @@
+// Synthetic TeamCode build file: only the dependency lines the nextftc profile reads.
+apply from: '../build.common.gradle'
+apply from: '../build.dependencies.gradle'
+
+android {
+    namespace = 'org.firstinspires.ftc.teamcode'
+}
+
+dependencies {
+    implementation project(':FtcRobotController')
+    implementation 'dev.nextftc.v2:pedro:0.4.0'
+}
