@@ -588,7 +588,9 @@ test('Pedro 2.x: the profile targets are only the sub-mode’s members (pedro2Ta
   assert.equal(profileTargets('rr1', null).length, TARGET_MAPS.rr1.targets.length);
   assert.notEqual(profileTargets('rr1', null), TARGET_MAPS.rr1.targets);
   assert.deepEqual(profileTargets(null, null), []);
-  assert.deepEqual(profileTargets('rr05', null), []);
+  // Profiles not built yet (NextFTC until its getter names are checked, and the template) have no map here.
+  assert.deepEqual(profileTargets('nextftc', null), []);
+  assert.deepEqual(profileTargets('template', null), []);
 });
 
 test('Pedro 2.x: the robot mass in kilograms, from the project in pounds, with a plain error', () => {

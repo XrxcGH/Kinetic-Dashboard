@@ -63,7 +63,7 @@ export const robotBlockTargets: DriveTarget[] = [
     valid: { sign: 'positive' },
     measuredBy: ['PUSH_LATERAL', 'RAMP_LATERAL'],
     provenance: true,
-    when: { drive: ['mecanum'] },
+    when: { drive: ['mecanum', 'xdrive'] },
     note: 'Absent in the file means 1.',
   }),
 ];

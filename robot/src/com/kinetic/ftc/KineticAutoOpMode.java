@@ -6,6 +6,7 @@ import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticDrivetrain;
 import com.kinetic.auto.KineticNamedCommands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
 
 import java.util.Locale;
 
@@ -26,6 +27,11 @@ import java.util.Locale;
  * </pre>
  * During INIT the dashboard shows the "Auto/Routine" chooser (and "Auto/Alliance" when the project flips paths), the
  * chosen auto's route, and any warnings; files sent from the desktop app reload automatically until START.
+ * <p>
+ * In competition mode the dashboard choosers are off, so gamepad 1 picks during INIT instead: D-pad down and up step
+ * through the autos, X picks blue, and B picks red. The Driver Station shows the choice. With nothing picked, the auto
+ * is {@link KineticAuto.Options#defaultAuto} and the alliance {@link KineticAuto.Options#defaultAlliance} (set them in
+ * {@link #configure}).
  */
 public abstract class KineticAutoOpMode extends OpMode {
     /** Builds the drivetrain (hardwareMap is ready). */
@@ -42,6 +48,20 @@ public abstract class KineticAutoOpMode extends OpMode {
     /** Extra work every loop while the auto runs (subsystem updates, telemetry). */
     protected void onUpdate() {
     }
+
+    /** Extra work every INIT loop, after the auto and alliance are picked (telemetry, a camera preview). */
+    protected void onInitLoop() {
+    }
+
+    /** Extra work when the OpMode stops, after the auto stops. */
+    protected void onStop() {
+    }
+
+    // gamepad 1 buttons at the last INIT loop (the picker acts on a press, not while held)
+    private boolean wasUp;
+    private boolean wasDown;
+    private boolean wasX;
+    private boolean wasB;
 
     private void report(String where, Throwable t) {
         String msg = getClass().getSimpleName() + "." + where + " failed: " + t;
@@ -68,20 +88,71 @@ public abstract class KineticAutoOpMode extends OpMode {
         } catch (Throwable t) {
             report("init", t);
         }
+        // a button already held at INIT is not a press
+        Gamepad g = gamepad1;
+        if (g != null) {
+            wasUp = g.dpad_up;
+            wasDown = g.dpad_down;
+            wasX = g.x;
+            wasB = g.b;
+        }
     }
 
     @Override
     public final void init_loop() {
         try {
+            // initLoop() first, so a press on the first INIT loop steps from the default auto, not from none
             KineticAuto.initLoop();
+            boolean picker = Kinetic.isCompetitionMode();
+            if (picker) pick();
             String chosen = KineticAuto.loadedAuto();
             telemetry.addData("Auto", chosen.isEmpty() ? "(none: send one from the Auto Builder)" : chosen);
             telemetry.addData("Alliance", KineticAuto.alliance());
             telemetry.addData("Status", KineticAuto.status());
+            if (picker) telemetry.addData("Pick", "D-pad: auto. X: blue. B: red.");
             addWarnings();
         } catch (Throwable t) {
             report("init_loop", t);
         }
+        try {
+            onInitLoop();
+        } catch (Throwable t) {
+            report("onInitLoop", t);
+        }
+    }
+
+    /** The competition-mode picker: acts once per press of gamepad 1's D-pad up or down, X, or B. */
+    private void pick() {
+        Gamepad g = gamepad1;
+        if (g == null) return;
+        boolean up = g.dpad_up;
+        boolean down = g.dpad_down;
+        boolean x = g.x;
+        boolean b = g.b;
+        if (down && !wasDown) step(1);
+        if (up && !wasUp) step(-1);
+        if (x && !wasX) KineticAuto.setAlliance("blue");
+        if (b && !wasB) KineticAuto.setAlliance("red");
+        wasUp = up;
+        wasDown = down;
+        wasX = x;
+        wasB = b;
+    }
+
+    /** Loads the auto after (+1) or before (-1) the loaded one, wrapping around the list. */
+    private static void step(int by) {
+        String[] names = KineticAuto.autos();
+        if (names.length == 0) return;
+        String current = KineticAuto.loadedAuto();
+        int i = -1;
+        for (int k = 0; k < names.length; k++) {
+            if (names[k].equals(current)) {
+                i = k;
+                break;
+            }
+        }
+        int next = i < 0 ? (by > 0 ? 0 : names.length - 1) : ((i + by) % names.length + names.length) % names.length;
+        KineticAuto.load(names[next]);
     }
 
     @Override
@@ -122,6 +193,11 @@ public abstract class KineticAutoOpMode extends OpMode {
             KineticAuto.stop();
         } catch (Throwable t) {
             report("stop", t);
+        }
+        try {
+            onStop();
+        } catch (Throwable t) {
+            report("onStop", t);
         }
     }
 

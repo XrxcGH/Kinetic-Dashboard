@@ -205,6 +205,9 @@ export function parseCurrent(current: string | undefined, t: DriveTarget): numbe
   if (current == null) return undefined;
   const s = current.trim();
   if (t.valueKind === 'enum') {
+    // A choice kept as a Java string (such as the starter template's localizer type) comes with its quotes.
+    const q = /^"((?:[^"\\]|\\.)*)"$/.exec(s);
+    if (q) return q[1];
     // A direction the code never sets reads "(FORWARD, the default)".
     const m = /^\(([A-Za-z_]\w*), the default\)$/.exec(s) ?? /([A-Za-z_]\w*)\s*$/.exec(s);
     return m ? m[1] : undefined;

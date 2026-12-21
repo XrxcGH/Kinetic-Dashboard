@@ -25,13 +25,32 @@ export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'temp
 export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'nextftc', 'measure'];
 
 /**
- * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2).  Others are detected and named, then run as
- * Measure only.
+ * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2) and Road Runner 0.5.x.  Others are detected
+ * and named, then run as Measure only.
  */
-export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'kinetic', 'measure'];
+export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure'];
 
-/** Mecanum (holonomic) or tank (differential). */
-export type DriveKind = 'mecanum' | 'tank';
+/**
+ * Profiles detection may start in: the built-in maps (USABLE_PROFILES, the keys of profiles/index.ts TARGET_MAPS) plus
+ * the Kinetic starter template, whose map is read from the project at run time (lib/templateProject.ts).
+ */
+export const TUNABLE_PROFILES: readonly ProfileId[] = [...USABLE_PROFILES, 'template'];
+
+/** The profile drives with the Kinetic follower (its tests, order, and analysis): the Kinetic profile and the starter template. */
+export function kineticFollower(profile: ProfileId | null | undefined): boolean {
+  return profile === 'kinetic' || profile === 'template';
+}
+
+/**
+ * Mecanum or X-drive (holonomic), or tank (differential): the project's robot.drivetrain ids.  An X-drive runs every
+ * drive test as a mecanum drive does (the same wheel layout signs); only the map's `when.drive` tells them apart.
+ */
+export type DriveKind = 'mecanum' | 'xdrive' | 'tank';
+
+/** The drive strafes (mecanum or X-drive). */
+export function holonomicDrive(drive: DriveKind | null | undefined): boolean {
+  return drive !== 'tank';
+}
 
 /**
  * Writer shapes (DRIVE-TUNING-SPEC §5.6).  The writer runs in the main process (app/electron/lib/javaPatterns.ts, item 7
@@ -62,6 +81,8 @@ export type DriveTargetShape = KnownDriveShape | (string & {});
 export const TARGET_ACCESS_KINDS: readonly TargetAccessKind[] = ['staticField', 'nestedField', 'configVar', 'setter', 'topic', 'factory'];
 export const APPLIES_VALUES: readonly Applies[] = ['immediate', 'nextInit', 'rebuild', 'deploy'];
 const VALUE_KINDS = ['number', 'enum', 'boolean', 'class'] as const;
+/** The `when` conditions an entry may carry (TEMPLATE-SPEC "Target map entry" with FB-L6). */
+const WHEN_KEYS = ['drive', 'localizer', 'driveMotor', 'odometryPod'] as const;
 
 /** How the robot reaches a target live (testApply / testRead through TargetAccess). */
 export interface DriveTargetRuntime {
@@ -104,8 +125,12 @@ export interface DriveTarget {
   result?: string;
   /** The tests that measure it.  Absent: hand-set (an Advanced value) or typed. */
   measuredBy?: DriveTestKind[];
-  /** Only for these drives or localizers (absent = all). */
-  when?: { drive?: DriveKind[]; localizer?: DriveLocalizerKind[] };
+  /**
+   * Only for these drives, localizers, drive motors, or odometry pods (absent = all).  driveMotor and odometryPod are
+   * the starter template's Setup.DRIVE_MOTOR and Setup.ODOMETRY_POD ids (TEMPLATE-SPEC FB-L6): a field the template
+   * derives from the selector (a ticks field) is shown only for `custom`.
+   */
+  when?: { drive?: DriveKind[]; localizer?: DriveLocalizerKind[]; driveMotor?: string[]; odometryPod?: string[] };
   /** number (default), enum (enumType.X), boolean, or class (a class name for lineReplace). */
   valueKind?: (typeof VALUE_KINDS)[number];
   /** For enums: the qualifier the writer keeps, e.g. "DcMotorSimple.Direction". */
@@ -132,6 +157,11 @@ export interface DriveTarget {
   provenance?: boolean;
   /** Later phase (default 1): listed, not offered yet. */
   phase?: 1 | 2 | 3;
+  /**
+   * The starter template's setup gate (TEMPLATE-SPEC Q18, Amendment FB-L6): `set`, a value the team must choose (every
+   * selector); `check`, a real hardware number to confirm.
+   */
+  check?: 'set' | 'check';
   /** One sentence for the student or the writer (e.g. an UNVERIFIED name). */
   note?: string;
 }
@@ -198,11 +228,13 @@ export function targetProblems(t: unknown): string[] {
   if (t.measuredBy !== undefined && !names(t.measuredBy)) out.push('measuredBy must be a list of test names.');
   if (t.when !== undefined) {
     const w = t.when;
-    if (!isRecord(w) || (w.drive !== undefined && !names(w.drive)) || (w.localizer !== undefined && !names(w.localizer))) {
-      out.push('when must be {drive, localizer} with lists of names.');
+    const lists = (k: string) => !isRecord(w) || w[k] === undefined || names(w[k]);
+    if (!isRecord(w) || !WHEN_KEYS.every(lists)) {
+      out.push('when must be {drive, localizer, driveMotor, odometryPod} with lists of names.');
     }
   }
   if (t.phase !== undefined && t.phase !== 1 && t.phase !== 2 && t.phase !== 3) out.push('phase must be 1, 2, or 3.');
+  if (t.check !== undefined && t.check !== 'set' && t.check !== 'check') out.push('check must be set or check.');
   return out;
 }
 
@@ -280,17 +312,22 @@ export function checkValue(t: DriveTarget, value: unknown): string | null {
 
 // ------------------------------------------------------------------------------------------------ filtering, anchors
 
-/** The targets that apply to this drive and localizer (and phase, default 1). */
+/**
+ * The targets that apply to this drive, localizer, drive motor, and odometry pod (and phase, default 1).  A context
+ * value left out, or `auto` (the robot's configuration decides and no resolution is known), filters nothing, so every
+ * field that could apply is shown.
+ */
 export function targetsFor(
   targets: readonly DriveTarget[],
-  ctx: { drive?: DriveKind; localizer?: DriveLocalizerKind; phase?: 1 | 2 | 3 },
+  ctx: { drive?: DriveKind; localizer?: DriveLocalizerKind; driveMotor?: string | null; odometryPod?: string | null; phase?: 1 | 2 | 3 },
 ): DriveTarget[] {
   const phase = ctx.phase ?? 1;
+  const fits = (list: readonly string[] | undefined, v: string | null | undefined) => !list || !v || v === 'auto' || list.includes(v);
   return targets.filter((t) => {
     if ((t.phase ?? 1) > phase) return false;
-    if (t.when?.drive && ctx.drive && !t.when.drive.includes(ctx.drive)) return false;
-    if (t.when?.localizer && ctx.localizer && !t.when.localizer.includes(ctx.localizer)) return false;
-    return true;
+    const w = t.when;
+    if (!w) return true;
+    return fits(w.drive, ctx.drive) && fits(w.localizer, ctx.localizer) && fits(w.driveMotor, ctx.driveMotor) && fits(w.odometryPod, ctx.odometryPod);
   });
 }
 

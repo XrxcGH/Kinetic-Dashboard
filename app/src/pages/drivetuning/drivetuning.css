@@ -1703,3 +1703,13 @@ rect.dt-dg-loc {
   gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
+/* A starter template's ticks field at 0 ("derive"): what the robot runs, under the code value (FB-L5). */
+.dt-field-hint.dt-derived-note {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

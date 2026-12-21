@@ -64,10 +64,23 @@ public final class KineticAuto {
         public boolean allianceChooser = true;
         /** Publishes the route plan, progress, target, pose, errors, and status topics. */
         public boolean publish = true;
+        /**
+         * The auto to run when none is loaded and the chooser has no choice (competition mode, or before the app
+         * picks one); also where the chooser starts. Null, empty, or a name that is not on the robot = the first auto
+         * by name. A loaded auto ({@link KineticAuto#load}) still wins.
+         */
+        public String defaultAuto = null;
+        /**
+         * "red" or "blue": the alliance when {@link KineticAuto#setAlliance}, {@link #alliance}, and the chooser give
+         * none (competition mode); also where the "Auto/Alliance" chooser starts. Null = the project's default alliance.
+         */
+        public String defaultAlliance = null;
 
         Options copy() {
             Options o = new Options();
             o.alliance = alliance;
+            o.defaultAuto = defaultAuto;
+            o.defaultAlliance = defaultAlliance;
             o.resetPose = resetPose;
             o.collisionMode = collisionMode;
             o.chooserTopic = chooserTopic == null || chooserTopic.isEmpty() ? "Auto/Routine" : chooserTopic;
@@ -413,12 +426,16 @@ public final class KineticAuto {
         }
     }
 
-    /** Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. */
+    /**
+     * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. With no choice (as in
+     * competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by name.
+     */
     public static synchronized String chooser() {
         try {
             String[] n = names();
             if (n.length == 0) return "";
-            String def = loaded != null && contains(n, loaded.name) ? loaded.name : n[0];
+            String def = loaded != null && contains(n, loaded.name) ? loaded.name
+                    : contains(n, options.defaultAuto) ? options.defaultAuto : n[0];
             String v = Kinetic.chooser(options.chooserTopic, n, def);
             return contains(n, v) ? v : def;
         } catch (Throwable t) {
@@ -447,8 +464,9 @@ public final class KineticAuto {
     /**
      * "red" or "blue": setAlliance (until the match-wide alliance changes after it), else options.alliance, else the
      * match-wide {@link Kinetic#alliance()} (the dashboard's alliance chip, or robot code), else the "Auto/Alliance"
-     * chooser, else the project's default. A pick on the "Auto/Alliance" chooser while no auto runs becomes the
-     * match-wide alliance, and the chooser shows the match-wide alliance, so the two never disagree.
+     * chooser, else options.defaultAlliance, else the project's default. A pick on the "Auto/Alliance" chooser while no
+     * auto runs becomes the match-wide alliance, and the chooser shows the match-wide alliance, so the two never
+     * disagree.
      */
     public static synchronized String alliance() {
         try {
@@ -460,8 +478,10 @@ public final class KineticAuto {
             String o = normAlliance(options.alliance);
             if (o != null) return o;
             KineticProject p = project();
+            String d = normAlliance(options.defaultAlliance);
+            String fallback = d != null ? d : p.defaultAlliance;
             if (options.allianceChooser && !"none".equals(p.allianceFlip)) {
-                String def = allianceOption(match != null ? match : p.defaultAlliance);
+                String def = allianceOption(match != null ? match : fallback);
                 String n = normAlliance(Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS, def));
                 Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(T_ALLIANCE);
                 if (t != null) {
@@ -477,9 +497,9 @@ public final class KineticAuto {
                     }
                 }
                 if (match != null) return match;
-                return n != null ? n : p.defaultAlliance;
+                return n != null ? n : fallback;
             }
-            return match != null ? match : p.defaultAlliance;
+            return match != null ? match : fallback;
         } catch (Throwable t) {
             fail("alliance", t);
             return "red";

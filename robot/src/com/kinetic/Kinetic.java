@@ -554,6 +554,48 @@ public final class Kinetic {
         return g;
     }
 
+    // ---- inputs objects (Kinetic.inputs)
+
+    /**
+     * Publishes an inputs object (AdvantageKit style) in one call: every public instance field of {@code inputs} becomes
+     * the topic {@code group + "/" + field name} ("Lift" and "Lift/" are the same group). An optional
+     * {@link KineticInput @KineticInput(role, units)} on a field sets its role and units (a field with a role also gets
+     * {@code meta.group} = the group name).
+     *
+     * <pre>
+     *   public static class LiftInputs {
+     *       &#64;KineticInput(role = KineticRoles.POSITION, units = "in") public double position;
+     *       &#64;KineticInput(role = KineticRoles.VELOCITY, units = "in/s") public double velocity;
+     *       public boolean atBottom;
+     *       public LiftState state;   // an enum, published by name
+     *   }
+     *   // every loop:
+     *   io.updateInputs(inputs);
+     *   Kinetic.inputs("Lift", inputs);   // Lift/position, Lift/velocity, Lift/atBottom, Lift/state
+     * </pre>
+     *
+     * <p>Supported field types: {@code double}, {@code float}, {@code long}, {@code int}, {@code short}, and
+     * {@code byte} (double topics); {@code boolean}; {@code String}; enums (by {@code name()}); {@code double[]},
+     * {@code float[]}, {@code long[]}, and {@code int[]} (double[] topics); {@code boolean[]}; {@code String[]}; and a
+     * nested inputs object one level deep ({@code group/field/nestedField}). Other fields are skipped with one log line
+     * per class. Static fields are never published.
+     *
+     * <p>Cost: the field list is read by reflection once per class, and the topic handles are made once per class and
+     * group. After that, a call with nothing changed allocates nothing, and only changed values are put. In competition
+     * mode it does nothing. Never throws.
+     *
+     * @param group  the topic prefix (null or "" publishes the bare field names)
+     * @param inputs the object whose public fields are published (null publishes nothing, logged once)
+     */
+    public static void inputs(String group, Object inputs) {
+        if (off()) return;
+        try {
+            com.kinetic.core.InputsPublisher.publish(group, inputs);
+        } catch (Throwable t) {
+            failOnce("inputs", group == null ? "" : group, t);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ field
 
     /**

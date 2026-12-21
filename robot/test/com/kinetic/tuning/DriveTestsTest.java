@@ -146,7 +146,7 @@ public class DriveTestsTest {
         assertFalse(dt.busy());
         assertNotNull(dt.create("VMAX"));
         for (String k : DriveTests.KINDS) assertTrue(DriveTests.isKind(k));
-        assertEquals(23, DriveTests.KINDS.size());
+        assertEquals(24, DriveTests.KINDS.size());
     }
 
     @Test

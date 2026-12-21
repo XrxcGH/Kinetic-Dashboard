@@ -23,8 +23,8 @@ import java.util.Map;
  * test's params, the sample table exactly as {@code testSamples} sent it, and the {@code testResult}. Variants: every
  * kind at a 20 ms loop with jitter; the ramps, VMAX, DECEL, and PUSH_FORWARD also at 5 and 50 ms; a coarse encoder
  * ({@code lowres}); a seeded realistic robot with sensor noise ({@code realistic}); a sagging battery ({@code sag}); and
- * a tank drive (drive encoders; the forward and angular ramps also on Pinpoint pods). {@code drive-index.json} lists
- * them. Synthetic: no team data; the same seed writes the same files.
+ * a tank drive (drive encoders; the forward and angular ramps also on Pinpoint pods); and FF_CHECK's turn variant (ideal,
+ * realistic, and tank). {@code drive-index.json} lists them. Synthetic: no team data; the same seed writes the same files.
  */
 public final class DriveFixtures implements FixtureGen.Section {
     /** The loop period of the base set (s). */
@@ -136,7 +136,33 @@ public final class DriveFixtures implements FixtureGen.Section {
             out.add(new Spec("drive-" + slug(k) + "-tank-pinpoint-" + ms(BASE_DT), k, "tank", tankMotors, tankPods,
                     BASE_DT));
         }
+        // FF_CHECK's turn variant (item 11 S44, Phase 3): the in-place turn the app fits angular kA and the MOI from, on
+        // the ideal mecanum robot, the seeded realistic one, and the tank drive
+        out.add(new Spec("drive-ff-check-turn-" + ms(BASE_DT), "FF_CHECK", "ideal", ffTurnParams(ideal, none), ideal,
+                BASE_DT));
+        out.add(new Spec("drive-ff-check-turn-realistic-" + ms(BASE_DT), "FF_CHECK", "realistic",
+                ffTurnParams(real, none), real, BASE_DT));
+        out.add(new Spec("drive-ff-check-turn-tank-" + ms(BASE_DT), "FF_CHECK", "tank", ffTurnParams(tank, tankMotors),
+                tank, BASE_DT));
         return out;
+    }
+
+    /** The robot mass the turn fixtures' project states (lb); the plant has none, so the MOI truth is derived from it. */
+    static final double TURN_MASS_LB = 30;
+
+    /**
+     * FF_CHECK turn params as the app sends them: variant "turn", the plant's kS and kV in volts with the linear kA as
+     * the first guess (the app's starting point before an angular kA is known), four passes, and a project with the
+     * plant's track width, wheelbase, drivetrain, and a stated mass (the library turns with the project's lever).
+     */
+    static Map<String, Object> ffTurnParams(DrivePlant.Truth t, Map<String, Object> extra) {
+        Map<String, Object> robot = Json.obj("drivetrain", t.tank ? "tank" : "mecanum", "trackWidthIn", t.trackWidthIn,
+                "wheelbaseIn", t.wheelbaseIn, "massLb", TURN_MASS_LB);
+        Map<String, Object> p = Json.obj("variant", "turn",
+                "feedforward", Json.obj("kV", t.kV, "kA", t.kA, "kStatic", t.kS, "units", "volts"),
+                "passes", 4.0, "project", Json.obj("version", 1.0, "robot", robot));
+        p.putAll(extra);
+        return p;
     }
 
     /**

@@ -14,17 +14,43 @@
 // whose result carries the gains in effect at the end; Pedro Pathing 2.x's PIDF_LOOP, PREDICTIVE_BRAKE, and CENTRIPETAL
 // (DriveLoopTests) report what they measured without a writable value until the 2.x library is checked (H3).
 //
+// Phase 3 (item 11 S43): OCTOQUAD (DriveSetupTests.OctoQuadPods) gives each OctoQuad pod's direction and ticks per inch
+// from a push forward and a push to the left, through push.ts podPush as the pushes do.  Pedro Pathing 3's
+// OctoQuadConfig targets stay at phase 3 until a robot run checks them (held, 11 §6), so it reports without a writable
+// value, as the Pedro 2.x kinds do.  Not yet hub-tested with an OctoQuad.
+//
+// Phase 3 (item 11 S44): FF_CHECK's turn variant (DriveFollowTests.FfCheck, params.variant "turn") regresses the turn's
+// residual volts on the reference wheel-surface angular acceleration for angular kA, and turns it with the linear kA
+// and the robot's mass into robot.moiLbIn2 (estimators.ts moiEstimate).  The Pedro Foresight α values come from the
+// team's tuner copy (estimators.ts resolveFollowerConstants), and HEADING_ID says α and ζ in words.  Not yet
+// robot-tested.
+//
 // Works for any team and any drive library: nothing here names a team or a robot.
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
 import type { DriveLocalizerKind, DriveTestKind, HubFacing } from '@shared/protocol';
-import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
+import { holonomicDrive, targetsFor, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
-import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, naturalDeceleration, trialStats } from '../../tuning/drive/estimators.ts';
-import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import {
+  brakingCurve,
+  foresightHeadingId,
+  foresightTranslationalId,
+  headingAlphaText,
+  maxVelocity,
+  moiEstimate,
+  naturalDeceleration,
+  resolveFollowerConstants,
+  trialStats,
+  turnLeverIn,
+  type TunerIdentity,
+} from '../../tuning/drive/estimators.ts';
+import { angularScalar, GOBILDA_POD_TICKS_PER_IN, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, podPush, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { rr05ResultKey, rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
 import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
+import { theoryCheck } from '../../tuning/drive/push.ts';
+import type { DriveCatalogRef } from '../../lib/templateSetup.ts';
 import { listText, plural } from '../../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ types
@@ -75,8 +101,27 @@ export interface TestAnalysis {
   /** Warnings the student should read before accepting. */
   warnings: string[];
   scatter?: ScatterSpec;
+  /** The catalog cross-check (PUSH_FORWARD and VMAX on a starter template with a catalog motor or pod; KR 19). */
+  checks?: CatalogCheck[];
   /** Inch and volt values later tests reuse ("inPerTick", "kS.V", "kV.Vin", "kA.Vin2", "trackWidthIn", ...). */
   canon: Record<string, number>;
+}
+
+/**
+ * A measured value beside the value Kinetic's motor catalog (or the SDK's pod data) gives for the selected hardware
+ * (DRIVE-TUNING-SPEC §3.5 "Kinetic thresholds"; FTC backends design FB-L5, KR 19).
+ */
+export interface CatalogCheck {
+  label: string;
+  measured: number;
+  catalog: number;
+  units: string;
+  /** The catalog motor or pod id the value came from. */
+  basis: string;
+  /** Signed fraction, (measured − catalog) / catalog. */
+  diff: number;
+  /** Over the 5% ticks threshold (THEORY_TOLERANCE): a wrong catalog id, wheel, or pulley.  Speeds are never flagged. */
+  flag: boolean;
 }
 
 /** What the analysis needs besides the run itself. */
@@ -98,8 +143,15 @@ export interface AnalyzeContext {
   params?: Record<string, unknown>;
   /** Gains the student typed for FEEDBACK (result key → value). */
   typedGains?: Record<string, number>;
+  /** The starter template's catalog values for the PUSH_FORWARD and VMAX cross-check (driveData templateCatalogRef). */
+  catalog?: DriveCatalogRef | null;
   /** Variants of this test already accepted this session ("left"), so a result does not ask for one again. */
   doneVariants?: readonly string[];
+  /**
+   * The team's Pedro Quickstart tuner copy (its ALPHA and fingerprint; pedroAutoTune.ts teamTunerIdentity), which picks
+   * the Foresight α values (estimators.ts resolveFollowerConstants).  Absent or null: not identified.
+   */
+  tuner?: TunerIdentity | null;
 }
 
 /** The run: the robot's testResult values and the sample rows. */
@@ -167,15 +219,38 @@ function analysis(test: DriveTestKind, partial: Partial<TestAnalysis>): TestAnal
     notes,
     warnings: partial.warnings ?? [],
     scatter: partial.scatter,
+    ...(partial.checks?.length ? { checks: partial.checks } : {}),
     canon: partial.canon ?? {},
   };
+}
+
+/** One line for a catalog check that is not flagged (a flagged one is in the warnings). */
+export function catalogCheckText(c: CatalogCheck): string {
+  const u = c.units ? ` ${c.units}` : '';
+  if (c.units === 'in/s') {
+    return `${c.label}: ${fmtValue(c.measured, 4)}${u}, ${fmtPct(c.measured / c.catalog)} of the free speed ${fmtValue(c.catalog, 4)}${u} from ${c.basis} (catalog).`;
+  }
+  return `${c.label}: ${fmtValue(c.measured, 4)}${u}; ${c.basis} gives ${fmtValue(c.catalog, 4)} (catalog, ${c.diff >= 0 ? '+' : ''}${fmtPct(c.diff)}).`;
+}
+
+/** A ticks check: flagged over 5% (THEORY_TOLERANCE), with a warning that names both numbers. */
+function ticksCheck(label: string, measured: number, catalog: number | null | undefined, basis: string, warnings: string[]): CatalogCheck | null {
+  if (!(measured > 0) || !(typeof catalog === 'number' && catalog > 0)) return null;
+  const { flag } = theoryCheck(measured, catalog);
+  const diff = (measured - catalog) / catalog;
+  if (flag) {
+    warnings.push(
+      `${label}: measured ${fmtValue(measured, 4)}, but ${basis} gives ${fmtValue(catalog, 4)} (${diff >= 0 ? '+' : ''}${fmtPct(diff)}). Check the selected motor or pod, the wheel diameter, and the gear ratio.`,
+    );
+  }
+  return { label, measured, catalog, units: 'ticks per in', basis, diff, flag };
 }
 
 /** The note on a finished run whose numbers this library has no place for. */
 export const NO_TARGET_NOTE = 'This library has no setting for this number, so nothing is written. The result is kept for reference and for later tests.';
 
 /** Tests whose result is a report, not a value: no NO_TARGET_NOTE when they give none. */
-const REPORT_ONLY = new Set<DriveTestKind>(['ODOMETRY_CHECK', 'LOCALIZATION', 'FEEDBACK', 'PIDF_LOOP', 'PREDICTIVE_BRAKE', 'CENTRIPETAL']);
+const REPORT_ONLY = new Set<DriveTestKind>(['ODOMETRY_CHECK', 'LOCALIZATION', 'FEEDBACK', 'PIDF_LOOP', 'PREDICTIVE_BRAKE', 'CENTRIPETAL', 'OCTOQUAD']);
 
 /**
  * Pedro Pathing 2.x's loop kinds (PIDF_LOOP, PREDICTIVE_BRAKE, CENTRIPETAL) measure values that stay read-only until
@@ -425,6 +500,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
   const warnings: string[] = [];
   const values: MeasuredValue[] = [];
   const canon: Record<string, number> = {};
+  const checks: CatalogCheck[] = [];
   const typed = num(ctx.typedDistanceIn) > 0;
   if (typed && measured > 0) {
     const err = (measured - dist) / dist;
@@ -449,6 +525,19 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
     if (finite(ticks) && ticks > 0) {
       const inPerTick = dist / ticks;
       canon.inPerTick = inPerTick;
+      // The catalog cross-check (KR 19): drive-encoder ticks against the drive motor's, pod ticks against the pod's.
+      const ref = ctx.catalog;
+      if (ref) {
+        // Every drive encoder must count (a pod robot may leave some unplugged or reversed): else no drive-encoder check.
+        const mags = wheels.map((x) => Math.abs(x));
+        const top = mags.length ? Math.max(...mags) : 0;
+        const wheelTicks = top > 0 && mags.every((x) => x >= 0.5 * top) ? mags.reduce((sum, x) => sum + x, 0) / mags.length : NaN;
+        const podCount = pods.length && (usePods || loc === 'pinpoint') ? (loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0]) : NaN;
+        const c1 = ref.motorId && wheelTicks > 0 ? ticksCheck('Drive encoder ticks per inch', wheelTicks / dist, ref.ticksPerIn, ref.motorId, warnings) : null;
+        const c2 = ref.podId && podCount > 0 ? ticksCheck('Pod ticks per inch', podCount / dist, ref.podTicksPerIn, ref.podId, warnings) : null;
+        if (c1) checks.push(c1);
+        if (c2) checks.push(c2);
+      }
       if (ctx.profile === 'rr1') {
         values.push({ key: 'inPerTick', label: 'Inches per tick', value: inPerTick, units: 'in per tick', estimator: RR, inches: `${fmtValue(1 / inPerTick, 4)} ticks per in` });
       } else if (ctx.profile === 'pedro3' && usePods) {
@@ -481,7 +570,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
       if (ctx.profile === 'rr1') values.push({ key: 'lateralInPerTick', label: 'Lateral inches per tick', value: lateralInPerTick, units: 'in per tick', estimator: RR });
       else if (ctx.profile === 'pedro3' && usePods) values.push({ key: 'strafeTicksToInches', label: 'Strafe inches per tick', value: lateralInPerTick, units: 'in per tick', estimator: PEDRO });
       const known = num(ctx.known?.inPerTick);
-      if (known > 0 && ctx.drive === 'mecanum') {
+      if (known > 0 && holonomicDrive(ctx.drive)) {
         const m = known / lateralInPerTick;
         canon.strafeMultiplier = m;
         if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
@@ -497,6 +586,7 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
     produces: lateral ? ['lateralInPerTick'] : ['inPerTick'],
     notes,
     warnings,
+    checks,
     canon,
   });
 }
@@ -670,6 +760,8 @@ function rampValues(test: DriveTestKind, fit: LineFit, ctx: AnalyzeContext, scat
   } else if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
     values.push({ key: 'kS', label: 'kStatic', value: kineticFf(kS, ctx.ffUnits), units: kineticFfUnits('', ctx.ffUnits), estimator: KINETIC, r2: fit.r2, n: fit.n, inches });
     values.push({ key: 'kV', label: 'kV (velocity)', value: kineticFf(kV, ctx.ffUnits), units: kineticFfUnits('per in/s', ctx.ffUnits), estimator: KINETIC, r2: fit.r2, n: fit.n, inches });
+  } else if (ctx.profile === 'rr05') {
+    // Road Runner 0.5.x keeps the feedforward in power units: withRr05Values adds kStatic and kV from the canonical volts.
   } else {
     values.push({ key: 'kS', label: 'kS (static)', value: kS, units: 'V', estimator: KINETIC, r2: fit.r2, n: fit.n });
     values.push({ key: 'kV', label: 'kV (velocity)', value: kV, units: 'V per in/s', estimator: KINETIC, r2: fit.r2, n: fit.n });
@@ -727,7 +819,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   // the turn radius r (×1: one wheel's surface speed against the turn rate) and turn it into the track width Kinetic's
   // own drive turns with: tank wheels at ω × trackWidth / 2 (KineticDrivetrains.tank), so 2r; mecanum wheels at
   // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so 2r − wheelbase.
-  const factor = rr ? deadWheelTrackFactor(ctx.drive) : 1;
+  const factor = rr ? deadWheelTrackFactor(holonomicDrive(ctx.drive) ? 'mecanum' : 'tank') : 1;
   const base = trimMask(n);
   // Road Runner with drive encoders: kS and kV come from this ramp (wheel speed against volts).
   const vels = [0, 1, 2, 3].map((i) => column(run, `vel${i}`));
@@ -766,26 +858,36 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   if (!rr) {
     const radius = fit.slope;
     const radiusNote = `Turn radius ${fmtValue(radius, 4)} in (R² ${fmtValue(fit.r2, 4)}).`;
-    if (tank) {
+    if (ctx.profile === 'rr05') {
+      // Road Runner 0.5.x's TRACK_WIDTH comes from the turn radius itself (× 1 mecanum, × 2 tank; withRr05Values), so it
+      // needs no wheelbase, whatever the project states, and the Kinetic track width is not shown beside it.
+      tw = NaN;
+    } else if (tank) {
       tw = 2 * radius;
       kineticNotes.push('Kinetic turns a tank robot with track width / 2, so the track width is twice the turn radius.');
     } else {
       const wb = num(ctx.known?.wheelbaseIn);
       if (!(wb > 0))
         return refused('RAMP_ANGULAR', "Set the Wheelbase in the Auto Builder's Project settings (Robot tab) first: Kinetic turns a mecanum robot with (track width + wheelbase) / 2.", { scatter, notes: [radiusNote] });
-      tw = 2 * radius - wb;
+      // An X-drive turns about its half diagonal (KineticProject.effectiveRadiusIn): radius² = (tw / 2)² + (wb / 2)².
+      const xdrive = ctx.drive === 'xdrive';
+      tw = xdrive ? (2 * radius > wb ? Math.sqrt(4 * radius * radius - wb * wb) : NaN) : 2 * radius - wb;
       if (!(tw > 0))
         return refused('RAMP_ANGULAR', `The Wheelbase (${fmtValue(wb, 4)} in) is at least twice the turn radius, so it looks wrong. Check it in the Auto Builder's Project settings (Robot tab).`, { scatter, notes: [radiusNote] });
-      kineticNotes.push(`Kinetic turns a mecanum robot with (track width + wheelbase) / 2, so the track width shown is twice the turn radius minus the wheelbase (${fmtValue(wb, 4)} in).`);
+      kineticNotes.push(
+        xdrive
+          ? `Kinetic turns an X-drive about its half diagonal, so the track width shown is √((2 × turn radius)² − wheelbase²), with the wheelbase ${fmtValue(wb, 4)} in.`
+          : `Kinetic turns a mecanum robot with (track width + wheelbase) / 2, so the track width shown is twice the turn radius minus the wheelbase (${fmtValue(wb, 4)} in).`,
+      );
     }
     canon.turnRadiusIn = radius;
     kineticNotes.unshift(radiusNote);
   }
-  canon.trackWidthIn = tw;
+  if (finite(tw)) canon.trackWidthIn = tw;
   produces.push('trackWidth');
   if (rr) {
     if (ipt > 0) values.push({ key: 'trackWidthTicks', label: 'Track width', value: tw / ipt, units: 'ticks', estimator: RR, r2: fit.r2, n: fit.n, inches: `${fmtValue(tw, 4)} in` });
-  } else {
+  } else if (finite(tw)) {
     values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `Turn radius ${fmtValue(fit.slope, 4)} in` });
   }
   // Three dead wheels, any profile: the parallel pods' lateral separation, which the robot's heading without the IMU
@@ -855,11 +957,12 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
       ? [`Road Runner's own tuning page shows ${tank ? 'half' : 'twice'} this track width for dead wheels; Kinetic's value matches how Road Runner turns the robot.`]
       : [];
   if (rr) notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`, ...rrPage);
-  else notes.unshift(...kineticNotes, `Track width ${fmtValue(tw, 4)} in.`);
+  else notes.unshift(...kineticNotes, ...(finite(tw) ? [`Track width ${fmtValue(tw, 4)} in.`] : []));
   return analysis('RAMP_ANGULAR', { values, produces, notes, scatter, canon });
 }
 
 function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  if (isFfTurn(run, ctx)) return analyzeFfTurn(run, ctx, exclude);
   const n = run.rows.length;
   const ra = column(run, 'ra');
   const rv = column(run, 'rv');
@@ -889,11 +992,109 @@ function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<b
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kA * ipt, units: 'V per tick/s²', estimator: "Kinetic's residual fit, written", r2: fit.r2, n: fit.n, inches });
   } else if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kineticFf(kA, ctx.ffUnits), units: kineticFfUnits('per in/s²', ctx.ffUnits), estimator: "Kinetic's residual fit, written", r2: fit.r2, n: fit.n, inches });
+  } else if (ctx.profile === 'rr05') {
+    // Road Runner 0.5.x: withRr05Values adds kA in power units from the canonical volts.
   } else {
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kA, units: 'V per in/s²', estimator: KINETIC, r2: fit.r2, n: fit.n });
   }
   if (fit.slope < 0) notes.push('The fit gave a negative kA; Kinetic uses 0.');
   return analysis('FF_CHECK', { values, produces: ['kA'], notes, scatter, canon: { 'kA.Vin2': kA } });
+}
+
+/** True for a run of FF_CHECK's turn variant (the library's result says so; the params and the columns agree). */
+export function isFfTurn(run: Pick<TestRun, 'values' | 'columns'>, ctx?: Pick<AnalyzeContext, 'params'>): boolean {
+  return run.values.variant === 'turn' || ctx?.params?.variant === 'turn' || !!run.columns?.includes('rw');
+}
+
+/** The turn command of each sample, as a power: mecanum (−fl + fr − bl + br) / 4; tank (right − left) / 2. */
+function turnPowers(run: TestRun, n: number, tank: boolean): number[] | null {
+  const ps: number[][] = [];
+  for (let i = 0; i < 8; i++) {
+    const c = column(run, `p${i}`);
+    if (!c) break;
+    ps.push(c);
+  }
+  if (ps.length < 2 || (!tank && ps.length !== 4)) return null;
+  const out: number[] = new Array(n);
+  const half = ps.length / 2;
+  for (let r = 0; r < n; r++) {
+    if (tank) {
+      let left = 0;
+      let right = 0;
+      for (let i = 0; i < ps.length; i++) {
+        if (i < half) left += ps[i][r] / half;
+        else right += ps[i][r] / (ps.length - half);
+      }
+      out[r] = (right - left) / 2;
+    } else {
+      out[r] = (-ps[0][r] + ps[1][r] - ps[2][r] + ps[3][r]) / 4;
+    }
+  }
+  return out;
+}
+
+function rms(xs: readonly number[]): number {
+  const f = xs.filter(finite);
+  return f.length ? Math.sqrt(f.reduce((s, x) => s + x * x, 0) / f.length) : NaN;
+}
+
+/**
+ * FF_CHECK turn variant (§3.5, §3.6 "Angular kA, MOI"): the residual volts V − kS·sgn(ω) − kV·(ω × lever), with V the
+ * turn command times the battery, regressed through the origin on the reference wheel-surface angular acceleration
+ * (α × lever), as the linear check fits kA.  The RMS angular velocity error is shown before (as run) and after (with the
+ * fitted kA in place of the one applied, estimated as (kA fit − kA applied)·α / kV).  The MOI follows from the linear
+ * kA and the robot's mass (moiEstimate).
+ */
+function analyzeFfTurn(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  const n = run.rows.length;
+  const rw = column(run, 'rw');
+  const rwa = column(run, 'rwa');
+  const mw = column(run, 'mw') ?? column(run, 'w');
+  const vb = column(run, 'vbatt');
+  const tank = ctx.drive === 'tank';
+  const tp = turnPowers(run, n, tank);
+  const passes = Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : [];
+  const notes = passes.map((p, i) => `Pass ${i + 1}: RMS angular velocity error ${fmtValue(num(p.rmsAngularVelocityError), 3)} rad/s, peak ${fmtValue(num(p.peakAngularVelocityError), 3)} rad/s.`);
+  if (!rw || !rwa || !mw || !tp || n < 5) return refused('FF_CHECK', 'Too few samples were recorded. Run the turn check again.', { notes });
+  const kS = num(ctx.known?.['kS.V']);
+  const kV = num(ctx.known?.['kV.Vin']);
+  if (!(kV > 0) || !finite(kS)) return refused('FF_CHECK', 'Needs kS and kV from a ramp first.', { notes });
+  const robot = obj(obj(ctx.params?.project).robot);
+  const trackWidthIn = num(robot.trackWidthIn) > 0 ? num(robot.trackWidthIn) : num(ctx.known?.trackWidthIn);
+  const wheelbaseIn = num(robot.wheelbaseIn) > 0 ? num(robot.wheelbaseIn) : num(ctx.known?.wheelbaseIn);
+  // The lever the robot turned the wheels with; the project's when an older result lacks it.
+  const lever = num(run.values.leverIn) > 0 ? num(run.values.leverIn) : turnLeverIn(trackWidthIn, wheelbaseIn, tank);
+  if (!(lever > 0)) return refused('FF_CHECK', "Set the track width and the wheelbase in the Auto Builder's Project settings (Robot tab) first.", { notes });
+  const volts = tp.map((p, r) => p * (vb && finite(vb[r]) && vb[r] > 0 ? vb[r] : NOMINAL_VOLTS));
+  const resid = run.rows.map((_, r) => volts[r] - kS * Math.sign(rw[r]) - kV * mw[r] * lever);
+  const x = rwa.map((a) => a * lever);
+  const mask = run.rows.map((_, r) => !(Math.abs(x[r]) > 1) || !finite(resid[r]) || !!(exclude && exclude[r]));
+  const fit = fitThroughOrigin(x, resid, { exclude: mask });
+  const scatter: ScatterSpec = { x, y: resid, xLabel: 'Reference wheel-surface acceleration in the turn (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'Angular kA' };
+  if (!fit.ok) return refused('FF_CHECK', fit.reason ?? 'The angular kA fit failed.', { notes, scatter });
+  const kAAngular = Math.max(0, fit.slope);
+  // Before: as run.  After: the error the fitted kA would have removed, (kA fit − kA applied)·α / kV, taken off.
+  const appliedRaw = num(run.values.kA);
+  const kAApplied = finite(appliedRaw) ? (run.values.units === 'power' ? appliedRaw * NOMINAL_VOLTS : appliedRaw) : 0;
+  const moving = run.rows.map((_, r) => rw[r] !== 0 || rwa[r] !== 0);
+  const before = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] : NaN)));
+  const after = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] - ((kAAngular - kAApplied) * rwa[r]) / kV : NaN)));
+  notes.unshift(
+    `Angular kA ${fmtValue(kAAngular, 4)} V per in/s² at the wheel surface (R² ${fmtValue(fit.r2, 4)}), turning with a ${fmtValue(lever, 4)} in lever.`,
+    `RMS angular velocity error: ${fmtValue(before, 3)} rad/s as run, about ${fmtValue(after, 3)} rad/s with this kA.`,
+  );
+  if (fit.slope < 0) notes.push('The fit gave a negative angular kA; Kinetic uses 0.');
+  const canon = { 'kAAngular.Vin2': kAAngular };
+  const kALinear = num(ctx.known?.['kA.Vin2']);
+  const massLb = num(robot.massLb) > 0 ? num(robot.massLb) : num(ctx.known?.massLb);
+  const moi = moiEstimate({ kALinear, kAAngular, massLb, trackWidthIn, wheelbaseIn, tank, leverIn: lever });
+  if (!moi.ok) return refused('FF_CHECK', moi.reason ?? 'The moment of inertia could not be estimated.', { notes, scatter, canon });
+  notes.push(`From kA ${fmtValue(kALinear, 4)} V per in/s² straight ahead and a mass of ${fmtValue(massLb, 4)} lb: the radius of gyration is ${fmtValue(moi.gyrationIn, 3)} in.`);
+  const values: MeasuredValue[] = [];
+  if (ctx.profile === 'kinetic') {
+    values.push({ key: 'moiLbIn2', label: 'Moment of inertia', value: moi.moiLbIn2, units: 'lb·in²', estimator: "Kinetic's estimate from the two kA values, written", r2: fit.r2, n: fit.n });
+  }
+  return analysis('FF_CHECK', { values, produces: ['moi'], notes, scatter, canon: { ...canon, moiLbIn2: moi.moiLbIn2 } });
 }
 
 function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
@@ -936,13 +1137,20 @@ function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     // Pedro Pathing 2.x MecanumConstants .xVelocity(v) and .yVelocity(v) (§3.11): the same last-10 estimator.
     if (vf > 0) values.push({ key: 'xVelocity', label: 'Forward top speed', value: vf, units: 'in/s', estimator: PEDRO });
     if (vl > 0) values.push({ key: 'yVelocity', label: 'Strafe top speed', value: vl, units: 'in/s', estimator: PEDRO });
-    if (vf > 0 && !(vl > 0) && ctx.drive === 'mecanum') notes.push('Run it again forward, then left, for the strafe top speed.');
+    if (vf > 0 && !(vl > 0) && holonomicDrive(ctx.drive)) notes.push('Run it again forward, then left, for the strafe top speed.');
   } else if (ctx.profile === 'rr1') {
     if (vf > 0) values.push({ key: 'maxWheelVel', label: 'Max wheel velocity', value: Number((vf * 0.85).toFixed(1)), units: 'in/s', estimator: KINETIC_SUGGEST, suggestion: true, inches: `85% of ${fmtValue(vf, 4)} in/s` });
   } else if (vf > 0) {
     values.push({ key: 'maxWheelSpeedIn', label: 'Max wheel speed', value: Number(vf.toFixed(1)), units: 'in/s', estimator: KINETIC_SUGGEST, suggestion: true });
   }
-  return analysis('VMAX', { values, produces: ['vmax'], notes, warnings, canon });
+  // The catalog cross-check (KR 19): the measured top speed beside the drive motor's free wheel speed.  Information
+  // only: a loaded robot is slower than free speed, and the 5% threshold is for ticks.
+  const ref = ctx.catalog;
+  const free = ref?.freeSpeedInPerS;
+  const checks: CatalogCheck[] = ref && ref.motorId && vf > 0 && typeof free === 'number' && free > 0
+    ? [{ label: 'Forward top speed', measured: vf, catalog: free, units: 'in/s', basis: ref.motorId, diff: (vf - free) / free, flag: false }]
+    : [];
+  return analysis('VMAX', { values, produces: ['vmax'], notes, warnings, checks, canon });
 }
 
 function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
@@ -1014,7 +1222,7 @@ function analyzeDecelPedro2(run: TestRun, ctx: AnalyzeContext, trials: Record<st
     `${label}: ${fmtValue(st.mean, 4)} in/s² over ${plural(st.n, 'trial')}${st.n > 1 ? ` (spread ${fmtPct(Math.abs(st.spread))})` : ''}. Negative: Pedro Pathing 2.x keeps the slowdown as a signed acceleration.`,
   ];
   if (fromSamples < st.n) notes.push('Some trials had no coast samples, so their value comes from the speed lost over the coast time.');
-  if (dir === 'forward' && ctx.drive === 'mecanum' && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the lateral value.');
+  if (dir === 'forward' && holonomicDrive(ctx.drive) && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the lateral value.');
   return analysis('DECEL', { values, produces: ['decel'], notes, canon: { [dir === 'left' ? 'decelStrafe' : 'decelForward']: Math.abs(st.mean) } });
 }
 
@@ -1082,20 +1290,24 @@ function analyzeHeadingId(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const power = num(run.values.power) || 0.4;
   const { t, v } = phaseRows(run, 0, num(run.values.spinS) || 1.2, 'w');
   if (t.length < 15) return refused('HEADING_ID', 'Too few samples were recorded during the spin. Run it again.');
-  const r = foresightHeadingId(t, v, { power });
+  const fc = resolveFollowerConstants(ctx.tuner);
+  const r = foresightHeadingId(t, v, { power, alpha: fc.headingAlpha });
   if (!r.ok) return refused('HEADING_ID', r.reason ?? 'The identification failed.');
   const values: MeasuredValue[] = [];
   if (ctx.profile === 'pedro3') values.push({ key: 'headingFeedback.kP', label: 'Heading kP', value: r.headingKp, units: 'power per rad', estimator: PEDRO, r2: r.modelR2 });
-  return analysis('HEADING_ID', {
-    values,
-    produces: ['headingId'],
-    notes: [`K ${fmtValue(r.K, 4)} rad/s per power, τ ${fmtValue(r.tau, 3)} s; Kinetic check: the fitted curve matches with R² ${fmtValue(r.modelR2, 4)}.`],
-  });
+  const notes = [`K ${fmtValue(r.K, 4)} rad/s per power, τ ${fmtValue(r.tau, 3)} s; Kinetic check: the fitted curve matches with R² ${fmtValue(r.modelR2, 4)}.`];
+  // α and ζ in words (§3.6), and on Pedro Pathing 3 the note when Kinetic could not identify the team's tuner copy.
+  if (ctx.profile === 'pedro3') {
+    notes.push(headingAlphaText(fc.headingAlpha, r.tau, fc.by === 'unmatched' ? undefined : fc.file?.replace(/\.java$/i, '')));
+    if (fc.note) notes.push(fc.note);
+  }
+  return analysis('HEADING_ID', { values, produces: ['headingId'], notes });
 }
 
 function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const power = num(run.values.power) || 0.4;
   const moveS = num(ctx.params?.moveS) || 1.2;
+  const fc = resolveFollowerConstants(ctx.tuner);
   const values: MeasuredValue[] = [];
   const notes: string[] = [];
   const axes: ['forward' | 'strafe', number, string][] = [
@@ -1107,7 +1319,7 @@ function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis
     if (axis === 'strafe' && ctx.drive === 'tank') continue;
     const { t, v } = phaseRows(run, phase, moveS, col);
     if (t.length < 15) continue;
-    const r = foresightTranslationalId(t, v, { axis, power });
+    const r = foresightTranslationalId(t, v, { axis, power, primaryAlpha: fc.primaryAlpha, secondaryAlpha: fc.secondaryAlpha, breakpointIn: fc.breakpointIn, brakeRatio: fc.brakeKvRatio });
     if (!r.ok) {
       notes.push(`${axis === 'forward' ? 'Forward' : 'Strafe'}: ${r.reason}`);
       continue;
@@ -1116,8 +1328,8 @@ function analyzeTranslationalId(run: TestRun, ctx: AnalyzeContext): TestAnalysis
     const m = axis === 'forward' ? 'forwardTranslational' : 'strafeTranslational';
     const label = axis === 'forward' ? 'Forward' : 'Strafe';
     if (ctx.profile === 'pedro3') {
-      values.push({ key: `${m}.secondary`, label: `${label} kP below 2.5 in`, value: r.secondaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
-      values.push({ key: `${m}.primary`, label: `${label} kP from 2.5 in`, value: r.primaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
+      values.push({ key: `${m}.secondary`, label: `${label} kP below ${r.breakpointIn} in`, value: r.secondaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
+      values.push({ key: `${m}.primary`, label: `${label} kP from ${r.breakpointIn} in`, value: r.primaryKp, units: 'power per in', estimator: PEDRO, r2: r.primary.modelR2 });
       if (axis === 'forward') {
         values.push({ key: 'coast.kV', label: 'Coast kV', value: r.coastKv, units: 'power per in/s', estimator: PEDRO, r2: r.primary.modelR2 });
         values.push({ key: 'brake.kV', label: 'Brake kV', value: r.brakeKv, units: 'power per in/s', estimator: PEDRO, r2: r.primary.modelR2 });
@@ -1379,6 +1591,150 @@ function analyzeCentripetal(run: TestRun): TestAnalysis {
   return analysis('CENTRIPETAL', { values: [], produces: ['centripetal'], notes, canon: { centripetalMeanInsideIn: m } });
 }
 
+// ------------------------------------------------------------------------------------------------ OctoQuad (Phase 3)
+
+/** One OctoQuad pod as OCTOQUAD found it. */
+export interface OctoQuadPod {
+  /** The pod's place in the robot's pod list (FtcDriveIO's channel order: par0, par, par1, perp). */
+  pod: number;
+  /** x when it followed the push forward, y the push to the left; null when it barely counted in either. */
+  axis: 'x' | 'y' | null;
+  /** FORWARD when it counted up moving forward (x pod) or left (y pod); null when it has no axis. */
+  direction: 'FORWARD' | 'REVERSE' | null;
+  ticksPerInch: number;
+  /** Ticks in the other push as a fraction of its own push's ticks (a crooked push or a slipping pod); NaN when unknown. */
+  crossTalk: number;
+}
+
+/** A pod moved in a push when it counted more than this (DriveTests.Proc.MOVED_TICKS). */
+const POD_MOVED_TICKS = 200;
+/** Cross-talk above this fraction is flagged (a push about 3° off straight). */
+export const OCTOQUAD_CROSS_LIMIT = 0.05;
+/** Two pods of the same type should agree within this fraction. */
+const POD_AGREE = 0.05;
+/** Within this fraction of a goBILDA preset, the note names the pod type. */
+const PRESET_MATCH = 0.02;
+
+/** OCTOQUAD's values are shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held, 11 §6). */
+export const OCTOQUAD_READ_ONLY_NOTE =
+  "Shown, not written: Kinetic has not checked these settings against Pedro Pathing's OctoQuadConfig on a robot yet. Set the pod directions and the ticks per unit in your code by hand.";
+/** The step's status until the held robot run (11 §6). */
+export const OCTOQUAD_NOT_HUB_TESTED = 'Not yet hub-tested with an OctoQuad.';
+/** The OctoQuad keeps the encoder directions it was last given; the test reads the counts through them. */
+export const OCTOQUAD_DIRECTION_NOTE =
+  'Kinetic reads the counts with the encoder directions the OctoQuad has now (your code may set them when it starts). REVERSE means flip the direction that pod has now.';
+
+/**
+ * Each pod's axis, direction, and ticks per inch from its ticks in the push forward and the push to the left (null:
+ * not pushed left), over the pushed distance, through push.ts podPush.  A pod follows the push it counted most in.
+ */
+export function octoQuadPods(forward: readonly number[], left: readonly number[] | null, distanceIn: number): OctoQuadPod[] {
+  return forward.map((f, i) => {
+    const l = left ? left[i] : NaN;
+    const af = finite(f) ? Math.abs(f) : 0;
+    const al = finite(l) ? Math.abs(l) : 0;
+    if (Math.max(af, al) <= POD_MOVED_TICKS) return { pod: i, axis: null, direction: null, ticksPerInch: NaN, crossTalk: NaN };
+    const axis = af >= al ? 'x' : 'y';
+    const push = podPush(axis === 'x' ? f : l, distanceIn);
+    const cross = axis === 'x' ? (left ? al / af : NaN) : af / al;
+    return { pod: i, axis, direction: push.reversed ? 'REVERSE' : 'FORWARD', ticksPerInch: push.ticksPerInch, crossTalk: cross };
+  });
+}
+
+/** The pod's name as Setup asks for it (parallel, then perpendicular), else its place in the list. */
+function podName(i: number, count: number): string {
+  if (count === 2) return i === 0 ? 'the parallel pod' : 'the perpendicular pod';
+  return `pod ${i + 1}`;
+}
+
+/** "close to goBILDA's 4-bar pod (505.3)" when a value is within 2% of a preset, else ''. */
+function presetWords(tpi: number): string {
+  const presets: [string, number][] = [
+    ['4-bar', GOBILDA_POD_TICKS_PER_IN.fourBar],
+    ['swing-arm', GOBILDA_POD_TICKS_PER_IN.swingArm],
+  ];
+  const hit = presets.find(([, v]) => Math.abs(tpi - v) / v <= PRESET_MATCH);
+  return hit ? ` That is within 2% of goBILDA's ${hit[0]} pod (${fmtValue(hit[1], 4)}).` : '';
+}
+
+/**
+ * OCTOQUAD (item 11 S43): the forward (x) pod and the strafe (y) pod, each with its direction and ticks per inch, over
+ * the tape distance when one was typed, else the lane distance the robot used.  Read-only: Pedro's OctoQuadConfig
+ * targets stay at phase 3 (no value to accept); `canon` keeps podDirection.x and podDirection.y (1 FORWARD, −1 REVERSE)
+ * and ticksPerInch.x and ticksPerInch.y for later.
+ */
+function analyzeOctoQuad(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
+  const v = run.values;
+  const count = num(v.podCount);
+  if (count === 0) {
+    return refused('OCTOQUAD', runFailed(run) ?? 'No OctoQuad pod channels were read. Name the parallel and perpendicular pod channels in Setup, then run it again.');
+  }
+  if (v.forwardDone !== true) {
+    return refused('OCTOQUAD', runFailed(run) ?? 'The push forward did not finish. Push the robot forward, hold it still for a moment, and run it again.');
+  }
+  const typed = num(ctx.typedDistanceIn);
+  const dist = typed > 0 ? typed : num(v.distanceIn);
+  if (!(dist > 0)) return refused('OCTOQUAD', 'Enter the distance you pushed the robot, in inches.');
+  const forward = nums(v.forwardPods);
+  const left = v.leftDone === true ? nums(v.leftPods) : null;
+  const pods = octoQuadPods(forward, left, dist);
+  const x = pods.find((p) => p.axis === 'x');
+  const y = pods.find((p) => p.axis === 'y');
+  if (!x && !y) return refused('OCTOQUAD', "No pod counted during the pushes. Check the OctoQuad's pod channels and cables in Setup.");
+  const notes: string[] = [];
+  const warnings: string[] = [];
+  const canon: Record<string, number> = {};
+  const n = forward.length;
+  for (const [p, word] of [
+    [x, 'forward (x)'],
+    [y, 'strafe (y)'],
+  ] as const) {
+    if (!p) continue;
+    const moving = p.axis === 'x' ? 'forward' : 'left';
+    const name = podName(p.pod, n);
+    notes.push(
+      `The ${word} pod is ${name}: ${p.direction} (it counted ${p.direction === 'FORWARD' ? 'up' : 'down'} moving ${moving}), ${fmtValue(p.ticksPerInch, 4)} ticks per inch.${presetWords(p.ticksPerInch)}`,
+    );
+    canon[`podDirection.${p.axis}`] = p.direction === 'REVERSE' ? -1 : 1;
+    canon[`ticksPerInch.${p.axis}`] = p.ticksPerInch;
+    if (finite(p.crossTalk) && p.crossTalk > OCTOQUAD_CROSS_LIMIT) {
+      warnings.push(
+        `The ${word} pod also counted ${fmtPct(p.crossTalk)} of its own push in the other push. Push straighter, along a wall or a tape, and run it again.`,
+      );
+    }
+    // Setup names the parallel pod first and the perpendicular pod last: a pod on the other axis means swapped channels.
+    if (n === 2 && ((p.axis === 'x' && p.pod !== 0) || (p.axis === 'y' && p.pod !== 1))) {
+      warnings.push(`The ${word} pod is ${name}. The parallel and perpendicular channels in Setup may be swapped.`);
+    }
+  }
+  // Without the push to the left a strafe pod cannot count, so only a run with both pushes flags a still pod.
+  for (const p of left ? pods : []) {
+    if (!p.axis) warnings.push(`${capitalize(podName(p.pod, n))} barely counted in either push. Check its channel number and cable.`);
+  }
+  const sameAxis = pods.filter((p) => p.axis === 'x').length > 1 || pods.filter((p) => p.axis === 'y').length > 1;
+  if (sameAxis) warnings.push('Two pods followed the same push. Check the pod channels in Setup.');
+  if (!left) {
+    if (v.lateral === true) warnings.push('The push to the left did not finish, so the strafe pod has no result. Run it again and push the robot to its left too.');
+    else notes.push('Only the push forward was measured, so the strafe pod has no result.');
+  } else if (!y) {
+    warnings.push('No pod followed the push to the left. Check the perpendicular pod channel in Setup.');
+  }
+  if (x && y && Math.abs(x.ticksPerInch - y.ticksPerInch) / Math.max(x.ticksPerInch, y.ticksPerInch) > POD_AGREE) {
+    warnings.push(
+      `The two pods read ${fmtValue(x.ticksPerInch, 4)} and ${fmtValue(y.ticksPerInch, 4)} ticks per inch. If they are the same type of pod, measure the distance and push again.`,
+    );
+  }
+  const poseIn = num(v.forwardPoseIn);
+  if (poseIn > 0) notes.push(`The OctoQuad's own localizer read ${fmtValue(poseIn, 4)} in for the push forward of ${fmtValue(dist, 4)} in.`);
+  notes.push(`Over ${fmtValue(dist, 4)} in ${typed > 0 ? '(your tape distance)' : '(the lane distance)'}.`);
+  notes.push(OCTOQUAD_DIRECTION_NOTE, OCTOQUAD_READ_ONLY_NOTE, OCTOQUAD_NOT_HUB_TESTED);
+  return analysis('OCTOQUAD', { values: [], produces: [], notes, warnings, canon });
+}
+
+function capitalize(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
 // ------------------------------------------------------------------------------------------------ entry
 
 /** BRAKE's guidance where it fails (item 7 S9 found it on the simulator's defaults). */
@@ -1390,12 +1746,46 @@ export const BRAKE_ROOM_HINT =
  * run again with it whenever it changes.  Never throws: a refusal says why in words.
  */
 export function analyzeRun(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  const a = analyzeTest(run, ctx, exclude);
+  return ctx.profile === 'rr05' ? withRr05Values(a, ctx) : a;
+}
+
+/**
+ * Road Runner 0.5.x keeps its own units (power, inches, LATERAL_MULTIPLIER), so its targets take the values rr05Values
+ * works out from this run's canonical values, plus the inches per tick accepted earlier for LATERAL_MULTIPLIER.  Only the
+ * targets this test measures (their measuredBy) are added.
+ */
+function withRr05Values(a: TestAnalysis, ctx: AnalyzeContext): TestAnalysis {
+  if (!a.ok) return a;
+  const known: Record<string, number> = {};
+  if (num(ctx.known?.inPerTick) > 0) known.inPerTick = num(ctx.known?.inPerTick);
+  const out = rr05Values({ ...known, ...a.canon }, { drive: ctx.drive });
+  // The feedforward in volts beside its power-unit value, so the two units are never mixed up.
+  const volts: Record<string, string | undefined> = {
+    [rr05ResultKey('DriveConstants.kStatic')]: finite(a.canon['kS.V']) ? `${fmtValue(a.canon['kS.V'], 3)} V at ${NOMINAL_VOLTS} V` : undefined,
+    [rr05ResultKey('DriveConstants.kV')]: finite(a.canon['kV.Vin']) ? `${fmtValue(a.canon['kV.Vin'], 4)} V per in/s at ${NOMINAL_VOLTS} V` : undefined,
+    [rr05ResultKey('DriveConstants.kA')]: finite(a.canon['kA.Vin2']) ? `${fmtValue(a.canon['kA.Vin2'], 4)} V per in/s² at ${NOMINAL_VOLTS} V` : undefined,
+  };
+  const values: MeasuredValue[] = [];
+  // Only the targets this robot has (their `when`: the dead-wheel geometry for three dead wheels, SampleMecanumDrive's
+  // values for mecanum).
+  for (const t of targetsFor(rr05Targets, { drive: ctx.drive, localizer: ctx.localizer ?? undefined })) {
+    const v = t.result ? out[t.result] : undefined;
+    if (v === undefined || !t.measuredBy?.includes(a.test)) continue;
+    const inches = volts[t.result as string];
+    values.push({ key: t.result as string, label: t.label ?? t.member, value: v, units: t.units, ...(inches ? { inches } : {}), estimator: t.suggestion ? KINETIC_SUGGEST : KINETIC, suggestion: t.suggestion || undefined });
+  }
+  if (values.length === 0) return a;
+  return { ...a, values: [...a.values, ...values], notes: a.notes.filter((n) => n !== NO_TARGET_NOTE) };
+}
+
+function analyzeTest(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
   try {
     const failed = runFailed(run);
     // A test the student ends with STOP may still have usable data (LOCALIZATION, OTOS hand turns, a partial ramp).
     const stopOk = run.test === 'LOCALIZATION' || run.test === 'OTOS' || run.test.startsWith('RAMP_');
     // These keep what finished before a stop (trials, passes, or pushes) and say why when nothing did.
-    const partialOk = run.test === 'BRAKE' || run.test === 'FEEDBACK' || run.test === 'PIDF_LOOP' || run.test === 'PREDICTIVE_BRAKE' || run.test === 'CENTRIPETAL';
+    const partialOk = run.test === 'BRAKE' || run.test === 'FEEDBACK' || run.test === 'PIDF_LOOP' || run.test === 'PREDICTIVE_BRAKE' || run.test === 'CENTRIPETAL' || run.test === 'OCTOQUAD';
     if (failed && !stopOk && !partialOk) return refused(run.test, failed);
     switch (run.test) {
       case 'IMU':
@@ -1442,6 +1832,8 @@ export function analyzeRun(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLik
         return analyzePidfLoop(run);
       case 'CENTRIPETAL':
         return analyzeCentripetal(run);
+      case 'OCTOQUAD':
+        return analyzeOctoQuad(run, ctx);
       default:
         return refused(run.test, 'This test has no result to accept in this version.');
     }

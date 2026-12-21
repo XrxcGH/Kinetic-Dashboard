@@ -3,8 +3,11 @@
 // switch for position types, the servo for servo positions, an optional feed device for a flywheel, and the motor model
 // from the catalog ("Other (type values)" keeps typed numbers, tagged typed).  Names come from the robot's live
 // configuration when it is connected (any name can still be typed); a device another mechanism already uses is warned,
-// never refused.  Directions are only a starting point here: the Check step confirms them on the robot.
-import { useEffect, useId, useState, type ReactNode } from 'react';
+// never refused.  Directions are only a starting point here: the Check step confirms them on the robot.  A servo may
+// have position feedback (an analog-feedback servo, item 11 S46): its feedback wire's analog input is named here.  In a
+// project made from the Kinetic starter template (item 9 S17c), the map's `hardware` names for a matching section
+// (`Lift.left`, `Lift.limit`, ...) are offered for the fields still empty, in one undoable edit.
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import catalogJson from '@shared/motorCatalog.json';
 import { nmToKgCm, parseMotorCatalog, type CatalogMotor } from '@shared/motorCatalog';
 import {
@@ -17,6 +20,9 @@ import {
   type Provenance,
 } from '../../mechanisms/types';
 import type { Issue } from '../../mechanisms/validate';
+import { templateDevices } from '../../mechanisms/templateWriter';
+import { useTemplateProject } from '../../lib/useTemplateProject';
+import { listText } from '../../lib/text';
 import { Icon } from '../../components/icons';
 
 /** The robot's configured devices by kind (null when not connected). */
@@ -88,9 +94,18 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
 
   const motorList = live ? (roller ? [...live.motors, ...live.crServos] : live.motors) : [];
   const listId = (what: string) => `${id}-${what}`;
+  const { project: template } = useTemplateProject();
+  const fromTemplate = templateDevices(name, k, template);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const applyTemplateNames = () => {
+    if (!fromTemplate?.patch) return;
+    onEdit(fromTemplate.patch);
+    // the offer closes once its fields are filled, so keyboard focus moves to the first device field, not the page
+    requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>('.mx-card input')?.focus());
+  };
 
   return (
-    <div className="mx-step-body" data-mech-body="devices">
+    <div className="mx-step-body" data-mech-body="devices" ref={bodyRef}>
       <div className="mx-body-head">
         <h2 className="mx-body-title">Devices</h2>
         <p className="mx-body-hint">
@@ -99,6 +114,23 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
             : 'Not connected: type the names from the robot configuration (Driver Station, Configure Robot). Kinetic checks them when the robot connects.'}
         </p>
       </div>
+
+      {fromTemplate?.patch && (
+        <>
+          <p className="mx-callout" data-mech-template-devices>
+            <Icon name="info" size={16} />
+            <span>
+              This project&rsquo;s starter template names the {fromTemplate.section.toLowerCase()}&rsquo;s{' '}
+              {fromTemplate.names.length === 1 ? 'device' : 'devices'} {listText(fromTemplate.names)}.
+            </span>
+          </p>
+          <div className="mx-actions">
+            <button type="button" className="btn small" onClick={applyTemplateNames} data-mech-template-use>
+              {fromTemplate.names.length === 1 ? 'Use this name' : 'Use these names'}
+            </button>
+          </div>
+        </>
+      )}
 
       <Datalist id={listId('motors')} names={motorList} />
       <Datalist id={listId('servos')} names={live?.servos ?? []} />
@@ -196,6 +228,38 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
             />
           </label>
           <Issues list={fieldIssues('servo')} />
+          <label className="mx-check" data-mech-feedback>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={k.hasFeedback === true}
+              aria-describedby={`${id}-feedback-note`}
+              onChange={(e) => onEdit({ hasFeedback: e.target.checked })}
+            />
+            <span>Has position feedback</span>
+          </label>
+          <p id={`${id}-feedback-note`} className="mx-note">
+            <span>
+              {k.hasFeedback
+                ? 'Its feedback wire reports where the servo really is, so the generated code checks the measured position against the target, like a turret.'
+                : 'Turn this on for a servo with a fourth wire (analog position feedback) plugged into an analog port.'}
+            </span>
+          </p>
+          {k.hasFeedback === true && (
+            <label className="mx-field mx-field-name">
+              <span>Feedback analog input</span>
+              <input
+                className="input small mono"
+                value={k.feedbackInput ?? ''}
+                spellCheck={false}
+                autoComplete="off"
+                data-mech-feedback-input
+                onChange={(e) => onEdit({ feedbackInput: e.target.value || null }, 'feedbackInput')}
+                onBlur={onEndGesture}
+              />
+            </label>
+          )}
+          <Issues list={fieldIssues('servoFeedback')} />
         </section>
       )}
 
