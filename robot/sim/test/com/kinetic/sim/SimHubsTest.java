@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -277,8 +278,16 @@ public class SimHubsTest {
             assertEquals(false, topic(p + "notResponding").value());
             assertEquals(Topic.STRING, topic(p + "bulkMode").type());
         }
+        // bulk reads are AUTO on every hub; with --faults the hubs after the Control Hub report OFF (the app's hint)
+        assertEquals("AUTO", topic("HW/" + CH + "/bulkMode").value());
+        assertEquals("AUTO", topic(h3 + "bulkMode").value());
+        assertFalse(h.bulkOff());
+        h.startWith(Collections.singletonList(KineticSim.SimHubs.HUB_WARNING));
+        h.sampleHubs(core, true);
+        assertTrue(h.bulkOff());
         assertEquals("AUTO", topic("HW/" + CH + "/bulkMode").value());
         assertEquals("OFF", topic(h3 + "bulkMode").value());
+        h.startWith(Collections.<String>emptyList());
 
         // a brownout lowers minInputV until the next INIT
         h.brownout = true;

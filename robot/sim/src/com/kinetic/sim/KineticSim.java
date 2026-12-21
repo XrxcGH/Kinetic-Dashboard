@@ -126,7 +126,8 @@ import java.util.zip.ZipOutputStream;
  * extra "Expansion Hub 3" and "Expansion Hub 4 (long name for layout checks)") report identity in the devices message
  * and {@code HW/<hub>/*} readings when the app's hardware monitor runs; the {@code Sim/Fault/*} toggles add a brownout,
  * an unresponsive hub, an over-current motor, old firmware, and a hub warning. --faults turns toggles on at start (all,
- * or a comma-separated list of their names), and then the brownout repeats. The OpMode loop calls
+ * or a comma-separated list of their names), and then the brownout repeats and the hubs after the Control Hub report
+ * bulk reads OFF (without it every hub reports AUTO). The OpMode loop calls
  * {@code Kinetic.loop()}; the "Sim/Loop delay ms" number adds jitter. {@code <storage>/FIRST/matchlogs} holds one
  * synthetic match log for the Logs page.
  *
@@ -151,7 +152,8 @@ import java.util.zip.ZipOutputStream;
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
  * another tool's server, so the fallback and the app's port probe can be tried on a laptop. --coexist reports these
- * tool ids in hello.coexist (each with the note "simulated"), for the app's "Running alongside" card.
+ * tool ids in hello.coexist (each with the note "simulated"), for the app's "Running alongside" card; without it the
+ * list is empty (the simulator runs no other tool).
  */
 public final class KineticSim {
     static final double DT = 0.02;
@@ -287,7 +289,21 @@ public final class KineticSim {
     double flywheelTps, targetTps, lastShotT, shotDip;
     int shots;
     boolean feeding, atSpeed, atSpeedNotified;
-    double battery = 13.1;
+    /** The demo battery's resting volts: a charged pack, steady while nothing runs. */
+    static final double BATTERY_REST_V = 12.9;
+    /** --low-battery: the resting volts of a tired pack, below the app's 12.6 V and the sim's 12.4 V low notice. */
+    static final double LOW_BATTERY_REST_V = 12.35;
+    /** How far the resting level falls per second of full load (load 1), and the lowest it falls to. */
+    static final double BATTERY_DRAIN_V_PER_S = 0.001, BATTERY_FLOOR_V = 12.2;
+    /** How far the battery sags per unit of load while the motors run (volts). */
+    static final double BATTERY_SAG_V = 0.35;
+    /** Below this resting level the sim sends its "Low battery" notice once. */
+    static final double LOW_BATTERY_NOTICE_V = 12.4;
+    /** The battery's resting volts before any drain (--low-battery sets {@link #LOW_BATTERY_REST_V}). */
+    double batteryRestV = BATTERY_REST_V;
+    /** Volts the resting level has drained so far, from the load the motors drew. */
+    double batteryDrainedV;
+    double battery = BATTERY_REST_V;
     boolean lowBatteryNotified;
     final List<String> recordedRows = new ArrayList<String>();
 
@@ -563,7 +579,7 @@ public final class KineticSim {
         int port = KineticCore.DEFAULT_PORT;
         int fallbackPort = KineticCore.FALLBACK_PORT;
         boolean portBusy = false;
-        List<String> coexist = null;
+        List<String> coexist = new ArrayList<String>(); // hello.coexist: none found, unless --coexist names some
         File source = null;
         File storage = new File("kinetic-sim-data");
         File examples = null;
@@ -585,6 +601,7 @@ public final class KineticSim {
         boolean headless = false, physicsFly = false;
         Double speedArg = null;
         // --- end m2-sim ---
+        boolean lowBattery = false;
         // --- i2-sim ---
         boolean interopDemo = false;
         // --- end i2-sim ---
@@ -635,6 +652,7 @@ public final class KineticSim {
                 }
             }
             // --- end m2-sim ---
+            else if (a.equals("--low-battery")) lowBattery = true;
             // --- p2-sim ---
             else if (a.equals("--season") && i + 1 < args.length) seasonArg = args[++i];
             else if (a.equals("--season-param") && i + 1 < args.length) {
@@ -696,6 +714,7 @@ public final class KineticSim {
                         // --- end v1-simll ---
                 );
                 System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
+                System.out.println("       [--low-battery]");
                 System.out.println("       [--season FILE|none] [--season-param NAME=VALUE]"); // --- p2-sim ---
                 System.out.println("       [--odometry-error off|calibrated|typical|rough]"); // --- v3-simodo ---
                 // --- p2-envsim ---
@@ -707,7 +726,7 @@ public final class KineticSim {
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
                         + " starts on the fallback port");
                 usage("--coexist IDS", "report these tool ids (comma-separated, for example"
-                        + " ftcDashboard,panels,nextFtc) in hello.coexist");
+                        + " ftcDashboard,panels,nextFtc) in hello.coexist (default: none)");
                 usage("--demo-gamepad", "start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad monitor"
                         + " shows moving demo input (the robot does not move)");
                 // --- m2-turret --- (the turret joins the mechanisms list)
@@ -737,7 +756,8 @@ public final class KineticSim {
                         + " with a long name (for layout checks)");
                 usage("--faults F", "turn fault toggles on at start: all, or a comma-separated list of "
                         + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
-                        + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
+                        + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s, and every hub after the Control Hub reports bulk"
+                        + " reads OFF (for UI audits)");
                 // --- v1-simcam ---
                 usage("--sim-camera", "adds the second camera below and allows --tag-layout (the Limelight always"
                         + " reports what the simulated camera, " + SimCamera.LIMELIGHT_3A + ", sees: frustum,"
@@ -764,6 +784,9 @@ public final class KineticSim {
                         + "\") in RUN_WITHOUT_ENCODER; adds the hood servo and " + PhysicsFlywheel.EXIT_SPEED + "; with"
                         + " --profile mechanisms the launcher gets the same load, so BURST shows speed dips");
                 // --- end m2-sim ---
+                usage("--low-battery", "the demo battery rests at " + LOW_BATTERY_REST_V + " V instead of "
+                        + BATTERY_REST_V + " V, so the low-battery notice and warnings show (it sags further under"
+                        + " load)");
                 // --- i2-sim ---
                 usage("--interop-demo", "add synthetic stand-ins for other FTC libraries, mirrored through Kinetic's"
                         + " adapters: an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay),"
@@ -862,6 +885,11 @@ public final class KineticSim {
                     + (sim.mechRig != null ? "; the launcher has the same load, so a BURST shows speed dips" : ""));
         }
         // --- end m2-sim ---
+        if (lowBattery) {
+            sim.batteryRestV = LOW_BATTERY_REST_V;
+            sim.battery = LOW_BATTERY_REST_V;
+            System.out.println("Low battery: the demo battery rests at " + LOW_BATTERY_REST_V + " V");
+        }
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
@@ -1662,6 +1690,13 @@ public final class KineticSim {
      * time constant scales with SIM_P_REF / kP. They equal the DemoConstants defaults.
      */
     static final double SIM_F_REF = 14.0, SIM_P_REF = 30.0;
+    /** Below this speed (ticks/s) an uncommanded flywheel has coasted to a stop and reads 0. */
+    static final double FLYWHEEL_STOPPED_TPS = 0.5;
+
+    /** The demo battery's resting volts now: its resting level less what the load drained, never below the floor. */
+    double restingBatteryVolts() {
+        return Math.max(BATTERY_FLOOR_V, batteryRestV - batteryDrainedV);
+    }
 
     void step(int tick) {
         // --- tpl-sim --- (the template robot steps on its own: none of the demo robot's behavior or topics)
@@ -1827,8 +1862,11 @@ public final class KineticSim {
             double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
             double ss = cmdTarget * ffScale;
             if (cmdTarget <= 1) tau = 1.2; // coasting down
-            flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
+            // noise only while the wheel is commanded; drawn every step, so a seeded run's later values do not shift
+            double flywheelNoise = rnd.nextGaussian();
+            flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + (cmdTarget > 0 ? flywheelNoise * 6 : 0);
             flywheelTps = Math.max(0, flywheelTps);
+            if (cmdTarget <= 0 && flywheelTps < FLYWHEEL_STOPPED_TPS) flywheelTps = 0; // coasted to a stop: reads 0
             atSpeed = atSpeed(flywheelTps, targetTps);
             boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
             if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
@@ -1865,16 +1903,19 @@ public final class KineticSim {
             mechanismStep(tester && active_, teleOp, mechTuning);
         }
 
-        // ---- battery: slow drain 13.1 -> 12.2 V over 15 minutes plus load sag
+        // ---- battery: steady at its resting level while nothing runs; under load it sags, and the resting level
+        // drains with the load drawn (BATTERY_DRAIN_V_PER_S per second at load 1) down to BATTERY_FLOOR_V
         double load = Math.abs(motors.get("flywheel")[0]) + (Math.abs(fl) + Math.abs(fr) + Math.abs(bl) + Math.abs(br)) / 4;
-        double trend = Math.max(12.2, 13.1 - 0.9 * now / 900.0);
-        battery = trend - 0.35 * load + rnd.nextGaussian() * 0.01;
+        batteryDrainedV += BATTERY_DRAIN_V_PER_S * load * DT;
+        double trend = restingBatteryVolts();
+        double batteryNoise = rnd.nextGaussian() * 0.01; // drawn every step, so later seeded values do not shift
+        battery = trend - BATTERY_SAG_V * load + (load > 0 ? batteryNoise : 0);
         if (driveTuning) battery = driveRig.plant.batteryVolts(); // the plant's battery, sagging with its motors
         if (mechRig != null) battery = mechRig.batteryVolts(); // the mechanism plants' battery, sagging with their motors
         // --- m2-sim --- (--physics-flywheel on the demo robot: the flywheel's battery, sagging with its motor)
         if (physicsFlywheel != null && mechRig == null && !driveTuning) battery = physicsFlywheel.batteryVolts();
         // the mechanisms profile's battery does not drain: no low-battery warning there
-        if (trend < 12.4 && mechRig == null && !lowBatteryNotified) {
+        if (trend < LOW_BATTERY_NOTICE_V && mechRig == null && !lowBatteryNotified) {
             lowBatteryNotified = true;
             Kinetic.notify("warn", "Low battery", String.format(Locale.US, "%.2f V: swap the battery before the next match",
                     battery));
@@ -2196,8 +2237,10 @@ public final class KineticSim {
         llRangeTopic = Kinetic.topic("Limelight/rangeIn").role(KineticRoles.TARGET_RANGE).group("Limelight").units("in");
         // tag ids stay a string[] (as before, and as older robot code publishes them); the vision builder would send numbers
         llTagsTopic = Kinetic.topic("Limelight/tags").role(KineticRoles.TAG_IDS).group("Limelight");
-        odometry = Kinetic.odometry("Robot").publishHeading(false); // the heading keeps its old name, Drive/HeadingDeg
-        headingTopic = Kinetic.topic("Drive/HeadingDeg").role(KineticRoles.HEADING).group("Robot").units("deg");
+        // "Robot/HeadingDeg" (role heading) from the odometry builder, matching Field/Robot; the older name,
+        // Drive/HeadingDeg, is still published (the true heading) for saved layouts, with no role
+        odometry = Kinetic.odometry("Robot").publishHeading(true);
+        headingTopic = Kinetic.topic("Drive/HeadingDeg").group("Robot").units("deg");
         drive = Kinetic.drive("Drive").velocityUnits("ticks/s");
         shooterRangeTopic = Kinetic.topic("Shooter/RangeIn").role(KineticRoles.TARGET_RANGE).group("Shooter").units("in");
         shotsTopic = Kinetic.topic("Shooter/Shots").group("Shooter");
@@ -2720,7 +2763,7 @@ public final class KineticSim {
             }
             String tagIds = ids.length == 0 ? "" : ids.length == 1 ? "tag " + ids[0]
                     : ids.length + " tags (" + lo + "-" + hi + ")";
-            add(items, caps, "Limelight", ids.length > 0 ? String.format(Locale.US, "%s, tx %.1f, range %.1f in",
+            add(items, caps, "Limelight", ids.length > 0 ? String.format(Locale.US, "%s, tx %.1f, goal %.1f in",
                     tagIds, llTx, range) : "no tag (odometry only)", null);
             add(items, caps, "Frame", alliance, null);
             add(items, caps, "Pose", String.format(Locale.US, "(%.1f, %.1f, %.0f deg)", poseX, poseY,
@@ -2856,9 +2899,9 @@ public final class KineticSim {
      * <p>Model, recomputed every sim step by {@link #tick} on the sim thread: a hub's current is the sum of its motors'
      * currents ({@link #motorAmps}); its input is the battery model minus {@link #HUB_WIRE_OHMS} times that current; the
      * 5 V rail reads 5.0 V; the temperature rises slowly toward ambient plus a share of the current; bulk caching is
-     * {@code AUTO} on the Control Hub and {@code OFF} on the others (so the app's hint shows). The monitor thread only
-     * reads the snapshot {@link #readings}, and the running minimum input since INIT is kept from the published readings,
-     * as on a robot.
+     * {@code AUTO} on every hub, or with --faults {@code OFF} on every hub after the Control Hub ({@link #bulkOff}, so
+     * the app's hint shows). The monitor thread only reads the snapshot {@link #readings}, and the running minimum input
+     * since INIT is kept from the published readings, as on a robot.
      *
      * <p>Fault toggles (read on the sim thread every step): {@code brownout} drops the fault hub's input to
      * {@link #BROWNOUT_V} for {@link #BROWNOUT_SEC} (once per switch-on; with --faults it repeats every
@@ -2956,7 +2999,12 @@ public final class KineticSim {
             descriptions[4] = "Adds a made-up hub warning to Robot/HubWarnings.";
         }
 
-        /** --faults: these toggles start on, and the brownout repeats. */
+        /** With --faults, every hub after the Control Hub reports bulk caching {@code OFF} (else all are AUTO). */
+        boolean bulkOff() {
+            return !startOn.isEmpty();
+        }
+
+        /** --faults: these toggles start on, the brownout repeats, and the later hubs report bulk reads OFF. */
         void startWith(List<String> faults) {
             startOn = Collections.unmodifiableList(new ArrayList<String>(faults));
             repeatBrownout = !faults.isEmpty();
@@ -3142,7 +3190,7 @@ public final class KineticSim {
                 put(c, hub, p + "gpioA", row[GPIO], "A");
                 put(c, hub, p + "i2cA", row[I2C], "A");
                 put(c, hub, p + "tempC", row[TEMP], "°C");
-                c.putHardware(p + "bulkMode", Topic.STRING, i == 0 ? "AUTO" : "OFF", meta(hub, ""));
+                c.putHardware(p + "bulkMode", Topic.STRING, i == 0 || !bulkOff() ? "AUTO" : "OFF", meta(hub, ""));
             }
         }
 
