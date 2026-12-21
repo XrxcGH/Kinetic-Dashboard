@@ -348,9 +348,11 @@ const posNum = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  * The lengths the robot turns wheel or pod travel into a heading with when the IMU cannot be read (FtcDriveIO odometry):
  *  - `turnDiameterIn`, twice the turn radius r. Each side of an in-place turn travels ω × r, so right − left travel =
  *    ω × 2r. From the measured turn radius when RAMP_ANGULAR ran (`turnRadiusIn`, any profile); else from the track
- *    width in the profile's own meaning: Road Runner turns a mecanum wheel at ω × trackWidth (2r = 2 × trackWidth) and a
- *    tank wheel at ω × trackWidth / 2 (2r = trackWidth); Kinetic turns mecanum at ω × (trackWidth + wheelbase) / 2
- *    (2r = trackWidth + wheelbase, so it needs the project's wheelbase) and tank at ω × trackWidth / 2 (2r = trackWidth).
+ *    width in the profile's own meaning: Road Runner (1.0 and 0.5.x) turns a mecanum or X-drive wheel at ω × trackWidth
+ *    (2r = 2 × trackWidth) and a tank wheel at ω × trackWidth / 2 (2r = trackWidth); Kinetic turns mecanum at
+ *    ω × (trackWidth + wheelbase) / 2 (2r = trackWidth + wheelbase), an X-drive about its half diagonal
+ *    (KineticProject.effectiveRadiusIn, analyze.ts RAMP_ANGULAR: 2r = √(trackWidth² + wheelbase²)), both needing the
+ *    project's wheelbase, and tank at ω × trackWidth / 2 (2r = trackWidth).
  *  - `parSeparationIn`, three dead wheels only: the parallel pods' lateral separation (`known.parSeparationIn`, from
  *    the team's pod positions or RAMP_ANGULAR).
  * A length the app does not know is left out (the robot then keeps the heading still until the IMU reads).
@@ -367,9 +369,10 @@ export function headingLengths(
   const tw = known.trackWidthIn;
   if (posNum(r)) out.turnDiameterIn = 2 * r;
   else if (posNum(tw)) {
-    if (profile === 'rr1') out.turnDiameterIn = tank ? tw : 2 * tw;
+    const wb = known.wheelbaseIn;
+    if (profile === 'rr1' || profile === 'rr05') out.turnDiameterIn = tank ? tw : 2 * tw;
     else if (tank) out.turnDiameterIn = tw;
-    else if (posNum(known.wheelbaseIn)) out.turnDiameterIn = tw + known.wheelbaseIn;
+    else if (posNum(wb)) out.turnDiameterIn = drive === 'xdrive' ? Math.hypot(tw, wb) : tw + wb;
   }
   if (localizer === 'deadWheels3' && posNum(known.parSeparationIn)) out.parSeparationIn = known.parSeparationIn;
   return out;
