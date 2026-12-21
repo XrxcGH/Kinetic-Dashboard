@@ -171,6 +171,18 @@ test('an arm with a narrow angle range does not name kG', () => {
   }
 });
 
+test('a gain off by more than 5% with an unclear sign is not checked, so it never reads as within 5%', () => {
+  const s = simulate(fly(FLY), 'velocity', flyVolts(7), { seconds: 8, seed: 3, noise: 150 });
+  const r = plantBias(s, 'velocity', fly(FLY));
+  assert.equal(r.ok, true, r.reason ?? '');
+  assert.deepEqual(r.named, []);
+  const ks = r.notIdentifiable.find((x) => x.gain === 'kS');
+  assert.ok(ks, JSON.stringify(r));
+  assert.match(ks.reason, /too noisy/);
+  assert.equal(ks.howToFix, 'Record a longer run to check kS.');
+  assert.ok(!r.agree.includes('kS'));
+});
+
 test('too little motion refuses and lists every gain with a fix', () => {
   const s = simulate(fly(FLY), 'velocity', () => 0, { seconds: 3, seed: 1 });
   const r = plantBias(s, 'velocity', fly(FLY));

@@ -21,8 +21,10 @@
 //   Any column that moves with the others (variance inflation over MAX_VIF) is not named, with its partner said; a
 //   column that makes the fit singular is dropped.
 // A gain is named when its correction is at least MIN_NAME_PERCENT of the gain and SIGN_Z standard errors from zero, so
-// its sign is clear. All thresholds are Kinetic design values. No WPILib code is used (WPILib's DCMotorBiasEstimator is
-// an online observer; this is an offline least-squares fit). Pure module (no React, no store), tested in node.
+// its sign is clear; one at least MIN_NAME_PERCENT off whose sign is not clear is listed as too noisy to check, so
+// ALL_AGREE ("within 5%") stays true. All thresholds are Kinetic design values. No WPILib code is used (WPILib's
+// DCMotorBiasEstimator is an online observer; this is an offline least-squares fit). Pure module (no React, no store),
+// tested in node.
 import { olsFit } from './characterize/fit.ts';
 import { MIN_VELOCITY_WINDOW_S, differenceWindow, velocityFromPosition } from './characterize/derivative.ts';
 import { noiseFloor, windowAverage } from './characterize/preprocess.ts';
@@ -95,7 +97,7 @@ export interface PlantBiasResult {
   reason: string | null;
   named: BiasNamed[];
   notIdentifiable: BiasNotIdentifiable[];
-  /** Gains checked and found within MIN_NAME_PERCENT (or not clearly off). */
+  /** Gains checked and found within MIN_NAME_PERCENT. */
   agree: ModelGainName[];
   /** Windows fit. */
   rows: number;
@@ -481,6 +483,9 @@ export function plantBias(series: PlantSeries, kind: PlantKind, m: PlantModel, o
     if (rel >= MIN_NAME_PERCENT && clear) {
       const percent = k > 0 && suggested > 0 ? (100 * (k - suggested)) / suggested : null;
       named.push({ gain: c.key, percent, direction: delta < 0 ? 'high' : 'low', suggested, stdErr: se });
+    } else if (rel >= MIN_NAME_PERCENT) {
+      // Off by more than MIN_NAME_PERCENT, but its sign is not clear: not "within" it (ALL_AGREE), so not checked.
+      mark(c.key, `The recording is too noisy to tell whether ${c.key} is off.`, `Record a longer run to check ${c.key}.`);
     } else agree.push(c.key);
   });
   const order = (g: ModelGainName) => gains.indexOf(g);
