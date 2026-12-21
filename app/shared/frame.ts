@@ -22,8 +22,11 @@
 /** A length unit for field geometry. */
 export type LengthUnit = 'in' | 'm';
 
-/** The frame ids Kinetic knows: `pedro` and `ftc` (FTC fields), `wpilib-blue` (FRC fields). */
-export type FrameId = 'pedro' | 'ftc' | 'wpilib-blue';
+/**
+ * The frame ids Kinetic knows: `pedro` and `ftc` (FTC fields), `wpilib-blue` (WPILib 2026 and earlier, PathPlanner,
+ * Choreo, and Limelight's `botpose_wpiblue`), and `wpilib-center` (WPILib 2027 and later, FRC-S0A-RESEARCH F-2).
+ */
+export type FrameId = 'pedro' | 'ftc' | 'wpilib-blue' | 'wpilib-center';
 
 /** Where a frame's origin is on the field. */
 export type FrameOrigin = 'red-audience-corner' | 'field-center' | 'blue-wall-corner';
@@ -41,7 +44,8 @@ export interface FrameSpec {
 
 /**
  * The built-in frames. `pedro` and `ftc` match `field/routePlan.ts` (the conversions live there); `wpilib-blue` is the
- * WPILib and PathPlanner field frame (FRC-SPEC §3.8; checked for each season in S0a and S0b).
+ * WPILib 2026 and PathPlanner field frame, and `wpilib-center` the WPILib 2027 one (`convertWpilibPose` moves poses
+ * between them; FRC-SPEC §3.8; checked for each season in S0a and S0b).
  */
 export const FRAME_SPECS: Readonly<Record<FrameId, FrameSpec>> = Object.freeze({
   pedro: Object.freeze({
@@ -65,10 +69,17 @@ export const FRAME_SPECS: Readonly<Record<FrameId, FrameSpec>> = Object.freeze({
     axes: Object.freeze({ x: 'from the blue alliance wall toward red', y: 'left, seen from the blue alliance wall' }),
     rotation: 'ccw',
   }),
+  'wpilib-center': Object.freeze({
+    id: 'wpilib-center',
+    unit: 'm',
+    origin: 'field-center',
+    axes: Object.freeze({ x: 'from the red alliance wall toward blue', y: 'left, seen facing the blue alliance wall' }),
+    rotation: 'ccw',
+  }),
 } satisfies Record<FrameId, FrameSpec>);
 
 /** Every frame id, in a stable order. */
-export const FRAME_IDS: readonly FrameId[] = Object.freeze(['pedro', 'ftc', 'wpilib-blue'] as FrameId[]);
+export const FRAME_IDS: readonly FrameId[] = Object.freeze(['pedro', 'ftc', 'wpilib-blue', 'wpilib-center'] as FrameId[]);
 
 /** True for a frame id Kinetic knows. */
 export function isFrameId(v: unknown): v is FrameId {
@@ -92,4 +103,62 @@ export function lengthFactor(from: LengthUnit, to: LengthUnit): number {
 /** A length converted between units. */
 export function convertLength(value: number, from: LengthUnit, to: LengthUnit): number {
   return from === to ? value : value * lengthFactor(from, to);
+}
+
+/**
+ * The topic a WPILib robot publishes once to name the frame of every pose it logs or publishes (Q-S0a-1, decided
+ * 2026-12-20; the robot template publishes `wpilib-blue-corner` there). It is part of the template's contracts, not a
+ * protocol version.
+ */
+export const FIELD_FRAME_TOPIC = '/Kinetic/FieldFrame';
+
+/** The values a robot may publish on `FIELD_FRAME_TOPIC`, and the frame each one names. */
+export const FIELD_FRAME_MARKERS: Readonly<Record<string, FrameId>> = Object.freeze({ 'wpilib-blue-corner': 'wpilib-blue' });
+
+/** The first WPILib year whose fields load with the origin at field center (FRC-S0A-RESEARCH F-2). */
+export const WPILIB_CENTER_ORIGIN_YEAR = 2027;
+
+/** The frame a WPILib robot's poses are in, and how Kinetic knows it. */
+export interface RobotFieldFrame {
+  frame: FrameId;
+  /** `marker` when the robot named its frame on `FIELD_FRAME_TOPIC`; `year` when Kinetic used the WPILib year's default. */
+  from: 'marker' | 'year';
+  /** A value on `FIELD_FRAME_TOPIC` that Kinetic does not know (the year's default is used instead). */
+  unknownMarker?: string;
+}
+
+/**
+ * The frame of a WPILib robot's poses: the frame its `FIELD_FRAME_TOPIC` marker names, else the WPILib year's own
+ * default (`wpilib-center` from 2027, `wpilib-blue` before). The marker always wins over the year, so a 2027 robot that
+ * moves its origin back to the blue corner is drawn where it is.
+ */
+export function robotFieldFrame(marker: unknown, wpilibYear: number): RobotFieldFrame {
+  const byYear: FrameId = wpilibYear >= WPILIB_CENTER_ORIGIN_YEAR ? 'wpilib-center' : 'wpilib-blue';
+  if (typeof marker !== 'string' || marker.trim() === '') return { frame: byYear, from: 'year' };
+  const value = marker.trim();
+  const named = Object.prototype.hasOwnProperty.call(FIELD_FRAME_MARKERS, value) ? FIELD_FRAME_MARKERS[value] : undefined;
+  return named ? { frame: named, from: 'marker' } : { frame: byYear, from: 'year', unknownMarker: value };
+}
+
+/** A WPILib field pose: meters, and a heading in radians. */
+export interface WpilibPose {
+  x: number;
+  y: number;
+  heading: number;
+}
+
+/** A WPILib frame id (meters on an FRC-style field). */
+export type WpilibFrameId = 'wpilib-blue' | 'wpilib-center';
+
+/**
+ * A pose moved between the WPILib frames on a field `length` by `width` meters. The center frame is the blue-corner
+ * frame moved to field center and turned 180 degrees, so the same formula works both ways. The heading stays in
+ * (-pi, pi].
+ */
+export function convertWpilibPose(pose: WpilibPose, from: WpilibFrameId, to: WpilibFrameId, length: number, width: number): WpilibPose {
+  if (from === to) return { ...pose };
+  let heading = pose.heading + Math.PI;
+  heading = Math.atan2(Math.sin(heading), Math.cos(heading));
+  if (heading === -Math.PI) heading = Math.PI;
+  return { x: length / 2 - pose.x, y: width / 2 - pose.y, heading };
 }
