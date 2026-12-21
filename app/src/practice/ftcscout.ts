@@ -380,6 +380,11 @@ export function statsHaveData(s: SeasonStats | null): boolean {
   return !!s && parts(s).some((p) => p.value !== null);
 }
 
+/** True when a part that failed this time still shows data from an earlier fetch (a failed Refresh). */
+export function statsKept(s: SeasonStats | null): boolean {
+  return !!s && parts(s).some((p) => p.error !== null && p.value !== null);
+}
+
 /** The oldest fetch time of the data shown (what "Fetched <time>" names), or null. */
 export function statsFetchedAt(s: SeasonStats | null): number | null {
   const times = s ? parts(s).map((p) => (p.value !== null ? p.fetchedAt : null)).filter((t): t is number => t !== null) : [];

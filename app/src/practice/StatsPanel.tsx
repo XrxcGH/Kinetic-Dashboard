@@ -30,6 +30,7 @@ import {
   statsErrors,
   statsFetchedAt,
   statsHaveData,
+  statsKept,
   statsOffline,
   type ScoutQuickStat,
   type SeasonStats,
@@ -162,7 +163,7 @@ export function StatsPanel({ pack }: { pack: SeasonPack | null }) {
                   <Icon name="alert" size={14} /> {e}
                 </p>
               ))}
-              {hasData && fetchedAt !== null && <p className="pm-item-note">{`Still showing the numbers fetched ${fetchedWords(fetchedAt)}.`}</p>}
+              {statsKept(stats) && fetchedAt !== null && <p className="pm-item-note">{`Still showing the numbers fetched ${fetchedWords(fetchedAt)}.`}</p>}
             </div>
           )}
           {stats && hasData && (

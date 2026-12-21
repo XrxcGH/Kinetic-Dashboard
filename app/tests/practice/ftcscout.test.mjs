@@ -263,6 +263,7 @@ test('offline: every part says so, nothing to show', async () => {
   assert.equal(F.statsHaveData(r.stats), false);
   assert.deepEqual(F.statsErrors(r.stats), [offline.error], 'the same sentence once');
   assert.equal(F.statsFetchedAt(r.stats), null);
+  assert.equal(F.statsKept(r.stats), false, 'nothing kept on a first Load');
 });
 
 test('a failed Refresh keeps the last loaded data next to the error', async () => {
@@ -282,6 +283,8 @@ test('a failed Refresh keeps the last loaded data next to the error', async () =
   assert.equal(F.statsOffline(s), false, 'one part answered');
   assert.deepEqual(F.statsErrors(s), [offline.error, F.SCOUT_TEXT.gqlErrors]);
   assert.equal(F.statsFetchedAt(s), 1_000_000);
+  assert.ok(F.statsKept(s), 'a failed part still shows its earlier data');
+  assert.equal(F.statsKept(first.stats), false);
 
   const thrown = await F.loadSeasonStats(fakeFetcher({ events: new Error('bridge gone'), quick: ok(quickBody), matches: ok(matchesBody) }), {
     pack: testPack(),
