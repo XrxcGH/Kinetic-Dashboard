@@ -286,6 +286,9 @@
     "app/src/pages/vision/AccuracyTest.tsx": {
       "FTC": 1
     },
+    "app/src/pages/vision/CalibrationCheck.tsx": {
+      "Control Hub": 2
+    },
     "app/src/pages/vision/StreamCard.tsx": {
       "OpMode": 1
     },
