@@ -44,7 +44,8 @@ export interface FrameSpec {
 
 /**
  * The built-in frames. `pedro` and `ftc` match `field/routePlan.ts` (the conversions live there); `wpilib-blue` is the
- * WPILib and PathPlanner field frame (FRC-SPEC §3.8; checked for each season in S0a and S0b).
+ * WPILib 2026 and PathPlanner field frame, and `wpilib-center` the WPILib 2027 one (`convertWpilibPose` moves poses
+ * between them; FRC-SPEC §3.8; checked for each season in S0a and S0b).
  */
 export const FRAME_SPECS: Readonly<Record<FrameId, FrameSpec>> = Object.freeze({
   pedro: Object.freeze({
