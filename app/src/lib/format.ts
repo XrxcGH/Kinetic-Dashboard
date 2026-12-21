@@ -19,6 +19,29 @@ export function formatNumber(n: number, precision?: number): string {
   return n.toFixed(4);
 }
 
+/**
+ * Decimal places for a chart legend's live value by its units (audit L43, Q7d), so a legend matches the readouts and
+ * does not change width with magnitude: counts, ticks/s, and rpm get 0; deg, in, ms, and % get 1; V, A, and s get 2.
+ * Other or no units: undefined (formatNumber's automatic decimals).
+ */
+export function legendDecimals(units: string | null | undefined): number | undefined {
+  const u = (units ?? '').trim().toLowerCase().replace(/^\((.*)\)$/, '$1').trim();
+  if (!u) return undefined;
+  return LEGEND_DECIMALS[u];
+}
+
+const LEGEND_DECIMALS: Readonly<Record<string, number>> = {
+  'ticks/s': 0, 'ticks/sec': 0, tps: 0, ticks: 0, rpm: 0, count: 0, counts: 0,
+  deg: 1, '°': 1, degrees: 1, in: 1, inch: 1, inches: 1, ms: 1, '%': 1,
+  v: 2, volts: 2, a: 2, amps: 2, s: 2, sec: 2,
+};
+
+/** The units in a chart line's label ("Measured (ticks/s)" -> "ticks/s"), or null. */
+export function unitsInLabel(label: string | null | undefined): string | null {
+  const m = /\(([^()]+)\)\s*$/.exec(label ?? '');
+  return m ? m[1].trim() : null;
+}
+
 /** Any topic value as display text. */
 export function formatValue(v: unknown, fmt: NumberFormat = {}): string {
   if (v === undefined) return '';

@@ -6,6 +6,7 @@
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '../../shared/protocol.ts';
 import {
   BATTERY_LOW,
+  BATTERY_TEXT,
   BATTERY_WARN,
   BROWNOUT_V,
   HUB_FIRMWARE_FLOOR,
@@ -174,10 +175,12 @@ export function hubVerdict(row: HubRow, opRunning: boolean, brownoutAt?: number 
     return { id: 'brownout', icon: '✕', text: `Possible brownout${at}`, tone: 'err' };
   }
   if (v == null) return { id: 'noReading', icon: '–', text: 'No reading', tone: 'off' };
-  if (opRunning) return { id: 'underLoad', icon: '•', text: 'Under load', tone: 'off' };
-  if (v < BATTERY_LOW) return { id: 'low', icon: '✕', text: 'Low: charge it', tone: 'err' };
-  if (v < BATTERY_WARN) return { id: 'gettingLow', icon: '!', text: 'Getting low', tone: 'warn' };
-  return { id: 'good', icon: '✓', text: 'Good', tone: 'ok' };
+  // The words of BATTERY_TEXT; a hub verdict stays raw (no hysteresis), with its input printed to two decimals.
+  const t = (id: HubVerdict['id'], k: keyof typeof BATTERY_TEXT): HubVerdict => ({ id, icon: BATTERY_TEXT[k].icon, text: BATTERY_TEXT[k].word, tone: BATTERY_TEXT[k].tone });
+  if (opRunning) return t('underLoad', 'load');
+  if (v < BATTERY_LOW) return t('low', 'low');
+  if (v < BATTERY_WARN) return t('gettingLow', 'warn');
+  return t('good', 'good');
 }
 
 /** The input-voltage gap between hubs: lowest and highest responding hub with a reading; null with fewer than two. */

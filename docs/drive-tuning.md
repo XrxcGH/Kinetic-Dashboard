@@ -8,7 +8,7 @@ Drive Tuning is a practice and pit tool. It sends nothing in competition mode, a
 
 - The Kinetic robot library that ships with this app, deployed to the robot. It adds the OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic"). Tests run only while that OpMode is in INIT or running; the page has an **INIT** button for it.
 - The desktop app and your project folder, to read and write your code. In a web browser you can still pick a drive library, run tests, and update values on the robot.
-- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable.
+- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable. From 12.5 V up to 12.6 V the battery is **OK for tests**, though below the 12.6 V the rest of Kinetic calls **Good** for a match.
 - Clear floor space (each test says how much) and a tape measure for the push tests. Keep the Driver Hub in your hand while tests run; a gamepad registered on the Driver Station lets you start and stop tests from the robot (see [Working alone](#working-alone)).
 
 To try it without a robot, run the simulator with its drive robot (`--profile drive`; see **Simulator** in the Kinetic repository's `robot/README.md`).

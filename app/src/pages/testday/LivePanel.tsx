@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
-import { BATTERY, batteryLevel, useBatteryVolts } from '../../robot/selectors';
+import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
+import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
@@ -93,7 +94,7 @@ export function LivePanel() {
   const status = useRobot((s) => s.status);
   const state = useRobot((s) => s.opModeState);
   const tel = useRobot((s) => s.telemetry);
-  const battery = useBatteryVolts();
+  const battery = useBatteryStatus();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
   const [busy, setBusy] = useState(false);
@@ -118,10 +119,13 @@ export function LivePanel() {
           <span className={`dot ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'err'}`} />
           {status === 'connected' ? 'Connected' : isConnecting(status) ? 'Connecting…' : 'Not connected'}
         </span>
-        {typeof battery === 'number' && (
-          <span className={`badge mono ${BATTERY[batteryLevel(battery)].badge}`} title="Battery voltage">
-            {batteryLevel(battery) === 'low' ? '! ' : ''}
-            {battery.toFixed(2)} V
+        {battery && (
+          // The app's one battery level (the status bar and the Battery card agree); while an OpMode runs, a neutral
+          // "under load" badge, red only at a brownout.
+          <span className={`badge ${BATTERY_TEXT[battery.status].tone}`} title={`Battery ${formatVolts(battery.volts)} (${BATTERY_TEXT[battery.status].word})`}>
+            <span aria-hidden>{BATTERY_TEXT[battery.status].icon}</span> <span className="mono">{formatVolts(battery.volts)}</span>
+            {battery.status === 'load' ? ' under load' : ''}
+            {battery.status !== 'load' && <span className="sr-only">, {BATTERY_TEXT[battery.status].word}</span>}
           </span>
         )}
       </div>
