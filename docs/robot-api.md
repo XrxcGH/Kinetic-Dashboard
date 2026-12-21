@@ -683,6 +683,7 @@ Each loop it reads the position and velocity in ticks and converts them with `ti
 | `pid(kP, kI, kD)`, `feedforward(kS, kV, kA, kG)` | Sets the feedback or the feedforward gains. |
 | `gravity(Gravity.NONE / STATIC / COSINE)` | No gravity term (turrets, flywheels, rollers); a constant kG (a lift); or kG × cos θ of the measured angle (an arm). |
 | `cosineZero(horizontalPosition, unitsPerRadian)` | For `COSINE`: the reading with the arm level and pointing forward, and the units per radian (`180 / Math.PI` for degrees). Until it is called, `COSINE` adds kG at every angle. |
+| `gravityAngleOffset(radians)` | For `COSINE` on a wrist mounted on an arm: the arm's angle from level, passed every loop, so the term is kG × cos(θ + offset). Default 0. |
 | `staticSign(StaticSign.VELOCITY / ERROR)`, `staticDeadband(d)` | What kS follows (the reference velocity, the default, or the error), and the band below which kS is 0 so a mechanism holding still does not chatter. |
 | `kP()` … `kG()`, `gravity()`, `staticSign()` | Read them back. |
 | `feedforwardVolts(measuredPosition, velocityRef, accelRef, error)` | kS × sign + kV × velocity + kA × acceleration + gravity. |
