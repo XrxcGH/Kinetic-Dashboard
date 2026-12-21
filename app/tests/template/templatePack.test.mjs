@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { readZip } from '../../electron/lib/zip.ts';
 import { loadTemplateTargetMap } from '../../src/tuning/drive/targetMap.ts';
 import { parseChecklist } from '../../src/pages/testday/parse.ts';
-import { TEMPLATE_INFO_FILE, TEMPLATE_ZIP } from '../../scripts/template-pack.mjs';
+import { EXCLUDED, TEMPLATE_INFO_FILE, TEMPLATE_ZIP } from '../../scripts/template-pack.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.join(APP, '..');
@@ -57,6 +57,22 @@ test('the zip leaves out the library and kinetic.gradle (C5), and holds no CAD f
   }
   // TeamCode/build.gradle still applies kinetic.gradle, which installLib brings with the library.
   assert.match(files.get('TeamCode/build.gradle').read().toString('utf8'), /apply from: 'kinetic\.gradle'/);
+});
+
+test('the zip leaves out every EXCLUDED path, which lists the library and the template repository\'s contributor files', () => {
+  for (const p of [
+    'TeamCode/src/main/java/com/kinetic',
+    'TeamCode/kinetic.gradle',
+    'CONTRIBUTING.md',
+    'CODE_OF_CONDUCT.md',
+    'SECURITY.md',
+    '.github/workflows/dco.yml',
+  ]) {
+    assert.ok(EXCLUDED.includes(p), `EXCLUDED lists ${p}`);
+  }
+  for (const e of entries) {
+    for (const p of EXCLUDED) assert.ok(e.name !== p && !e.name.startsWith(`${p}/`), `${e.name} is under the excluded ${p}`);
+  }
 });
 
 test('templateInfo.json: both copies are the same bytes, with the zip sha256 and the manifest template block', () => {

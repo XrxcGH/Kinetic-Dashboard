@@ -4,7 +4,8 @@
 // pinned commit of the Kinetic FTC Template repo.  It only reads that repo (git archive, git show, git rev-parse): it
 // never reads or changes its working tree.
 //   app/resources/template/kinetic-ftc-template.zip   git archive of the commit, minus the library (C5):
-//                                                      TeamCode/src/main/java/com/kinetic/ and TeamCode/kinetic.gradle
+//                                                      TeamCode/src/main/java/com/kinetic/ and TeamCode/kinetic.gradle,
+//                                                      and the repository's contributor files (EXCLUDED)
 //   app/resources/template/templateInfo.json           {name, version, commit, kineticVersion, sha256}; packaged builds
 //   app/shared/templateInfo.json                       read it next to the zip, development reads app/shared/ (same bytes)
 //   robot/sim/assets/template/kinetic/**               fixtures: the template's kinetic.project.json, layout.json,
@@ -31,8 +32,18 @@ export const TEMPLATE_REPO_NAME = 'Kinetic-FTC-Template';
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';
 export const MAX_ZIP_BYTES = 5 * 1024 * 1024;
-/** Left out of the zip (C5): New project runs installLib, so the library always equals the app's. */
-export const EXCLUDED = ['TeamCode/src/main/java/com/kinetic', 'TeamCode/kinetic.gradle'];
+/**
+ * Left out of the zip.  The library (C5): New project runs installLib, so the library always equals the app's.  The
+ * template repository's contributor files and its DCO check: they are about contributing to Kinetic, not a team's robot.
+ */
+export const EXCLUDED = [
+  'TeamCode/src/main/java/com/kinetic',
+  'TeamCode/kinetic.gradle',
+  'CONTRIBUTING.md',
+  'CODE_OF_CONDUCT.md',
+  'SECURITY.md',
+  '.github/workflows/dco.yml',
+];
 /** CAD files never go in the template (field and robot models are large, and the field CAD has no license). */
 export const CAD_EXTENSIONS = ['.step', '.stp', '.glb', '.gltf', '.stl', '.igs', '.iges'];
 /** The template's asset folder (TA/ in TEMPLATE-SPEC) and its manifest. */
