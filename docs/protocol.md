@@ -321,7 +321,7 @@ Its `params` (`DriveTestParams`; inches and radians):
 
 Drive encoders and dead wheels give a pose only when `localizer` carries `inPerTick` (and optionally `lateralInPerTick`), with the hub IMU's heading. Without a readable IMU, the heading comes from the ticks: drive encoders divide the right side's travel minus the left side's by `turnDiameterIn` (twice the turn radius), and three dead wheels divide the right parallel pod's travel minus the left one's by `parSeparationIn` (the distance between the two parallel pods). Older apps sent `trackWidthIn` for both; the robot still reads it when the new keys are missing. Without them, a test that needs a pose refuses. `localizer.directions` gives the team's encoder directions: `{x, y}` for the Pinpoint, and one entry per pod job (`par`, `par0`, `par1`, `perp`) for dead wheels.
 
-The app works out `turnDiameterIn` from the measured turn radius when the angular ramp ran; otherwise from the track width as the drive library means it: Road Runner mecanum 2 × track width, Road Runner tank the track width, Kinetic tank the track width, and Kinetic mecanum the track width plus the wheelbase.
+The app works out `turnDiameterIn` from the measured turn radius when the angular ramp ran; otherwise from the track width as the drive library means it: Road Runner (1.0 and 0.5.x) mecanum or X-drive 2 × track width, Road Runner tank the track width, Kinetic tank the track width, Kinetic mecanum the track width plus the wheelbase, and Kinetic X-drive √(track width² + wheelbase²).
 
 ### Mechanism tests
 

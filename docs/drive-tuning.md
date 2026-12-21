@@ -64,11 +64,12 @@ Kinetic reads your project, picks the library it found, and marks it **Detected*
 | **Pedro Pathing 3 (Foresight)** | Your `Constants` (Foresight, drivetrain, and localizer configs). |
 | **Pedro Pathing 2.x** | Shows the builder calls in your `Constants` (follower, drivetrain, and localizer) with their file and line, and measures the loops. Every value is edited by hand for now: see [Pedro Pathing 2.x](#pedro-pathing-2x). |
 | **Road Runner 1.0** | `MecanumDrive.Params` and your localizer, the way Road Runner tuners do. |
+| **Road Runner 0.5.x (legacy)** | The `public static` fields of the quickstart's `DriveConstants`, `SampleMecanumDrive`, and `StandardTrackingWheelLocalizer`. The motor velocity PID and the `final` fields stay edits you make by hand: see [Road Runner 0.5.x](#road-runner-05x). |
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
 | **Kinetic starter template** | `RobotConstants.java` at the places the template's map names, and `kinetic.project.json`. It shows only when the project has the template's map. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-**Measure only** is the last line. Road Runner 0.5.x (legacy) and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
+**Measure only** is the last line. NextFTC drive config comes in a later version. Until then, use **Measure only**: it works with any library.
 
 ### Clear floor
 
@@ -76,7 +77,7 @@ Kinetic reads your project, picks the library it found, and marks it **Detected*
 
 ### Drive and localizer
 
-- **Drive**: **Mecanum** (four wheels, strafes) or **Tank** (left and right sides).
+- **Drive**: **Mecanum** (four wheels, strafes), **X-drive** (omni wheels at 45°, strafes; with the Kinetic follower or **Measure only**), or **Tank** (left and right sides).
 - **Localizer**: drive motor encoders, two dead wheels (with the IMU), three dead wheels, goBILDA Pinpoint, SparkFun OTOS, OctoQuad, or your team's own localizer.
 - **The localizer uses the hub IMU for heading**: check it when it does.
 - **What your code holds now** (open it to see the list): each value Kinetic can tune, with the value in your code and when a change takes effect.
@@ -213,6 +214,15 @@ Kinetic hands the path to the follower the robot built (after **Rebuild now** on
 - With drive encoders, the angular ramp also gives kS and kV.
 - **OTOS linear scalar**: Kinetic writes actual distance / measured distance, as SparkFun and Pedro Pathing do. Road Runner's docs state the inverse ratio. A scalar outside 0.872 to 1.127 gets a warning: measure again.
 
+### Road Runner 0.5.x
+
+- Kinetic finds `DriveConstants`, `SampleMecanumDrive`, and `StandardTrackingWheelLocalizer` in your own package and writes their `public static` fields.
+- The values are in Road Runner 0.5.x's units: kV, kA, and kStatic in motor power, lengths in inches, and `GEAR_RATIO` as wheel speed over motor speed (the inverse of the gear ratio in Kinetic's project settings). The feedforward is used when `RUN_USING_ENCODER` is false; with it true, keep the quickstart's default, because the motor velocity PID holds the speed.
+- **Track width**: `TRACK_WIDTH` is the turn radius on a mecanum drive and twice it on a tank drive, so it needs no wheelbase.
+- **Lateral multiplier** (mecanum): inches per tick forward over inches per tick sideways.
+- `TICKS_PER_REV`, `MAX_RPM`, `RUN_USING_ENCODER`, and `MOTOR_VELO_PID` are shown but never written. Change them in `DriveConstants` by hand, then build and deploy. Road Runner tunes the motor velocity PID with its own tuner.
+- The path follower's PID gains take effect at once. The path limits (`MAX_VEL` and the others) are suggestions that take effect after you build and deploy.
+
 ### Pedro Pathing 3
 
 - **Spin for offsets** solves the pod offsets for the turn the localizer actually measured. Pedro's own tuner assumes exactly 180°, so the result card also shows what it would give, as a check.
@@ -230,7 +240,7 @@ Pedro Pathing 2.x's documentation is not available offline, so Kinetic has not c
 ### Kinetic follower
 
 - The feedforward is in power units unless the project says volts (see [Tune the controller live](auto-builder.md#tune-the-controller-live)).
-- **Track width**: the angular ramp measures the turn radius (shown in the result card's notes). On a tank drive, the track width is twice the turn radius. On a mecanum drive, Kinetic turns the robot with (track width + wheelbase) / 2, so the track width is twice the turn radius minus the wheelbase: set the **Wheelbase** in the Auto Builder's **Project settings** (**Robot** tab) first, or the result is refused. A wheelbase of twice the turn radius or more is refused as wrong. **Measure only** works out the track width the same way.
+- **Track width**: the angular ramp measures the turn radius (shown in the result card's notes). On a tank drive, the track width is twice the turn radius. On a mecanum drive, Kinetic turns the robot with (track width + wheelbase) / 2, so the track width is twice the turn radius minus the wheelbase: set the **Wheelbase** in the Auto Builder's **Project settings** (**Robot** tab) first, or the result is refused. A wheelbase of twice the turn radius or more is refused as wrong. An X-drive turns about its half diagonal, so its track width is √((2 × turn radius)² − wheelbase²), with the same **Wheelbase** first. **Measure only** works out the track width the same way.
 - The values go into `kinetic.project.json`, where `KineticMecanum.fromProject` reads them (see [The drivetrain interface](robot-api.md#the-drivetrain-interface)).
 
 ### Pedro Pathing 3 AutoTune bridge
