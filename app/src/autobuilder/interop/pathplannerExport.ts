@@ -6,9 +6,10 @@
 // catalog, as motorCatalog.ts asks); erasable TypeScript only.
 //
 // driveMotorType: PathPlannerLib's settings loader throws on any name but its 8 (PATHPLANNER_MOTORS, read from its
-// released source), and an FTC robot never has one of those FRC motors.  The exporter finds the robot's FTC motor in
-// app/shared/motorCatalog.json (closest free speed to robot.motor.rpm), takes its bare motor (free speed × gearbox
-// ratio, stall torque ÷ gearbox ratio), and picks the PathPlanner motor closest in log free speed and log stall torque.
+// released source), and an FTC robot never has one of those FRC motors.  The exporter takes the robot's FTC motor from
+// app/shared/motorCatalog.json: the starter template's drive motor id (Setup.DRIVE_MOTOR, FB-L5) when the caller
+// passes one the catalog has, else the closest free speed to robot.motor.rpm.  It takes that bare motor (free speed ×
+// gearbox ratio, stall torque ÷ gearbox ratio), and picks the PathPlanner motor closest in log free speed and log stall torque.
 // It then sets driveGearing so the free wheel speed matches Kinetic's, and driveCurrentLimit so the wheel's stall
 // torque matches too (PathPlanner caps motor torque at kT × the current limit).  All of it is reported "approximated".
 import type { AutoFrame, KCommandNode, KConstraints, KKeepOut, KPath, KPoint, KRobotConfig } from '@shared/protocol';
@@ -41,7 +42,7 @@ export interface MotorChoice {
   driveGearing: number;
   /** Amps, so the wheel stall torque matches the FTC motor's (null when no catalog motor was found). */
   driveCurrentLimit: number | null;
-  /** The catalog motor matched to robot.motor, or null. */
+  /** The catalog motor: the drive motor id given, else the one matched to robot.motor; null when there is none. */
   catalogMotor: CatalogMotor | null;
   /** Sentences for the report's "approximated" list. */
   notes: string[];
@@ -64,8 +65,12 @@ export function closestCatalogMotor(rpm: number, motors: readonly CatalogMotor[]
   return best;
 }
 
-/** Picks PathPlanner's drive motor, gearing, and current limit for the robot (see the header). */
-export function pickPathPlannerMotor(robot: KRobotConfig, motors: readonly CatalogMotor[]): MotorChoice {
+/**
+ * Picks PathPlanner's drive motor, gearing, and current limit for the robot (see the header).  `driveMotorId` is the
+ * starter template's Setup.DRIVE_MOTOR (a catalog id); `sdk`, `custom`, `auto`, or an id the catalog lacks falls back
+ * to the closest free speed.
+ */
+export function pickPathPlannerMotor(robot: KRobotConfig, motors: readonly CatalogMotor[], driveMotorId?: string | null): MotorChoice {
   const notes: string[] = [];
   const wheelRpm = robot.motor
     ? robot.motor.rpm / robot.motor.gearRatio
@@ -73,7 +78,11 @@ export function pickPathPlannerMotor(robot: KRobotConfig, motors: readonly Catal
   const outRpm = robot.motor ? robot.motor.rpm : wheelRpm;
   const extGear = robot.motor ? robot.motor.gearRatio : 1;
   if (!robot.motor) notes.push('The project has no motor; the free wheel speed was taken from maxWheelSpeedIn.');
-  const cat = closestCatalogMotor(outRpm, motors);
+  const exact = driveMotorId ? (motors.find((m) => m.id === driveMotorId) ?? null) : null;
+  const cat = exact ?? closestCatalogMotor(outRpm, motors);
+  if (exact && robot.motor && Math.abs(exact.freeRpm - robot.motor.rpm) > 1e-9) {
+    notes.push(`The drive motor ${exact.id} is ${exact.freeRpm} rpm, but kinetic.project.json says ${robot.motor.rpm} rpm; the free wheel speed follows the project file.`);
+  }
   let pick: (typeof PATHPLANNER_MOTORS)[number];
   if (cat) {
     const g = cat.gearRatio && cat.gearRatio > 0 ? cat.gearRatio : 1;
@@ -125,6 +134,8 @@ export interface PPSettingsExportOptions {
   holonomic?: boolean;
   /** The project's batteryScale; defaultNominalVoltage = 12 × batteryScale (default 1). */
   batteryScale?: number;
+  /** The starter template's drive motor (Setup.DRIVE_MOTOR, a catalog id), used instead of the closest-speed match. */
+  driveMotorId?: string | null;
 }
 
 export interface PPSettingsExport {
@@ -140,7 +151,7 @@ export function exportSettings(robot: KRobotConfig, opts: PPSettingsExportOption
   const holonomic = opts.holonomic ?? robot.drivetrain !== 'tank';
   const scale = opts.batteryScale ?? 1;
   const m = (inches: number) => r6(inches / IN_PER_M);
-  const motor = pickPathPlannerMotor(robot, opts.motors);
+  const motor = pickPathPlannerMotor(robot, opts.motors, opts.driveMotorId);
 
   const widthM = m(robot.widthIn + 2 * robot.bumperIn);
   const lengthM = m(robot.lengthIn + 2 * robot.bumperIn);

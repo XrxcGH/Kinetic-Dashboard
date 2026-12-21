@@ -50,6 +50,10 @@ import {
   type PedroSession,
   type PedroSessionEvent,
 } from '../../tuning/drive/pedroAutoTune';
+// --- d3-ff (item 11 S44): the resolved heading α on a Foresight result ---
+import { bridgeAlphaText, resolveFollowerConstants } from '../../tuning/drive/estimators';
+import { useTeamTuner } from './teamTuner';
+// --- end d3-ff ---
 import type { DriveKind, DriveTarget } from '../../tuning/drive/targetMap';
 import type { MeasuredValue, TestAnalysis } from './analyze';
 import { targetKey, targetsForKey, valueText } from './applyModel';
@@ -1028,6 +1032,10 @@ function ResultsCard({ session, testActive }: { session: PedroSession; testActiv
   const analyses = bridgeAnalyses(rows, procedure, { drive: setup?.drive ?? 'mecanum', localizer: setup?.localizer ?? null, usesImu: setup?.usesImu });
   const count = analyses.reduce((n, a) => n + a.values.length, 0);
   const bindable = bridgeBindable(targets);
+  // --- d3-ff (item 11 S44): one read-only line with the heading α the team's tuner copy uses, and ζ in words ---
+  const tuner = useTeamTuner();
+  const alphaLine = map.procedure?.kind === 'foresight' && 'heading kP' in (session.results ?? {}) ? bridgeAlphaText(resolveFollowerConstants(tuner)) : null;
+  // --- end d3-ff ---
 
   const acceptAll = () => {
     for (const a of analyses) drivePage.accept(a, 'default', [], testActive);
@@ -1109,6 +1117,11 @@ function ResultsCard({ session, testActive }: { session: PedroSession; testActiv
             </tbody>
           </table>
         </div>
+      )}
+      {alphaLine && (
+        <p className="dt-small-note" data-bridge-alpha>
+          {alphaLine}
+        </p>
       )}
       <div className="dt-actions">
         <button type="button" className="btn small primary" onClick={acceptAll} disabled={!count || accepted || testActive} data-bridge-accept>

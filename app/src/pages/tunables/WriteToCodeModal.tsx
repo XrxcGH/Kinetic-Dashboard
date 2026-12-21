@@ -1,4 +1,6 @@
 // "Write to code" preview: shows the dry-run edits (before / after per field, with the file's language), then applies them.
+// A field the project's starter-template map lists is written to the file the map names (source.writeTargets, no
+// search); every other field through the class search of source.writeTunables.
 import { useState } from 'react';
 import type { SourceEdit, TunableChange } from '@shared/ipc';
 import { Modal } from '../../components/Modal';
@@ -8,7 +10,18 @@ import { navigate } from '../../lib/nav';
 import { baseName } from '../../lib/paths';
 import { listText, plural } from '../../lib/text';
 import { FileLanguage } from '../../tuning/writeCode';
+import { changeKey, type MappedChange, type ProjectFollowRow } from './templateMap';
+import { TEMPLATE_SELECTORS, type SetupProjectValue } from '../../lib/templateSetup';
+import { writeProjectValues } from '../drivetuning/projectWrite';
 import { norm, simpleClass } from './tree';
+
+/** The Auto Builder's project file, which holds the drive motor's rpm and wheel speed too. */
+const PROJECT_FILE = 'kinetic.project.json';
+
+/** A project value as shown: numbers to 4 decimals at most. */
+function projectText(v: unknown): string {
+  return typeof v === 'number' ? String(Number(v.toFixed(4))) : JSON.stringify(v);
+}
 
 function sameTarget(e: { className: string; field: string }, c: TunableChange) {
   return e.field === c.field && (norm(e.className) === norm(c.className) || simpleClass(e.className) === simpleClass(c.className));
@@ -18,6 +31,10 @@ export interface WriteToCodeState {
   dir: string;
   changes: TunableChange[];
   edits: SourceEdit[];
+  /** The changes the starter-template map lists, with their target edits (their results are in `edits`). */
+  mapped?: MappedChange[];
+  /** kinetic.project.json values that follow a new drive motor (FB-L5), written after the code. */
+  project?: { folder: string; motorId: string; values: SetupProjectValue[]; rows: ProjectFollowRow[] } | null;
 }
 
 export function WriteToCodeModal({
@@ -29,7 +46,9 @@ export function WriteToCodeModal({
   onClose(): void;
   onChangeFolder(): void;
 }) {
-  const { dir, changes, edits } = state;
+  const { dir, changes, edits, mapped = [], project = null } = state;
+  const mappedKeys = new Set(mapped.map((m) => changeKey(m.change)));
+  const isMapped = (e: SourceEdit) => mappedKeys.has(changeKey(e));
   const [applying, setApplying] = useState(false);
   const okEdits = edits.filter((e) => e.ok);
   const failed = edits.filter((e) => !e.ok);
@@ -40,9 +59,27 @@ export function WriteToCodeModal({
     if (!okChanges.length) return;
     setApplying(true);
     try {
-      const res = await native.source.writeTunables(dir, okChanges, false);
+      const okMapped = mapped.filter((m) => okChanges.includes(m.change));
+      const okSearched = okChanges.filter((c) => !okMapped.some((m) => m.change === c));
+      // The map's files are re-checked against the preview: one that changed since then is not written.
+      const baseHashes: Record<string, string> = {};
+      for (const e of okEdits) if (isMapped(e) && e.file && e.baseHash) baseHashes[e.file] = e.baseHash;
+      // One writer after the other: both may edit the same file (an array field beside a mapped one), and the
+      // searched writer reads the file fresh, so it keeps the map writer's changes (the reverse would make them stale).
+      const fromMap = okMapped.length ? await native.source.writeTargets(dir, okMapped.map((m) => m.edit), false, { baseHashes }) : [];
+      const searched = okSearched.length ? await native.source.writeTunables(dir, okSearched, false) : [];
+      const res: SourceEdit[] = [...fromMap, ...searched];
       const bad = res.filter((r) => !r.ok);
       const good = res.filter((r) => r.ok).length;
+      // The project file follows the drive motor only once the motor itself is written.
+      const motorWritten = !!project && fromMap.some((r) => r.id === TEMPLATE_SELECTORS.driveMotor && r.ok);
+      if (project && motorWritten) {
+        try {
+          await writeProjectValues(project.folder, project.values);
+        } catch (e) {
+          notifyError('Could not update kinetic.project.json for the new drive motor', e);
+        }
+      }
       if (bad.length) {
         notify(`${plural(bad.length, 'field')} could not be written: ${listText(bad.map((b) => `${b.field} (${b.error ?? 'error'})`))}`, 'err');
       }
@@ -116,6 +153,30 @@ export function WriteToCodeModal({
           </div>
         )}
 
+        {project && project.rows.length > 0 && (
+          <div className="tn-diff-item" data-project-follow>
+            <div className="tn-diff-head">
+              <span className="mono tn-diff-name truncate">{PROJECT_FILE}</span>
+              <span className="spacer" />
+              {project.rows.length ? <span className="badge ok">✓ Ready</span> : null}
+            </div>
+            <div className="tn-diff-follow">These values follow the new drive motor, {project.motorId}, unless you measured or typed them.</div>
+            <div className="tn-diff-code" role="group" aria-label="Project file values that follow the drive motor">
+              {project.rows.map((r) => (
+                <div key={r.path} className="tn-diff-line add">
+                  <span className="tn-diff-sign" aria-label="Change">
+                    +
+                  </span>
+                  <span className="tn-diff-text">
+                    {r.path}: {r.before === undefined ? '' : `${projectText(r.before)} → `}
+                    {projectText(r.after)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {!edits.length ? (
           <div className="empty tn-empty">
             <div className="empty-title">No declarations found</div>
@@ -135,7 +196,7 @@ export function WriteToCodeModal({
                     <span className="tn-diff-class">{simpleClass(e.className)}.</span>
                     {e.field}
                   </span>
-                  <span className="tn-diff-file truncate" title={e.file}>
+                  <span className="tn-diff-file truncate" title={isMapped(e) ? `${e.file}\nThe file your starter template's map names for this value` : e.file}>
                     {baseName(e.file)}
                     {e.line ? `:${e.line}` : ''}
                   </span>

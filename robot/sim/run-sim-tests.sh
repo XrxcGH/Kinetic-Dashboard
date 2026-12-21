@@ -65,6 +65,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 find "$ROBOT/src/com/kinetic" -name '*.java' -not -path '*/com/kinetic/ftc/*' > "$OUT/list.txt"
 find "$HERE/src" "$TESTS" -name '*.java' >> "$OUT/list.txt"
+# the template profile's RobotConstants (the fixture copy), against the FTC SDK stubs it imports (TemplateProfileTest)
+CONSTANTS="$(dirname "$ROBOT")/app/tests/fixtures/template/RobotConstants.java"
+STUBS="$ROBOT/sdkstubs"
+if [ -f "$CONSTANTS" ]; then echo "$CONSTANTS" >> "$OUT/list.txt"; fi
+if [ -n "$WINPATHS" ]; then STUBS="$(cygpath -m "$STUBS")"; fi
 if [ -n "$WINPATHS" ]; then
   # a Windows javac reads the argument file itself, so it needs Windows paths
   cygpath -m -f "$OUT/list.txt" | sed 's/.*/"&"/' > "$OUT/sources.txt"
@@ -72,7 +77,8 @@ if [ -n "$WINPATHS" ]; then
 else
   sed 's/.*/"&"/' "$OUT/list.txt" > "$OUT/sources.txt" # quoted: a folder name may contain spaces
 fi
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp "$CP" -d "$OUT" @"$OUT/sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp "$CP" -sourcepath "$STUBS" -d "$OUT" \
+  @"$OUT/sources.txt"
 
 if [ -n "$FIXTURES" ]; then
   if [ -n "$SEED" ]; then

@@ -522,13 +522,15 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  *   the OpMode stops.  'pwmEnable': 1 on, 0 off (the servo goes limp: the safe state).
  * A sign check or pair nudge runs only while nothing else moves.  While Tester/Fault is latched, 'signCheck', 'pairNudge',
  * 'pwmLow', 'pwmHigh', and 'pwmEnable' 1 are refused with the fault message ('servoMin', 'servoMax', 'pwmEnable' 0 never).
+ * Settings snapshot (MECHANISM-TOOLS-SPEC T25): 'snapshot' (a motor, servo, or continuous servo; the value is ignored)
+ * reads the device's settings and publishes testerSnapshotTopic(name) once; it drives nothing.
  */
 export interface HwSetCmd {
   t: 'hwSet';
   name: string;
   prop:
     | 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch'
-    | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable';
+    | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable' | 'snapshot';
   value?: number;
   req?: number;
 }
@@ -1268,6 +1270,11 @@ export interface HelloFeaturesExt {
    * applies its own solo rules.  Absent on older robots: the app keeps the app-side model (SOLO-TESTING-SPEC §2).
    */
   soloRun?: SoloRunFeature;
+  /**
+   * The FF_CHECK drive test runs DriveTestParams.variant 'turn' (an in-place turn for angular kA).  Absent = the
+   * library ignores variant and runs the linear check, so the app never sends 'turn' to it.
+   */
+  driveFfTurn?: boolean;
 }
 /**
  * hello.features.soloRun.  version = the robot's solo-rule version (1 = the first, Kinetic 1.9.1), so a newer app can
@@ -1438,7 +1445,12 @@ export type DriveTestKind =
 export interface DriveMotorSpec { name: string; direction: 'FORWARD' | 'REVERSE' }
 /** A hub face, as RevHubOrientationOnRobot names it. */
 export type HubFacing = 'UP' | 'DOWN' | 'FORWARD' | 'BACKWARD' | 'LEFT' | 'RIGHT';
-export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory';
+/**
+ * A localizer, by the ids the starter template's Localizer.TYPE also uses (TEMPLATE-SPEC C15).  `auto` is the
+ * template's "use what the robot's configuration has" (FB-L5): the app resolves it to a concrete kind (the robot's last
+ * published resolution, else detection) before a drive test, so `auto` is never sent in DriveTestParams.
+ */
+export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory' | 'auto';
 
 /** TestStartCmd.params for a drive target (DRIVE-TUNING-SPEC §4.4).  Distances in inches, angles in radians. */
 export interface DriveTestParams {

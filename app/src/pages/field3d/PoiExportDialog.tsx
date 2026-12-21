@@ -7,7 +7,9 @@
 // - Write to tunables: needs the robot connected (its tunables list) and the desktop app (it edits the source). The
 //   suggested rows start unticked; the person ticks each one, can change its point axis, sign, and units, and then
 //   tuning/writeCode.tsx shows the dry-run diff and applies it through source.writeTunables. Without a robot, without a
-//   match, or in the browser, the dialog says why in plain words and offers Copy as Java.
+//   match, or in the browser, the dialog says why in plain words and offers Copy as Java. In a project made from the
+//   Kinetic starter template (item 9 S17c), the map's entries with `poi` (lib/useTemplateProject.ts) hint their fields,
+//   and those rows come first with the entry's note.
 // - Publish mechanism points: the open Auto Builder project's robot.mechanisms, previewed as a before and after table
 //   (C10: frame-center point = POI + the project's trackingOffset, heading = POI yaw; height, pitch, and roll dropped).
 //   Matching entries update xIn, yIn, and headingDeg only; a point with no entry is added only when ticked. Saved
@@ -24,8 +26,8 @@ import { Icon } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import {
-  COMPONENT_NOTE, POI_AXES, POI_AXIS_LABEL, UNIT_LABEL, applyMechanismPoints, componentPois, defaultMechanismChoice, matchTunables,
-  numericTunables, planMechanismPoints, poisJava, tunableValue, unitOfText, unitsFor, type ExportUnit, type MechanismPointRow, type PoiAxis,
+  COMPONENT_NOTE, POI_AXES, POI_AXIS_LABEL, UNIT_LABEL, applyMechanismPoints, componentPois, defaultMechanismChoice, hintsFirst, matchTunables,
+  numericTunables, planMechanismPoints, poisJava, templateTunableHints, tunableValue, unitOfText, unitsFor, type ExportUnit, type MechanismPointRow, type PoiAxis,
   type TunableSuggestion,
 } from '../../field/3d/poiExport';
 import { usePoiStore } from '../../field/3d/poiStore';
@@ -34,6 +36,7 @@ import { hasUnsavedProject, lastLocation, locationLabel, openLocation, openOther
 import { useWriteToCode } from '../../tuning/writeCode';
 import { useRobot } from '../../robot/store';
 import { isElectron } from '../../lib/ipc';
+import { useTemplateProject } from '../../lib/useTemplateProject';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { plural } from '../../lib/text';
 import { addExportAuditStates, type ExportAuditInput, type ExportDialogKind } from './exportAudit';
@@ -234,7 +237,9 @@ function TunablesDialog(props: {
   const connected = audit ? audit.robot !== 'none' : liveConnected;
   const fields = useMemo(() => (connected ? numericTunables(audit ? [] : groups) : []), [connected, audit, groups]);
   const byId = useMemo(() => new Map(fields.map((f) => [f.id, f as TunableField])), [fields]);
-  const suggestions = useMemo(() => matchTunables(pois, fields), [pois, fields]);
+  const { project: template } = useTemplateProject();
+  const hints = useMemo(() => (template && !audit ? templateTunableHints(template.targets, fields) : []), [template, audit, fields]);
+  const suggestions = useMemo(() => hintsFirst(matchTunables(pois, fields, hints)), [pois, fields, hints]);
   const [rows, setRows] = useState<Record<string, TunableRow>>({});
   const rowOf = (s: TunableSuggestion): TunableRow => rows[s.field.id] ?? { on: false, poiId: s.poiId, axis: s.axis, negate: s.negate, unit: s.unit };
   const setRow = (s: TunableSuggestion, patch: Partial<TunableRow>) => setRows((m) => ({ ...m, [s.field.id]: { ...rowOf(s), ...patch } }));
@@ -309,6 +314,7 @@ function TunablesDialog(props: {
                   const r = rowOf(s);
                   const v = valueOf(s);
                   const assumed = s.unitFrom === 'assumed' && r.unit === s.unit;
+                  const hint = s.reason === 'hint' ? hints.find((h) => h.field === s.field.id) : undefined;
                   return (
                     <tr key={s.field.id} data-pe-row={s.field.id}>
                       <td>
@@ -317,6 +323,7 @@ function TunablesDialog(props: {
                       <th scope="row">
                         <span className="pe-name mono">{s.field.name}</span>
                         <span className="pe-note">{s.field.group.split('.').pop()}</span>
+                        {hint && <span className="pe-note">{hint.note ? `Starter template: ${hint.note}` : 'Starter template'}</span>}
                       </th>
                       <td>
                         <select

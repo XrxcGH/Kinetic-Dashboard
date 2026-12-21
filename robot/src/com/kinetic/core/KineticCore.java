@@ -1284,6 +1284,7 @@ public final class KineticCore {
         features.put("logsFull", true);
         features.put("tuning", tuningKinds());
         features.put("soloRun", Json.obj("version", SOLO_RUN_VERSION, "requireHold", soloRequireHold));
+        features.put("driveFfTurn", true); // FF_CHECK runs params.variant "turn" (DriveFollowTests.FfCheck)
         SimHandler sh = simHandler;
         if (sh != null) {
             features.put("simFaults", safeBool(sh, true));
@@ -2636,7 +2637,8 @@ public final class KineticCore {
         String prop = Json.str(m, "prop");
         if (prop == null || prop.isEmpty()) {
             throw new IllegalArgumentException("hwSet needs prop: power, position, velocity, stop, currentLimit,"
-                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch");
+                    + " clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch,"
+                    + " or snapshot");
         }
         boolean stop = "stop".equals(prop), clear = "clearFault".equals(prop);
         boolean noName = stop || clear || "currentLimit".equals(prop);

@@ -1,0 +1,6 @@
+dependencies {
+    implementation 'org.firstinspires.ftc:RobotCore:9.0.1'
+    implementation 'org.firstinspires.ftc:Hardware:9.0.1'
+    implementation 'com.acmerobotics.roadrunner:core:0.5.6'
+    implementation 'com.acmerobotics.dashboard:dashboard:0.4.12'
+}

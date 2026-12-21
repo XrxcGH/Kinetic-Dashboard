@@ -10,13 +10,16 @@
 //     map (profiles/pedro3.ts), so the values reach the same Apply step as Kinetic's own tests.  Some keys are labels
 //     with spaces ("heading kP", "coast kV"); unknown keys come back raw for "bind to a field";
 //   - checkPedroProcedure: the procedure drift check.  shared/pedroFingerprints.json holds SHA-256 fingerprints (never
-//     code) of known upstream procedure versions; a team copy that matches an older one gets a warning.
+//     code) of known upstream procedure versions; a team copy that matches an older one gets a warning;
+//   - teamTunerIdentity: the team's Quickstart tuner copy (its ALPHA and fingerprint), which picks the Foresight α values
+//     (estimators.ts resolveFollowerConstants, shared/followerConstants.json; item 11 S44).
 //
 // Pure module (node tests import it): `import type` only from @shared, erasable syntax only.
 import type { PedroAutoTuneState, PedroInputField, PedroRequestId, PedroServerMessage } from '@shared/ipc';
 import { listText } from '../../lib/text.ts';
 import { pedro3Targets } from './profiles/pedro3.ts';
 import type { DriveTarget } from './targetMap.ts';
+import type { TunerIdentity } from './estimators.ts';
 import fingerprintsJson from '../../../shared/pedroFingerprints.json' with { type: 'json' };
 
 // ------------------------------------------------------------------------------------------------ procedures and keys
@@ -553,4 +556,39 @@ export function pedroDriftWarning(fileName: string, r: PedroDriftResult): string
   if (r.status !== 'older') return null;
   const lacks = r.missing.length ? `, which lacks ${listText(r.missing.map((f) => FIX_TEXT[f]))} from the current upstream version` : '';
   return `${fileName} matches an older Pedro Quickstart procedure${lacks}. Update it from the Pedro Quickstart before you run it.`;
+}
+
+// ------------------------------------------------------------------------------------------------ tuner identity
+
+/**
+ * The Quickstart tuner files whose ALPHA or fingerprint picks the follower constants, first match wins (the team keeps
+ * them in TeamCode under their upstream names, as the drift check finds them).
+ */
+export const TEAM_TUNER_FILES: readonly string[] = ['ForesightTuner', 'HeadingTuner'];
+
+/**
+ * The ALPHA a tuner copy sets (`static final double ALPHA = 12;`, or HEADING_ALPHA), read from its code without
+ * comments; null when it has none, or two different ones.
+ */
+export function tunerAlpha(source: string): number | null {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n\r]*/g, ' ');
+  const found = new Set<number>();
+  for (const m of code.matchAll(/\b(?:HEADING_)?ALPHA\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*[dDfF]?\s*;/g)) found.add(Number(m[1]));
+  if (found.size !== 1) return null;
+  const v = [...found][0];
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/**
+ * The team's tuner copy among the files read from its TeamCode (by upstream file name, TEAM_TUNER_FILES order): the file,
+ * its ALPHA when it has one, and its fingerprint.  Null when there is none.  Never the Pedro library version.
+ */
+export async function teamTunerIdentity(files: readonly { path: string; text: string }[]): Promise<TunerIdentity | null> {
+  for (const name of TEAM_TUNER_FILES) {
+    const f = files.find((x) => (x.path.split(/[\\/]/).pop() ?? '').replace(/\.java$/i, '') === name);
+    if (!f) continue;
+    const alpha = tunerAlpha(f.text);
+    return { file: `${name}.java`, ...(alpha != null ? { alpha } : {}), sha256: await pedroFingerprint(f.text) };
+  }
+  return null;
 }

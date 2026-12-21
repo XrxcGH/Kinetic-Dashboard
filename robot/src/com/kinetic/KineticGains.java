@@ -16,7 +16,9 @@ package com.kinetic;
  *
  * <p><b>Gravity.</b> {@link Gravity#STATIC} adds kG (a lift); {@link Gravity#COSINE} adds kG·cos θ of the MEASURED
  * position, where θ = (position − horizontal) / unitsPerRadian from {@link #cosineZero(double, double)} (an arm; FTCLib
- * and SolversLib call this gain kCos). Until cosineZero is called, COSINE adds kG at every angle.
+ * and SolversLib call this gain kCos). Until cosineZero is called, COSINE adds kG at every angle. A wrist on an arm feels
+ * gravity at the sum of its own angle and the arm's: pass the arm's angle every loop with
+ * {@link #gravityAngleOffset(double)}, and COSINE uses kG·cos(θ + offset).
  *
  * <p><b>Live gains.</b> {@link Kinetic#gains(String, KineticGains)} binds a gains object to session-only topics
  * "&lt;name&gt;/kP" … "&lt;name&gt;/kG" (role gain) that the app's tuners edit; edits are copied in by {@link #poll()}, or
@@ -52,6 +54,7 @@ public final class KineticGains {
     private StaticSign staticSign = StaticSign.VELOCITY;
     private double staticDeadband;
     private double horizontal = Double.NaN, unitsPerRadian = Double.NaN;
+    private double angleOffset; // radians, added to θ in the COSINE term (a wrist on an arm); set per loop
 
     // binding to live topics (Kinetic.gains); null when not bound
     private String name;
@@ -109,6 +112,20 @@ public final class KineticGains {
     public KineticGains cosineZero(double horizontalPosition, double unitsPerRadian) {
         horizontal = horizontalPosition;
         this.unitsPerRadian = unitsPerRadian;
+        return this;
+    }
+
+    /**
+     * For {@link Gravity#COSINE}: radians added to the measured angle θ, so gravity is kG·cos(θ + radians). A wrist on an
+     * arm passes the arm's angle from horizontal (in radians) here every loop, because the wrist feels gravity at the sum
+     * of its own angle and the arm's. For a wrist, the horizontal reading given to {@link #cosineZero(double, double)} is
+     * the reading with the wrist in line with the arm, and a positive offset turns the same way as a positive wrist angle.
+     * Per loop: one field write, no allocation, and no log. Default 0, which leaves the term as kG·cos θ. NaN or infinite
+     * counts as 0. Ignored for {@link Gravity#STATIC} and {@link Gravity#NONE}, and when cosineZero was not called (COSINE
+     * then adds kG at every angle).
+     */
+    public KineticGains gravityAngleOffset(double radians) {
+        angleOffset = Double.isNaN(radians) || Double.isInfinite(radians) ? 0 : radians;
         return this;
     }
 
@@ -177,11 +194,13 @@ public final class KineticGains {
         return s + k[KV] * velocityRef + k[KA] * accelRef + gravityVolts(measuredPosition);
     }
 
-    /** Gravity volts at this measured position: 0 (NONE), kG (STATIC), or kG·cos θ (COSINE). */
+    /**
+     * Gravity volts at this measured position: 0 (NONE), kG (STATIC), or kG·cos(θ + {@link #gravityAngleOffset}) (COSINE).
+     */
     double gravityVolts(double measuredPosition) {
         if (gravity == Gravity.NONE) return 0;
         if (gravity == Gravity.STATIC || !hasCosineZero()) return k[KG];
-        return k[KG] * Math.cos((measuredPosition - horizontal) / unitsPerRadian);
+        return k[KG] * Math.cos((measuredPosition - horizontal) / unitsPerRadian + angleOffset);
     }
 
     private boolean hasCosineZero() {
@@ -191,7 +210,8 @@ public final class KineticGains {
 
     /**
      * Worst-case gravity volts over [minPos, maxPos]: 0 (NONE), |kG| (STATIC), or |kG|·max|cos θ| (COSINE; |kG| when
-     * cosineZero was not called or a bound is NaN). The app's profile suggestion uses the same formula.
+     * cosineZero was not called or a bound is NaN). The app's profile suggestion uses the same formula. The per-loop
+     * {@link #gravityAngleOffset} is not included: a wrist on an arm can meet any angle, so use |kG| as its worst case.
      */
     public double worstGravityVolts(double minPos, double maxPos) {
         if (gravity == Gravity.NONE) return 0;
@@ -272,6 +292,7 @@ public final class KineticGains {
         c.staticDeadband = staticDeadband;
         c.horizontal = horizontal;
         c.unitsPerRadian = unitsPerRadian;
+        c.angleOffset = angleOffset;
         return c;
     }
 

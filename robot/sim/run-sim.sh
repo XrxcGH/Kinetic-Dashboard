@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
 # Usage: ./run-sim.sh [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
-#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
+#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms|template]
+#          [--motor-catalog <file>]
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
 #          [--headless] [--speed max|<n>] [--physics-flywheel]
@@ -18,6 +19,12 @@
 # simulated lift (liftLeft, liftRight, limit switch liftDown), arm, wrist servo, and launcher on three hubs (the
 # mechanism tests end to end, simFault, and simDrag). --motor-catalog is the motor catalog the physics profiles read
 # (passed automatically as app/shared/motorCatalog.json when that file exists).
+# --profile template is the Kinetic starter template's robot in place of the demo robot: the drive profile's mecanum
+# plant with no game mechanisms, the template's topic names, its OpModes ("TeleOp", "Auto", "Vision check", and
+# "Kinetic Drive Tuning"), and its tunables from app/tests/fixtures/template/RobotConstants.java, which this script then
+# compiles against the FTC SDK stubs in robot/sdkstubs. Its Auto Builder files (robot/sim/assets/template/kinetic) are
+# the default --examples, its default --storage is robot/sim/data/template (so its autos are installed apart from the
+# demo's), and it gets no season pack unless --season is given.
 # The fake team classes in robot/sim/test/com/kinetic/sim/fakes (synthetic, no JUnit) are compiled in too, so a drive
 # test's testRebuild can build them (the app's synthetic projects in app/tests/fixtures/drive/projects hold copies).
 # --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
@@ -120,14 +127,33 @@ find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$ROBOT/src/com
 if [ -d "$HERE/test/com/kinetic/sim/fakes" ]; then
   find "$HERE/test/com/kinetic/sim/fakes" -name '*.java' >> "$OUT/sources.txt"
 fi
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$OUT" @"$OUT/sources.txt"
+# --profile template: the template's RobotConstants (the fixture copy), against the FTC SDK stubs it imports
+PROFILE=
+PREV=
+for a in "$@"; do
+  if [ "$PREV" = "--profile" ]; then PROFILE="$a"; fi
+  PREV="$a"
+done
+if [ "$PROFILE" = "template" ]; then
+  CONSTANTS="$(dirname "$ROBOT")/app/tests/fixtures/template/RobotConstants.java"
+  if [ -f "$CONSTANTS" ]; then
+    echo "$CONSTANTS" >> "$OUT/sources.txt"
+    "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -sourcepath "$ROBOT/sdkstubs" -d "$OUT" \
+      @"$OUT/sources.txt"
+  else
+    echo "No $CONSTANTS here: the template profile runs without the template's tunables."
+    "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$OUT" @"$OUT/sources.txt"
+  fi
+else
+  "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$OUT" @"$OUT/sources.txt"
+fi
 
 # the season pack (one file, read in place) and the demo model's made-up tip counts, unless --season is given; they go
 # first, so a --season-param of the caller's wins
 SEASON="$(dirname "$ROBOT")/app/shared/seasons/ftc-2026-biobuzz.season.json"
 case " $* " in
   *" --season "*) ;;
-  *) if [ -f "$SEASON" ]; then
+  *) if [ -f "$SEASON" ] && [ "$PROFILE" != "template" ]; then
        set -- --season "$SEASON" --season-param firstTipLaunches=5 --season-param tipThreshold=10 "$@"
      fi ;;
 esac
@@ -138,5 +164,7 @@ case " $* " in
 esac
 case " $* " in
   *" --storage "*) exec "$JAVA" -cp "$OUT" com.kinetic.sim.KineticSim "$@" ;;
-  *) exec "$JAVA" -cp "$OUT" com.kinetic.sim.KineticSim "$@" --storage "$HERE/data" ;;
+  *) DATA="$HERE/data"
+     if [ "$PROFILE" = "template" ]; then DATA="$HERE/data/template"; fi
+     exec "$JAVA" -cp "$OUT" com.kinetic.sim.KineticSim "$@" --storage "$DATA" ;;
 esac

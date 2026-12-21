@@ -3497,9 +3497,11 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
   if (p.id === 'mechanisms') await visitHubGuard(page, combo, p);
   if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
+  if (p.id === 'mechanisms') await visitMechanismsWrist(page, combo, p); // tpl-dialog
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
+  if (p.id === 'code') await visitNewProject(page, combo, p); // tpl-dialog
   if (p.id === 'editor') await visitEditor(page, combo, p);
   if (p.id === 'field3d') await visitField3d(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
@@ -6150,3 +6152,186 @@ async function practiceStopIn(page, combo, p, scope, label) {
   return true;
 }
 // --- end solo-hw ---
+
+// --- tpl-dialog ---
+/**
+ * Code & Deploy, New robot project from the Kinetic template (item 9 S15).  With the desktop bridge (#proj-tab-template
+ * is there): the Template tab, then New project when this copy has the template (the dialog opens and is closed with
+ * Escape; nothing is created).  In a plain browser the page shows its desktop-only fallback, so the dev seed
+ * window.__kineticNewProjectSeed (code/newProjectAuditSeed.dev.ts, only while the audit runs) lays out each state as a
+ * preview that makes no native call: the tab without a template, the form, Advanced, problems, creating, created
+ * (committed, and init only), and an error.  It also checks that Escape waits while the project is being created and
+ * closes the idle dialog.  One note per combo names the states reached.
+ */
+async function visitNewProject(page, combo, p) {
+  if (await page.$('#proj-tab-template')) {
+    const was = await page.evaluate(() => document.querySelector('[role="tab"][id^="proj-tab-"][aria-selected="true"]')?.id ?? null);
+    await step(combo, p, 'Project: Template, New project', async () => {
+      await page.evaluate(() => document.getElementById('proj-tab-template')?.click());
+      await page.waitForFunction(() => document.getElementById('proj-tab-template')?.getAttribute('aria-selected') === 'true', { timeout: 3000 });
+      // template.info() answers: the New project button stops waiting (aria-busy) either way.
+      await page.waitForFunction(() => document.querySelector('#proj-panel-template [data-np-new]')?.getAttribute('aria-busy') === 'false', { timeout: 8000 });
+      const opened = await page.evaluate(() => {
+        const b = document.querySelector('#proj-panel-template [data-np-new]');
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+      });
+      if (!opened) {
+        runNotes.add('The New project dialog was not opened on the desktop: this copy of Kinetic has no robot template yet (the Template tab says so).');
+        return;
+      }
+      await page.waitForSelector('[data-np-dialog="form"] [data-np-plan]', { timeout: 4000 });
+      await settle(page, 350);
+      await capture(page, combo, p, 'New project: form', { shotAlways: true });
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+    });
+    if (was) await page.evaluate((id) => document.getElementById(id)?.click(), was).catch(() => {});
+    await settle(page, 150);
+    return;
+  }
+  const seeded = await page
+    .waitForFunction(() => typeof window.__kineticNewProjectSeed === 'function', { timeout: 5000 })
+    .then(() => true, () => false);
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › New project seed`, message: 'window.__kineticNewProjectSeed is missing (a production build?): the New project states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticNewProjectSeed(x), s);
+    if (res !== 'ok') throw new Error(`The New project seed failed for ${s}: ${res}`);
+  };
+  const count = (sel) => page.evaluate((s) => document.querySelectorAll(s).length, sel);
+  const screens = [
+    ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
+    ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
+    ['kit', 'New project: kit', '[data-np-kit-hint]'],
+    ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
+    ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
+    ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],
+    ['success', 'New project: created', '[data-np-result="committed"]'],
+    ['successInitOnly', 'New project: created, no first commit', '[data-np-result="initOnly"]'],
+    ['error', 'New project: error', '[data-np-error]'],
+  ];
+  const reached = [];
+  for (const [s, state, sel] of screens) {
+    const ok = await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'problems' && (await count('[data-np-problem]')) < 3) throw new Error('The problems state shows fewer than three fields with problems (folder, team number, and package)');
+      if (s === 'success' && (await count('[data-np-open], [data-np-doc], [data-np-studio]')) !== 3) {
+        throw new Error('The created state needs Open as project, Open START_HERE.md, and Open in Android Studio');
+      }
+      if (s === 'successInitOnly' && (await count('[data-np-studio]'))) throw new Error('Open in Android Studio shows without Android Studio');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+      if (s === 'running') {
+        // Escape waits: the call cannot be canceled.
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        if (!(await page.$('[data-np-dialog="running"]'))) throw new Error('Escape closed the New project dialog while the project was being created');
+      }
+    });
+    if (ok) reached.push(s);
+  }
+  await step(combo, p, 'New project: Escape closes the idle dialog', async () => {
+    await seed('form');
+    await page.waitForSelector('[data-np-dialog="form"]', { timeout: 4000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-np-dialog]'), { timeout: 3000 });
+  });
+  await page.evaluate(() => window.__kineticNewProjectSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+  runNotes.add(`New project (dev seed, ${combo.label}): ${reached.length ? reached.join(', ') : 'no state'} laid out.`);
+}
+
+/**
+ * Mechanisms, a servo wrist on an arm (item 11 S46, HANDOFF §E): a new Arm, then a new Servo whose Type step shows
+ * "Mounted on" with that arm picked (an error, not a skip, when the arm is not in the picker), its Devices step with
+ * "Has position feedback" on, and its Check step.  Nothing starts and nothing is saved; the servo and then the arm are
+ * removed with the Remove setup dialog, so later pages see the project unchanged.
+ */
+async function visitMechanismsWrist(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      el.click();
+      return true;
+    }, sel);
+  const created = [];
+  const newMechanism = async (type) => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click(`[data-mech-type="${type}"] input`))) throw new Error(`No ${type} type card in the Type step`);
+    await settle(page, 150);
+    const name = await page.$eval('[data-mech-name]', (el) => el.value.trim());
+    if (!(await click('[data-mech-create]'))) throw new Error(`"Create ${type}" is missing or disabled`);
+    await body('devices');
+    created.push(name);
+    return name;
+  };
+  const scrollTo = (sel) => page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), sel);
+  let arm = null;
+  let servo = null;
+  await step(combo, p, 'Wrist: new arm and servo', async () => {
+    arm = await newMechanism('arm');
+    servo = await newMechanism('servo');
+  });
+  if (arm && servo) {
+    const mounted = await step(combo, p, 'Wrist: Mounted on', async () => {
+      if (!(await click('[data-mech-step="type"]'))) throw new Error('No "type" step in the Mechanisms rail');
+      await body('type');
+      await page.waitForSelector('[data-mech-mount] [data-mech-mounted-on]', { timeout: 3000 }).catch(() => {
+        throw new Error(`The servo's Type step has no "Mounted on" card: the new arm ${arm} is not in the Auto Builder project`);
+      });
+      const options = await page.$$eval('[data-mech-mounted-on] option', (os) => os.map((o) => o.value));
+      if (!options.includes(arm)) throw new Error(`The arm ${arm} is not in the "Mounted on" picker (${options.filter(Boolean).join(', ') || 'no arms'})`);
+      await page.select('[data-mech-mounted-on]', arm);
+      await page.waitForFunction((a) => document.querySelector('[data-mech-mounted-on]')?.value === a, { timeout: 3000 }, arm);
+      await scrollTo('[data-mech-mount]');
+      await settle(page, 300);
+      await capture(page, combo, p, 'Wrist: Mounted on', { shotAlways: true });
+    });
+    if (mounted) {
+      await step(combo, p, 'Wrist: Devices, position feedback', async () => {
+        if (!(await click('[data-mech-step="devices"]'))) throw new Error('No "devices" step in the Mechanisms rail');
+        await body('devices');
+        if (!(await click('[data-mech-feedback] input'))) throw new Error('No "Has position feedback" switch for the servo');
+        await page.waitForSelector('[data-mech-feedback-input]', { timeout: 3000 });
+        await scrollTo('[data-mech-feedback]');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Devices, position feedback', { shotAlways: true });
+      });
+      await step(combo, p, 'Wrist: Check', async () => {
+        if (!(await click('[data-mech-step="check"]'))) throw new Error('No "check" step in the Mechanisms rail');
+        await body('check');
+        await settle(page, 300);
+        await capture(page, combo, p, 'Wrist: Check');
+      });
+    }
+  }
+  // Always clean up what was made (the servo first: it rides on the arm).
+  await step(combo, p, 'Wrist: remove the servo and the arm', async () => {
+    await closeDialogs(page);
+    for (const name of [...created].reverse()) {
+      if (!(await click(`[data-mech-card="${name}"]`))) throw new Error(`No card for ${name} to remove`);
+      await click('[data-mech-step="type"]');
+      await body('type');
+      if (!(await click('[data-mech-remove]'))) throw new Error(`No "Remove setup" button for ${name}`);
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+      await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+      await page.waitForFunction((n) => !document.querySelector(`[data-mech-card="${n}"]`), { timeout: 3000 }, name);
+    }
+  });
+  await closeDialogs(page);
+}
+// --- end tpl-dialog ---

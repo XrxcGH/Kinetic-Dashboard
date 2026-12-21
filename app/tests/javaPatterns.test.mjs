@@ -247,13 +247,157 @@ test('constructor assignment, line replace, and call arguments in team code', ()
   assert.equal(r.res.status, 'missing');
 });
 
-test('builder calls and getter-then-set are manual until they are verified', () => {
+test('builder calls are manual until they are verified; a missing getter-then-set call is manual with the text to type', () => {
   let r = one(PEDRO, { file: 'F.java', classChain: ['Constants'], member: 'xVelocity', shape: { kind: 'builderCall', builder: 'MecanumConstants' }, value: 61.5 });
   assert.equal(r.res.status, 'manual');
   assert.equal(r.res.manualText, '.xVelocity(61.5)');
   r = one(PEDRO, { file: 'F.java', classChain: ['Constants'], member: 'maxPower', shape: { kind: 'getterSet', getter: 'getMaxPower' }, value: 0.8 });
+  assert.equal(r.res.status, 'manual');
   assert.equal(r.res.manualText, 'getMaxPower().set(0.8);');
   assert.equal(r.text, PEDRO);
+});
+
+// ------------------------------------------------------------------------------------------------ getter then set (NextFTC)
+
+const NEXT = `package org.example.robot;
+
+public class DriveConfig {
+    public static NextMecanumConfig build() {
+        NextMecanumConfig config = new NextMecanumConfig();
+        config.getFrontLeftPort().set(0); // wired to port 0
+        config.getFrontLeftDirection().set(DcMotorSimple.Direction.REVERSE);
+        config.getBackLeftDirection().set(Direction.FORWARD);
+        config.getFrontRightDirection().set(RIGHT_DIRECTION);
+        config.getFrontRightPort().set(FIRST_PORT + 1);
+        // config.getBackRightPort().set(7);
+        config.getBackRightPort().set(3);
+        return config;
+    }
+    public static final DcMotorSimple.Direction RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+    public static final int FIRST_PORT = 0;
+}
+`;
+const gs = (getter, value, extra = {}) => ({ file: 'F.java', classChain: ['DriveConfig'], member: getter.replace(/^get(.)/, (_m, c) => c.toLowerCase()), shape: { kind: 'getterSet', getter, ...extra }, value });
+const DIR = { enumType: 'DcMotorSimple.Direction' };
+
+test('getter then set: only the argument of the one call changes, with the code\'s number style and receiver kept', () => {
+  let r = one(NEXT, gs('getFrontLeftPort', 2));
+  assert.equal(r.res.status, 'ok');
+  assert.equal(r.res.current, '0');
+  assert.equal(r.res.line, 6);
+  onlyChanged(NEXT, r.text, 'config.getFrontLeftPort().set(0);', 'config.getFrontLeftPort().set(2);');
+  assert.equal(r.res.after, '        config.getFrontLeftPort().set(2); // wired to port 0');
+  // a second run changes nothing
+  assert.equal(one(r.text, gs('getFrontLeftPort', 2)).res.status, 'unchanged');
+  // CRLF and tabs are kept
+  const tabbed = crlf(NEXT.replace(/^ {8}/gm, '\t\t'));
+  r = one(tabbed, gs('getFrontLeftPort', 1));
+  assert.equal(r.res.status, 'ok');
+  assert.equal(r.text, tabbed.replace('config.getFrontLeftPort().set(0);', 'config.getFrontLeftPort().set(1);'));
+  // a `// Kinetic:` line goes above the whole statement, at its indentation
+  r = one(NEXT, { ...gs('getFrontLeftPort', 1), comment: 'Drive Tuning, 2026-01-01: Motor directions' });
+  assert.match(r.text, /\n {8}\/\/ Kinetic: Drive Tuning, 2026-01-01: Motor directions\n {8}config\.getFrontLeftPort\(\)\.set\(1\);/);
+});
+
+test('getter then set: an enum keeps the code\'s qualifier; the type is used only for text to type', () => {
+  let r = one(NEXT, gs('getFrontLeftDirection', 'FORWARD', DIR));
+  assert.equal(r.res.status, 'ok');
+  onlyChanged(NEXT, r.text, 'set(DcMotorSimple.Direction.REVERSE)', 'set(DcMotorSimple.Direction.FORWARD)');
+  r = one(NEXT, gs('getBackLeftDirection', 'REVERSE', DIR));
+  assert.equal(r.res.status, 'ok');
+  onlyChanged(NEXT, r.text, 'set(Direction.FORWARD)', 'set(Direction.REVERSE)');
+  // already equal
+  r = one(NEXT, gs('getBackLeftDirection', 'FORWARD', DIR));
+  assert.equal(r.res.status, 'unchanged');
+  assert.equal(r.text, NEXT);
+  // a constant or an expression is never written over
+  r = one(NEXT, gs('getFrontRightDirection', 'REVERSE', DIR));
+  assert.equal(r.res.status, 'reference');
+  assert.equal(r.res.current, 'RIGHT_DIRECTION');
+  assert.equal(r.text, NEXT);
+  r = one(NEXT, gs('getFrontRightPort', 2));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.manualText, 'config.getFrontRightPort().set(2);');
+  assert.equal(r.text, NEXT);
+  // without a type, an enum in the code is a reference too (never guessed)
+  assert.equal(one(NEXT, gs('getFrontLeftDirection', 'FORWARD')).res.status, 'reference');
+});
+
+test('getter then set: a missing call is manual with the exact text to type, receiver included', () => {
+  let r = one(NEXT, gs('getBackRightDirection', 'REVERSE', DIR));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.ok, false);
+  assert.match(r.res.error, /No getBackRightDirection\(\)\.set\(\.\.\.\) in class DriveConfig/);
+  assert.equal(r.res.manualText, 'config.getBackRightDirection().set(DcMotorSimple.Direction.REVERSE);');
+  assert.equal(r.text, NEXT);
+  // a named receiver that is not in the code: missing, with that receiver
+  r = one(NEXT, gs('getFrontLeftPort', 1, { receiver: 'drive' }));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.manualText, 'drive.getFrontLeftPort().set(1);');
+  // the named receiver that is there is written
+  r = one(NEXT, gs('getFrontLeftPort', 1, { receiver: 'config' }));
+  assert.equal(r.res.status, 'ok');
+  // a class that is not in the file is missing
+  assert.equal(one(NEXT, { ...gs('getFrontLeftPort', 1), classChain: ['Other'] }).res.status, 'missing');
+});
+
+test('getter then set: a receiver that is a call is found (never reported missing), and named in the text to type', () => {
+  const viaCall = NEXT.replace(/config\.get/g, 'robot.getDriveConfig().get');
+  let r = one(viaCall, gs('getFrontLeftPort', 2));
+  assert.equal(r.res.status, 'ok');
+  onlyChanged(viaCall, r.text, 'robot.getDriveConfig().getFrontLeftPort().set(0);', 'robot.getDriveConfig().getFrontLeftPort().set(2);');
+  r = one(viaCall, { ...gs('getFrontLeftPort', 1), comment: 'Drive Tuning, 2026-01-01: Motor directions' });
+  assert.match(r.text, /\n {8}\/\/ Kinetic: Drive Tuning, 2026-01-01: Motor directions\n {8}robot\.getDriveConfig\(\)\.getFrontLeftPort\(\)\.set\(1\);/);
+  r = one(viaCall, gs('getBackRightDirection', 'REVERSE', DIR));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.manualText, 'robot.getDriveConfig().getBackRightDirection().set(DcMotorSimple.Direction.REVERSE);');
+  // a named receiver must be the name right before the getter
+  assert.equal(one(viaCall, gs('getFrontLeftPort', 2, { receiver: 'robot' })).res.status, 'manual');
+});
+
+test('getter then set: two calls are manual, a commented-out call never counts', () => {
+  const twice = NEXT.replace('        return config;', '        config.getFrontLeftPort().set(1);\n        return config;');
+  let r = one(twice, gs('getFrontLeftPort', 2));
+  assert.equal(r.res.status, 'manual');
+  assert.match(r.res.error, /called 2 times/);
+  assert.equal(r.res.current, '1', 'the last call is shown');
+  assert.equal(r.text, twice);
+  // the commented example above the one active call is ignored, and left as it is
+  r = one(NEXT, gs('getBackRightPort', 2));
+  assert.equal(r.res.status, 'ok');
+  assert.equal(r.res.current, '3');
+  onlyChanged(NEXT, r.text, 'config.getBackRightPort().set(3);', 'config.getBackRightPort().set(2);');
+  assert.ok(r.text.includes('// config.getBackRightPort().set(7);'));
+  // only a commented call: missing, as text to type
+  const commented = NEXT.replace('        config.getBackRightPort().set(3);\n', '');
+  r = one(commented, gs('getBackRightPort', 2));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.manualText, 'config.getBackRightPort().set(2);');
+});
+
+test('getter then set: "you changed this in code", the value type, and the input check', () => {
+  let r = one(NEXT, { ...gs('getFrontLeftPort', 2), lastWritten: 1 });
+  assert.equal(r.res.status, 'yoursChanged');
+  assert.equal(r.text, NEXT);
+  r = one(NEXT, gs('getFrontLeftPort', 'two'));
+  assert.equal(r.res.status, 'manual');
+  assert.match(r.res.error, /does not fit here/);
+  const [clean] = checkTargetEdits([gs('getFrontLeftDirection', 'REVERSE', { ...DIR, receiver: 'config' })]);
+  assert.deepEqual(clean.shape, { kind: 'getterSet', getter: 'getFrontLeftDirection', enumType: 'DcMotorSimple.Direction', receiver: 'config' });
+  assert.deepEqual(checkTargetEdits([gs('getFrontLeftPort', 1)])[0].shape, { kind: 'getterSet', getter: 'getFrontLeftPort' });
+  assert.throws(() => checkTargetEdits([gs('getFrontLeftPort', 1, { receiver: 'a.b' })]), /receiver must be a Java name/);
+  assert.throws(() => checkTargetEdits([gs('getFrontLeftPort', 1, { enumType: '1x' })]), /enumType must be a \(qualified\) Java name/);
+});
+
+test('getter then set: Kotlin stays read-only, with the property form to type', () => {
+  const kt = 'package org.example.robot\n\nobject DriveConfig {\n    val config = NextMecanumConfig().apply {\n        frontLeftPort.set(0)\n    }\n}\n';
+  const r = applyTargetEdits(kt, 'F.kt', [{ ...gs('getFrontLeftPort', 2), file: 'F.kt' }], { language: 'kotlin' });
+  assert.equal(r.results[0].status, 'manual');
+  assert.match(r.results[0].error, /Kotlin files yet/);
+  assert.equal(r.results[0].manualText, 'frontLeftPort.set(2)');
+  assert.equal(r.text, kt);
+  const e = applyTargetEdits(kt, 'F.kt', [{ ...gs('getFrontLeftDirection', 'REVERSE', DIR), file: 'F.kt' }], { language: 'kotlin' });
+  assert.equal(e.results[0].manualText, 'frontLeftDirection.set(DcMotorSimple.Direction.REVERSE)');
 });
 
 // ------------------------------------------------------------------------------------------------ ownership, comments, style

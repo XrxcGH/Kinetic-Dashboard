@@ -22,9 +22,18 @@ import { Card, IC, Icon, Row } from './blocks';
 import { inchesText, normalizeRobotExtents, ROBOT_EXTENTS_SETTING } from '../../widgets/special/fieldConfig';
 import type { RobotExtents } from '../../field/routePlan';
 import { SimCommandSetting } from '../field3d/SourceBar';
+import { useTemplateProject } from '../../lib/useTemplateProject';
+import type { TemplateMeta } from '../../lib/templateProject';
+
+/** "Kinetic starter template 1.0.0, built for Kinetic 1.9.8." (the parts the map's template block names). */
+function templateLine(t: TemplateMeta): string {
+  const name = `Kinetic starter template${t.version ? ` ${t.version}` : ''}`;
+  return `${name}${t.kineticVersion ? `, built for Kinetic ${t.kineticVersion}` : ''}.`;
+}
 
 export function ProjectTab() {
   const [dir, setDir] = useProjectDir();
+  const template = useTemplateProject(dir);
   return (
     <div className="settings-cards">
       <Card id="project" title="Project folder" sub="Your FTC robot code: the folder that contains TeamCode." icon={IC.folder} wide>
@@ -32,6 +41,12 @@ export function ProjectTab() {
           <Icon d={IC.folder} size={18} />
           <span className="mono truncate">{dir || 'No folder chosen yet'}</span>
         </div>
+        {template.project && (
+          <p className="hint settings-note">
+            {templateLine(template.project.template)}
+            {template.note ? ` ${template.note}` : ''}
+          </p>
+        )}
         <div className="toolbar settings-actions">
           <button
             className="btn primary"

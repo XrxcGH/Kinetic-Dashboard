@@ -58,8 +58,8 @@ export const kineticTargets: DriveTarget[] = [
     valid: { sign: 'positive' },
     measuredBy: ['FF_CHECK'],
     provenance: true,
-    phase: 3,
-    note: "Estimated from the linear kA and the angular kA of the feedforward check's turn variant.",
+    advanced: true,
+    note: "Estimated from the linear kA and the angular kA of the feedforward check's turn variant, with the mass.",
   }),
 
   // Pose source (team code).
