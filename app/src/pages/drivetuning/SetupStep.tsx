@@ -657,6 +657,7 @@ const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = {
   pedro3: 'Writes your Constants (Foresight, drivetrain, and localizer configs).',
   pedro2: 'Shows the builder calls for your Constants (follower, drivetrain, and localizer); loop gains stay read-only for now.',
   rr1: 'Writes MecanumDrive.Params and your localizer, the way Road Runner tuners do.',
+  rr05: 'Writes the public static fields of DriveConstants, SampleMecanumDrive, and StandardTrackingWheelLocalizer; the motor velocity PID and the final fields stay edits by hand.',
   kinetic: 'Writes kinetic.project.json through the Auto Builder, plus your pose source calls.',
   template: "Writes RobotConstants and kinetic.project.json, at the places the starter template's map names.",
   measure: 'Runs every test and shows the numbers; writes nothing.',
@@ -692,11 +693,15 @@ function LibraryLines({ value, detect, disabled, onPick }: { value: ProfileId | 
       <details className="dt-more" data-setup-library-more>
         <summary>More</summary>
         <ul className="dt-notes">
-          {libraries.map((p) => (
-            <li key={p.id}>
-              <strong>{p.label}:</strong> {LIBRARY_WRITES[p.id]}
-            </li>
-          ))}
+          {libraries.map((p) => {
+            // A library without a line is left out rather than shown with an empty one.
+            const writes = LIBRARY_WRITES[p.id];
+            return writes ? (
+              <li key={p.id}>
+                <strong>{p.label}:</strong> {writes}
+              </li>
+            ) : null;
+          })}
         </ul>
         {found && detect && (
           <div className="dt-evidence">

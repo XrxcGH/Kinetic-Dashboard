@@ -82,6 +82,19 @@ The mechanism's name becomes its Java class, `<Name>Mechanism.java`, so it has n
 
 Changing the units later clears the soft limits, setpoints, and tuned gains, because they were measured in the old units. Changing the type asks first and clears what was measured for the old type.
 
+### Mounted on
+
+For a wrist that rides on another arm, **Mounted on** (optional) picks that arm from the project's arms; **None (on the robot)** clears it. Only an arm or a servo can be mounted, never on itself, and the chain of arms must end on the robot.
+
+- **A motor wrist** (an arm with **Gravity pulls it down (most when level)**, cosine gravity): gravity depends on the wrist's real angle, its own plus the arm's. The generated class gets `parentAngle(radians)`: call it every loop, before `update()`, with the arm's angle from level in radians, and `update()` passes it to the gains as `gravityAngleOffset` (see [Gains in volts](robot-api.md#gains-in-volts)). In Calibrate, **Mark horizontal** with the wrist in line with its arm.
+- **A servo wrist**, or an arm with no gravity: it only records which arm carries it; the generated code is the same.
+
+```java
+// every loop, with the arm in degrees
+wrist.parentAngle(Math.toRadians(arm.position() - ArmMechanism.HORIZONTAL_DEG));
+wrist.update();
+```
+
 ## Devices
 
 Names come from the robot's configuration while it is connected (you can always type a name).
@@ -93,6 +106,10 @@ Names come from the robot's configuration while it is connected (you can always 
 - **Motor model**: pick the motor from Kinetic's motor list, or **Other** to type its free speed and encoder counts.
 
 A device that another mechanism already uses is warned about, never refused.
+
+### Position feedback for a servo
+
+A servo with a fourth wire (analog position feedback) can report where it really is. For a **Servo positions** mechanism, turn on **Has position feedback** and type the **Feedback analog input** the wire is plugged into. The generated class then reads the feedback: `position()` is the measured position, `atTarget()` is true within `TOLERANCE_POSITION` of the target, and `stuck()` says a move took longer than `MOVE_S` (blocked, or the feedback is not wired), so its auto command finishes at the target or when stuck. Measure `VOLTS_AT_0` and `VOLTS_AT_1` (the feedback volts at positions 0 and 1; 0 and 3.3 V to start) with the [feedback servo readout](hardware.md#servo-range-finder) on the Hardware page.
 
 ## Calibrate
 
