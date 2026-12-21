@@ -306,6 +306,68 @@ test('Groundwork default: brand.css as it is, every pair AA in both modes, no gl
   assert.equal(root['--track-label'], '0.15em');
 });
 
+test('text on stacked tints holds 4.5:1 in Groundwork and Iris Ink, both modes: Test Day steps and headings, Robot log lines', () => {
+  // The UI audit found these at 4.34 to 4.47:1 in Groundwork dark: --accent on --accent-soft over a tinted step, a status
+  // badge under the heading's hover tint, and --muted on a warning line (in a dimmed offline card, 0.92).
+  const td = readFileSync(new URL('../src/pages/testday/testday.css', import.meta.url), 'utf8');
+  const log = readFileSync(new URL('../src/widgets/basic/basic.css', import.meta.url), 'utf8');
+  assert.match(td, /\.testday-num \{[^}]*color: var\(--accent-strong\);/, 'the step number uses --accent-strong');
+  assert.match(td, /\.badge\.info\.testday-next-badge \{[^}]*color: var\(--accent-strong\);/, 'Next step uses --accent-strong');
+  assert.match(td, /\.testday-captures summary \{[^}]*color: var\(--accent-strong\);/, 'the captures toggle uses --accent-strong');
+  for (const [st, k] of [['ok', 'go'], ['err', 'stop']]) {
+    assert.match(td, new RegExp(`\\.testday-heading \\.badge\\.${st} \\{\\s*background: linear-gradient\\(var\\(--${k}-soft\\), var\\(--${k}-soft\\)\\), var\\(--bg\\);`), `heading ${st} badge`);
+    const tick = k === 'go' ? 'pass' : 'fail';
+    assert.match(td, new RegExp(`\\.tick\\.${tick}:hover \\{[^}]*background: linear-gradient\\(var\\(--${k}-soft\\), var\\(--${k}-soft\\)\\), var\\(--panel-2\\);`), `${tick} tick hover`);
+  }
+  assert.match(log, /\.bw-log-line:is\(\.warn, \.error\) :is\(\.bw-log-time, \.bw-log-src\) \{\s*color: var\(--text-2\);/, 'log time and source on tinted lines');
+  assert.match(log, /\.wf\.offline:not\(\.wf-list\) \.bw-log-line\.error,\s*\.wf\.offline:not\(\.wf-list\) \.bw-log-line\.error \.bw-log-level \{\s*color: color-mix\(in srgb, var\(--stop\) 85%, var\(--text\)\);/, 'a dimmed error line');
+  for (const mode of MODES) {
+    for (const [what, v] of [['Groundwork', BRAND[mode]], ['Iris Ink', { ...DERIVED_VIEW[mode], ...deriveTheme(IRIS, mode).vars }]]) {
+      const c = (k) => rgb(v[k], k);
+      const on = (k, under) => over(c(k), color(v[k], k).a, under);
+      const f = [];
+      const need = (fg, bg, what2) => {
+        const r = contrast(fg, bg);
+        if (!(r >= 4.5)) f.push(`${what2} ${r.toFixed(2)}:1`);
+      };
+      const panel = c('--panel');
+      // the step rows (testday.css: color-mix of the status color into --panel)
+      const rows = { 'not done': panel, next: over(c('--accent'), 0.07, panel), passed: over(c('--go'), 0.07, panel), failed: over(c('--stop'), 0.09, panel) };
+      for (const [rn, row] of Object.entries(rows)) {
+        need(c('--accent-strong'), on('--accent-soft', row), `--accent-strong chip on a ${rn} step`);
+        for (const t of ['--text', '--text-2', '--muted']) need(c(t), row, `${t} on a ${rn} step`);
+        for (const st of ['--go', '--stop', '--warn']) need(c('--text'), on(`${st}-soft`, row), `--text on ${st}-soft over a ${rn} step`);
+      }
+      need(c('--accent-strong'), c('--panel-hover'), 'the captures toggle hovered');
+      // heading count badges keep --bg under their tint; the off badge sits on the hover tint
+      need(c('--go'), on('--go-soft', c('--bg')), 'ok badge in a heading');
+      need(c('--stop'), on('--stop-soft', c('--bg')), 'err badge in a heading');
+      need(c('--muted'), on('--accent-soft', c('--bg')), 'off badge on a hovered heading');
+      // Pass and Fail hovered on a step that is not done: the tint over --panel-2
+      need(c('--go'), on('--go-soft', c('--panel-2')), 'Pass hovered');
+      need(c('--stop'), on('--stop-soft', c('--panel-2')), 'Fail hovered');
+      // Robot log (on --panel): time and source on warning and error lines, also at 0.92 under the offline dim
+      // (dashboard.css), where an error line's --stop moves 15% toward --text
+      for (const st of ['--warn', '--stop']) {
+        const line = on(`${st}-soft`, panel);
+        need(c('--text-2'), line, `log time on a ${st}-soft line`);
+        need(over(c('--text-2'), 0.92, line), line, `log time on a ${st}-soft line, dimmed`);
+      }
+      const errLine = on('--stop-soft', panel);
+      need(over(over(c('--stop'), 0.85, c('--text')), 0.92, errLine), errLine, 'a dimmed error line');
+      assert.deepEqual(f, [], `${what} ${mode}`);
+    }
+  }
+  // the fix is load-bearing: plain --accent on a failed step and --muted on a dimmed warning line were below AA
+  const d = BRAND.dark;
+  const failed = over(rgb(d['--stop']), 0.09, rgb(d['--panel']));
+  const soft = color(d['--accent-soft']);
+  assert.ok(contrast(rgb(d['--accent']), over(soft.rgb, soft.a, failed)) < 4.5);
+  const warn = color(d['--warn-soft']);
+  const wline = over(warn.rgb, warn.a, rgb(d['--panel']));
+  assert.ok(contrast(over(rgb(d['--muted']), 0.92, wline), wline) < 4.5);
+});
+
 // ------------------------------------------------------------------------------------------------ 3. exports
 
 test('export parity: the default reads exactly EXPORT_TOKENS; Print derives the white surfaces through the S formula', () => {
