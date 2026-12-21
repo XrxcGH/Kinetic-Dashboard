@@ -101,6 +101,32 @@ KineticGroup feeder = shooter.group("Feeder");                       // Shooter/
 
 A group has every `put` overload, `putJson`, `number` (with or without a range), `toggle`, `text`, both `chooser` forms, `button`, `topic(leaf)`, `group(sub)`, `name(leaf)` (the full name), and `prefix()`.
 
+### Inputs objects
+
+`Kinetic.inputs(group, inputs)` publishes an inputs object (AdvantageKit style) in one call: every public instance field becomes the topic `<group>/<field>`. `"Lift"` and `"Lift/"` are the same group, and a null or empty group publishes the bare field names. An optional `@KineticInput(role, units)` on a field gives its [role](#roles) and units; a field with a role also gets `meta.group`, the group name, so a widget that looks for a role in one group finds it.
+
+```java
+public static class LiftInputs {
+    @KineticInput(role = KineticRoles.POSITION, units = "in") public double position;
+    @KineticInput(role = KineticRoles.VELOCITY, units = "in/s") public double velocity;
+    public boolean atBottom;
+    public LiftState state;                                          // an enum: its name()
+}
+
+io.updateInputs(inputs);                                             // every loop
+Kinetic.inputs("Lift", inputs);   // Lift/position, Lift/velocity, Lift/atBottom, Lift/state
+```
+
+| Field type | Published as |
+|---|---|
+| `double`, `float`, `long`, `int`, `short`, `byte` | A number. |
+| `boolean` | A boolean. |
+| `String`, enum | Text (an enum by its `name()`; null is sent as `""`). |
+| `double[]`, `float[]`, `long[]`, `int[]`, `boolean[]`, `String[]` | A list. |
+| An object of your own with public fields | Its fields, as `<group>/<field>/<nested field>`. Only one level deep; a null object publishes nothing. |
+
+Static fields are never published. Any other field is skipped, with one Kinetic log line per class that names it. The field list and the annotations are read once per class, and after that only changed values are sent: a call with nothing changed allocates nothing. In competition mode it does nothing, and it never throws.
+
 ## The field
 
 Inches and radians (counter-clockwise, 0 along the frame's +x). Tell Kinetic which field frame your coordinates use: see [Field frames](#field-frames).

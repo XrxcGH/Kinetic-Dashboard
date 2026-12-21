@@ -285,6 +285,23 @@ Kinetic keeps the session's last result for each test. **Save to Test Day** adds
 
 Under **More checks** the card links the checks that live elsewhere: motor and encoder direction (**Sign check** on each motor card of the Device Tester), each mechanism's Checks step ([Mechanisms](mechanisms.md)), and the IMU orientation and odometry pods in the Setup step of [Drive Tuning](drive-tuning.md). If a check does not pass, see [Robot check fails or shows no reading](troubleshooting.md#robot-check-fails-or-shows-no-reading).
 
+## Settings snapshot
+
+The **Settings snapshot** card, under the Robot check, reads the settings of one motor, servo, or continuous servo from the robot, so you can put them in your code. It only reads: nothing moves, and nothing is saved.
+
+1. Start the **Kinetic Device Tester** from the Device Tester card above (INIT or START). The robot reads the device on that OpMode's own thread.
+2. Pick the device from the active configuration and press **Read settings**. The robot reads it once.
+3. Press **Copy as Java** to copy the settings as setter lines, with the `hardwareMap` lookup by the device's own name.
+
+| Device | What it reads |
+|---|---|
+| Motor | Run mode, direction, zero power behavior, and target position tolerance. The PIDF coefficients of two run modes only: `RUN_USING_ENCODER` and `RUN_TO_POSITION`. |
+| Servo or continuous servo | Direction, and the PWM range when the servo reports one. |
+
+Only what the SDK reports is listed and copied: a setting the device or the SDK does not report is left out. In the copied Java, `RUN_TO_POSITION` is a comment (the SDK needs a target position before that mode), and its PIDF is written as `setPositionPIDFCoefficients(p)`, since that mode uses only P.
+
+With competition mode on, the card sends nothing to the robot. It needs the robot library from this version of Kinetic; an older library refuses **Read settings**, so update the robot code first.
+
 ## Firmware and REV Hardware Client
 
 Kinetic never updates firmware and never changes hub settings. For firmware updates, hub addresses, and other hub settings, use REV's own app, REV Hardware Client 2.
