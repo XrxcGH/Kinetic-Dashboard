@@ -22,4 +22,4 @@ Kinetic is a desktop app that talks to a robot over the robot's Wi-Fi or a USB c
 
 ## Supported versions
 
-Only the latest release gets fixes. The app and the robot library share one version number, so keep the library in your robot code at the app's version (**Code & Deploy > Install Kinetic into this project** updates it).
+Only the latest release gets fixes. The app and the robot library share one version number, so keep the library in your robot code at the app's version (**Update Kinetic in this project**, in **Settings > About**, updates it).
