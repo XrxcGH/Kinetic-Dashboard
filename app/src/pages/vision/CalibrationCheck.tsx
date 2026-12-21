@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/pageKit';
 import { notify, notifyError } from '../../components/toast';
 import { openTextFile, saveTextFile } from '../../lib/files';
 import { openExternal } from '../../lib/ipc';
+import { vocab } from '../../lib/vocab';
 import { CALIBRATION_CHECK_TEXT, usbIdOk, type CheckStatus, type UsbCameraId } from '../../tuning/calibrationCheck';
 import {
   CALIBRATION_FILE_FILTERS,
@@ -221,7 +222,7 @@ function CalibrationCheck({ onClose, seed }: { onClose(): void; seed: Calibratio
           <button type="button" className="btn" onClick={copyEntry} disabled={!out.ok} title={out.ok ? 'Copy the <Camera> entry to paste into an existing calibration file' : out.why}>
             <Icon name="copy" size={14} /> Copy entry
           </button>
-          <button type="button" className="btn" onClick={saveFile} disabled={!out.ok} title={out.ok ? 'Save a calibration file to upload on the Control Hub’s Manage page' : out.why}>
+          <button type="button" className="btn" onClick={saveFile} disabled={!out.ok} title={out.ok ? `Save a calibration file to upload on the ${vocab('controller')}’s Manage page` : out.why}>
             <Icon name="download" size={14} /> Save file
           </button>
           <button type="button" className="btn primary" onClick={onClose}>
@@ -461,7 +462,7 @@ function CalibrationCheck({ onClose, seed }: { onClose(): void; seed: Calibratio
                         {out.entry}
                       </pre>
                       <p className="hint vp-ct-note">
-                        Copy the entry into an existing calibration file, or save a file and upload it on the Control Hub’s Manage page. The SDK uses it when
+                        Copy the entry into an existing calibration file, or save a file and upload it on the {vocab('controller')}’s Manage page. The SDK uses it when
                         the camera streams at {valueText(cal.widthPx)} × {valueText(cal.heightPx)}.
                       </p>
                     </>
