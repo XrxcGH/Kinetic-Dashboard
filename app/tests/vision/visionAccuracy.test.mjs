@@ -1,7 +1,8 @@
 // Unit tests for tuning/visionAccuracy.ts, the Vision accuracy test's math (VISION-TOOLS-SPEC §4.6, §9 V20, and §10;
 // item 7c plan S26): marks at 0 and 30 degrees, bias and std dev on synthetic samples, dropout, the §10 expected error at
 // 24 and 96 in, the std dev suggestion with KineticPoseEstimator's distance factor at 60 in, and the CSV columns and
-// units.  Synthetic fixtures only.
+// units, and the distance-scale fit (PS3 amendment R40, K12-22: position error against d^2, kd pinned on exact model data,
+// the no-fit cases, and kd parity with tuning/poseFusion.ts and KineticPoseEstimator).  Synthetic fixtures only.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,22 +14,29 @@ import {
   DEFAULT_DISTANCES_IN,
   ESTIMATOR_DEFAULT_STD,
   ESTIMATOR_KD_IN2,
+  FIT_MIN_SPAN_IN,
+  KD_FIT_RANGE_IN2,
   MIN_SAMPLES,
   STD_FLOOR,
   accuracyCsv,
   buildMarks,
   classifyFrame,
   distanceFactor,
+  distanceScaleSnippet,
   expectedError,
+  fitDistanceScale,
   markOnField,
   markPose,
   markStats,
   parseNumberList,
+  positionErrorIn,
   stdDevSnippet,
   suggestStdDevs,
+  suggestionKd,
   syntheticFrames,
   wrapRad,
 } from '../../src/tuning/visionAccuracy.ts';
+import { DEFAULT_FUSION_CONFIG, distanceFactor as fusionDistanceFactor, fusionConfig } from '../../src/tuning/poseFusion.ts';
 
 const D = Math.PI / 180;
 const near = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} expected ${b}, got ${a}`);
@@ -251,7 +259,102 @@ test('the CSV has the columns with units, one row per mark, and the suggestion b
   assert.equal(empty[CSV_COLUMNS.indexOf('samples')], '');
   assert.equal(lines[1 + marks.length], '');
   assert.equal(lines[2 + marks.length], CSV_SUGGESTION_COLUMNS.join(','));
-  assert.deepEqual(lines[3 + marks.length].split(','), [String(sug.xIn), String(sug.yIn), String(sug.headingRad), '2', '46500']);
+  assert.deepEqual(lines[3 + marks.length].split(','), [String(sug.xIn), String(sug.yIn), String(sug.headingRad), '2', '46500', 'default']);
   const none = accuracyCsv('Sample', 1, marks, {}, null).trimEnd().split('\n');
-  assert.equal(none.at(-1), ',,,0,46500');
+  assert.equal(none.at(-1), ',,,0,46500,default');
+  // a fitted kd: the distance factor column and the suggestion block use it, and say so
+  const fitted = accuracyCsv('Sample', 1, marks, stats, sug, 20000, true).trimEnd().split('\n');
+  assert.equal(splitCsv(fitted[1])[CSV_COLUMNS.indexOf('distance_factor')], String(Number(distanceFactor(24, 20000).toFixed(4))));
+  assert.deepEqual(fitted.at(-1).split(',').slice(-2), ['20000', 'fit']);
+});
+
+// ------------------------------------------------------------------------------------------------ distance-scale fit
+
+/** Marks at the distances and angles, each with zero bias and a per-axis std dev of err(d) (in) in x and y. */
+function modelResults(distances, err, angles = [0, 30]) {
+  return buildMarks(TAG, distances, angles).map((mark) => {
+    const e = err(mark.distanceIn);
+    return {
+      mark,
+      stats: {
+        samples: 30, frames: 30, dropout: 0, enough: true, meanErrorIn: 0,
+        bias: { xIn: 0, yIn: 0, headingRad: 0 },
+        sd: { xIn: e, yIn: e, headingRad: 0.02 * e },
+      },
+    };
+  });
+}
+
+test('position error is the root mean square of x and y, each bias and std dev together', () => {
+  near(positionErrorIn({ bias: { xIn: 3, yIn: 0, headingRad: 0 }, sd: { xIn: 4, yIn: 5, headingRad: 0 } }), 5, 1e-12);
+  near(positionErrorIn({ bias: { xIn: NaN, yIn: NaN, headingRad: NaN }, sd: { xIn: 2, yIn: NaN, headingRad: NaN } }), Math.sqrt(2), 1e-12);
+});
+
+test('the fit recovers kd and the base from errors that follow base x (1 + d^2 / kd) (pinned)', () => {
+  // the estimator's own model at its default kd, base 2 in: kd 46,500 in^2 comes back exactly
+  const fit = fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => 2 * distanceFactor(d)));
+  assert.deepEqual({ ...fit, baseIn: Number(fit.baseIn.toFixed(9)) }, { ok: true, kdIn2: 46500, baseIn: 2, marks: 8, distances: 4 });
+  // a camera that gets worse faster: kd 20,000 in^2, base 1.5 in
+  const steep = fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => 1.5 * (1 + (d * d) / 20000)));
+  assert.equal(steep.ok, true);
+  assert.equal(steep.kdIn2, 20000);
+  near(steep.baseIn, 1.5, 1e-9);
+  // the one-person default (24 and 72 in, two angles) is enough for a fit
+  const few = fitDistanceScale(modelResults([24, 72], (d) => 2 * distanceFactor(d, 30000)));
+  assert.deepEqual([few.ok, few.kdIn2, few.marks, few.distances], [true, 30000, 4, 2]);
+  // it fits the error, not its square: squared errors on the same marks would give another kd
+  const u = DEFAULT_DISTANCES_IN.map((d) => d * d);
+  const e2 = DEFAULT_DISTANCES_IN.map((d) => (2 * distanceFactor(d)) ** 2);
+  const um = u.reduce((a, b) => a + b) / 4;
+  const em = e2.reduce((a, b) => a + b) / 4;
+  const sl = u.reduce((a, v, i) => a + (v - um) * (e2[i] - em), 0) / u.reduce((a, v) => a + (v - um) ** 2, 0);
+  assert.ok(Math.abs((em - sl * um) / sl - 46500) > 5000, 'a squared fit is not what the estimator models');
+});
+
+test('kd rounds to 100 in^2, and marks with too few samples are left out', () => {
+  const results = modelResults(DEFAULT_DISTANCES_IN, (d) => 2 * distanceFactor(d, 46530));
+  assert.equal(fitDistanceScale(results).kdIn2, 46500);
+  const noisy = [...results, { ...results[0], stats: { ...results[0].stats, enough: false, sd: { xIn: 99, yIn: 99, headingRad: 1 } } }];
+  const fit = fitDistanceScale(noisy);
+  assert.equal(fit.kdIn2, 46500);
+  assert.equal(fit.marks, 8);
+});
+
+test('no fit: one distance, distances too close, flat or falling error, or error from zero', () => {
+  const two = (d) => 2 * distanceFactor(d);
+  assert.deepEqual(fitDistanceScale([]), { ok: false, problem: 'distances', marks: 0, distances: 0 });
+  assert.deepEqual(fitDistanceScale(modelResults([48], two)), { ok: false, problem: 'distances', marks: 2, distances: 1 });
+  assert.equal(FIT_MIN_SPAN_IN, 12);
+  assert.equal(fitDistanceScale(modelResults([48, 48 + FIT_MIN_SPAN_IN - 1], two)).problem, 'distances');
+  assert.equal(fitDistanceScale(modelResults([48, 48 + FIT_MIN_SPAN_IN], two)).ok, true);
+  assert.equal(fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, () => 2)).problem, 'flat', 'the same error at every distance');
+  assert.equal(fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => 5 - d / 50)).problem, 'flat', 'error falling with distance');
+  assert.equal(fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => 2 * distanceFactor(d, 3e6))).problem, 'flat', `kd above ${KD_FIT_RANGE_IN2.max}`);
+  assert.equal(fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => (d * d) / 1000)).problem, 'steep', 'no error at the tag');
+  assert.equal(fitDistanceScale(modelResults(DEFAULT_DISTANCES_IN, (d) => 2 * distanceFactor(d, 500))).problem, 'steep', `kd below ${KD_FIT_RANGE_IN2.min}`);
+});
+
+test('the suggestion with the fitted kd gives back the base std devs, and the lines go together', () => {
+  const results = modelResults(DEFAULT_DISTANCES_IN, (d) => 2 * distanceFactor(d, 20000));
+  const fit = fitDistanceScale(results);
+  const kd = suggestionKd(fit);
+  assert.equal(kd, 20000);
+  const s = suggestStdDevs(results, kd);
+  assert.deepEqual([s.xIn, s.yIn, s.headingRad], [2, 2, 0.04]);
+  // with the default kd the same marks suggest more (the distance growth is not divided out)
+  assert.ok(suggestStdDevs(results).xIn > 2);
+  assert.equal(suggestionKd({ ok: false, problem: 'flat', marks: 8, distances: 4 }), ESTIMATOR_KD_IN2);
+  assert.equal(suggestionKd(null), ESTIMATOR_KD_IN2);
+  assert.equal(distanceScaleSnippet(20000), 'estimator.distanceScaleIn2(20000);');
+  assert.equal(distanceScaleSnippet(52300, 'poseEstimator'), 'poseEstimator.distanceScaleIn2(52300);');
+});
+
+test('a fitted kd means the same in poseFusion.ts and KineticPoseEstimator', () => {
+  assert.equal(DEFAULT_FUSION_CONFIG.distanceScaleIn2, ESTIMATOR_KD_IN2);
+  for (const kd of [KD_FIT_RANGE_IN2.min, 20000, 46500, KD_FIT_RANGE_IN2.max]) {
+    assert.equal(fusionConfig({ distanceScaleIn2: kd }).distanceScaleIn2, kd, `the replay takes kd ${kd}`);
+    for (const d of [24, 60, 96]) near(fusionDistanceFactor(d, kd), distanceFactor(d, kd), 1e-12, `factor at ${d} in`);
+  }
+  const java = readFileSync(new URL('../../../robot/src/com/kinetic/KineticPoseEstimator.java', import.meta.url), 'utf8');
+  assert.match(java, /public KineticPoseEstimator distanceScaleIn2\(double kd\) \{\s*if \(kd > 0 && !Double\.isInfinite\(kd\)\) this\.kd = kd;/);
 });

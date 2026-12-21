@@ -3,7 +3,7 @@
   "template": {
     "name": "Kinetic FTC Template",
     "version": "1.0.0",
-    "kineticVersion": "1.9.8"
+    "kineticVersion": "1.9.9"
   },
   "placeholders": [
     {
@@ -49,6 +49,40 @@
     "Intake.sensor": "intakeSensor",
     "Claw.servo": "claw",
     "led": "led"
+  },
+  "tiers": {
+    "starter": {
+      "label": "Starter",
+      "description": "A kit robot with no extra sensors: the drive motors' encoders and the hub IMU for position, and a USB webcam once vision is turned on.",
+      "Localizer.TYPE": "driveEncoders",
+      "Vision.BACKEND": "webcam"
+    },
+    "standard": {
+      "label": "Standard",
+      "description": "A goBILDA Pinpoint for position, and a USB webcam once vision is turned on.",
+      "Localizer.TYPE": "pinpoint",
+      "Vision.BACKEND": "webcam"
+    },
+    "advanced": {
+      "label": "Advanced",
+      "description": "A goBILDA Pinpoint for position, and a Limelight 3A once vision is turned on.",
+      "Localizer.TYPE": "pinpoint",
+      "Vision.BACKEND": "limelight"
+    }
+  },
+  "chassisPresets": {
+    "gobilda-starter": {
+      "label": "goBILDA FTC Starter Kit",
+      "description": "The kit's StarterBot: a tank drive on the kit's Yellow Jacket drive motors. Measure the wheels and type their diameter.",
+      "robot.drivetrain": "tank",
+      "Setup.DRIVE_MOTOR": "gobilda-5203-312"
+    },
+    "rev-starter": {
+      "label": "REV FTC Starter Kit",
+      "description": "REV's Starter Bot: a tank drive on the kit's HD Hex motors with two-stage UltraPlanetary gearboxes. Measure the wheels and type their diameter.",
+      "robot.drivetrain": "tank",
+      "Setup.DRIVE_MOTOR": "rev-hd-hex-up-20"
+    }
   },
   "targets": [
     {

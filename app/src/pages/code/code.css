@@ -829,8 +829,14 @@
   opacity: 0.7;
   transition: opacity var(--dur, 180ms) var(--ease, ease-out);
 }
-.np-field > .input {
+.np-field > .input,
+.np-field > .select {
   width: 100%;
+  min-width: 0;
+}
+/* The drivetrain's segmented control keeps its own width (FB-L7). */
+.np-seg {
+  display: flex;
   min-width: 0;
 }
 .np-parent > .btn {

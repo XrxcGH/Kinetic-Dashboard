@@ -37,7 +37,7 @@ test('the seed registers only under globalThis.__kineticAudit and calls nothing 
   assert.match(seed, /\nif \(G\.__kineticAudit\) G\.__kineticNewProjectSeed = seed;\n/);
   assert.equal((seed.match(/__kineticNewProjectSeed =/g) ?? []).length, 1);
   assert.doesNotMatch(seed, /\bnative\.|lib\/ipc|window\.kinetic|fetch\(|WebSocket/);
-  for (const s of ['unavailable', 'form', 'advanced', 'problems', 'running', 'success', 'successInitOnly', 'error', 'reset']) {
+  for (const s of ['unavailable', 'form', 'kit', 'advanced', 'problems', 'running', 'success', 'successInitOnly', 'error', 'reset']) {
     assert.ok(seed.includes(`'${s}'`), `state ${s}`);
   }
 });

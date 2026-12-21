@@ -314,6 +314,7 @@ robot\sim\run-sim.ps1 --interop-demo         # stand-ins for FTC Dashboard, Road
 robot\sim\run-sim.ps1 --sim-camera           # the simulated camera decides which tags the Limelight sees
 robot\sim\run-sim.ps1 --sim-camera --tag-layout app\src\field\tagLayouts\decode.json   # a season's tags, not the demo tags
 robot\sim\run-sim.ps1 --no-fake-limelight    # no fake Limelight REST server
+robot\sim\run-sim.ps1 --odometry-error typical   # Field/Robot errs like dead wheels and an IMU
 robot\sim\run-sim.ps1 --physics-flywheel     # the flywheel on a motor plant with a game-piece load
 robot\sim\run-sim.ps1 --headless --speed max # simulated time, as fast as the laptop runs
 ```
@@ -361,6 +362,20 @@ estimates for a demo robot, not measurements. The flags and two extra topics:
   something to correct. 0 turns it off and clears the drift.
 - `Field/Truth` (a pose with no role, in the Pedro frame): the demo robot's true pose, without the drift. Compare it with
   `Field/Robot` and `Field/Limelight`.
+
+**Odometry error.** `--odometry-error off|calibrated|typical|rough` (default `off`) makes `Field/Robot`, and the
+odometry the simulator's pose estimator reads, the estimate of a two-pod dead-wheel localizer with an IMU heading
+instead of the true pose. It models pod scale and offset errors, scrub, slip under hard acceleration, and encoder
+counts, plus the IMU's scale error, bias, and noise, so the error grows with distance and turning, much as a real
+robot's does, and hardly at all while the robot is parked. `calibrated` is a well-tuned robot and `rough` an untuned
+one. The presets are estimates, not measurements from a robot. The startup line names the preset and its values.
+`Field/Truth`, the true pose to compare with, is published only with `--sim-camera`. The model has its own random
+numbers, seeded from `--seed`, so the same seed gives the same run and every other value is the same as without the
+flag. A jump the robot could not drive in one step (more than 12 in or 1 rad, such as placing the robot or starting an
+auto) snaps the estimate back to the true pose. `Sim/odometryDrift` still adds its drift on top. `Drive/HeadingDeg`,
+`Robot/Velocity`, and the simulator's own auto routes still use the true pose. Record a run with the flag and
+`--sim-camera` to try the recording viewer's [Vision fusion what-if](../docs/logs-replay.md#vision-fusion-what-if) on a
+realistic error.
 
 Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
 `--port` is in use; the startup line prints the port and the reason. `--port-busy` first holds `--port` with a stand-in

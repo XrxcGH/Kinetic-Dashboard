@@ -4,10 +4,13 @@
 // catalog copy, the project file that follows the drive motor, the PUSH_FORWARD and VMAX catalog cross-check, and the
 // PathPlanner export's drive motor.
 //
-// The committed template fixtures are at template 7c97e99, which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, check set on
-// Localizer.TYPE and Vision.BACKEND, and the drive and pod ticks fields at 0. The entries it does not ship yet (tiers,
-// Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR selector) are added to an in-memory copy
-// of the fixture map here, as the template lanes (fb-mech, fb-auto) will add them to the real one.
+// The committed template fixtures are at template 1.0.0 (f79077c), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
+// check set on Localizer.TYPE and Vision.BACKEND, the drive and pod ticks fields at 0, and the flat `tiers` and
+// `chassisPresets` objects (FB-L7; its starter tier writes driveEncoders, which the map lists only from lane fb-auto,
+// so it is pending).
+// The entries it does not ship yet (Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR
+// selector) are added to an in-memory copy of the fixture map here, as the template lanes (fb-mech, fb-auto) will add
+// them to the real one.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMotorCatalog } from '../../shared/motorCatalog.ts';
-import { parseTemplateProject } from '../../src/lib/templateProject.ts';
+import { offeredPresets, parseTemplateProject } from '../../src/lib/templateProject.ts';
 import {
   AUTO, DERIVED_TICKS, deriveTicks, driveCatalogRef, driveMotorProjectValues, effectiveTicks, MOTOR_CUSTOM, MOTOR_SDK, motorSelectorProblems,
   motorSelectors, parseSetupTopics, POD_TICKS_PER_IN, selectorValue, setupTargetIds, templateCodeValues, TEMPLATE_SELECTORS,
@@ -109,10 +112,41 @@ function rcWith(values) {
 
 // ------------------------------------------------------------------------------------------------ FB-L6: the map schema
 
-test('the 7c97e99 fixture map has no presets, one motor selector (Setup.DRIVE_MOTOR), and loads with no errors', () => {
+test('the f79077c fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
   const tpl = parseTemplateProject(MAP);
   assert.deepEqual(tpl.errors, []);
-  assert.deepEqual(tpl.tiers, {});
+  // The tiers, flat with their text keys.  starter's driveEncoders is not in Localizer.TYPE's enumValues until fb-auto:
+  // pending, not an error, and the tier is never offered while it is.
+  assert.deepEqual(Object.keys(tpl.tiers), ['starter', 'standard', 'advanced']);
+  assert.equal(tpl.tiers.starter.label, 'Starter');
+  assert.match(tpl.tiers.starter.description, /hub IMU/);
+  assert.deepEqual(tpl.tiers.starter.values, { 'Vision.BACKEND': 'webcam' });
+  assert.deepEqual(tpl.tiers.starter.pending, { 'Localizer.TYPE': 'driveEncoders' });
+  assert.deepEqual(tpl.tiers.standard.values, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'webcam' });
+  assert.deepEqual(tpl.tiers.advanced.values, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'limelight' });
+  assert.deepEqual(offeredPresets(tpl.tiers).map((p) => p.name), ['standard', 'advanced']);
+  // The chassis preset: the drivetrain (a project-file field) and the drive motor id, nothing else.
+  assert.deepEqual(tpl.chassisPresets, {
+    'gobilda-starter': {
+      label: 'goBILDA FTC Starter Kit',
+      description: MAP.chassisPresets['gobilda-starter'].description,
+      drivetrain: 'tank',
+      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+      pending: {},
+      invalid: [],
+    },
+    'rev-starter': {
+      label: 'REV FTC Starter Kit',
+      description: MAP.chassisPresets['rev-starter'].description,
+      drivetrain: 'tank',
+      values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20' },
+      pending: {},
+      invalid: [],
+    },
+  });
+  assert.deepEqual(offeredPresets(tpl.chassisPresets).map((p) => p.name), ['gobilda-starter', 'rev-starter']);
+  assert.ok(CAT_IDS.includes(tpl.chassisPresets['rev-starter'].values['Setup.DRIVE_MOTOR']));
+  assert.ok(CAT_IDS.includes(tpl.chassisPresets['gobilda-starter'].values['Setup.DRIVE_MOTOR']));
   assert.deepEqual(motorSelectors(tpl, MOTORS).map((t) => t.id), ['Setup.DRIVE_MOTOR']);
   assert.deepEqual(tpl.targets.find((t) => t.id === 'Setup.DRIVE_MOTOR').enumValues, MOTOR_CHOICES);
   assert.deepEqual(motorSelectorProblems(tpl, MOTORS), []);
@@ -128,19 +162,72 @@ test('tiers: each preset keeps only values its target allows, and names the rest
     advanced: { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'limelight', 'Setup.LEDS': AUTO, 'Setup.IMU': 'hub', 'Vision.ENABLED': 'yes' },
   };
   const tpl = parseTemplateProject(mapWithSelectors({ tiers }));
-  assert.deepEqual(tpl.tiers.starter, tiers.starter);
-  assert.deepEqual(tpl.tiers.standard, tiers.standard);
-  assert.deepEqual(tpl.tiers.advanced, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'limelight', 'Setup.LEDS': AUTO });
+  assert.deepEqual(tpl.tiers.starter.values, tiers.starter);
+  assert.deepEqual(tpl.tiers.starter.pending, {}, 'with fb-auto, driveEncoders is listed, so starter is no longer pending');
+  assert.equal(tpl.tiers.starter.label, 'starter', 'no label: the name');
+  assert.equal(tpl.tiers.starter.description, null);
+  assert.deepEqual(tpl.tiers.standard.values, tiers.standard);
+  assert.deepEqual(tpl.tiers.advanced.values, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'limelight', 'Setup.LEDS': AUTO });
   assert.equal(tpl.errors.length, 2);
   assert.match(tpl.errors[0], /^tiers\.advanced: Setup\.IMU is not a target in this map\.$/);
   assert.match(tpl.errors[1], /^tiers\.advanced: Vision\.ENABLED: /);
+  assert.deepEqual(offeredPresets(tpl.tiers).map((p) => p.name), ['starter', 'standard'], 'advanced has refused keys');
   // Every value a preset keeps passes its target's own check (TemplateMapTest's rule, on the app side).
-  for (const values of Object.values(tpl.tiers)) for (const [id, v] of Object.entries(values)) assert.equal(checkValue(tpl.targets.find((t) => t.id === id), v), null);
+  for (const p of Object.values(tpl.tiers)) for (const [id, v] of Object.entries(p.values)) assert.equal(checkValue(tpl.targets.find((t) => t.id === id), v), null);
   assert.deepEqual(parseTemplateProject({ ...MAP, tiers: [] }).errors, ['tiers must be an object of presets.']);
-  // A preset never picks the drive motor or the pod (design 2.8): vendor and tier are independent.
-  const picked = parseTemplateProject(mapWithSelectors({ tiers: { starter: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'pinpoint' } } }));
-  assert.deepEqual(picked.tiers.starter, { 'Localizer.TYPE': 'pinpoint' });
-  assert.match(picked.errors[0], /^tiers\.starter: Setup\.DRIVE_MOTOR is never in a preset/);
+  // A preset never picks the drivetrain, the drive motor, or the pod (design 2.8): vendor and tier are independent.
+  const picked = parseTemplateProject(
+    mapWithSelectors({ tiers: { starter: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'robot.drivetrain': 'tank', 'Localizer.TYPE': 'pinpoint', label: 7 } } }),
+  );
+  assert.deepEqual(picked.tiers.starter.values, { 'Localizer.TYPE': 'pinpoint' });
+  assert.deepEqual(offeredPresets(picked.tiers), []);
+  assert.deepEqual(picked.errors, [
+    'tiers.starter: Setup.DRIVE_MOTOR is never in a preset (a team picks its drivetrain, drive motor, and pod itself).',
+    'tiers.starter: robot.drivetrain is never in a preset (a team picks its drivetrain, drive motor, and pod itself).',
+    'tiers.starter: label must be text.',
+  ]);
+});
+
+test('tiers: a value outside its target\'s enumValues is pending, not an error, and keeps the tier from being offered', () => {
+  // The shipped map without fb-auto: Localizer.TYPE has no driveEncoders yet.
+  const tpl = parseTemplateProject(mapWithSelectors({ localizerAuto: false, tiers: MAP.tiers }));
+  assert.deepEqual(tpl.errors, []);
+  assert.deepEqual(tpl.tiers.starter.pending, { 'Localizer.TYPE': 'driveEncoders' });
+  assert.ok(!('Localizer.TYPE' in tpl.tiers.starter.values));
+  assert.deepEqual(offeredPresets(tpl.tiers).map((p) => p.name), ['standard', 'advanced']);
+  // A wrong type is still an error (only an unlisted choice is pending).
+  const bad = parseTemplateProject({ ...MAP, tiers: { x: { 'Localizer.TYPE': 3 } } });
+  assert.deepEqual(bad.tiers.x.pending, {});
+  assert.equal(bad.errors.length, 1);
+  assert.match(bad.errors[0], /^tiers\.x: Localizer\.TYPE: /);
+});
+
+test('chassisPresets: the drivetrain and ids only, never a dimension; an unlisted id is pending', () => {
+  const chassisPresets = {
+    good: { label: 'Kit', 'robot.drivetrain': 'tank', 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20' },
+    later: { 'robot.drivetrain': 'tank', 'Setup.DRIVE_MOTOR': 'rev-new-motor' },
+    bad: { 'robot.drivetrain': 'swerve', 'Drive.WHEEL_DIAMETER_IN': 3.78, 'Setup.NOPE': 'x', description: '' },
+  };
+  const tpl = parseTemplateProject({ ...MAP, chassisPresets });
+  assert.deepEqual(tpl.chassisPresets.good, { label: 'Kit', description: null, drivetrain: 'tank', values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20' }, pending: {}, invalid: [] });
+  assert.deepEqual(tpl.chassisPresets.later.pending, { 'Setup.DRIVE_MOTOR': 'rev-new-motor' });
+  assert.deepEqual(tpl.chassisPresets.bad, {
+    label: 'bad',
+    description: null,
+    drivetrain: null,
+    values: {},
+    pending: {},
+    invalid: ['robot.drivetrain', 'Drive.WHEEL_DIAMETER_IN', 'Setup.NOPE', 'description'],
+  });
+  assert.deepEqual(tpl.errors, [
+    'chassisPresets.bad: robot.drivetrain must be mecanum, xdrive, or tank.',
+    'chassisPresets.bad: Drive.WHEEL_DIAMETER_IN is not a choice; a chassis preset sets ids only, never a dimension.',
+    'chassisPresets.bad: Setup.NOPE is not a target in this map.',
+    'chassisPresets.bad: description must be text.',
+  ]);
+  // Applied whole or not at all: a preset with a refused or pending key is not offered.
+  assert.deepEqual(offeredPresets(tpl.chassisPresets).map((p) => p.name), ['good']);
+  assert.deepEqual(parseTemplateProject({ ...MAP, chassisPresets: 'x' }).errors, ['chassisPresets must be an object of presets.']);
 });
 
 test('when: driveMotor and odometryPod are lists of names; check is set or check', () => {

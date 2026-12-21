@@ -8,13 +8,18 @@
 //   problems(form)                  field -> sentences, from checkTemplateRequest (electron/lib/templateCreate.ts), so
 //                                   the dialog says exactly what the main process would refuse
 //   planLines(form, info)           the "What Kinetic will do" list
+//   pickKit(form, choices, name)    a chassis preset fills in its drivetrain and drive motor (FB-L7)
+//   editDrive(form, patch, choices) a drivetrain or motor that no longer matches the kit clears the kit
+//   driveMotorGroups(choices)       the drive motor list, by vendor, in the catalog's words
 //   resultActions(result, ...)      what the success view offers, and the git result in words
 //
 // Settings allows a 6-digit team number (lib/teamIdentity.ts) and the template takes 1 to 5 digits: a 6-digit number is
 // prefilled as it is and shows TEAM_NUMBER_PROBLEM, never cut silently.
-import type { TemplateCreateRequest, TemplateCreateResult, TemplateInfo } from '../../../shared/ipc.ts';
+import type { TemplateChassisPreset, TemplateCreateRequest, TemplateCreateResult, TemplateInfo, TemplateNewProjectChoices } from '../../../shared/ipc.ts';
 import { PRODUCT } from '../../../shared/names.ts';
-import { checkTemplateRequest, TEMPLATE_PACKAGE } from '../../../electron/lib/templateCreate.ts';
+import catalogJson from '../../../shared/motorCatalog.json' with { type: 'json' };
+import { parseMotorCatalog } from '../../../shared/motorCatalog.ts';
+import { checkTemplateRequest, DRIVE_MOTOR_TARGET, TEMPLATE_PACKAGE } from '../../../electron/lib/templateCreate.ts';
 import { dirName, joinPath } from '../../lib/paths.ts';
 import type { TeamIdentity } from '../../lib/teamIdentity.ts';
 
@@ -41,6 +46,12 @@ export interface NewProjectForm {
   /** Blank: the Java packages stay org.firstinspires.ftc.teamcode (C14). */
   javaPackage: string;
   gitInit: boolean;
+  /** robot.drivetrain ('' when the template asks nothing about the drive). */
+  drivetrain: string;
+  /** Setup.DRIVE_MOTOR ('' when the template has no drive motor choice). */
+  driveMotor: string;
+  /** The chosen chassis preset's name ('' for none). */
+  chassisPreset: string;
 }
 
 export type NewProjectField = 'parentDir' | 'folderName' | 'teamNumber' | 'teamName' | 'robotName' | 'javaPackage';
@@ -63,8 +74,8 @@ export function folderNameFrom(robot: string, number: string): string {
   return parts.join('-');
 }
 
-/** The form a fresh dialog starts with. */
-export function defaults(identity: TeamIdentity, currentDir: string): NewProjectForm {
+/** The form a fresh dialog starts with (the drive as the template ships it, no kit). */
+export function defaults(identity: TeamIdentity, currentDir: string, choices?: TemplateNewProjectChoices | null): NewProjectForm {
   const teamNumber = identity.number ?? '';
   return {
     parentDir: currentDir ? dirName(currentDir) : '',
@@ -75,6 +86,9 @@ export function defaults(identity: TeamIdentity, currentDir: string): NewProject
     robotName: DEFAULT_ROBOT_NAME,
     javaPackage: '',
     gitInit: true,
+    drivetrain: choices?.drivetrain ?? '',
+    driveMotor: choices?.driveMotor?.value ?? '',
+    chassisPreset: '',
   };
 }
 
@@ -98,7 +112,76 @@ export function buildRequest(form: NewProjectForm): TemplateCreateRequest {
   };
   const pkg = form.javaPackage.trim();
   if (pkg) req.javaPackage = pkg;
+  if (form.chassisPreset) req.chassisPreset = form.chassisPreset;
+  if (form.drivetrain) req.drivetrain = form.drivetrain;
+  if (form.driveMotor) req.driveMotor = form.driveMotor;
   return req;
+}
+
+// ------------------------------------------------------------------------------------------------ the drive (FB-L7)
+
+/** The chassis preset a form names, or null. */
+export function chosenKit(form: Pick<NewProjectForm, 'chassisPreset'>, choices: TemplateNewProjectChoices | null | undefined): TemplateChassisPreset | null {
+  return (form.chassisPreset && choices?.chassisPresets.find((p) => p.name === form.chassisPreset)) || null;
+}
+
+/** The form with a kit picked ('' for none): the kit fills in its drivetrain and drive motor; none changes nothing else. */
+export function pickKit(form: NewProjectForm, choices: TemplateNewProjectChoices | null | undefined, name: string): NewProjectForm {
+  const kit = choices?.chassisPresets.find((p) => p.name === name);
+  if (!kit) return { ...form, chassisPreset: '' };
+  const motor = kit.values[DRIVE_MOTOR_TARGET];
+  return {
+    ...form,
+    chassisPreset: kit.name,
+    drivetrain: kit.drivetrain ?? form.drivetrain,
+    driveMotor: motor !== undefined && choices?.driveMotor?.choices.includes(motor) ? motor : form.driveMotor,
+  };
+}
+
+/** The form after the drivetrain or drive motor changed: a value the kit does not have clears the kit. */
+export function editDrive(form: NewProjectForm, patch: Partial<Pick<NewProjectForm, 'drivetrain' | 'driveMotor'>>, choices: TemplateNewProjectChoices | null | undefined): NewProjectForm {
+  const next = { ...form, ...patch };
+  const kit = chosenKit(next, choices);
+  if (!kit) return next;
+  const motor = kit.values[DRIVE_MOTOR_TARGET];
+  const differs = (kit.drivetrain !== null && next.drivetrain !== kit.drivetrain) || (motor !== undefined && next.driveMotor !== motor);
+  return differs ? { ...next, chassisPreset: '' } : next;
+}
+
+/** "mecanum", "X-drive", or "tank": a drivetrain in words. */
+export function drivetrainWord(id: string): string {
+  return id === 'xdrive' ? 'X-drive' : id;
+}
+
+const MOTORS = parseMotorCatalog(catalogJson).motors;
+/** The drive motor values that are not catalog motors, in words. */
+export const MOTOR_OTHER_LABELS: Readonly<Record<string, string>> = {
+  sdk: 'The motor type in the robot configuration',
+  custom: 'Another motor (type its ticks per revolution)',
+};
+
+/** A drive motor choice in words: the catalog's vendor and model, or the sdk and custom sentences. */
+export function driveMotorLabel(id: string): string {
+  const m = MOTORS.find((x) => x.id === id);
+  return m ? `${m.vendor} ${m.model}` : (MOTOR_OTHER_LABELS[id] ?? id);
+}
+
+/** The drive motor list by vendor (in catalog order; each label whole, as the closed list shows it), then "Other". */
+export function driveMotorGroups(choices: TemplateNewProjectChoices | null | undefined): { label: string; options: { value: string; label: string }[] }[] {
+  const groups: { label: string; options: { value: string; label: string }[] }[] = [];
+  const other: { value: string; label: string }[] = [];
+  for (const id of choices?.driveMotor?.choices ?? []) {
+    const m = MOTORS.find((x) => x.id === id);
+    if (!m) {
+      other.push({ value: id, label: MOTOR_OTHER_LABELS[id] ?? id });
+      continue;
+    }
+    let g = groups.find((x) => x.label === m.vendor);
+    if (!g) groups.push((g = { label: m.vendor, options: [] }));
+    g.options.push({ value: id, label: `${m.vendor} ${m.model}` });
+  }
+  if (other.length) groups.push({ label: 'Other', options: other });
+  return groups;
 }
 
 /** The full path of the new project folder ('' until both parts are there). */
@@ -153,7 +236,7 @@ export function visibleProblems(p: NewProjectProblems, form: NewProjectForm, tou
 
 /** One line of "What Kinetic will do". */
 export interface PlanLine {
-  id: 'target' | 'template' | 'placeholders' | 'package' | 'library' | 'git';
+  id: 'target' | 'template' | 'placeholders' | 'drive' | 'package' | 'library' | 'git';
   text: string;
   /** A path or package shown in the monospace font after the text. */
   code?: string;
@@ -167,6 +250,13 @@ export function planLines(form: NewProjectForm, info: Pick<TemplateInfo, 'versio
   lines.push(target ? { id: 'target', text: 'Create the folder', code: target } : { id: 'target', text: 'Create the project folder (choose where first)' });
   lines.push({ id: 'template', text: info?.version ? `Copy the starter template ${info.version}` : 'Copy the starter template' });
   lines.push({ id: 'placeholders', text: 'Put the team number, team name, and robot name in the code' });
+  if (req.drivetrain && req.driveMotor) {
+    const motor = driveMotorLabel(req.driveMotor);
+    const words = MOTOR_OTHER_LABELS[req.driveMotor] ? motor.charAt(0).toLowerCase() + motor.slice(1) : motor;
+    lines.push({ id: 'drive', text: `Set the drivetrain to ${drivetrainWord(req.drivetrain)} and the drive motor to ${words}` });
+  } else if (req.drivetrain) {
+    lines.push({ id: 'drive', text: `Set the drivetrain to ${drivetrainWord(req.drivetrain)}` });
+  }
   lines.push(
     req.javaPackage
       ? { id: 'package', text: 'Move the Java code to the package', code: req.javaPackage }

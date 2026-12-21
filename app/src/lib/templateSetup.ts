@@ -250,40 +250,8 @@ export function motorSelectorProblems(project: TemplateProject | null | undefine
 
 // ------------------------------------------------------------------------------------------------ the project file
 
-/** A kinetic.project.json value to set (the shape drivetuning/applyModel.ts setProjectValues takes). */
-export interface SetupProjectValue {
-  path: readonly string[];
-  key: string;
-  value: number | string | boolean;
-}
-
-/** kinetic.project.json robot values the app may replace when a selector changes (design 1.4 and 2.6 rule 7). */
-const REPLACEABLE = new Set(['estimated', 'datasheet']);
-
-/**
- * The kinetic.project.json values that follow a new drive motor (design 2.6 rule 7: the selection and the project file
- * agree): robot.motor.rpm becomes the catalog free speed, and robot.maxWheelSpeedIn the free wheel speed through the
- * project's own gear ratio and wheel diameter, tagged `datasheet`, unless the team measured or typed it.  Empty for
- * `sdk`, `custom`, `auto`, or a motor the catalog does not have.
- */
-export function driveMotorProjectValues(motorId: string, projectJson: Readonly<Record<string, unknown>> | null | undefined, motors: readonly CatalogMotor[]): SetupProjectValue[] {
-  const motor = motors.find((m) => m.id === motorId);
-  const robot = projectJson && typeof projectJson.robot === 'object' && projectJson.robot ? (projectJson.robot as Record<string, unknown>) : null;
-  if (!motor || !robot) return [];
-  const out: SetupProjectValue[] = [];
-  const m = robot.motor && typeof robot.motor === 'object' ? (robot.motor as Record<string, unknown>) : null;
-  const gear = positive(m?.gearRatio) ? m.gearRatio : 1;
-  if (m?.rpm !== motor.freeRpm) out.push({ path: ['robot', 'motor'], key: 'rpm', value: motor.freeRpm });
-  if (!m || m.gearRatio === undefined) out.push({ path: ['robot', 'motor'], key: 'gearRatio', value: gear });
-  const prov = robot.provenance && typeof robot.provenance === 'object' ? (robot.provenance as Record<string, unknown>).maxWheelSpeedIn : undefined;
-  const d = robot.wheelDiameterIn;
-  if ((prov === undefined || REPLACEABLE.has(String(prov))) && positive(d)) {
-    const speed = ((motor.freeRpm / 60) * Math.PI * d) / gear;
-    if (robot.maxWheelSpeedIn !== speed) out.push({ path: ['robot'], key: 'maxWheelSpeedIn', value: speed });
-    if (prov !== 'datasheet') out.push({ path: ['robot', 'provenance'], key: 'maxWheelSpeedIn', value: 'datasheet' });
-  }
-  return out;
-}
+// The values that follow a new drive motor live in shared/ so New project (main process) writes the same ones.
+export { driveMotorProjectValues, type SetupProjectValue } from '../../shared/driveMotorProject.ts';
 
 // ------------------------------------------------------------------------------------------------ the catalog cross-check
 

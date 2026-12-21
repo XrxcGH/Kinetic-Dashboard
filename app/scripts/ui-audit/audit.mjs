@@ -3523,6 +3523,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
     if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
+    if (p.id === 'logs') await visitFusionReplay(page, combo, p);
     if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
@@ -4648,6 +4649,111 @@ async function visitStepAnalysis(page, combo, p) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ Logs: Replay what-if
+/**
+ * Logs & Recordings, the vision fusion Replay what-if under a recording (item 11 S37, VISION-TOOLS-SPEC §4.6), in the
+ * deep combos: opens app/tests/fixtures/logs/fusion-replay-recording.jsonl (a simulator run with the actual pose, a
+ * bump with JUMP frames and recovery, and the robot's own estimator) through "Open file…", then (1) the what-if open
+ * with the starting settings (the summary with the position error and NEES, the counts table, the field paths, and the
+ * error plot), (2) the chi-square gate at 99% with vision std devs of 1 in (the gate's row and the JUMP recovery line),
+ * and (3) More settings open. The viewer is closed after, and the page's tab restored. The section shows only with a
+ * recording that has a camera pose, so the visit fails when `.rec-fusion` is missing.
+ */
+async function visitFusionReplay(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'fusion-replay-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const press = (label) =>
+    page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.rec-fusion button')].find((x) => (x.textContent || '').trim().endsWith(l));
+      b?.focus();
+      b?.click();
+      return !!b;
+    }, label);
+  /** Types a value into the field labeled `label` in the fieldset with legend `group`, then Enter (NumberInput commits). */
+  const typeInto = async (group, label, value) => {
+    const handle = await page.evaluateHandle(
+      (g, l) => {
+        const set = [...document.querySelectorAll('.rec-fusion fieldset')].find((f) => f.querySelector('legend')?.textContent?.trim() === g);
+        const field = [...(set?.querySelectorAll('.rec-fusion-field') ?? [])].find((f) => f.querySelector('span')?.textContent?.trim() === l);
+        return field?.querySelector('input') ?? null;
+      },
+      group,
+      label,
+    );
+    const input = handle.asElement();
+    if (!input) throw new Error(`No "${label}" field under ${group}`);
+    await input.click({ clickCount: 3 });
+    await page.keyboard.type(String(value));
+    await page.keyboard.press('Enter');
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Replay what-if', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-fusion', { timeout: 8000 });
+      if (!(await press('Open the what-if'))) throw new Error('No "Open the what-if" button');
+      await page.waitForSelector('.rec-fusion .rec-fusion-counts tbody tr', { timeout: 5000 });
+      await page.waitForSelector('.rec-fusion .rec-plot-wrap canvas', { timeout: 5000 });
+      const text = await page.evaluate(() => document.querySelector('.rec-fusion')?.textContent || '');
+      if (!/NEES/.test(text)) throw new Error('The what-if has no NEES line for the simulator recording');
+      if (!/By JUMP recovery/.test(text)) throw new Error('The counts table has no JUMP recovery line');
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Replay what-if');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Replay what-if: chi-square gate', async () => {
+      const sel = await page.evaluate(() => {
+        const s = [...document.querySelectorAll('.rec-fusion select')].find((x) => /chi-square/i.test(x.closest('.rec-fusion-field')?.textContent || ''));
+        if (s) s.setAttribute('data-audit-gate', '1');
+        return !!s;
+      });
+      if (!sel) throw new Error('No chi-square gate picker');
+      await page.select('.rec-fusion select[data-audit-gate="1"]', '11.345');
+      await typeInto('Vision std devs', 'X (in)', 1);
+      await typeInto('Vision std devs', 'Y (in)', 1);
+      await page.waitForFunction(() => /Chi-square gate/.test(document.querySelector('.rec-fusion-counts')?.textContent || ''), { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-fusion');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: chi-square gate');
+    });
+    await step(combo, p, 'Replay what-if: more settings', async () => {
+      if (!(await press('More settings'))) throw new Error('No "More settings" button');
+      await page.waitForFunction(() => [...document.querySelectorAll('.rec-fusion-settings button')].some((b) => /Fewer settings/.test(b.textContent || '')), { timeout: 3000 });
+      await settle(page, 300);
+      await scrollToEl(page, '.rec-fusion-settings');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Replay what-if: more settings');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ Dashboard: tuner stats
 /**
  * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay (plan item 10 S29), in the deep combos: finds
@@ -5258,6 +5364,100 @@ async function visitVisionColorTunerTool(page, combo, p, kit) {
   await closeVisionTool(page);
 }
 // --- end v2-color ---
+
+// --- v3-runs: the frame runs visit (item 11 plan S32) ---
+VISION_TOOL_VISITS.push({ id: 'frameRuns', state: 'Tool: Frame runs (made-up frames)', run: visitVisionFrameRunsTool });
+
+/**
+ * Frame runs (S32, V27): opened from the Tools card, then filled by FrameRuns.tsx's seed (window.__kineticFrameRunsSeed,
+ * dev builds while the audit runs) with three made-up frames, made-up tunables, and settings, so the frame with its
+ * outlined blobs, the mask, the blob table (with an "n/a" aspect for a line one pixel high), the frame list, and the
+ * settings are laid out; captured and closed.  It never reads a robot or a recording and never exports.
+ */
+async function visitVisionFrameRunsTool(page, combo, p, kit) {
+  const state = 'Tool: Frame runs (made-up frames)';
+  await openVisionTool(page, 'Frame runs', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticFrameRunsSeed === 'function' ? window.__kineticFrameRunsSeed() : null));
+  if (!seeded) throw new Error('window.__kineticFrameRunsSeed is missing (a production build?): frame runs were not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="frame-runs"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="frame-run-list"] .vp-fl-item`).length === 3 &&
+        document.querySelectorAll(`${m} [data-vp="blob-table"] tbody tr`).length > 0 &&
+        document.querySelectorAll(`${m} canvas[role="img"]`).length === 2 &&
+        !!document.querySelector(`${m} [data-vp="frame-run-progress"][data-done="true"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('Frame runs did not show the made-up frames, their blob table, and both pictures');
+    });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    const text = (s) => (el.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+    return {
+      rows: el.querySelectorAll('[data-vp="blob-table"] tbody tr').length,
+      na: [...el.querySelectorAll('[data-vp="blob-table"] tbody td')].some((td) => (td.textContent || '').trim() === 'n/a'),
+      count: text('[data-vp="frame-run-count"]'),
+      pass: text('[data-vp="frame-run-pass"]'),
+      tunables: text('[data-vp="frame-run-tunables"]'),
+    };
+  }, M);
+  if (!seen.na) throw new Error('Frame runs did not show "n/a" for the aspect of the line one pixel high');
+  log(`Vision: Frame runs in ${combo.label}: ${seen.rows} blob rows (${seen.count}); ${seen.pass} ${seen.tunables}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-runs ---
+
+// --- v3-cal: the calibration check visit (item 11 plan S34) ---
+VISION_TOOL_VISITS.push({ id: 'calibrationCheck', state: 'Tool: Calibration check (made-up file)', run: visitVisionCalibrationCheckTool });
+
+/**
+ * Calibration check (S34, V28): opened from the Tools card, then filled by CalibrationCheck.tsx's seed
+ * (window.__kineticCalibrationCheckSeed, dev builds while the audit runs) with a made-up SDK file of two entries, a typed
+ * reprojection error, and a datasheet field of view, so the file text, the entry picker, the six checks (warnings among
+ * them, each with its words), the values, and the SDK entry are laid out; captured and closed.  It never opens or saves
+ * a file and never reads a robot.
+ */
+async function visitVisionCalibrationCheckTool(page, combo, p, kit) {
+  const state = 'Tool: Calibration check (made-up file)';
+  await openVisionTool(page, 'Calibration check', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticCalibrationCheckSeed === 'function' ? window.__kineticCalibrationCheckSeed() : null));
+  if (!seeded) throw new Error('window.__kineticCalibrationCheckSeed is missing (a production build?): the calibration check was not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="calibration-check"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        document.querySelectorAll(`${m} [data-vp="calibration-checks"] .vp-cc-check`).length === 6 &&
+        !!document.querySelector(`${m} [data-vp="calibration-entry"]`),
+      { timeout: 8000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('The calibration check did not show the made-up file’s six checks and its SDK entry');
+    });
+  await kit.settle(page, 300);
+  const seen = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    return {
+      worst: el.querySelector('[data-vp="calibration-checks"]')?.getAttribute('data-worst') || '',
+      warns: el.querySelectorAll('.vp-cc-check[data-status="warn"]').length,
+      words: [...el.querySelectorAll('.vp-cc-check .badge')].every((b) => (b.textContent || '').trim().length > 0),
+      entries: el.querySelectorAll('select option').length,
+      verdict: (el.querySelector('[data-vp="calibration-verdict"]')?.textContent || '').trim(),
+    };
+  }, M);
+  if (seen.worst !== 'warn' || !seen.warns) throw new Error(`The made-up calibration should warn, but its worst check is "${seen.worst}"`);
+  if (!seen.words) throw new Error('A calibration check status has no words (color alone)');
+  if (seen.entries !== 2) throw new Error(`The entry picker should list the made-up file’s 2 entries, not ${seen.entries}`);
+  log(`Vision: Calibration check in ${combo.label}: ${seen.warns} warnings; ${seen.verdict}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v3-cal ---
 
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
@@ -6006,6 +6206,7 @@ async function visitNewProject(page, combo, p) {
   const screens = [
     ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
     ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
+    ['kit', 'New project: kit', '[data-np-kit-hint]'],
     ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
     ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
     ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],

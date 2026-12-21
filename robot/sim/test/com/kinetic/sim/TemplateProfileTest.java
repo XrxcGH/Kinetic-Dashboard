@@ -11,6 +11,7 @@ import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.GamepadState;
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.Topic;
 import com.kinetic.sim.physics.DrivePlant;
@@ -37,6 +38,7 @@ import java.util.regex.Pattern;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -526,6 +528,116 @@ public class TemplateProfileTest {
         Matcher key = Pattern.compile("(?m)^\\s*'([A-Za-z_.]+)':").matcher(d.group(1));
         while (key.find()) ticks.add(key.group(1));
         assertEquals(ticks, new TreeSet<String>(Arrays.asList(TemplateRobot.SETUP_TICKS)));
+    }
+
+    // ------------------------------------------------------------------------------------------------ INIT validation
+
+    /** The configured devices without the named ones. */
+    private static List<DeviceInfo> without(String... names) {
+        List<DeviceInfo> out = new ArrayList<DeviceInfo>();
+        for (DeviceInfo d : TemplateRobot.configuredDevices()) {
+            if (!Arrays.asList(names).contains(d.name)) out.add(d);
+        }
+        return out;
+    }
+
+    @Test
+    public void aMissingLocalizerDeviceStopsInitWithTheTemplatesError() {
+        Assume.assumeNotNull(robot.constants);
+        Fields f = new Fields();
+        final List<String[]> logs = new ArrayList<String[]>();
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                synchronized (logs) {
+                    logs.add(new String[]{level, src, msg});
+                }
+            }
+        });
+        try {
+            // an explicit OTOS on a robot with a Pinpoint: HardwareValidation.checkI2c's words
+            f.set("Localizer.TYPE", "otos");
+            String want = "1 hardware problem stop INIT:\nOdometry (otos): no SparkFun OTOS named \"otos\". Configured "
+                    + "odometry devices: pinpoint. Set Localizer.TYPE = \"pinpoint\".";
+            assertEquals(want, robot.initError());
+            for (String opMode : new String[]{TemplateRobot.TELEOP, TemplateRobot.AUTO, TemplateRobot.VISION_CHECK}) {
+                logs.clear();
+                ops.init(opMode);
+                steps(1);
+                assertEquals(opMode, "STOPPED", sim.state);
+                assertEquals(opMode, "STOPPED", KineticCore.get().opModeState());
+                boolean logged = false;
+                synchronized (logs) {
+                    for (String[] l : logs) {
+                        if ("error".equals(l[0]) && TemplateRobot.SETUP_LOG_SOURCE.equals(l[1]) && want.equals(l[2])) {
+                            logged = true;
+                        }
+                    }
+                }
+                assertTrue(opMode + " logs the error under Setup", logged);
+                // the template sends the resolution even when INIT stops
+                assertEquals("otos", topic("Setup/Localizer.TYPE"));
+            }
+            // a START in the same step as INIT never runs the OpMode
+            ops.init(TemplateRobot.TELEOP);
+            ops.start();
+            steps(5);
+            assertEquals("STOPPED", sim.state);
+            assertEquals(0, sim.driveRig.plant.power(0), 1e-9);
+            // with the configured device selected, INIT goes on
+            f.set("Localizer.TYPE", "pinpoint");
+            assertNull(robot.initError());
+            ops.init(TemplateRobot.TELEOP);
+            steps(1);
+            assertEquals("INIT", sim.state);
+        } finally {
+            KineticCore.get().setLogSink(null);
+            ops.stop();
+            steps(1);
+            f.restore();
+        }
+    }
+
+    @Test
+    public void everyMissingDriveAndLocalizerDeviceIsListedAndAutoFallsBack() {
+        Assume.assumeNotNull(robot.constants);
+        Fields f = new Fields();
+        try {
+            // no Pinpoint and no backRight: both rows, drive first, in the template's words
+            robot.devices = without("pinpoint", "backRight");
+            f.set("Localizer.TYPE", "pinpoint");
+            assertEquals("2 hardware problems stop INIT:\n"
+                    + "Drive (mecanum): no motor named \"backRight\". Configured motors: backLeft, frontLeft, "
+                    + "frontRight. Rename them in the Driver Station configuration, or change "
+                    + "RobotConstants.Hardware.BACK_RIGHT.\n"
+                    + "Odometry (pinpoint): no goBILDA Pinpoint named \"pinpoint\". Configured odometry devices: none. "
+                    + "Configure it, or set Localizer.TYPE to the odometry the robot has.", robot.initError());
+            // dead wheels: each encoder port, then the hub IMU deadWheels2 needs
+            robot.devices = without("imu");
+            f.set("Localizer.TYPE", "deadWheels2");
+            String motors = "Configured motors: backLeft, backRight, frontLeft, frontRight. ";
+            assertEquals("3 hardware problems stop INIT:\n"
+                    + "Odometry (deadWheels2): no encoder port named \"parLeft\". " + motors + "Name the port in the "
+                    + "configuration, or change RobotConstants.Hardware.PAR_LEFT.\n"
+                    + "Odometry (deadWheels2): no encoder port named \"perp\". " + motors + "Name the port in the "
+                    + "configuration, or change RobotConstants.Hardware.PERP.\n"
+                    + "Odometry deadWheels2 needs a heading, and no IMU named \"imu\" is configured. Configure the hub "
+                    + "IMU as \"imu\", or use a localizer with its own heading (pinpoint, otos, or deadWheels3).",
+                    robot.initError());
+            // auto falls back without a word: no Pinpoint, so the drive encoders and the hub IMU
+            robot.devices = without("pinpoint");
+            f.set("Localizer.TYPE", "auto");
+            assertEquals("driveEncoders", robot.setupTopics().get("Setup/Localizer.TYPE"));
+            assertNull(robot.initError());
+            // a missing camera does not stop INIT (the template turns vision off), and an unknown id is not a device
+            robot.devices = without("limelight");
+            f.set("Localizer.TYPE", "Pinpoint");
+            f.set("Vision.BACKEND", "limelight");
+            assertNull(robot.initError());
+        } finally {
+            robot.devices = TemplateRobot.configuredDevices();
+            f.restore();
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ low tags
