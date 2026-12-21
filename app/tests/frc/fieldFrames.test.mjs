@@ -19,7 +19,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 
-const { FRAME_IDS, FRAME_SPECS, convertLength, frameSpec, isFrameId, lengthFactor } = await import('../../shared/frame.ts');
+const { FIELD_FRAME_TOPIC, FRAME_IDS, FRAME_SPECS, convertLength, convertWpilibPose, frameSpec, isFrameId, lengthFactor, robotFieldFrame } = await import('../../shared/frame.ts');
 const P = await import('../../src/field/presets/index.ts');
 const { BIOBUZZ_2026 } = await import('../../src/field/presets/biobuzz2026.ts');
 const { BIOBUZZ_2026_ZONES } = await import('../../src/field/presets/biobuzz2026.zones.ts');
@@ -30,13 +30,14 @@ const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) =
 const src = (rel) => readFileSync(new URL(`../../src/${rel}`, import.meta.url), 'utf8');
 
 test('P2: the built-in frames', () => {
-  assert.deepEqual([...FRAME_IDS], ['pedro', 'ftc', 'wpilib-blue']);
+  assert.deepEqual([...FRAME_IDS], ['pedro', 'ftc', 'wpilib-blue', 'wpilib-center']);
   assert.deepEqual(
     FRAME_IDS.map((id) => [id, FRAME_SPECS[id].unit, FRAME_SPECS[id].origin]),
     [
       ['pedro', 'in', 'red-audience-corner'],
       ['ftc', 'in', 'field-center'],
       ['wpilib-blue', 'm', 'blue-wall-corner'],
+      ['wpilib-center', 'm', 'field-center'],
     ],
   );
   assert.ok(Object.isFrozen(FRAME_SPECS) && Object.isFrozen(FRAME_SPECS.pedro));
@@ -52,6 +53,41 @@ test('P2: the built-in frames', () => {
   assert.match(FRAME_SPECS.pedro.axes.x, /red alliance wall toward blue/);
   assert.match(FRAME_SPECS.ftc.axes.y, /red alliance wall toward blue/);
   assert.match(FRAME_SPECS.ftc.axes.x, /audience/);
+});
+
+test('Q-S0a-1: a WPILib robot names its frame on /Kinetic/FieldFrame, else the WPILib year decides', () => {
+  assert.equal(FIELD_FRAME_TOPIC, '/Kinetic/FieldFrame');
+  // the robot template's 2027 port publishes wpilib-blue-corner (it moves its origin back to the blue corner)
+  assert.deepEqual(robotFieldFrame('wpilib-blue-corner', 2027), { frame: 'wpilib-blue', from: 'marker' });
+  assert.deepEqual(robotFieldFrame(' wpilib-blue-corner ', 2027), { frame: 'wpilib-blue', from: 'marker' });
+  assert.deepEqual(robotFieldFrame('wpilib-blue-corner', 2026), { frame: 'wpilib-blue', from: 'marker' });
+  // no marker: 2027 data is in the center frame, 2026 and earlier in the blue corner
+  assert.deepEqual(robotFieldFrame(undefined, 2027), { frame: 'wpilib-center', from: 'year' });
+  assert.deepEqual(robotFieldFrame('', 2028), { frame: 'wpilib-center', from: 'year' });
+  assert.deepEqual(robotFieldFrame(null, 2026), { frame: 'wpilib-blue', from: 'year' });
+  assert.deepEqual(robotFieldFrame(7, 2025), { frame: 'wpilib-blue', from: 'year' });
+  // a marker Kinetic does not know falls back to the year and says so
+  assert.deepEqual(robotFieldFrame('red-corner', 2027), { frame: 'wpilib-center', from: 'year', unknownMarker: 'red-corner' });
+  assert.deepEqual(robotFieldFrame('toString', 2026), { frame: 'wpilib-blue', from: 'year', unknownMarker: 'toString' });
+  assert.equal(frameSpec(robotFieldFrame('wpilib-blue-corner', 2027).frame).origin, 'blue-wall-corner');
+  assert.match(FRAME_SPECS['wpilib-center'].axes.x, /red alliance wall toward blue/);
+});
+
+test('Q-S0a-1: poses move between the WPILib blue-corner and center frames', () => {
+  const L = 16.541, W = 8.069;
+  const near = (a, b) => assert.ok(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9 && Math.abs(a.heading - b.heading) < 1e-9, `${JSON.stringify(a)} != ${JSON.stringify(b)}`);
+  // the field center is the center frame's origin; facing red in the blue-corner frame is facing -x in the center frame
+  near(convertWpilibPose({ x: L / 2, y: W / 2, heading: 0 }, 'wpilib-blue', 'wpilib-center', L, W), { x: 0, y: 0, heading: Math.PI });
+  // the blue corner is (+L/2, +W/2) in the center frame
+  near(convertWpilibPose({ x: 0, y: 0, heading: Math.PI / 2 }, 'wpilib-blue', 'wpilib-center', L, W), { x: L / 2, y: W / 2, heading: -Math.PI / 2 });
+  // the same formula takes it back, and an unchanged frame copies the pose
+  const p = { x: 3.2, y: 1.1, heading: 0.4 };
+  near(convertWpilibPose(convertWpilibPose(p, 'wpilib-blue', 'wpilib-center', L, W), 'wpilib-center', 'wpilib-blue', L, W), p);
+  const same = convertWpilibPose(p, 'wpilib-center', 'wpilib-center', L, W);
+  assert.deepEqual(same, p);
+  assert.notEqual(same, p);
+  const h = convertWpilibPose({ x: 0, y: 0, heading: 0 }, 'wpilib-center', 'wpilib-blue', L, W).heading;
+  assert.ok(h > 0 && Math.abs(h - Math.PI) < 1e-12, 'the heading stays in (-pi, pi]');
 });
 
 test('P2: lengths convert between inches and meters', () => {
