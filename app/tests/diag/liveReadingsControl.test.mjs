@@ -1,7 +1,8 @@
 // C8 (1.9.1): one switch per place.  The Hardware page's Live readings is one switch with its rate beside it (enabled
 // only while on) and the cost in one short line; it asks for every device (scope 'all', robot/hw.ts set).  The Hubs
 // card and the Hub health widget each have one Live hub readings switch, hub readings only at 1 Hz, with no rate (user,
-// 2026-12-17).  The motor current's "Turn on at 2 Hz" button stays gone.  Neither request is made in competition mode or
+// 2026-12-17).  The motor current's "Turn on at 2 Hz" button stays gone; since 1.9.13 its hint has one "Turn on live
+// readings (5 Hz)" button with the cost beside it.  Neither request is made in competition mode or
 // during a replay.  Checked in the source, like the other health wiring tests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,14 +55,19 @@ test('the health cards: one Live hub readings switch each, hub readings only, no
     assert.ok(!src.includes('HwMonitorSwitch'), `${rel}: no every-device switch or rate menu`);
     assert.ok(!/<select\b/.test(src), `${rel}: no rate menu`);
     assert.ok(!src.includes('Turn on at 2 Hz'), `${rel}: no Turn on at 2 Hz`);
-    assert.ok(!/bus time|loop time/i.test(src.replace(/^\s*(\/\/|\*).*$/gm, '')), `${rel}: the cost is said once, by the Hardware page control`);
+    // The switch itself names no cost; only the motor current hint does, beside its button (1.9.13 L19).
+    const hint = rel === WIDGET ? fnBody(src, 'MotorCurrentTable') : '';
+    const outside = src.replace(hint, '').replace(/^\s*(\/\/|\*).*$/gm, '');
+    assert.ok(!/bus time|loop time/i.test(outside), `${rel}: no cost text outside the motor current hint`);
   }
+  // 1.9.13 (audit L19, Q10f): the motor current hint turns live readings on at 5 Hz in place, also while an OpMode
+  // runs, and names the loop-time cost beside the button.
   const motor = fnBody(read(WIDGET), 'MotorCurrentTable');
-  assert.ok(!/\.set\(/.test(motor), 'the motor current sends nothing itself');
-  assert.ok(!/<button\b/.test(motor), 'no button in the motor current hint');
-  assert.match(motor, /Turn on the Hardware page's Live readings at/);
-  // On the Hardware page itself the hint points to the control at the top of the page, not to "the Hardware page".
-  assert.match(motor, /Motor current needs Live readings at \$\{MOTOR_CURRENT_MAX_HZ\} Hz or slower\. Turn them on at the top of this page\./);
+  assert.match(motor, /useHwMonitor\.getState\(\)\.set\(true, MOTOR_CURRENT_MAX_HZ\)/, 'the button asks for every device at 5 Hz');
+  assert.equal((motor.match(/<button\b/g) ?? []).length, 1, 'one button in the motor current hint');
+  assert.match(motor, /`Turn on live readings \(\$\{MOTOR_CURRENT_MAX_HZ\} Hz\)`/);
+  assert.match(motor, /<span className="hint">\{LIVE_READINGS_COST\}<\/span>/, 'the cost beside the button, in the Hardware control words');
+  assert.ok(!/opRunning|activeOpModeName/.test(motor), 'the button is not blocked while an OpMode runs');
   assert.match(read('pages/hardware/HealthSection.tsx'), /<MotorCurrentTable title="Motor current" page \/>/);
 });
 
