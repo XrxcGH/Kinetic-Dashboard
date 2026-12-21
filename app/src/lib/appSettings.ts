@@ -4,13 +4,15 @@
 // teamIdentity (TeamIdentity: the team number and name shown in the status bar and on exported images), and the Robot
 // health keys in DIAG_SETTINGS (diag.motorWarnAmps, diag.testerLimitAmps, and diag.autoHubSampling).  Theme colors:
 // themeColors (lib/themeModel.ts ThemeColorsSetting; the old accentColor is only read, never rewritten) and themePaint
-// (the first-paint colors main reads at launch, written by lib/themeColors.ts).
+// (the first-paint colors main reads at launch, written by lib/themeColors.ts).  autoStopAuto: the app-wide Autonomous
+// auto-stop (robot/autoStop.ts; on unless false).
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
 import type { FieldAppDefaults } from './fieldDefaults';
 import { TEAM_IDENTITY_KEY, normalizeTeamIdentity, type TeamIdentity } from './teamIdentity';
 import { normalizeDiagSettings, type DiagSettings } from '../robot/powerLimits';
+import { readLS, removeLS } from './storage';
 
 const LS_KEY = 'kinetic.appSettings';
 
@@ -240,4 +242,45 @@ export function useDiagSettings(): DiagSettings {
     void loadAppSettings();
   }, []);
   return normalizeDiagSettings({ motorWarnAmps, testerLimitAmps, autoHubSampling });
+}
+
+// ------------------------------------------------------------------------------------------------ Autonomous auto-stop
+
+/**
+ * The app setting for the Autonomous auto-stop (robot/autoStop.ts): STOP an AUTONOMOUS OpMode when the season's AUTO
+ * period ends, on every page.  On unless it is false.  Drive Station's switch and the Autos & Field checkbox show it.
+ */
+export const AUTO_STOP_AUTO_KEY = 'autoStopAuto';
+/** The two local copies it replaces: Drive Station's switch ('0' = off) and the Autos & Field checkbox (JSON false). */
+export const OLD_AUTO_STOP_KEYS = { driver: 'kinetic.driver.autoStop', autos: 'kinetic.autos.opmode.stopAtZero' } as const;
+
+/** The old values as the new setting: off in either one means off; undefined when neither was ever saved. */
+export function migratedAutoStop(driverRaw: string | null, autosRaw: string | null): boolean | undefined {
+  if (driverRaw == null && autosRaw == null) return undefined;
+  return !(driverRaw === '0' || autosRaw === 'false');
+}
+
+/** The auto-stop setting now (outside React; before the settings file loads: the localStorage copy). */
+export function peekAutoStopAuto(): boolean {
+  return useSettingsStore.getState().values[AUTO_STOP_AUTO_KEY] !== false;
+}
+
+/** React hook: the auto-stop setting and its setter (loads on first use). */
+export function useAutoStopAuto(): [boolean, (on: boolean) => void] {
+  const raw = useSettingsStore((s) => s.values[AUTO_STOP_AUTO_KEY]);
+  useEffect(() => {
+    void loadAppSettings();
+  }, []);
+  return [raw !== false, (on: boolean) => void setAppSetting(AUTO_STOP_AUTO_KEY, !!on)];
+}
+
+/** Once: moves the two old local copies into the setting (when it was never set), then removes them. */
+export async function migrateAutoStopSetting(): Promise<void> {
+  await loadAppSettings();
+  if (useSettingsStore.getState().values[AUTO_STOP_AUTO_KEY] !== undefined) return;
+  const on = migratedAutoStop(readLS(OLD_AUTO_STOP_KEYS.driver), readLS(OLD_AUTO_STOP_KEYS.autos));
+  if (on === undefined) return;
+  await setAppSetting(AUTO_STOP_AUTO_KEY, on);
+  removeLS(OLD_AUTO_STOP_KEYS.driver);
+  removeLS(OLD_AUTO_STOP_KEYS.autos);
 }

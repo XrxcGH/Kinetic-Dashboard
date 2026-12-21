@@ -219,9 +219,8 @@ test('OpMode runner: "Start in 5 s" is offered only with countdownSec, and it fo
   assert.equal(OPM.timedStartOffered(null), false);
   assert.equal(OPM.timedStartOffered(0), false);
   assert.equal(OPM.timedStartOffered(30), true);
-  assert.equal(OPM.effectiveStopAtZero(false, true), true, 'forced on for a timed run');
-  assert.equal(OPM.effectiveStopAtZero(false, false), false, 'the checkbox otherwise');
-  assert.equal(OPM.effectiveStopAtZero(true, false), true);
+  assert.equal(OPM.effectiveStopAtZero(true), true, 'forced on for a timed run');
+  assert.equal(OPM.effectiveStopAtZero(false), false, 'otherwise the app-wide auto-stop sends it (robot/autoStop.ts)');
   const src = read('src/components/OpModeRunner.tsx');
   assert.match(src, /const offered = timedStartOffered\(countdownSec\);/);
   assert.match(src, /\{offered && \(\s*<details className="sp-details"[^\n]*>\s*<summary>More<\/summary>/, 'under More, only when offered');
@@ -231,7 +230,7 @@ test('OpMode runner: "Start in 5 s" is offered only with countdownSec, and it fo
   assert.match(src, /\{!practiced && <PracticeStop compact \/>\}/);
   assert.match(src, /runSettings\.requireHold \? \(/);
   assert.match(src, /Start in \{TIMED_START_S\} s/);
-  assert.match(src, /checked=\{stopNow\} disabled=\{timedLive\}/, 'shows checked and disabled during the run');
+  assert.match(src, /checked=\{timedLive \|\| autoStopOn\} disabled=\{timedLive\}/, 'shows checked and disabled during the run');
   assert.match(src, /if \(remaining === 0 && stopNow && !stopSent\.current\)/);
 });
 

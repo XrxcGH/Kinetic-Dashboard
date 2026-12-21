@@ -21,6 +21,8 @@ import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
 import { startFieldBridge } from './autobuilder/fieldBridge';
+// The app-wide STOP rules: the Autonomous auto-stop runs from this import, and Esc = STOP is registered below.
+import { onEscStop } from './robot/autoStop';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
@@ -44,6 +46,13 @@ export default function App() {
     startRobotEvents();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);
+  }, []);
+
+  // Esc = STOP on every page while an OpMode may be running (robot/autoStop.ts).  Capture phase, so it runs first even
+  // in a text field, a dialog, or the Code Editor; it never prevents the key, so they still get it.
+  useEffect(() => {
+    window.addEventListener('keydown', onEscStop, true);
+    return () => window.removeEventListener('keydown', onEscStop, true);
   }, []);
 
   useEffect(() => {
@@ -98,8 +107,8 @@ export default function App() {
           className="nav"
           aria-label="Pages"
           // The overlay menu (narrow windows) closes with Escape and when the focus leaves it, so Tab never walks into
-          // the page it covers.  Escape is not stopped or prevented: page-level Escape handlers (STOP on Drive
-          // Station and Hardware) still run.
+          // the page it covers.  Escape is not stopped or prevented: the app-wide Esc STOP and page-level Escape
+          // handlers (STOP ALL on Hardware) still run.
           onKeyDown={(e) => {
             if (overlay && e.key === 'Escape') {
               setNarrowOpen(false);

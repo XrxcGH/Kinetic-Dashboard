@@ -27,7 +27,7 @@ const EVERYWHERE: ShortcutRow[] = [
         { keys: 'Alt+R', what: 'Open the Robot menu' },
         { keys: 'Alt+H', what: 'Open the Help menu' },
       ]),
-  { keys: 'Esc', what: 'Close a menu' },
+  { keys: 'Esc', what: 'Stop a running OpMode, and close a menu' },
   { keys: 'Ctrl+,', what: 'Open Settings' },
   { keys: 'F1', what: 'Open Help' },
   { keys: IS_MAC ? '⌃⌘F' : 'F11', what: 'Turn full screen on or off (desktop app)' },

@@ -43,6 +43,7 @@ import { getRunSettings, practicedThisSession, useRunSession, useRunSettings } f
 import { playCue } from '../../tuning/runCues';
 import { PracticeStop } from '../../tuning/PracticeStop';
 import { autoPeriodOver, periodOverText, timedAutoState } from './timedAutoStart';
+import { claimAutoStop } from '../../robot/autoStop';
 
 type Phase = 'counting' | 'starting' | 'running' | 'ended';
 
@@ -124,6 +125,7 @@ export function TimedAutoHost() {
     if (t) setTimed({ ...t, ...p });
   };
   const timedLive = liveRun(timed);
+  useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]); // this run owns its STOP (robot/autoStop.ts)
   const elapsed = useStateElapsed(timedLive);
   const stopInFlight = useRef(false);
   const periodSent = useRef(false);

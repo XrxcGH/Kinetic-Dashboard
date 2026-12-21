@@ -1,11 +1,14 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
-// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
+// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  The STOP at
+// the end of that period is the app-wide auto-stop (robot/autoStop.ts); "Send STOP when the time reaches 0" is a second
+// view of its one setting (autoStopAuto), and the runner sends its own period STOP only for a "Start in 5 s" run.  Also a
 // one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
 // queues when it ends), the runner says "Then TeleOp: <name>" (INTEROP-SPEC §6.4).
 //
 // One person (SOLO-TESTING-SPEC §4.9): where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
 // "Start in 5 s" under More sends START after a countdown (useCountdown: ticks, and any key, a click, blur, a hidden
-// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on, and the
+// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on (the runner
+// sends it, with its retries and message, and holds claimAutoStop() so the app-wide auto-stop stays out of it), and the
 // run view (RunOverlay, legend "opmode") stays open: any key, a click, blur, a hidden window, leaving the page, or
 // unmount sends OpMode STOP (again on every later input while STOP is not confirmed).  Like a test card's first start, it
 // asks for the Practice stop drill once per app session, and it is off while "Require holding the button" is on.  A lost
@@ -17,6 +20,8 @@ import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
+import { useAutoStopAuto } from '../lib/appSettings';
+import { claimAutoStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
@@ -128,9 +133,12 @@ export function timedStartOffered(countdownSec: number | null | undefined): bool
   return typeof countdownSec === 'number' && Number.isFinite(countdownSec) && countdownSec > 0;
 }
 
-/** The STOP at 0 applies: the checkbox, or always for a run started with "Start in 5 s". */
-export function effectiveStopAtZero(stopAtZero: boolean, timedRun: boolean): boolean {
-  return stopAtZero || timedRun;
+/**
+ * The runner sends its own STOP at 0 only for a run started with "Start in 5 s".  Every other Autonomous is stopped by
+ * the app-wide auto-stop (robot/autoStop.ts), on every page, so there is one STOP per run.
+ */
+export function effectiveStopAtZero(timedRun: boolean): boolean {
+  return timedRun;
 }
 
 /** Why a stop input ends a timed OpMode run: every input stops it (any key, a click, blur, hidden, leave, the pad). */
@@ -194,7 +202,8 @@ export function OpModeRunner({
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
   const [selected, setSelected] = usePersistentState<string>(storageKey, '');
-  const [stopAtZero, setStopAtZero] = usePersistentState<boolean>(storageKey + '.stopAtZero', true);
+  // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
+  const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
   const { busy, act } = useOpModeActions();
   const list = useMemo(() => opModes.filter((o) => !flavor || o.flavor === flavor), [opModes, flavor]);
   const groups = useMemo(() => opModeGroups(list), [list]);
@@ -215,7 +224,9 @@ export function OpModeRunner({
   const timedRef = useRef<TimedRun | null>(null);
   timedRef.current = timed;
   const timedLive = !!timed && (timed.phase === 'starting' || timed.phase === 'running');
-  const stopNow = effectiveStopAtZero(stopAtZero, timedLive);
+  const stopNow = effectiveStopAtZero(timedLive);
+  // While a timed run is live it owns its period STOP: the app-wide auto-stop holds off.
+  useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]);
   const lastKey = useRef<string | null>(null);
   const runSettings = useRunSettings();
   const practiced = useRunSession((s) => s.practicedThisSession);
@@ -531,8 +542,8 @@ export function OpModeRunner({
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
       {countdownSec != null && (
-        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP when the ${countdownSec} s autonomous period ends`}>
-          <input type="checkbox" checked={stopNow} disabled={timedLive} onChange={(e) => setStopAtZero(e.target.checked)} /> Send STOP when the time reaches 0
+        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP to an Autonomous OpMode when the ${countdownSec} s period ends, on every page`}>
+          <input type="checkbox" checked={timedLive || autoStopOn} disabled={timedLive} onChange={(e) => setAutoStopOn(e.target.checked)} /> Send STOP when the time reaches 0
         </label>
       )}
       {lastEnd && !timed && (
