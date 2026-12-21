@@ -531,10 +531,15 @@ export function r2Text(r2: number): string {
   return r2 < 0 ? 'below 0' : r2.toFixed(2);
 }
 
+/** The verdict says how well the model matches, not which gain is off: "Show why" under it does that, from an offline
+ *  bias fit that names only the gains the recording can identify (`plantBias.ts`). Its tooltip. */
+export const SHOW_WHY_HINT = 'Show which gain looks off, when this recording can tell';
+
 /**
  * The verdict for this session's R², given the earlier sessions with the same gains (earlierSessions, newest first):
  * a fall of R2_DROP or more from their median (the newest DRIFT_SESSIONS) is SOMETHING_CHANGED; otherwise R² of GOOD_R2
- * or more matches, KA_MIN_R2 or more fits loosely, and less does not match.
+ * or more matches, KA_MIN_R2 or more fits loosely, and less does not match. Which gain is off is "Show why"
+ * (SHOW_WHY_HINT).
  */
 export function modelVerdict(r2: number, earlier: readonly SessionR2[] = []): ModelVerdict {
   const reference = median(earlier.slice(0, DRIFT_SESSIONS).map((s) => s.r2));
