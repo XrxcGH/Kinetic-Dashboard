@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.11
 
 - **Code**: the Project card on **Code & Deploy** has a new **Template** tab, and its **New project…** makes a robot project from the Kinetic starter template, Kinetic FTC Template 1.0.0 ([Kinetic-FTC-Template](https://github.com/XrxcGH/Kinetic-FTC-Template)), which comes with the app. The **New robot project** dialog asks for the folder, the team number, team name, and robot name, the drivetrain (mecanum or tank), and the drive motor, and **Start from a kit** fills in the drivetrain and drive motor of the goBILDA FTC Starter Kit or the REV FTC Starter Kit. **Advanced** sets the Java package and has **Start a Git repository** (on by default). The dialog lists what Kinetic will do before it starts, copies in the robot library from this app, and then offers **Open as project** (and **Open in Android Studio** when it is installed).
 - **Drive Tuning**: a new **Kinetic starter template** profile writes `RobotConstants.java` at the places the template's map names, and `kinetic.project.json`. It shows only when the project has the template's map. When the template leaves the localizer to the robot, Setup says which one the robot reported. On a template project, **Forward push** and **Top speed** compare what they measured with the drive motor or odometry pod the template selects, and warn when the ticks per inch differ by more than 5%. See [Drive library](drive-tuning.md#drive-library).
