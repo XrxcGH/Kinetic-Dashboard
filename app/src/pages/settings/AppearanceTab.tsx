@@ -1,4 +1,4 @@
-// Settings > Appearance: mode (Ink or Paper) and size, page visibility, the window (the title bar, remember the window,
+// Settings > Appearance: mode (dark or light) and size, page visibility, the window (the title bar, remember the window,
 // and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, and the dashboard grid and text
 // inputs.
 import { useEffect, useState } from 'react';
@@ -37,24 +37,22 @@ export function AppearanceTab() {
   );
 }
 
-/** Mode (Ink or Paper), UI scale, and the optional pages.  The theme colors are the Theme card (ThemeCard.tsx). */
+/** Mode (dark or light), UI scale, and the optional pages.  The theme colors are the Theme card (ThemeCard.tsx). */
 function ModeCard() {
   const { theme, setTheme } = useTheme();
   const scale = useUiScale((s) => s.scale);
   return (
     <Card id="appearance" title="Mode and size" icon={IC.sun}>
       <div className="settings-rows">
-        <Row label="Mode" hint="Ink is dark, Paper is light. Every theme has both." labelId="set-theme-label" stack>
+        <Row label="Mode" hint="Every theme has a dark and a light mode." labelId="set-theme-label" stack>
           <div className="settings-themes" role="radiogroup" aria-labelledby="set-theme-label" onKeyDown={(e) => rovingKeyDown(e, THEMES, theme, setTheme)}>
             <button role="radio" aria-checked={theme === 'dark'} tabIndex={rovingTabIndex(THEMES, theme, 0)} className={`settings-theme ${theme === 'dark' ? 'active' : ''}`} onClick={() => setTheme('dark')}>
               <Icon d={IC.moon} size={18} />
-              <span>Ink</span>
-              <span className="settings-theme-sub">Dark</span>
+              <span>Dark</span>
             </button>
             <button role="radio" aria-checked={theme === 'light'} tabIndex={rovingTabIndex(THEMES, theme, 1)} className={`settings-theme ${theme === 'light' ? 'active' : ''}`} onClick={() => setTheme('light')}>
               <Icon d={IC.sun} size={18} />
-              <span>Paper</span>
-              <span className="settings-theme-sub">Light</span>
+              <span>Light</span>
             </button>
           </div>
         </Row>

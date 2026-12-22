@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "app/src/lib/themePresets.ts",
+    "rule": "sentence-case",
+    "text": "Iris Deep",
+    "reason": "Iris Deep is the name of a Groundwork brand swatch (a proper noun, like Iris and Iris Light), read in the Graphite gallery card's accessible name"
+  }
+]
