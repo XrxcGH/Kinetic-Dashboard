@@ -13,6 +13,9 @@
 // state shade always moves away from its text; the tab strip always uses +1 (it is darker, under light tab text).
 // Iris in, brand.css out: every formula is the identity for Iris and no check moves anything, so the default writes
 // nothing at all (themeCss gives '') and tests/themeEngine.test.mjs compares every derived value to brand.css.
+// Graphite (GRAPHITE_INPUT) is not derived: brand.css holds its blocks, so it writes no CSS either, only
+// <html data-theme-colors='graphite'>; deriveTheme() gives its fixed values (graphiteTheme()) for the previews, the
+// exports, the title bar, and the first paint.
 //
 // AA enforcement (section 2.4) runs on the written values (rounded #rrggbb; rgba composited over its rounded base):
 //   1-2   --card-head-text on the title bar, active, and with --card-head-hover on top ............ 4.5
@@ -33,14 +36,17 @@
 import { contrast, fromOklch, oklabDistance, over, parseHex, toHex, toOklch, type Oklch, type Rgb } from '../../shared/colorMath.ts';
 import { TITLEBAR_COLORS, titlebarAccent } from '../../shared/titlebar.ts';
 import { PRINT_SURFACES } from './exportTokens.ts';
-import { FIXED_TOKENS, IRIS_REF, THEME_INKS, THEME_TOKENS, iconCheck } from './themeTokens.ts';
+import { FIXED_TOKENS, GRAPHITE_INKS, GRAPHITE_TOKENS, IRIS_REF, THEME_INKS, THEME_TOKENS, iconCheck } from './themeTokens.ts';
+import { GRAPHITE_THEME_ID, themePreset } from './themePresets.ts';
 
 export type ThemeMode = 'dark' | 'light';
 
-/** What the engine derives from: lowercase '#rrggbb' (anything else falls back to Iris). */
+/** What the engine derives from: lowercase '#rrggbb' (anything else falls back to Iris).  null is the Iris default. */
 export interface ThemeInput {
   primary: string;
   accent: string;
+  /** 'graphite': the Graphite preset, whose values are fixed (GRAPHITE_INPUT); the colors are then only its chrome. */
+  fixed?: 'graphite';
 }
 
 export interface Adjustment {
@@ -128,16 +134,34 @@ function inputHex(v: unknown): string {
   return c ? toHex(c) : IRIS_REF;
 }
 
-/** True when the input is Iris / Iris (brand.css as is). */
+/** True when the input is Iris / Iris (brand.css as is), or none.  Graphite is never the default. */
 export function isDefaultInput(input: ThemeInput | null | undefined): boolean {
-  return !input || (inputHex(input.primary) === IRIS_REF && inputHex(input.accent) === IRIS_REF);
+  return !input || (!input.fixed && inputHex(input.primary) === IRIS_REF && inputHex(input.accent) === IRIS_REF);
+}
+
+const GRAPHITE_PRESET = themePreset(GRAPHITE_THEME_ID)!;
+
+/** The Graphite preset as an engine input: its chrome colors (Iris Deep and Iris), marked fixed. */
+export const GRAPHITE_INPUT: Readonly<ThemeInput> = Object.freeze({ primary: GRAPHITE_PRESET.primary, accent: GRAPHITE_PRESET.accent, fixed: 'graphite' as const });
+
+/**
+ * What the engine draws a resolved theme with: null for the Iris default, GRAPHITE_INPUT for Graphite, otherwise its
+ * pair of colors.
+ */
+export function themeInputOf(r: { id: string; primary: string; accent: string; isDefault: boolean }): ThemeInput | null {
+  if (r.isDefault) return null;
+  if (r.id === GRAPHITE_THEME_ID) return GRAPHITE_INPUT;
+  return { primary: r.primary, accent: r.accent };
 }
 
 /**
  * The derived tokens of one mode.  Memoized (32 entries) on primary, accent, mode, and surface: the Settings pickers
  * call it on every drag frame.  `surface` 'print' derives the Print export (PRINT_SURFACES through the S formula).
+ * Graphite (GRAPHITE_INPUT) gives its fixed values.
  */
 export function deriveTheme(input: ThemeInput, mode: ThemeMode, surface: Surface = 'screen'): DerivedTheme {
+  // Graphite is fixed, not derived (its Print table is lib/exportTokens.ts GRAPHITE_PRINT_SURFACES, read by the exports).
+  if (input?.fixed === 'graphite') return graphiteTheme(mode);
   const primary = inputHex(input?.primary);
   const accent = inputHex(input?.accent);
   const m: ThemeMode = mode === 'light' ? 'light' : 'dark';
@@ -425,11 +449,12 @@ export const THEME_SELECTORS: Record<ThemeMode, string> = {
 };
 
 /**
- * Both mode blocks as CSS for the <style id="kinetic-theme"> element (section 2.6), so switching Ink and Paper needs no
+ * Both mode blocks as CSS for the <style id="kinetic-theme"> element (section 2.6), so switching dark and light needs no
  * re-derivation.  '' for the default (Iris / Iris) and for null: then nothing is written and brand.css applies as is.
+ * '' for Graphite too: brand.css holds its blocks.
  */
 export function themeCss(input: ThemeInput | null): string {
-  if (!input || isDefaultInput(input)) return '';
+  if (!input || isDefaultInput(input) || input.fixed) return '';
   return (['dark', 'light'] as const)
     .map((mode) => {
       const vars = deriveTheme(input, mode).vars;
@@ -441,8 +466,9 @@ export function themeCss(input: ThemeInput | null): string {
     .join('\n');
 }
 
-/** The value of <html data-theme-colors>: the two hexes without '#' ("6b4a94-237f86"). */
+/** The value of <html data-theme-colors>: the two hexes without '#' ("6b4a94-237f86"), or 'graphite'. */
 export function themeColorsAttr(input: ThemeInput): string {
+  if (input.fixed) return GRAPHITE_THEME_ID;
   return `${inputHex(input.primary).slice(1)}-${inputHex(input.accent).slice(1)}`;
 }
 
@@ -472,4 +498,24 @@ export function previewSwatches(input: ThemeInput): Record<ThemeMode, { head: Sw
 export function defaultTitleBar(mode: ThemeMode): DerivedTheme['titleBar'] {
   const p = TITLEBAR_COLORS[mode];
   return { bg: p.bg, text: p.text, dim: p.dim, hover: p.hover };
+}
+
+const graphiteCache: Partial<Record<ThemeMode, DerivedTheme>> = {};
+
+/**
+ * Graphite in DerivedTheme form: the brand.css values (GRAPHITE_TOKENS), nothing adjusted, no look-alikes, and its own
+ * title bar.  Its --titlebar-mark is Iris Light in dark and Iris in light (at least 3:1 on the bar and its hover fill).
+ */
+export function graphiteTheme(mode: ThemeMode): DerivedTheme {
+  const m: ThemeMode = mode === 'light' ? 'light' : 'dark';
+  const vars = GRAPHITE_TOKENS[m];
+  return (graphiteCache[m] ??= {
+    mode: m,
+    vars: { ...vars },
+    adjusted: [],
+    internal: [],
+    lookalike: [],
+    titleBar: { bg: vars['--titlebar-bg'], text: vars['--titlebar-text'], dim: vars['--titlebar-text-dim'], hover: vars['--titlebar-hover'] },
+    inks: { ...GRAPHITE_INKS[m] },
+  });
 }

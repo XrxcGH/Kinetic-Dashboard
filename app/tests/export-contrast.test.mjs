@@ -12,10 +12,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { contrast, parseHex, toHex } from '../shared/colorMath.ts';
 import { DEFAULT_ACCENT } from '../src/lib/accentPresets.ts';
 import { EXPORT_THEMES, exportAccent, exportMode, exportSurfaces, exportThemeTokens } from '../src/lib/accent.ts';
-import { EXPORT_SERIES, EXPORT_TOKENS, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
+import { EXPORT_SERIES, EXPORT_TOKENS, GRAPHITE_EXPORT_TOKENS, GRAPHITE_PRINT_SURFACES, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
 import { deriveTheme } from '../src/lib/themeEngine.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
-import { THEME_INKS } from '../src/lib/themeTokens.ts';
+import { GRAPHITE_INKS, GRAPHITE_TOKENS, THEME_INKS } from '../src/lib/themeTokens.ts';
+import { resolveThemeColors } from '../src/lib/themeModel.ts';
 
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
@@ -160,6 +161,51 @@ test('default tables: the export accent tokens are the Iris values of exportAcce
   for (const t of EXPORT_THEMES) {
     const iris = exportAccent(DEFAULT_ACCENT, t);
     for (const k of ['--export-accent-fill', '--export-accent-fill-text', '--export-accent-line']) assert.equal(EXPORT_TOKENS[t][k], iris[k], `${t} ${k}`);
+  }
+});
+
+/** A translucent color laid over an opaque one, as #rrggbb (what a sheet strokes). */
+function flatten(rgba, under) {
+  const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
+  if (!m) return rgba;
+  const b = rgb(under);
+  const a = Number(m[4]);
+  return toHex(b.map((u, i) => Math.round(u + (m[i + 1] - u) * a)));
+}
+
+test('Graphite tables: its brand.css values (dark borders flattened over --panel), Print on white, AA, and what a Graphite export reads', () => {
+  for (const [t, mode] of [['ink', 'dark'], ['paper', 'light']]) {
+    const T = GRAPHITE_EXPORT_TOKENS[t];
+    const G = GRAPHITE_TOKENS[mode];
+    for (const [k, v] of Object.entries(G)) {
+      if (!(k in T) || k.startsWith('--shadow') || k === '--icon-check') continue;
+      // the dark borders are translucent on screen; the table holds them laid over --panel, where a sheet draws them
+      const flat = t === 'ink' && (k === '--border' || k === '--border-strong');
+      assert.equal(T[k], flat ? flatten(v, G['--panel']) : v, `${t} ${k}`);
+    }
+    // the tokens that never follow the theme are Iris's
+    for (const k of ['--route-red', '--series-1', '--go', '--warn', '--radius-sm']) assert.equal(T[k], EXPORT_TOKENS[t][k], `${t} ${k}`);
+  }
+  for (const [k, v] of Object.entries(GRAPHITE_EXPORT_TOKENS.print)) {
+    if (k in GRAPHITE_PRINT_SURFACES) assert.equal(v, GRAPHITE_PRINT_SURFACES[k], k);
+    else assert.equal(v, GRAPHITE_EXPORT_TOKENS.paper[k], `print ${k} stays paper`);
+  }
+  const graphite = resolveThemeColors({ preset: 'graphite', primary: '', accent: '', linkAccent: false, from: 'iris' });
+  for (const t of EXPORT_THEMES) {
+    const T = GRAPHITE_EXPORT_TOKENS[t];
+    assert.deepEqual(Object.keys(T).sort(), Object.keys(EXPORT_TOKENS[t]).filter((k) => k !== '--bg-glow').sort(), `${t} same tokens`);
+    for (const k of TEXT) for (const bg of surfaces(T)) atLeast(4.5, T[k], bg, `graphite ${t} ${k}`);
+    for (const k of GRAPHIC) for (const bg of [...surfaces(T), T['--field-bg'], T['--field-tile']]) atLeast(3, T[k], bg, `graphite ${t} ${k}`);
+    for (const c of EXPORT_SERIES[t]) for (const bg of [T['--field-bg'], T['--field-tile']]) atLeast(3, c, bg, `graphite ${t} series`);
+    atLeast(4.5, T['--btn-primary-text'], T['--btn-primary-bg'], `graphite ${t} primary button`);
+    atLeast(4.5, T['--card-head-text'], T['--card-head-bg'], `graphite ${t} title bar`);
+    atLeast(4.5, T['--export-accent-fill-text'], T['--export-accent-fill'], `graphite ${t} accent fill text`);
+    for (const bg of [T['--bg'], T['--panel']]) atLeast(3, T['--export-accent-fill'], bg, `graphite ${t} accent fill`);
+    for (const bg of [T['--bg'], T['--panel'], T['--field-bg']]) atLeast(3, T['--export-accent-line'], bg, `graphite ${t} accent line`);
+    // the resolved Graphite preset exports exactly these tables, on Graphite's inks
+    assert.deepEqual(exportThemeTokens(t, graphite).tokens, { ...T });
+    const s = exportSurfaces(t, graphite);
+    assert.deepEqual([toHex(s.bg), toHex(s.panel), toHex(s.paper), toHex(s.ink)], [T['--bg'], T['--panel'], GRAPHITE_INKS[exportMode(t)].paper, GRAPHITE_INKS[exportMode(t)].ink]);
   }
 });
 

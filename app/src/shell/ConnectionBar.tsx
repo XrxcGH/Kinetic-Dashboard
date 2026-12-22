@@ -231,7 +231,7 @@ export function ConnectionBar() {
   const statusTip = comp
     ? comp.long
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, usbTip].filter(Boolean).join('\n');
-  const themeLabel = `Switch to the ${theme === 'dark' ? 'Paper (light)' : 'Ink (dark)'} mode`;
+  const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
 

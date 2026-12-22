@@ -435,7 +435,7 @@
 .vp-acc-action .btn.primary[aria-disabled='true']:hover,
 .vp-acc-action .btn.primary[aria-disabled='true']:active {
   background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
 }
 @media (prefers-reduced-motion: reduce) {
   .vp-acc-wait {

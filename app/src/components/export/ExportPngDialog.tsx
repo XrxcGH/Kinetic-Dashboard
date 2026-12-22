@@ -157,7 +157,7 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
   );
 }
 
-/** The mode choices (Ink, Paper, Print) with their meaning in the name too ("Ink, dark"), not only in the tooltip. */
+/** The mode choices (Dark, Light, Print) with their meaning in the name too ("Dark, dark background"), not only in the tooltip. */
 export const EXPORT_THEME_OPTIONS = EXPORT_THEME_CHOICES.map((o) => ({
   ...o,
   label: (

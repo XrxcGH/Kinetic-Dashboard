@@ -229,7 +229,7 @@
 .mx-rail-current {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 .mx-rail-step:focus-visible {
   outline: none;
