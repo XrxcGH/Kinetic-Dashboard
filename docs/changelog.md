@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.12
 
 - **Settings**: the default theme is now named **Iris** (it was **Groundwork**), with the same colors. A new **Graphite** preset pairs neutral surfaces (Graphite gray in the dark mode, a warm Paper white in the light mode) with Iris Deep title bars, tab strip, and primary buttons and the Iris accent. It draws cards and buttons flat, with no background glow, and gives the dark mode's primary buttons and selected tabs a thin Iris Light edge so they stand out from the panels. A theme you saved before keeps working, and **Revert to default** goes back to Iris. See [Theme](settings.md#theme).
 - **Settings**: the two modes are named **Dark** and **Light** (they were Ink and Paper) in **Settings > Appearance**, **View > Mode**, the mode button in the connection bar, the color picker samples, and the **Theme** choice of the image exports (**Dark**, **Light**, or **Print**).
