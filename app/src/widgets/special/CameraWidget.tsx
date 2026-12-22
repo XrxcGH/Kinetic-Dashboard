@@ -10,6 +10,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useOpenSettings, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl, useRobot } from '../../robot/store';
 import { isRobotUrl } from '../../robot/competitionStatus';
+import { topicGroup } from '../../robot/roles';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
@@ -326,13 +327,29 @@ const EMPTY: CameraInfo[] = [];
 
 /**
  * The robot cameras to try, in order: the one named `preferred` alone when the robot has it, otherwise every camera
- * with the team's own cameras before the Limelight (the library registers the Limelight by itself).
+ * with the team's own cameras before the Limelight (the library registers the Limelight by itself).  A `hint` (a camera
+ * group, such as the group of the marker's tx topic) puts the camera of that name first, so a Limelight readout shows
+ * the Limelight's picture, not a webcam's.
  */
-export function cameraCandidates(list: CameraInfo[], preferred: string | undefined): CameraInfo[] {
+export function cameraCandidates(list: CameraInfo[], preferred: string | undefined, hint?: string): CameraInfo[] {
   const want = preferred?.trim().toLowerCase();
   const named = want ? list.find((c) => c.name.toLowerCase() === want) : undefined;
   if (named) return [named];
-  return [...list.filter((c) => !isLimelightCamera(c.name)), ...list.filter((c) => isLimelightCamera(c.name))];
+  const ordered = [...list.filter((c) => !isLimelightCamera(c.name)), ...list.filter((c) => isLimelightCamera(c.name))];
+  const h = hint?.trim().toLowerCase();
+  const first = h ? ordered.find((c) => c.name.toLowerCase() === h) : undefined;
+  return first ? [first, ...ordered.filter((c) => c !== first)] : ordered;
+}
+
+/**
+ * The camera group a tx topic names, for cameraCandidates' hint: its meta.group, else its first name folder
+ * ("Webcam/tx" is "Webcam").  The built-in name counts as automatic (no hint), because then the marker follows the
+ * shown camera's own topics instead.
+ */
+export function cameraHintOf(topics: Parameters<typeof topicGroup>[0], txTopic: string | undefined, builtIn: string = CAMERA_DEFAULTS.txTopic): string | undefined {
+  const tx = (txTopic ?? '').trim();
+  if (!tx || tx === builtIn) return undefined;
+  return topicGroup(topics, tx);
 }
 
 // ------------------------------------------------------------------------------------------------ recorded video
@@ -554,6 +571,7 @@ export function CameraView({
   onSettings,
   maxFps,
   warnBandwidth,
+  cameraHint,
 }: {
   config: CameraConfig;
   compact?: boolean;
@@ -568,6 +586,11 @@ export function CameraView({
   maxFps?: number;
   /** Read the robot's live stream counters and mark the status chip when the streams pass BANDWIDTH_WARN_KBPS. */
   warnBandwidth?: boolean;
+  /**
+   * With no camera chosen, the camera group to show first (cameraCandidates' hint), such as a page's readout source.
+   * Absent: the group of the marker's tx topic, when it is not the built-in name.
+   */
+  cameraHint?: string;
 }) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
   const fromRobot = config.source === 'robot';
@@ -582,7 +605,10 @@ export function CameraView({
   const cameras = useRobotCameras(fromRobot && connected && !replay, !!warnBandwidth && !blocked && !hidden);
   const totalRate = warnBandwidth && !blocked ? totalKbps(cameras) : null;
   const overRate = bandwidthWarning(totalRate);
-  const candidates = fromRobot ? cameraCandidates(cameras, config.camera) : [];
+  // The marker's topics: the shown robot camera's own (by role) while they are the built-in names.
+  const topics = useRobot((s) => s.topics);
+  const hint = cameraHint ?? cameraHintOf(topics, config.txTopic);
+  const candidates = fromRobot ? cameraCandidates(cameras, config.camera, hint) : [];
   const candKey = candidates.map((c) => `${c.name}|${c.url}`).join('\n');
   const [attempt, setAttempt] = useState(0);
   const cam = fromRobot ? candidates[Math.min(attempt, Math.max(0, candidates.length - 1))] : undefined;
@@ -633,8 +659,6 @@ export function CameraView({
       : config.source === 'direct'
         ? `Port ${config.directPort || 5800}`
         : (cam?.name ?? 'The camera');
-  // The marker's topics: the shown robot camera's own (by role) while they are the built-in names.
-  const topics = useRobot((s) => s.topics);
   // While recorded video plays, the overlays and the marker follow the recorded camera and the recording's camera list.
   const shownCamera = playing ? (rvCamera ?? undefined) : fromRobot ? cam?.name : undefined;
   const viewCameras = useMemo(() => (playing ? rvCameras.map((c) => c.camera) : cameras.map((c) => c.name)), [playing, rvCameras, cameras]);
@@ -1086,10 +1110,11 @@ const ROI_LABELS = { x: 'Region left (%)', y: 'Region top (%)', w: 'Region width
 export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<CameraConfig>) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
   const cameras = useRobotCameras(config.source === 'robot');
-  const auto = cameraCandidates(cameras, '')[0];
-  const chosen = cameraCandidates(cameras, config.camera)[0];
-  const known = !config.camera || cameras.some((c) => c.name.toLowerCase() === config.camera.trim().toLowerCase());
   const topics = useRobot((s) => s.topics);
+  const hint = cameraHintOf(topics, config.txTopic);
+  const auto = cameraCandidates(cameras, '', hint)[0];
+  const chosen = cameraCandidates(cameras, config.camera, hint)[0];
+  const known = !config.camera || cameras.some((c) => c.name.toLowerCase() === config.camera.trim().toLowerCase());
   const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
   const source = (config.overlaySource ?? '').trim();
   const layouts = tagLayoutChoices();
@@ -1124,7 +1149,7 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
           label="Camera"
           hint={
             cameras.length
-              ? 'Automatic shows your own camera first and the Limelight after it.'
+              ? 'Automatic shows the camera your tx topic belongs to, then your own cameras, then the Limelight.'
               : 'No camera list yet: connect to the robot. A Limelight 3A appears by itself; other cameras need Kinetic.camera(...) in the robot code.'
           }
         >
