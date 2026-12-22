@@ -384,6 +384,23 @@ export function placeMapLabels(items: readonly LabelItem[], side: number): (Plac
   });
 }
 
+/** Poses this close together (inches) share one map label instead of four labels fighting over one spot. */
+export const SAME_SPOT_IN = 1;
+
+/**
+ * One map label for all the drawn poses ("4 poses within 1 in") when every pose is within SAME_SPOT_IN inches of every
+ * other, so their labels do not pile up around one point; null when they are apart or fewer than two.
+ */
+export function combinedMapLabel(poses: readonly (readonly number[])[]): string | null {
+  if (poses.length < 2) return null;
+  for (let i = 0; i < poses.length; i++) {
+    for (let j = i + 1; j < poses.length; j++) {
+      if (Math.hypot(poses[i][0] - poses[j][0], poses[i][1] - poses[j][1]) > SAME_SPOT_IN) return null;
+    }
+  }
+  return `${poses.length} poses within ${SAME_SPOT_IN} in`;
+}
+
 // ------------------------------------------------------------------------------------------------ empty state
 
 /** The card's state while the robot sends no camera pose (megaTagTopics found no main or other pose). */
