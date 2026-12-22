@@ -63,6 +63,16 @@ export function poseErrorOf(estimate: PedroPose, actual: PedroPose): PoseError {
   return { d: Math.hypot(estimate.x - actual.x, estimate.y - actual.y), dh: wrapDeg(((estimate.h - actual.h) * 180) / Math.PI) };
 }
 
+/** Two poses this close (inches, and degrees of heading) are drawn one over the other, so one label names both. */
+export const SAME_POSE_IN = 2;
+export const SAME_POSE_DEG = 3;
+
+/** True when two poses in the same frame are within SAME_POSE_IN and SAME_POSE_DEG of each other. */
+export function samePose(a: PedroPose, b: PedroPose): boolean {
+  const e = poseErrorOf(a, b);
+  return e.d <= SAME_POSE_IN && Math.abs(e.dh) <= SAME_POSE_DEG;
+}
+
 /** "2.3 in, 1.5°" (a no-break space between each number and its unit). */
 export function estimateErrorShort(e: PoseError): string {
   return `${e.d.toFixed(1)} in, ${e.dh.toFixed(1)}°`;
