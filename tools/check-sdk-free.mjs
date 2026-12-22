@@ -33,8 +33,8 @@ export const GUARDED = ['core', 'tuning', 'auto'];
  */
 export const ROOT_ALLOW = [
   'FieldDraw', 'FieldPose', 'Kinetic', 'KineticControls', 'KineticDoubleGetter', 'KineticDoubleSetter', 'KineticDrive',
-  'KineticGains', 'KineticGroup', 'KineticMechanism', 'KineticMechanismControl', 'KineticMechanismView', 'KineticMotors',
-  'KineticOdometry', 'KineticPidf', 'KineticProfile', 'KineticRoles', 'KineticTestGuard', 'KineticTopic', 'KineticTunable',
+  'KineticGains', 'KineticGroup', 'KineticInput', 'KineticMechanism', 'KineticMechanismControl', 'KineticMechanismView',
+  'KineticMotors', 'KineticOdometry', 'KineticPidf', 'KineticProfile', 'KineticRoles', 'KineticTestGuard', 'KineticTopic', 'KineticTunable',
   'KineticVision', 'RoutePlan', 'RouteTopics', 'TunableListener',
 ];
 
