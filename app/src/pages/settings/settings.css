@@ -313,12 +313,6 @@
 .settings-theme .set-ic {
   color: var(--accent);
 }
-.settings-theme-sub {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-}
 
 /* ------------------------------------------------------------------ network */
 .input.settings-host {

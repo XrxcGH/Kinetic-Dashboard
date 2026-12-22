@@ -189,8 +189,8 @@ test('theme presets (THEME-SPEC 1.3): the contract the Settings gallery, the aud
   assert.equal(THEME_COLORS_KEY, 'themeColors');
   assert.equal(DEFAULT_THEME_ID, 'iris');
   assert.deepEqual(DEFAULT_THEME_COLORS, { preset: 'iris', primary: '', accent: '', linkAccent: false, from: 'iris' });
-  assert.equal(THEME_PRESETS.length, 9);
-  assert.equal(new Set(THEME_PRESETS.map((p) => p.id)).size, 9, 'unique ids');
+  assert.equal(THEME_PRESETS.length, 10);
+  assert.equal(new Set(THEME_PRESETS.map((p) => p.id)).size, 10, 'unique ids');
   for (const p of THEME_PRESETS) {
     assert.deepEqual(Object.keys(p).sort(), ['accent', 'accentName', 'id', 'name', 'primary', 'primaryName']);
     assert.match(p.id, /^[a-z]+$/);
@@ -200,8 +200,10 @@ test('theme presets (THEME-SPEC 1.3): the contract the Settings gallery, the aud
     assert.ok(p.name.length <= 10, `${p.name} fits a gallery card`);
   }
   assert.equal(THEME_PRESETS[0].primary, DEFAULT_ACCENT);
+  // Graphite (second) is fixed: its pair is its chrome (Iris Deep title bars, Iris accent); the others follow the accent presets
+  assert.deepEqual(THEME_PRESETS[1], { id: 'graphite', name: 'Graphite', primaryName: 'Iris Deep', primary: '#4e356e', accentName: 'Iris', accent: DEFAULT_ACCENT });
   assert.deepEqual(
-    THEME_PRESETS.map((p) => p.accent),
+    THEME_PRESETS.filter((p) => p.id !== 'graphite').map((p) => p.accent),
     ACCENT_PRESETS.map((p) => p.hex),
   );
   // the module has no runtime imports, so the UI audit can load it with a plain import (or its regex fallback)
