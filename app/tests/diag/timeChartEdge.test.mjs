@@ -2,7 +2,7 @@
 // window enters at the plot's left edge, at its value there (linear between the last sample before the window and the
 // first one inside), so nothing is drawn left of the plot under the y labels, and a sample far before the window no
 // longer leaves a gap at the left edge.  Guide labels keep off the lines as drawn: of the right and left ends, one the
-// data does not cross is used.
+// data does not cross is used, and with both crossed the label is left out.
 // TimeChart is bundled with esbuild into a fresh OS temp folder with tiny stand-ins for React's hooks, the theme, and
 // the widget environment (as in timeChartMarks.test.mjs), and drawn on a recording fake canvas.  Nothing is written
 // inside the repository.
@@ -219,7 +219,7 @@ test('a guide label moves to the end of the guide the data line does not cross',
   const left = plotLeft(high);
   assert.ok(at(high, 'high guide') < left + 20, 'the ramp crosses the right end: the label is at the left end');
   assert.ok(at(low, 'low guide') > 250, 'the ramp crosses the left end: the label stays at the right end');
-  // a flat line through both ends: the label keeps its usual place at the right end (its box is opaque)
+  // a flat line through both ends: the label is left out, so its box never hides the data (1.9.13, L65); the line stays
   samples([[90, 10], [95, 10], [100, 10]]);
-  assert.ok(at(draw({ guides: [{ value: 10, label: 'on the line' }] }), 'on the line') > 250);
+  assert.equal(at(draw({ guides: [{ value: 10, label: 'on the line' }] }), 'on the line'), undefined);
 });

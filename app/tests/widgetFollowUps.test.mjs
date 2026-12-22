@@ -75,7 +75,7 @@ async function bundleChart(entrySource, out) {
           }));
           b.onResolve({ filter: /^base-chart$/ }, () => ({ path: 'base-chart', namespace: 'base' }));
           b.onLoad({ filter: /.*/, namespace: 'base' }, () => ({
-            contents: execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' }),
+            contents: patchBase(execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' })),
             loader: 'tsx',
             resolveDir: path.join(APP, 'src/widgets/basic'),
           }));
@@ -151,6 +151,26 @@ let NOW; // today's TimeChart
 let BASE; // the base commit's TimeChart, or null when git or the commit is not available
 let APPM; // the app modules
 let rafFn = null;
+
+// The 1.9.13 axis rules, applied to the base chart too so everything else is still compared call by call: at most 8
+// time labels, about one per 120 px (xTicks; L1, L64), and no guide label in a plot under 60 px tall or where the data
+// crosses both ends (L65).
+const BASE_PATCHES = [
+  [
+    'niceStep(windowSecs, Math.max(2, Math.floor(w / 76)))',
+    '((r, c) => { const raw = r / c; const mag = Math.pow(10, Math.floor(Math.log10(raw || 1))); return ([1, 2, 5].find((m) => m * mag >= raw * (1 - 1e-9)) ?? 10) * mag; })(windowSecs, Math.min(8, Math.max(2, Math.floor(w / 120))))',
+  ],
+  ['?? free[0];', ';'],
+  ['if (!items.length) return;', 'if (!items.length || h < 60) return;'],
+];
+
+function patchBase(src) {
+  for (const [from, to] of BASE_PATCHES) {
+    if (src.split(from).length !== 2) throw new Error(`the base chart has no single "${from}"`);
+    src = src.replace(from, to);
+  }
+  return src;
+}
 
 function baseAvailable() {
   try {

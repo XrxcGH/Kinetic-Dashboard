@@ -203,6 +203,34 @@ function niceStep(range: number, target: number): number {
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
 }
 
+/** The smallest 1, 2, or 5 step (times a power of ten) that splits `range` into at most `count` steps. */
+function niceStepAtMost(range: number, count: number): number {
+  const raw = range / Math.max(count, 1);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  return ([1, 2, 5].find((m) => m * mag >= raw * (1 - 1e-9)) ?? 10) * mag;
+}
+
+/** A window this long or longer (s) gets its time ticks on whole minutes, labeled "-5 min". */
+export const MINUTE_TICKS_FROM_S = 120;
+
+/**
+ * The time axis of a plot `w` px wide showing the last `windowSecs` seconds: the step between ticks (s) and the label of
+ * a tick `s` seconds back.  About one label per 120 px, at least 2 and at most 8, so a wide plot never prints a solid
+ * row of labels; a window of 2 minutes or more steps by whole minutes.
+ */
+export function xTicks(windowSecs: number, w: number): { step: number; label: (s: number) => string } {
+  const target = Math.min(8, Math.max(2, Math.floor(w / 120)));
+  if (windowSecs >= MINUTE_TICKS_FROM_S) {
+    const step = Math.max(1, niceStepAtMost(windowSecs / 60, target)) * 60;
+    return { step, label: (s) => (s === 0 ? 'Now' : `-${formatNumber(s / 60, 0)} min`) };
+  }
+  const step = niceStepAtMost(windowSecs, target);
+  return { step, label: (s) => (s === 0 ? 'Now' : `-${formatNumber(s, step < 1 ? 1 : 0)} s`) };
+}
+
+/** Guide labels are left out of a plot shorter than this (px): the dashed line stays, the box would hide the data. */
+export const GUIDE_LABEL_MIN_PLOT_H = 60;
+
 /**
  * The y range [lo, hi] for data from lo to hi (Infinity / -Infinity when there is none): a fixed minimum or maximum
  * wins, an empty range opens to +-1, and an automatic end gets 8 % of padding.
@@ -474,8 +502,9 @@ function drawXMarkLabels(
 
 /**
  * Draws the guide labels: at the right end of each line, or at the left end when a mark label is in the way, or not at
- * all (never over a mark label: the event matters more than the yardstick).  Of the two ends, one that the data lines
- * really cross (as drawn inside the plot) is used only when both are crossed: the box would hide the data under it.
+ * all (never over a mark label: the event matters more than the yardstick).  An end that the data lines really cross
+ * (as drawn inside the plot) is never used: when both ends are crossed the label is left out, because the box would
+ * hide the data under it.  A plot shorter than GUIDE_LABEL_MIN_PLOT_H shows no guide labels; the dashed lines stay.
  */
 function drawGuideLabels(
   ctx: CanvasRenderingContext2D, guides: readonly ChartGuide[], yOf: (v: number) => number, left: number, w: number, top: number, h: number, pal: Palette,
@@ -489,7 +518,7 @@ function drawGuideLabels(
     if (y < top || y > top + h) continue;
     items.push({ g, y, width: Math.ceil(ctx.measureText(g.label).width) + MARK_PAD_X * 2 });
   }
-  if (!items.length) return;
+  if (!items.length || h < GUIDE_LABEL_MIN_PLOT_H) return;
   // The same layout on the vertical axis: each label is a MARK_BOX_H tall box centered on its line, kept inside the plot.
   const placed = layoutMarkLabels(
     items.map((it) => ({ x: it.y, width: MARK_BOX_H, priority: it.g.priority })),
@@ -499,7 +528,7 @@ function drawGuideLabels(
     const pl = placed[i];
     if (!pl.shown || it.width > w - 8) return;
     const free = [left + w - 4 - it.width, left + 4].filter((x) => !blocked.some((b) => overlaps(b, { x, y: pl.left, w: it.width, h: MARK_BOX_H })));
-    const at = free.find((x) => !lineCrosses(lines, { x, y: pl.left, w: it.width, h: MARK_BOX_H })) ?? free[0];
+    const at = free.find((x) => !lineCrosses(lines, { x, y: pl.left, w: it.width, h: MARK_BOX_H }));
     if (at === undefined) return;
     labelBox(ctx, it.g.label!, at, pl.left, it.width, it.g.color ? resolveVar(it.g.color) : pal.borderStrong, pal);
   });
@@ -709,7 +738,8 @@ export function TimeChart({
       }
 
       // Grid lines.
-      const tStep = niceStep(windowSecs, Math.max(2, Math.floor(w / 76)));
+      const xAxis = xTicks(windowSecs, w);
+      const tStep = xAxis.step;
       if (p.grid) {
         ctx.strokeStyle = pal.grid;
         ctx.lineWidth = 1;
@@ -877,7 +907,7 @@ export function TimeChart({
           ctx.textBaseline = 'top';
           for (let s = 0; s <= windowSecs + 1e-9; s += tStep) {
             const x = left + w - (s / windowSecs) * w;
-            const label = s === 0 ? 'Now' : `-${formatNumber(s, tStep < 1 ? 1 : 0)} s`;
+            const label = xAxis.label(s);
             const half = ctx.measureText(label).width / 2;
             if (s !== 0 && x - half < 0) continue;
             ctx.textAlign = s === 0 ? 'right' : 'center';
