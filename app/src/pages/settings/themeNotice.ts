@@ -13,7 +13,7 @@ export interface NoticeAdjustment {
   role: 'primary' | 'accent' | null;
 }
 
-export const MODE_NAME: Record<NoticeMode, string> = { dark: 'Ink', light: 'Paper' };
+export const MODE_NAME: Record<NoticeMode, string> = { dark: 'dark mode', light: 'light mode' };
 
 /** What an anchored token colors, as the subject of the sentence ("title bars use #6a7744"). */
 const WHAT: Record<string, string> = {
@@ -30,7 +30,7 @@ function lightness(hex: string): number | null {
 }
 
 /**
- * One sentence for an adjustment, for example "Primary in Paper: title bars use #6a7744, a little darker than #73804d,
+ * One sentence for an adjustment, for example "Primary in light mode: title bars use #6a7744, a little darker than #73804d,
  * so their text stays readable."  `userHex` is the color the user chose for that role: the sentence names it when the
  * engine started from it exactly, and says "your color" otherwise.  null for an adjustment the notice does not show.
  */
@@ -48,7 +48,7 @@ export function adjustmentSentence(a: NoticeAdjustment, userHex: string): string
 }
 
 /**
- * The whole notice: one sentence per shown adjustment (Ink first, then Paper, primary before accent), then the tail
+ * The whole notice: one sentence per shown adjustment (dark first, then light, primary before accent), then the tail
  * once.  [] when nothing the user would notice moved.
  */
 export function adjustmentNotice(adjusted: readonly NoticeAdjustment[], colors: { primary: string; accent: string }): string[] {
@@ -65,7 +65,7 @@ export type Lookalike = 'go' | 'stop' | 'warn';
 
 const STATUS_NAME: Record<Lookalike, string> = { go: 'Go', stop: 'Stop', warn: 'warning' };
 
-/** "In Paper, this accent looks like the warning color. Status buttons and chips keep their icons and labels, so they stay clear." */
+/** "In light mode, this accent looks like the warning color. Status buttons and chips keep their icons and labels, so they stay clear." */
 export function lookalikeSentence(mode: NoticeMode, status: Lookalike): string {
   return `In ${MODE_NAME[mode]}, this accent looks like the ${STATUS_NAME[status]} color. Status buttons and chips keep their icons and labels, so they stay clear.`;
 }

@@ -113,7 +113,7 @@ The first time, **Export PNG** opens the options (**Export field PNG**); after t
 
 | Option | What it does |
 |---|---|
-| **Theme** | **Ink** (dark), **Paper** (light), or **Print** (white, the default). |
+| **Theme** | **Dark**, **Light**, or **Print** (white, the default). |
 | **Scale** | **1×**, **2×** (the default), or **3×**. A very large image is saved at a lower scale, and a notice says so. |
 | **Team** | Your team number and name, shared with [Settings > Network](settings.md#network). |
 | **Route** | Which route to export, when the view shows more than one. |
@@ -124,7 +124,7 @@ The first time, **Export PNG** opens the options (**Export field PNG**); after t
 | **Include robot position now** | On the Field widget and the Autos & Field page: draws the live robot, labeled "Robot now" (off by default). |
 | **Include progress** | On the Field widget and the Autos & Field page: shows finished steps and the current step, as on screen (off by default). |
 
-The image uses the theme colors from **Settings > Appearance**, adjusted so they stay readable on the chosen mode (Ink, Paper, or Print).
+The image uses the theme colors from **Settings > Appearance**, adjusted so they stay readable on the chosen mode (Dark, Light, or Print).
 
 ### Export all routes
 

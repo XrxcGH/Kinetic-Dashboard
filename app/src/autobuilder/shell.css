@@ -180,7 +180,7 @@
 .ab-tool.active {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 .ab-tool:disabled {
   opacity: 0.4;
@@ -385,7 +385,7 @@
 .ab-browser-tab.active {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 .ab-browser-tab:focus-visible {
   outline: none;

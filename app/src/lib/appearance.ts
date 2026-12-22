@@ -1,15 +1,17 @@
 // Appearance settings applied to the whole app: the theme colors (app setting `themeColors`, THEME-SPEC section 2.6;
 // the old `accentColor` is mapped at read time by ./themeModel.ts) and the card corner radius (app setting
 // `cornerRadius`).  brand.css holds the defaults (Iris, 12 px).
-//   Theme  the default (Iris / Iris) writes nothing: brand.css as is, so the default look is pixel-identical by
-//          construction.  Any other theme is one <style id="kinetic-theme"> with both mode blocks (derived by
-//          ./themeEngine.ts, every pair pushed to WCAG AA) and <html data-theme-colors>, so switching Ink and Paper
-//          needs no re-derivation; a picker drag shows its preview the same way.
+//   Theme  the default (Iris) writes nothing: brand.css as is, so the default look is pixel-identical by construction.
+//          Graphite is <html data-theme-colors="graphite"> (its blocks are in brand.css).  Any other theme is one
+//          <style id="kinetic-theme"> with both mode blocks (derived by ./themeEngine.ts, every pair pushed to WCAG AA)
+//          and <html data-theme-colors>, so switching dark and light needs no re-derivation; a picker drag shows its
+//          preview the same way.
 //   Radius inline variables on <html>, removed when the setting is back at the default.
 // The presets and the old color names are re-exported here, so existing imports keep working.
 import { useEffect, useLayoutEffect } from 'react';
 import { useAppSetting } from './appSettings';
-import { applyThemeToDocument, overlayColorsFor, syncThemePaint, useResolvedThemeColors, useSavedThemeColors } from './themeColors';
+import { applyThemeToDocument, migrateThemeColors, overlayColorsFor, syncThemePaint, useResolvedThemeColors, useSavedThemeColors } from './themeColors';
+import { themeInputOf } from './themeEngine';
 import { registerTitleBarColors, syncTitleBarOverlay } from './theme';
 
 export { contrast, parseHex } from '@shared/colorMath';
@@ -55,11 +57,15 @@ export function useAppearance() {
   const [cornerRadius] = useAppSetting<number>('cornerRadius', DEFAULT_CORNER_RADIUS);
 
   useLayoutEffect(() => {
-    applyThemeToDocument(shown.isDefault ? null : { primary: shown.primary, accent: shown.accent });
-  }, [shown.isDefault, shown.primary, shown.accent]);
+    applyThemeToDocument(themeInputOf(shown));
+  }, [shown.isDefault, shown.id, shown.primary, shown.accent]); // eslint-disable-line react-hooks/exhaustive-deps -- its colors are the key
+
+  useEffect(() => {
+    void migrateThemeColors();
+  }, []);
 
   // The saved theme (never a drag preview): the caption overlay colors and the first paint of the next launch.
-  const savedKey = saved.isDefault ? '' : `${saved.primary}-${saved.accent}`;
+  const savedKey = saved.isDefault ? '' : `${saved.id}-${saved.primary}-${saved.accent}`;
   useEffect(() => {
     void syncTitleBarOverlay();
     void syncThemePaint();

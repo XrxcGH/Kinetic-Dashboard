@@ -9,8 +9,11 @@
    gray.  Moss green = go / OK, Ember red = stop / fail, Gold = warning.  No pure black, no pure white, no tech
    blue.  Text: American English, Oxford comma, no exclamation points.
 
-   THEMES (THEME-SPEC): the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (Ink,
-   dark; Paper, light).  Another theme (a preset or custom colors, Settings > Appearance) is derived from these values by
+   THEMES (THEME-SPEC): the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (dark
+   and light).  Graphite (preset id 'graphite') is not derived: its blocks below (:root[data-theme-colors='graphite'])
+   are the Groundwork product tokens (Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): neutral Graphite and Paper
+   surfaces, Iris Deep chrome, flat cards, and no glow; lib/themeTokens.ts GRAPHITE_TOKENS is a copy (a test compares).
+   Every other theme (a preset or custom colors, Settings > Appearance) is derived from the Iris values by
    lib/themeEngine.ts: the primary turns the hue of the surfaces, rules, text, title bar, field, and chrome (their
    lightness steps stay), the accent does the same for the accent tokens, title bars and primary buttons start from the
    exact chosen colors, and every pair is pushed back to WCAG AA.  lib/appearance.ts writes the result as a
@@ -25,7 +28,7 @@
                 switches: 3:1 on every surface)
      text       --text  --text-2 (secondary)  --muted (captions, placeholders)
      accent     --accent (links, selection, focus)  --accent-strong  --accent-soft (tinted fill)  --accent-text
-                (text on a solid --accent fill)
+                (text on a solid --accent fill)  --focus (the focus ring color: --accent; Iris Light in Graphite dark)
      chrome     --card-head-bg / --card-head-bg-active / --card-head-text (purple title bars)  --card-head-hover
                 (hover fill for buttons that sit on a purple bar)
                 --tabstrip-bg / --tab-text / --tab-active-bg / --tab-active-text (the purple tab strip)
@@ -40,7 +43,9 @@
                 underline: the accent pushed to 3:1 on the bar and the hover fill; set at run time by the title
                 bar from titlebarAccent() in shared/titlebar.ts).  The bg / text / muted / dim / hover values are
                 copies of TITLEBAR_COLORS in shared/titlebar.ts (CSS cannot import TS); a test compares them.
-     buttons    --btn-primary-bg / --btn-primary-hover / --btn-primary-text
+     buttons    --btn-primary-bg / --btn-primary-hover / --btn-primary-text / --btn-primary-border (and -border-hover:
+                the fill itself, so no edge shows; Graphite dark draws a 1 px Iris Light edge, since Iris Deep is 1.6:1
+                on its surfaces, and selected segments and tabs draw it inset too)
                 --go-btn / --go-btn-hover / --on-go, --stop-btn / --stop-btn-hover / --on-stop,
                 --warn-btn / --warn-btn-hover / --on-warn (filled status buttons and their text)
      status     --go / --go-soft, --stop / --stop-soft, --warn / --warn-soft, --info / --info-soft (info = accent)
@@ -49,9 +54,10 @@
                 lib/theme.ts from SERIES_COLORS)
      misc       --overlay (modal scrim), --scroll-thumb / --scroll-thumb-hover, --bg-glow (ambient window tint),
                 --paper-grain (the body background image built from --bg-glow), --icon-check (checkbox mark)
-     brand      --iris #6b4a94, --iris-light #a98cd1, --iris-deep #4e356e, --moss #3f7355, --ember, --gold (the Groundwork
-                palette, fixed in both themes).  Ink's --accent is Iris Light lifted to #b79ce0: #a98cd1 is 4.17:1 on
-                --accent-soft over --panel-2, below AA.
+     brand      --iris #6b4a94, --iris-light #a98cd1, --iris-deep #4e356e, --moss #3f7355, --ember, --gold, --graphite
+                #1c2126, --paper #f7f4ef, --stone #7a756c, --hairline #dcd6ca, --alliance-red, --alliance-blue (the
+                Groundwork palette, fixed in both modes).  The dark --accent is Iris Light lifted to #b79ce0: #a98cd1 is
+                4.17:1 on --accent-soft over --panel-2, below AA.
 
    SHAPE, SPACE, ELEVATION, MOTION, SIZE
      --radius-xs 6px (chips, kbd, small tags)      --radius-sm 8px (buttons, inputs, menu items)
@@ -61,7 +67,8 @@
      rewrites all of them at run time (lib/appearance.ts).  A theme other than Iris re-derives the color tokens
      per mode (THEMES above), so every pair below stays AA.
      --space-1 4px  --space-2 8px  --space-3 12px  --space-4 16px  --space-5 20px  --space-6 24px  --space-8 32px
-     --shadow-1 (resting card)  --shadow-2 (hover, raised)  --shadow-3 (dragging, modals, drawers, menus)
+     --shadow-1 (resting card)  --shadow-2 (hover, raised)  --shadow-3 (dragging, modals, drawers, menus, dropdowns);
+     Graphite is flat: its --shadow-1 and --shadow-2 are a transparent zero shadow, so a token still composes in a list
      --shadow (legacy alias of --shadow-2)
      --ease (ease-out)  --ease-in-out  --ease-spring  --dur-fast 120ms  --dur 180ms  --dur-slow 260ms
      --dur-move 220ms (layout moves).  All four durations collapse to almost zero under prefers-reduced-motion.
@@ -72,14 +79,15 @@
      --titlebar-offset (where overlays start: --titlebar-h, or 0px while the bar is hidden in full screen)
      --titlebar-reserve-right (the space for the native window buttons; 0px in a browser)  --css-zoom (the CSS zoom
      on <html>: 1 in the desktop app, the UI scale in a plain browser; set by lib/uiScale.ts)
-     --focus-ring (box-shadow: 2 px of --bg, then 2 px of --accent; use it on :focus-visible of custom controls)
+     --focus-ring (box-shadow: 2 px of --bg, then 2 px of --focus; use it on :focus-visible of custom controls)
      --focus-ring-head (inset ring in --card-head-text for controls that sit ON a purple bar, where --accent
      cannot reach 3:1)
 
    TYPE
      --font-head Archivo 800 (headings), --font-ui Inter (body 14 px / 1.5; buttons, tabs, and badges are Inter 600
      in sentence case), --font-mono Spline Sans Mono (live numbers, code, and small eyebrow labels only: .label and
-     table headers are 11 px capitals with tracking).  Tabular numbers for live values.
+     table headers are 11 px capitals with tracking: 0.12em, 0.14em for .label, and --track-label 0.15em in
+     Graphite).  Tabular numbers for live values.
      Dashboard cards use three text sizes: --t-label 11 px (small labels, scale ticks, and times), --t-body 13 px
      (rows, values in lists, hints, and chips), and --t-title 13.5 px (the card title bar).  Big live numbers fit the
      card but snap down to a display step (18, 24, 32, 44, 60, or 80 px: widgets/basic/textFit.ts DISPLAY_STEPS), so
@@ -87,8 +95,8 @@
 
    MEASURED CONTRAST (WCAG 2.1 relative luminance, computed from the values below; AA needs 4.5:1 for text and
    3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the other
-   themes are derived and clamped in lib/themeEngine.ts (tests/themeEngine.test.mjs checks every pair).  Lowest ratio of
-   each group, ink / paper:
+   themes are derived and clamped in lib/themeEngine.ts, and Graphite's values are fixed (tests/themeEngine.test.mjs
+   checks every pair of every theme).  Lowest ratio of each group in Iris, dark / light:
      text (--text, --text-2, --muted, --accent, --accent-strong, --go, --stop, --warn, --info)
        on --bg, --bg-2, --panel, --panel-2, --panel-hover, and --bg under --bg-glow ......... 5.50 / 5.26
      text, --text-2, --muted, --accent on --accent-soft over bg, bg-2, panel, panel-2 ....... 4.62 / 4.93
@@ -125,6 +133,13 @@
   --moss: #3f7355;
   --ember: #b8452a;
   --gold: #ffb81c;
+  --graphite: #1c2126;
+  --paper: #f7f4ef;
+  --stone: #7a756c;
+  --hairline: #dcd6ca;
+  /* Alliance colors (fixed, semantic use only; text and chips use --route-red and --route-blue). */
+  --alliance-red: #ed1c24;
+  --alliance-blue: #0066b3;
 
   /* ink (dark, default): purple-tinted surfaces */
   --bg: #15101f;
@@ -142,6 +157,8 @@
   --accent-strong: #cbb6ee;
   --accent-soft: rgba(183, 156, 224, 0.16);
   --accent-text: #1a1228;
+  /* The focus ring color and the primary button edge follow the accent and the fill (the engine's themes too). */
+  --focus: var(--accent);
 
   --card-head-bg: #6b4a94;
   --card-head-bg-active: #7d5aa8;
@@ -165,6 +182,8 @@
   --btn-primary-bg: #7551a1;
   --btn-primary-hover: #8360ad;
   --btn-primary-text: #fbf8ff;
+  --btn-primary-border: var(--btn-primary-bg);
+  --btn-primary-border-hover: var(--btn-primary-hover);
   --go: #7cc69a;
   --go-soft: rgba(124, 198, 154, 0.15);
   --go-btn: #7cc69a;
@@ -228,6 +247,7 @@
   --accent-strong: #4e356e;
   --accent-soft: rgba(107, 74, 148, 0.11);
   --accent-text: #fbf8ff;
+  --focus: var(--accent);
 
   --card-head-bg: #6b4a94;
   --card-head-bg-active: #5a3d80;
@@ -251,6 +271,8 @@
   --btn-primary-bg: #6b4a94;
   --btn-primary-hover: #5a3d80;
   --btn-primary-text: #fbf8ff;
+  --btn-primary-border: var(--btn-primary-bg);
+  --btn-primary-border-hover: var(--btn-primary-hover);
   --go: #2d6847;
   --go-soft: rgba(45, 104, 71, 0.11);
   --go-btn: #2d6847;
@@ -293,6 +315,168 @@
   --shadow-1: 0 1px 2px rgba(46, 27, 77, 0.08), 0 2px 6px rgba(46, 27, 77, 0.06);
   --shadow-2: 0 2px 4px rgba(46, 27, 77, 0.09), 0 8px 20px rgba(46, 27, 77, 0.12);
   --shadow-3: 0 6px 14px rgba(46, 27, 77, 0.13), 0 22px 56px rgba(46, 27, 77, 0.22);
+}
+
+/* Graphite (preset id 'graphite', <html data-theme-colors='graphite'>: lib/themeColors.ts, and index.html before the
+   first paint): the Groundwork product tokens, written here as they are (the engine does not derive them).  No ambient
+   glow, flat cards and buttons (only --shadow-3 remains, for menus, dropdowns, and modals), and the Groundwork label
+   tracking.  Lowest measured contrast, dark / light: text on surfaces 4.93 / 5.16, card head 6.31 / 6.31, buttons
+   4.88 / 4.88, --border-input 3.88 / 3.44, focus ring 4.11 / 5.42, primary button edge 4.11 / 7.98, title bar text
+   16.83 / 12.93 and dim 8.29 / 5.31. */
+:root[data-theme-colors='graphite'] {
+  --paper-grain: none;
+  --shadow-1: 0 0 0 0 transparent;
+  --shadow-2: 0 0 0 0 transparent;
+  --track-label: 0.15em;
+}
+:root[data-theme-colors='graphite']:not([data-theme='light']) {
+  /* Graphite dark: neutral surfaces, Iris in the chrome */
+  --bg: #1c2126;
+  --bg-2: #161a1e;
+  --panel: #222830;
+  --panel-2: #282f36;
+  --panel-hover: #313941;
+  --border: rgba(122, 117, 108, 0.35);
+  --border-strong: rgba(122, 117, 108, 0.6);
+  --border-input: #99948a;
+  --text: #f7f4ef;
+  --text-2: #d6d1c8;
+  --muted: #b3ada4;
+  --accent: #b79ce0;
+  --accent-strong: #cbb6ee;
+  --accent-soft: rgba(183, 156, 224, 0.12);
+  --accent-text: #1c2126;
+  --focus: #a98cd1;
+
+  --card-head-bg: #4e356e;
+  --card-head-bg-active: #6b4a94;
+  --card-head-text: #f7f4ef;
+  --card-head-hover: rgba(17, 20, 24, 0.24);
+  --tabstrip-bg: #4e356e;
+  --tab-text: #e9e0f7;
+  --tab-active-bg: #f7f4ef;
+  --tab-active-text: #4e356e;
+  --tab-chip-bg: rgba(10, 12, 14, 0.28);
+
+  /* Title bar (TITLEBAR-SPEC 3.1) */
+  --titlebar-bg: #111418;
+  --titlebar-text: #f7f4ef;
+  --titlebar-muted: #d6d1c8;
+  --titlebar-text-dim: #b3ada4;
+  --titlebar-hover: #1f2429;
+  --titlebar-divider: #545350;
+  --titlebar-mark: #a98cd1;
+
+  --btn-primary-bg: #4e356e;
+  --btn-primary-hover: #6b4a94;
+  --btn-primary-text: #f7f4ef;
+  --btn-primary-border: #a98cd1;
+  --btn-primary-border-hover: #a98cd1;
+  --go: #7cc69a;
+  --go-soft: rgba(124, 198, 154, 0.15);
+  --go-btn: #7cc69a;
+  --go-btn-hover: #92d3ac;
+  --on-go: #1c2126;
+  --stop: #f08e77;
+  --stop-soft: rgba(240, 142, 119, 0.13);
+  --stop-btn: #b8452a;
+  --stop-btn-hover: #a53c23;
+  --on-stop: #f7f4ef;
+  --warn: #ffb81c;
+  --warn-soft: rgba(255, 184, 28, 0.14);
+  --warn-btn: #ffb81c;
+  --warn-btn-hover: #ffc640;
+  --on-warn: #1c2126;
+  --info: #b79ce0;
+  --info-soft: rgba(183, 156, 224, 0.12);
+
+  --grid-line: rgba(122, 117, 108, 0.1);
+  --grid-line-strong: rgba(122, 117, 108, 0.22);
+  --field-bg: #191d22;
+  --field-tile: #222830;
+  --field-line: #4b4b49;
+
+  --overlay: rgba(10, 12, 14, 0.62);
+  --scroll-thumb: #3d454e;
+  --scroll-thumb-hover: #59626c;
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l2.9 2.9 5.9-6.2' fill='none' stroke='%231c2126' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  --shadow-3: 0 12px 32px rgba(8, 10, 12, 0.5);
+}
+
+:root[data-theme='light'][data-theme-colors='graphite'] {
+  /* Graphite light: warm Paper surfaces, Iris in the chrome */
+  --bg: #f7f4ef;
+  --bg-2: #efebe4;
+  --panel: #fbf9f6;
+  --panel-2: #f1ede6;
+  --panel-hover: #e8e3d9;
+  --border: #dcd6ca;
+  --border-strong: #c2bbae;
+  --border-input: #7a756c;
+  --text: #1c2126;
+  --text-2: #3a4047;
+  --muted: #575d63;
+  --accent: #6b4a94;
+  --accent-strong: #4e356e;
+  --accent-soft: rgba(107, 74, 148, 0.11);
+  --accent-text: #f7f4ef;
+  --focus: #6b4a94;
+
+  --card-head-bg: #4e356e;
+  --card-head-bg-active: #6b4a94;
+  --card-head-text: #f7f4ef;
+  --card-head-hover: rgba(17, 20, 24, 0.2);
+  --tabstrip-bg: #4e356e;
+  --tab-text: #efe8f9;
+  --tab-active-bg: #fbf9f6;
+  --tab-active-text: #4e356e;
+  --tab-chip-bg: rgba(10, 12, 14, 0.28);
+
+  /* Title bar (TITLEBAR-SPEC 3.1) */
+  --titlebar-bg: #eae5dc;
+  --titlebar-text: #1c2126;
+  --titlebar-muted: #3a4047;
+  --titlebar-text-dim: #575d63;
+  --titlebar-hover: #ddd7cc;
+  --titlebar-divider: #c2bbae;
+  --titlebar-mark: #6b4a94;
+
+  --btn-primary-bg: #4e356e;
+  --btn-primary-hover: #6b4a94;
+  --btn-primary-text: #f7f4ef;
+  --btn-primary-border: #4e356e;
+  --btn-primary-border-hover: #6b4a94;
+  --go: #2d6847;
+  --go-soft: rgba(45, 104, 71, 0.11);
+  --go-btn: #2d6847;
+  --go-btn-hover: #265a3d;
+  --on-go: #f7f4ef;
+  --stop: #933722;
+  --stop-soft: rgba(184, 69, 42, 0.11);
+  --stop-btn: #b8452a;
+  --stop-btn-hover: #a53c23;
+  --on-stop: #f7f4ef;
+  --warn: #7a5200;
+  --warn-soft: rgba(255, 184, 28, 0.2);
+  --warn-btn: #ffb81c;
+  --warn-btn-hover: #f5ab00;
+  --on-warn: #1c2126;
+  --info: #6b4a94;
+  --info-soft: rgba(107, 74, 148, 0.1);
+
+  --grid-line: rgba(122, 117, 108, 0.1);
+  --grid-line-strong: rgba(122, 117, 108, 0.24);
+  --field-bg: #efebe4;
+  --field-tile: #e4dfd4;
+  --field-line: #c2bbae;
+
+  --overlay: rgba(28, 33, 38, 0.4);
+  --scroll-thumb: #c9c2b6;
+  --scroll-thumb-hover: #a39c90;
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l2.9 2.9 5.9-6.2' fill='none' stroke='%23f7f4ef' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  --shadow-3: 0 12px 32px rgba(28, 33, 38, 0.18);
 }
 
 /* ---------------------------------------------------------------- Route and pose source
@@ -355,7 +539,7 @@
 
   /* Elevation (legacy alias) and focus */
   --shadow: var(--shadow-2);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
   --focus-ring-head: inset 0 0 0 2px var(--card-head-text);
 
   /* Controls placed ON the tab strip (the Dashboard's tools slot, TITLEBAR-SPEC 4.3).  They reuse the tab tokens, so
@@ -494,8 +678,10 @@ a:hover {
   background-color: var(--scroll-thumb-hover);
 }
 
-/* Focus: a solid two-color ring (2 px of the window color, then 2 px of accent) on keyboard focus only. */
+/* Focus: a solid two-color ring (2 px of the window color, then 2 px of --focus) on keyboard focus only.  The
+   transparent outline is invisible, but Windows forced-colors mode draws it in the system color, so focus still shows. */
 :focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }

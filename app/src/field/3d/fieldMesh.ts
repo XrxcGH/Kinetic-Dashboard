@@ -19,6 +19,7 @@ import {
   EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Matrix4, Mesh,
   MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, SRGBColorSpace, Vector2, Vector3, type Object3D,
 } from 'three';
+import { over, parseHex, toHex } from '../../../shared/colorMath.ts';
 import { cssVar, seriesColors, useTheme, type ThemeName } from '../../lib/theme';
 import { paletteFrom, type TokenReader } from '../../lib/canvas';
 import { routeColors } from '../routeDraw';
@@ -63,6 +64,16 @@ export interface FieldColors {
   keyIntensity: number;
 }
 
+/**
+ * A token color three.js can take: it ignores the alpha of an rgba() color (and warns), so a translucent rule (the dark
+ * --border-strong, Stone at 60%) is laid over `base` first.  Any other color is returned as it is.
+ */
+function opaqueOver(color: string, base: string): string {
+  const m = /^rgba\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)[\s,/]+([\d.]+)\s*\)$/i.exec(color.trim());
+  const b = parseHex(base);
+  return m && b ? toHex(over([+m[1], +m[2], +m[3]], +m[4], b)) : color;
+}
+
 /** The field colors from any token source (`cssVar` on screen) in `theme`. */
 export function fieldColorsFrom(read: TokenReader, theme: ThemeName): FieldColors {
   const series = seriesColors(theme);
@@ -75,7 +86,7 @@ export function fieldColorsFrom(read: TokenReader, theme: ThemeName): FieldColor
     tile: P.fieldTile,
     tileLine: P.fieldLine,
     aluminum: P.muted,
-    polycarbonate: P.borderStrong,
+    polycarbonate: opaqueOver(P.borderStrong, P.fieldBg),
     polycarbonateOpacity: dark ? 0.22 : 0.3,
     cellOpacity: dark ? 0.3 : 0.36,
     structure: P.text2,
@@ -86,7 +97,7 @@ export function fieldColorsFrom(read: TokenReader, theme: ThemeName): FieldColor
     // Diffuse light is albedo / pi times the irradiance, so the three intensities on a lit top face add up to about pi
     // (the color reads as itself); faces away from the key light fall to about half, which shows the shapes.
     sky: '#ffffff',
-    ground: P.borderStrong, // --border-strong: the light bounced up from the floor onto faces that point down
+    ground: opaqueOver(P.borderStrong, P.fieldBg), // --border-strong: the light bounced up from the floor onto faces that point down
     ambientIntensity: 0.4,
     hemiIntensity: dark ? 1.2 : 1.3,
     keyIntensity: dark ? 2.0 : 2.1,

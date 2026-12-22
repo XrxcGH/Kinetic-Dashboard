@@ -1941,6 +1941,10 @@ input[type='range'].bw-range:disabled {
 .bw-log-line.warn {
   background: var(--warn-soft);
 }
+/* On a tinted line the time and source step up to --text-2: --muted drops under 4.5:1 there in a dimmed offline card. */
+.bw-log-line:is(.warn, .error) :is(.bw-log-time, .bw-log-src) {
+  color: var(--text-2);
+}
 .bw-log-line.warn .bw-log-level {
   color: var(--warn);
 }
@@ -1950,6 +1954,12 @@ input[type='range'].bw-range:disabled {
 }
 .bw-log-line.error .bw-log-level {
   color: var(--stop);
+}
+/* Under the offline dim (dashboard.css, 0.92) an error line's --stop text moves 15% toward --text, as the status badges
+   do there: Graphite dark is 4.48:1 dimmed, 5.01:1 with the mix. */
+.wf.offline:not(.wf-list) .bw-log-line.error,
+.wf.offline:not(.wf-list) .bw-log-line.error .bw-log-level {
+  color: color-mix(in srgb, var(--stop) 85%, var(--text));
 }
 .bw-log-line.debug {
   color: var(--text-2);
