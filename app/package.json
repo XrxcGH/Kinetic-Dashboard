@@ -22,6 +22,7 @@
     "dist:mac:dir": "npm run build && node scripts/prepack.mjs && electron-builder --mac dir --universal",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
+    "installer-art": "node scripts/make-installer-art.mjs",
     "template:pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/template-pack.mjs",
     "lint:copy": "node scripts/copy-lint/lint.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
@@ -82,6 +83,10 @@
         ]
       },
       {
+        "from": "src/assets/fonts/OFL.txt",
+        "to": "licenses/OFL.txt"
+      },
+      {
         "from": "../LICENSE",
         "to": "licenses/LICENSE"
       },
@@ -100,7 +105,9 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Kinetic-${version}-setup.exe",
-      "shortcutName": "Kinetic"
+      "shortcutName": "Kinetic",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp"
     },
     "mac": {
       "target": [
@@ -130,6 +137,7 @@
     "dmg": {
       "artifactName": "Kinetic-${version}-mac.dmg",
       "title": "Kinetic ${version}",
+      "background": "build/dmg-background.png",
       "window": {
         "width": 540,
         "height": 380

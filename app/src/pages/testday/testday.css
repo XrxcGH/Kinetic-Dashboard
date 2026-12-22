@@ -414,6 +414,14 @@
   margin-left: auto;
   flex: none;
 }
+/* The count badge keeps its rest backdrop under the heading's hover tint: a status tint stacked on the accent tint
+   drops its text below 4.5:1. */
+.testday-heading .badge.ok {
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--bg);
+}
+.testday-heading .badge.err {
+  background: linear-gradient(var(--stop-soft), var(--stop-soft)), var(--bg);
+}
 .td-none {
   display: flex;
   flex-direction: column;
@@ -633,21 +641,24 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+/* Accent chips on a step (the number, Next step, and captures) use --accent-strong: the row's own next, passed, or failed
+   tint under --accent-soft takes plain --accent below 4.5:1. */
 .testday-num {
   display: inline-block;
   margin-right: 8px;
   padding: 0 7px;
   border-radius: var(--radius-xs, 6px);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 13px;
   font-weight: 700;
   line-height: 22px;
   vertical-align: 1px;
 }
-.testday-next-badge {
+.badge.info.testday-next-badge {
   margin-left: 8px;
   vertical-align: 1px;
+  color: var(--accent-strong);
 }
 /* When the result was set ("Passed at 10:42"): quiet, after the step text. */
 .td-done {
@@ -696,12 +707,12 @@
 }
 .testday-status .tick.pass:hover {
   border-color: var(--go);
-  background: var(--go-soft);
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--panel-2);
   color: var(--go);
 }
 .testday-status .tick.fail:hover {
   border-color: var(--stop);
-  background: var(--stop-soft);
+  background: linear-gradient(var(--stop-soft), var(--stop-soft)), var(--panel-2);
   color: var(--stop);
 }
 .testday-status .tick.skip:hover {
@@ -921,7 +932,7 @@
   padding: 4px 10px;
   border-radius: var(--radius-pill, 999px);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
   font-weight: 600;
   cursor: pointer;
   list-style: none;
