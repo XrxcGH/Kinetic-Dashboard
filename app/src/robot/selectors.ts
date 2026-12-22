@@ -6,7 +6,7 @@ import { useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { batteryTopic } from './roles';
 import { toNumber } from './history';
-import { BATTERY_TEXT, batteryLevelTracker, batteryStatus, type BatteryLevel, type BatteryStatus } from './powerLimits';
+import { batteryLevelTracker, batteryStatus, type BatteryLevel, type BatteryStatus } from './powerLimits';
 
 export { batteryTopic } from './roles';
 
@@ -65,13 +65,6 @@ export {
   type BatteryLimits,
   type BatteryStatus,
 } from './powerLimits';
-
-/** Icon, words, and badge tone for each battery level (the words of BATTERY_TEXT). */
-export const BATTERY: Record<BatteryLevel, { icon: string; word: string; badge: string }> = {
-  low: { icon: BATTERY_TEXT.low.icon, word: BATTERY_TEXT.low.word, badge: BATTERY_TEXT.low.tone },
-  warn: { icon: BATTERY_TEXT.warn.icon, word: BATTERY_TEXT.warn.word, badge: BATTERY_TEXT.warn.tone },
-  good: { icon: BATTERY_TEXT.good.icon, word: BATTERY_TEXT.good.word, badge: BATTERY_TEXT.good.tone },
-};
 
 // batteryTopic per topic map (the map changes only when topics are announced or removed, not on every value batch)
 const batteryTopicCache = new WeakMap<object, string>();

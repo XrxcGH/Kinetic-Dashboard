@@ -18,6 +18,7 @@ import {
   sharedBatteryLevel,
   useOpRunning,
   type BatteryLevel,
+  type BatteryStatus,
 } from '../../robot/selectors';
 import {
   Check,
@@ -976,7 +977,6 @@ function NumberBar(props: WidgetProps<BarCfg>) {
   return <BarView {...props} niceDefault={false} />;
 }
 
-/** The voltage view: a number bar whose scale is on round volts by default (4, 6, 8, 10, 12 for 4-13 V). */
 /**
  * The bar's range when the card does not set one, for the Battery card and the voltage view: from below the 12 V Low
  * limit to above a fresh pack (audit L39, Q2a), so Good, Getting low, and Low read clearly apart.
@@ -997,12 +997,24 @@ function rangeSetter<C extends { min?: number; max?: number }>(c: C, set: (patch
   return (patch) => set(withBatteryRange(c) !== c && ('min' in patch || 'max' in patch) ? { min: BATTERY_MIN_V, max: BATTERY_MAX_V, ...patch } : patch);
 }
 
+/** The voltage view: a number bar whose scale is on round volts by default (BATTERY_MIN_V to BATTERY_MAX_V). */
 function VoltageBar(props: WidgetProps<BarCfg>) {
-  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault />;
+  const { topic, warnBelow = -Infinity, errBelow = -Infinity } = props.config;
+  const topics = useRobot((s) => s.topics);
+  const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
+  const running = useOpRunning();
+  const ownLevel = useRef<BatteryLevel | null>(null);
+  // The robot's battery with the app's limits says what the status bar and the Battery card say (also Under load); a
+  // bar with its own limits or another topic keeps its own last level, and its limits also count while an OpMode runs.
+  const statusOf = (n: number): BatteryStatus => {
+    const limits = { warnBelow, errBelow };
+    if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, running));
+    return (ownLevel.current = batteryLevel(n, ownLevel.current, limits));
+  };
+  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={statusOf} />;
 }
 
-
-function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetProps<BarCfg> & { niceDefault: boolean }) {
+function BarView({ config, width, height, updatePeriodMs, niceDefault, statusOf }: WidgetProps<BarCfg> & { niceDefault: boolean; statusOf?: (n: number) => BatteryStatus }) {
   const raw = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, raw !== undefined);
   if (st) return <TopicState kind={st} topic={config.topic} />;
@@ -1018,9 +1030,10 @@ function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetP
   // The fill is cut to the value with a clip path (it stays inside its track, rounded at its moving end like the track);
   // it eases only when updates are at least 50 ms apart (see the motion rules).
   const fillCls = `bw-bar-fill ${(updatePeriodMs ?? 50) >= 50 ? 'smooth' : ''}`;
-  const status = config.errBelow != null && n < config.errBelow ? 'err' : config.warnBelow != null && n < config.warnBelow ? 'warn' : 'ok';
+  const battery = statusOf ? BATTERY_TEXT[statusOf(n)] : null;
+  const status = battery ? battery.tone : config.errBelow != null && n < config.errBelow ? 'err' : config.warnBelow != null && n < config.warnBelow ? 'warn' : 'ok';
   const text = `${formatNumber(n, config.precision)}${config.units ? ` ${config.units}` : ''}`;
-  const shown = `${status === 'err' ? '✕ ' : status === 'warn' ? '! ' : ''}${text}`;
+  const shown = battery ? `${status === 'ok' ? '' : `${battery.icon} `}${text}` : `${status === 'err' ? '✕ ' : status === 'warn' ? '! ' : ''}${text}`;
   const marks = [
     { v: config.warnBelow, cls: 'warn' },
     { v: config.errBelow, cls: 'err' },
@@ -1030,7 +1043,7 @@ function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetP
     'aria-valuemin': min,
     'aria-valuemax': max,
     'aria-valuenow': n,
-    'aria-valuetext': `${text}${status === 'err' ? ', too low' : status === 'warn' ? ', low' : ''}`,
+    'aria-valuetext': battery ? `${text}, ${battery.word}` : `${text}${status === 'err' ? ', too low' : status === 'warn' ? ', low' : ''}`,
     'aria-label': shortName(config.topic),
     // A meter takes keyboard focus like the gauges (DEFAULT-TABS §11); the widget body's focus ring shows on it.
     tabIndex: 0,
@@ -1047,7 +1060,7 @@ function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetP
     const trackW = clamp(width - scaleW - 6, 10, 36);
     return (
       <div className={`bw-bar vertical ${status}`} {...meter}>
-        <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={text}>
+        <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={battery ? `${text} (${battery.word})` : text}>
           {shown}
         </span>
         <div className="bw-bar-body" style={{ height: barLen }}>
@@ -1071,7 +1084,7 @@ function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetP
   const barH = clamp(height - valueH - scaleH - (ticks ? 9 : 5), 6, 26);
   return (
     <div className={`bw-bar ${status}`} {...meter}>
-      <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={text}>
+      <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={battery ? `${text} (${battery.word})` : text}>
         {shown}
       </span>
       <div className="bw-bar-track" style={{ height: barH }}>

@@ -93,8 +93,9 @@ test('the status bar, the Battery card, and Test Day read one shared level; the 
   assert.match(sel, /const sharedLevel = batteryLevelTracker\(\);/);
   assert.match(sel, /return opRunning \? \(sharedLevel\.peek\(\) \?\? sharedLevel\.level\(volts\)\) : sharedLevel\.level\(volts\);/);
   assert.match(sel, /export function useBatteryStatus\(\)/);
-  // The status bar's table takes its words from BATTERY_TEXT (its badge adopts useBatteryStatus after 1.9.12).
-  assert.match(sel, /low: \{ icon: BATTERY_TEXT\.low\.icon, word: BATTERY_TEXT\.low\.word, badge: BATTERY_TEXT\.low\.tone \}/);
+  const bar = read('shell/ConnectionBar.tsx');
+  assert.match(bar, /const batteryNow = useBatteryStatus\(\);/);
+  assert.match(bar, /batteryNow \? BATTERY_TEXT\[batteryNow\.status\] : null/);
   const live = read('pages/testday/LivePanel.tsx');
   assert.match(live, /const battery = useBatteryStatus\(\);/);
   assert.match(live, /\{battery\.status === 'load' \? ' under load' : ''\}/);

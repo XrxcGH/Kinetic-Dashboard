@@ -43,3 +43,20 @@ test('the connection bar still shows the robot name, round trip, OpMode with STO
   assert.match(src, /<span aria-hidden>■<\/span> STOP/);
   assert.match(src, /connbar-battery/);
 });
+
+test('the STOP button names its key, and the battery says "under load" while an OpMode runs (1.9.13)', () => {
+  const src = read('src/shell/ConnectionBar.tsx');
+  assert.match(src, /title="Stop the OpMode now \(Esc\)"/);
+  // The words give way on a narrow bar; the tooltip, the details, and screen readers keep them.
+  assert.match(src, /\{underLoad && lv < LV_SHORT_STATUS \? ' under load' : <span className="sr-only">, \{batteryWord\}<\/span>\}/);
+  assert.match(src, /title=\{`Battery \$\{formatVolts\(battery\)\} \(\$\{batteryWord\}\)`\}/);
+  assert.match(src, /^    underLoad,$/m, 'the fit measures again when the words come or go');
+});
+
+test('the build time reads in local time, with the raw time in the tooltips (1.9.13, audit L8 and L42)', () => {
+  const src = read('src/shell/ConnectionBar.tsx');
+  assert.equal((src.match(/built \$\{formatWhen\(buildTime\)\}/g) ?? []).length, 2);
+  assert.match(src, /Build time: \$\{buildTime\}/);
+  assert.match(src, /title: buildTime \}/);
+  assert.match(src, /<dd title=\{r\.title\}>/);
+});
