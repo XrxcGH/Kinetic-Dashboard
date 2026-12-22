@@ -267,8 +267,8 @@ export function ratioText(ratio: number): string {
 
 /** One preview chip (SwatchPreview). */
 export interface SwatchItem {
-  mode: 'Ink' | 'Paper';
-  /** What the pair is, in sentence case after the mode: "title bar" -> "Ink title bar". */
+  mode: 'Dark' | 'Light';
+  /** What the pair is, in sentence case after the mode: "title bar" -> "Dark title bar". */
   label: string;
   bg: string;
   fg: string;
@@ -293,7 +293,7 @@ export interface SwatchPart<K extends string = string> {
 }
 
 /**
- * previewSwatches(input) (THEME-SPEC 2.5) to SwatchPreview items: every Ink chip, then every Paper chip, in the order
+ * previewSwatches(input) (THEME-SPEC 2.5) to SwatchPreview items: every dark chip, then every light chip, in the order
  * of `parts`.  A part missing from a mode is skipped.
  *   swatchItems(previewSwatches(t), [{ key: 'head', label: 'title bar' }, { key: 'strip', label: 'tab strip' }])
  */
@@ -302,7 +302,7 @@ export function swatchItems<K extends string>(
   parts: readonly SwatchPart<K>[],
 ): SwatchItem[] {
   const out: SwatchItem[] = [];
-  for (const [mode, name] of [['dark', 'Ink'], ['light', 'Paper']] as const) {
+  for (const [mode, name] of [['dark', 'Dark'], ['light', 'Light']] as const) {
     const set = swatches[mode];
     if (!set) continue;
     for (const p of parts) {

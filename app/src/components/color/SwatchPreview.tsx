@@ -1,5 +1,5 @@
 // Preview chips for the color picker (THEME-SPEC 3.6): each chip shows "Aa" in the foreground on the background, the
-// mode and what it is ("Ink title bar"), and the contrast ratio as text ("5.12:1") with a check and "AA" when it
+// mode and what it is ("Dark title bar"), and the contrast ratio as text ("5.12:1") with a check and "AA" when it
 // meets the minimum (never color alone).  Presentational only: the caller computes the colors and ratios (Settings
 // uses the theme engine's previewSwatches and swatchItems() from ./colorPickerMath to build the items).
 // Chips wrap; text never clips.

@@ -1,7 +1,8 @@
 // The theme setting and presets (THEME-SPEC sections 1.2 to 1.4): src/lib/themeModel.ts and src/lib/themePresets.ts.
 //   migration   the old `accentColor` value maps to the default, a preset, or a linked custom theme (read-time only)
 //   normalize   unknown presets, bad hexes, missing custom colors, and odd types never give a broken pair
-//   presets     the table of 1.3: order, ids, the accents of ACCENT_PRESETS, and each primary from its accent
+//   presets     the table of 1.3: order, ids, the accents of ACCENT_PRESETS, and each primary from its accent; Graphite
+//   old ids     the preset ids of earlier builds map to today's, and a pre-1.9.12 test build's Groundwork stays Graphite
 // Run: npm test   (Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,26 +14,33 @@ import {
   DEFAULT_THEME_COLORS,
   IRIS_HEX,
   LEGACY_ACCENT_KEY,
+  LEGACY_PRESET_IDS,
+  PRE_RELEASE_NOTICE_KEY,
   THEME_COLORS_KEY,
   fromLegacyAccent,
+  isGraphite,
   normalizeHex,
   normalizeThemeColors,
+  preReleaseGraphite,
+  presetIdOf,
   resolveThemeColors,
   resolveThemeSetting,
 } from '../src/lib/themeModel.ts';
 
 const HEX = /^#[0-9a-f]{6}$/;
 
-test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
+test('presets: Iris first, then Graphite, the 1.3 table in order, accents equal ACCENT_PRESETS, every hex valid and lowercase', () => {
   assert.deepEqual(
     THEME_PRESETS.map((p) => p.id),
-    ['iris', 'violet', 'orchid', 'indigo', 'teal', 'moss', 'ember', 'gold', 'slate'],
+    ['iris', 'graphite', 'violet', 'orchid', 'indigo', 'teal', 'moss', 'ember', 'gold', 'slate'],
   );
   assert.equal(DEFAULT_THEME_ID, 'iris');
-  assert.equal(THEME_PRESETS.length, ACCENT_PRESETS.length);
-  THEME_PRESETS.forEach((p, i) => {
-    // The default is named Groundwork (Kinetic is a Groundwork Robotics project); its colors keep the name Iris.
-    assert.equal(p.name, p.id === 'iris' ? 'Groundwork' : ACCENT_PRESETS[i].name, `${p.id} name`);
+  // Graphite is fixed (brand.css): its pair is its chrome, Iris Deep title bars and the Iris accent
+  assert.deepEqual(themePreset('graphite'), { id: 'graphite', name: 'Graphite', primaryName: 'Iris Deep', primary: '#4e356e', accentName: 'Iris', accent: IRIS_HEX });
+  const table = THEME_PRESETS.filter((p) => p.id !== 'graphite');
+  assert.equal(table.length, ACCENT_PRESETS.length);
+  table.forEach((p, i) => {
+    assert.equal(p.name, ACCENT_PRESETS[i].name, `${p.id} name`);
     assert.equal(p.accent, ACCENT_PRESETS[i].hex, `${p.id} accent`);
     assert.equal(p.accentName, ACCENT_PRESETS[i].name);
     assert.match(p.primary, HEX, `${p.id} primary`);
@@ -48,6 +56,7 @@ test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal AC
     THEME_PRESETS.map((p) => [p.id, p.primary]),
     [
       ['iris', '#6b4a94'],
+      ['graphite', '#4e356e'],
       ['violet', '#634d99'],
       ['orchid', '#81417e'],
       ['indigo', '#4956a0'],
@@ -62,7 +71,7 @@ test('presets: Groundwork (Iris) first, the 1.3 table in order, accents equal AC
 
 test("presets: each primary is its accent's OKLCH hue at Iris's lightness, chroma min(accent, Iris), gamut-mapped", () => {
   const [L0, C0] = toOklch(parseHex(IRIS_HEX));
-  for (const p of THEME_PRESETS) {
+  for (const p of THEME_PRESETS.filter((x) => x.id !== 'graphite')) {
     const [, C, H] = toOklch(parseHex(p.accent));
     assert.equal(toHex(fromOklch([L0, Math.min(C, C0), H])), p.primary, p.id);
   }
@@ -73,7 +82,8 @@ test('migration (1.4): missing, empty, bad, and Iris are the default; a preset a
     assert.deepEqual(fromLegacyAccent(v), DEFAULT_THEME_COLORS, JSON.stringify(v));
     assert.deepEqual(normalizeThemeColors(undefined, v), DEFAULT_THEME_COLORS, JSON.stringify(v));
   }
-  for (const p of THEME_PRESETS.slice(1)) {
+  // (Graphite shares Iris's accent, so an old Iris team color is the default, Iris, as before)
+  for (const p of THEME_PRESETS.slice(2)) {
     const s = fromLegacyAccent(p.accent.toUpperCase());
     assert.deepEqual(s, { preset: p.id, primary: '', accent: '', linkAccent: false, from: p.id }, p.id);
     const r = resolveThemeColors(s);
@@ -142,10 +152,53 @@ test('resolve: custom with no primary is its `from` preset; unlinked with no acc
   // a custom Iris / Iris is the default; a preset keeps the custom slot but draws its own colors
   assert.equal(resolveThemeColors({ preset: 'custom', primary: '#6B4A94', accent: '#6b4a94', linkAccent: false, from: 'iris' }).isDefault, true);
   assert.deepEqual(resolveThemeColors({ preset: 'iris', primary: '#123456', accent: '#654321', linkAccent: false, from: 'teal' }), DEFAULT_RESOLVED_THEME);
-  assert.deepEqual(DEFAULT_RESOLVED_THEME, { id: 'iris', name: 'Groundwork', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: true });
+  assert.deepEqual(DEFAULT_RESOLVED_THEME, { id: 'iris', name: 'Iris', primary: IRIS_HEX, accent: IRIS_HEX, isDefault: true });
+  // Graphite is never the default, though its accent is Iris; an empty custom slot seeded from it derives its pair
+  assert.deepEqual(resolveThemeColors({ ...DEFAULT_THEME_COLORS, preset: 'graphite' }), { id: 'graphite', name: 'Graphite', primary: '#4e356e', accent: IRIS_HEX, isDefault: false });
+  assert.equal(resolveThemeColors({ preset: 'custom', primary: '', accent: '', linkAccent: false, from: 'graphite' }).isDefault, false);
+  assert.equal(isGraphite(resolveThemeColors({ ...DEFAULT_THEME_COLORS, preset: 'graphite' })), true);
+  assert.equal(isGraphite(DEFAULT_RESOLVED_THEME), false);
   for (const p of THEME_PRESETS) {
     const r = resolveThemeColors({ ...DEFAULT_THEME_COLORS, preset: p.id });
     assert.equal(r.name, p.name);
     assert.equal(r.isDefault, p.id === 'iris');
   }
+});
+
+test('old preset ids (1.9.12): the purple look is Iris, Groundwork is Graphite, read case-blind; unknown ids are Iris', () => {
+  const r = (raw) => resolveThemeSetting(raw);
+  // 1.9.11 stored 'iris' for its default (then named Groundwork, the purple look): it stays Iris
+  for (const raw of [undefined, { preset: 'iris' }, { preset: 'custom', primary: '', accent: '', linkAccent: false, from: 'iris' }]) {
+    assert.equal(r(raw).isDefault, true, JSON.stringify(raw));
+  }
+  assert.deepEqual(r({ preset: 'iris' }), DEFAULT_RESOLVED_THEME);
+  // test builds before 1.9.12: 'ink' (Iris Ink) is Iris; a Groundwork id or name is Graphite
+  for (const v of ['ink', 'iris-ink', 'Iris Ink', 'purple-ink', 'IRIS', ' iris ']) {
+    assert.equal(presetIdOf(v), 'iris', v);
+    assert.equal(normalizeThemeColors({ preset: v }).preset, 'iris', v);
+    assert.equal(r({ preset: v }).isDefault, true, v);
+  }
+  for (const v of ['graphite', 'Graphite', 'groundwork', 'Groundwork']) {
+    assert.equal(presetIdOf(v), 'graphite', v);
+    assert.equal(r({ preset: v }).id, 'graphite', v);
+  }
+  assert.deepEqual(LEGACY_PRESET_IDS, { ink: 'iris', 'iris-ink': 'iris', 'purple-ink': 'iris', purple: 'iris', groundwork: 'graphite' });
+  // the custom slot's `from` maps too
+  assert.equal(normalizeThemeColors({ preset: 'custom', primary: '#2f6f8f', accent: '', linkAccent: true, from: 'ink' }).from, 'iris');
+  assert.equal(normalizeThemeColors({ preset: 'custom', primary: '#2f6f8f', accent: '', linkAccent: true, from: 'groundwork' }).from, 'graphite');
+  for (const v of ['neon', '', 42, null]) assert.equal(presetIdOf(v), null, String(v));
+  assert.equal(normalizeThemeColors({ preset: 'neon' }).preset, 'iris');
+});
+
+test('a pre-1.9.12 test build: its saved Groundwork default (stored as iris, with its notice flag) is Graphite; 1.9.11 is not', () => {
+  assert.equal(PRE_RELEASE_NOTICE_KEY, 'groundworkNotice');
+  assert.equal(preReleaseGraphite({ preset: 'iris' }, true), true);
+  assert.equal(preReleaseGraphite({ preset: 'iris', primary: '', accent: '', linkAccent: false, from: 'iris' }, true), true);
+  // 1.9.11 never wrote the flag; other presets, Custom, and no saved theme are left alone
+  assert.equal(preReleaseGraphite({ preset: 'iris' }, undefined), false);
+  assert.equal(preReleaseGraphite({ preset: 'ink' }, true), false);
+  assert.equal(preReleaseGraphite({ preset: 'teal' }, true), false);
+  assert.equal(preReleaseGraphite({ preset: 'custom', primary: '#6b4a94', accent: '#6b4a94', linkAccent: true, from: 'iris' }, true), false);
+  assert.equal(preReleaseGraphite(undefined, true), false);
+  assert.equal(preReleaseGraphite('iris', true), false);
 });

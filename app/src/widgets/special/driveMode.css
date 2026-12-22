@@ -25,7 +25,7 @@
 /* The mode asked for, until the robot code applies it: a dashed outline inside the segment (not color alone). */
 .dm-seg button.pending {
   color: var(--text);
-  outline: 1px dashed var(--btn-primary-bg, var(--text-2));
+  outline: 1px dashed var(--btn-primary-border, var(--text-2));
   outline-offset: -3px;
   cursor: progress;
 }

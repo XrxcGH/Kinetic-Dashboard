@@ -120,7 +120,7 @@ export function twinOf(areaData, item) {
 /**
  * The proper nouns passed to the sentence-case rule on top of terms.json (which rules.mjs reads itself): the nav page
  * labels of app/src/pages/index.ts, product names from app/shared (motor vendors and models, season names, the
- * product name), and the theme preset names of app/src/lib/themePresets.ts. Read from the sources, so a new page,
+ * product name, and the Groundwork name), and the theme preset names of app/src/lib/themePresets.ts. Read from the sources, so a new page,
  * motor, or season needs no list edit.
  */
 export function properNouns(repo = REPO) {
@@ -129,8 +129,11 @@ export function properNouns(repo = REPO) {
   const pages = read('app/src/pages/index.ts');
   const list = /export const pages[\s\S]*?\n\];/.exec(pages)?.[0] ?? pages;
   for (const m of list.matchAll(/\blabel:\s*'([^']+)'/g)) out.add(m[1]);
-  const product = /export const PRODUCT = '([^']+)'/.exec(read('app/shared/names.ts'));
+  const names = read('app/shared/names.ts');
+  const product = /export const PRODUCT = '([^']+)'/.exec(names);
   if (product) out.add(product[1]);
+  const org = /export const GROUNDWORK_NAME = '([^']+)'/.exec(names);
+  if (org) for (const n of [org[1], org[1].split(' ')[0]]) out.add(n);
   try {
     for (const row of JSON.parse(read('app/shared/motorCatalog.json') || '[]')) {
       if (typeof row.vendor === 'string') out.add(row.vendor);
