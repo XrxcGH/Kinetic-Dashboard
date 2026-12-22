@@ -62,18 +62,6 @@
   {
     "file": "app/src/pages/settings/AppearanceTab.tsx",
     "rule": "sentence-case",
-    "text": "Ink Dark",
-    "reason": "Not one label: the Ink mode button's name and its subtitle line (Dark), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Dark starts its own label on screen"
-  },
-  {
-    "file": "app/src/pages/settings/AppearanceTab.tsx",
-    "rule": "sentence-case",
-    "text": "Paper Light",
-    "reason": "Not one label: the Paper mode button's name and its subtitle line (Light), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Light starts its own label on screen"
-  },
-  {
-    "file": "app/src/pages/settings/AppearanceTab.tsx",
-    "rule": "sentence-case",
     "text": "12.6 V Button",
     "reason": "Not one label: the aria-hidden corner preview's sample value (12.6 V) and sample button (Button), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Button starts its own label on screen"
   },

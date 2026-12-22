@@ -159,7 +159,7 @@
 .dt-step-current {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 /* The current tab's own shadow would beat the global ring (same specificity, later sheet); keyboard focus wins here. */
 .dt-step:focus-visible {

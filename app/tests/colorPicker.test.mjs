@@ -287,16 +287,16 @@ test('swatchItems: Ink chips, then Paper chips, in the order of the parts', () =
   assert.deepEqual(
     items.map((i) => `${i.mode} ${i.label} ${i.bg} ${i.fg} ${i.ratio} ${i.min}`),
     [
-      'Ink title bar #6b4a94 #ffffff 7.6 4.5',
-      'Ink tab strip #3b2a5c #f5f1fb 11.2 3',
-      'Paper title bar #6b4a94 #ffffff 7.6 4.5',
-      'Paper tab strip #e7def3 #1e1530 13.1 3',
+      'Dark title bar #6b4a94 #ffffff 7.6 4.5',
+      'Dark tab strip #3b2a5c #f5f1fb 11.2 3',
+      'Light title bar #6b4a94 #ffffff 7.6 4.5',
+      'Light tab strip #e7def3 #1e1530 13.1 3',
     ],
   );
   // A part a mode does not have is skipped.
   assert.deepEqual(
     swatchItems(sw, [{ key: 'link', label: 'link' }]).map((i) => i.mode),
-    ['Ink'],
+    ['Dark'],
   );
   assert.deepEqual(swatchItems({}, [{ key: 'head', label: 'title bar' }]), []);
 });

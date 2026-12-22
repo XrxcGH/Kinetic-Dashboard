@@ -577,7 +577,8 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--panel);
-  box-shadow: var(--shadow-2);
+  /* a dropdown floats like a menu: the one soft shadow (cards and buttons are flat) */
+  box-shadow: var(--shadow-3);
 }
 .ctl-combo-list[hidden] {
   display: none;
@@ -592,7 +593,7 @@
 .ctl-combo-list > li:hover,
 .ctl-combo-list > li.active {
   background: var(--panel-hover);
-  box-shadow: inset 2px 0 0 var(--btn-primary-bg);
+  box-shadow: inset 2px 0 0 var(--btn-primary-border);
 }
 .ctl-mods {
   display: flex;

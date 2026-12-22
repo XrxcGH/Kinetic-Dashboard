@@ -14,8 +14,8 @@ import { normalizeTeamIdentity, teamLine, TEAM_IDENTITY_KEY } from '../../lib/te
 import type { SheetAdapter, StoredExportOptions } from './types';
 
 export const EXPORT_THEME_CHOICES: { value: ExportTheme; label: string; title: string }[] = [
-  { value: 'ink', label: 'Ink', title: 'Dark' },
-  { value: 'paper', label: 'Paper', title: 'Light' },
+  { value: 'ink', label: 'Dark', title: 'Dark background' },
+  { value: 'paper', label: 'Light', title: 'Light background' },
   { value: 'print', label: 'Print', title: 'White, for printing' },
 ];
 export const EXPORT_SCALES: ExportScale[] = [1, 2, 3];

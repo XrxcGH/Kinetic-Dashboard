@@ -142,7 +142,7 @@ body {
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--track-label, 0.14em);
   text-transform: uppercase;
   transition: color var(--dur) var(--ease);
 }
@@ -849,7 +849,7 @@ body {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label, 0.12em);
   text-transform: uppercase;
 }
 .hint {
@@ -966,12 +966,12 @@ body {
 }
 .btn.primary {
   background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
   color: var(--btn-primary-text);
 }
 .btn.primary:where(:hover:not(:disabled)) {
   background: var(--btn-primary-hover);
-  border-color: var(--btn-primary-hover);
+  border-color: var(--btn-primary-border-hover);
 }
 .btn.go {
   background: var(--go-btn);
@@ -1290,15 +1290,16 @@ input[type='range']:focus-visible {
 .seg button.active {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  /* The primary button edge (Graphite dark: Iris Light, since Iris Deep is 1.7:1 on the well; the fill color elsewhere). */
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
-/* A theme other than Iris (THEME-SPEC 2.10): a custom accent can bring the selected fill close to the well, so the
-   selected segment also gets an inset ring in its text color (a cue that is not only a fill color; same height).
-   Iris has no ring, so the default look is unchanged.  Keyboard focus keeps its ring outside. */
-:root[data-theme-colors] .seg button.active {
+/* A theme other than Iris and Graphite (THEME-SPEC 2.10): a custom accent can bring the selected fill close to the
+   well, so the selected segment also gets an inset ring in its text color (a cue that is not only a fill color; same
+   height).  Iris and Graphite have no ring.  Keyboard focus keeps its ring outside. */
+:root[data-theme-colors]:not([data-theme-colors='graphite']) .seg button.active {
   box-shadow: var(--shadow-1), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
 }
-:root[data-theme-colors] .seg button.active:focus-visible {
+:root[data-theme-colors]:not([data-theme-colors='graphite']) .seg button.active:focus-visible {
   box-shadow: var(--focus-ring), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
 }
 .seg button:where(:disabled) {
@@ -1428,7 +1429,7 @@ input[type='range']:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label, 0.12em);
   text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1542,7 +1543,7 @@ input[type='range']:focus-visible {
 .tab.active {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
 }
 
 /* ====================================================================================================
@@ -1676,7 +1677,7 @@ input[type='range']:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label, 0.12em);
   text-transform: uppercase;
 }
 .menu-item {
@@ -2272,8 +2273,8 @@ input[type='range']:focus-visible {
    GROUNDWORK ENDORSEMENT (brand brief 4.6): the Groundwork mark with "A GROUNDWORK ROBOTICS PROJECT" in Spline Sans
    Mono caps.  The mark is one color (--text: Graphite-like on Paper, Paper-like on Ink), never in a container, 20 px
    (its 90 unit top bar is 18 px; the minimum is 16 px), with more than one bar thickness of clear space; the line is
-   --muted (AA on every surface).  Geometry: components/brand/groundworkGeometry.ts.  The startup screen in index.html
-   has its own copy (it paints before this file loads); --groundwork-mark-mask draws the docs picture (docs.css).
+   --muted (AA on every surface).  Geometry: components/brand/groundworkGeometry.ts.  The startup screen and the
+   installer art carry the name only (no mark); --groundwork-mark-mask draws the docs picture (docs.css).
    ==================================================================================================== */
 :root {
   --groundwork-mark-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg stroke='%23000' stroke-width='10' stroke-linecap='butt' fill='none'%3E%3Cpath d='M50,18 V46'/%3E%3Cpath d='M5,46 H95'/%3E%3Cpath d='M20,64 H80'/%3E%3Cpath d='M35,82 H65'/%3E%3C/g%3E%3C/svg%3E");

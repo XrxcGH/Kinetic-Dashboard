@@ -2,6 +2,8 @@
 // shared/colorMath.ts, and the export side in src/lib/accent.ts.
 //   round trip   every color of brand.css, EXPORT_TOKENS, and TITLEBAR_COLORS survives hex -> OKLCH -> hex exactly
 //   parity       Iris in, brand.css out: every derived token in both modes, nothing adjusted, nothing written
+//   Graphite     the fixed preset is brand.css's Graphite blocks as they are (GRAPHITE_TOKENS is their copy): every pair
+//                AA, no glow, flat cards and buttons; Test Day and Robot log text on stacked tints in Iris and Graphite
 //   exports      the default export tables are unchanged; Print derives from the white surfaces
 //   AA           every pair of section 2.4 (rows 1 to 14) for every preset in both modes, and over a custom sweep
 //                (linked and unlinked pairs, black, white, pure yellow, green, and cyan)
@@ -13,8 +15,19 @@ import { readFileSync } from 'node:fs';
 import { contrast, fromOklch, oklabDistance, over, parseHex, toHex, toOklch } from '../shared/colorMath.ts';
 import { TITLEBAR_COLORS, titlebarAccent } from '../shared/titlebar.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
-import { FIXED_TOKENS, THEME_INKS, THEME_TOKENS, iconCheck } from '../src/lib/themeTokens.ts';
-import { deriveTheme, isDefaultInput, previewSwatches, themeColorsAttr, themeCss, THEME_SELECTORS, VISIBLE_DELTA_E } from '../src/lib/themeEngine.ts';
+import { FIXED_TOKENS, GRAPHITE_INKS, GRAPHITE_TOKENS, THEME_INKS, THEME_TOKENS, iconCheck } from '../src/lib/themeTokens.ts';
+import {
+  deriveTheme,
+  GRAPHITE_INPUT,
+  graphiteTheme,
+  isDefaultInput,
+  previewSwatches,
+  themeColorsAttr,
+  themeCss,
+  themeInputOf,
+  THEME_SELECTORS,
+  VISIBLE_DELTA_E,
+} from '../src/lib/themeEngine.ts';
 import { EXPORT_THEMES, exportAccent, exportInput, exportMode, exportThemeTokens } from '../src/lib/accent.ts';
 import { EXPORT_TOKENS, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
 import { resolveThemeColors, DEFAULT_THEME_COLORS } from '../src/lib/themeModel.ts';
@@ -41,6 +54,11 @@ const routeDark = cssBlock(brand.slice(brand.indexOf('--route-red') - 200), /:ro
 const routeLight = cssBlock(brand.slice(brand.indexOf('--route-red') - 200), /:root\[data-theme='light'\]\s*\{/);
 /** The brand.css value of every token per mode (Paper inherits what its block does not set, like --iris). */
 const BRAND = { dark: { ...darkBlock, ...routeDark }, light: { ...darkBlock, ...lightBlock, ...routeLight } };
+/** What <html data-theme-colors='graphite'> sees: the Iris tokens under the Graphite blocks. */
+const gBoth = cssBlock(brand, /:root\[data-theme-colors='graphite'\]\s*\{/);
+const gDark = cssBlock(brand, /:root\[data-theme-colors='graphite'\]:not\(\[data-theme='light'\]\)\s*\{/);
+const gLight = cssBlock(brand, /:root\[data-theme='light'\]\[data-theme-colors='graphite'\]\s*\{/);
+const GRAPHITE = { dark: { ...BRAND.dark, ...gBoth, ...gDark }, light: { ...BRAND.light, ...gBoth, ...gLight } };
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -63,8 +81,11 @@ function hsv(h, s, v) {
   return toHex([f(5) * 255, f(3) * 255, f(1) * 255]);
 }
 
-/** Every derived pair of THEME-SPEC 2.4 (rows 1 to 13) and the brand.css MEASURED CONTRAST groups; [] when all hold. */
-function aaFailures(v, mode, accentHex) {
+/**
+ * Every derived pair of THEME-SPEC 2.4 (rows 1 to 13) and the brand.css MEASURED CONTRAST groups; [] when all hold.
+ * `gw` checks Graphite instead: no glow, its --focus ring, its primary button edge, and --iris fixed under Iris Deep chrome.
+ */
+function aaFailures(v, mode, accentHex, gw = false) {
   const fails = [];
   const need = (min, fg, bg, what) => {
     const r = contrast(fg, bg);
@@ -74,7 +95,7 @@ function aaFailures(v, mode, accentHex) {
   const a = (k) => color(v[k], k).a;
   const S5 = ['--bg', '--bg-2', '--panel', '--panel-2', '--panel-hover'];
   const F4 = ['--bg', '--bg-2', '--panel', '--panel-2'];
-  const six = [...S5.map((k) => [k, c(k)]), ['--bg under --bg-glow', over(c('--bg-glow'), a('--bg-glow'), c('--bg'))]];
+  const six = [...S5.map((k) => [k, c(k)]), ...(gw ? [] : [['--bg under --bg-glow', over(c('--bg-glow'), a('--bg-glow'), c('--bg'))]])];
   // 1-2 title bars, with the hover veil on top
   for (const head of ['--card-head-bg', '--card-head-bg-active']) {
     need(4.5, c('--card-head-text'), c(head), `1-2 --card-head-text on ${head}`);
@@ -105,7 +126,8 @@ function aaFailures(v, mode, accentHex) {
   // 9 input borders, focus rings, the switch
   for (const sk of [...S5, '--field-bg', '--field-tile']) need(3, c('--border-input'), c(sk), `9 --border-input on ${sk}`);
   for (const sk of S5) {
-    need(3, c('--accent'), c(sk), `focus ring --accent on ${sk}`);
+    need(3, c(gw ? '--focus' : '--accent'), c(sk), `focus ring on ${sk}`);
+    if (gw) need(3, c('--btn-primary-border'), c(sk), `the primary button edge on ${sk}`);
     need(3, rgb(FIXED_TOKENS[mode]['--go-btn']), c(sk), `switch on-track on ${sk}`);
   }
   need(3, c('--text-2'), c('--panel-hover'), 'switch thumb on its off track');
@@ -126,7 +148,7 @@ function aaFailures(v, mode, accentHex) {
   if (accentHex && v['--titlebar-mark'] !== titlebarAccent(accentHex, mode, { bg: v['--titlebar-bg'], text: v['--titlebar-text'], hover: v['--titlebar-hover'] }))
     fails.push('13 --titlebar-mark is not titlebarAccent on the derived bar');
   // --iris and --iris-deep copy the final chrome
-  if (v['--iris'] !== v['--card-head-bg']) fails.push('--iris is not --card-head-bg');
+  if (!gw && v['--iris'] !== v['--card-head-bg']) fails.push('--iris is not --card-head-bg');
   if (v['--iris-deep'] !== v['--tabstrip-bg']) fails.push('--iris-deep is not --tabstrip-bg');
   return fails;
 }
@@ -197,7 +219,7 @@ test('themeTokens.ts is a copy of brand.css (every derived token and every fixed
   }
   // every color token brand.css defines is either derived or fixed (a new token must be classed)
   const classed = new Set([...THEME_TOKENS.map((t) => t.name), ...Object.keys(FIXED_TOKENS.dark)]);
-  const brandOnly = new Set(['--moss', '--ember', '--go-btn-hover', '--stop-btn-hover', '--warn-btn-hover', '--on-go', '--on-stop', '--on-warn']);
+  const brandOnly = new Set(['--moss', '--ember', '--go-btn-hover', '--stop-btn-hover', '--warn-btn-hover', '--on-go', '--on-stop', '--on-warn', '--graphite', '--paper', '--stone', '--hairline', '--alliance-red', '--alliance-blue']);
   for (const mode of MODES) {
     for (const [k, v] of Object.entries(BRAND[mode])) {
       if (!/^(#[0-9a-f]{6}|rgba\()/i.test(v)) continue;
@@ -225,6 +247,121 @@ test('default parity: Iris derives exactly brand.css in both modes, with nothing
   assert.equal(themeCss(null), '');
   assert.ok(isDefaultInput(IRIS) && isDefaultInput(null));
   assert.ok(!isDefaultInput({ primary: '#6b4a94', accent: '#237f86' }));
+  // Iris adds three tokens that only Graphite sets apart: a focus color and a primary button edge, invisible in Iris
+  for (const mode of MODES) {
+    assert.equal(BRAND[mode]['--focus'], 'var(--accent)');
+    assert.equal(BRAND[mode]['--btn-primary-border'], 'var(--btn-primary-bg)');
+    assert.equal(BRAND[mode]['--btn-primary-border-hover'], 'var(--btn-primary-hover)');
+  }
+});
+
+test('Graphite: brand.css as it is, every pair AA in both modes, no glow, flat cards and buttons, written by attribute only', () => {
+  assert.ok(!isDefaultInput(GRAPHITE_INPUT));
+  assert.equal(themeCss(GRAPHITE_INPUT), '');
+  assert.equal(themeColorsAttr(GRAPHITE_INPUT), 'graphite');
+  assert.equal(themeInputOf({ id: 'graphite', primary: '#4e356e', accent: '#6b4a94', isDefault: false }), GRAPHITE_INPUT);
+  assert.equal(themeInputOf({ id: 'iris', primary: '#6b4a94', accent: '#6b4a94', isDefault: true }), null);
+  assert.deepEqual(themeInputOf({ id: 'teal', primary: '#006a71', accent: '#237f86', isDefault: false }), { primary: '#006a71', accent: '#237f86' });
+  for (const mode of MODES) {
+    const g = graphiteTheme(mode);
+    assert.equal(deriveTheme(GRAPHITE_INPUT, mode), g);
+    // GRAPHITE_TOKENS is a copy of the brand.css Graphite blocks
+    for (const [k, v] of Object.entries(GRAPHITE_TOKENS[mode])) {
+      assert.ok(k in GRAPHITE[mode], `${mode}: brand.css Graphite has no ${k}`);
+      assert.equal(v, GRAPHITE[mode][k], `${mode} ${k}`);
+    }
+    for (const t of THEME_TOKENS) if (t.name !== '--bg-glow') assert.ok(t.name in GRAPHITE_TOKENS[mode], `${mode}: Graphite has no ${t.name}`);
+    assert.deepEqual([g.adjusted, g.internal, g.lookalike], [[], [], []]);
+    const G = GRAPHITE[mode];
+    assert.deepEqual(g.titleBar, { bg: G['--titlebar-bg'], text: G['--titlebar-text'], dim: G['--titlebar-text-dim'], hover: G['--titlebar-hover'] }, `${mode} title bar`);
+    assert.deepEqual(g.inks, GRAPHITE_INKS[mode]);
+    assert.equal(GRAPHITE_INKS[mode].paper, G['--card-head-text'], `${mode} paper ink`);
+    assert.equal(GRAPHITE_INKS[mode].ink, G['--graphite'], `${mode} graphite ink`);
+    // the mark: Iris Light on dark, Iris on light
+    assert.equal(G['--titlebar-mark'], mode === 'dark' ? '#a98cd1' : '#6b4a94');
+    // every pair of rows 1 to 13, on Graphite's own surfaces (no glow), with its --focus ring and button edge
+    assert.deepEqual(aaFailures(G, mode, null, true), [], `Graphite ${mode}`);
+    // fixed colors on Graphite's surfaces, with its own soft fills
+    const fx = { ...FIXED_TOKENS[mode], '--go-soft': G['--go-soft'], '--stop-soft': G['--stop-soft'], '--warn-soft': G['--warn-soft'] };
+    const f = [];
+    const c = (k) => rgb(G[k], k);
+    for (const st of ['--go', '--stop', '--warn']) {
+      for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2', '--panel-hover']) if (contrast(rgb(fx[st]), c(sk)) < 4.5) f.push(`${st} on ${sk}`);
+      const soft = color(fx[`${st}-soft`]);
+      for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2']) {
+        const back = over(soft.rgb, soft.a, c(sk));
+        if (contrast(rgb(fx[st]), back) < 4.5) f.push(`${st} on its tint over ${sk}`);
+        if (contrast(c('--text'), back) < 4.5) f.push(`--text on ${st}-soft over ${sk}`);
+      }
+    }
+    for (const sk of ['--bg', '--bg-2', '--panel', '--panel-2', '--field-bg', '--field-tile']) {
+      for (const [k, val] of Object.entries(fx)) {
+        if (k.startsWith('--series-') && contrast(rgb(val), c(sk)) < 3) f.push(`${k} on ${sk}`);
+        if ((k.startsWith('--route-') || k.startsWith('--pose-')) && contrast(rgb(val), c(sk)) < 4.5) f.push(`${k} on ${sk}`);
+      }
+    }
+    for (const st of ['go', 'stop', 'warn']) for (const fill of [`--${st}-btn`, `--${st}-btn-hover`]) if (contrast(c(`--on-${st}`), c(fill)) < 4.5) f.push(`--on-${st} on ${fill}`);
+    assert.deepEqual(f, [], `Graphite ${mode} fixed colors`);
+    // Graphite's chrome: Iris Deep heads and buttons, Paper text on them
+    assert.equal(G['--card-head-bg'], '#4e356e');
+    assert.equal(G['--btn-primary-bg'], '#4e356e');
+    assert.equal(G['--card-head-text'], '#f7f4ef');
+    // flat: cards, buttons, and toasts draw no shadow; no glow
+    for (const k of ['--shadow-1', '--shadow-2']) assert.equal(G[k], '0 0 0 0 transparent', `${mode} ${k}`);
+    assert.ok(!('--bg-glow' in GRAPHITE_TOKENS[mode]));
+  }
+  assert.equal(gBoth['--paper-grain'], 'none');
+  assert.equal(gBoth['--track-label'], '0.15em');
+  // the dark primary button has the 1 px Iris Light edge (Iris Deep is under 2:1 on Graphite)
+  assert.equal(GRAPHITE.dark['--btn-primary-border'], '#a98cd1');
+  assert.ok(contrast(rgb(GRAPHITE.dark['--btn-primary-bg']), rgb(GRAPHITE.dark['--bg'])) < 2);
+});
+
+test('text on stacked tints holds 4.5:1 in Iris and Graphite, both modes: Test Day steps and headings, Robot log lines', () => {
+  const td = readFileSync(new URL('../src/pages/testday/testday.css', import.meta.url), 'utf8');
+  const log = readFileSync(new URL('../src/widgets/basic/basic.css', import.meta.url), 'utf8');
+  assert.match(td, /\.testday-num \{[^}]*color: var\(--accent-strong\);/, 'the step number uses --accent-strong');
+  assert.match(td, /\.badge\.info\.testday-next-badge \{[^}]*color: var\(--accent-strong\);/, 'Next step uses --accent-strong');
+  assert.match(td, /\.testday-captures summary \{[^}]*color: var\(--accent-strong\);/, 'the captures toggle uses --accent-strong');
+  for (const [st, k] of [['ok', 'go'], ['err', 'stop']]) {
+    assert.match(td, new RegExp(`\\.testday-heading \\.badge\\.${st} \\{\\s*background: linear-gradient\\(var\\(--${k}-soft\\), var\\(--${k}-soft\\)\\), var\\(--bg\\);`), `heading ${st} badge`);
+    const tick = k === 'go' ? 'pass' : 'fail';
+    assert.match(td, new RegExp(`\\.tick\\.${tick}:hover \\{[^}]*background: linear-gradient\\(var\\(--${k}-soft\\), var\\(--${k}-soft\\)\\), var\\(--panel-2\\);`), `${tick} tick hover`);
+  }
+  assert.match(log, /\.bw-log-line:is\(\.warn, \.error\) :is\(\.bw-log-time, \.bw-log-src\) \{\s*color: var\(--text-2\);/, 'log time and source on tinted lines');
+  assert.match(log, /\.wf\.offline:not\(\.wf-list\) \.bw-log-line\.error,\s*\.wf\.offline:not\(\.wf-list\) \.bw-log-line\.error \.bw-log-level \{\s*color: color-mix\(in srgb, var\(--stop\) 85%, var\(--text\)\);/, 'a dimmed error line');
+  for (const mode of MODES) {
+    for (const [what, v] of [['Iris', BRAND[mode]], ['Graphite', GRAPHITE[mode]]]) {
+      const c = (k) => rgb(v[k], k);
+      const on = (k, under) => over(c(k), color(v[k], k).a, under);
+      const f = [];
+      const need = (fg, bg, what2) => {
+        const r = contrast(fg, bg);
+        if (!(r >= 4.5)) f.push(`${what2} ${r.toFixed(2)}:1`);
+      };
+      const panel = c('--panel');
+      const rows = { 'not done': panel, next: over(c('--accent'), 0.07, panel), passed: over(c('--go'), 0.07, panel), failed: over(c('--stop'), 0.09, panel) };
+      for (const [rn, row] of Object.entries(rows)) {
+        need(c('--accent-strong'), on('--accent-soft', row), `--accent-strong chip on a ${rn} step`);
+        for (const t of ['--text', '--text-2', '--muted']) need(c(t), row, `${t} on a ${rn} step`);
+        for (const st of ['--go', '--stop', '--warn']) need(c('--text'), on(`${st}-soft`, row), `--text on ${st}-soft over a ${rn} step`);
+      }
+      need(c('--accent-strong'), c('--panel-hover'), 'the captures toggle hovered');
+      need(c('--go'), on('--go-soft', c('--bg')), 'ok badge in a heading');
+      need(c('--stop'), on('--stop-soft', c('--bg')), 'err badge in a heading');
+      need(c('--muted'), on('--accent-soft', c('--bg')), 'off badge on a hovered heading');
+      need(c('--go'), on('--go-soft', c('--panel-2')), 'Pass hovered');
+      need(c('--stop'), on('--stop-soft', c('--panel-2')), 'Fail hovered');
+      for (const st of ['--warn', '--stop']) {
+        const line = on(`${st}-soft`, panel);
+        need(c('--text-2'), line, `log time on a ${st}-soft line`);
+        need(over(c('--text-2'), 0.92, line), line, `log time on a ${st}-soft line, dimmed`);
+      }
+      const errLine = on('--stop-soft', panel);
+      need(over(over(c('--stop'), 0.85, c('--text')), 0.92, errLine), errLine, 'a dimmed error line');
+      assert.deepEqual(f, [], `${what} ${mode}`);
+    }
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ 3. exports
@@ -278,7 +415,7 @@ test('exports follow the theme: derived surfaces and chrome, the chosen accent f
 // ------------------------------------------------------------------------------------------------ 4. AA, presets
 
 test('AA for every preset in both modes: rows 1 to 13 of 2.4 and the brand.css groups, on the written values', () => {
-  assert.equal(THEME_PRESETS.length, 9);
+  assert.equal(THEME_PRESETS.length, 10);
   for (const p of THEME_PRESETS) {
     for (const mode of MODES) {
       const d = deriveTheme(p, mode);
@@ -477,16 +614,19 @@ test('a linked custom theme keeps the exact color on its title bars and primary 
   }
 });
 
-test('a panel head subtitle (.sp-panel-sub, 0.88 opacity) keeps its fade only for Iris, where it still reads', () => {
-  // The engine promises 4.5:1 for the full head text only, so under a theme the subtitle is drawn at full strength.
+test('a panel head subtitle (.sp-panel-sub, 0.88 opacity) keeps its fade only for Iris and Graphite, where it still reads', () => {
+  // The engine promises 4.5:1 for the full head text only, so under a derived theme the subtitle is drawn at full strength.
   const kit = readFileSync(new URL('../src/components/panelKit.css', import.meta.url), 'utf8');
-  assert.match(kit, /:root\[data-theme-colors\] \.sp-panel-sub \{\s*opacity: 1;/, 'panelKit.css drops the subtitle fade under a theme');
-  assert.match(kit, /\.sp-panel-sub \{[^}]*opacity: 0\.88;/, 'Iris keeps the 0.88 subtitle');
+  assert.match(kit, /:root\[data-theme-colors\]:not\(\[data-theme-colors='graphite'\]\) \.sp-panel-sub \{\s*opacity: 1;/, 'panelKit.css drops the subtitle fade under a derived theme');
+  assert.match(kit, /\.sp-panel-sub \{[^}]*opacity: 0\.88;/, 'Iris and Graphite keep the 0.88 subtitle');
   for (const mode of MODES) {
-    const v = deriveTheme(IRIS, mode).vars;
-    const bg = parseHex(v['--card-head-bg']);
-    const r = contrast(over(parseHex(v['--card-head-text']), 0.88, bg), bg);
-    assert.ok(r >= 4.5, `Iris ${mode} subtitle ${r.toFixed(2)}:1`);
+    for (const [what, v] of [['Iris', deriveTheme(IRIS, mode).vars], ['Graphite', GRAPHITE[mode]]]) {
+      for (const head of what === 'Graphite' ? ['--card-head-bg', '--card-head-bg-active'] : ['--card-head-bg']) {
+        const bg = parseHex(v[head]);
+        const r = contrast(over(parseHex(v['--card-head-text']), 0.88, bg), bg);
+        assert.ok(r >= 4.5, `${what} ${mode} subtitle on ${head} ${r.toFixed(2)}:1`);
+      }
+    }
   }
   // the override is load-bearing: a real custom color would fail with the fade (the UI audit found #2f6f8f in Paper)
   const v = deriveTheme({ primary: '#2f6f8f', accent: '#e0a040' }, 'light').vars;

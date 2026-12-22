@@ -57,6 +57,12 @@ Kinetic's own practice match sounds are the fallback for the FIRST match sounds.
 Kinetic's other fallback sounds (the charge, buzzer, bells, whistle, chimes, and abort horn) are made by Kinetic's own
 script, `app/scripts/render-sounds.mjs`, and are covered by Kinetic's Apache 2.0 license.
 
+## Fonts (SIL Open Font License 1.1)
+
+Kinetic bundles three typefaces: Archivo (The Archivo Project Authors), Inter (The Inter Project Authors), and Spline
+Sans Mono (The Spline Sans Mono Project Authors). They are licensed under the SIL Open Font License, version 1.1, and
+are used unmodified. The license text, with each family's copyright line, is in `OFL.txt` next to this file.
+
 ## MIT-licensed packages
 
 Copyright notices:
