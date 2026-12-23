@@ -6,6 +6,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** The API's log lines about failed or misused calls, limited so a call in a loop cannot flood the log. */
 final class ApiLog {
     private static final ConcurrentHashMap<String, long[]> FAILS = new ConcurrentHashMap<String, long[]>();
+    /** The keys of {@link #logOnce}, apart from FAILS, which is emptied when it is full. */
+    private static final ConcurrentHashMap<String, Boolean> ONCE = new ConcurrentHashMap<String, Boolean>();
+    private static final int MAX_ONCE = 500;
 
     private ApiLog() {
     }
@@ -42,10 +45,14 @@ final class ApiLog {
         }
     }
 
-    /** Logs a message once per key (warnings about how an API is used). */
+    /**
+     * Logs a message once per key (warnings about how an API is used). After {@value #MAX_ONCE} keys (names built in a
+     * loop), new ones are not logged, so neither the memory nor the log grows without end.
+     */
     static void logOnce(String key, String level, String msg) {
         try {
-            if (FAILS.putIfAbsent("once:" + key, new long[]{0, 0}) == null) Kinetic.core().logInternal(level, msg);
+            if (ONCE.size() >= MAX_ONCE || ONCE.putIfAbsent(key, Boolean.TRUE) != null) return;
+            Kinetic.core().logInternal(level, msg);
         } catch (Throwable ignored) {
         }
     }
