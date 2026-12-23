@@ -1437,6 +1437,8 @@ export interface TemplateNewProjectChoices {
   drivetrains: string[];
   /** Setup.DRIVE_MOTOR as shipped and its choices (catalog ids, then sdk and custom); null when the map has none. */
   driveMotor: { value: string; choices: string[] } | null;
+  /** Localizer.TYPE (where the robot's position comes from) as shipped and its choices; null when the map has none. */
+  localizer: { value: string; choices: string[] } | null;
   /** The chassis presets New project offers, in file order: only those whose every value the map lists. */
   chassisPresets: TemplateChassisPreset[];
 }
@@ -1462,14 +1464,16 @@ export interface TemplateCreateRequest {
   /** Moves the team's Java packages (the Android namespace stays); omitted: unchanged. */
   javaPackage?: string;
   /**
-   * A chassis preset of the template (TemplateChassisPreset.name), written once as literals; drivetrain and
-   * driveMotor below win over its values.  Omitted: none.
+   * A chassis preset of the template (TemplateChassisPreset.name), written once as literals; drivetrain, driveMotor,
+   * and localizer below win over its values.  Omitted: none.
    */
   chassisPreset?: string;
   /** kinetic.project.json robot.drivetrain: mecanum, xdrive, or tank.  Omitted: as the template ships it. */
   drivetrain?: string;
   /** Setup.DRIVE_MOTOR: one of its map choices that Kinetic's motor catalog has, sdk, or custom.  Omitted: as shipped. */
   driveMotor?: string;
+  /** Localizer.TYPE: one of its map choices.  Omitted: as shipped. */
+  localizer?: string;
   /** git init, git add -A, and a first commit when git has a user identity (otherwise init only). */
   gitInit: boolean;
 }

@@ -15,6 +15,8 @@ import {
   driveMotorGroups,
   driveMotorLabel,
   editDrive,
+  localizerHint,
+  localizerOptions,
   pickKit,
   DEFAULT_ROBOT_NAME,
   editForm,
@@ -113,7 +115,7 @@ test('buildRequest matches TemplateCreateRequest: javaPackage only when set, git
   const ipc = read('shared/ipc.ts');
   const body = ipc.slice(ipc.indexOf('export interface TemplateCreateRequest {'));
   const keys = [...body.slice(0, body.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(keys, ['chassisPreset', 'driveMotor', 'drivetrain', 'folderName', 'gitInit', 'javaPackage', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
+  assert.deepEqual(keys, ['chassisPreset', 'driveMotor', 'drivetrain', 'folderName', 'gitInit', 'javaPackage', 'localizer', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
 
   const plain = buildRequest(editForm(good(), { teamName: '  Example Robotics ', robotName: ' Robot ' }));
   assert.deepEqual(Object.keys(plain).sort(), ['folderName', 'gitInit', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
@@ -225,6 +227,44 @@ test('the drive: defaults as shipped and no kit; a kit fills in its drivetrain a
   const req = buildRequest(plain);
   assert.equal('drivetrain' in req || 'driveMotor' in req || 'chassisPreset' in req, false);
   assert.ok(!planLines(plain, null).some((l) => l.id === 'drive'));
+});
+
+test('where the position comes from: the template\'s own value, then a kit\'s, then what the student picks', () => {
+  const choices = {
+    ...DRIVE,
+    localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'] },
+    chassisPresets: [{ ...DRIVE.chassisPresets[0], values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'driveEncoders' } }],
+  };
+  const f = defaults({ number: '12345', name: 'Example Robotics' }, 'C:\\Robotics\\Robot', choices);
+  assert.equal(f.localizer, 'pinpoint');
+  assert.equal(buildRequest(f).localizer, 'pinpoint');
+  const kit = pickKit(f, choices, 'kit-a');
+  assert.equal(kit.localizer, 'driveEncoders');
+  for (const patch of [{ driveMotor: 'gobilda-5203-435' }, { drivetrain: 'mecanum' }]) {
+    const next = editDrive(kit, patch, choices);
+    assert.deepEqual([next.chassisPreset, buildRequest(next).localizer], ['', 'driveEncoders'], 'the kit goes, its answer stays');
+  }
+  assert.equal(pickKit(kit, choices, '').localizer, 'driveEncoders', 'No kit leaves the field as it is');
+  // A sensor added to the kit's robot: still that kit.
+  assert.deepEqual([editForm(kit, { localizer: 'otos' }).chassisPreset, buildRequest(editForm(kit, { localizer: 'otos' })).localizer], ['kit-a', 'otos']);
+  // The choices in words, in the map's order, and what follows from each.
+  assert.deepEqual(localizerOptions(choices), [
+    { value: 'pinpoint', label: 'goBILDA Pinpoint' },
+    { value: 'otos', label: 'SparkFun OTOS' },
+    { value: 'deadWheels3', label: 'Three dead wheels' },
+    { value: 'deadWheels2', label: 'Two dead wheels (with the IMU)' },
+    { value: 'driveEncoders', label: 'Drive motor encoders (no sensor)' },
+  ]);
+  assert.match(localizerHint('driveEncoders', choices), /drifts when wheels slip/);
+  for (const id of ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2']) assert.match(localizerHint(id, choices), /INIT stops.*Drive motor encoders/, id);
+  assert.doesNotMatch(localizerHint('pinpoint', { ...choices, localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos'] } }), /Drive motor encoders/, 'never points at a choice that is not there');
+  assert.equal(planLines(kit, null).find((l) => l.id === 'localizer').code, 'Localizer.TYPE = "driveEncoders"');
+  // An older template: no question, nothing in the request, and no plan line.
+  const old = defaults({ number: '12345', name: 'Example Robotics' }, '', DRIVE);
+  assert.equal(old.localizer, '');
+  assert.deepEqual(localizerOptions(DRIVE), []);
+  assert.equal('localizer' in buildRequest(old), false);
+  assert.ok(!planLines(old, null).some((l) => l.id === 'localizer'));
 });
 
 test('the drive in the request and the plan, and the motor list by vendor in the catalog’s words', () => {

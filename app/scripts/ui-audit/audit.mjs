@@ -6387,7 +6387,7 @@ async function visitNewProject(page, combo, p) {
   const screens = [
     ['unavailable', 'New project: Template tab without a template', '[data-np-preview="tab"] [data-np-new]:disabled'],
     ['form', 'New project: form', '[data-np-dialog="form"] [data-np-plan]'],
-    ['kit', 'New project: kit', '[data-np-kit-hint]'],
+    ['kit', 'New project: kit', '[data-np-localizer]'],
     ['advanced', 'New project: Advanced', '[data-np-advanced][open] input'],
     ['problems', 'New project: problems', '[data-np-dialog="form"] [data-np-problem]'],
     ['running', 'New project: creating', '.modal:has([data-np-dialog="running"]) [data-np-create].busy'],
@@ -6404,6 +6404,7 @@ async function visitNewProject(page, combo, p) {
       if (s === 'success' && (await count('[data-np-open], [data-np-doc], [data-np-studio]')) !== 3) {
         throw new Error('The created state needs Open as project, Open START_HERE.md, and Open in Android Studio');
       }
+      if (s === 'kit') await page.evaluate(() => document.querySelector('[data-np-localizer]').scrollIntoView({ block: 'center' }));
       if (s === 'successInitOnly' && (await count('[data-np-studio]'))) throw new Error('Open in Android Studio shows without Android Studio');
       await settle(page, 350);
       await capture(page, combo, p, state, { shotAlways: true });
