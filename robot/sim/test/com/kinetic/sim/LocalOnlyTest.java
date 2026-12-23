@@ -42,6 +42,14 @@ public class LocalOnlyTest {
     }
 
     @Test
+    public void theStorageFolderComesFromTheOptionElseFromTheEnvironment() {
+        assertEquals(new File("kinetic-sim-data"), SimOptions.defaultStorage(null));
+        assertEquals(new File("kinetic-sim-data"), SimOptions.defaultStorage(" "));
+        assertEquals(new File("\u674e\u660e"), SimOptions.defaultStorage("\u674e\u660e"));
+        assertEquals(new File("mine"), SimOptions.parse(new String[]{"--storage", "mine"}).storage);
+    }
+
+    @Test
     public void takesTheNextPortAndGivesUpWhenNoneIsFree() throws Exception {
         ServerSocket held = new ServerSocket();
         try {

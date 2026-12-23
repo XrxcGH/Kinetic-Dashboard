@@ -2,7 +2,7 @@
 // port check, the Java search), so tests drive it without Java.  electron/ipc/simulator.ts supplies the real ones.
 import path from 'node:path';
 import type { JdkInfo, SimulatorStatus } from '../../shared/ipc';
-import { NO_JAVA_TEXT, SIM_MISSING_TEXT, SIM_STOPPED_TEXT, isPortBusyLine, isReadyLine, portsBusyText, simArgs, simJavas, startFailedText } from './simulator.ts';
+import { NO_JAVA_TEXT, SIM_MISSING_TEXT, SIM_STOPPED_TEXT, isPortBusyLine, isReadyLine, javaFolderText, portsBusyText, simCommand, simJavas, startFailedText } from './simulator.ts';
 
 /** The parts of a ChildProcess the runner uses. */
 export interface SimChild {
@@ -24,7 +24,8 @@ export interface SimulatorDeps {
   /** The ports to use, in order. */
   ports: readonly number[];
   portInUse(port: number): Promise<boolean>;
-  spawn(java: string, args: string[], cwd: string): SimChild;
+  /** `env` is added to the app's own environment. */
+  spawn(java: string, args: string[], cwd: string, env: Record<string, string>): SimChild;
   platform: string;
   onStatus(s: SimulatorStatus): void;
   /** How long the server may take to answer (a cold Java start on a slow laptop takes several seconds). */
@@ -64,8 +65,8 @@ export function createSimulator(deps: SimulatorDeps) {
         release = r;
       });
       const bin = (deps.platform === 'win32' ? path.win32 : path.posix).join(java.path, 'bin', deps.platform === 'win32' ? 'java.exe' : 'java');
-      const storage = deps.storage();
-      const proc = deps.spawn(bin, simArgs({ resources: deps.resources, storage, port }), storage);
+      const run = simCommand({ resources: deps.resources, storage: deps.storage(), port });
+      const proc = deps.spawn(bin, run.args, run.cwd, run.env);
       child = proc;
       const timer = setTimeout(() => {
         tail.push(`No answer after ${Math.round(readyMs / 1000)} s.`);
@@ -77,7 +78,7 @@ export function createSimulator(deps: SimulatorDeps) {
         clearTimeout(timer);
         if (child === proc) child = null;
         release();
-        if (!ready) return resolve(tail.some(isPortBusyLine) ? 'busy' : { failed: startFailedText(tail) });
+        if (!ready) return resolve(tail.some(isPortBusyLine) ? 'busy' : { failed: javaFolderText(java.path, tail) ?? startFailedText(tail) });
         if (stopping) set(OFF);
         else fail('stopped', SIM_STOPPED_TEXT);
       };

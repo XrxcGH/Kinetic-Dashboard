@@ -59,7 +59,7 @@ const simulator = createSimulator({
   ports: [DEFAULT_PORT, FALLBACK_PORT],
   portInUse,
   // Its standard input stays open while Kinetic runs: when Kinetic ends in any way, the simulator sees it close and ends.
-  spawn: (java, args, cwd) => spawn(java, args, { cwd, env: spawnEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }),
+  spawn: (java, args, cwd, env) => spawn(java, args, { cwd, env: { ...spawnEnv(), ...env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }),
   platform: process.platform,
   onStatus: (s) => broadcast('simulator.status', s),
 });
