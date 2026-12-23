@@ -435,8 +435,9 @@ test('Shooter & Vision mounts the bins under the shot table and keeps the fit wi
 });
 
 test('the UI audit seeds a shot log on Shooter & Vision and the Dashboard, captures the fits and the setup dialog, and puts storage back', () => {
-  const audit = read('scripts/ui-audit/audit.mjs');
-  assert.match(audit, /if \(p\.id === 'shooter' \|\| p\.id === 'dashboard'\) await visitShotTable\(page, combo, p\);/);
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/shot-table.mjs');
+  assert.match(visits, /if \(p\.id === 'shooter' \|\| p\.id === 'dashboard'\) await visitShotTable\(page, combo, p\);/);
   const start = audit.indexOf('async function visitShotTable(');
   assert.ok(start > 0);
   const fn = audit.slice(start, audit.indexOf('\n}\n', start));
@@ -447,5 +448,4 @@ test('the UI audit seeds a shot log on Shooter & Vision and the Dashboard, captu
   assert.match(fn, /waitForSelector\('\[data-shot-bin="ready"\]'/);
   assert.match(fn, /const KEYS = \['kinetic\.shotSession', 'kinetic\.shotTableMeta', 'kinetic\.shooter\.shotTable'\];/);
   assert.match(fn, /finally \{[^]*localStorage\.removeItem\(k\) : localStorage\.setItem\(k, vals\[i\]\)/);
-  assert.match(audit, /\n\/\/ --- m2-shot ---\n/, 'its own marked block');
 });

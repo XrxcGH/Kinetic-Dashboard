@@ -475,8 +475,9 @@ test('the panel sends the robot tests through testParams and writes gains throug
 });
 
 test('the UI audit visits the panel from visitPage on the Mechanisms page', () => {
-  const audit = read('scripts/ui-audit/audit.mjs');
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/mechanism-tests.mjs');
   assert.match(audit, /async function visitCharacterize\(page, combo, p\)/);
-  assert.match(audit, /if \(p\.id === 'mechanisms'\) await visitCharacterize\(page, combo, p\);/);
+  assert.match(visits, /if \(p\.id === 'mechanisms'\) await visitCharacterize\(page, combo, p\);/);
   assert.match(audit, /__kineticCharacterize/);
 });

@@ -33,7 +33,7 @@ export const READ_NOW_MS = 3000;
 
 // ------------------------------------------------------------------------------------------------ audit seed (dev only)
 
-// The UI audit (scripts/ui-audit/audit.mjs visitTestDaySuggestions) lays the chips out in their pass, warning, and
+// The UI audit (scripts/ui-audit/visits/test-day.mjs visitTestDaySuggestions) lays the chips out in their pass, warning, and
 // unknown states with made-up values laid over the live ones; registered only in dev builds while the audit runs.
 let seed: Partial<CheckInput> | null = null;
 const seedListeners = new Set<() => void>();

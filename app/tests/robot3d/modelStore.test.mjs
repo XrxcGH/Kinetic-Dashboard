@@ -497,7 +497,7 @@ test('the panel: one panels.ts line last, its audit states gated with a made-up 
   assert.match(audit, /closeOfficialFieldDialog\(\);/, 'the official field dialog closes first (G8 note)');
   assert.doesNotMatch(audit, /native\.|\.save\(\)|openSaved|adoptPreview/, 'no real file in the audit states');
   assert.match(src, /import '\.\/align\.css';/);
-  assert.doesNotMatch(read('scripts/ui-audit/audit.mjs'), /Align and save/, 'audit.mjs never changes for them');
+  assert.doesNotMatch(read('scripts/ui-audit/visits/field3d.mjs'), /Align and save/, 'the audit never changes for them');
   // the renderer never loads align.ts or the GLB writer at run time (their WebAssembly; type imports only)
   for (const f of ['src/pages/field3d/AlignStep.tsx', 'src/pages/field3d/PartsPanel.tsx', 'src/field/3d/modelStore.ts', 'src/field/3d/poiStore.ts']) {
     assert.doesNotMatch(read(f), /^import (?!type )[^;]*from '[^']*shared\/cad\/(align|glbWrite)(\.ts)?';$/m, f);

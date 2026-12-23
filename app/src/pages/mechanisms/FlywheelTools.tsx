@@ -15,7 +15,7 @@
 // ball 1 of 3 now", one blip and "1 of 3" per counted piece); only the shot speed and the number of game pieces show,
 // the rest is under More; a run above the test power cap asks "Allow full power: start" once per app session.
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticFlywheelTools.load(runs) shows sample runs in the
-// cards (never sent to the robot), so scripts/ui-audit/audit.mjs visitFlywheelTools can capture the results parts.
+// cards (never sent to the robot), so scripts/ui-audit/visits/mechanism-tests.mjs visitFlywheelTools can capture the results parts.
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { TunableField } from '@shared/protocol';
 import { notify } from '../../components/toast';

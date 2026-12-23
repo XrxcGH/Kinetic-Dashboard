@@ -19,7 +19,7 @@
 //     why it was used, excluded, or dropped; Export for SysId saves one WPILOG of every sample in SI
 //     (tuning/characterize/sysidExport.ts).
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticCharacterize.load(runs) shows sample runs in the panel
-// (never sent to the robot), so scripts/ui-audit/audit.mjs visitCharacterize can capture the results part.
+// (never sent to the robot), so scripts/ui-audit/visits/mechanism-tests.mjs visitCharacterize can capture the results part.
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
 import catalogJson from '@shared/motorCatalog.json';

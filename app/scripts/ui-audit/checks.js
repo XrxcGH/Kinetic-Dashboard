@@ -1,4 +1,4 @@
-// The UI audit's in-page checks.  audit.mjs evaluates this file's source in the page, which defines
+// The UI audit's in-page checks.  browser.mjs evaluates this file's source in the page, which defines
 // window.__uiAudit = { run(opts), outline(findings), clearOutline() }.  run() returns { findings, stats }.
 //
 // Coordinates: getBoundingClientRect / Range rects are VISUAL px (they include the CSS zoom the browser build uses for
@@ -30,7 +30,7 @@
 //   tabstrip-tool-clip, tabstrip-tool-contrast  the Dashboard tab-strip tools: cut, or text under 4.5:1 and icons,
 //                                  borders, switch tracks and thumbs, pressed fills, and the focus ring under 3:1
 //
-// __kineticAuditClips() (below) is also installed before the app loads (audit.mjs, right after prelude.js): it notes
+// __kineticAuditClips() (below) is also installed before the app loads (browser.mjs, right after prelude.js): it notes
 // the canvas clip region on every stroked line the prelude records, and canvas-label-on-line tests only the part of
 // a line inside it (the part the canvas really draws).
 

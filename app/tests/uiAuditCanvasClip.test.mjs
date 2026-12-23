@@ -1,6 +1,6 @@
 // The UI audit's canvas-label-on-line check (scripts/ui-audit/checks.js) on a real canvas in headless Edge or Chrome,
 // with prelude.js recording the drawing and the checks' clip layer (__kineticAuditClips, installed after the prelude as
-// audit.mjs does) noting each line's clip region: a line the canvas clips at the plot's edge (a chart's sample before
+// the audit does) noting each line's clip region: a line the canvas clips at the plot's edge (a chart's sample before
 // its window, under the y labels) is not reported, while a line that really crosses a label is, inside the clip, after
 // restore() lifts the clip, and after a width assignment clears it.  Skipped when no Edge or Chrome is installed
 // (UI_AUDIT_BROWSER names one).  Nothing is written to disk.
@@ -44,7 +44,7 @@ after(async () => {
 const CFG = { theme: 'dark', scale: 1, accent: null, host: 'localhost', port: 5899, basePort: '', showPages: [], startPage: 'dashboard' };
 
 /**
- * A fresh page with one 400x200 canvas, the prelude and the clip layer installed in audit.mjs's order, then `draw`
+ * A fresh page with one 400x200 canvas, the prelude and the clip layer installed in the audit's order, then `draw`
  * (source of a function of the 2D context) run on it.  Returns the canvas-label-on-line findings.  A new tab each time:
  * setContent keeps the window, and the hooks installed twice would wrap each other in the wrong order.
  */
@@ -206,7 +206,7 @@ test('nested clips cut each other; a clip(Path2D) leaves lines uncut', { skip },
   assert.equal(path2d.length, 1, 'an unknown clip shape: the line is checked whole, as before');
 });
 
-test('audit.mjs installs the clip layer right after the prelude, before the app loads', () => {
-  const src = fs.readFileSync(path.join(AUDIT, 'audit.mjs'), 'utf8');
+test('the audit installs the clip layer right after the prelude, before the app loads', () => {
+  const src = fs.readFileSync(path.join(AUDIT, 'browser.mjs'), 'utf8');
   assert.match(src, /evaluateOnNewDocument\(`\$\{PRELUDE\}\\n;__kineticAuditPrelude\(\$\{JSON\.stringify\(cfg\)\}\);\\n\$\{CHECKS\}\\n;__kineticAuditClips\(\);`\)/);
 });

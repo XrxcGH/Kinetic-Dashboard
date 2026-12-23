@@ -43,9 +43,10 @@ test('shell/NavIcons.tsx draws a practice (stopwatch) icon', () => {
 });
 
 test('the UI audit visits the practice states through the audit-only clock hook', () => {
-  const audit = read('scripts/ui-audit/audit.mjs');
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/practice.mjs');
   assert.match(audit, /async function visitPractice\(page, combo, p\)/);
-  assert.match(audit, /if \(p\.id === 'practice'\) await visitPractice\(page, combo, p\);/);
+  assert.match(visits, /if \(p\.id === 'practice'\) await visitPractice\(page, combo, p\);/);
   for (const state of ["'AUTO'", "'Transition'", "'TELEOP'", "'Review'", "'Full window'"]) assert.ok(audit.includes(state), `captures ${state}`);
   assert.match(audit, /window\.__kineticPractice\.reset\(\)|__kineticPractice\?\.reset\(\)/, 'resets the clock afterwards');
   const page = read('src/pages/PracticePage.tsx');
@@ -84,6 +85,6 @@ test('the STOPs go through the connection bar STOP path; Kinetic never sends INI
 });
 
 test('the audit captures Setup through the audit-only hook', () => {
-  assert.ok(read('scripts/ui-audit/audit.mjs').includes("step(combo, p, 'Setup'"));
+  assert.ok(read('scripts/ui-audit/visits/practice.mjs').includes("step(combo, p, 'Setup'"));
   assert.match(read('src/pages/PracticePage.tsx'), /setup: \(on\) => \{/);
 });

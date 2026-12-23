@@ -1,4 +1,4 @@
-// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitDriveTuning).  Loaded only in
+// Dev-only layout hook for the UI audit (scripts/ui-audit/visits/drive-tuning.mjs visitDriveTuning).  Loaded only in
 // dev builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit).  window.__kineticDriveTuningSeed(step) fills the page's session with one made-up
 // session on the Kinetic follower profile: a forward ramp run (synthetic samples from a simple drivetrain model, analyzed
