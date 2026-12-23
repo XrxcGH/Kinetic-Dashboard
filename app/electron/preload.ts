@@ -1,4 +1,5 @@
 // Preload: a generic, minimal bridge.  The typed API lives in src/lib/ipc.ts (renderer) and shared/ipc.ts (contract).
+// Runs in Chromium's sandbox (main.ts), so the bundle may require only 'electron'.
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 contextBridge.exposeInMainWorld('kineticNative', {
