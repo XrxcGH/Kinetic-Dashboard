@@ -1206,17 +1206,6 @@
   overflow: hidden;
   transition: opacity var(--dur) var(--ease), filter var(--dur) var(--ease);
 }
-/* The "More below" strip (components/panelKit.css) takes its height from the bottom of the body, and the content keeps
-   its size: laid out for less room it could fit, hide the strip, not fit, and so on. */
-.wf-more {
-  --wf-more-h: 24px;
-}
-.wf-more > .wf-body {
-  overflow: hidden;
-}
-.wf-more > .wf-body > .wf-content {
-  height: calc(100% + var(--wf-more-h));
-}
 /* Inside a widget body the usual outset focus ring would be cut off by overflow: hidden (a Button or Preset widget
    fills the whole body), so controls there get an inset ring: a 2 px accent band at the edge (an outline, which also
    draws over a canvas), then 2 px of the background color. */

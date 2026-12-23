@@ -40,9 +40,8 @@ function size(el) {
   }
 }
 function watch(el) {
-  const seen = { more: null };
-  seen.stop = D.M.watchMoreBelow(el, (m) => (seen.more = m));
-  return seen;
+  const stop = D.M.watchMoreBelow(el);
+  return { stop, get more() { return marked(el).length > 0; } };
 }
 const marked = (el) => [...el.querySelectorAll('[data-more-below]')].map((e) => e.id);
 
@@ -94,21 +93,9 @@ test('a part that appears later, or starts to scroll when the card gets wider, i
   w.stop();
 });
 
-test('unlocked, the words have a strip of their own under the card body, never over its content', () => {
+test('locked or not, a card fades each marked part and covers nothing, and the Tunables card is a list', () => {
   const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
-  const frame = read('dashboard/WidgetFrame.tsx');
-  assert.match(frame, /<\/div>\n {6}\{showMore && \(\n\s+<div className="wf-more-hint">/, 'after the body, not in it');
-  const rule = (css, sel) => css.slice(css.indexOf(`\n${sel} {`), css.indexOf('}', css.indexOf(`\n${sel} {`)));
-  const hint = rule(read('components/panelKit.css'), '.wf-more-hint');
-  assert.doesNotMatch(hint, /position: absolute/);
-  assert.match(hint, /height: var\(--wf-more-h\);/);
-  // the body gives up the strip's height, and the content keeps its size, so the words never change what they are about
-  assert.match(read('dashboard/dashboard.css'), /\.wf-more > \.wf-body \{\s*overflow: hidden;\s*\}\s*\.wf-more > \.wf-body > \.wf-content \{\s*height: calc\(100% \+ var\(--wf-more-h\)\);/);
-});
-
-test('a locked card fades each marked part, and the Tunables card is a list', () => {
-  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
-  assert.match(read('components/panelKit.css'), /\.wf\.locked \[data-more-below\] \{\s*-webkit-mask-image/);
+  assert.match(read('components/panelKit.css'), /\n\[data-more-below\] \{\s*-webkit-mask-image/);
   assert.match(read('widgets/special/TunablesWidget.tsx'), /<div style=\{S\.list\} data-scroll-list>/);
-  assert.match(read('dashboard/WidgetFrame.tsx'), /watchMoreBelow\(card, setMore\)/);
+  assert.match(read('dashboard/WidgetFrame.tsx'), /watchMoreBelow\(card\)/);
 });
