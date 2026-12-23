@@ -558,7 +558,7 @@ cam.status(limelight.isConnected() ? "OK" : "DISCONNECTED").send();
 | `target(txDeg, tyDeg, taPct)` | `tx`, `ty`, `ta` (`tx`, `ty`, `ta`): degrees, + = target to the right and up; area in % of the image |
 | `tags(int... ids)`, `tags(int[] ids, int count)` | `tags` (`tagIds`) and `tagCount` (`tagCount`). The second form reuses your array (no allocation); varargs allocate an array per call. |
 | `tagCount(n)` | `tagCount`, when you count tags yourself |
-| `tag(id, range, bearingDeg, yawDeg)` | The nearest tag: `tagId` (`tagId`), `rangeIn` (`targetRange`, inches), `bearingDeg` (`bearing`, + = left), `yawDeg` (`tagYaw`) |
+| `tag(id, range, bearingDeg, yawDeg)` | The nearest tag: `tagId` (`tagId`), `rangeIn` (`targetRange`, inches from the camera to the tag), `bearingDeg` (`bearing`, + = left), `yawDeg` (`tagYaw`) |
 | `latencyMs(ms)` | `latencyMs` (`latencyMs`) |
 | `fps(fps)` | `fps` (`fps`) |
 | `status(text)` | `status` (`visionStatus`), for example `OK`, `STALE`, or `DISCONNECTED` |
@@ -1145,7 +1145,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `tagIds` (`TAG_IDS`) | number or text list | `vision(n).tags` → `n/tags` | Tag chips |
 | `tagCount` (`TAG_COUNT`) | number | `vision(n)` → `n/tagCount` | Field widget's pose source, vision card |
 | `tagId` (`TAG_ID`) | number | `vision(n).tag` → `n/tagId` | Vision card |
-| `targetRange` (`TARGET_RANGE`) | inches | `vision(n).tag` → `n/rangeIn` | Vision card, shot table, trajectory |
+| `targetRange` (`TARGET_RANGE`) | inches | `vision(n).tag` → `n/rangeIn` | In a camera's group: the distance to the tag (**Tag distance** on the Vision card). In a shooter's group: the distance to the goal (**Goal distance** on the shot table, and the trajectory) |
 | `bearing` (`BEARING`) | degrees, + = left | `vision(n).tag` → `n/bearingDeg` | Vision card |
 | `tagYaw` (`TAG_YAW`) | degrees | `vision(n).tag` → `n/yawDeg` | Vision card |
 | `latencyMs` (`LATENCY_MS`) | ms | `vision(n).latencyMs` | Vision card, Test Day vision check |
