@@ -31,14 +31,14 @@ import { parseMotorCatalog } from '@shared/motorCatalog';
 import { askChoice, askConfirm, askText } from '../components/Modal';
 import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { baseName, joinPath } from '../lib/paths';
 import { osWord } from '../lib/platform';
 import { listText, plural } from '../lib/text';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
-import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, type LoadedText } from './ioCore';
+import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, withoutSecondNames, type LoadedText } from './ioCore';
 import {
   detectImportKind,
   IMPORT_ACCEPT,
@@ -54,11 +54,12 @@ import {
   type ImportSource,
 } from './interop/index';
 import { askSend } from './SendDialog';
-import { capped, reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
-import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
+import { capitalsProblem, capped, nameOf, reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
+import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sameButCapitals, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
   fileKey,
+  nameTakenBy,
   parseFileKey,
   uniqueName,
   useAutoBuilder,
@@ -95,7 +96,7 @@ export function hasUnsavedWork(s: AutoBuilderState): boolean {
   return hasUnsavedProject(s);
 }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = ipcErrorText;
 
 // ------------------------------------------------------------------------------------------------ names and text
 
@@ -169,7 +170,7 @@ export async function robotList(): Promise<RobotAutoList> {
   const r = await robotFetch(null);
   const v = (await r.json()) as RobotAutoList;
   if (!v || !Array.isArray(v.files)) throw new Error('The robot sent an unexpected file list');
-  return v;
+  return { ...v, files: withoutSecondNames(v.files) };
 }
 
 /** The robot's JSON answer, or `done` when it answered with no body (204). */
@@ -214,6 +215,8 @@ interface Backend {
   /** Returns the hash of the stored bytes. */
   write(rel: string, text: string): Promise<string>;
   remove(rel: string): Promise<void>;
+  /** Changes a name by its capitals alone in one step; missing = the location cannot. */
+  rename?(from: string, to: string): Promise<string>;
 }
 
 function backendFor(loc: StorageLocation): Backend | null {
@@ -224,6 +227,7 @@ function backendFor(loc: StorageLocation): Backend | null {
       read: (rel) => native.autos.read(root, rel),
       write: async (rel, text) => (await native.autos.write(root, rel, text)).hash,
       remove: (rel) => native.autos.remove(root, rel),
+      rename: async (from, to) => (await native.autos.rename(root, from, to)).hash,
     };
   }
   if (loc.kind === 'robot') {
@@ -232,6 +236,11 @@ function backendFor(loc: StorageLocation): Backend | null {
       read: robotRead,
       write: async (rel, text) => (await robotWrite(rel, text)).hash,
       remove: async (rel) => {
+        // The robot's storage ignores capitals, so this delete would take the other file.
+        const { files } = await robotList();
+        const me = files.find((f) => f.path === rel);
+        const other = files.find((f) => f.sdcard && sameButCapitals(f.path, rel));
+        if (other && (!me || (me.apk && !other.apk))) throw new Error(`The robot has “${nameOf(other.path)}”, which differs from “${nameOf(rel)}” only by capitals. Open the robot’s files again`);
         const r = await robotDelete(rel);
         if (r.apkCopy) notify(`${rel} is also built into the robot app, so that copy stays until the next deploy.`, 'info');
       },
@@ -669,6 +678,11 @@ export async function getFromRobot(rel: string): Promise<boolean> {
   if (!m) return false;
   const kind: FileKind = m[1] === 'paths' ? 'path' : 'auto';
   const name = m[2];
+  const other = nameTakenBy(st(), kind, name, name);
+  if (other) {
+    notify(`This project already has “${other}”, which differs from “${name}” only by capitals. Rename one of them first.`, 'err');
+    return false;
+  }
   const r = await withBusy('Reading the robot copy…', `Could not get ${rel}`, async () => {
     const raw = await robotRead(rel);
     const p = parseDocText(kind, raw, name);
@@ -695,8 +709,10 @@ async function checkRobot(
   sending: SendFile[],
   kind: WriteKind,
   answered: string | null,
-): Promise<{ review: SendReview | null; stamp: string; files: RobotAutoFile[] }> {
+): Promise<{ review: SendReview | null; stamp: string; files: RobotAutoFile[]; problem?: string }> {
   const { files } = await robotList();
+  const problem = capitalsProblem(sending.map((f) => f.rel), files);
+  if (problem) return { review: null, stamp: '', files, problem };
   const stamp = JSON.stringify([robotAddress(), files.map((f) => [f.path, f.hash])]);
   if (stamp === answered) return { review: null, stamp, files };
   // Every file is as it was opened here: the save holds only the user's own edits.
@@ -742,6 +758,10 @@ async function confirmSend(name: string, sending: SendFile[], kind: WriteKind = 
       continue;
     } finally {
       st().setBusy(null);
+    }
+    if (check.problem) {
+      notify(check.problem, 'err', { title: save ? 'Nothing was saved' : 'Nothing was sent', keep: true });
+      return null;
     }
     if (!check.review) {
       // The robot is the open location after a save: what the user just agreed to is not asked about on the next one.
@@ -841,7 +861,8 @@ const nameError = (kind: FileKind, current: string | null) => (v: string) => {
   const n = v.trim();
   if (!n) return 'Type a name';
   if (!isValidName(n)) return 'Use letters, digits, spaces, underscores, periods, and hyphens (up to 64 characters), starting with a letter or digit and not ending with a period';
-  if (n !== current && st().files[fileKey(kind, n)]) return `A ${kind} with this name already exists`;
+  const other = nameTakenBy(st(), kind, n, current);
+  if (other) return other === n ? `A ${kind} with this name already exists` : `“${other}” already exists, and the names differ only by capitals`;
   return null;
 };
 
@@ -862,7 +883,7 @@ export async function newFile(kind: FileKind, folder?: string | null): Promise<F
 export function duplicateFile(key: FileKey): FileKey | null {
   const e = st().files[key];
   if (!e) return null;
-  const name = copyName(e.name, (n) => !!st().files[fileKey(e.kind, n)] || !isValidName(n));
+  const name = copyName(e.name, (n) => !!nameTakenBy(st(), e.kind, n) || !isValidName(n));
   const k = st().duplicate(key, name);
   if (k) notify(`Duplicated as ${name}.`, 'ok', { timeoutMs: 2500 });
   return k;
@@ -881,11 +902,97 @@ async function robotUses(kind: FileKind, name: string): Promise<{ has: (rel: str
         if (r.ok) autos.push({ name: at.name, doc: r.value as KAuto });
       }
     return {
-      has: (rel) => hashes.has(rel),
+      has: (rel) => [...hashes.keys()].some((r) => r !== relPathFor(kind, name) && r.toLowerCase() === rel.toLowerCase()),
       asOpened: (rel) => !hashes.has(rel) || seenVersions.has(versionKey(rel, hashes.get(rel)!)),
       users: autosUsingPath(autos, name),
     };
   });
+}
+
+/** Writes a file and reads it back; throws when the location does not hold exactly this text. */
+async function writeChecked(backend: Backend, rel: string, text: string): Promise<string> {
+  const hash = await backend.write(rel, text);
+  if ((await backend.read(rel)) !== text) throw new Error(`${rel} was not stored as it was written`);
+  return hash;
+}
+
+/**
+ * Renames a stored file; `here` renames it in the editor and returns its new key.  At every moment the location holds a
+ * full copy.  An error says what is there.
+ */
+async function renameStored(backend: Backend, e: DocEntry, newName: string, cleanAutos: string[], here: () => FileKey): Promise<void> {
+  const from = relPathFor(e.kind, e.name);
+  const rel = relPathFor(e.kind, newName);
+  const textAs = (name: string) => serializeDoc(e.kind, { ...e.doc, name });
+  const text = textAs(newName);
+  let left = '';
+  const discard = async (name: string) => {
+    const at = relPathFor(e.kind, name);
+    await backend.remove(at).catch(async () => {
+      const rels = await backend.list().catch(() => null);
+      if (!rels || rels.includes(at)) left = `A copy named “${name}” may still be there`;
+    });
+  };
+  /** A new file next to the old one; one that did not arrive whole is removed again. */
+  const writeBeside = async (name: string) => {
+    try {
+      return await writeChecked(backend, relPathFor(e.kind, name), textAs(name));
+    } catch (err) {
+      await discard(name);
+      throw err;
+    }
+  };
+  const saveAutos = () => writeKeys(backend, cleanAutos.map((a) => fileKey('auto', a)).filter((k) => st().files[k]?.dirty));
+  try {
+    const rels = await backend.list();
+    const has = (r: string) => rels.find((x) => x !== from && x.toLowerCase() === r.toLowerCase());
+    const other = has(rel);
+    if (other) throw new Error(`“${nameOf(other)}” is already there. Choose another name`);
+
+    if (!sameButCapitals(from, rel)) {
+      const hash = await writeBeside(newName);
+      st().markSaved(here(), text, hash);
+      left = `“${newName}” is saved, and “${e.name}” is still there too`;
+      await saveAutos();
+      // Last, so a rename that stops partway leaves no auto without its path.
+      await backend.remove(from);
+      return;
+    }
+
+    if (backend.rename) {
+      const hash = await backend.rename(from, rel);
+      const to = here();
+      // The renamed file still has its old text.
+      st().markSaved(to, e.savedJson ?? '', hash);
+      left = `The file is named “${newName}” now, but its new text is not saved. Save to try again`;
+      st().markSaved(to, text, await writeChecked(backend, rel, text));
+    } else {
+      // The robot cannot rename, and one of the two names may replace the other: go through a third one.
+      const before = await backend.read(from);
+      const copy = copyName(newName, (n) => !!nameTakenBy(st(), e.kind, n) || !isValidName(n) || !!has(relPathFor(e.kind, n)));
+      await writeBeside(copy);
+      try {
+        await backend.remove(from);
+      } catch (err) {
+        if ((await backend.read(from).catch(() => null)) === before) await discard(copy);
+        else {
+          here();
+          left = `“${newName}” is not saved. A full copy is on the robot as “${copy}”`;
+        }
+        throw err;
+      }
+      const to = here();
+      left = `“${newName}” is not saved. A full copy is on the robot as “${copy}”. Save to try again`;
+      st().markSaved(to, text, await writeChecked(backend, rel, text));
+      left = '';
+      await discard(copy);
+      if (left) notify(`${left}. You can delete it.`, 'warn');
+    }
+    left = `“${newName}” is saved, but not every auto that uses it. Save to try again`;
+    await saveAutos();
+  } catch (err) {
+    throw new Error(left ? `${errText(err).replace(/\.$/, '')}. ${left}` : errText(err));
+  }
 }
 
 export async function renameFile(key: FileKey): Promise<FileKey | null> {
@@ -928,23 +1035,14 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
       if (!ok) return null;
     }
   }
-  const to = st().renameFile(key, newName);
-  if (!to) {
-    notify(`Could not rename: ${newName} is taken.`, 'err');
-    return null;
-  }
-  const backend = backendFor(st().location);
-  if (backend && wasStored) {
-    await withBusy('Renaming…', 'Could not rename the stored file', async () => {
-      const text = textOf(to)!;
-      st().markSaved(to, text, await backend.write(relOf(to), text));
-      const changed = cleanAutos.map((a) => fileKey('auto', a)).filter((k) => st().files[k]?.dirty);
-      await writeKeys(backend, changed);
-      // Last, so a rename that stops partway leaves no auto without its path.
-      await backend.remove(relPathFor(e.kind, e.name));
-      return true;
-    });
-  }
+  let to: FileKey | null = null;
+  const here = () => {
+    to = st().renameFile(key, newName);
+    if (!to) throw new Error(`${newName} is taken`);
+    return to;
+  };
+  const backend = backendFor(s.location);
+  await withBusy('Renaming…', `Could not finish renaming ${e.name}`, async () => (backend && wasStored ? renameStored(backend, st().files[key] ?? e, newName, cleanAutos, here) : void here()));
   return to;
 }
 
@@ -1039,7 +1137,7 @@ export function closeImport(): void {
 /** What the import dialog's files become with these field options (nothing is applied). */
 export function importPlan(sources: readonly ImportSource[], choice: ImportFieldChoice): ImportPlan {
   const s = st();
-  return planPathPlannerImport(sources, choice, { project: s.project, taken: (kind, name) => !!s.files[fileKey(kind, name)] });
+  return planPathPlannerImport(sources, choice, { project: s.project, taken: (kind, name) => !!nameTakenBy(s, kind, name), hasPath: (name) => !!s.files[fileKey('path', name)] });
 }
 
 /**
@@ -1313,7 +1411,10 @@ function restoreDrafts(d: Drafts): void {
     if (st().files[key]) {
       if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath, { replace: true });
       else st().editAuto(f.name, () => r.value as KAuto);
-    } else st().addFile({ kind: f.kind, name: f.name, doc: r.value, savedJson: null, origin: 'new' });
+    } else {
+      const name = nameTakenBy(st(), f.kind, f.name, f.name) ? uniqueName(st(), f.kind, f.name) : f.name;
+      st().addFile({ kind: f.kind, name, doc: r.value, savedJson: null, origin: 'new' });
+    }
     restored++;
   }
   clearDrafts();

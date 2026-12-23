@@ -12,6 +12,7 @@ import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { useElementSize } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
+import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
 import { Switch } from '../../components/Switch';
 import { notify } from '../../components/toast';
@@ -318,8 +319,7 @@ function NumberField({ binding, label, step }: { binding: Binding; label: string
         setText(e.target.value);
       }}
       onKeyDown={(e) => {
-        // An empty field is not 0 (Number('') is 0).
-        if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
+        if (e.key === 'Enter') void commit(parseDecimal(text));
         if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
         if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && Number.isFinite(value)) {
           e.preventDefault();

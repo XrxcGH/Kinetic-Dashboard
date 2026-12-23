@@ -31,7 +31,7 @@ const out = await build({
 });
 const { fileKey, refusedSampledEdit, uniqueName, useAutoBuilder } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 
-const stateWith = (kind, names) => ({ files: Object.fromEntries(names.map((n) => [fileKey(kind, n), {}])) });
+const stateWith = (kind, names) => ({ files: Object.fromEntries(names.map((n) => [fileKey(kind, n), {}])), loadErrors: [] });
 
 test('uniqueName: a free name is kept, a taken one gets the next number', () => {
   assert.equal(uniqueName(stateWith('path', []), 'path', 'Left'), 'Left');

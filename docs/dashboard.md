@@ -7,7 +7,7 @@ The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that
 | Part | What it is |
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add widget**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
-| **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab, each with a small menu button, and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
+| **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab, each with a small menu button, and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved**, **Saving…**, or **Not saved**, and the side-panel button. |
 | **Grid** | The widgets of the open tab. Widgets snap to its cells. |
 | **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
 
@@ -15,7 +15,7 @@ In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon
 
 ### Menus
 
-On the Dashboard, each menu of the title bar starts with the Dashboard's items under a heading (the **File** heading names the layout in use and says **Saved** or **Saving…**). The items for every page follow them.
+On the Dashboard, each menu of the title bar starts with the Dashboard's items under a heading (the **File** heading names the layout in use and says **Saved**, **Saving…**, or **Not saved**). The items for every page follow them.
 
 | Menu | Dashboard items |
 |---|---|
@@ -182,7 +182,7 @@ The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, I
 
 ## Layouts
 
-Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**.
+Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start.
 
 | Action | Where |
 |---|---|

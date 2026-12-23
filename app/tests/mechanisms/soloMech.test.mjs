@@ -206,7 +206,7 @@ test('the Burst: two inputs in view and the rest under More with plain names; Wa
   assert.ok(cut > 0, 'a More disclosure');
   const shown = html.slice(0, cut);
   const more = html.slice(cut);
-  assert.equal((shown.match(/<input class="input small mono" type="number"/g) ?? []).length, 2, 'Shot speed and Game pieces');
+  assert.equal((shown.match(/<input [^>]*role="spinbutton"/g) ?? []).length, 2, 'Shot speed and Game pieces');
   assert.match(shown, /Shot speed/);
   assert.match(shown, /Game pieces/);
   for (const l of ['Time between feeds', 'At-speed band', 'Feeder push', 'Power limit \\(start low\\)']) assert.match(more, new RegExp(l), l);

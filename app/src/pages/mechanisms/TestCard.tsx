@@ -30,7 +30,9 @@ import { setChordTarget, useRemote } from '../../tuning/useGamepadRemote';
 import { playCue } from '../../tuning/runCues';
 import { useCountdown } from '../../tuning/useCountdown';
 import { useNav } from '../../lib/nav';
+import { parseDecimal } from '../../lib/num';
 import { Icon } from '../../components/icons';
+import { NumberBox } from '../../components/NumberBox';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { ticksToUnits, type KineticMechanism } from '../../mechanisms/types';
 import catalogJson from '@shared/motorCatalog.json';
@@ -307,7 +309,7 @@ export function readInputs(inputs: readonly TestInput[], text: Record<string, st
   const values: Record<string, number> = {};
   for (const i of inputs) {
     const raw = (text[i.key] ?? String(i.default)).trim();
-    const n = raw === '' ? NaN : Number(raw);
+    const n = parseDecimal(raw);
     if (!Number.isFinite(n) || n < i.min || n > i.max) {
       return { values, problem: `Type a number from ${fmtNum(i.min)} to ${fmtNum(i.max)} for ${i.label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` };
     }
@@ -640,16 +642,14 @@ function InputGrid({
             {i.label}
             {i.unit ? ` (${i.unit})` : ''}
           </span>
-          <input
+          <NumberBox
             className="input small mono"
-            type="number"
-            inputMode="decimal"
             min={i.min}
             max={i.max}
-            step={i.step ?? 'any'}
-            value={text[i.key] ?? String(i.default)}
+            step={i.step}
+            text={text[i.key] ?? String(i.default)}
             disabled={disabled}
-            onChange={(e) => setText((t) => ({ ...t, [i.key]: e.target.value }))}
+            onText={(v) => setText((t) => ({ ...t, [i.key]: v }))}
             aria-describedby={`${idBase}-${i.key}`}
           />
           <span id={`${idBase}-${i.key}`} className="mx-field-range mx-field-range-focus">
@@ -756,7 +756,7 @@ export function NumberField({
       setText(shown);
       return;
     }
-    const n = Number(t);
+    const n = parseDecimal(t);
     if (!Number.isFinite(n) || (min != null && n < min) || (max != null && n > max)) {
       setText(shown);
       return;
@@ -769,17 +769,14 @@ export function NumberField({
         {label}
         {unit ? ` (${unit})` : ''}
       </span>
-      <input
+      <NumberBox
         className="input small mono"
-        type="number"
-        inputMode="decimal"
         min={min}
         max={max}
-        step="any"
-        value={text}
+        text={text}
         placeholder={placeholder}
         data-mech-field={data}
-        onChange={(e) => setText(e.target.value)}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();

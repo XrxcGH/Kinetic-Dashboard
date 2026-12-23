@@ -4,7 +4,7 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { errorText, plural } from '../lib/text';
@@ -15,8 +15,8 @@ import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSe
 import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
-  clearPending,
   deleteLayout,
+  hasPending,
   LayoutReadError,
   listLayouts,
   loadLayoutFile,
@@ -108,6 +108,8 @@ export interface LayoutState {
   undoStack: DashboardLayout[];
   redoStack: DashboardLayout[];
   dirty: boolean;
+  /** The last save failed: the layout stays dirty until a later one works. */
+  saveFailed: boolean;
   lastSavedAt: number | null;
   autoSwitch: boolean;
   /** Set when the user picks a tab by hand while an OpMode runs: auto-switching waits for the next OpMode change. */
@@ -133,6 +135,7 @@ export const useLayout = create<LayoutState>(() => ({
   undoStack: [],
   redoStack: [],
   dirty: false,
+  saveFailed: false,
   lastSavedAt: null,
   autoSwitch: readLS(LS_AUTOSWITCH) !== '0',
   autoSwitchPausedKey: null,
@@ -147,54 +150,68 @@ const set = useLayout.setState;
 
 let saveTimer: number | null = null;
 let saveErrorShown = false;
+const AUTOSAVE_MS = 800;
+/** After a failed save: the first new try, and the longest wait between tries. */
+const RETRY_MS = 5000;
+const RETRY_MAX_MS = 60_000;
+let retryMs = RETRY_MS;
 /** The layout whose file could not be read at the start, until a save has kept that file under another name. */
 let unreadName: string | null = null;
 
+function stopSaveTimer() {
+  if (saveTimer != null) clearTimeout(saveTimer);
+  saveTimer = null;
+}
+
 export async function saveNow(silent = true): Promise<boolean> {
-  if (saveTimer != null) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
+  stopSaveTimer();
   const { name, layout } = get();
-  // A change made while the write runs keeps the layout dirty (its own timer saves it, and closing flushes it).
-  const settle = () => set({ dirty: get().layout !== layout || get().name !== name, lastSavedAt: Date.now() });
   try {
     await writeLayout(name, layout);
-    if (isElectron) clearPending(name);
     if (name === unreadName) unreadName = null;
-    settle();
+    // A change made while the write runs keeps the layout dirty (its own timer saves it, and closing flushes it).
+    set({ dirty: get().layout !== layout || get().name !== name, saveFailed: false, lastSavedAt: Date.now() });
     saveErrorShown = false;
+    retryMs = RETRY_MS;
     if (!silent) notify(`Layout "${name}" saved.`, 'ok');
     return true;
   } catch (e) {
-    // The main process may not implement layouts yet: keep a browser copy so nothing is lost.
-    writeBrowserCopy(name, layout);
+    const current = get().name === name;
+    keepUnsaved(name, current ? get().layout : layout);
+    if (current) {
+      set({ dirty: true, saveFailed: true });
+      // A change made meanwhile has its own, sooner timer.
+      if (saveTimer == null) scheduleSave(retryMs);
+      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+    }
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
-      notify(`Could not save the layout to disk (${e instanceof Error ? e.message : String(e)}). A copy was kept in the app's local storage.`, 'warn');
+      notify(`Could not save the layout to disk (${ipcErrorText(e)}). Kinetic keeps your changes on this laptop and tries again.`, 'warn');
     }
-    settle();
     return false;
   }
 }
 
-function scheduleSave() {
-  if (saveTimer != null) clearTimeout(saveTimer);
+/** Keeps a layout that is not on disk in the app's own storage, for the next start or the next time it is opened. */
+function keepUnsaved(name: string, layout: DashboardLayout) {
+  writeBrowserCopy(name, layout);
+  // The pending copy is later written straight to disk: never over a file that could not be read.
+  if (isElectron && name !== unreadName) writePending(name, layout);
+}
+
+function scheduleSave(ms = AUTOSAVE_MS) {
+  stopSaveTimer();
   saveTimer = window.setTimeout(() => {
     saveTimer = null;
     void saveNow(true);
-  }, 800);
+  }, ms);
 }
 
 window.addEventListener('beforeunload', () => {
   if (get().dirty) {
     const { name, layout } = get();
-    writeBrowserCopy(name, layout);
-    if (isElectron) {
-      // The next start writes the pending copy straight to disk: never over a file that could not be read.
-      if (name !== unreadName) writePending(name, layout);
-      void native.layouts.save(name, layout).catch(() => {});
-    }
+    keepUnsaved(name, layout);
+    if (isElectron) void native.layouts.save(name, layout).catch(() => {});
   }
 });
 
@@ -206,9 +223,11 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     let raw: DashboardLayout | null = null;
+    let unsaved = false;
     try {
       if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
       if (get().name === DEFAULT_LAYOUT_NAME) await fixDefaultFileCase();
+      unsaved = hasPending(get().name);
       raw = await readLayout(get().name);
     } catch (e) {
       showWithoutFile(makeDefault, e);
@@ -225,11 +244,11 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
     const active = layout.tabs.some((t) => t.id === get().activeTabId) ? get().activeTabId : layout.tabs[0]?.id ?? '';
     // Widgets below today's minimum size were enlarged: one Ctrl+Z restores the layout exactly as it was saved.
     set({ layout, loaded: true, activeTabId: active, undoStack: fit.grown ? [raw] : [], redoStack: [] });
-    if (fit.grown) {
+    if (fit.grown || unsaved) {
       set({ dirty: true });
       scheduleSave();
-      noteGrown(fit.grown, fit.moved, true);
     }
+    noteGrown(fit.grown, fit.moved, true);
   })();
   return loadPromise;
 }
@@ -258,9 +277,15 @@ function showWithoutFile(makeDefault: () => DashboardLayout, e: unknown) {
 
 /** Opens the layout `name` (saving the current one first), with a fresh undo history.  `note`: the toast it shows. */
 export async function switchLayout(name: string, note = `Loaded layout "${name}".`): Promise<boolean> {
-  if (get().dirty) await saveNow(true);
+  const from = get().name;
+  if (get().dirty && !(await saveNow(true)) && from === unreadName) {
+    // Its changes have no pending copy (keepUnsaved), so leaving would lose them.
+    notify(`Layout "${name}" was not opened, because the changes to "${from}" could not be saved. Use Settings > Layouts to save them under another name first.`, 'err');
+    return false;
+  }
   let raw: DashboardLayout | null = null;
   let why = '';
+  const unsaved = hasPending(name);
   try {
     raw = await readLayout(name);
   } catch (e) {
@@ -273,8 +298,10 @@ export async function switchLayout(name: string, note = `Loaded layout "${name}"
   const fit = fitLayout(raw);
   const layout = fit.layout;
   writeLS(LS_CURRENT, name);
-  set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 });
-  if (fit.grown) scheduleSave();
+  set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 || unsaved, saveFailed: false });
+  retryMs = RETRY_MS;
+  if (fit.grown || unsaved) scheduleSave();
+  else stopSaveTimer();
   notify(note, 'ok');
   noteGrown(fit.grown, fit.moved, true);
   return true;
@@ -304,23 +331,40 @@ export async function saveLayoutAs(name: string): Promise<void> {
 
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
   // Before the first load the store's layout is still the empty one (renameOldDefault runs then), so it is read.
-  const layout = oldName === get().name && get().loaded ? get().layout : await readLayout(oldName);
+  const shown = oldName === get().name && get().loaded;
+  const layout = shown ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
+  // A save that waits would write the old file again.
+  if (shown) stopSaveTimer();
   // The generated-layout record follows the layout (deleteLayout removes the old one).
   const auto = readLayoutAutoRecord(oldName);
-  if (oldName.toLowerCase() === newName.toLowerCase()) {
-    // A change of case only: on Windows and macOS both names are the same file, so writing first and then deleting
-    // the old name would delete the layout.  Delete first; the layout is in memory.
-    await deleteLayout(oldName);
-    await writeLayout(newName, layout);
-  } else {
-    await writeLayout(newName, layout);
-    await deleteLayout(oldName);
+  try {
+    if (oldName.toLowerCase() === newName.toLowerCase()) {
+      // A change of case only: on Windows and macOS both names are the same file, so writing first and then deleting
+      // the old name would delete the layout.  Delete first; the layout is in memory.
+      await deleteLayout(oldName);
+      try {
+        await writeLayout(newName, layout);
+      } catch (e) {
+        // The old file is gone.
+        keepUnsaved(oldName, layout);
+        if (auto) writeLayoutAutoRecord(oldName, auto);
+        if (shown) set({ dirty: true, saveFailed: true });
+        throw e;
+      }
+    } else {
+      await writeLayout(newName, layout);
+      await deleteLayout(oldName);
+    }
+  } catch (e) {
+    if (shown && get().dirty) scheduleSave();
+    throw e;
   }
   if (auto) writeLayoutAutoRecord(newName, auto);
   if (get().name === oldName) {
     writeLS(LS_CURRENT, newName);
     set({ name: newName });
+    if (shown && get().dirty) scheduleSave();
   }
 }
 
@@ -358,8 +402,8 @@ async function fixDefaultFileCase(): Promise<void> {
     if (!(await loadLayoutFile(DEFAULT_LAYOUT_NAME))) return;
     const layout = await readLayout(DEFAULT_LAYOUT_NAME);
     if (!layout) return;
-    // The browser copy is the fallback readLayout uses if the app closes between the delete and the write.
-    writeBrowserCopy(DEFAULT_LAYOUT_NAME, layout);
+    // What readLayout uses if the app closes between the delete and the write, or the write fails.
+    keepUnsaved(DEFAULT_LAYOUT_NAME, layout);
     await native.layouts.remove(OLD_DEFAULT_LAYOUT_NAME);
     await writeLayout(DEFAULT_LAYOUT_NAME, layout);
   } catch (e) {

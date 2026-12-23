@@ -15,6 +15,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { SeasonPack, SeasonParam } from '@shared/season';
 import { PanelCard } from '../components/panelKit';
 import { Icon } from '../components/icons';
+import { NumberBox } from '../components/NumberBox';
+import { parseDecimal } from '../lib/num';
 import { readLS, usePersistentState } from '../lib/storage';
 import { useSeasonParams } from '../lib/season';
 import { rateText } from './shotStats';
@@ -96,7 +98,7 @@ function NumberField({
   }, [shown]);
   const commit = () => {
     const t = text.trim();
-    const v = Number(t);
+    const v = parseDecimal(t);
     if (t === '') {
       // Back to the measured value: show it again even when it did not change.
       onCommit(null);
@@ -108,18 +110,16 @@ function NumberField({
   };
   return (
     <span className="gv-num">
-      <input
+      <NumberBox
         ref={ref}
         id={id}
         className="input mono"
-        type="number"
         min={min}
         max={max}
-        step="any"
-        value={text}
+        text={text}
         placeholder="Not set"
         aria-label={`${label} (${unit})`}
-        onChange={(e) => setText(e.target.value)}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();

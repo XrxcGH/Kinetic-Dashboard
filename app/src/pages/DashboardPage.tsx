@@ -56,7 +56,7 @@ import {
 } from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
 import { autoTabMode, waitsForStart } from '../dashboard/robotEvents';
-import { dashMenuContribution } from '../dashboard/dashMenus';
+import { dashMenuContribution, saveStateText } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
 import { FirstRunCard } from '../dashboard/FirstRunCard';
@@ -178,6 +178,7 @@ function DashTools(p: {
   selection?: ReactNode;
   locked: boolean;
   dirty: boolean;
+  saveFailed: boolean;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
@@ -190,7 +191,8 @@ function DashTools(p: {
   const lockIconOnly = level >= 1;
   const saveIconOnly = level >= 2;
   const autoLabel = level < 3;
-  const saveText = p.dirty ? 'Saving…' : 'Saved';
+  const saveText = saveStateText(p.dirty, p.saveFailed);
+  const notSaved = p.dirty && p.saveFailed;
   const autoRef = useRef<HTMLSpanElement>(null);
   const resume = () => {
     p.onResumeAuto();
@@ -245,11 +247,11 @@ function DashTools(p: {
       {/* Screen readers hear the save state from the page's own status line (DashboardPage), so this copy is hidden
           from them and, at level 2, has no text at all (a visually hidden word here would sit off-center in the row). */}
       <span
-        className="dash-save"
+        className={`dash-save${notSaved ? ' failed' : ''}`}
         aria-hidden
-        title={p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+        title={notSaved ? 'Kinetic could not write your changes to disk. It keeps them on this laptop and tries again.' : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
       >
-        {p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
+        {notSaved ? <DashIcon name="warning" size={13} /> : p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
         {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
       </span>
       <button
@@ -275,6 +277,7 @@ export default function DashboardPage() {
   const autoSwitch = useLayout((s) => s.autoSwitch);
   const pausedKey = useLayout((s) => s.autoSwitchPausedKey);
   const dirty = useLayout((s) => s.dirty);
+  const saveFailed = useLayout((s) => s.saveFailed);
   const canUndo = useLayout((s) => s.undoStack.length > 0);
   const canRedo = useLayout((s) => s.redoStack.length > 0);
   const hasClipboard = useLayout((s) => !!s.clipboard?.length);
@@ -519,6 +522,7 @@ export default function DashboardPage() {
   const menus = dashMenuContribution({
     layoutName,
     dirty,
+    saveFailed,
     tab,
     layoutWidgets,
     selection,
@@ -607,12 +611,12 @@ export default function DashboardPage() {
     <div className="dash">
       {/* The save state for screen readers at every tools level (the strip's own copy is visual only). */}
       <span className="sr-only" role="status">
-        {dirty ? 'Saving…' : 'Saved'}
+        {saveStateText(dirty, saveFailed)}
       </span>
       <div className="dash-body" style={panelShown ? ({ '--dash-panel-w': `${panelWidth}px` } as CSSProperties) : undefined}>
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
-            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
+            toolsKey={`${locked}|${dirty}|${saveFailed}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
             tools={
               <DashTools
                 selection={
@@ -628,6 +632,7 @@ export default function DashboardPage() {
                 }
                 locked={locked}
                 dirty={dirty}
+                saveFailed={saveFailed}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}

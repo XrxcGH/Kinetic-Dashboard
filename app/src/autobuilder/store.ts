@@ -7,7 +7,7 @@ import type { Rotation } from '../field/fieldView';
 import { renamePathRefs } from './commandTree';
 import type { DocOriginKind, LoadError, RobotSyncState } from './ioCore';
 import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
-import { defaultProject, isSampledPath, newAuto, newPath, serializeAuto, serializeDoc, serializePath, serializeProject, type FileKind } from './model';
+import { defaultProject, isSampledPath, newAuto, newPath, parseRelPath, serializeAuto, serializeDoc, serializePath, serializeProject, type FileKind } from './model';
 
 export type { FileKind } from './model';
 
@@ -365,8 +365,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
 
     duplicate(key, newName) {
       const e = get().files[key];
-      const target = fileKey(e?.kind ?? 'path', newName);
-      if (!e || get().files[target]) return null;
+      if (!e || nameTakenBy(get(), e.kind, newName)) return null;
       const copy = JSON.parse(JSON.stringify(e.doc)) as KPath | KAuto;
       copy.name = newName;
       return addEntry(e.kind, newName, copy);
@@ -378,7 +377,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       if (!e) return null;
       const to = fileKey(e.kind, newName);
       if (to === key) return key;
-      if (s.files[to]) return null;
+      if (nameTakenBy(s, e.kind, newName, e.name)) return null;
       const files: Record<FileKey, DocEntry> = {};
       for (const [k, v] of Object.entries(s.files) as [FileKey, DocEntry][]) {
         if (k === key) {
@@ -575,13 +574,24 @@ export function anyDirty(s: AutoBuilderState): boolean {
   return s.projectEntry.dirty || Object.values(s.files).some((e) => e.dirty);
 }
 
+/**
+ * The loaded or unreadable file of that kind that already has this name, capitals ignored (most disks keep only one of
+ * two such names), or null.  `except` = the file being renamed.
+ */
+export function nameTakenBy(s: Pick<AutoBuilderState, 'files' | 'loadErrors'>, kind: FileKind, name: string, except: string | null = null): string | null {
+  const unreadable = s.loadErrors.map((e) => parseRelPath(e.path)).flatMap((r) => (r && r !== 'project' ? [r] : []));
+  for (const f of [...(Object.keys(s.files) as FileKey[]).map(parseFileKey), ...unreadable])
+    if (f.kind === kind && f.name !== except && f.name.toLowerCase() === name.toLowerCase()) return f.name;
+  return null;
+}
+
 /** "base", else "base 2", "base 3", ... unused for that kind. */
 export function uniqueName(s: AutoBuilderState, kind: FileKind, base: string): string {
-  if (!s.files[fileKey(kind, base)]) return base;
+  if (!nameTakenBy(s, kind, base)) return base;
   for (let n = 2; ; n++) {
     // Names are at most 64 characters (model.ts isValidName), so a long base is cut to fit its number.
     const name = `${base.slice(0, 64 - 1 - String(n).length).replace(/[ .]+$/, '')} ${n}`;
-    if (!s.files[fileKey(kind, name)]) return name;
+    if (!nameTakenBy(s, kind, name)) return name;
   }
 }
 

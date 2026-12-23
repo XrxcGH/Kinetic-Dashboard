@@ -82,7 +82,10 @@ function newRobot() {
     stops: 0,
     /** The INITs and STARTs that reached it. */
     starts: [],
+    /** Every INIT, START, and STOP that reached it, in order. */
+    order: [],
     got(sock, m) {
+      if (m.t === 'opmode') this.order.push(m.action);
       if (m.t === 'ping') sock.say({ t: 'pong', id: m.id, ts: 1 });
       else if (m.t === 'opmode' && m.action === 'stop') {
         this.stops++;
@@ -505,7 +508,7 @@ test('INIT and START are not sent while the robot is not responding, and say why
     assert.match(r.error, /not responding.*not sent/);
   }
   void M.sendStop();
-  assert.deepEqual([sentOn(sockets[0], 'init'), sentOn(sockets[0], 'start'), sentOn(sockets[0], 'stop')], [1, 0, 1]);
+  assert.deepEqual([sentOn(sockets[0], 'init'), sentOn(sockets[0], 'start'), sentOn(sockets[0], 'stop')], [1, 0, 2], 'one STOP behind that INIT, and the one by hand');
   robot.thaw();
   await run(200);
   assert.deepEqual(robot.starts, ['init'], 'nothing pressed in the silence arrives later');
@@ -1054,4 +1057,64 @@ test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO a
   } finally {
     delete globalThis.kineticNative;
   }
+});
+
+// ------------------------------------------------------------------------------------------------ an INIT or START in the dead link
+
+const sent = (t) => last().sent.map((x) => x.m).filter((m) => m.t === t);
+
+/** Presses `action` half a second after the robot froze: Kinetic does not know yet, so it is sent, and waits in the link. */
+async function pressInDeadLink(action = 'start') {
+  connect();
+  await run(3000);
+  robot.freeze();
+  await run(500);
+  void st().opMode(action, 'Drive').catch(() => {});
+}
+
+for (const [what, ms] of [['a link that comes back', 4000], ['a link that Kinetic gave up and closed', 9000]]) {
+  for (const action of ['init', 'start']) {
+    test(`${what}: a STOP follows an unanswered ${action.toUpperCase()} that arrives late`, async () => {
+      await pressInDeadLink(action);
+      await run(ms);
+      assert.deepEqual(robot.order, []);
+      robot.thaw();
+      assert.deepEqual(robot.order, [action, 'stop']);
+      assert.equal(M.toasts.filter((t) => t.title === 'STOP not confirmed').length, 1, 'and Kinetic says so');
+    });
+  }
+}
+
+test('Disconnect, another address, or competition mode right after a START that got no answer: the STOP goes out before the link closes', async () => {
+  for (const leave of [() => st().disconnect(), () => st().connect('other.test', 5810), () => st().setCompetitionLocal(true)]) {
+    robot = newRobot();
+    await pressInDeadLink();
+    await run(500);
+    leave();
+    robot.thaw();
+    assert.deepEqual(robot.order, ['start', 'stop']);
+    st().setCompetitionLocal(false);
+    st().disconnect();
+  }
+});
+
+test('an answered START is left alone when the link goes silent later, and after a STOP by hand there is no second one', async () => {
+  connect();
+  await run(1000);
+  void st().opMode('start', 'Drive');
+  await run(100);
+  last().say({ t: 'result', re: sent('opmode').at(-1).req, ok: true });
+  await run(100);
+  robot.freeze();
+  await run(9000);
+  robot.thaw();
+  assert.deepEqual(robot.order, ['start']);
+
+  robot = newRobot();
+  await pressInDeadLink();
+  await run(200);
+  void st().opMode('stop').catch(() => {});
+  await run(4000);
+  robot.thaw();
+  assert.deepEqual(robot.order, ['start', 'stop']);
 });

@@ -164,6 +164,11 @@ export function relPathFor(kind: FileKind, name: string): string {
   return kind === 'path' ? `paths/${name}.kpath` : `autos/${name}.kauto`;
 }
 
+/** Two different names (or relative paths) that are one file on Windows, macOS, and the robot's storage. */
+export function sameButCapitals(a: string, b: string): boolean {
+  return a !== b && a.toLowerCase() === b.toLowerCase();
+}
+
 /** { kind, name } for "paths/x.kpath" / "autos/x.kauto"; 'project' for kinetic.project.json; null otherwise. */
 export function parseRelPath(rel: string): { kind: FileKind; name: string } | 'project' | null {
   if (!isValidAutoPath(rel)) return null;

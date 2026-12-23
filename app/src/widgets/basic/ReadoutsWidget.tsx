@@ -17,7 +17,7 @@ import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { formatNumber, formatValue } from '../../lib/format';
 import { listText } from '../../lib/text';
-import { Field, FieldGrid, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, missingHint, missingTitle, shortName, useOpModeSeen } from './common';
+import { Field, FieldGrid, NumberInput, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, missingHint, missingTitle, shortName, useOpModeSeen } from './common';
 import { levelMark, numberOf, statusLevelOf, type Tone } from './RobotStatusWidget';
 import './robotStatus.css';
 
@@ -615,18 +615,12 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
                       <input className="input" value={it.units ?? ''} placeholder={it.format === 'pose' ? 'in' : 'None'} onChange={(e) => setItem(i, { units: e.target.value || undefined })} />
                     </Field>
                     <Field label="Decimals">
-                      <input
-                        className="input"
-                        type="number"
+                      <NumberInput
                         min={0}
                         max={6}
-                        step={1}
-                        value={it.precision ?? ''}
+                        value={it.precision}
                         placeholder="Automatic"
-                        onChange={(e) => {
-                          const n = e.target.value === '' ? undefined : Math.max(0, Math.min(6, Math.round(Number(e.target.value))));
-                          setItem(i, { precision: Number.isFinite(n) ? n : undefined });
-                        }}
+                        onChange={(n) => setItem(i, { precision: n == null ? undefined : Math.max(0, Math.min(6, Math.round(n))) })}
                       />
                     </Field>
                   </FieldGrid>

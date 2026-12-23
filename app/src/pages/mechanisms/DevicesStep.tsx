@@ -23,7 +23,9 @@ import type { Issue } from '../../mechanisms/validate';
 import { templateDevices } from '../../mechanisms/templateWriter';
 import { useTemplateProject } from '../../lib/useTemplateProject';
 import { listText } from '../../lib/text';
+import { parseDecimal } from '../../lib/num';
 import { Icon } from '../../components/icons';
+import { NumberBox } from '../../components/NumberBox';
 
 /** The robot's configured devices by kind (null when not connected). */
 export interface LiveDevices {
@@ -410,7 +412,7 @@ function OptionalNumber({
       else if (value != null) onChange(null);
       return;
     }
-    const n = Number(t);
+    const n = parseDecimal(t);
     if (!Number.isFinite(n) || (min != null && n < min) || (positive && n <= 0)) {
       setText(shown);
       return;
@@ -422,14 +424,12 @@ function OptionalNumber({
       <span>
         {label} {suffix}
       </span>
-      <input
+      <NumberBox
         className="input small mono"
-        type="number"
-        inputMode="decimal"
         min={min}
-        step={step ?? 'any'}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
+        step={step}
+        text={text}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();

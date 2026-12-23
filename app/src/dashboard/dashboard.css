@@ -222,6 +222,10 @@
   font-weight: 600;
   color: var(--tabstrip-tool-text);
 }
+/* The warning shape is the cue; the amber is for icons only (brand.css). */
+.dash-save.failed svg {
+  color: var(--tabstrip-tool-warn);
+}
 .dash-save-text {
   white-space: nowrap;
 }
