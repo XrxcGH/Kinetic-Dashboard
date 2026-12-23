@@ -3877,6 +3877,15 @@ async function main() {
   log(`report: ${path.join(OUT, 'report.md')}`);
 }
 
+// Puppeteer looks up a file picker's input on its own; when the page has already removed that input, the lookup rejects
+// where no step can catch it. Record it and go on (the step waiting for the picker reports its own timeout). Any other
+// unhandled rejection still ends the audit.
+process.on('unhandledRejection', (e) => {
+  const stack = String(e?.stack || e);
+  if (!/No node with given id/.test(stack) || !/onFileChooser/.test(stack)) throw e;
+  errors.push({ combo: '-', where: 'file picker', message: 'The file input was gone before Puppeteer could read it' });
+});
+
 main().then(() => process.exit(0), (e) => {
   console.error('[ui-audit] failed:', e);
   process.exit(1);
