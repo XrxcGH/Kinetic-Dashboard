@@ -37,7 +37,7 @@ after(() => tmp && fs.rmSync(tmp, { recursive: true, force: true }));
 const layout = (tab) => ({ version: 1, tabs: [{ id: 't1', name: tab, widgets: [] }] });
 
 /** This laptop: its layout files, what the app keeps in its own storage, and whether the disk refuses to write. */
-const laptop = (files) => ({ disk: new Map(Object.entries(files)), ls: new Map([['kinetic.layoutName', Object.keys(files)[0]]]), full: false, saves: 0, unreadable: [] });
+const laptop = (files) => ({ disk: new Map(Object.entries(files)), ls: new Map([['kinetic.layoutName', Object.keys(files)[0]]]), full: false, saves: 0, unreadable: [], flushed: [] });
 
 /** Lets everything that waits for an answer from the disk finish. */
 const settle = async () => {
@@ -73,6 +73,11 @@ async function start(t, pc) {
     remove: async (n) => {
       if (pc.locked === n) throw new Error(`Error invoking remote method 'layouts.remove': Error: ${n}.json could not be deleted: another program is using it, or access is denied.`);
       pc.disk.delete(n);
+    },
+    // What a crash right after this leaves of the waiting copy.
+    flushKept: async () => {
+      pc.flushed.push(JSON.parse(pc.ls.get('kinetic.layoutPending.Pit') ?? 'null')?.layout.tabs[0].name ?? null);
+      throw new Error('flush failed');
     },
   };
   g.kineticNative = { invoke: async (channel, ...args) => (channel.startsWith('layouts.') ? layouts[channel.slice(8)](...args) : null), on: () => () => {} };
@@ -125,6 +130,27 @@ test('a failed save stays unsaved, and is tried again, less and less often, unti
   const saved = pc.saves;
   await k.after(600_000);
   assert.equal(pc.saves, saved, 'and then it stops');
+});
+
+test('the waiting copy goes to disk each time it changes, and only then', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  k.edit('Saved');
+  await k.after(800);
+  assert.deepEqual(pc.flushed, [], 'no copy, nothing to write');
+  pc.full = true;
+  for (const name of ['N', 'Ne', 'New']) k.edit(name);
+  await k.after(800);
+  assert.deepEqual(pc.flushed, ['New']);
+  await k.after(5000);
+  await k.after(10_000);
+  assert.deepEqual([pc.saves, pc.flushed], [4, ['New']], 'new tries leave the same copy');
+  k.edit('Newer');
+  await k.after(800);
+  assert.deepEqual(pc.flushed, ['New', 'Newer']);
+  pc.full = false;
+  await k.after(60_000);
+  assert.deepEqual([onDisk(pc), pc.flushed], ['Newer', ['New', 'Newer', null]], 'a crash after the save does not bring the old copy back');
 });
 
 test('the next change saves right away, also while Kinetic waits to try again', async (t) => {

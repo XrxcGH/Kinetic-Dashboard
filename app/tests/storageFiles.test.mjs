@@ -36,7 +36,8 @@ before(async () => {
           b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'electron-stub' }));
           b.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
             contents: `const app = { getPath: () => globalThis.__kineticUserData };
-module.exports = new Proxy({ app }, { get: (t, k) => (k === '__esModule' ? false : k in t ? t[k] : {}) });`,
+const session = { defaultSession: { flushStorageData: () => void globalThis.__kineticFlushes++ } };
+module.exports = new Proxy({ app, session }, { get: (t, k) => (k === '__esModule' ? false : k in t ? t[k] : {}) });`,
             loader: 'js',
           }));
         },
@@ -71,6 +72,13 @@ test('a missing layout is null, and a saved one comes back', async () => {
   await S['layouts.save']('Default', layout('Mine'));
   assert.equal((await S['layouts.load']('Default')).tabs[0].name, 'Mine');
   assert.deepEqual(fs.readdirSync(dir), ['Default.json'], 'no temporary file is left');
+});
+
+test('flushKept puts the storage of the page on disk', async () => {
+  globalThis.__kineticFlushes = 0;
+  await S['layouts.flushKept']();
+  assert.equal(globalThis.__kineticFlushes, 1);
+  delete globalThis.__kineticFlushes;
 });
 
 test('a layout whose file is in use is not deleted, and says why', async (t) => {

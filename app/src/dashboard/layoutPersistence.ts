@@ -134,11 +134,29 @@ function readIndex(): { name: string; modified: number }[] {
 
 /** Writes the copy that the next start prefers (see LS_PENDING). */
 export function writePending(name: string, layout: DashboardLayout): boolean {
-  return writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }));
+  const text = JSON.stringify(layout);
+  // A new try to save the same layout changes nothing.
+  if (pendingText.get(name) === text && readLS(LS_PENDING + name)) return true;
+  if (!writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }))) return false;
+  pendingText.set(name, text);
+  flushPending();
+  return true;
 }
 
 export function clearPending(name: string) {
+  pendingText.delete(name);
+  if (!readLS(LS_PENDING + name)) return;
   removeLS(LS_PENDING + name);
+  // Else a crash could bring the old copy back, and the next start would save it over the newer file.
+  flushPending();
+}
+
+/** Per layout name: the layout in the waiting copy written last. */
+const pendingText = new Map<string, string>();
+
+/** A waiting copy changed: on disk now, so it survives a crash.  When that fails, Chromium writes it later as usual. */
+function flushPending() {
+  if (isElectron) void native.layouts.flushKept().catch(() => {});
 }
 
 /** A copy of `name` waits that is not on disk yet. */

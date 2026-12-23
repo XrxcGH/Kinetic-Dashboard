@@ -700,6 +700,8 @@ export interface KineticNativeApi {
     /** Atomic.  A file that load could not read is first kept under another name. */
     save(name: string, data: unknown): Promise<void>;
     remove(name: string): Promise<void>;
+    /** Puts the page's localStorage on disk now (Chromium can wait a minute), so a layout kept there survives a crash. */
+    flushKept(): Promise<void>;
   };
   recorder: {
     start(name?: string): Promise<{ file: string }>;

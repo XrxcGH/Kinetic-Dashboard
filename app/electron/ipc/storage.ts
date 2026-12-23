@@ -1,5 +1,5 @@
 // layouts.* and recorder.* channels: dashboard layouts (<userData>/layouts) and JSONL recordings (<userData>/recordings).
-import { app } from 'electron';
+import { app, session } from 'electron';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -171,6 +171,7 @@ export const storageHandlers = {
       });
     });
   },
+  'layouts.flushKept': () => session.defaultSession.flushStorageData(),
 
   'recorder.start': async (name) => {
     await stopRecording();
