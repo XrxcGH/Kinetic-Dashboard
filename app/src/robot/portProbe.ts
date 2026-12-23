@@ -54,9 +54,11 @@ export function parseAddress(text: string, defaultPort: number): ParsedAddress {
   return { host: t.slice(0, first).trim(), port: portPart(t.slice(first + 1), defaultPort) };
 }
 
-/** `text` without the scheme and the path of a web address. */
+/** `text` without the scheme and the path of a web address, and without 8080, the Robot Controller console's port. */
 function bareAddress(text: string): string {
-  return (text ?? '').trim().replace(/^(https?|wss?):\/\//i, '').replace(/\/.*$/, '').trim();
+  const t = (text ?? '').trim();
+  const bare = t.replace(/^(https?|wss?):\/\//i, '').replace(/\/.*$/, '').trim();
+  return bare === t ? bare : bare.replace(/:8080$/, '');
 }
 
 const HOST_LABEL = /^[\p{L}\p{N}_]([\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?$/u;

@@ -273,3 +273,9 @@ test('the shell and Settings use the port words', () => {
   assert.match(card, /state === 'RUNNING'/);
   assert.equal(SERVER_PORT_SAVED, 'Saved. Restart the robot app to use it.');
 });
+
+test('a pasted Robot Controller console address does not pin its port', () => {
+  assert.deepEqual(parseAddress('http://192.168.43.1:8080/?page=connection.html', 5810), { host: '192.168.43.1', port: null });
+  assert.deepEqual(parseAddress('192.168.43.1:8080', 5810), { host: '192.168.43.1', port: 8080 });
+  assert.deepEqual(parseAddress('http://robot.local:5900', 5810), { host: 'robot.local', port: 5900 });
+});
