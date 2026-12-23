@@ -585,6 +585,11 @@
   transition-duration: var(--dur-move, 220ms);
   transition-timing-function: var(--ease);
 }
+/* A tab that just opened shows its cards at their places (Grid.tsx `placed`). */
+.grid-wrap.is-placing .grid-rgl,
+.grid-wrap.is-placing .grid-rgl > .react-grid-item {
+  transition: none;
+}
 /* A grid size change moves every card at once: they glide, but their size snaps (no per-frame widget re-render). */
 .grid-wrap.is-relayout .grid-rgl > .react-grid-item {
   transition-property: transform;

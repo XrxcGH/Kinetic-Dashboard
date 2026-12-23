@@ -59,7 +59,9 @@ test('the page says it is an estimate and names the rules it used', () => {
   const page = read('src/pages/PracticePage.tsx');
   assert.ok(page.includes("'Practice estimate. Official scores come from the referees.'"));
   assert.match(page, /sourceLine\(pack\)/);
-  assert.match(page, /Competition mode is on \(R704 and R904\)/);
+  // the rule numbers come from the season rules
+  assert.match(page, /Competition mode is on\{ruleIds\.length \? ` \(\$\{listText\(ruleIds\)\}\)` : ''\}:/);
+  assert.doesNotMatch(page.replace(/^\s*(\/\/|\*).*$/gm, ''), /R\d{3}/);
 });
 
 test('the shot log reaches the scorer, and the sounds switch, Set up match, and Ready prepare audio from the click', () => {

@@ -29,6 +29,7 @@ before(async () => {
     `export { TrajectoryView, TRAJECTORY_DEFAULTS } from './src/widgets/special/TrajectoryWidget.tsx';`,
     `export { drawPoses } from './src/widgets/special/fieldRobots.ts';`,
     `export { newFrameState } from './src/widgets/special/fieldFrame.ts';`,
+    `export { readField } from './src/widgets/special/fieldReadout.ts';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   globalThis.sessionStorage = D.win.sessionStorage;
@@ -352,4 +353,20 @@ test('trajectory: results from an old distance are muted, and those from a typed
   assert.equal(muted(typed, '.sp-stats'), false);
   await live.unmount();
   await typed.unmount();
+});
+
+test('field: the spoken label gives no distance from Fused to a pose that is no longer live', async () => {
+  const sock = await start();
+  const topics = { poseTopics: ['Field/Robot'], posePair: null, truthTopic: '', compareTopic: '', errorTopics: [], routeTopics: [], pathTopics: [], fusedTopics: ['Field/Fused'] };
+  const full = () => M.readField({ frame: 'auto', fieldSize: 144 }, topics, M.newFrameState()).full;
+  await M.act(async () => {
+    const list = ['Field/Robot', 'Field/Fused'].map((name) => ({ name, type: 'double[]', writable: false }));
+    sock.deliver({ t: 'topics', topics: list });
+    sock.deliver({ t: 'values', ts: 2000, v: { 'Field/Robot': [70, 36, 0], 'Field/Fused': [72, 36, 0] } });
+  });
+  await wait(60);
+  assert.match(full(), /Fused: x .* 2\.0* in from /);
+  await goSilent();
+  assert.match(full(), /Fused: x /);
+  assert.doesNotMatch(full(), / in from /);
 });

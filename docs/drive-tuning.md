@@ -79,7 +79,7 @@ Kinetic reads your project, picks the library it found, and marks it **Detected*
 
 - **Drive**: **Mecanum** (four wheels, strafes), **X-drive** (omni wheels at 45°, strafes; with the Kinetic follower or **Measure only**), or **Tank** (left and right sides).
 - **Localizer**: drive motor encoders, two dead wheels (with the IMU), three dead wheels, goBILDA Pinpoint, SparkFun OTOS, OctoQuad, or your team's own localizer.
-- **The localizer uses the hub IMU for heading**: check it when it does.
+- **The localizer uses the hub IMU for heading**: Kinetic sets it for the localizer you pick. Change it when your code differs.
 - **What your code holds now** (open it to see the list): each value Kinetic can tune, with the value in your code and when a change takes effect.
 
 ### Pedro Pathing 2.x setup
