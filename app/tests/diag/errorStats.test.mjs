@@ -1,4 +1,4 @@
-// tuning/errorStats.ts: the Statistics view's math (PS3-AMENDMENT R25, K12-27). A known offset gives that mean, a sine
+// tuning/errorStats.ts: the Statistics view's math. A known offset gives that mean, a sine
 // error gives RMS A/√2, the angle wrap turns 179 against -179 into 2 degrees, samples in a Wi-Fi gap are left out, the
 // reference is held from its last sample, and the histogram counts sum to n. Synthetic series only.  Run: npm test.
 import { test } from 'node:test';

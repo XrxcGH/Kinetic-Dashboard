@@ -29,6 +29,7 @@ The robot library, from the repository root in PowerShell:
 
 ```powershell
 ./robot/test/run-tests.ps1            # the library's JUnit tests
+./robot/test/compile-ftc.ps1          # the whole library compiles against the FTC SDK, and its SDK checks pass
 ./robot/sim/run-sim-tests.ps1         # the simulator's tests
 ./robot/examples/check-examples.ps1   # the examples compile against the library
 ```

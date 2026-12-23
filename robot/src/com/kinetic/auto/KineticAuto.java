@@ -109,7 +109,7 @@ public final class KineticAuto {
     static final String T_ERR_ROT = "Kinetic/Auto/Error/Rotation";
     static final String T_ERR_DIST = "Kinetic/Auto/Error/Distance";
     static final String T_COMMANDS = "Kinetic/Auto/Commands";
-    /** Parallel to T_COMMANDS: each name's library; absent while every name is Kinetic's (C7). */
+    /** Parallel to T_COMMANDS: each name's library; absent while every name is Kinetic's. */
     static final String T_COMMAND_SOURCES = "Kinetic/Auto/CommandSources";
     static final String T_AUTOS = "Kinetic/Auto/Autos";
     static final String T_WARNINGS = "Kinetic/Auto/Warnings";

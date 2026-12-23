@@ -10,21 +10,21 @@
 //   slide along the axis. `poseComponents` chains them: a component that rides on a parent moves with it (parent first,
 //   then its own motion), so an arm on a turret turns with the turret. A parent that is missing or makes a loop is left
 //   out (shared/robot3d.ts `componentParentLoop`), and the component rides on the robot.
-// - Smooth live motion (K12-04): an off-by-default setting that eases each component toward its newest live value
+// - Smooth live motion: an off-by-default setting that eases each component toward its newest live value
 //   (`ComponentSmoother`, an exponential approach with a `SMOOTH_TIME_MS` time constant). It never runs in a replay,
 //   which shows each recorded value as it is (sample and hold, as AdvantageScope does). It smooths components only, not
-//   the robot pose (decided, S5).
+//   the robot pose (decided).
 // - Apply: `ComponentRig` moves the model's nodes in the 3D view. A component moves the nodes named by its parts (a GLB
 //   node per part, or the one node shared/cad/glbWrite.ts writes per component, found by its `kineticComponent` extra).
 //   The nodes live in the GLB's own space (meters, under the model frame's alignment matrix), so the robot-frame motion
 //   is carried into that space for each node. It reads and writes only `matrix.elements`, names, and `userData`, so it
 //   works on three.js objects and on plain test objects alike.
-// - At a limit (K12-03, r3-comp2): a component held at its `min` or `max` is tinted (`LIMIT_TINT`) in the 3D view, and the
+// - At a limit (r3-comp2): a component held at its `min` or `max` is tinted (`LIMIT_TINT`) in the 3D view, and the
 //   panel says which limit in words, so the tint is never the only sign.
 // - Target ghost (K12-02 fold, r3-comp2): a component with an optional `targetTopic` (a key the file may carry; read with
 //   `componentTargetTopic`) also draws a see-through copy of its parts at the target value, next to the measured one. The
 //   target value goes through the same scale, offset, and limits as `topic`. It rides on the measured parents.
-// - POIs on a component (K12-25, QB-G5 3D part, r3-comp2): `posedPoi(poi, components, read, tSec)` places a POI that
+// - POIs on a component (QB-G5 3D part, r3-comp2): `posedPoi(poi, components, read, tSec)` places a POI that
 //   rides on a component (`Poi.component`) where that component holds it at a time, for the camera check and the Robot
 //   camera view. In the 3D view, the rig publishes its poses on the model frame (`COMPONENT_POSES_KEY`) and moves the
 //   scene's follower groups (`FOLLOWERS_KEY`, poiObjects.ts), so the points, rays, and view cones move with the parts.

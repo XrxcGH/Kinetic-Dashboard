@@ -1,4 +1,4 @@
-// Drive Tuning Confirm model (item 7 plan S11d, item 10 S46; DRIVE-TUNING-SPEC §3.7, §5.7): the checklist (updated on
+// Drive Tuning Confirm model: the checklist (updated on
 // the robot, written to the code, deployed), the validation paths each follower takes (the path picker), each
 // validation run's metrics from its testResult values, and the before and after table.  "Before" is the last run of a
 // path and follower made before the latest apply; "after" the last one made since.
@@ -16,7 +16,8 @@
 import type { ValidationRun } from '../../tuning/drive/order.ts';
 import { validationRuns } from '../../tuning/drive/order.ts';
 import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
-import { column, fmtValue, type TestRun } from './analyze.ts';
+import type { TestRun } from './analysisTypes.ts';
+import { column, fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ checklist
 
@@ -166,7 +167,7 @@ export interface HoldMetrics {
 
 export interface ValidationMetrics {
   run: ValidationRun;
-  /** Who drove it (absent in records kept before item 10 S46: the Kinetic follower). */
+  /** Who drove it (absent in older records: the Kinetic follower). */
   follower?: ValidationFollower;
   peakAlongIn: number;
   rmsAlongIn: number;
@@ -374,7 +375,7 @@ const M = {
   holdHeading: { label: 'Largest heading change', units: 'deg', get: (m) => nz(m.hold?.peakHeadingDeg) },
 } satisfies Record<string, Metric>;
 
-/** The six rows every path run had before item 10 S46 (compareRows). */
+/** The six rows every path run has (compareRows). */
 const BASE_ROWS: Metric[] = [M.rmsAlong, M.peakAlong, M.rmsCross, M.peakCross, M.rmsHeading, M.peakHeading];
 
 /** The rows of a path's table (§3.7 metrics: end pose error, cross-track, overshoot, settling time, and duration). */

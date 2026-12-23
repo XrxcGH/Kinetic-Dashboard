@@ -37,11 +37,11 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Foreign, Ivy, and NextFTC 1 command bridges (INTEROP-SPEC §4.8, item 10 S12): direct mode runs the lifecycle and
+ * Foreign, Ivy, and NextFTC 1 command bridges: direct mode runs the lifecycle and
  * never touches a scheduler, interrupting it calls {@code end(true)}; proxy mode schedules, waits for
  * {@code isScheduled()} to turn false, cancels on interrupt, and survives a scheduler that throws; Ivy both ways;
  * {@code toIvy}'s proxy and its defaults; unknown shapes; names; foreign named commands with suppliers; and the
- * {@code Kinetic/Auto/CommandSources} topic (C7).
+ * {@code Kinetic/Auto/CommandSources} topic.
  */
 public class KineticForeignCommandsTest {
     private static final String SOURCES_TOPIC = "Kinetic/Auto/CommandSources";
@@ -516,7 +516,7 @@ public class KineticForeignCommandsTest {
         assertEquals("kinetic", KineticNamedCommands.sourceOf(KineticCommands.Instant.class));
     }
 
-    // ------------------------------------------------------------------------------------------------ the topic (C7)
+    // ------------------------------------------------------------------------------------------------ the topic
 
     private void configureRunner() throws Exception {
         dir = Files.createTempDirectory("kinetic-foreign").toFile();

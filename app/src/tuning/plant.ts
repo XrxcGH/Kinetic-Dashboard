@@ -1,4 +1,4 @@
-// The Model check of the Recording viewer (MECHANISM-TOOLS-SPEC §4.4.6; plan item 10 S27): does a mechanism's measured
+// The Model check of the Recording viewer: does a mechanism's measured
 // model (the kS, kV, kA, and kG that "Measure automatically" wrote) still describe how it moved in a recording?
 //
 //   Velocity plants (flywheel, roller): the recorded applied volts are replayed through the model from the first

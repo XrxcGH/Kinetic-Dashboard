@@ -145,7 +145,9 @@ test('the Hardware page lists the types in the same order with the same titles',
   assert.equal(DEVICE_TYPE_ORDER.at(-1), 'Other');
   for (const t of DEVICE_TYPE_ORDER) assert.ok(DEVICE_TYPE_LABEL[t], `${t} has a title`);
   const page = readFileSync(new URL('../src/pages/HardwarePage.tsx', import.meta.url), 'utf8');
-  assert.match(page, /DEVICE_TYPE_LABEL as TYPE_LABEL, DEVICE_TYPE_ORDER as TYPE_ORDER, deviceReportText \} from '\.\/hardware\/deviceReport'/);
+  assert.match(page, /import \{ deviceReportText \} from '\.\/hardware\/deviceReport'/);
+  const table = readFileSync(new URL('../src/pages/hardware/DevicesTable.tsx', import.meta.url), 'utf8');
+  assert.match(table, /DEVICE_TYPE_LABEL as TYPE_LABEL, DEVICE_TYPE_ORDER as TYPE_ORDER \} from '\.\/deviceReport'/);
 });
 
 test('nothing about one team: no team numbers or names in the module or its text', () => {

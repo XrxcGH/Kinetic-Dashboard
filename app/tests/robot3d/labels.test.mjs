@@ -1,8 +1,8 @@
-// The 3D view's DOM labels (item 8 plan S14, C14): app/src/field/3d/labels.ts. Projection against hand-computed
+// The 3D view's DOM labels: app/src/field/3d/labels.ts. Projection against hand-computed
 // values and against three.js's own camera matrices, labels behind the camera hidden, and no two placed label boxes
-// overlapping when laid out with the real field/fieldView.ts Placer and readableInk. fieldView.ts draws on a DOM canvas
-// and reads import.meta.env, so node cannot import it: the Placer class, its helpers, and readableInk are taken from
-// the file's text, the types stripped (node:module stripTypeScriptTypes), and run (the tests/targetLegend.test.mjs way).
+// overlapping when laid out with the real field/placer.ts Placer and field/fieldInk.ts readableInk. placer.ts reads
+// import.meta.env, so node cannot import it: the Placer class and its helpers are taken from the file's text,
+// the types stripped (node:module stripTypeScriptTypes), and run (the tests/targetLegend.test.mjs way).
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,33 +15,32 @@ import {
   boxesOverlap, candidatesAround, layoutLabels, lookAtViewMatrix, mat4Mul, perspectiveMatrix, placedKey, poseLabels, POSE_LABEL_LIFT_IN,
   POSE_LABEL_PRIO, projectPoint, viewProjection,
 } from '../../src/field/3d/labels.ts';
+import { readableInk } from '../../src/field/fieldInk.ts';
 import { WORLD_PER_INCH } from '../../src/field/3d/sceneFrame.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const VIEW = readFileSync(join(here, '..', '..', 'src', 'field', 'fieldView.ts'), 'utf8').replace(/\r\n/g, '\n');
+const PLACER = readFileSync(join(here, '..', '..', 'src', 'field', 'placer.ts'), 'utf8').replace(/\r\n/g, '\n');
 
-/** The Placer class (with the obstacle helpers it uses) and readableInk from fieldView.ts, as runnable JS. */
+/** The Placer class (with the obstacle helpers it uses) from placer.ts, as runnable JS. */
 function loadPlacer() {
   const between = (from, to) => {
-    const a = VIEW.indexOf(from);
-    const b = VIEW.indexOf(to, a);
-    assert.ok(a >= 0 && b > a, `fieldView.ts has ${from.slice(0, 30)}`);
-    return VIEW.slice(a, b);
+    const a = PLACER.indexOf(from);
+    const b = PLACER.indexOf(to, a);
+    assert.ok(a >= 0 && b > a, `placer.ts has ${from.slice(0, 30)}`);
+    return PLACER.slice(a, b);
   };
-  const cls = VIEW.slice(VIEW.indexOf('export class Placer'), VIEW.indexOf('\n}\n', VIEW.indexOf('export class Placer')) + 3);
+  const cls = PLACER.slice(PLACER.indexOf('export class Placer'), PLACER.indexOf('\n}\n', PLACER.indexOf('export class Placer')) + 3);
   const text = [
-    between('const OB_BOX = 0;', '/** A candidate list'),
-    between('/** Dev builds keep the placed labels', 'export class Placer'),
+    between('const OB_BOX = 0;', 'export class Placer'),
     cls,
-    between('export function rgbOf(', '// ----'),
   ]
     .join('\n')
     .replace(/import\.meta\.env\.DEV/g, 'false')
     .replace(/^export /gm, '');
-  return new Function(`${stripTypeScriptTypes(text)}\nreturn { Placer, readableInk };`)();
+  return new Function(`${stripTypeScriptTypes(text)}\nreturn Placer;`)();
 }
 
-const { Placer, readableInk } = loadPlacer();
+const Placer = loadPlacer();
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
 /** A 90 degree camera at (0, 0, 5) looking at the origin, square view. */

@@ -15,8 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * A season pack ({@code kinetic.season/1}, the app's {@code app/shared/seasons/*.season.json}) as the simulator reads it
- * (plan item 10 S52, PRACTICE-MATCH-SPEC §5): the periods (the AUTO seconds), the staging (the preload and the pieces
+ * A season pack ({@code kinetic.season/1}, the app's {@code app/shared/seasons/*.season.json}) as the simulator reads it:
+ * the periods (the AUTO seconds), the staging (the preload and the pieces
  * that start in zones), the possession limit (the first rule with a {@code possession} check, G407 in BIOBUZZ), and the
  * two tip params of the demo CELL model, {@code tipThreshold} and {@code firstTipLaunches}.
  * <p>

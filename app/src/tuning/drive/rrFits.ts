@@ -1,4 +1,4 @@
-// Road Runner 1.0 fits (DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD, RAMP_LATERAL, RAMP_ANGULAR, FF_CHECK; §3.6). These compute
+// Road Runner 1.0 fits (RAMP_LATERAL, RAMP_ANGULAR, FF_CHECK). These compute
 // the values RR's own tuning pages compute (except the dead-wheel track width, which follows RR's kinematics; below),
 // so a written number means what RR expects, with Kinetic's checks (R², residuals, 3-sigma flags, box exclusion) from
 // the shared fitter. Written for Kinetic from the math described in Run C and the road-runner-ftc v0.1.25 tuning page
@@ -483,11 +483,11 @@ export function angularRampDeadWheels(
 export type RrDeadWheelLocalizer = 'twoDeadWheel' | 'threeDeadWheel' | 'pinpoint';
 
 /**
- * Map wheel-position fits to RR's Params fields (§3.8): TwoDeadWheelLocalizer and PinpointLocalizer → parYTicks and
+ * Map wheel-position fits to RR's Params fields: TwoDeadWheelLocalizer and PinpointLocalizer → parYTicks and
  * perpXTicks; ThreeDeadWheelLocalizer → par0YTicks, par1YTicks, and perpXTicks. Missing wheels are left out.
  * Each field is the fit's slope (RR's dead-wheel localizers read a parallel pod as vx + parYTicks·ω), except the
  * Pinpoint's parYTicks: PinpointLocalizer passes it to GoBildaPinpointDriver.setOffsets as the X pod offset, which goBILDA
- * documents as left of center positive, so it is −slope (the same rule as analyze.ts analyzeRampAngular).
+ * documents as left of center positive, so it is −slope (the same rule as analyzeRamp.ts analyzeRampAngular).
  */
 export function rrWheelPositionFields(
   localizer: RrDeadWheelLocalizer,
@@ -513,7 +513,7 @@ export interface SpinAxisCheck {
 }
 
 /**
- * IMU orientation check on a counter-clockwise spin (§3.2): the dominant axis must be +z. Unlike RR's page (whose
+ * IMU orientation check on a counter-clockwise spin: the dominant axis must be +z. Unlike RR's page (whose
  * negative-rotation branch never runs), a negative z is reported as "reversed z" in words.
  */
 export function checkSpinAxis(rates: { x: ArrayLike<number>; y: ArrayLike<number>; z: ArrayLike<number> }): SpinAxisCheck {
@@ -567,7 +567,7 @@ export interface KaFitResult extends LineFit {
   residual: number[];
 }
 
-/** FF_CHECK automatic kA (Kinetic addition, §3.5): residual voltage against reference acceleration, through the origin. */
+/** FF_CHECK automatic kA (Kinetic addition): residual voltage against reference acceleration, through the origin. */
 export function feedforwardKaFit(inputs: KaFitInputs): KaFitResult {
   const n = inputs.vRef.length;
   if (inputs.aRef.length !== n || inputs.applied.length !== n) {

@@ -1,4 +1,4 @@
-// Tests for OCTOQUAD (item 11 S43, D15c; DRIVE-TUNING-SPEC §3.5): the analysis of a synthetic result (each pod's
+// Tests for OCTOQUAD: the analysis of a synthetic result (each pod's
 // direction and ticks per inch from a push forward and a push to the left, through push.ts podPush), the Pedro 3 order
 // for the OctoQuad localizer (a real, optional step, no longer "later"), the Run step entry (a hand test), and the
 // pedro3 OctoQuadConfig targets still at phase 3, so the result is shown without a writable value.  Synthetic values
@@ -8,15 +8,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NO_TARGET_NOTE } from '../../src/pages/drivetuning/analysisHelpers.ts';
 import {
-  analyzeRun,
-  NO_TARGET_NOTE,
   OCTOQUAD_CROSS_LIMIT,
   OCTOQUAD_DIRECTION_NOTE,
   OCTOQUAD_NOT_HUB_TESTED,
   OCTOQUAD_READ_ONLY_NOTE,
   octoQuadPods,
-} from '../../src/pages/drivetuning/analyze.ts';
+} from '../../src/pages/drivetuning/analyzeOctoQuad.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { isPowered, spaceText, TEST_INFO, testParams, variantsFor } from '../../src/pages/drivetuning/testPlan.ts';
 import { gateSteps, TEST_LABELS, testOrder } from '../../src/tuning/drive/order.ts';
 import { GOBILDA_POD_TICKS_PER_IN } from '../../src/tuning/drive/push.ts';

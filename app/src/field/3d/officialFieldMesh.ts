@@ -1,4 +1,4 @@
-// FIRST's official field CAD in the 3D view (Robot 3D, item 8 S29, ROBOT3D-SPEC §3c). The user imports it on this
+// FIRST's official field CAD in the 3D view (Robot 3D). The user imports it on this
 // computer (pages/field3d/OfficialFieldDialog.tsx, cad.importOfficialField); the main process keeps the GLB in
 // <userData>/field-cad (electron/cad/officialField.ts). Kinetic never ships it: until the user imports it and turns it
 // on, the view draws Kinetic's own field (fieldMesh.ts).
@@ -15,13 +15,13 @@
 //   +Y up, +Z toward the audience). `officialGlbToWorldMatrix` scales it to inches, maps it to Pedro with the preset's
 //   officialCad map (fieldModel.ts officialCadToPedro: px = X + H, py = H - Z, pz = Y), and then to the world
 //   (sceneFrame.ts pedroToWorldMatrix).
-// - A local glTF field (QB-G43): the user may import their own .glb or .gltf in place of the official CAD. It keeps its
+// - A local glTF field: the user may import their own .glb or .gltf in place of the official CAD. It keeps its
 //   named nodes, so field components (fieldComponents.ts) can move them, and its sidecar (field3d.local.json, or
 //   <model>.field3d.json, next to the model) lists them. The renderer copies the model into the same <userData>/field-cad
 //   (`local-field-<presetId>.glb`, a .gltf packed into one GLB with its buffers and images, and a `.json` that records it), so
 //   it is never in a project, a repository, an export, or a log. Importing one kind clears the other: a preset shows one
 //   field model. Placement is the official GLB's frame, in the sidecar's `modelUnits` (meters by default).
-// - Omit game pieces (QB-G45): at import the user may give a name pattern; model nodes whose names contain any of its
+// - Omit game pieces: at import the user may give a name pattern; model nodes whose names contain any of its
 //   comma-separated words (`*` matches any text, case ignored) are hidden. Field components and the nodes above them are
 //   never hidden.
 //
@@ -107,7 +107,7 @@ export interface OfficialFieldPresetState {
   load: OfficialFieldLoad;
   /** A plain line for the dialog ('' when all is well). */
   message: string;
-  /** The local glTF field (QB-G43), or null; it is drawn in place of the official import. */
+  /** The local glTF field, or null; it is drawn in place of the official import. */
   local: LocalFieldInfo | null;
   /** Parts the omit pattern hid in the model drawn last. */
   omitted: number;
@@ -130,7 +130,7 @@ export interface LocalFieldInfo {
   /** The sidecar found next to the model at import ('' for none), and its contents then (used if it is gone later). */
   sidecarPath: string;
   sidecar: unknown;
-  /** The omit pattern (QB-G45). */
+  /** The omit pattern. */
   omit: string;
 }
 
@@ -217,7 +217,7 @@ export async function refreshOfficialFieldInfo(presetId: string): Promise<Offici
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The local glTF field (QB-G43): import, info, clear (renderer side, through the fs bridge)
+// The local glTF field: import, info, clear (renderer side, through the fs bridge)
 // ---------------------------------------------------------------------------------------------------------------
 
 /** The local field's file names: the model copy (by kind) and the .json that records it. */
@@ -432,7 +432,7 @@ async function findSidecar(modelPath: string): Promise<{ path: string; raw: unkn
 }
 
 /**
- * Imports a local .glb or .gltf for a preset (QB-G43): checks it reads, copies it into <userData>/field-cad with its
+ * Imports a local .glb or .gltf for a preset: checks it reads, copies it into <userData>/field-cad with its
  * sidecar's contents and the omit pattern, and clears the preset's official import (one field model per preset).
  * Throws a plain sentence when it cannot.
  */
@@ -575,7 +575,7 @@ async function parseGltf(data: Uint8Array) {
 }
 
 /**
- * A matcher for the omit pattern (QB-G45): comma-separated words, each matched anywhere in a node name, `*` for any
+ * A matcher for the omit pattern: comma-separated words, each matched anywhere in a node name, `*` for any
  * text, case ignored. Null for an empty pattern.
  */
 export function omitMatcher(pattern: string): ((name: string) => boolean) | null {
@@ -608,7 +608,7 @@ export function omitNodes(root: Object3D, pattern: string, keep: ReadonlySet<unk
 export interface FieldObjectOptions {
   /** The model's length unit (the official import is meters). */
   units?: LengthUnits;
-  /** The omit pattern (QB-G45). */
+  /** The omit pattern. */
   omit?: string;
   /** With a preset id, the field components of that preset move in the model (fieldComponents.ts). */
   presetId?: string;

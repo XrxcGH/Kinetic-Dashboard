@@ -1,4 +1,4 @@
-// The 3D Field page's side panels (item 8 plan S14, and the ⚠A rule of PARALLEL-SCHEDULE-2 §1.3): an append-only
+// The 3D Field page's side panels (and the ⚠A rule of PARALLEL-SCHEDULE-2 §1.3): an append-only
 // registry. The page shows the Robot model card first (the box or the demo robot, built into the view), then these
 // panels in order. A later step adds its panel with ONE line at the end of FIELD3D_PANELS, one entry per line, and
 // edits no other line: 8 S15 Import CAD (r3-import), then 8 S17 points of interest, and on.

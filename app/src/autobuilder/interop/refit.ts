@@ -1,9 +1,9 @@
-// Least-squares cubic Bezier fitting of sampled points (item 11 S3; INTEROP-SPEC §6.7; item 11 plan C2).  The Choreo
+// Least-squares cubic Bezier fitting of sampled points.  The Choreo
 // importer (choreo.ts) uses it twice: "sampled" keeps anchors on the trajectory's own samples (walked forward, each
 // segment as long as it stays within the tolerance) and locks every waypoint; "re-fit" places as few anchors as it can
 // (recursive splitting at the worst sample, Schneider's method, or the forward walk when that needs fewer) so the path
 // is editable.  refitPath turns a sampled
-// .kpath into an editable one later ("Make editable (re-fit)", item 11 S5).  Both report the largest distance between
+// .kpath into an editable one later ("Make editable (re-fit)").  Both report the largest distance between
 // a sample and the fitted curve.  Pure: no DOM, no I/O (node --test runs it by type stripping, so erasable TypeScript
 // only).
 //
@@ -448,7 +448,7 @@ export function waypointsOf(segments: readonly BezierControls[], locked = false,
 // ------------------------------------------------------------------------------------------------ re-fit a .kpath
 
 /**
- * Where an imported path came from (item 11 plan C2), kept as `source` in the .kpath.  `sampled: true` marks a
+ * Where an imported path came from, kept as `source` in the .kpath.  `sampled: true` marks a
  * read-only sampled path: the editor refuses edits and offers "Make editable (re-fit)".
  */
 export interface PathSource {

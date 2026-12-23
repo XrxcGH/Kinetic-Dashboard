@@ -13,6 +13,7 @@
 import { useId, useMemo, useState } from 'react';
 import { extractSeries, type ParsedRecording } from './recording';
 import { RecordingPlot } from './RecordingPlot';
+import { holdRules } from './holdLine';
 import { Icon } from '../../components/icons';
 import { MARK_KIND_COLORS, MARK_KIND_PRIORITY, type MarkPlotData, type PlotMark } from '../../robot/events';
 import type { Series } from '../../robot/history';
@@ -447,6 +448,7 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
       names: [mech.goal ?? mech.setpoint, mech.measured],
       labels: [`Setpoint${unitsText}`, `Measured${unitsText}`],
       marks: { marks, bands: [] } as MarkPlotData,
+      hold: holdRules(rec, [mech.setpoint, mech.measured]).map((r) => r && { ...r, until: run.end }),
     };
   }, [rec, mech, run, u]);
 
@@ -510,7 +512,7 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
       </div>
       {plot && (
         <div className="rec-plot-wrap" style={{ height: 240, minHeight: 240 }}>
-          <RecordingPlot times={plot.times} columns={plot.columns} names={plot.names} labels={plot.labels} marks={plot.marks} />
+          <RecordingPlot times={plot.times} columns={plot.columns} names={plot.names} labels={plot.labels} marks={plot.marks} hold={plot.hold} />
         </div>
       )}
       {data.measured.t.length === 0 && <p className="hint" style={{ margin: 0 }}>The measured topic has no numeric samples.</p>}
@@ -537,7 +539,12 @@ function CompareRuns({ rec, mech, steps, data }: { rec: ParsedRecording; mech: S
     setSaid(`${next.length} ${next.length === 1 ? 'run' : 'runs'} picked.`);
   };
 
-  const overlay = useMemo(() => (chosen.length >= 2 ? overlayRuns(chosen, data.measured) : null), [chosen, data]);
+  const overlay = useMemo(() => {
+    if (chosen.length < 2) return null;
+    const [rule] = holdRules(rec, [mech.measured]);
+    const hold = chosen.map((r) => rule && { until: Math.min(r.end - r.at, OVERLAY_MAX_S), ends: rule.ends.map((e) => e - r.at) });
+    return { ...overlayRuns(chosen, data.measured), hold };
+  }, [rec, mech, chosen, data]);
   const rows = useMemo(() => (chosen.length >= 2 ? compareRows(chosen, mech.units) : []), [chosen, mech.units]);
   const u = mech.units;
 
@@ -590,6 +597,7 @@ function CompareRuns({ rec, mech, steps, data }: { rec: ParsedRecording; mech: S
                   <RecordingPlot
                     times={overlay.times}
                     columns={overlay.columns}
+                    hold={overlay.hold}
                     names={chosen.map((r) => r.id)}
                     labels={chosen.map((r) => (align === 'step' ? `${labelOf(r)}, % of step` : `${labelOf(r)}${u ? ` (${u})` : ''}`))}
                   />

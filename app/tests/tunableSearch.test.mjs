@@ -1,4 +1,4 @@
-// Unit tests for src/components/tunables/search.ts (DEFAULT-TABS-SPEC U6): the tunable search shared by the Tunables
+// Unit tests for src/components/tunables/search.ts: the tunable search shared by the Tunables
 // page and the dashboard Tunables card.  Every id, type, and doc term that matched before still matches; label, units,
 // role, and description terms now match; the Modified, Saved, and Read-only filters are unchanged.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)

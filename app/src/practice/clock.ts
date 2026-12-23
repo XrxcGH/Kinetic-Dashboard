@@ -1,4 +1,4 @@
-// The practice match clock (PRACTICE-MATCH-SPEC 4.6, item 7b plan S5): a pure state machine
+// The practice match clock: a pure state machine
 //
 //   ready -> auto -> transition -> teleop -> ended
 //
@@ -82,7 +82,7 @@ export interface StartOptions {
   matchId: string;
   /** The AUTONOMOUS OpMode that started it (Follow the robot). */
   opMode?: string | null;
-  /** The robot's `autoTransition` for that OpMode, when its OpMode list carries one (INTEROP-SPEC). */
+  /** The robot's `autoTransition` for that OpMode, when its OpMode list carries one. */
   autoTransition?: string | null;
   /** A manual start ("Go"): an Autonomous OpMode that started before it (practice/matchFlow.ts), marked as early. */
   earlyAuto?: { name: string; lt: number } | null;
@@ -444,7 +444,7 @@ export function cueLeftText(cue: TimingCue): string {
 }
 
 /**
- * The recording mark of a clock event (PRACTICE-MATCH-SPEC 4.9): phase changes and the end as `practice` phase marks
+ * The recording mark of a clock event: phase changes and the end as `practice` phase marks
  * (they make the replay's phase bands), the start and a TELEOP OpMode start as plain `practice` marks, and cues as
  * `cue` marks.
  */

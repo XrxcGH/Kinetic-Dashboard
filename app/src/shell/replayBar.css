@@ -1,5 +1,5 @@
 /* Replay bar (shell/ReplayBar.tsx): the floating rounded card at the bottom of the main area while a recording
-   replays, with its range and zoom controls (item 8 S28).  Tokens only, each with a fallback.  The REC dot (.rec-dot) is global, in styles/theme.css. */
+   replays, with its range and zoom controls.  Tokens only, each with a fallback.  The REC dot (.rec-dot) is global, in styles/theme.css. */
 
 /* ---------------------------------------------------------------- replay bar (a floating rounded card) */
 .replay-bar {
@@ -67,7 +67,7 @@
   grid-template-columns: minmax(0, 1fr);
   row-gap: 3px;
 }
-/* Range and zoom (item 8 S28): the scrubber row holds the selected range's band over the scrubber, inset like the
+/* Range and zoom: the scrubber row holds the selected range's band over the scrubber, inset like the
    phase bands so both line up with the thumb's travel.  While a Shift-drag selects, the track shows a resize cursor. */
 .replay-track.selecting,
 .replay-track.selecting .replay-scrub {
@@ -294,7 +294,7 @@
   }
 }
 
-/* Phase jumps (G47): Auto, TeleOp, and Endgame, beside the phase chip; a phase the recording lacks is disabled. */
+/* Phase jumps: Auto, TeleOp, and Endgame, beside the phase chip; a phase the recording lacks is disabled. */
 .replay-jumps {
   flex: none;
 }

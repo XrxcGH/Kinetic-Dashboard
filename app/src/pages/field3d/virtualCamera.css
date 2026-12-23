@@ -1,4 +1,4 @@
-/* 3D Field page, Camera view panel (item 8 plan S21; VirtualCameraView.tsx). Theme tokens only, so both modes and custom
+/* 3D Field page, Camera view panel (VirtualCameraView.tsx). Theme tokens only, so both modes and custom
    theme colors follow. The picture keeps the camera point's aspect at the side column's width; the feed, the 3D view,
    and the outlines stack in it at the same size, so a pixel of one is a pixel of the others. Every message wraps (never
    clipped); states are an icon and words, never color alone. */

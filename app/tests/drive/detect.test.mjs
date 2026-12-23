@@ -1,4 +1,4 @@
-// Tests for src/tuning/drive/detect.ts (DRIVE-TUNING-SPEC §3.1 profile detection, anchors for the target maps).
+// Tests for src/tuning/drive/detect.ts (anchors for the target maps).
 // Synthetic projects only (generic package names; no team code).  Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

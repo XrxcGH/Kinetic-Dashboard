@@ -1,4 +1,4 @@
-// The robot in the 3D field (ROBOT3D-SPEC §3, the robot box and model rows; item 8 plan S12, C8, C11): the team's
+// The robot in the 3D field (the robot box and model rows): the team's
 // imported model when there is one, else a box from the robot configuration.
 //
 // - Model: the optimized GLB from the import (`shared/cad/glbWrite.ts`: meters, `EXT_meshopt_compression` and
@@ -327,7 +327,7 @@ export interface RobotModelSource {
 }
 
 /**
- * The meshopt decoder robot GLBs are read with (item 8 C8; S3W14 amendment W14-d): meshoptimizer's own pure JavaScript
+ * The meshopt decoder robot GLBs are read with (S3W14 amendment W14-d): meshoptimizer's own pure JavaScript
  * decoder (`meshopt_decoder_reference.js`, the same package and license, MIT), a drop-in for its WebAssembly
  * `MeshoptDecoder` with the same interface and the same bytes out (`tests/robot3d/demoDecode.test.mjs`,
  * `robotMeshDecode.test.mjs`). The WebAssembly one cannot run in the app: the renderer's Content-Security-Policy has no

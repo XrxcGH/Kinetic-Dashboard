@@ -44,7 +44,7 @@ public interface TestHandler {
      */
     String opModeName();
 
-    /** The hubs the handler's power guard reads (DIAGNOSTICS-SPEC §3.4), or null when it has none (no trips then). */
+    /** The hubs the handler's power guard reads, or null when it has none (no trips then). */
     HubReader hubReader();
 
     /** True while a test runs (KineticCore refuses a test for another target kind then). */

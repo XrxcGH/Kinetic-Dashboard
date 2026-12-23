@@ -1,4 +1,4 @@
-// The Calibrate, Check, and Tune steps' robot tests (item 7a plan A3c; MECHANISM-TOOLS-SPEC §3.6, §4.1, §4.3, §8.3):
+// The Calibrate, Check, and Tune steps' robot tests:
 // the testStart params, reading each test's result, the calibration from the marks, the direction verdict, the kS and kV
 // estimates, the setType carry-over of the motor details, physics.motorOther, and text checks of the step files (STOP by
 // button, Esc, or releasing the hold, never Space; per-keystroke edits end their gesture on blur).  Run: npm test.

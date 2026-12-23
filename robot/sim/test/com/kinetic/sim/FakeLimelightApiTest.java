@@ -25,7 +25,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The simulator's fake Limelight REST server (plan item 7c S9): every endpoint Kinetic's proxy allows, answered on
+ * The simulator's fake Limelight REST server: every endpoint Kinetic's proxy allows, answered on
  * 127.0.0.1 and an ephemeral port, directly and through Kinetic's port; pipeline-switch changing what the sim publishes
  * as Limelight/pipeline; and results built from what the sim saw. Run by robot/sim/run-sim-tests.ps1 (or .sh).
  */

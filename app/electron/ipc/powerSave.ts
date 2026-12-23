@@ -1,4 +1,4 @@
-// powerSaveBlocker.* channels (SOLO-TESTING-SPEC §2.8, Phase B; PS3-AMENDMENT R08): keep the display awake while a
+// powerSaveBlocker.* channels (Phase B): keep the display awake while a
 // test run view is open, next to the renderer's navigator.wakeLock.  The bookkeeping and the argument checks are in
 // ../lib/powerSave.ts.  Every blocker is released when the app page reloads, its renderer is gone, or the window
 // closes, so a page that never called stop cannot keep the laptop awake.

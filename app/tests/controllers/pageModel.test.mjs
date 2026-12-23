@@ -1,4 +1,4 @@
-// Controllers page helpers (CONTROLLERS-SPEC sections 4.1, 4.2, 5.1, 6.1, and 6.4): the remembered page state, which
+// Controllers page helpers (4.2, 5.1, 6.1, and 6.4): the remembered page state, which
 // source is shown, the laptop pad slots, where an edit lands, scan hits as unconfirmed guesses, the table's source
 // badge, and the roving focus keys of the callouts and the compact list.  Run: npm test.
 import { test } from 'node:test';

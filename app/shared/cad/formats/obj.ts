@@ -1,5 +1,5 @@
 /**
- * Wavefront OBJ reader with MTL colors (ROBOT3D-SPEC §1, item 8 S5).
+ * Wavefront OBJ reader with MTL colors.
  *
  * One part per object or group (`o`, `g`) and material (`usemtl`); a group name wins over its object's name. Faces with
  * more than three corners are split into a fan; negative (relative) indices work. Texture coordinates, normals, lines,

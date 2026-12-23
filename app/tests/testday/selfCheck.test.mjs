@@ -1,4 +1,4 @@
-// The "Pre-match self-check" starter (DIAGNOSTICS-SPEC §4.8; item 11 S16): the generated Markdown (the auto-checked steps
+// The "Pre-match self-check" starter: the generated Markdown (the auto-checked steps
 // in the §4.8 order, each with a known check id, the Driver Station and robot steps, and last the competition mode step),
 // that parse.ts reads it cleanly and Test Day's suggestions find every check, that it names no team, robot, OpMode, or
 // device, its STARTERS entry and file, and the page wiring (the starter picker and the Open competition mode button),

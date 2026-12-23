@@ -22,7 +22,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The Phase 2 flywheel and roller tests (MECHANISM-TOOLS-SPEC §3.6, §4.7.1, §4.7.2, §8.2; plan item 10 S18): MAX_SPEED,
+ * The flywheel and roller tests: MAX_SPEED,
  * EXERCISE, BURST, and COAST moved from RESERVED to KINDS, with their guards (the mentor's power cap and "on blocks" for
  * MAX_SPEED and BURST, the power cap, the time cap, the type), FLOAT during the tests and the team's zero-power behavior
  * restored after, BURST's dip count with per-ball markers in aux2 and its motor, servo, and hand feeders, on a fake
@@ -310,6 +310,7 @@ public class MechanismFlywheelTestsTest {
         Map<String, Object> q = burst("Shooter", null);
         q.remove("setpoint");
         refused("BURST", q, "needs setpoint");
+        refused("BURST", with(burst("Shooter", null), "setpoint", 0.0), "needs setpoint");
         refused("BURST", burst("Shooter", Json.obj("kind", "motor", "name", "m0")), "also one of the mechanism's motors");
         refused("BURST", burst("Shooter", Json.obj("kind", "belt", "name", "f")), "motor, servo, or hand");
         refused("BURST", burst("Shooter", Json.obj("kind", "motor", "name", "feed", "pulseS", 0.9)), "pulseS");
@@ -363,6 +364,39 @@ public class MechanismFlywheelTestsTest {
         assertEquals(3, tests.lastBurst("Shooter").fed);
         assertEquals(3, tests.lastBurst("Shooter").dips);
     }
+
+    /** A wheel that shoots in reverse: the same numbers as forward, with negative speeds. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void burstAtANegativeShotSpeedMeasuresTheSameDips() throws Exception {
+        Object feeder = Json.obj("kind", "motor", "name", "feed");
+        TestProcedure p = start("BURST", burst("Shooter", feeder));
+        assertEquals(TestProcedure.DONE, run(p, 3000));
+        Map<String, Object> f = p.result();
+        rows.clear();
+        io = new FakeFlywheelIO(1);
+        tests = new MechanismTests(io);
+        p = start("BURST", with(burst("Shooter", feeder), "setpoint", -1500.0));
+        assertEquals(TestProcedure.DONE, run(p, 3000));
+        Map<String, Object> r = p.result();
+        assertEquals(-1500.0, num(r.get("setpoint")), 0);
+        assertEquals(-1500.0, num(r.get("setpointTps")), 0);
+        assertEquals(3.0, num(r.get("counted")), 0);
+        for (String k : new String[]{"timeToBandS", "timeToFirstShotS", "meanDipPct", "worstDipPct", "shotsPerSecond",
+                "firstShotOvershootPct"}) {
+            assertEquals(k, num(f.get(k)), num(r.get(k)), 1e-6);
+        }
+        assertEquals(f.get("suggestedBand"), r.get("suggestedBand"));
+        Map<String, Object> a = ((List<Map<String, Object>>) f.get("perBall")).get(1);
+        Map<String, Object> b = ((List<Map<String, Object>>) r.get("perBall")).get(1);
+        assertEquals(-num(a.get("minTps")), num(b.get("minTps")), 1e-6);
+        assertEquals(-num(a.get("entryTps")), num(b.get("entryTps")), 1e-6);
+        assertEquals(num(a.get("recoveryS")), num(b.get("recoveryS")), 1e-6);
+        assertTrue(io.maxWheelPower <= 0.9 + 1e-9);
+        for (int k = 1; k <= 3; k++) assertTrue("dip marker " + k, aux2Has(-k));
+        assertEnded();
+    }
+
 
     @Test
     public void burstFedByHandCountsTheDipsTheStudentMakes() throws Exception {

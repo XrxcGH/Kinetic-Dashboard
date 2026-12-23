@@ -1,4 +1,4 @@
-// template.* IPC (item 9 S14): info() says available: false until item 9 S13 bundles the zip (no templateInfo.json, no
+// template.* IPC: info() says available: false until item 9 S13 bundles the zip (no templateInfo.json, no
 // zip), and never throws; create() refuses a bad request, a missing template, and a folder that is not empty with one
 // sentence, writes the built files, runs installLib, and starts git as far as git allows (committed, initOnly, missing,
 // or off).  electron/ipc/template.ts is loaded as it is through ./templateHooks.mjs with a stub 'electron' module;
@@ -24,6 +24,7 @@ globalThis.__templateAppDir = path.join(root, 'app');
 process.env.KINETIC_TEMPLATE_DIR = tplDir;
 
 const T = await import('../../electron/ipc/template.ts');
+const M = await import('../../src/pages/code/newProjectModel.ts');
 const { TEMPLATE_MISSING, TEAM_NUMBER_PROBLEM } = { ...T, ...(await import('../../electron/lib/templateCreate.ts')) };
 
 const zipBytes = writeZip(Object.entries(templateFiles()).map(([name, data]) => ({ name, data: Buffer.from(data) })));
@@ -216,6 +217,7 @@ test("the drive (FB-L7): info() lists the bundled template's choices, and create
   assert.equal(info.newProject.drivetrain, 'mecanum');
   assert.deepEqual(info.newProject.chassisPresets.map((p) => p.name), ['gobilda-starter', 'rev-starter']);
   assert.equal(info.newProject.driveMotor.value, 'gobilda-5203-312');
+  assert.equal(info.newProject.localizer.value, 'pinpoint');
   // The synthetic template has no kinetic.project.json: no drive questions.
   clearTemplate();
   putZip();
@@ -228,7 +230,7 @@ test("the drive (FB-L7): info() lists the bundled template's choices, and create
   const project = JSON.parse(fs.readFileSync(path.join(r.projectDir, 'TeamCode', 'src', 'main', 'assets', 'kinetic', 'kinetic.project.json'), 'utf8'));
   assert.equal(project.robot.drivetrain, 'tank');
   assert.ok(r.log.includes('Started from the kit goBILDA FTC Starter Kit.'));
-  for (const bad of [{ driveMotor: 5 }, { drivetrain: ['tank'] }, { chassisPreset: {} }]) {
+  for (const bad of [{ driveMotor: 5 }, { drivetrain: ['tank'] }, { chassisPreset: {} }, { localizer: 5 }]) {
     assert.equal((await T.createFromTemplate(req(bad), fakes().deps)).error, T.BAD_REQUEST, JSON.stringify(bad));
   }
   const f = fakes();
@@ -237,6 +239,34 @@ test("the drive (FB-L7): info() lists the bundled template's choices, and create
   assert.equal(refused.error, "This template's Setup.DRIVE_MOTOR does not offer acme-9000.");
   assert.equal(fs.existsSync(refused.projectDir), false, 'nothing written');
   assert.deepEqual(f.calls, []);
+});
+
+test('the dialog to the files: Localizer.TYPE is the kit\'s, stays when the motor or drivetrain changes, and is never the renderer\'s own word', async () => {
+  clearTemplate();
+  fs.writeFileSync(path.join(tplDir, T.TEMPLATE_ZIP), fs.readFileSync(path.join(APP_DIR, 'resources', 'template', T.TEMPLATE_ZIP)));
+  const choices = (await T.templateInfo()).newProject;
+  const blank = M.defaults({ number: '12345', name: 'Gear Grinders' }, '', choices);
+  /** Creates the project a form asks for, and reads two values back from its RobotConstants.java. */
+  const made = async (form) => {
+    const r = await T.createFromTemplate({ ...M.buildRequest(form), parentDir: freshParent(), gitInit: false }, fakes().deps);
+    assert.equal(r.ok, true, r.error);
+    const src = fs.readFileSync(path.join(r.projectDir, ...RC.split('/')), 'utf8');
+    return [/String TYPE = "(\w+)";/.exec(src)[1], /String DRIVE_MOTOR = "([\w-]+)";/.exec(src)[1]];
+  };
+  assert.deepEqual(await made(blank), ['pinpoint', 'gobilda-5203-312'], 'no kit: as the template ships it');
+  for (const { name } of choices.chassisPresets) {
+    const kit = M.pickKit(blank, choices, name);
+    assert.equal((await made(kit))[0], 'driveEncoders', name);
+    const motor = M.editDrive(kit, { driveMotor: 'gobilda-5203-435' }, choices);
+    assert.equal(motor.chassisPreset, '', 'the changed motor clears the kit');
+    assert.deepEqual(await made(motor), ['driveEncoders', 'gobilda-5203-435'], `${name} with another motor`);
+    assert.equal((await made(M.editDrive(kit, { drivetrain: 'mecanum' }, choices)))[0], 'driveEncoders', `${name} with another drivetrain`);
+  }
+  // The request wins over the kit, and a value the map does not list is refused before anything is written.
+  assert.equal((await made({ ...M.pickKit(blank, choices, 'gobilda-starter'), localizer: 'otos' }))[0], 'otos');
+  const refused = await T.createFromTemplate(req({ localizer: 'octoquad' }), fakes().deps);
+  assert.equal(refused.error, "This template's Localizer.TYPE does not offer octoquad.");
+  assert.equal(fs.existsSync(refused.projectDir), false, 'nothing written');
 });
 
 test('the handlers are the two template channels', () => {

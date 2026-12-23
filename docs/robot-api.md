@@ -859,7 +859,7 @@ The card asks through `Drive/Mode request` (named in the `Drive/Mode` topic's `m
 |---|---|
 | `Kinetic.status("Ready to shoot")` | One line of robot status, shown as **Robot says** on the **Robot status** card (when the card is four rows tall or taller) (topic `Robot/Status`, role `status`). |
 | `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
-| `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
+| `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second while an app is connected; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
 | `Kinetic.info(src, msg)`, `Kinetic.warn(src, msg)`, `Kinetic.error(src, msg)` | The same as `log` with that level. |
 | `Kinetic.notify("warn", "Low battery", "12.1 V")` | A pop-up notification and an entry in the Alerts widget. |
@@ -905,7 +905,7 @@ The library sends these by itself:
 | `HW/<hub>/auxV`, `/gpioA`, `/i2cA`, `/tempC`, `/notResponding`, `/bulkMode` | V, A, A, °C | The 5 V rail, the GPIO and I2C bus currents, the temperature, whether the SDK says the hub stopped responding, and its bulk caching mode. Sent every fourth hub reading. |
 | `HW/<analog>/voltage` | V | Each analog input's voltage (for example a feedback servo's wire), at most 5 times a second while the hardware monitor reads every device. |
 
-`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs: **Live readings** on the **Hardware** page turns it on for every device, and **Live hub readings** on the Hubs card and the **Hub health** widget turns it on for the hubs only (it starts from **Settings > Network > Robot health > Read hub health automatically**). In competition mode, none of these is sent and nothing reads the hubs.
+`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs: **Live readings** on the **Hardware** page turns it on for every device, and **Live hub readings** on the Hubs card and the **Hub health** widget turns it on for the hubs only (it starts from **Settings > Network > Robot health > Read hub health automatically**). In competition mode, none of these is sent, and the hub reading stops. Kinetic also reads the battery voltage of each hub once a second (`Robot/Battery`), only while an app is connected, or once your code uses `KineticMecanum` in volts mode, which divides by it. It never does in competition mode: volts mode then uses the last reading, or 12 V. Pass your own reading to `batteryVolts` to use the real voltage in a match.
 
 ## Adapters for libraries you already use
 
@@ -1801,13 +1801,13 @@ The **Target vs. actual** graph on **Testing** draws the first mechanism's setpo
 ## Built in, no code needed
 
 - Every OpMode's telemetry (`Telemetry/<caption>`), the OpMode list, and INIT / START / STOP from the laptop.
-- `Robot/Battery` (volts, role `batteryVolts`, once a second), `Robot/OpMode`, and `Robot/OpModeState`.
+- `Robot/Battery` (volts, role `batteryVolts`, once a second while an app is connected), `Robot/OpMode`, and `Robot/OpModeState`.
 - The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`, and each hub's readings (`HW/<hub>/inputV` and the others in [Loop time and robot health topics](#loop-time-and-robot-health-topics)).
 - The loop time (`Robot/LoopMs` and the others, timed from `telemetry.update()`), the SDK's hub warnings (`Robot/HubWarnings`), and the robot app's memory (`Robot/HeapUsedMB`, `Robot/HeapMaxMB`).
 - The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device Tester](hardware.md#device-tester)).
 - The OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic") for the **Drive Tuning** page. It moves nothing until the laptop starts a test, and stops the drive when the laptop's link drops, on STOP, at each test's time limit, and when the OpMode stops. In competition mode it runs no tests (see [Drive Tuning](drive-tuning.md)).
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
-- The laptop gamepad (copied into `gamepad1` or `gamepad2`).
+- The laptop gamepad (copied into `gamepad1` or `gamepad2`), for OpModes with `loop()` and with `runOpMode()`. In `loop()`, the values stay the same until the next loop, as with a Driver Station gamepad. The SDK's "was pressed" and "was released" methods work with it too. Read `gamepad1` and `gamepad2` themselves, and do not put other `Gamepad` objects in their place. See [Laptop gamepad](drive-station.md#laptop-gamepad) for when both gamepads are in use.
 - The [gamepad monitor](#the-gamepad-monitor): the robot's real `gamepad1` and `gamepad2` for the Controllers page, sent only while that page asks.
 - With a Limelight 3A in the active configuration: the Limelight stream at `/camera/limelight`, and the Limelight web UI forwarded to `http://192.168.43.1:5801` (see [Cameras](#cameras)).
 

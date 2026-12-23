@@ -8,7 +8,7 @@ Drive Tuning is a practice and pit tool. It sends nothing in competition mode, a
 
 - The Kinetic robot library that ships with this app, deployed to the robot. It adds the OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic"). Tests run only while that OpMode is in INIT or running; the page has an **INIT** button for it.
 - The desktop app and your project folder, to read and write your code. In a web browser you can still pick a drive library, run tests, and update values on the robot.
-- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable. From 12.5 V up to 12.6 V the battery is **OK for tests**, though below the 12.6 V the rest of Kinetic calls **Good** for a match.
+- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable. From 12.5 V up to 12.6 V the battery is **OK for tests**, though below the 12.6 V the rest of Kinetic calls **Good** for a match. While an OpMode is in INIT or running, the page says **under load**, like the rest of Kinetic.
 - Clear floor space (each test says how much) and a tape measure for the push tests. Keep the Driver Hub in your hand while tests run; a gamepad registered on the Driver Station lets you start and stop tests from the robot (see [Working alone](#working-alone)).
 
 To try it without a robot, run the simulator with its drive robot (`--profile drive`; see **Simulator** in the Kinetic repository's `robot/README.md`).
@@ -91,7 +91,7 @@ With **Pedro Pathing 2.x**, Setup adds a card with two fields:
 
 ### Hardware names
 
-Kinetic fills in the names from the robot's configuration and shows only the ones that need a fix: an empty name, one used twice, or one the configuration does not have or has as another kind of device. Use the names from the robot's configuration. When every name is found, the card says so in one line.
+Kinetic fills in the names from the robot's configuration and shows only the ones that need a fix: an empty name, one used twice, or one the configuration does not have or has as another kind of device. Use the names from the robot's configuration. When every name is found, the card says so in one line. A tank drive with one motor on each side, such as a starter kit's robot, uses only the two front names: leave both back names empty.
 
 **More** has the full list: each drive motor's name and direction, the localizer's devices (for example the parallel and perpendicular pods), or for your team's own localizer, the method that builds it (`package.Class#method`), and the IMU's name and which way the hub's logo and USB port face, with the name check for each. The **Directions** test on **Run tests** finds which way each motor turns, so the directions can stay as they are. Until Kinetic reads your code (a web browser cannot read it), every direction starts as **Forward** and the card says so.
 
@@ -148,7 +148,7 @@ Which tests your library runs, in order:
 | **Road Runner 1.0**, other localizers | OTOS calibration (OTOS), IMU orientation, Directions, Forward push (not OTOS), Forward ramp, Lateral ramp (mecanum), Angular ramp (the track width, and the dead-wheel positions), Feedforward check, the two checks (optional), Feedback tuning, then **Confirm and try it**. |
 | **Pedro Pathing 3** | Directions, the localizer's steps (Pinpoint: Forward push, optional, and Spin for offsets; OTOS: OTOS calibration; dead wheels: IMU orientation when used, Forward push, Lateral push, and Spin for offsets), the two checks (optional), Top speed, Coast deceleration, Heading braking, Heading response, Braking distance, Translational response, then **Confirm and try it**. On mecanum, Coast deceleration and Braking distance need both forward and left. |
 | **Pedro Pathing 2.x** | Directions, the localizer's steps (as for Pedro Pathing 3, except that a Pinpoint takes its pod type or resolution as set, so it has only Spin for offsets, and there is no OctoQuad step), the two checks (optional), Top speed, Coast deceleration, then **PIDF loops** (PIDF mode) or **Predictive braking** (Predictive Braking mode), **Centripetal scaling**, and **Confirm and try it**. |
-| **Kinetic follower** | IMU orientation (when used), Directions, OTOS calibration or the pushes and Spin for offsets, the two checks (optional), Forward ramp, Angular ramp (optional), Feedforward check, Top speed, Feedback tuning, then **Confirm and try it**. |
+| **Kinetic follower** | IMU orientation (when used), Directions, OTOS calibration or the pushes and Spin for offsets (drive motor encoders have no pods, so they need only the pushes), the two checks (optional), Forward ramp, Angular ramp (optional), Feedforward check, Top speed, Feedback tuning, then **Confirm and try it**. |
 | **Measure only** | Every test, in any order. |
 
 For Road Runner 1.0, **Feedback tuning** drives your own Road Runner drive 64 in out and back and applies the gains you type (six for mecanum, four for tank) on the running robot, as Road Runner's own **ManualFeedbackTuner** does: type them, press **Send these gains to the robot**, then run. Kinetic shows the current values with their file and line, and writes yours through **Apply**. Until the dead-wheel positions are measured (they still hold Road Runner's defaults), the run is refused.

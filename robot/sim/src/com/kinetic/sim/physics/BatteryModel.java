@@ -2,8 +2,8 @@
 package com.kinetic.sim.physics;
 
 /**
- * The robot battery (MECHANISM-TOOLS-SPEC §5.1): open-circuit voltage minus internal resistance times the total current
- * drawn, coupled to every motor's available volts. Hub input voltage follows DIAGNOSTICS-SPEC §5: the battery terminal
+ * The robot battery: open-circuit voltage minus internal resistance times the total current
+ * drawn, coupled to every motor's available volts. Hub input voltage follows this model: the battery terminal
  * voltage minus {@link #HUB_WIRE_OHMS} times that hub's current, so the sim's hub readings and these plants agree.
  *
  * <p>The default resistances are estimates (UNVERIFIED against a measured FTC battery): {@link #DEFAULT_INTERNAL_OHMS}
@@ -13,7 +13,7 @@ package com.kinetic.sim.physics;
 public final class BatteryModel {
     /** Pack, fuse, and switch together (ohm). An estimate. */
     public static final double DEFAULT_INTERNAL_OHMS = 0.03;
-    /** Wiring from the battery to one hub (ohm), DIAGNOSTICS-SPEC §5's hub input model. */
+    /** Wiring from the battery to one hub (ohm), used by the hub input model. */
     public static final double HUB_WIRE_OHMS = 0.02;
     /** Default open-circuit voltage of a charged 12 V NiMH pack (V). An estimate. */
     public static final double DEFAULT_OPEN_CIRCUIT_VOLTS = 13.0;

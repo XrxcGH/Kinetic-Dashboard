@@ -1,4 +1,4 @@
-// The one-time "New default tabs" offer (DEFAULT-TABS-SPEC §8).  A layout an older generation of the default layout
+// The one-time "New default tabs" offer.  A layout an older generation of the default layout
 // generator drew, or one with no record (imported, downloaded, or from the robot), is never redrawn: once per layout
 // name, an info toast offers the new tabs, and its dialog lets the user open them as a new layout, reset to them, or
 // keep their tabs.  Showing the toast writes offeredRev into the layout's record, so it never comes back.  A layout

@@ -1,4 +1,4 @@
-// Unit tests for the role-bind edit lifecycle in src/dashboard/roleBind.ts (DEFAULT-TABS-SPEC §2.3, test U7):
+// Unit tests for the role-bind edit lifecycle in src/dashboard/roleBind.ts (test U7):
 // pruneRoles (the user took a key over), settleRoles (Save never bakes a found topic into the layout), and carryRoles
 // (Show as keeps a card automatic).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

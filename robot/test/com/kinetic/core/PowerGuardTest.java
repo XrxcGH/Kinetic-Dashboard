@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** PowerGuard: every DIAGNOSTICS-SPEC §7 case (brownout, over-current, stall, hub faults, the one latch, statistics). */
+/** PowerGuard: every case (brownout, over-current, stall, hub faults, the one latch, statistics). */
 public class PowerGuardTest {
     private static final long MS = 1000000L;
     private static final String HUB = "Expansion Hub 2";

@@ -1,4 +1,4 @@
-// The project's own dashboard layout (item 9 S17b): where it sits in a robot project, whether it differs from the
+// The project's own dashboard layout: where it sits in a robot project, whether it differs from the
 // layout on screen, and which projects already answered the one-time offer.  Pure, so node runs it in the tests; the
 // card is ProjectLayoutOffer.tsx and the file read is layoutFiles.ts openProjectLayout.
 import type { DashboardLayout, WidgetInstance } from './types.ts';

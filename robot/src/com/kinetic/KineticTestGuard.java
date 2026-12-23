@@ -7,7 +7,7 @@ import com.kinetic.tuning.TuneLimits;
 
 /**
  * Safety rules for an OpMode that moves the robot or a mechanism while one person runs it from the Driver Station: the
- * same rules Kinetic's own tests use (SOLO-TESTING-SPEC §5 Phase C). Build one guard per test, ask for A with
+ * same rules Kinetic's own tests use. Build one guard per test, ask for A with
  * {@link #confirmed(Object, Object)}, {@link #arm()} it, then call {@link #mustStop(Object, Object, double, double)}
  * every loop and stop the motors the first time it returns true. A drive test that turns passes its turn rate too
  * ({@link #mustStop(Object, Object, double, double, double)}).
@@ -70,7 +70,7 @@ import com.kinetic.tuning.TuneLimits;
  * thread (the OpMode thread).
  */
 public final class KineticTestGuard {
-    /** How the person attends the run; sets the default {@link #maxPower()} (SOLO-TESTING-SPEC §2.2 start kinds). */
+    /** How the person attends the run; sets the default {@link #maxPower()}. */
     public enum Tier {
         /** Nothing moves (a reading): the cap is 0. */
         READ(0),

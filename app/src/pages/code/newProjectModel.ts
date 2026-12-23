@@ -1,4 +1,4 @@
-// The New project dialog's model (item 9 S15, TPL-10 UI): "New robot project from the Kinetic template".  Pure and
+// The New project dialog's model (TPL-10 UI): "New robot project from the Kinetic template".  Pure and
 // test-importable (node --test; app/tests/template/newProjectModel.test.mjs): no React and no IPC.
 //
 //   defaults(identity, currentDir)  the form a fresh dialog starts with (team number and name from Settings, robot
@@ -8,9 +8,10 @@
 //   problems(form)                  field -> sentences, from checkTemplateRequest (electron/lib/templateCreate.ts), so
 //                                   the dialog says exactly what the main process would refuse
 //   planLines(form, info)           the "What Kinetic will do" list
-//   pickKit(form, choices, name)    a chassis preset fills in its drivetrain and drive motor (FB-L7)
-//   editDrive(form, patch, choices) a drivetrain or motor that no longer matches the kit clears the kit
+//   pickKit(form, choices, name)    a chassis preset fills in its drivetrain, drive motor, and localizer
+//   editDrive(form, patch, choices) a drivetrain or motor that no longer matches the kit clears the kit (its localizer stays)
 //   driveMotorGroups(choices)       the drive motor list, by vendor, in the catalog's words
+//   localizerOptions, localizerHint where the robot's position comes from, in words, and what follows from the choice
 //   resultActions(result, ...)      what the success view offers, and the git result in words
 //
 // Settings allows a 6-digit team number (lib/teamIdentity.ts) and the template takes 1 to 5 digits: a 6-digit number is
@@ -19,11 +20,12 @@ import type { TemplateChassisPreset, TemplateCreateRequest, TemplateCreateResult
 import { PRODUCT } from '../../../shared/names.ts';
 import catalogJson from '../../../shared/motorCatalog.json' with { type: 'json' };
 import { parseMotorCatalog } from '../../../shared/motorCatalog.ts';
-import { checkTemplateRequest, DRIVE_MOTOR_TARGET, TEMPLATE_PACKAGE } from '../../../electron/lib/templateCreate.ts';
+import { checkTemplateRequest, DRIVE_MOTOR_TARGET, LOCALIZER_TARGET, TEMPLATE_PACKAGE } from '../../../electron/lib/templateCreate.ts';
 import { dirName, joinPath } from '../../lib/paths.ts';
 import type { TeamIdentity } from '../../lib/teamIdentity.ts';
+import { LOCALIZER_LABELS } from '../drivetuning/setupModel.ts';
 
-/** The template's own robot name (RobotConstants.Team.ROBOT_NAME, TEMPLATE-SPEC C3). */
+/** The template's own robot name (RobotConstants.Team.ROBOT_NAME). */
 export const DEFAULT_ROBOT_NAME = 'Robot';
 
 /**
@@ -43,13 +45,15 @@ export interface NewProjectForm {
   teamNumber: string;
   teamName: string;
   robotName: string;
-  /** Blank: the Java packages stay org.firstinspires.ftc.teamcode (C14). */
+  /** Blank: the Java packages stay org.firstinspires.ftc.teamcode. */
   javaPackage: string;
   gitInit: boolean;
   /** robot.drivetrain ('' when the template asks nothing about the drive). */
   drivetrain: string;
   /** Setup.DRIVE_MOTOR ('' when the template has no drive motor choice). */
   driveMotor: string;
+  /** Localizer.TYPE ('' when the template has no localizer choice). */
+  localizer: string;
   /** The chosen chassis preset's name ('' for none). */
   chassisPreset: string;
 }
@@ -88,6 +92,7 @@ export function defaults(identity: TeamIdentity, currentDir: string, choices?: T
     gitInit: true,
     drivetrain: choices?.drivetrain ?? '',
     driveMotor: choices?.driveMotor?.value ?? '',
+    localizer: choices?.localizer?.value ?? '',
     chassisPreset: '',
   };
 }
@@ -115,26 +120,29 @@ export function buildRequest(form: NewProjectForm): TemplateCreateRequest {
   if (form.chassisPreset) req.chassisPreset = form.chassisPreset;
   if (form.drivetrain) req.drivetrain = form.drivetrain;
   if (form.driveMotor) req.driveMotor = form.driveMotor;
+  if (form.localizer) req.localizer = form.localizer;
   return req;
 }
 
-// ------------------------------------------------------------------------------------------------ the drive (FB-L7)
+// ------------------------------------------------------------------------------------------------ the drive
 
 /** The chassis preset a form names, or null. */
 export function chosenKit(form: Pick<NewProjectForm, 'chassisPreset'>, choices: TemplateNewProjectChoices | null | undefined): TemplateChassisPreset | null {
   return (form.chassisPreset && choices?.chassisPresets.find((p) => p.name === form.chassisPreset)) || null;
 }
 
-/** The form with a kit picked ('' for none): the kit fills in its drivetrain and drive motor; none changes nothing else. */
+/** The form with a kit picked ('' for none): the kit fills in its drivetrain, drive motor, and localizer; none changes nothing else. */
 export function pickKit(form: NewProjectForm, choices: TemplateNewProjectChoices | null | undefined, name: string): NewProjectForm {
   const kit = choices?.chassisPresets.find((p) => p.name === name);
   if (!kit) return { ...form, chassisPreset: '' };
   const motor = kit.values[DRIVE_MOTOR_TARGET];
+  const localizer = kit.values[LOCALIZER_TARGET];
   return {
     ...form,
     chassisPreset: kit.name,
     drivetrain: kit.drivetrain ?? form.drivetrain,
     driveMotor: motor !== undefined && choices?.driveMotor?.choices.includes(motor) ? motor : form.driveMotor,
+    localizer: localizer !== undefined && choices?.localizer?.choices.includes(localizer) ? localizer : form.localizer,
   };
 }
 
@@ -182,6 +190,20 @@ export function driveMotorGroups(choices: TemplateNewProjectChoices | null | und
   }
   if (other.length) groups.push({ label: 'Other', options: other });
   return groups;
+}
+
+/** The localizer choices in words, in the map's order (empty when the template has no localizer choice). */
+export function localizerOptions(choices: TemplateNewProjectChoices | null | undefined): { value: string; label: string }[] {
+  const label = (id: string) => (id === 'driveEncoders' ? `${LOCALIZER_LABELS.driveEncoders} (no sensor)` : ((LOCALIZER_LABELS as Record<string, string>)[id] ?? id));
+  return (choices?.localizer?.choices ?? []).map((value) => ({ value, label: label(value) }));
+}
+
+/** What follows from a localizer choice, in one or two sentences ('' for one that needs none). */
+export function localizerHint(id: string, choices: TemplateNewProjectChoices | null | undefined): string {
+  if (id === 'driveEncoders') return 'The position drifts when wheels slip, so a sensor is better for autos. You can add one later.';
+  if (!id || id === 'auto') return '';
+  const none = choices?.localizer?.choices.includes('driveEncoders') ? ` No sensor? Choose ${LOCALIZER_LABELS.driveEncoders}.` : '';
+  return `INIT stops if the robot does not have this.${none}`;
 }
 
 /** The full path of the new project folder ('' until both parts are there). */
@@ -236,9 +258,9 @@ export function visibleProblems(p: NewProjectProblems, form: NewProjectForm, tou
 
 /** One line of "What Kinetic will do". */
 export interface PlanLine {
-  id: 'target' | 'template' | 'placeholders' | 'drive' | 'package' | 'library' | 'git';
+  id: 'target' | 'template' | 'placeholders' | 'drive' | 'localizer' | 'package' | 'library' | 'git';
   text: string;
-  /** A path or package shown in the monospace font after the text. */
+  /** A path, package, or code value shown in the monospace font after the text. */
   code?: string;
 }
 
@@ -257,6 +279,7 @@ export function planLines(form: NewProjectForm, info: Pick<TemplateInfo, 'versio
   } else if (req.drivetrain) {
     lines.push({ id: 'drive', text: `Set the drivetrain to ${drivetrainWord(req.drivetrain)}` });
   }
+  if (req.localizer) lines.push({ id: 'localizer', text: 'Set where the position comes from', code: `${LOCALIZER_TARGET} = "${req.localizer}"` });
   lines.push(
     req.javaPackage
       ? { id: 'package', text: 'Move the Java code to the package', code: req.javaPackage }

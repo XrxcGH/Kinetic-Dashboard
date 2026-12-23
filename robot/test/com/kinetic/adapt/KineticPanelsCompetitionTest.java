@@ -16,7 +16,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and {@code KineticPanels.configurables()} (INTEROP-SPEC §4.6, item 10 S8): it returns at once,
+ * Competition mode and {@code KineticPanels.configurables()}: it returns at once,
  * registers nothing, never reads Panels, and allocates nothing per call.
  */
 public class KineticPanelsCompetitionTest {

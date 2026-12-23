@@ -1,4 +1,4 @@
-// Practice stop (app/src/tuning/PracticeStop.tsx; SOLO-TESTING-SPEC §2.11) in a real DOM (jsdom): a dry countdown that
+// Practice stop (app/src/tuning/PracticeStop.tsx) in a real DOM (jsdom): a dry countdown that
 // sends nothing, passes only on a real stop input (a key, a click, STOP, or gamepad X) and says which one, fails when it
 // reaches 0, and sets practicedThisSession; the click-mode start gate is practicedThisSession, never safetyChecked; and
 // the old checkbox for the UI audit renders only in a dev build under globalThis.__kineticAudit.  No team's names.
@@ -71,7 +71,7 @@ test('it fails when the countdown reaches 0', async () => {
 
 test('the start gate is practicedThisSession, never safetyChecked', () => {
   const src = read('src/tuning/TestControls.tsx');
-  // every click-mode powered start (Read, Stand-back, Walk-up; §2.4, §2.11)
+  // every click-mode powered start (Read, Stand-back, Walk-up)
   assert.match(src, /isPoweredKind\(k\) && !practicedThisSession\(\)/);
   assert.doesNotMatch(src, /safetyChecked/);
 });

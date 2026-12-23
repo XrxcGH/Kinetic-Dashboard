@@ -1,9 +1,9 @@
 // Step-response statistics from topic history (setpoint vs measurement): rise time, overshoot, settling time,
 // steady-state error, and dips (a flywheel slowing down when a ball is fed).
-// MECHANISM-TOOLS-SPEC §4.6.2 (plan item 10 S28) adds optional fields that keep the existing ones as they were: the
+// MECHANISM-TOOLS-SPEC §4.6.2 adds optional fields that keep the existing ones as they were: the
 // 10-to-90% rise time, dead time, peak time, settling time to 2% and 5%, ITAE, and a per-cycle table for repeated steps
-// (`stepMetrics`, `findSteps`, `stepCycles`). Node-importable (the type import is erased; num.ts has the .ts extension).
-import type { Series } from '../robot/history';
+// (`stepMetrics`, `findSteps`, `stepCycles`). Node-importable (the imports have the .ts extension).
+import { HOLD_GAP_S, endAfter, type Series } from '../robot/history.ts';
 import { lowerBound } from '../lib/num.ts';
 
 export interface StepStats {
@@ -19,7 +19,7 @@ export interface StepStats {
   dipRecovery: number | null; // s, from leaving the band to coming back
   dips: number;
   band: number;
-  // ---- optional (§4.6.2): filled when a step was found; null when the response never got there
+  // ---- optional: filled when a step was found; null when the response never got there
   /** s, from 10% to 90% of the change. */
   rise1090?: number | null;
   /** s, from the step until the measurement first moves `DEAD_TIME_FRAC` of the change toward the new setpoint. */
@@ -68,6 +68,38 @@ export function heldAt(s: Series | undefined, x: number): number {
   if (!s || !s.t.length) return NaN;
   const i = lowerBound(s.t, x + 1e-9) - 1;
   return i >= 0 ? s.v[i] : NaN;
+}
+
+/** heldAt for a graph: NaN also after a lost link, until the next sample. */
+export function knownAt(s: Series | undefined, x: number): number {
+  const i = s ? lowerBound(s.t, x + 1e-9) - 1 : -1;
+  if (!s || i < 0) return NaN;
+  const end = endAfter(s, i);
+  return end != null && x > end ? NaN : s.v[i];
+}
+
+/** The most samples a response graph draws. */
+const MAX_POINTS = 1500;
+
+/**
+ * The times a response graph draws: the samples from t0 on (thinned to MAX_POINTS), now, and, where the value stood
+ * still, a point just before the next sample (or at a lost link, and just after it), so a change is drawn as a step.
+ */
+export function plotTimes(s: Series, t0: number, now: number): number[] {
+  const xs: number[] = [];
+  const i0 = Math.max(0, lowerBound(s.t, t0) - 1);
+  const stride = Math.max(1, Math.ceil((s.t.length - i0) / MAX_POINTS));
+  for (let i = i0; i < s.t.length; i++) {
+    const gap = i > i0 && s.t[i] - s.t[i - 1] > HOLD_GAP_S;
+    if (gap) {
+      const end = endAfter(s, i - 1);
+      if (end != null) xs.push(end);
+      xs.push(end != null && end + 0.001 < s.t[i] ? end + 0.001 : s.t[i] - 0.001);
+    }
+    if (gap || (i - i0) % stride === 0) xs.push(s.t[i]);
+  }
+  xs.push(Math.max(now, s.t[s.t.length - 1]));
+  return xs;
 }
 
 export function computeStepStats(

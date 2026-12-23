@@ -1,5 +1,5 @@
-// Unit tests for the custom title bar's pure helpers: shared/titlebar.ts, shared/colorMath.ts, and shared/altKey.ts
-// (TITLEBAR-SPEC section 14).  Imports only pure modules with .ts-suffixed relative paths; never appearance.ts,
+// Unit tests for the custom title bar's pure helpers: shared/titlebar.ts, shared/colorMath.ts, and shared/altKey.ts.
+// Imports only pure modules with .ts-suffixed relative paths; never appearance.ts,
 // uiScale.ts, or anything that reaches src/lib/ipc.ts.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
@@ -329,7 +329,7 @@ test('altTracker: no arm with Ctrl, Shift, Meta, composition, a held button, or 
   assert.equal(run([{ type: 'pointerdown', buttons: 1 }, { type: 'blur' }, down('Alt'), up('Alt')]).toggles, 1, 'blur clears a held button');
 });
 
-// ------------------------------------------------------------------------------------------------ color copies (W5)
+// ------------------------------------------------------------------------------------------------ color copies
 
 /** `--name: value;` declarations of the first `selector { … }` block (comments stripped). */
 function declarations(css, selectorRe) {

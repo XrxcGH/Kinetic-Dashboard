@@ -1,9 +1,9 @@
-// Settings snapshot, a Hardware page card under the Robot check (MECHANISM-TOOLS-SPEC T25; item 11 S47): pick a motor,
+// Settings snapshot, a Hardware page card under the Robot check: pick a motor,
 // servo, or continuous servo of the active configuration, press Read settings, and the Kinetic Device Tester reads it on
 // its OpMode thread and publishes Tester/Snapshot/<device> once (hwSet {name, prop: 'snapshot'}).  The card lists what
 // the robot reported (a setting the SDK does not report is left out) and "Copy as Java" writes it as setter lines
 // (snapshotJava.ts).  Read-only: nothing moves.  Requests go only while the tester is in INIT or running, the connection
-// is live, and competition mode is off (R704; the robot refuses it too).  Nothing is stored: the snapshot lives in the
+// is live, and competition mode is off (the robot refuses it too).  Nothing is stored: the snapshot lives in the
 // robot's topic for this connection, and the picked device in this card's state.
 import { useId, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, testerSnapshotTopic, type ClientMsg, type DeviceInfo } from '@shared/protocol';
@@ -32,7 +32,7 @@ export function SettingsSnapshot({ devices }: { devices: DeviceInfo[] }) {
   const live = useRobot((s) => s.source === 'live');
   const competitionOff = useCompetitionOff();
   const active = state?.name === DEVICE_TESTER_OPMODE && (state.state === 'INIT' || state.state === 'RUNNING');
-  // R704: never a robot request in competition mode (the tester's own guard)
+  // Never a robot request in competition mode (the tester's own guard)
   const canSend = connected && live && !competitionOff;
   const statusId = useId();
   const pickId = useId();

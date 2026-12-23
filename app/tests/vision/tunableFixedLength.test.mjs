@@ -1,4 +1,4 @@
-// The tunable editor's fixed-length rule (item 7c C10 and S30): a 1-D array field with fixedLength (an OpenCV Scalar or
+// The tunable editor's fixed-length rule: a 1-D array field with fixedLength (an OpenCV Scalar or
 // Rect, or a final 1-D array) offers no add and no remove and says "Fixed length: N values" where the add control was;
 // every other array keeps both, and a table keeps its rows.  The pure rule (arrayLengthRule) and the rendered editor:
 // TunableEditor.tsx is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server.  Nothing

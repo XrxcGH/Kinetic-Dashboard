@@ -1,4 +1,4 @@
-// BIOBUZZ 2026-27 field zones (PRACTICE-MATCH-SPEC §4.4; item 7b plan S2, C9, C11). Hand-written coordinates only, in
+// BIOBUZZ 2026-27 field zones. Hand-written coordinates only, in
 // Pedro inches (origin at the red audience corner, +x from the red wall toward blue, field 141.348 in square), taken from
 // the numbers already in the generated preset `biobuzz2026.ts`. No CAD is read or shipped here.
 //

@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * Simulated odometry error (K12-23): turns the true chassis motion into what a two-pod dead-wheel localizer with an IMU
+ * Simulated odometry error: turns the true chassis motion into what a two-pod dead-wheel localizer with an IMU
  * heading (the Pinpoint layout) would report, so the published odometry drifts the way real odometry drifts. The error
  * grows with distance and turning; only the IMU's small bias and noise add any while the robot is parked:
  * <ul>
@@ -19,7 +19,7 @@ import java.util.Random;
  *   time.</li>
  * </ul>
  *
- * <p>Every number in the presets is an estimate, not a measurement (VISION-TOOLS-SPEC §10, verified=false).
+ * <p>Every number in the presets is an estimate, not a measurement (verified=false).
  * {@link #OFF} is the default: the simulator then makes no model at all, so its output stays bit-identical. All draws
  * come from the model's own {@link Random}, seeded once, so no other noise source in the simulator changes: 6 draws when
  * the model is made and exactly 4 per {@link #step}, whatever the motion.

@@ -1,4 +1,4 @@
-// Shared least-squares fitter for characterization (MECHANISM-TOOLS-SPEC §4.4.3, used by DRIVE-TUNING-SPEC §3.5 and §3.6):
+// Shared least-squares fitter for characterization (used by DRIVE-TUNING-SPEC §3.5 and §3.6):
 // ordinary least squares with or without an intercept, on centered and scaled columns with compensated (Kahan-Babuska)
 // sums, then unscaled. Reports R², adjusted R², RMSE, residuals, 3-sigma residual flags, standard errors, an eigenvalue
 // data-sufficiency check, and honors an exclusion mask (box-select exclude and include). No mechanism or drive code here:

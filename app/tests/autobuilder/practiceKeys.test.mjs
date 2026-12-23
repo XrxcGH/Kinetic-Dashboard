@@ -1,4 +1,4 @@
-// PRACTICE Phase 2 project keys (item 10 S49, PRACTICE-MATCH-SPEC §4.11 and §4.14, AUTO-BUILDER-SPEC §1): named-command
+// PRACTICE Phase 2 project keys: named-command
 // pieces, scores, and mechanismGoal, robot.preload, and robot.envelope parse, round-trip losslessly (unknown keys at
 // every level included), and a bad value is dropped with a warning that names it while the file still loads.  The Java
 // reader tolerates the same keys (robot/test/com/kinetic/auto/KineticModelTest.java, practiceKeysLoadWithNoWarning).

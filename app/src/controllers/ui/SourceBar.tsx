@@ -1,4 +1,4 @@
-// The source bar of the Controllers page (CONTROLLERS-SPEC sections 4.1 and 5.2): the source switch (This laptop |
+// The source bar of the Controllers page: the source switch (This laptop |
 // Robot, aria-pressed buttons; "Replay" while a recording plays), the map picker (which OpMode's labels are shown: the
 // running one, a saved map, or one the robot code labels; with none running, the last one run or the first TeleOp),
 // "Announce presses", and, for the Robot source, the rules note with the rule number from MATCH_RULES and the button

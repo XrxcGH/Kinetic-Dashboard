@@ -1,4 +1,4 @@
-// Pure helpers of the Controllers page (CONTROLLERS-SPEC sections 4.1, 5.1, 6.1 to 6.4): the remembered page state
+// Pure helpers of the Controllers page (5.1, 6.1 to 6.4): the remembered page state
 // (`kinetic.controllers.ui`), which source is shown, which laptop pad is shown as gamepad 1 and 2, where an edit lands
 // (the shown profile and map, created on the first edit), scan hits as unconfirmed bindings, and the table's source
 // badge.  No React and no DOM, so node --test loads it (tests/controllers/pageModel.test.mjs).

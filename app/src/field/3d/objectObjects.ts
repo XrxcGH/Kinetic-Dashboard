@@ -1,4 +1,4 @@
-// The three.js objects of the 3D Field page's Objects list (ROBOT3D-SPEC §3b; item 8 plan S26, C14): one object per
+// The three.js objects of the 3D Field page's Objects list: one object per
 // shown entry of `objectStore.ts`, built from the robot store's topics and values, in the scene frame of `sceneFrame.ts`
 // (a pose topic in its meta.frame, else the app's Field frame; Pedro and FTC exactly like the pose layers).
 //
@@ -14,7 +14,7 @@
 // - One three.js object per shown entry; a hidden entry has none, and a deleted or hidden one is freed at once
 //   (`renderer.ts` disposeObject). An object is rebuilt only when what it is built from changes (its color, the robot's
 //   shape, or a trajectory's or component set's value); a robot or ghost only moves with its pose.
-// - Labels are DOM chips (C14): `labels()` lists them with world anchors, each with the object's name (the panel and the
+// - Labels are DOM chips: `labels()` lists them with world anchors, each with the object's name (the panel and the
 //   chip also show its icon), so no object is told apart by color alone. `layoutObjectLabels` lays them out the way
 //   `labels.ts` layoutLabels does (its projection, candidates, Placer, and readableInk), with two more rings of spots
 //   farther out: an object often stands where the robot and its points already have their labels.
@@ -280,7 +280,7 @@ export const OBJECT_DRAWERS: Record<string, ObjectDrawer> = {
   components: componentsDrawer,
 };
 
-/** Adds or replaces a drawer (8 S27). */
+/** Adds or replaces a drawer. */
 export function registerObjectDrawer(draw: string, drawer: ObjectDrawer): void {
   OBJECT_DRAWERS[draw] = drawer;
 }

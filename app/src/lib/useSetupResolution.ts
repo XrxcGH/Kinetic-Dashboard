@@ -1,4 +1,4 @@
-// The robot's resolved selection for a starter-template project (FB-L5; lib/templateSetup.ts): the `Setup/<target id>`
+// The robot's resolved selection for a starter-template project (lib/templateSetup.ts): the `Setup/<target id>`
 // topics while the robot publishes them, else the last resolution published for this project folder, kept in
 // localStorage (lib/setupResolution.ts) so `auto` selectors and derived ticks read offline too.
 import { useEffect, useMemo } from 'react';

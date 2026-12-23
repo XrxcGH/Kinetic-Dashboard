@@ -4,7 +4,7 @@ package com.kinetic.sim.interop;
 import com.kinetic.adapt.KineticFtcLib;
 
 /**
- * The simulator's FTCLib part of {@code --interop-demo} (item 10 S10): a flywheel on an FTCLib-shaped {@link MotorEx}
+ * The simulator's FTCLib part of {@code --interop-demo}: a flywheel on an FTCLib-shaped {@link MotorEx}
  * in velocity control and a lift held by a PIDF-shaped {@link PIDFController}, published the way a team using FTCLib or
  * SolversLib would publish them, through {@link KineticFtcLib#ftclibMotor(String, Object)} and
  * {@link KineticFtcLib#pidController(String, Object)}. Their gains are live: change {@code FTCLib/Flywheel/kV} or

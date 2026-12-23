@@ -26,7 +26,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Road Runner 1.0 FollowTrajectoryAction keys (INTEROP-SPEC §4.4) through {@code KineticAdapters.roadRunnerPacket}:
+ * Road Runner 1.0 FollowTrajectoryAction keys through {@code KineticAdapters.roadRunnerPacket}:
  * {@code x}, {@code y}, {@code heading (deg)} are the localizer's current pose and {@code xError}, {@code yError},
  * {@code headingError (deg)} are {@code target.minusExp(pose)} = the target in the robot's frame (confirmed against the
  * public quickstart's MecanumDrive and Road Runner's Pose2d). Also the Pedro target pose probe of
@@ -184,7 +184,7 @@ public class KineticRoadRunnerKeysTest {
 
     @Test
     public void ftcDashboardPacketMapsTheRoadRunnerKeysToo() {
-        // INTEROP-SPEC §4.4: a team that mirrors its packet with ftcDashboardPacket gets the pose, error, and target
+        // a team that mirrors its packet with ftcDashboardPacket gets the pose, error, and target
         KineticAdapters.ftcDashboardPacket(rrPacket(24, 36, 90, 10, 2, 15), "RrDash");
         assertArrayEquals(new double[]{24, 36, Math.PI / 2}, arr("Field/RrDash/Pose"), EPS);
         assertArrayEquals(new double[]{10, 2, Math.toRadians(15)}, arr("RrDash/Error"), EPS);

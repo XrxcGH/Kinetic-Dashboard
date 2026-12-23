@@ -1,4 +1,4 @@
-// Ownership rules of the Mechanisms Save step (MECHANISM-TOOLS-SPEC §4.2.5, rules 1 to 10; item 7a plan A4b), as pure
+// Ownership rules of the Mechanisms Save step (rules 1 to 10), as pure
 // decisions the Save step (pages/mechanisms/SaveStep.tsx) shows and acts on.  The writes themselves go through the
 // desktop app's guarded channels: native.source.createFile (exclusive create, rule 2), native.source.writeTargets (the
 // shared writer engine: only values, a backup copy of the file first, and a re-check that the file has not changed since
@@ -42,7 +42,7 @@ export function projectPath(projectDir: string, rel: string): string {
   return `${root}${sep}${normalizePath(rel).split('/').filter(Boolean).join(sep)}`;
 }
 
-/** The folder a new class goes to (relative, ending in "/"): the one picked, else the default (§4.2.4). */
+/** The folder a new class goes to (relative, ending in "/"): the one picked, else the default. */
 export function folderOrDefault(folder: string | null | undefined): string {
   const f = normalizePath(folder ?? '');
   return f ? `${f}/` : DEFAULT_FOLDER;

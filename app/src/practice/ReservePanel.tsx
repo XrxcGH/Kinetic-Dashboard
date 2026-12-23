@@ -1,4 +1,4 @@
-// The Practice Match page's reserve counter and tip assist (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6).
+// The Practice Match page's reserve counter and tip assist.
 //
 //   Reserve      The human player's staged pieces (BIOBUZZ G426): how many may be entered now, how many are still
 //                staged, the Ref Tablet minimum still out of play, and "+1 entered".  Entering more than allowed shows

@@ -1,4 +1,4 @@
-// Mechanism goals in autos (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38, T36).  A named command can carry a
+// Mechanism goals in autos.  A named command can carry a
 // `mechanismGoal` (namedCommands.<name>.mechanismGoal, read by autobuilder/model.ts parseMechanismGoal): the mechanism
 // (a robot.mechanisms[] name), its goal (a preset by name, or a position or velocity value), and whether the auto waits
 // there.  This module:
@@ -63,7 +63,7 @@ const GRAVITY = 9.80665;
 /** Where an estimate's numbers came from. */
 export type GoalProvenance = 'characterization' | 'catalog' | 'profile';
 
-/** The label every estimate carries (MECHANISM-TOOLS-SPEC §4.11's words, plus the saved-profile case). */
+/** The label every estimate carries (plus the saved-profile case). */
 export const PROVENANCE_LABEL: Record<GoalProvenance, string> = {
   characterization: 'estimate from characterization',
   catalog: 'estimate from catalog',

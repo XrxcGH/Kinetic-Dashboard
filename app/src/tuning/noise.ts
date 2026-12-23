@@ -1,6 +1,6 @@
-// Noise math for a held-still mechanism (plan item 11 S50, T41a; MECHANISM-TOOLS-SPEC §4.6.5): the spectrum of a
+// Noise math for a held-still mechanism: the spectrum of a
 // held-still signal (a radix-2 FFT with a Hann window) and the robot's loop jitter from its sample times. The noise view
-// (S51, NoisePanel.tsx) draws these results and shows their plain-language summaries.
+// (NoisePanel.tsx) draws these results and shows their plain-language summaries.
 //
 // Spectrum: the finite samples are detrended (the mean by default), multiplied by a periodic Hann window, zero-padded to
 // the next power of two (the result says so), and transformed in place by an iterative radix-2 FFT on Float64Arrays.
@@ -8,7 +8,7 @@
 // signal's own units, and a constant reading reads exactly 0 (float rounding is cleared). With the sample times
 // (analyzeNoise), a sample whose time the jitter skips is left out too. The frequency axis comes from the measured
 // sample rate (one over the median loop time). The noise floor is SysId's, from tuning/characterize/preprocess.ts
-// (`noiseFloor`): one floor shared with the fitter (§4.4.2), never a copy.
+// (`noiseFloor`): one floor shared with the fitter, never a copy.
 //
 // Loop jitter: the median and 95th-percentile time between samples, the longest gap, and how many gaps are over twice
 // the median. Missing times are skipped, and so are repeated or out-of-order times (a time no later than the last one

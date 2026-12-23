@@ -1,4 +1,4 @@
-// The 3D Field page's Import CAD panel and dialog (ROBOT3D-SPEC §1; item 8 plan S15, C1 and C3). The panel opens the
+// The 3D Field page's Import CAD panel and dialog. The panel opens the
 // dialog; the dialog lists the formats (STEP and IGES in the desktop app, STL, OBJ, glTF, and 3MF anywhere) with the
 // STEP export steps for Onshape, SolidWorks, and Fusion, the quality preset, staged progress with elapsed time, an
 // estimate, and Cancel, the memory question for a large STEP, errors with their next steps, and, once the model shows in
@@ -90,7 +90,7 @@ export const HOW_TO: readonly { program: string; steps: readonly string[] }[] = 
   },
 ];
 
-/** The format rows: STEP and IGES need the desktop app (C1); the rest import anywhere. */
+/** The format rows: STEP and IGES need the desktop app; the rest import anywhere. */
 const FORMAT_ROWS: readonly { name: string; desktopOnly: boolean }[] = [
   { name: 'STEP (.step, .stp) and IGES (.iges, .igs)', desktopOnly: true },
   { name: 'STL (.stl)', desktopOnly: false },

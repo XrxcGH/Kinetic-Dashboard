@@ -1,7 +1,7 @@
-// Calibration check (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28; item 11 plan S34): a Vision tool dialog that
+// Calibration check (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28): a Vision tool dialog that
 // reads a camera calibration (an MRCAL camera model, an SDK calibration XML file, or a 3DF Zephyr export; opened or
-// pasted), checks it with tuning/calibrationCheck.ts (S33), and writes the entry the FTC SDK reads, to paste into an
-// existing calibration file or to save as a file for the Control Hub's Manage page.  No solver (VISION Q3): it links
+// pasted), checks it with tuning/calibrationCheck.ts, and writes the entry the FTC SDK reads, to paste into an
+// existing calibration file or to save as a file for the Control Hub's Manage page.  No solver: it links
 // MRCAL and 3DF Zephyr.  Only values that cannot be used fail; every other problem is a warning (Kinetic's call, S33
 // review).  Each check shows an icon and words, never color alone.  Nothing is sent to the robot.  The view's pure
 // parts are calibrationCheckModel.ts.

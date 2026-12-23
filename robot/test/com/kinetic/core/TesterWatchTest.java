@@ -14,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The Robot Check's sensor watch (DIAGNOSTICS-SPEC §4.11, item 11 S19): the limit of 4, the 10 Hz gate, the 2 s expiry,
+ * The Robot Check's sensor watch: the limit of 4, the 10 Hz gate, the 2 s expiry,
  * value 0, OpMode stop, the topic names, and "Not reported by this SDK", with a fake clock and fake readers. Synthetic
  * names only.
  */

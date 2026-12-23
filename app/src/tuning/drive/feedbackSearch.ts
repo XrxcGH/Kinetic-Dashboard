@@ -1,7 +1,7 @@
-// FEEDBACK gain history and the optional bounded refine (item 10 S47; DRIVE-TUNING-SPEC §3.5 FEEDBACK row, D13).
+// FEEDBACK gain history and the optional bounded refine.
 //
 // Trials.  Every FEEDBACK run is one trial: the gains it ran with and, per pass, the step metrics of
-// MECHANISM-TOOLS-SPEC §4.6.2 (tuning/stepResponse.ts stepMetrics, S28): overshoot and settling time, plus the peak and
+// MECHANISM-TOOLS-SPEC §4.6.2 (tuning/stepResponse.ts stepMetrics): overshoot and settling time, plus the peak and
 // RMS cross-track and heading errors, and the along-track error where the follower sends it.  Road Runner 1.0's
 // TeamFeedback measures overshoot and settling itself (a 1 in and 2° band) and sends no along-track error; the Kinetic
 // follower sends along-track, cross-track, and heading errors, and its overshoot and settling come from the samples

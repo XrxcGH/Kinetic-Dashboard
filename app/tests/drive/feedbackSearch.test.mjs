@@ -1,4 +1,4 @@
-// Unit tests for app/src/tuning/drive/feedbackSearch.ts (item 10 S47; DRIVE-TUNING-SPEC §3.5 FEEDBACK row, D13): the
+// Unit tests for app/src/tuning/drive/feedbackSearch.ts: the
 // search bounds (Road Runner's six mecanum and four tank gains, the Kinetic follower's six), the per-pass metrics of a
 // trial (TeamFeedback's own numbers; the Kinetic follower's from its samples through stepMetrics), the score, and the
 // bounded coordinate-descent refine: it never leaves the bounds, converges on a synthetic bowl, stops at its cap, and

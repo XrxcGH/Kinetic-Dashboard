@@ -17,7 +17,7 @@ let toasts;
 let sock;
 before(async () => {
   D = await setupDom('tester-start', [
-    `export { DeviceTester } from './src/pages/HardwarePage.tsx';`,
+    `export { DeviceTester } from './src/pages/hardware/DeviceTester.tsx';`,
     `export { OpModeRunner, OpModeQuick } from './src/components/OpModeRunner.tsx';`,
     `export { OpModeButtons, LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export * as auto from './src/robot/autoStop.ts';`,

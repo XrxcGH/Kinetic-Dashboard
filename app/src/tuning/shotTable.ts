@@ -147,7 +147,7 @@ export function rowsToJava(rows: ShotRow[]): string {
   return rows.map((r) => `{${[r.d.toFixed(1), r.v.toFixed(1), ...(r.out ?? [])].join(', ')}}`).join(',\n');
 }
 
-// The shot table model (MECHANISM-TOOLS-SPEC §4.7.4, plan item 10 S35): extra output columns interpolated like
+// The shot table model: extra output columns interpolated like
 // velocityAt, per-row battery volts and evidence, setup tags and stale rows, the advisory linear and quadratic fits, the
 // battery-spread warning, and the InterpLUT export. Pure, so it lives in shotFit.ts, where node tests import it directly.
 export * from './shotFit.ts';
@@ -313,7 +313,7 @@ export function useShotTable(raw: ShotTableConfig) {
     try {
       const r = await useRobot.getState().tuneSave([field.id]);
       if (!r.ok) throw new Error(r.error || 'refused');
-      notify('Kept on the robot. It is used at every robot start until you revert it on the Tunables page.', 'ok');
+      notify("Kept on the robot. It is used at every robot start until you restore the code's rows.", 'ok');
     } catch (e) {
       notify(`Keep failed: ${errorText(e)}`, 'err');
     }

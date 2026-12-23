@@ -3,11 +3,11 @@
 // are found by ROLE in a mechanism group (Kinetic.mechanism / Kinetic.pidf): the flywheel tuner's automatic group is
 // the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand, or the robot's only
 // mechanism while nothing is chosen).
-// Add to tried sets (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
+// Add to tried sets (both tuners) keeps the gains with the step stats they gave,
 // so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
-// to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay (§4.6.3): the RMS speed error over
+// to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay: the RMS speed error over
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
@@ -285,6 +285,20 @@ function useTunerGraphState(mode: 'flywheel' | 'pid', setpointTopic: string, mea
   return <WidgetState kind="waiting" overlay hint={`Connected. The graph starts as soon as the robot sends ${shortName(setpointTopic)} and ${shortName(measTopic)}, usually once an OpMode runs.`} />;
 }
 
+/** The numbers and the gains under the graph of a tall card (they scroll before the graph gets too short to read). */
+const TALL_NUMBERS: CSSProperties = {
+  flex: '0 1 auto',
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gridTemplateRows: 'auto 1fr',
+  alignItems: 'start',
+  gap: 16,
+  minHeight: 0,
+  overflow: 'auto',
+  padding: 4,
+  margin: -4,
+};
+
 export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywheel' | 'pid'; config: TunerConfig; setConfig(p: Partial<TunerConfig>): void }) {
   const merged = { ...(mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS), ...base };
   const topics = useTunerTopics(mode, merged);
@@ -304,6 +318,8 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const wide = box.width >= 520;
   // stacked: the graph takes most of a short card and leaves a row of numbers peeking, so it is clear there is more below
   const graphH = Math.round(clamp(box.height - 124, 150, 236));
+  // a tall card: the graph over the numbers and the gains, side by side, so every gain shows
+  const tall = wide && box.width < 760 && box.height >= 640;
 
   useInterval(() => {
     const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
@@ -405,178 +421,184 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
             Found automatically: {config.setpointTopic} and {config.measTopic}.
           </div>
         )}
-        <div style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 12, flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: wide && !tall ? 'row' : 'column', gap: 12, flex: 1, minHeight: 0, minWidth: 0 }}>
           <div className="sp-col" style={wide ? { flex: 1, minWidth: 0, minHeight: 200 } : { flex: 'none', height: graphH, minWidth: 0 }}>
             <TunerGraph mode={mode} config={config} gainGroup={topics.gainGroup} gainIds={gainIds} />
           </div>
-          <div className="sp-col" style={wide ? { flex: '0 0 clamp(252px, 44%, 330px)', minWidth: 0, overflow: 'auto', gap: 10, padding: 4, margin: -4 } : { flex: 'none', minWidth: 0, gap: 10 }}>
-            {/* 112 px: room for the longest caption ("Steady error") inside the tile's 8 px inset */}
-            <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }} aria-label="Step response">
-              <Stat label="Rise to 90%" title="Time from the last setpoint step to 90% of the change">
-                {s?.riseTime != null ? `${s.riseTime.toFixed(2)} s` : dash}
-              </Stat>
-              <Stat label="Overshoot" title="How far it went past the new setpoint, as % of the step" tone={s?.overshootPct != null && s.overshootPct > 10 ? 'warn' : undefined}>
-                {s?.overshootPct != null ? `${s.overshootPct > 10 ? '▲ ' : ''}${s.overshootPct.toFixed(1)}%` : dash}
-              </Stat>
-              <Stat label="Settling" title={`Time until it stays within ±${(config.bandFrac * 100).toFixed(0)}% for 0.3 s`}>
-                {s?.settlingTime != null ? `${s.settlingTime.toFixed(2)} s` : dash}
-              </Stat>
-              <Stat label="Steady error" title="Average error once settled (measured minus setpoint)">
-                {!off && s?.steadyErr != null ? `${s.steadyErr.toFixed(mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${s.steadyErrPct.toFixed(1)}%)` : ''}` : dash}
-              </Stat>
-              {mode === 'flywheel' && (
-                <>
-                  <Stat label="Dip on feed" title="Deepest drop below the band in the last dip (a ball being fed)">
-                    {s?.dipPct != null ? `${s.dipPct.toFixed(1)}%` : dash}
-                  </Stat>
-                  <Stat label="Recovery" title="Time to get back into the band after the dip">
-                    {s?.dipRecovery != null ? `${s.dipRecovery.toFixed(2)} s` : dash}
-                  </Stat>
-                  <Stat label="Dips" title="Dips counted since the last step (balls fed)">
-                    {s ? s.dips : dash}
-                  </Stat>
-                </>
-              )}
-            </div>
-            <MoreStats stats={s} />
-            <div className="row" style={{ gap: 8, marginTop: 2 }}>
-              <span className="label">Gains</span>
-              {!manualGains && gainCount > 0 && (
-                <span
-                  className="hint"
-                  title={
-                    !topics.gainGroup
-                      ? 'Tunables named like flywheel gains'
-                      : mode === 'flywheel'
-                        ? `The gains of group ${topics.gainGroup}, else tunables named like flywheel gains`
-                        : `The gains of group ${topics.gainGroup}`
-                  }
-                >
-                  Found automatically
-                </span>
-              )}
-            </div>
-            {gainCount === 0 && (
-              <div className="sp-note">
-                {mode === 'flywheel'
-                  ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the widget settings.'
-                  : topics.gainGroup && !manualGains
-                    ? `No gains found in ${topics.gainGroup}. Pick them in the widget settings (search for _P, kP, or PIDF).`
-                    : 'No gains chosen yet. Pick them in the widget settings (search for _P, kP, or PIDF), or choose a mechanism.'}
-              </div>
-            )}
-            <div className="col" style={{ gap: 8 }}>
-              {gainIds.map((id) => (
-                <GainEditor key={id} id={id} quick={mode === 'pid' ? 'pid' : 'step'} onSent={() => mode === 'pid' && setTimeout(() => remember(false), 50)} />
-              ))}
-            </div>
-            {topicGains.length > 0 && (
-              <div className="hint">Gains marked Live (code) are not kept on the robot. To keep a value, change it in the robot code.</div>
-            )}
-            {gainCount > 0 && (
-              <div className="row" style={{ gap: 6 }}>
-                {fields.length > 0 && (
+          <div className={tall ? undefined : 'sp-col'} style={tall ? TALL_NUMBERS : wide ? { flex: '0 0 clamp(252px, 44%, 330px)', minWidth: 0, overflow: 'auto', gap: 10, padding: 4, margin: -4 } : { flex: 'none', minWidth: 0, gap: 10 }}>
+            <div className="sp-col" style={{ flex: 'none', gap: 10 }}>
+              {/* 112 px: room for the longest caption ("Steady error") inside the tile's 8 px inset */}
+              <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }} aria-label="Step response">
+                <Stat label="Rise to 90%" title="Time from the last setpoint step to 90% of the change">
+                  {s?.riseTime != null ? `${s.riseTime.toFixed(2)} s` : dash}
+                </Stat>
+                <Stat label="Overshoot" title="How far it went past the new setpoint, as % of the step" tone={s?.overshootPct != null && s.overshootPct > 10 ? 'warn' : undefined}>
+                  {s?.overshootPct != null ? `${s.overshootPct > 10 ? '▲ ' : ''}${s.overshootPct.toFixed(1)}%` : dash}
+                </Stat>
+                <Stat label="Settling" title={`Time until it stays within ±${(config.bandFrac * 100).toFixed(0)}% for 0.3 s`}>
+                  {s?.settlingTime != null ? `${s.settlingTime.toFixed(2)} s` : dash}
+                </Stat>
+                <Stat label="Steady error" title="Average error once settled (measured minus setpoint)">
+                  {!off && s?.steadyErr != null ? `${s.steadyErr.toFixed(mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${s.steadyErrPct.toFixed(1)}%)` : ''}` : dash}
+                </Stat>
+                {mode === 'flywheel' && (
                   <>
-                    <button className="btn small" onClick={saveGains} title="Keep these gains on the robot across restarts">
-                      <Icon name="save" size={14} /> Keep on robot
-                    </button>
-                    <button
-                      className={`btn small ${wc.busy ? 'busy' : ''}`}
-                      onClick={() => wc.start(fields.map((f) => ({ field: f, value: f.value })))}
-                      title="Write these gains into the Java source (shows the change first)"
-                    >
-                      <Icon name="code" size={14} /> Write to code
-                    </button>
+                    <Stat label="Dip on feed" title="Deepest drop below the band in the last dip (a ball being fed)">
+                      {s?.dipPct != null ? `${s.dipPct.toFixed(1)}%` : dash}
+                    </Stat>
+                    <Stat label="Recovery" title="Time to get back into the band after the dip">
+                      {s?.dipRecovery != null ? `${s.dipRecovery.toFixed(2)} s` : dash}
+                    </Stat>
+                    <Stat label="Dips" title="Dips counted since the last step (balls fed)">
+                      {s ? s.dips : dash}
+                    </Stat>
                   </>
                 )}
-                <button className="btn small ghost" onClick={() => remember(true)} title="Add the current gains to the history, with the step stats they gave">
-                  <Icon name="history" size={14} /> Add to tried sets
-                </button>
               </div>
-            )}
-            {config.history.length > 0 && (
-              <div className="sp-subcard">
-                <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                  <span className="label">Tried gain sets</span>
-                  <button className="btn small ghost" onClick={() => setConfig({ history: [] })}>
-                    Clear
+              <MoreStats stats={s} />
+            </div>
+            <div className="sp-col" style={{ flex: 'none', gap: 10, gridColumn: 2, gridRow: '1 / span 2' }}>
+              <div className="row" style={{ gap: 8, marginTop: 2 }}>
+                <span className="label">Gains</span>
+                {!manualGains && gainCount > 0 && (
+                  <span
+                    className="hint"
+                    title={
+                      !topics.gainGroup
+                        ? 'Tunables named like flywheel gains'
+                        : mode === 'flywheel'
+                          ? `The gains of group ${topics.gainGroup}, else tunables named like flywheel gains`
+                          : `The gains of group ${topics.gainGroup}`
+                    }
+                  >
+                    Found automatically
+                  </span>
+                )}
+              </div>
+              {gainCount === 0 && (
+                <div className="sp-note">
+                  {mode === 'flywheel'
+                    ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the widget settings.'
+                    : topics.gainGroup && !manualGains
+                      ? `No gains found in ${topics.gainGroup}. Pick them in the widget settings (search for _P, kP, or PIDF).`
+                      : 'No gains chosen yet. Pick them in the widget settings (search for _P, kP, or PIDF), or choose a mechanism.'}
+                </div>
+              )}
+              <div className="col" style={{ gap: 8 }}>
+                {gainIds.map((id) => (
+                  <GainEditor key={id} id={id} quick={mode === 'pid' ? 'pid' : 'step'} onSent={() => mode === 'pid' && setTimeout(() => remember(false), 50)} />
+                ))}
+              </div>
+              {topicGains.length > 0 && (
+                <div className="hint">Gains marked Live (code) are not kept on the robot. To keep a value, change it in the robot code.</div>
+              )}
+            </div>
+            <div className="sp-col" style={{ flex: 'none', gap: 10 }}>
+              {gainCount > 0 && (
+                <div className="row" style={{ gap: 6 }}>
+                  {fields.length > 0 && (
+                    <>
+                      <button className="btn small" onClick={saveGains} title="Keep these gains on the robot across restarts">
+                        <Icon name="save" size={14} /> Keep on robot
+                      </button>
+                      <button
+                        className={`btn small ${wc.busy ? 'busy' : ''}`}
+                        onClick={() => wc.start(fields.map((f) => ({ field: f, value: f.value })))}
+                        title="Write these gains into the Java source (shows the change first)"
+                      >
+                        <Icon name="code" size={14} /> Write to code
+                      </button>
+                    </>
+                  )}
+                  <button className="btn small ghost" onClick={() => remember(true)} title="Add the current gains to the history, with the step stats they gave">
+                    <Icon name="history" size={14} /> Add to tried sets
                   </button>
                 </div>
-                <ul className="col stagger" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0 }}>
-                  {config.history.map((g, i) => {
-                    const statText = rememberedLine(g.stats, config.units) || g.note || '';
-                    return (
-                      <li key={g.time + '-' + i}>
-                        <button
-                          type="button"
-                          className="sp-history-item"
-                          onClick={() => restore(g)}
-                          title={statText ? `${statText}. Click to restore.` : 'Click to restore these gains'}
-                          style={statText ? { alignItems: 'flex-start' } : undefined}
-                        >
-                          <Icon name="undo" size={13} />
-                          <span className="sp-col" style={{ gap: 1, minWidth: 0, flex: 1 }}>
-                            <span className="sp-ellipsis">
-                              {Object.entries(g.gains)
-                                .map(([id, v]) => `${gainLabel(id)}=${v}`)
-                                .join('  ')}
-                            </span>
-                            {statText && (
-                              <span className="sp-ellipsis hint" style={{ fontFamily: 'var(--font-ui)' }}>
-                                <span className="sr-only">Step stats: </span>
-                                {statText}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-            {mode === 'pid' && (
-              <div className="sp-subcard">
-                <span className="label">Step test</span>
-                {spInfo?.writable ? (
-                  <>
-                    <div className="row" style={{ gap: 6 }}>
-                      <NumberInput className="input mono small" value={config.stepA} onChange={(v) => setConfig({ stepA: v })} width={72} title="Value A" />
-                      <span aria-hidden>⇄</span>
-                      <NumberInput className="input mono small" value={config.stepB} onChange={(v) => setConfig({ stepB: v })} width={72} title="Value B" />
-                      <span className="hint">every</span>
-                      <NumberInput className="input mono small" value={config.stepPeriod} onChange={(v) => setConfig({ stepPeriod: v })} min={0.5} width={60} title="Seconds" />
-                      <span className="hint">s</span>
-                    </div>
-                    <button
-                      className={`btn ${stepOn ? 'stop' : 'warn'}`}
-                      disabled={!stepOn && quiet}
-                      title={!stepOn && quiet ? OFF_NOT_RESPONDING : undefined}
-                      onClick={async () => {
-                        if (stepOn) return setStepOn(false);
-                        const ok = await askConfirm({
-                          title: 'Start the step test?',
-                          message: `The mechanism will move BY ITSELF between ${config.stepA} and ${config.stepB} every ${config.stepPeriod} s until you stop it. Keep hands and cables clear.`,
-                          okLabel: 'Start step test',
-                          danger: true,
-                        });
-                        if (ok) setStepOn(true);
-                      }}
-                    >
-                      <Icon name={stepOn ? 'stop' : 'play'} size={15} /> {stepOn ? 'Stop step test' : 'Start step test'}
+              )}
+              {config.history.length > 0 && (
+                <div className="sp-subcard">
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                    <span className="label">Tried gain sets</span>
+                    <button className="btn small ghost" onClick={() => setConfig({ history: [] })}>
+                      Clear
                     </button>
-                    {stepOn && (
-                      <div className="sp-warn err pulse" role="status">
-                        <span aria-hidden>●</span>
-                        <span>Step test running: the mechanism moves by itself.</span>
+                  </div>
+                  <ul className="col stagger" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0 }}>
+                    {config.history.map((g, i) => {
+                      const statText = rememberedLine(g.stats, config.units) || g.note || '';
+                      return (
+                        <li key={g.time + '-' + i}>
+                          <button
+                            type="button"
+                            className="sp-history-item"
+                            onClick={() => restore(g)}
+                            title={statText ? `${statText}. Click to restore.` : 'Click to restore these gains'}
+                            style={statText ? { alignItems: 'flex-start' } : undefined}
+                          >
+                            <Icon name="undo" size={13} />
+                            <span className="sp-col" style={{ gap: 1, minWidth: 0, flex: 1 }}>
+                              <span className="sp-ellipsis">
+                                {Object.entries(g.gains)
+                                  .map(([id, v]) => `${gainLabel(id)}=${v}`)
+                                  .join('  ')}
+                              </span>
+                              {statText && (
+                                <span className="sp-ellipsis hint" style={{ fontFamily: 'var(--font-ui)' }}>
+                                  <span className="sr-only">Step stats: </span>
+                                  {statText}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              {mode === 'pid' && (
+                <div className="sp-subcard">
+                  <span className="label">Step test</span>
+                  {spInfo?.writable ? (
+                    <>
+                      <div className="row" style={{ gap: 6 }}>
+                        <NumberInput className="input mono small" value={config.stepA} onChange={(v) => setConfig({ stepA: v })} width={72} title="Value A" />
+                        <span aria-hidden>⇄</span>
+                        <NumberInput className="input mono small" value={config.stepB} onChange={(v) => setConfig({ stepB: v })} width={72} title="Value B" />
+                        <span className="hint">every</span>
+                        <NumberInput className="input mono small" value={config.stepPeriod} onChange={(v) => setConfig({ stepPeriod: v })} min={0.5} width={60} title="Seconds" />
+                        <span className="hint">s</span>
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="sp-note">The setpoint topic is not writable, so the step test is off. The robot code must publish it as a number input.</div>
-                )}
-              </div>
-            )}
+                      <button
+                        className={`btn ${stepOn ? 'stop' : 'warn'}`}
+                        disabled={!stepOn && quiet}
+                        title={!stepOn && quiet ? OFF_NOT_RESPONDING : undefined}
+                        onClick={async () => {
+                          if (stepOn) return setStepOn(false);
+                          const ok = await askConfirm({
+                            title: 'Start the step test?',
+                            message: `The mechanism will move BY ITSELF between ${config.stepA} and ${config.stepB} every ${config.stepPeriod} s until you stop it. Keep hands and cables clear.`,
+                            okLabel: 'Start step test',
+                            danger: true,
+                          });
+                          if (ok) setStepOn(true);
+                        }}
+                      >
+                        <Icon name={stepOn ? 'stop' : 'play'} size={15} /> {stepOn ? 'Stop step test' : 'Start step test'}
+                      </button>
+                      {stepOn && (
+                        <div className="sp-warn err pulse" role="status">
+                          <span aria-hidden>●</span>
+                          <span>Step test running: the mechanism moves by itself.</span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="sp-note">The setpoint topic is not writable, so the step test is off. The robot code must publish it as a number input.</div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

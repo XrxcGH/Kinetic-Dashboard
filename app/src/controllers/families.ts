@@ -1,4 +1,4 @@
-// Controller families (CONTROLLERS-SPEC section 3.2): five drawn geometries and nine variants.  A variant reuses its
+// Controller families: five drawn geometries and nine variants.  A variant reuses its
 // family's geometry and changes only the names.  Brand names appear only as nominative text ("Xbox One / Series").
 // PlayStation names never show a bare "X": the face buttons read "Cross (A)", "Square (X)", and so on, because the SDK
 // field x is Square on a PlayStation pad.  Pure: node --test loads it.

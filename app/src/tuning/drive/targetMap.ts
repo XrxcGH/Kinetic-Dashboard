@@ -1,4 +1,4 @@
-// Drive Tuning target maps (DRIVE-TUNING-SPEC §3.8 to §3.12, §5.1; TEMPLATE-SPEC "Target map entry").
+// Drive Tuning target maps (TEMPLATE-SPEC "Target map entry").
 // A target map says, for every value a drive test measures, where it lives in the team's code (file + class chain +
 // member, never a name alone), how to write it, its units, when a live apply takes effect, and how the robot reaches it
 // at run time.  The in-app maps are data in profiles/*.ts; loadTemplateTargetMap reads a template's kinetic.template.json.
@@ -19,7 +19,7 @@
 import type { Applies, DriveLocalizerKind, DriveTestKind, TargetAccessKind, TestValueTarget } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 
-/** Drive library profiles (DRIVE-TUNING-SPEC §3.1).  Phase 1 builds pedro3, rr1, kinetic, and measure; Phase 2 adds pedro2. */
+/** Drive library profiles.  Phase 1 builds pedro3, rr1, kinetic, and measure; Phase 2 adds pedro2. */
 export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'template' | 'nextftc' | 'measure';
 
 export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'nextftc', 'measure'];
@@ -53,9 +53,9 @@ export function holonomicDrive(drive: DriveKind | null | undefined): boolean {
 }
 
 /**
- * Writer shapes (DRIVE-TUNING-SPEC §5.6).  The writer runs in the main process (app/electron/lib/javaPatterns.ts, item 7
+ * Writer shapes.  The writer runs in the main process (app/electron/lib/javaPatterns.ts, item 7
  * S5), which owns the TargetShape union in app/shared/ipc.ts; these ids are the ones the in-app maps use.  projectJson
- * is not a Java shape: the Drive Tuning page writes it through the Auto Builder's project API (item 7 plan R5).
+ * is not a Java shape: the Drive Tuning page writes it through the Auto Builder's project API.
  */
 export const DRIVE_SHAPES = [
   'staticField', // public static <type> NAME = <literal>;
@@ -98,7 +98,7 @@ export interface DriveTargetValid {
   sign?: 'positive' | 'negative' | 'any';
 }
 
-/** One value a drive test can write (TEMPLATE-SPEC target-map entry with the drive fields, item 7 plan P3). */
+/** One value a drive test can write. */
 export interface DriveTarget {
   /** Stable id within the profile, e.g. "MecanumDrive.inPerTick", "ForesightConfig.headingFeedback". */
   id: string;
@@ -127,7 +127,7 @@ export interface DriveTarget {
   measuredBy?: DriveTestKind[];
   /**
    * Only for these drives, localizers, drive motors, or odometry pods (absent = all).  driveMotor and odometryPod are
-   * the starter template's Setup.DRIVE_MOTOR and Setup.ODOMETRY_POD ids (TEMPLATE-SPEC FB-L6): a field the template
+   * the starter template's Setup.DRIVE_MOTOR and Setup.ODOMETRY_POD ids: a field the template
    * derives from the selector (a ticks field) is shown only for `custom`.
    */
   when?: { drive?: DriveKind[]; localizer?: DriveLocalizerKind[]; driveMotor?: string[]; odometryPod?: string[] };
@@ -158,7 +158,7 @@ export interface DriveTarget {
   /** Later phase (default 1): listed, not offered yet. */
   phase?: 1 | 2 | 3;
   /**
-   * The starter template's setup gate (TEMPLATE-SPEC Q18, Amendment FB-L6): `set`, a value the team must choose (every
+   * The starter template's setup gate (Amendment FB-L6): `set`, a value the team must choose (every
    * selector); `check`, a real hardware number to confirm.
    */
   check?: 'set' | 'check';
@@ -246,7 +246,7 @@ export interface TemplateMapResult {
 }
 
 /**
- * Reads a template's target map (kinetic.template.json, TEMPLATE-SPEC; the template profile uses it as is).  Accepts the
+ * Reads a template's target map (kinetic.template.json; the template profile uses it as is).  Accepts the
  * parsed JSON or its text; the entries are the top-level array or the `targets` array of an object.  Invalid entries
  * and duplicate ids are skipped with a message; the rest load.  Never throws.
  */

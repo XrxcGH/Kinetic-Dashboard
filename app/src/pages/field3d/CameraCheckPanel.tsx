@@ -1,4 +1,4 @@
-// The 3D Field page's Camera check panel (ROBOT3D-SPEC §2 "Camera check"; item 8 plan S20, C5): pick a camera point of
+// The 3D Field page's Camera check panel (ROBOT3D-SPEC §2 "Camera check"): pick a camera point of
 // interest, and for each AprilTag in its view at the robot's pose see the tx and ty the camera should report
 // (predicted), what the robot reports (measured), and the difference, with a plain-words hint for a large one. The math
 // is field/3d/cameraCheck.ts (pure); this panel gathers its inputs: the POIs (field/3d/poiStore.ts), the main robot
@@ -141,7 +141,7 @@ export default function CameraCheckPanel({ ctx }: { ctx: Field3dPanelContext }) 
 
   const pois = audit ? audit.pois : livePois;
   const cams = cameraPois(pois);
-  // where the robot has the camera now: its reported cameraPose, else on the component it rides on (K12-25, QB-G5)
+  // where the robot has the camera now: its reported cameraPose, else on the component it rides on
   const poi = cameraPoiNow(cams.find((p) => p.id === pickedId) ?? cams[0] ?? null, activeComponents(), audit ? null : useRobot.getState());
   const poiName = poi?.name ?? '';
   const live = useMemo(() => {

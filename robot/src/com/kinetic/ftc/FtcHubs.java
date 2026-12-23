@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Hub health over the SDK's {@code LynxModule}s (Control Hub and Expansion Hubs): identity for the devices message, the
- * {@code HW/<hub>/<prop>} readings, the SDK's hub warnings, and the motor/servo-to-hub map (DIAGNOSTICS-SPEC section 3.3).
+ * {@code HW/<hub>/<prop>} readings, the SDK's hub warnings, and the motor/servo-to-hub map.
  *
  * <p>Every health method is called by reflection, looked up once per class and method name (the {@code unsafeIterable}
  * pattern in {@link FtcPlatform}), with the unit argument ({@code VoltageUnit.VOLTS}, {@code CurrentUnit.AMPS},
@@ -31,8 +31,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * unpublished. Only reads: no hub setter is ever called and no I2C device is touched. Hubs come from
  * {@link FtcPlatform#devicesOf} (the hardware map without lazy initialization).
  *
- * <p>Also the FTC {@link HubReader} that {@link com.kinetic.core.PowerGuard} reads through (DIAGNOSTICS-SPEC section
- * 3.4); FTC-side code in this package gets it from {@link KineticHooks#hubs()}. Every reader method reads
+ * <p>Also the FTC {@link HubReader} that {@link com.kinetic.core.PowerGuard} reads through; FTC-side code in this
+ * package gets it from {@link KineticHooks#hubs()}. Every reader method reads
  * {@code off()} first: in competition mode it sends no hub command and reports every reading as unknown.
  */
 final class FtcHubs implements HubReader {

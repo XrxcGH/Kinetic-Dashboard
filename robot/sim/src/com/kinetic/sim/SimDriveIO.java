@@ -6,7 +6,7 @@ import com.kinetic.sim.physics.SimFaults;
 import com.kinetic.tuning.DriveIO;
 
 /**
- * The simulator's {@link DriveIO} (DRIVE-TUNING-SPEC §6) over a {@link DrivePlant}: the Drive Tuning tests run on it
+ * The simulator's {@link DriveIO} over a {@link DrivePlant}: the Drive Tuning tests run on it
  * exactly as they run on a robot through {@code FtcDriveIO}. Motor order is the tests' ({@code fl, fr, bl, br} for
  * mecanum; left, left, right, right for tank); a positive power drives that wheel forward when the wiring is right.
  * The clock is the plant's simulated time, so a test runs the same at any speed.

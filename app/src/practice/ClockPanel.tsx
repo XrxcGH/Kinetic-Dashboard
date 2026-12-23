@@ -1,4 +1,4 @@
-// The Practice Match page's clock (PRACTICE-MATCH-SPEC 4.6 and 4.7, item 7b plan S6; the practice-real plan): large
+// The Practice Match page's clock (the practice-real plan): large
 // field-style digits, the phase pill with its words (never color alone), the bar with a tick at every period change and
 // season cue, the "Hands off" note in the transition, and the sounds.
 //

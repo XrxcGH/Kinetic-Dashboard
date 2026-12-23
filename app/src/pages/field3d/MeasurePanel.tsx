@@ -1,4 +1,4 @@
-// The 3D Field page's Measure panel (item 8 plan S19): the distance along the floor, the bearing from the robot's
+// The 3D Field page's Measure panel: the distance along the floor, the bearing from the robot's
 // heading, and the elevation from level, from a point on the robot (a point of interest, or the tracking point) to the
 // field's targets: its aim points, the nearest AprilTag, the nearest no-go area edge, and the robot's other points.
 // The math is field/3d/measure.ts (pure); this panel gathers its inputs and shows the readout table.
@@ -33,7 +33,8 @@ import { keepOutSceneFor } from '../../field/3d/planObjects';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { poseTopicsOf, readPose, topicFrame } from '../../field/3d/poseObjects';
 import { worldToPedro, type FieldFrame } from '../../field/3d/sceneFrame';
-import { Placer, readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets';
 import { keepOutApplies, useFieldProject, type FieldKeepOut, type FieldProject } from '../../field/projectInfo';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame } from '../../field/routePlan';

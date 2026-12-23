@@ -1,11 +1,11 @@
-// The official field CAD never ships (item 8 S29, ROBOT3D-SPEC §3c, plan C9): FIRST publishes it without a license, so
+// The official field CAD never ships: FIRST publishes it without a license, so
 // nothing from it may be in the repository, the installer, or a project folder. This checks that:
 //   - git tracks no official-field* file, no STEP file (*.step, *.stp), no field-cad*.zip, nothing under a field-cad/ or
 //     cad-cache/ folder, and no GLB over 1 MB (a field-sized model; Kinetic's own GLBs are small);
 //   - .gitignore keeps the rules that catch them and never re-includes them with a negation;
 //   - app/package.json's build.files and extraResources reach only folders inside the repository, none of them the app
 //     data folder (where <userData>/field-cad and <userData>/cad-cache live) or a CAD folder;
-//   - the prepack guard (scripts/prepack.mjs, item 8 S1) still stops packaging on an official-field file, a STEP file,
+//   - the prepack guard (scripts/prepack.mjs) still stops packaging on an official-field file, a STEP file,
 //     or a big GLB, named the way the import names its cache.
 // Run: npm test
 import { test } from 'node:test';

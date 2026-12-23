@@ -1,4 +1,4 @@
-// Tests for the gamepad remote (app/src/tuning/useGamepadRemote.ts; SOLO-TESTING-SPEC §2.7): LB+RB within 300 ms is the
+// Tests for the gamepad remote (app/src/tuning/useGamepadRemote.ts): LB+RB within 300 ms is the
 // chord; a Kinetic virtual pad (injected or synthetic flags) is refused as a start but accepted as a stop; a chord is
 // refused with no chord target, after auto-advance cleared it, and without the Kinetic window's focus; the chord target
 // sees an acknowledgment refusal as its own; X or the chord again stops a running test; the 2.5 s stale rule (the robot

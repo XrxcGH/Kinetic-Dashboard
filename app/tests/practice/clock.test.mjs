@@ -1,4 +1,4 @@
-// Practice clock tests (7b S5, PRACTICE-MATCH-SPEC §4.6 and §7): the phase sequence and durations from the season
+// Practice clock tests: the phase sequence and durations from the season
 // timing (the shipped BIOBUZZ pack, the DECODE and Ultimate Goal test packs, and "None"), cue times, the field-style
 // display, Follow-the-robot start, the TELEOP OpMode mark, abort (no pause), the marks the clock writes (and the phase
 // bands they make), and the audit jump. Times are local ms on the recorder's clock; every expected value is worked out

@@ -1,4 +1,4 @@
-// A wrist on an arm and the analog-feedback servo in the Mechanisms wizard (MECHANISM-TOOLS-SPEC §1.6, item 11 S46):
+// A wrist on an arm and the analog-feedback servo in the Mechanisms wizard:
 // the optional mountedOn and hasFeedback fields round-trip (absent stays absent), validate checks the parent, codegen adds
 // the gravity offset line for a wrist and checks a feedback servo like a turret, and the three golden examples render
 // byte for byte as before.  Synthetic setups only.

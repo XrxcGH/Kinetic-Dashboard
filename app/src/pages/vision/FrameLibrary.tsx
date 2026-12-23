@@ -1,4 +1,4 @@
-// Frame library (VISION-TOOLS-SPEC §4.7; item 7c plan S33): a Vision tool dialog that keeps pictures with the telemetry
+// Frame library: a Vision tool dialog that keeps pictures with the telemetry
 // at their moment.  Three sources: a camera picture (a PNG the app takes from a robot camera's stream here, or the
 // Camera widget's Snapshot), a Limelight snapshot (capture-snapshot through the robot's Limelight proxy: the Limelight
 // keeps the picture, the library keeps the moment and its telemetry), and frames pulled from a recording's camera

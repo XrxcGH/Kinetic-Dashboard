@@ -26,7 +26,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The interop demo (INTEROP-SPEC §7, plan item 10 S2): parts are loaded by class name, a missing part is skipped without
+ * The interop demo: parts are loaded by class name, a missing part is skipped without
  * an error, a broken part is left out with one log line, and the first part ({@link DemoPacket}) publishes its values
  * and {@code Field/Dash/Overlay} through the real {@code KineticAdapters.ftcDashboardPacket}.
  */

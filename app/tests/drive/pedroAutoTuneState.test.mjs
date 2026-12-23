@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/pedroAutoTune.ts (item 10 S40; DRIVE-TUNING-SPEC §5.3): the per-procedure result-key
+// Unit tests for src/tuning/drive/pedroAutoTune.ts: the per-procedure result-key
 // maps onto the Pedro 3 target map, the session reducer (step cards, the "cannot stop" red card, STOP), the inputs form,
 // and the procedure drift check against shared/pedroFingerprints.json.  No upstream procedure code is used here: the
 // fingerprint tests run on small synthetic sources.  Run: npm test

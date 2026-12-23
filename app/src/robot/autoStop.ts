@@ -6,15 +6,16 @@
 //              robot clock decides; a backup timer from when Kinetic first saw the run covers a clock offset that is
 //              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
 //              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
-//              robot's messages drive the check too, because a minimized window's timers slow to one a minute.  Skipped
-//              for a replay, in competition mode (no connection), while a practice match runs (practice/matchRuntime.ts
-//              sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
+//              robot's messages and the main process (lib/steadyInterval.ts) drive the check too, because a minimized
+//              window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), while a
+//              practice match runs (practice/matchRuntime.ts sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
 //              claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP, retries, and message, so
 //              a timed run never gets two STOPs or two toasts).  When a claim or a practice match ends, the auto-stop
 //              waits HANDOVER_MS, so the STOP its owner just sent can take effect.
 //   Owed STOP  A timed run that lost the link, or whose page went away before the run ended, hands its STOP over with
-//              oweStop(): it goes out while that same run (its opModeState.ts) still runs, again when it did not end the
-//              run, also after a reconnect and with `autoStopAuto` off.  Any other run or state drops it.  A START that
+//              oweStop(), and so does a practice match after each STOP it sent: it goes out while that same run (its
+//              opModeState.ts) still runs, again when it did not end the run, also after a reconnect and with
+//              `autoStopAuto` off.  Any other run or state drops it.  A START that
 //              left just before the link went silent can reach the robot after the reconnect: when the link was lost
 //              before the run was reported, a run of that name that starts soon after counts as the same one.
 //   Esc        onEscStop, a capture-phase keydown listener App.tsx registers: Esc sends STOP unless the robot is known
@@ -23,8 +24,9 @@
 //              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
 //              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
-//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent.  During a "Start in
-//              5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
+//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
+//              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
+//              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
 //              Station's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
 //              Esc stopped, unless the page's own text says so.
 //
@@ -33,10 +35,12 @@ import type { OpModeStateMsg } from '@shared/protocol';
 import { isEscPress, type EscKey } from '@shared/escKey';
 import { onRobotMessage, robotNowMs, useRobot } from './store';
 import { sendStop } from './stopOpMode';
+import { otherRun } from './stopNotice';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
 import { useNav } from '../lib/nav';
+import { steadyInterval } from '../lib/steadyInterval';
 import { getSeasonTiming, secondsWords } from '../lib/season';
 import { migrateAutoStopSetting, peekAutoStopAuto } from '../lib/appSettings';
 import { usePracticeClock } from '../practice/clockStore';
@@ -173,7 +177,8 @@ function owes(o: NonNullable<typeof owed>, st: OpModeStateMsg, now: number): boo
 /** The run the auto-stop sent STOP to, whether that STOP is still unanswered, and when it may be sent again. */
 let sent: { ts: number; busy: boolean; again: number; left: number } | null = null;
 let seen: { ts: number; at: number } | null = null;
-let timer: ReturnType<typeof setInterval> | null = null;
+/** Ends the check while a run is watched. */
+let timer: (() => void) | null = null;
 let lastTick = 0;
 /** When Kinetic last sent INIT or START, which one the robot has not reported yet (0: none), and how many STOPs went out. */
 let sentAt: number | null = null;
@@ -240,17 +245,16 @@ export function tickAutoStop(now: number = performance.now()): void {
       notify(`Reconnected while ${st.name} was still running: STOP sent.`, 'info');
     } else if (!mine) notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
     // sendStop never throws, and it says so itself when STOP failed.
-    void sendStop().then(() => {
+    void sendStop({ name: st.name!, ts: st.ts }).then(() => {
       run.busy = false;
       run.again = performance.now() + AUTO_STOP_RESEND_MS;
     });
   }
-  const watch = live && st?.state === 'RUNNING' && flavor === 'AUTONOMOUS';
+  const watch = live && st?.state === 'RUNNING' && (forced || flavor === 'AUTONOMOUS');
   if (watch && timer == null) {
-    timer = setInterval(() => tickAutoStop(), TICK_MS);
-    (timer as unknown as { unref?: () => void }).unref?.();
+    timer = steadyInterval(() => tickAutoStop(), TICK_MS);
   } else if (!watch && timer != null) {
-    clearInterval(timer);
+    timer();
     timer = null;
   }
 }
@@ -277,7 +281,7 @@ function escAction(): 'stop' | 'notice' | 'none' {
   });
 }
 
-/** Whether Esc sends STOP now (hook), for the hint of a field that Esc also clears. */
+/** Whether Esc sends STOP now (hook), for the STOP buttons and the hint of a field that Esc also clears. */
 export function useEscStops(): boolean {
   return useRobot(() => escAction() === 'stop');
 }
@@ -298,6 +302,8 @@ export function onEscStop(e: EscKey): void {
   escSaid = false;
   const action = escAction();
   if (action === 'none') return;
+  // Nobody tries to connect again (Disconnect): say it once, so a later Esc that only closes a dialog stays quiet.
+  if (action === 'notice' && useRobot.getState().status === 'disconnected') lostWhileActive = false;
   if (claims > 0 && action === 'stop') {
     // A "Start in 5 s" run answers Esc itself, after this listener: send STOP here only when it did not.
     const before = stopsSent;
@@ -333,11 +339,13 @@ export function resetEscKey(): void {
 // Every page sends its OpMode commands through the store's opMode: Esc treats an INIT or START as running until the robot
 // refuses it or reports an OpMode, and for 2 s after it was sent.
 const baseOpMode = useRobot.getState().opMode;
+/** useEscStops reads this module's own notes too, and it looks only when the store changes. */
+const tellHooks = () => useRobot.setState({});
 if (typeof baseOpMode === 'function') {
   useRobot.setState({
-    opMode: (action, name) => {
+    opMode: (action, name, run) => {
       const notSent = action !== 'stop' && useRobot.getState().notResponding;
-      const answer = baseOpMode(action, name);
+      const answer = baseOpMode(action, name, run);
       if (notSent) return answer; // the store refused it: nothing is on its way
       if (action === 'stop') {
         stopsSent += 1;
@@ -345,7 +353,9 @@ if (typeof baseOpMode === 'function') {
         const before = starts;
         answer.then(
           (r) => {
-            if (r.ok && unreported <= before) unreported = 0;
+            if (!r.ok || otherRun(r) || unreported === 0 || unreported > before) return;
+            unreported = 0;
+            tellHooks();
           },
           () => undefined,
         );
@@ -355,10 +365,13 @@ if (typeof baseOpMode === 'function') {
       const id = ++starts;
       unreported = id;
       unreportedAt = useRobot.getState().opModeState?.ts;
+      tellHooks();
       // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
       answer.then(
         (r) => {
-          if (!r.ok && unreported === id) unreported = 0;
+          if (r.ok || unreported !== id) return;
+          unreported = 0;
+          tellHooks();
         },
         () => undefined,
       );

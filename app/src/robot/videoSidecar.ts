@@ -1,4 +1,4 @@
-// Camera video sidecar of a recording (item 7c S32, VISION-TOOLS-SPEC §4.7): off by default (Q4).  While a recording
+// Camera video sidecar of a recording: off by default.  While a recording
 // with video runs, each robot camera's stream (the CameraInfo url, as the Camera widget shows it) is sampled at most
 // VIDEO_SIDECAR_MAX_FPS times a second, scaled to at most VIDEO_SIDECAR_MAX_WIDTH px wide, re-encoded as JPEG here in
 // the renderer, and appended through recorderVideo.append with the same laptop time (lt, performance.now()) as the

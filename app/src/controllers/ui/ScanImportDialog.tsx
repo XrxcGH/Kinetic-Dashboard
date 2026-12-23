@@ -1,4 +1,4 @@
-// "Scan TeleOp source…" (CONTROLLERS-SPEC section 6.4): scans the project's TeamCode for gamepad uses
+// "Scan TeleOp source…": scans the project's TeamCode for gamepad uses
 // (source.scanControls), lists the hits grouped by OpMode with a checkbox each (all checked for the chosen OpMode), and
 // imports the checked ones as unconfirmed guesses (source scan) into the map for that OpMode.  Every hit is a guess
 // from the code, and the dialog says so.

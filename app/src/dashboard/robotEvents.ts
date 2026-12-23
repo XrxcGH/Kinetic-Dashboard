@@ -100,9 +100,14 @@ export function holdsTab(s: Pick<RobotStore, 'source' | 'opModeState'>, lastKey:
 /** The last OpMode the tabs followed (opModeKey); kept while the link is lost. */
 let lastKey: string | null = null;
 
-/** The tab mode the robot asks for now, or null to stay on the current tab (holdsTab). */
+/** An OpMode is in INIT: the tab stays, because START and the auto choices are on the tab where INIT was pressed. */
+export function waitsForStart(s: Pick<RobotStore, 'opModeState'>): boolean {
+  return s.opModeState?.state === 'INIT' && activeOpModeName(s.opModeState) != null;
+}
+
+/** The tab mode the robot asks for now, or null to stay on the current tab (holdsTab, waitsForStart). */
 export function autoTabMode(s: Pick<RobotStore, 'source' | 'opModeState' | 'opModes'>): TabMode | null {
-  return holdsTab(s, lastKey) ? null : modeForOpMode(s.opModeState, s.opModes);
+  return holdsTab(s, lastKey) || waitsForStart(s) ? null : modeForOpMode(s.opModeState, s.opModes);
 }
 
 function applyAutoSwitch(force: boolean) {
@@ -169,6 +174,7 @@ export function startRobotEvents() {
 
   lastKey = opModeKey(useRobot.getState().opModeState);
   let lastOpModes = useRobot.getState().opModes;
+  let waited = waitsForStart(useRobot.getState());
   let lastLog: LogMsg | undefined = useRobot.getState().logs[useRobot.getState().logs.length - 1];
   // What the robot sends (topics, cameras, tunables): new mechanisms get their default cards (widgetFactory).
   let lastFeatureInputs = featureInputs(useRobot.getState());
@@ -180,13 +186,18 @@ export function startRobotEvents() {
       scheduleLayoutAdaptation();
     }
 
-    // OpMode changes -> tab switching.  A lost link is not a change: the next report is compared with the last one.
+    // OpMode changes and START -> tab switching.  A lost link is not a change: the next report is compared with the last one.
     const key = holdsTab(s, lastKey) ? lastKey : opModeKey(s.opModeState);
+    const started = waited && s.opModeState?.state === 'RUNNING';
+    if (s.opModeState) waited = waitsForStart(s);
     if (key !== lastKey) {
       lastKey = key;
       lastOpModes = s.opModes;
       useLayout.setState({ autoSwitchPausedKey: null });
       applyAutoSwitch(true);
+    } else if (started) {
+      lastOpModes = s.opModes;
+      applyAutoSwitch(false); // a tab picked by hand during INIT stays
     } else if (s.opModes !== lastOpModes) {
       lastOpModes = s.opModes;
       // A new OpMode list (sent on every reconnect) only changes the mode of a RUNNING OpMode; with none running the

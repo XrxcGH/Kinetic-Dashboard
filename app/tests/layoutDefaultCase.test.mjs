@@ -1,4 +1,4 @@
-// Settings > Layouts listed the first layout as "default" while the title bar said "Default" (1.9.13, L53): on a disk
+// Settings > Layouts listed the first layout as "default" while the title bar said "Default" (1.9.13): on a disk
 // that ignores case, a save keeps an old default.json's own name.  dashboard/layoutStore.ts writes it again under the
 // right case when the app starts, and leaves two separate layouts alone.  The store runs on a fake disk.
 // Run through the memory guard (tools/lanes/memguard.ps1).
@@ -99,7 +99,7 @@ test('two separate layouts, or another current layout, are left alone', async ()
   assert.deepEqual([other.names, other.tab], [['Pit', 'default'], 'Pit tab']);
 });
 
-// 1.9.14 (K12): a file that is there but cannot be read is not "no layout yet".
+// 1.9.14: a file that is there but cannot be read is not "no layout yet".
 test('an unreadable layout shows the defaults and saves nothing over the file', async () => {
   for (const [files, current] of [[{ Default: layout('Mine') }, 'Default'], [{ default: layout('Mine') }, 'Default'], [{ default: layout('Mine') }, 'default'], [{ Pit: layout('Mine') }, 'Pit']]) {
     const name = Object.keys(files)[0];

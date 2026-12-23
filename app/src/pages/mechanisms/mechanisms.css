@@ -705,7 +705,7 @@
   --panel-pad: var(--space-5);
 }
 /* The six setup steps, in order, under the empty state's sentence. */
-.mx-steps {
+.mx-steps-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -950,12 +950,14 @@
   font-size: 13px;
   color: var(--text-2);
 }
+/* The steps of a test done by hand: a numbered list. */
 .mx-steps {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-  padding-left: 1.4em;
+  padding-left: 1.6em;
+  list-style: decimal;
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1076,7 +1078,7 @@
   gap: 6px;
 }
 /* ------------------------------------------------------------------------------------------------ save step
-   SaveStep.tsx (7a A4b).  Every state has an icon and a word; code and paths wrap or scroll inside their own box. */
+   SaveStep.tsx.  Every state has an icon and a word; code and paths wrap or scroll inside their own box. */
 .mx-save-homing > legend {
   float: left;
   width: 100%;
@@ -1350,7 +1352,7 @@
   min-width: 0;
 }
 
-/* ------------------------------------------------------------------------------------------------ path C forms (S37) */
+/* ------------------------------------------------------------------------------------------------ path C forms */
 .mx-pathc-max {
   display: flex;
   flex-direction: column;
@@ -1431,7 +1433,7 @@
   min-width: 0;
 }
 
-/* One person (SOLO-TESTING-SPEC §4.4): a test's typed range shows while its input has focus; the inputs most runs leave
+/* One person: a test's typed range shows while its input has focus; the inputs most runs leave
    alone sit under "More"; the Calibrate marks can wait 5 s so the person can hold the mechanism first. */
 .mx-form-grid .mx-field-range-focus {
   display: none;

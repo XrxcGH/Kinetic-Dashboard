@@ -1,4 +1,4 @@
-// Mechanisms (MECHANISM-TOOLS-SPEC §4.1, §8.3; item 7a plan A3b): set up, check, and tune a lift, arm, turret,
+// Mechanisms: set up, check, and tune a lift, arm, turret,
 // flywheel, roller, or servo positions, step by step, for any team.
 //
 // The page shell: the project bar (where the mechanisms are kept, Save), the mechanism cards (status per mechanism:
@@ -6,7 +6,7 @@
 // an icon and words: done, needs attention, blocked, to do, skipped, locked), the step body, and the right column with
 // the safety card (robot gate, power cap, soft limits, "Robot on blocks / mechanism free"), the always-visible STOP with
 // the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).  The
-// Mechanism view slot (T13) stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
+// Mechanism view slot stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
 // Save) lives in pages/mechanisms/; tests start only from those steps' cards, never from this shell.
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
@@ -20,7 +20,7 @@ import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared
 import { useAutoBuilder } from '../autobuilder/store';
 import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
-import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { activeOpModeName, useBatteryStatus, useBatteryVolts } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
@@ -66,7 +66,8 @@ import { DevicesStep, type LiveDevices } from './mechanisms/DevicesStep';
 import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
-import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
+import { SaveStep } from './mechanisms/SaveStep';
+import { installUnsavedLeaveGuard } from './mechanisms/leaveGuard';
 import { setFreeToMoveHandler } from './mechanisms/TestCard';
 import { useGamepadRemote, useRemoteStatus } from '../tuning/useGamepadRemote';
 import { useStopOnLeave } from '../tuning/useStopOnLeave';
@@ -271,7 +272,7 @@ async function removeSetup(name: string) {
 // are left alone; with nothing open yet it asks where to put the project, as the Auto Builder's Save does), then brings
 // the robot sync up to date.  The Save step uses the same call after it writes the code.
 
-/** Rule 10 (MECHANISM-TOOLS-SPEC §4.2.5): leaving the page with gains applied on the robot and not saved asks first. */
+/** Rule 10: leaving the page with gains applied on the robot and not saved asks first. */
 installUnsavedLeaveGuard(() => unsavedApplied(useMechPage.getState().mech.entries));
 
 /** Opens the last project folder once per app session, as the Auto Builder does (never over unsaved work). */
@@ -553,13 +554,13 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const competition = useRobot((s) => robotRequestsBlocked(s));
   const replay = useRobot((s) => s.source === 'replay') || isReplaying();
-  const volts = useBatteryVolts();
+  const power = useBatteryStatus();
   const op = useTuningOpMode();
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const testsBlocked = useTestStartBlocked('mechanism');
   const onBlocks = useMechPage((s) => (name ? !!s.onBlocks[name] : false));
-  const battery = batteryNote(connected ? volts : undefined);
+  const battery = batteryNote(connected ? power?.volts : undefined, power?.status);
   const position = kinetic ? isPositionType(kinetic.type) : false;
   const limits = kinetic?.limits ?? null;
   // The gamepad remote's chip lives here, on the status column, never on a test card.
@@ -636,7 +637,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
       </section>
       <TestControls />
       {kinetic && <Readout name={name} kinetic={kinetic} />}
-      {/* The Mechanism view (MECHANISM-TOOLS-SPEC §4.9, T13) goes here in Phase 2. */}
+      {/* The Mechanism view goes here in Phase 2. */}
     </aside>
   );
 }
@@ -737,7 +738,7 @@ export default function MechanismsPage() {
   const page = useMechPage((s) => s);
   const live = useLiveDevices();
   useRestoreProject();
-  // One person (SOLO-TESTING-SPEC §2.7, §4.4.9): the gamepad remote (one lease for the page), and leaving the page stops
+  // One person: the gamepad remote (one lease for the page), and leaving the page stops
   // a running mechanism test.
   useGamepadRemote();
   useStopOnLeave('mechanism');
@@ -942,7 +943,7 @@ export default function MechanismsPage() {
               : 'Start with the mechanism you want to tune first. Kinetic walks you through its devices, a hand calibration, a direction check, and tuning, then writes the code.'}
           </p>
           {!mech.entries.length && (
-            <ol className="mx-steps" aria-label="The setup steps">
+            <ol className="mx-steps-row" aria-label="The setup steps">
               {STEP_ORDER.map((id, i) => (
                 <li key={id} className="mx-steps-item">
                   <span className="mx-steps-num" aria-hidden>

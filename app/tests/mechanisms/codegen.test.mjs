@@ -1,4 +1,4 @@
-// Mechanism code generation (MECHANISM-TOOLS-SPEC §4.2.3): the values Kinetic owns, path C rows, homing variants, the
+// Mechanism code generation: the values Kinetic owns, path C rows, homing variants, the
 // stall-homing contract, units, and refusals.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

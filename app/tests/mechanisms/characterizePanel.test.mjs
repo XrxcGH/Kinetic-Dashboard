@@ -1,4 +1,4 @@
-// "Measure automatically" panel in the Tune step (plan item 10 S23; MECHANISM-TOOLS-SPEC §4.4.1, §4.4.3, §4.4.5):
+// "Measure automatically" panel in the Tune step:
 // pages/mechanisms/CharacterizePanel.tsx bundled with esbuild into a fresh OS temp folder and run in node.  The panel's
 // own helpers on the simulator's known-truth fixtures (the runs it fits, the model per type, the scatter it box-selects
 // on, the gains "Use these values" writes, the hold-probe fallback, and the CSV), then the panel rendered with

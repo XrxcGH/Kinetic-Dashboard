@@ -2,6 +2,51 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.17
+
+- **Laptop gamepad**: when the robot has a library older than 1.9.14, Kinetic says that it can keep driving after the connection ends, what to do, and how to update. The message stays until you close it. Updating only the app does not fix this: update the robot library too.
+- **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
+- **Code & Deploy**: a download of the robot's code that fails leaves no half-filled folder, and a damaged copy is refused with the name of the damaged file.
+- **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
+- **Updates**: quitting Kinetic no longer installs a downloaded update, so none starts between matches. An update installs only when you choose **Restart and update**; after **Later**, Kinetic asks again the next time it starts.
+- **Drive Tuning**: a sideways push without a measured forward push no longer records a strafe multiplier of 1. It says nothing until both are measured.
+- **STOP**: the button in the connection bar and on the **OpMode control** card works whenever **Esc** does: also right after **INIT**, and while Kinetic does not know what the robot runs.
+- **STOP**: when the robot accepts STOP but the OpMode goes on, Kinetic says **STOP did not work** and names it. Messages about STOP no longer pile up.
+- **Connection bar**: after a lost connection it names the OpMode that may still run, such as **Unknown, last seen: Drive (running)**.
+- **Automatic STOP**: the STOP at the end of Autonomous, in a practice match, or behind an unanswered INIT or START no longer ends another OpMode that someone started meanwhile. Kinetic says which OpMode goes on. **STOP** and **Esc** always stop whatever runs. Update the robot library too.
+- After a pause of the connection that ends an **INIT** or **START** at once, Kinetic says so: **The connection paused after START, so Kinetic sent STOP too.**
+- **INIT** and **START** that waited in a paused connection for more than 1.5 s are refused by the robot, and Kinetic says why. Update the robot library too.
+- **Laptop gamepad**: it now reaches every loop of an OpMode with a `loop()` method. The FTC SDK replaced its values before almost every loop, so the robot did not move, or one button press counted many times. In an OpMode with `runOpMode()`, it no longer drops out while a Driver Station gamepad is connected. Update the robot library.
+- **Links on a Mac**: Kinetic does not open a link in a project's documents that names a Mac program or installer, such as **.app** or **.pkg**.
+- **Laptop gamepad**: a Driver Station gamepad in use now always wins over the laptop gamepad on the same number. The laptop could win before. Update the robot library.
+- **Laptop gamepad**: when its connection is lost just as the OpMode changes, the next OpMode no longer keeps its last stick position. Update the robot library.
+- The robot library no longer reads the battery voltage once a second in competition mode or without a laptop, so your loop never waits for it in a match. An auto that drives in volts mode still gets it without a laptop. Update the robot library.
+- **Burst**: a flywheel that shoots in reverse can be tested with a negative **Shot speed**. Update the robot library too.
+- **Practice Match**: a STOP that is refused or lost is sent again while that same run goes on.
+- **Automatic STOP**: on time with the window minimized, at the end of Autonomous and in a practice match. It could be up to a minute late.
+- **Auto tabs**: the tab stays open during **INIT**, so **START** and the auto choices stay in reach. It switches when the OpMode starts.
+- **Graphs**: a value that stands still is a level line up to now, and a sudden change is a step. A steady battery gave an empty graph, and a new target was drawn as a long ramp. A line stops where the connection was lost.
+- **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. A card where only a part scrolls, such as the **Flywheel tuner**, shows when that part has more below.
+- **Battery**: a battery that is low before INIT keeps its warning while an OpMode runs, and losing the connection during a run no longer turns a good battery red. **Drive Tuning** and **Mechanisms** say **under load** when the status bar does.
+- **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
+- **Dashboard**: a card with more below its edge fades there, locked or not. While unlocked, it said **More below: make the card taller**, which covered words such as the **Shot table** legend.
+- **Gauges**: the needle no longer covers the numbers of its scale, such as the **0** of a stopped wheel.
+- **Drive Tuning** and **Mechanisms**: the line under **STOP** says **No test running** while nothing runs. It said **Ready**, even with no robot.
+- **Mechanisms**: the steps of a hand calibration have their numbers again.
+- **Shot table**: **Restore rows** puts the robot back on the rows in its code after **Try (live)** or **Keep on robot**.
+- **Topic names**: a **Topic** field in a card's settings says when the robot does not send that name, and suggests names that look like it. The card names the topic too: **"battery" isn't sent yet**.
+- **Drive Tuning**: a push that stops short says only **Short push**, no longer **Good** above it, and the question to keep the result goes away when the test is over. In the simulator, the practice push now covers all 48 in, so it can pass.
+- **Dashboard**: every card uses the same words for a value that never came, for example **No loop time from the robot yet**.
+- **Season rules**: the check of how far the robot reaches out uses the limits of your season rules everywhere, also on the **Field** card. Season rules without a size limit are no longer checked against the limit of another season.
+- **Logs**: the plot of a recording draws a value level until it changes, as the **Dashboard** graphs do, up to the end of the recording. It drew a slanted line between two values. Exported files are the same as before.
+- **Tuning graphs**: each time under the graph shows once, as **-2 s** and **Now**. A short graph showed the same second twice.
+- **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
+- **Opening files**: Kinetic never starts a program from a file it opens for you, also when the name ends in a dot or a space, or when a link points to one.
+- **Messages**: an error or a warning with a button stays until you close it or use its button. Some closed after 5 to 15 s. A new message no longer pushes one out for good, and the same one shows once.
+- **New robot project**: a project from a starter kit now passes INIT without an odometry sensor. It takes the position from the drive motors' encoders and the hub's IMU. A kit project you already have does not get this by itself: make a new project with the same kit and copy your own code into it, or add a sensor. See [A kit project from an older Kinetic](code-deploy.md#a-kit-project-from-an-older-kinetic).
+- **New robot project**: a new question, **Where the robot's position comes from**, sets the localizer. The answer stays when you change the drive motor or the drivetrain.
+- **Drive Tuning**: with the Kinetic follower or the starter template, drive motor encoders no longer ask for **Spin for offsets**, because they have no pods. A tank drive with one motor on each side can run the tests: leave both back motor names empty.
+
 ## 1.9.16
 
 - **Robot library**: a web page open on a laptop can no longer change or delete the autos on the robot, or switch Limelight pipelines. In a test, a page from the same network could. This needs the robot library from this version.
@@ -56,7 +101,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Kinetic**: **Restart now**, an update, or Command+Q on a Mac always ends the running copy. It could stay in the background with no window.
 - **Tunables**: clicking into a box and leaving it without a change no longer overwrites a newer value from another laptop.
 - **Drive Tuning**: ramp and feedforward results ignore the samples recorded after the power stops. Those samples could make **kS** and **kV** wrong, so run the forward ramp again if you tuned with an earlier version. The plotted line now matches the saved result.
-- **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
+- **STOP**: **INIT** and **START** are off while the robot is not responding, which Kinetic notices after about 2.5 s. One pressed before that could still arrive late. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
 - **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
 - **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
 - **STOP**: if the connection drops while a **Start in 5 s** START is on its way, Kinetic stops that run after reconnecting. When no answer came, Kinetic says the robot did not confirm the command, not that it failed.

@@ -46,29 +46,11 @@
   width: calc(100% + 8px);
   height: calc(100% + 8px);
 }
-/* A card with more below its bottom edge (WidgetFrame.tsx useMoreBelow): locked, the edge fades, so a cut row reads as
-   "scroll" and not as a broken card; unlocked, a line says what to do. */
-.wf.locked > .wf-body > .wf-more .sp-bleed {
+/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): the edge fades, so a cut row reads as
+   "scroll" and not as a broken card. */
+[data-more-below] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-}
-.wf-more-hint {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  bottom: 6px;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 16px);
-  padding: 3px 10px;
-  border: 1px solid var(--border-strong, var(--border));
-  border-radius: var(--radius-sm, 8px);
-  background: var(--panel-2);
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.35;
-  text-align: center;
-  pointer-events: none;
 }
 .sp-abs {
   position: absolute;
@@ -919,7 +901,7 @@
   min-width: 0;
   flex: 0 1 auto;
 }
-/* Under a derived theme the title bar is only promised 4.5:1 with the full head text (THEME-SPEC 2.4 row 1), so the
+/* Under a derived theme the title bar is only promised 4.5:1 with the full head text, so the
    subtitle drops its 0.88 fade there.  Iris (5.5:1) and Graphite (5.3:1 or more) keep it. */
 :root[data-theme-colors]:not([data-theme-colors='graphite']) .sp-panel-sub {
   opacity: 1;

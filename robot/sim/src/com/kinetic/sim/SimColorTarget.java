@@ -13,7 +13,7 @@ import java.awt.image.DataBufferInt;
 import java.lang.reflect.Field;
 
 /**
- * The simulator's color target (VISION plan item 7c S31), started by --sim-camera: a second camera, "Webcam" (the
+ * The simulator's color target, started by --sim-camera: a second camera, "Webcam" (the
  * {@link SimCamera#WEBCAM_640} preset: 640 x 480 px, 30 fps), whose image shows three game pieces (yellow, blue, and
  * red ovals on a gray floor) that drift slowly, so a color tuner has something to find. On each camera frame the sim
  * draws the scene ({@link FakeCamera#paintWebcamScene}, the same drawing the "Webcam" stream shows), thresholds its own

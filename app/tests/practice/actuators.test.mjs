@@ -1,6 +1,6 @@
-// Actuator heads-up (item 11 S26, PRACTICE-MATCH-SPEC T23): configured motors, servos, and Expansion Hubs counted against
-// the season pack's `actuators` rule, the pinned line "Motors 6 of 8, servos 9 of 8 (R503)", never the word "legal", the
-// note that unconfigured hardware is not seen, and the one slot line in the Hubs card header (plan C10).
+// Actuator heads-up: configured motors, servos, and Expansion Hubs counted against
+// the season pack's `actuators` rule, the pinned line "Motors 6 of 8, servos 9 of 8", never the word "legal", the
+// note that unconfigured hardware is not seen, and the one slot line in the Hubs card header.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

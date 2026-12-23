@@ -257,7 +257,7 @@ export default function TestDayPage() {
       update(id, { status });
       if (status === 'pass' || status === 'skip') {
         // Move the focus to the next open box, like ticking a paper list: the next one below, else the first one left
-        // above (SOLO-TESTING-SPEC §4.5), scrolled into view.
+        // above, scrolled into view.
         const idx = items.findIndex((i) => i.id === id);
         const open = (i: ChecklistItem) => i.id !== id && (session?.results[i.id]?.status ?? 'todo') === 'todo';
         const next = items.slice(idx + 1).find(open) ?? items.slice(0, Math.max(idx, 0)).find(open);
@@ -329,7 +329,7 @@ export default function TestDayPage() {
     [],
   );
 
-  // The Mechanism checks card's report and gains, kept as a capture of a step (MECHANISM-TOOLS-SPEC §4.5).  The open
+  // The Mechanism checks card's report and gains, kept as a capture of a step.  The open
   // session is written first (so storage holds exactly what is on screen, even after an earlier write failed), then
   // appendCapture adds to it in storage and the session is read again; when the storage cannot be written, the capture
   // is kept in this session only.
@@ -353,9 +353,9 @@ export default function TestDayPage() {
     [session, list],
   );
 
-  // Kinetic's suggestions for the steps with auto-checks (DIAGNOSTICS-SPEC §4.8).  Accept, one step or all of them,
+  // Kinetic's suggestions for the steps with auto-checks.  Accept, one step or all of them,
   // sets the status and saves the evidence as a capture through appendCapture, the way addEvidence does (the open
-  // session is written first, then read again); nothing is marked without a click (Q6).
+  // session is written first, then read again); nothing is marked without a click.
   const checkIds = useMemo(() => [...new Set(items.flatMap((it) => it.checks ?? []))], [items]);
   const checkState = useCheckInput(checkIds);
   const lastSuggestions = useRef<Record<string, Suggestion>>({});
@@ -492,7 +492,7 @@ export default function TestDayPage() {
     /** The project's docs/ already has this starter's file (the file createStarter would open). */
     const hasStarterFile = (id: StarterId) =>
       candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile(id)}`.toLowerCase());
-    // The starter picker (DIAGNOSTICS-SPEC §4.8, C5): one labeled group with a button per starter in STARTERS, each
+    // The starter picker: one labeled group with a button per starter in STARTERS, each
     // hidden when the project already has it (the generic one when the project has any checklist).
     const starterPicker = STARTERS.some((st) => (st.id === 'testday' ? candidates.length === 0 : !hasStarterFile(st.id))) && (
       <div className="col td-starters" role="group" aria-labelledby="td-starters-label">
@@ -526,7 +526,7 @@ export default function TestDayPage() {
               <Icon name="plus" /> Create a mechanism bring-up checklist
             </button>
           )}
-          {/* the pre-match self-check (DIAGNOSTICS-SPEC §4.8), hidden the same way when docs/ already has it */}
+          {/* the pre-match self-check, hidden the same way when docs/ already has it */}
           {!hasStarterFile('selfCheck') && (
             <button
               className="btn"
@@ -687,7 +687,7 @@ export default function TestDayPage() {
               <button className="btn" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
                 <Icon name="chart" /> Mechanisms
               </button>
-              {/* Practice Match (PRACTICE-MATCH-SPEC 4.8): opened for the checklist's practice match step, if it has one,
+              {/* Practice Match: opened for the checklist's practice match step, if it has one,
                   so the saved match's summary attaches to that step as a capture. */}
               <button
                 className="btn"
@@ -699,7 +699,7 @@ export default function TestDayPage() {
               >
                 <Icon name="clock" /> Practice Match
               </button>
-              {/* the self-check's last step (DIAGNOSTICS-SPEC §4.8): Settings' competition mode switch and its confirmation */}
+              {/* the self-check's last step: Settings' competition mode switch and its confirmation */}
               {items.some((it) => COMPETITION_STEP_RE.test(it.text)) && (
                 <button
                   className="btn"

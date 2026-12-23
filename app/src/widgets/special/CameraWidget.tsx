@@ -2,7 +2,7 @@
 // /api/info; "Automatic" shows a team camera first and the Limelight after it), a port on the robot address, or any
 // URL.  Reconnects by itself, draws a crosshair and an optional tx/ty target marker (by default the shown camera's own
 // vision topics, found by role: visionTopics.ts), the camera's tag outlines, color-blob boxes, and an optional region of
-// interest (components/cameraOverlay.tsx, VISION-TOOLS-SPEC §4.3), and saves PNG snapshots with the overlays shown.  Its
+// interest (components/cameraOverlay.tsx), and saves PNG snapshots with the overlays shown.  Its
 // waiting, offline, "no camera", and error screens are the shared WidgetState.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
@@ -85,7 +85,7 @@ export interface CameraConfig {
   /** Camera field of view (deg), to place the tx/ty marker and project the tag outlines.  Limelight 3A: 54.5 x 42. */
   hfov: number;
   vfov: number;
-  // Overlays (VISION-TOOLS-SPEC §4.3).  Optional with defaults, so layouts saved before them load unchanged.
+  // Overlays.  Optional with defaults, so layouts saved before them load unchanged.
   /** Tag outlines and ids from "<name>/det/*" (default on). */
   showTags?: boolean;
   /** Color-blob boxes from "<name>/box/*" (default on). */
@@ -114,7 +114,7 @@ export const CAMERA_DEFAULTS: CameraConfig = {
   validTopic: 'Limelight/valid',
   hfov: 54.5,
   vfov: 42,
-  // Overlays default on for every stream, VisionPortal ones included.  The V1 stream spike (7c S3, held) may find that
+  // Overlays default on for every stream, VisionPortal ones included.  The V1 stream spike (held) may find that
   // a VisionPortal processor already draws its annotations into the streamed bitmap; then tags and boxes should default
   // off for VisionPortal streams (the robot would say so in the camera's hello entry) so they are not drawn twice.
   showTags: true,
@@ -133,7 +133,7 @@ export function isLimelightCamera(name: string | undefined): boolean {
 const BUILT_IN_TARGET: TargetTopics = { tx: CAMERA_DEFAULTS.txTopic, ty: CAMERA_DEFAULTS.tyTopic, valid: CAMERA_DEFAULTS.validTopic };
 
 /**
- * The robot sends no camera (DEFAULT-TABS-SPEC §5): not an error, so the calm 'empty' state, in the help dialog's words
+ * The robot sends no camera: not an error, so the calm 'empty' state, in the help dialog's words
  * (dashboard/slotHelp.ts CARD_HELP.camera), plus the custom URL the settings offer.
  */
 const NO_CAMERA_HINT = `${CARD_HELP.camera.hint} ${CARD_HELP.camera.note ?? ''} Or show a custom URL from the camera settings.`.replace(/\s+/g, ' ').trim();
@@ -621,7 +621,7 @@ export function CameraView({
         : cam
           ? robotHttpUrl(cam.url)
           : '';
-  // Replay: the recording's camera video (item 7c S33) plays instead of the stream, for a robot camera or a robot port.
+  // Replay: the recording's camera video plays instead of the stream, for a robot camera or a robot port.
   const replayVideoOn = replay && config.source !== 'custom';
   const replayName = useRobot((s) => (replayVideoOn ? (s.replay?.name ?? null) : null));
   const replayPos = useRobot((s) => (replayVideoOn && s.replay ? s.replay.positionMs : 0));
@@ -760,7 +760,7 @@ export function CameraView({
         a.download = `camera_${fileStamp()}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        // The frame library (item 7c S33) keeps the picture with the telemetry of this moment.
+        // The frame library keeps the picture with the telemetry of this moment.
         const telemetry = snapshotTelemetry(useRobot.getState().values);
         const shot = { width: c.width, height: c.height };
         const camera = playing && rvCamera ? rvCamera : fromRobot ? cam?.name : camName;
@@ -1046,7 +1046,7 @@ export function CameraView({
 function TargetMarker({ config, tx, ty, ox, oy, dw, dh }: { config: CameraConfig; tx: number; ty: number; ox: number; oy: number; dw: number; dh: number }) {
   // The shared camera model (field/cameraModel.ts) places the marker: a camera with the widget's field of view and the
   // drawn picture's size. The mapping stays `linear` (tx as a fraction of the half FOV) until VISION V2(g)'s bench part
-  // (7c S2) settles whether a real Limelight is pinhole or linear and the ty sign; its desk part confirmed degrees only.
+  // settles whether a real Limelight is pinhole or linear and the ty sign; its desk part confirmed degrees only.
   // Only the intrinsics matter to txTyToPixel, so the pose is the origin.
   const deg = Math.PI / 180;
   const pose: CameraPose = { x: 0, y: 0, z: 0, yawRad: 0, pitchRad: 0, rollRad: 0 };

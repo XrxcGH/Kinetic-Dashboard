@@ -1,4 +1,4 @@
-// Diagram scene (CONTROLLERS-SPEC section 4.5): deterministic, wrapLabel limits, no overlapping text for every family
+// Diagram scene: deterministic, wrapLabel limits, no overlapping text for every family
 // on screen and in the export, and every style role in diagramStyle.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

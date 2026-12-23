@@ -34,7 +34,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * KineticPoseEstimator (item 7c S22, VISION-TOOLS-SPEC §3.4 and the §7 row): the nine S21 fixtures replayed as their
+ * KineticPoseEstimator: the nine vision fixtures replayed as their
  * README says (every frame with an intent gets that decision, all 14 across the set), the fused error on drift, Pedro
  * odometry with FTC vision, the distance factor at 60 in, the gain, SHADOW vs APPLY, JUMP recovery, DISABLED, tunables
  * only after tunable(true), non-finite inputs, and an unchanged loop that allocates nothing.
@@ -292,7 +292,7 @@ public class KineticPoseEstimatorTest {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ §7 row
+    // ------------------------------------------------------------------------------------------------ more rules
 
     @Test
     public void distanceFactorAtSixtyInches() {

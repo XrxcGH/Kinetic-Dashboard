@@ -1,4 +1,4 @@
-// What a file converter did, for the import and export dialogs (INTEROP-SPEC §6.7): what carried over as is, what was
+// What a file converter did, for the import and export dialogs: what carried over as is, what was
 // approximated (and how), and what was left out.  Pure and test-importable (node --test runs it by type stripping).
 // Shared by the PathPlanner converters (pathplanner.ts, pathplannerExport.ts) and, later, the Choreo converters.
 

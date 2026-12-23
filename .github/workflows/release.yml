@@ -117,6 +117,9 @@ jobs:
       - name: Robot library tests
         run: ./robot/test/run-tests.ps1
 
+      - name: Robot library compiles against the FTC SDK
+        run: ./robot/test/compile-ftc.ps1
+
   build-windows:
     name: Windows installer
     needs: test

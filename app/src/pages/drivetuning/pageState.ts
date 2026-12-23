@@ -1,4 +1,4 @@
-// Drive Tuning page state (item 7 plan S11a; DRIVE-TUNING-SPEC §5.2, §5.8, §9): the four steps and when each can open,
+// Drive Tuning page state: the four steps and when each can open,
 // the robot gate (connection, competition mode, replay, a library with tuning tests, and the "Kinetic Drive Tuning"
 // OpMode in INIT or running), the §5.8 start gate for one test (battery, prerequisites, and the Space card), the
 // per-session acknowledgments (Space card per test, full power once), and the leave-the-page confirmation text.
@@ -7,7 +7,7 @@
 // Pure module (node tests import it): no React, no zustand, no @shared runtime imports; runtime imports use .ts suffixes.
 import type { DriveTestKind } from '@shared/protocol';
 import { DRIVE_TUNING_OPMODE } from '../../../shared/protocol.ts';
-import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN } from '../../robot/powerLimits.ts';
+import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN, type BatteryStatus } from '../../robot/powerLimits.ts';
 import { BLOCKED_COMPETITION, BLOCKED_REPLAY, initFirstText } from '../../robot/testSessionCore.ts';
 import { competitionWaysBack } from '../../robot/competitionStatus.ts';
 
@@ -23,7 +23,7 @@ export interface DriveStepDef {
   hint: string;
 }
 
-/** The page's steps, in order (DRIVE-TUNING-SPEC §5.2). */
+/** The page's steps, in order. */
 export const DRIVE_STEPS: readonly DriveStepDef[] = [
   { id: 'setup', label: 'Setup', hint: 'Pick the drive library, check the code, the hardware names, and the safety card.' },
   { id: 'run', label: 'Run tests', hint: 'Run the tests in order; each one says what it needs and how much space.' },
@@ -171,7 +171,7 @@ export const GATE_NOT_RUNNING_TITLE = 'No Drive Tuning OpMode is running';
 
 /**
  * Whether drive tests can reach the robot now, and if not, why and what to do, in words.  Competition mode comes first:
- * then Kinetic sends no test commands at all (R704, R904; API-DESIGN 8.6).  Ready only when the robot lists "drive" in
+ * then Kinetic sends no test commands at all (API-DESIGN 8.6).  Ready only when the robot lists "drive" in
  * hello.features.tuning (the "Kinetic Drive Tuning" OpMode in INIT or running, or the simulator's drive handler).
  */
 export function driveRobotGate(f: DriveRobotFacts): DriveGate {
@@ -264,13 +264,16 @@ export const DRIVE_BATTERY_BLOCK_V = BATTERY_LOW;
  */
 export const DRIVE_BATTERY_WARN_V = 12.5;
 
+/** The start limit, as its own sentence. */
+export const BATTERY_START_LIMIT = `Tests need at least ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.`;
+
 export interface BatteryNote {
   level: 'block' | 'warn' | 'ok' | 'unknown';
   text: string;
 }
 
-/** The battery line of the start gate. */
-export function batteryNote(volts: number | undefined): BatteryNote {
+/** The battery line of the start gate, with the word of the app's battery badge (`status`, useBatteryStatus). */
+export function batteryNote(volts: number | undefined, status?: BatteryStatus): BatteryNote {
   if (volts == null || !Number.isFinite(volts)) {
     return { level: 'unknown', text: 'Battery voltage unknown: the robot is not sending it. Check the battery before each test.' };
   }
@@ -279,20 +282,21 @@ export function batteryNote(volts: number | undefined): BatteryNote {
   const near = (limit: number) => volts < limit && Number(volts.toFixed(1)) >= limit;
   const v = near(DRIVE_BATTERY_BLOCK_V) || near(DRIVE_BATTERY_WARN_V) || near(BATTERY_WARN) ? volts.toFixed(2) : volts.toFixed(1);
   // The words of the app's battery table (robot/powerLimits.ts BATTERY_TEXT), lower case after the colon.
-  const word = (k: 'warn' | 'good') => BATTERY_TEXT[k].word.toLowerCase();
+  const word = (k: BatteryStatus) => (status === 'low' ? 'charge or swap it' : BATTERY_TEXT[status ?? k].word.toLowerCase());
   if (volts < DRIVE_BATTERY_BLOCK_V) {
-    return { level: 'block', text: `Battery ${v} V: charge or swap it. Tests need at least ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.` };
+    return { level: 'block', text: `Battery ${v} V: charge or swap it. ${BATTERY_START_LIMIT}` };
   }
   if (volts < DRIVE_BATTERY_WARN_V) {
     return { level: 'warn', text: `Battery ${v} V: ${word('warn')}. Results are more repeatable above ${DRIVE_BATTERY_WARN_V.toFixed(1)} V.` };
   }
+  if (status === 'load') return { level: 'ok', text: `Battery ${v} V: ${word('load')}. ${BATTERY_START_LIMIT}` };
   if (volts < BATTERY_WARN) {
     return { level: 'ok', text: `Battery ${v} V: OK for tests (below ${BATTERY_WARN.toFixed(1)} V for a match).` };
   }
   return { level: 'ok', text: `Battery ${v} V: ${word('good')}.` };
 }
 
-// ------------------------------------------------------------------------------------------------ start gate (§5.8)
+// ------------------------------------------------------------------------------------------------ start gate
 
 export interface DriveStartFacts {
   gate: DriveGate;
@@ -313,7 +317,7 @@ export const START_NEEDS_SPACE = 'Read the space card for this test and confirm 
 export const START_NEEDS_FULL_POWER = 'This test runs at full power: confirm it once for this session first.';
 
 /**
- * Why a drive test cannot start, or null when it can (DRIVE-TUNING-SPEC §5.8): connected, the Drive Tuning OpMode in
+ * Why a drive test cannot start, or null when it can: connected, the Drive Tuning OpMode in
  * INIT or running, competition mode off, battery at least 12.0 V, the prerequisites done, and the Space card
  * acknowledged.  The robot enforces its own guards; this keeps the Start control honest.
  */

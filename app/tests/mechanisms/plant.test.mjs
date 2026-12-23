@@ -1,4 +1,4 @@
-// The Model check of the Recording viewer (plan item 10 S27; MECHANISM-TOOLS-SPEC §4.4.6; src/tuning/plant.ts): velocity
+// The Model check of the Recording viewer (src/tuning/plant.ts): velocity
 // plants replay the recorded volts through the measured model, position and gravity plants predict one step ahead, R²
 // leaves out Wi-Fi gaps (the link lost and back, slow laptop link round trips, stretches with no samples) and never
 // bridges them, and a fall in R² across sessions with the same gains says "Something changed". Truth is synthetic: a

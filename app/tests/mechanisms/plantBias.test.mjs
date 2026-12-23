@@ -1,4 +1,4 @@
-// "Show why" of the Model check (PS3-AMENDMENT R24, triage K12-11; src/tuning/plantBias.ts): an offline fit names the
+// "Show why" of the Model check (triage K12-11; src/tuning/plantBias.ts): an offline fit names the
 // gain that looks off, and only the gains the recording can identify. Truth is synthetic: a known plant simulated here
 // (the same model as the Model check), with one gain of the checked model off by 10%. No team's data. Run: npm test
 import { test } from 'node:test';

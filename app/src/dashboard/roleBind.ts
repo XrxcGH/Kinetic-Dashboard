@@ -1,4 +1,4 @@
-// Role binding for dashboard cards (DEFAULT-TABS-SPEC §2.1-§2.3).  A card that should find its data by itself saves
+// Role binding for dashboard cards.  A card that should find its data by itself saves
 // its topic keys EMPTY and carries `config.roles`: one bind per key, naming a BIND_CATALOG entry.  At render the host
 // (WidgetFrame) calls effectiveConfig(), which fills each empty key from the robot's topics (by role, then by the
 // older names, then by a narrow name pattern or the robot's main pose) and returns a NEW config.  Nothing resolved is
@@ -105,7 +105,7 @@ export interface EffectiveConfig {
 
 // ------------------------------------------------------------------------------------------------ catalog
 
-/** How one kind of data is found (DEFAULT-TABS-SPEC §5).  The words for each entry live in slotHelp.ts. */
+/** How one kind of data is found.  The words for each entry live in slotHelp.ts. */
 export interface BindEntry {
   id: BindId;
   /** Roles tried in order (a bind's `role` picks one). */
@@ -435,7 +435,7 @@ function fromTunable(src: RoleSource, roles: readonly string[], group: string | 
 }
 
 /**
- * Resolves one bind (DEFAULT-TABS-SPEC §2.1 rule 2): (1) a topic with the role (within the group); (2) the entry's
+ * Resolves one bind: (1) a topic with the role (within the group); (2) the entry's
  * older names, then ROLE_FALLBACK_NAMES, kept only if published (and in the group); (3) the entry's name pattern;
  * (4) the robot's main pose.  The entry's types (and kinds) and `writable` filter every step.  `done` holds the keys
  * resolved before (for `sameGroupAs`); `chosen` holds keys the user set, which `sameGroupAs` may also follow.
@@ -546,7 +546,7 @@ export function resolveRoles(src: RoleSource, roles: readonly RoleBind[]): Map<R
 }
 
 /**
- * The config a card renders with: every empty bound key filled from the robot's topics (§2.1).  The input is never
+ * The config a card renders with: every empty bound key filled from the robot's topics.  The input is never
  * changed.  State 'user' when every bound key is set (or the card has no binds), 'unresolved' when a bind without
  * `optional` found nothing, else 'resolved'.
  */
@@ -613,7 +613,7 @@ export function configTopics(config: Record<string, unknown> | null | undefined)
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ edit lifecycle (§2.3)
+// ------------------------------------------------------------------------------------------------ edit lifecycle
 
 /**
  * Drops every bind whose key changed between the old and the new config (the user took that key over; a change back

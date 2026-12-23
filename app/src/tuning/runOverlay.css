@@ -1,4 +1,4 @@
-/* The run view (RunOverlay.tsx; SOLO-TESTING-SPEC §2.8).  Readable from about 3 m.  Theme tokens only, so both themes
+/* The run view (RunOverlay.tsx).  Readable from about 3 m.  Theme tokens only, so both themes
    follow; every state has an icon and a word, never color alone; text wraps instead of clipping, and the panel scrolls
    when a short window cannot fit everything (1000x640 is the smallest checked size). */
 
@@ -275,7 +275,7 @@
   }
 }
 
-/* Simulator only: the A, X, and B buttons that answer the robot's prompt, inline after it (SOLO-TESTING-SPEC §5 Phase C). */
+/* Simulator only: the A, X, and B buttons that answer the robot's prompt, inline after it. */
 .ro-answers {
   display: inline-flex;
   flex-wrap: wrap;

@@ -23,7 +23,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The drive tests' solo rules (SOLO-TESTING-SPEC §5 Phase C, lane solo-c2a), all only with testStart params.run: the
+ * The drive tests' solo rules, all only with testStart params.run: the
  * output cap on every power sent, the guard feed (power, pose speed, turn rate) and the runner's stall stop, the
  * frozen-localizer stop, no latched powered run without a pose, the hands-on fence and 0.5 limit (hold loops and
  * Confirm Hold, held on a team follower through setMaxPower), run.loopS and the check-ins, the per-trial A gate, X, B,

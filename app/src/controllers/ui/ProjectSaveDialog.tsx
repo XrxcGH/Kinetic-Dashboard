@@ -1,4 +1,4 @@
-// "Save to project…" (CONTROLLERS-SPEC section 3.4, Q4): a dry run first (nothing is written), then this dialog shows
+// "Save to project…": a dry run first (nothing is written), then this dialog shows
 // the path, every profile added, changed, and removed, the before and after JSON as a line diff, and the backup note.
 // Only Apply writes, with the dry run's hash as the stale check; a stale result says so and runs the dry run again.
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';

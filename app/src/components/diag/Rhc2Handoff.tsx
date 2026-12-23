@@ -1,4 +1,4 @@
-// "Update with REV Hardware Client 2" (DIAGNOSTICS-SPEC §4.9): the hand-off the Hubs card, the Hub health widget, and
+// "Update with REV Hardware Client 2": the hand-off the Hubs card, the Hub health widget, and
 // Drive Tuning's Setup step show for hub firmware.  The button opens a dialog (components/Modal: focus stays inside, Esc
 // closes, the focus goes back to the button) that says in Kinetic's words how the update goes, and its main button
 // starts REV Hardware Client 2 when this laptop has it, or opens REV's download page (lib/revClient.ts, the one

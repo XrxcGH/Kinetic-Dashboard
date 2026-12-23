@@ -1,4 +1,4 @@
-// Kinetic topics and recordings to WPILOG and back (lib/wpilogMap.ts; INTEROP-SPEC §6.6, item 10 S15): entry names,
+// Kinetic topics and recordings to WPILOG and back (lib/wpilogMap.ts): entry names,
 // types, metadata (kind, role, group, units, and frame), poses in meters (default) and inches, loop-rate samples, the
 // Kinetic/Marks round trip, and the import of other tools' entries (kept, skipped, and why).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

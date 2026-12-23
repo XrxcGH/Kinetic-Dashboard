@@ -11,7 +11,7 @@ import com.kinetic.tuning.TuneIO;
 import java.util.Arrays;
 
 /**
- * The motors, encoder, and limit switch a mechanism test sees in the simulator (MECHANISM-TOOLS-SPEC §5.2): the
+ * The motors, encoder, and limit switch a mechanism test sees in the simulator: the
  * {@link TuneIO} over {@link SimMotor} ports and the physics plants that turn them, so {@code com.kinetic.tuning} runs
  * unchanged against known physics. It mirrors the robot's {@code ftc/FtcTuneIO}: {@link #prepareForTest} records each
  * motor's run mode, direction, and zero-power behavior (once per test), then sets RUN_WITHOUT_ENCODER, BRAKE, and the
@@ -27,13 +27,13 @@ import java.util.Arrays;
  *
  * <p>The limit switch is digital channel 0 ({@link Switch}): true when pressed.
  *
- * <p><b>Phase 2</b> ({@link TuneIO.Extras}): the zero-power behavior now and as the team's code left it (recorded here
+ * <p><b>Extra readings</b> ({@link TuneIO.Extras}): the zero-power behavior now and as the team's code left it (recorded here
  * before {@link SimMotor#prepareForTest}), the motor current ({@link SimMotor#getCurrent}), and a current alert kept
  * in this object (flagged while the current is above it; {@link #restore} clears it, as the robot puts back the team's
  * alert). The simulator has no feeder servo: a test that names one is refused when it binds; a feeder motor binds like
  * any motor.
  *
- * <p><b>Flywheel load</b> (plan item 10 S20): when the {@link Resolver} is also {@link Loads} and the wheel (channel 0)
+ * <p><b>Flywheel load</b>: when the {@link Resolver} is also {@link Loads} and the wheel (channel 0)
  * has a {@link FlywheelLoad}, each time BURST's feeder motor channel goes from zero to non-zero power one ball goes into
  * the wheel ({@link FlywheelLoad#feed}), so the encoder sees the dips a real burst makes.
  *

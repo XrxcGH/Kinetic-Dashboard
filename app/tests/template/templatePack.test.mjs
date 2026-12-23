@@ -1,4 +1,4 @@
-// The bundled robot template (item 9 S13; TEMPLATE-SPEC C5, C6, C10, and D1): the zip npm run template:pack made from
+// The bundled robot template: the zip npm run template:pack made from
 // the pinned template commit reads with electron/lib/zip.ts, has no zip64, no library (com/kinetic, kinetic.gradle),
 // and no CAD files, stays under 5 MB, and matches templateInfo.json (both copies) and the fixtures the script wrote.
 // The prepack guard stops packaging on a missing zip or a hash that differs.  Reads the committed files only: no git and

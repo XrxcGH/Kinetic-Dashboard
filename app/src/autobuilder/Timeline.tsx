@@ -3,11 +3,11 @@
 // next to it, to select its command).  The preview clock lives here (one requestAnimationFrame loop while playing);
 // the canvas draws the robot at store.preview.timeS.
 //
-// Autos also get (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51): the held-count step line above the lanes (pieces held
+// Autos also get: the held-count step line above the lanes (pieces held
 // along the auto, the season's possession limit as a dashed line with its rule in words, and a step above the limit
 // marked with a warning sign and words), and the "Estimated AUTO" chip next to the AUTO fit chip (EstimateChip.tsx).
 //
-// Paths also get the curvature strip above the marker lane (R23; CurvatureStrip.tsx): sideways acceleration and
+// Paths also get the curvature strip above the marker lane (CurvatureStrip.tsx): sideways acceleration and
 // curvature against time, the sideways limit, and the joins where the curve changes suddenly.
 import { useEffect, useId, useMemo, useRef, type MouseEvent } from 'react';
 import type { KPath } from '@shared/protocol';

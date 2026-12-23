@@ -33,7 +33,7 @@ function describe(state: UpdateState, current: string, manual: boolean): { tone:
         text: `Downloading Kinetic ${state.version}: ${Math.round(state.percent)}%${state.total ? ` of ${formatBytes(state.total)}` : ''}${state.bytesPerSecond ? ` (${formatBytes(state.bytesPerSecond)}/s)` : ''}`,
       };
     case 'downloaded':
-      return { tone: 'ok', icon: '✓', text: `Kinetic ${state.version} is ready. It installs when you restart or quit Kinetic.` };
+      return { tone: 'ok', icon: '✓', text: `Kinetic ${state.version} is ready. It installs when you choose Restart and update.` };
     case 'error':
       return { tone: 'err', icon: '✕', text: state.message };
     default:
@@ -116,7 +116,7 @@ export function UpdatesPanel() {
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label">Download updates automatically</span>
-            <span className="settings-row-hint">Downloads in the background; nothing installs until you restart or quit Kinetic.</span>
+            <span className="settings-row-hint">Downloads in the background; nothing installs until you choose Restart and update.</span>
           </div>
           <div className="settings-row-control">
             <Switch

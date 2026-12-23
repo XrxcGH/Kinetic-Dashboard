@@ -20,9 +20,9 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The simulated camera ({@link SimCamera}, VISION-TOOLS-SPEC §5): presets, the frame-rate guard, the pinhole projection,
+ * The simulated camera ({@link SimCamera}): presets, the frame-rate guard, the pinhole projection,
  * the visibility test (frustum, incidence below 65 degrees, every corner in the image, range, and area), noisy
- * measurements, and the demo robot's tags; and (7c S10b) tag layouts in the sim and the tag outlines the fake stream
+ * measurements, and the demo robot's tags; and tag layouts in the sim and the tag outlines the fake stream
  * draws. Run by robot/sim/run-sim-tests.ps1 (or .sh).
  */
 public class SimCameraTest {
@@ -353,7 +353,7 @@ public class SimCameraTest {
         assertNotNull(sim.simObsFor(45));
     }
 
-    // ------------------------------------------------------------------------ tag layouts and tag outlines (7c S10b)
+    // ------------------------------------------------------------------------ tag layouts and tag outlines
 
     /** decode.json's two goal tags and one obelisk tag (SDK values in the DECODE frame; the obelisk has no pose). */
     static final String DECODE_GOALS = "{\"format\":\"kinetic.tagLayout/1\",\"id\":\"decode\",\"name\":\"DECODE\","

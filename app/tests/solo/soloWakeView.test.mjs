@@ -1,4 +1,4 @@
-// Solo Phase B, solo-wake (SOLO-TESTING-SPEC §2.8): the run view (app/src/tuning/RunOverlay.tsx) holds the desktop
+// Solo Phase B, solo-wake: the run view (app/src/tuning/RunOverlay.tsx) holds the desktop
 // app's powerSaveBlocker while the run has not ended and the robot is connected, in a real DOM (jsdom) with a fake
 // preload bridge.  One start per open view (state changes inside the run do not restart it), released when the run
 // ends, the view closes, or the robot disconnects; never started without a robot.  No team's names.

@@ -23,7 +23,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The mechanism tuning OpMode's name (7a L4, MECHANISM-TOOLS-SPEC §3.6, T6) and the life cycle its OpMode
+ * The mechanism tuning OpMode's name and the life cycle its OpMode
  * ({@code ftc/KineticMechanismTuning}, which only the team build compiles) relies on: a mechanism runner registered
  * under {@link KineticCore#MECHANISM_TUNING_OPMODE} answers only while that OpMode is in INIT or running, a test started
  * through the core binds and prepares the devices, and the OpMode's end stops the test, zeroes the motors, and restores

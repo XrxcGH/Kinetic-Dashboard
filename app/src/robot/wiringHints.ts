@@ -1,4 +1,4 @@
-// Wiring and I2C suggestions for the active configuration (DIAGNOSTICS-SPEC T22; item 11 phase 3 S18, C8): rules over the
+// Wiring and I2C suggestions for the active configuration: rules over the
 // configured devices and their hubs, each worded as a suggestion with the documentation page it comes from.  The rules:
 // a dead-wheel encoder on motor port 1 or 2 (ports 0 and 3 count encoder pulses in hardware), two servos on one power
 // pair while another pair on that hub is free, I2C devices on bus 0 with the IMU, a REV Color Sensor V3 and a REV 2m

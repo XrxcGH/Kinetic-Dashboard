@@ -1,4 +1,4 @@
-// Flywheel first-order ID and coast-down (plan item 10 S24; MECHANISM-TOOLS-SPEC §4.4.4).
+// Flywheel first-order ID and coast-down.
 // The pure module tuning/characterize/flywheelId.ts on the simulator's W7 known-truth flywheel fixtures
 // (tests/fixtures/characterize/flywheel-step-first-order-dt20, -max-speed-dt20, and -coast-dt20; synthetic): K, τ, kV, and
 // kA from STEP and MAX_SPEED, the kP heuristic, the guards (two samples in the window, a negative slope, volts above kS),

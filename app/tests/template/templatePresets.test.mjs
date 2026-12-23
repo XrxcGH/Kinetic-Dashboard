@@ -4,7 +4,7 @@
 // kinetic.project.json and each preset target's id into RobotConstants through javaPatterns.  A preset writes only
 // values its target's enumValues list, and a motor only when Kinetic's motor catalog has it.  Tiers are read by the
 // app's map reader but never offered here until lane fb-auto.
-// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template 1.0.0 at f79077c), plus a
+// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template 1.0.0 at c8bc5c6), plus a
 // synthetic template (./fixture.mjs) for the refusals.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
@@ -49,26 +49,27 @@ const driveMotorLine = (files, p = RC_PATH) => dec.decode(files[p]).split('\n').
 
 // ------------------------------------------------------------------------------------------------ the bundled template
 
-test('the bundled template asks for the drivetrain and the drive motor, and offers its one chassis preset (no tiers)', () => {
+test('the bundled template asks for the drivetrain, the drive motor, and the localizer, and offers its chassis presets (no tiers)', () => {
   const c = newProjectChoices(shipped(), MOTORS);
   assert.deepEqual(c, {
     drivetrain: 'mecanum',
     drivetrains: ['mecanum', 'tank'],
     driveMotor: { value: 'gobilda-5203-312', choices: [...CAT_IDS, 'sdk', 'custom'] },
+    localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'] },
     chassisPresets: [
       {
         name: 'gobilda-starter',
         label: 'goBILDA FTC Starter Kit',
         description: SHIPPED_MAP.chassisPresets['gobilda-starter'].description,
         drivetrain: 'tank',
-        values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+        values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'driveEncoders' },
       },
       {
         name: 'rev-starter',
         label: 'REV FTC Starter Kit',
         description: SHIPPED_MAP.chassisPresets['rev-starter'].description,
         drivetrain: 'tank',
-        values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20' },
+        values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20', 'Localizer.TYPE': 'driveEncoders' },
       },
     ],
   });
@@ -94,7 +95,7 @@ test('every offered preset writes only values its target allows: in enumValues, 
   }
 });
 
-test('the starter kit, applied once: tank in kinetic.project.json, the drive motor literal kept, nothing else changed', () => {
+test('the starter kit, applied once: tank in kinetic.project.json, the drive encoders, the drive motor literal kept, nothing else changed', () => {
   const before = shipped();
   const r = buildFromTemplate(shipped(), { ...REQ, chassisPreset: 'gobilda-starter' }, MOTORS);
   assert.equal(r.ok, true, r.problems.join(' '));
@@ -105,6 +106,10 @@ test('the starter kit, applied once: tank in kinetic.project.json, the drive mot
   const b = dec.decode(r.files[PROJECT_FILE_PATH]).split('\n');
   assert.equal(a.length, b.length);
   assert.deepEqual(b.filter((l, i) => l !== a[i]), ['    "drivetrain": "tank",']);
+  // The kit has no odometry sensor, so its robot takes the position from the drive motors.
+  const rcA = dec.decode(before[RC_PATH]).split('\n');
+  const rcB = dec.decode(r.files[RC_PATH]).split('\n');
+  assert.deepEqual(rcB.filter((l, i) => l !== rcA[i] && !/NUMBER|NAME/.test(l)).map((l) => l.trim()), ['public static String TYPE = "driveEncoders";']);
   assert.ok(r.log.includes('Started from the kit goBILDA FTC Starter Kit.'));
   assert.ok(r.log.includes(`Set the drivetrain to tank in ${PROJECT_FILE_PATH}.`));
 });
@@ -190,6 +195,8 @@ test('a synthetic template: presets that cannot be written whole are not offered
   const c = newProjectChoices(files, MOTORS);
   assert.deepEqual(c.chassisPresets.map((p) => p.name), ['kit']);
   assert.deepEqual(c.driveMotor, { value: 'gobilda-5203-312', choices: ['gobilda-5203-312', 'sdk', 'custom'] });
+  assert.equal(c.localizer, null, 'a map without the localizer type asks no question about it');
+  assert.deepEqual(buildFromTemplate(synthetic(presets), { ...REQ, localizer: 'pinpoint' }, MOTORS).problems, ['This template has no Localizer.TYPE setting, so Kinetic cannot set it.']);
   const ask = (name) => buildFromTemplate(synthetic(presets), { ...REQ, chassisPreset: name }, MOTORS);
   assert.deepEqual(ask('unlisted').problems, ["This template's Setup.DRIVE_MOTOR does not offer gobilda-5203-435."]);
   assert.deepEqual(ask('uncataloged').problems, ["acme-1 is not in Kinetic's motor catalog, so Kinetic cannot set Setup.DRIVE_MOTOR to it."]);
@@ -218,4 +225,5 @@ test('checkTemplateRequest: the drivetrain is mecanum, xdrive, or tank; the moto
   assert.deepEqual(checkTemplateRequest({ ...ok, drivetrain: 'swerve' }), [DRIVETRAIN_BAD]);
   assert.deepEqual(checkTemplateRequest({ ...ok, driveMotor: 5 }), [DRIVE_CHOICE_BAD]);
   assert.deepEqual(checkTemplateRequest({ ...ok, chassisPreset: '../x' }), [DRIVE_CHOICE_BAD]);
+  assert.deepEqual(checkTemplateRequest({ ...ok, localizer: 'a b' }), [DRIVE_CHOICE_BAD]);
 });

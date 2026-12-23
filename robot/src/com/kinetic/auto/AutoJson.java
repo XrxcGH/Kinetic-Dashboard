@@ -113,7 +113,7 @@ final class AutoJson {
     }
 
     // ------------------------------------------------------------------------------------------------ unknown keys
-    // kinetic.project.json is lossless (MECHANISM-TOOLS-SPEC T2): keys this version does not know are kept in an
+    // kinetic.project.json is lossless: keys this version does not know are kept in an
     // insertion-ordered map and written back after the known keys, in their original order (model.ts does the same).
 
     /** The keys of {@code o} that are not in {@code known}, in order, as deep copies (unmodifiable; empty when none). */

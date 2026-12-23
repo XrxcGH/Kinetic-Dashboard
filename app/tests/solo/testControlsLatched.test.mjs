@@ -1,4 +1,4 @@
-// TestControls in a real DOM (jsdom) with React (SOLO-TESTING-SPEC §2.4, §3, §9.2): the latched run's stop listeners are
+// TestControls in a real DOM (jsdom) with React: the latched run's stop listeners are
 // keyed on the run and on what was captured at its start, not on props, so changing holdToRun, requireHold, or the kind
 // mid-run keeps every stop input; Run options is disabled during a run; a startRef start takes the same path as a click
 // (acknowledgment, Practice stop, the Driver Hub confirmation, focus, countdown); nothing is sent during a countdown.

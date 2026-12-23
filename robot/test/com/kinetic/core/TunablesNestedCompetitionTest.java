@@ -18,8 +18,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and nested-object tunables, {@code registerField}, and {@code Kinetic.tunableField} (INTEROP-SPEC
- * §4.5, item 10 C12): registration and saved values still work (they are local files), nothing throws, and a repeated
+ * Competition mode and nested-object tunables, {@code registerField}, and {@code Kinetic.tunableField}: registration and saved values still work (they are local files), nothing throws, and a repeated
  * registration (robot code that calls {@code tunableField} every loop) allocates nothing.
  */
 public class TunablesNestedCompetitionTest {

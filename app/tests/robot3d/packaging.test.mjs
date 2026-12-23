@@ -1,5 +1,5 @@
-// Robot 3D packaging guards (item 8 S1): exact pins for the 3D and CAD packages (and ws for the AutoTune bridge, item
-// 10 C17), occt-import-js kept external with its wasm unpacked from app.asar on both platforms, the license notices,
+// Robot 3D packaging guards: exact pins for the 3D and CAD packages (and ws for the AutoTune bridge),
+// occt-import-js kept external with its wasm unpacked from app.asar on both platforms, the license notices,
 // the prepack guard against shipping the official field CAD, and the CAD worker self-test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

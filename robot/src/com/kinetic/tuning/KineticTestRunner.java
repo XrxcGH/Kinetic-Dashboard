@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The shared tuning engine (MECHANISM-TOOLS-SPEC §3.6, DRIVE-TUNING-SPEC §4, DIAGNOSTICS-SPEC §3.4): one active
+ * The shared tuning engine: one active
  * {@link TestProcedure}, stepped from the OpMode loop, and the {@link TestHandler} that the tuning OpMode (or the
  * simulator) registers with {@code KineticCore}. Internal: not a team API. Java 8, no lambdas.
  *
@@ -34,12 +34,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * behind the procedure's own cap); the {@link PowerGuard}; and a NaN or infinity guard on every motor power (a non-finite
  * power is replaced by zero, never sent, and stops the test).
  *
- * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C; a testStart whose params carry {@code run}, which the app sends only
+ * <p><b>Solo runs</b> (a testStart whose params carry {@code run}, which the app sends only
  * to a robot with {@code hello.features.soloRun}): each test gets a {@link KineticTestGuard} (the class teams use in
  * their own OpModes), armed at the start with the test's time cap and {@code limits.powerCap}, refused in competition
  * mode. Every step, after the runner's time cap, the guard stops the test on X, B, or BACK on either Driver Station
  * gamepad (other keys stay free for the procedures, which read A, Y, and the D-pad; FF_CHECK's B resume moves to A in
- * lane solo-c2a, SOLO-TESTING-SPEC §5 Phase C), and, for a procedure that reports its power and speed
+ * a solo run), and, for a procedure that reports its power and speed
  * ({@link GuardFeed}), on power above the cap and on a stall. With
  * {@code Kinetic.tuning.requireHold(true)}, a powered test the app starts any other way than the hold-to-run control is
  * refused, and so is a powered test from an app that sends no {@code run} (it cannot say how the test was started).
@@ -217,7 +217,7 @@ public final class KineticTestRunner implements TestHandler {
     }
 
     /**
-     * The drive tests over {@code io} (DRIVE-TUNING-SPEC §3.5). {@code gamepad} (gamepad1, may be null) drives
+     * The drive tests over {@code io}. {@code gamepad} (gamepad1, may be null) drives
      * LOCALIZATION and the FF_CHECK reposition; {@code opModeName} is the registering OpMode ({@code "Kinetic Drive
      * Tuning"}, or null in the simulator); {@code hubs} feeds the power guard (null: no trips); {@code hardwareMap} (the
      * SDK's, as an Object, may be null) builds the team's follower on {@code testRebuild}.
@@ -229,7 +229,7 @@ public final class KineticTestRunner implements TestHandler {
     }
 
     /**
-     * The mechanism tests over {@code devices} (MECHANISM-TOOLS-SPEC §3.6): each test binds a {@link TuneIO} over the
+     * The mechanism tests over {@code devices}: each test binds a {@link TuneIO} over the
      * devices its params name ({@link MechanismTests.Channels}). {@code opModeName} is the registering OpMode
      * ({@code "Kinetic Mechanism Tuning"}, or null in the simulator); {@code hubs} feeds the power guard (null: no trips).
      */

@@ -2,15 +2,14 @@
 package com.kinetic.sim.physics;
 
 /**
- * A mechanism defined by its feedforward gains (MECHANISM-TOOLS-SPEC §5.1): the fixture truth for characterization, and
+ * A mechanism defined by its feedforward gains: the fixture truth for characterization, and
  * also how a fitted model is replayed. With volts {@code V} on the motors (power times the simulated battery volts):
  * <pre>
  *   kA·a = V - kS·sign(v) - kV·v - kG·g(x)
  * </pre>
  * where {@code g} is 0 ({@link Gravity#NONE}), 1 ({@link Gravity#STATIC}, a lift), or {@code cos((x - horizontal) /
  * unitsPerRadian)} ({@link Gravity#COSINE}, an arm), and {@code kS} is static as well as kinetic friction (from rest the
- * mechanism moves only when {@code |V - kG·g(x)| > kS}). The units match {@code KineticGains} (MECHANISM-TOOLS-SPEC
- * §3.1): kS and kG in V, kV in V per (unit/s), kA in V per (unit/s²); the native unit is the mechanism unit, and each
+ * mechanism moves only when {@code |V - kG·g(x)| > kS}). The units match {@code KineticGains}: kS and kG in V, kV in V per (unit/s), kA in V per (unit/s²); the native unit is the mechanism unit, and each
  * encoder reads {@code countsPerUnit} counts per unit.
  *
  * <p>With several motors, each contributes its share: the mechanism sees the average of their volts (so the gains are

@@ -1,5 +1,6 @@
 // Toast notifications.  notify('Saved', 'ok') from anywhere (no React needed); <ToastHost/> is mounted once in App.
-// At most 4 toasts are shown (2 in a short window); they slide in and out.
+// At most 4 toasts are shown (2 in a short window); they slide in and out.  An error or a warning that stays and has no
+// room waits, and shows again when another one closes.
 //
 // Placement (one rule for the whole app): toasts never float over the page.  <ToastHost/> is a lane in the app's
 // column, between the page area and the replay and status bars.  It is closed (0 px) when no toast shows; while one
@@ -11,9 +12,9 @@
 //
 // Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
 // and resumes with the time that was left.  A toast with a button goes away by itself too, after a longer time, except an
-// error, Undo, and a toast that asks to stay (NotifyOptions.keep): nobody has to race a timer to get work back.  A
-// warning with a button stays unless it names its own time.  Escape closes the toast that has the focus, and the focus then goes back to where
-// it was before it entered the toast.
+// error, a warning, Undo, and a toast that asks to stay (NotifyOptions.keep): nobody has to race a timer to get work
+// back.  Escape closes the toast that has the focus, and the focus then goes back to where it was before it entered the
+// toast.
 import { useEffect, useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
@@ -34,6 +35,7 @@ export interface Toast {
   title?: string;
   text: string;
   action?: ToastAction;
+  onClose?(): void;
   /** Stays until it is closed. */
   keep: boolean;
   page?: string;
@@ -48,7 +50,7 @@ let nextId = 1;
 
 export interface NotifyOptions {
   title?: string;
-  /** A button on the toast.  An error or an Undo with a button stays until it is closed (timeoutMs is ignored). */
+  /** A button on the toast.  An error, a warning, or an Undo with a button stays until it is closed (timeoutMs is ignored). */
   action?: ToastAction;
   /** ms before it disappears (default 5 s, 15 s with a button, errors 12 s).  0 = stays until closed. */
   timeoutMs?: number;
@@ -58,18 +60,24 @@ export interface NotifyOptions {
   page?: string;
   /** Closes it once this resolves: what it says is no longer true. */
   closeWhen?: Promise<unknown>;
+  /** The person closed it (the × or Escape): not its button, a timer, or dismissToast. */
+  onClose?(): void;
+  /** While the same message is still up, it stays (its time starts over) instead of a second copy.  An error or a warning that stays does this by itself. */
+  once?: boolean;
 }
 
 const DEFAULT_MS = 5000;
 const ERROR_MS = 12000;
 const ACTION_MS = 15000;
 
+const isProblem = (kind: ToastKind) => kind === 'err' || kind === 'warn';
+
 /** ms before a toast disappears by itself; 0 = it stays until it is closed. */
 export function toastTimeout(kind: ToastKind, opts: Pick<NotifyOptions, 'action' | 'timeoutMs' | 'keep'>): number {
   if (opts.keep) return 0;
-  if (opts.action && (kind === 'err' || opts.action.label === 'Undo')) return 0;
+  if (opts.action && (isProblem(kind) || opts.action.label === 'Undo')) return 0;
   if (opts.timeoutMs != null) return opts.timeoutMs;
-  if (opts.action) return kind === 'warn' ? 0 : ACTION_MS;
+  if (opts.action) return ACTION_MS;
   return kind === 'err' ? ERROR_MS : DEFAULT_MS;
 }
 
@@ -115,16 +123,43 @@ function maxToasts(): number {
   return window.innerHeight / cssZoomFactor() < 720 ? 2 : 4;
 }
 
+/** The toasts with room in the lane: the newest, then errors, then the newest of the rest. */
+function shownToasts(toasts: Toast[]): Toast[] {
+  const up = toasts.filter((t) => !t.leaving).reverse();
+  const [newest, ...rest] = up;
+  if (up.length <= maxToasts()) return toasts;
+  const errorsFirst = [...rest.filter((t) => t.kind === 'err'), ...rest.filter((t) => t.kind !== 'err')];
+  const shown = new Set([newest, ...errorsFirst.slice(0, maxToasts() - 1)]);
+  return toasts.filter((t) => t.leaving || shown.has(t));
+}
+
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
-  const id = nextId++;
   const timeout = toastTimeout(kind, opts);
-  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, keep: timeout <= 0, page: opts.page };
+  // One with closeWhen has its own end, so it is never taken for an older copy that is about to close.
+  const once = opts.once || (timeout <= 0 && isProblem(kind) && !opts.closeWhen);
+  const up = once ? useToasts.getState().toasts.find((t) => !t.leaving && t.kind === kind && t.title === opts.title && t.text === text) : undefined;
+  if (up) {
+    const t = timers.get(up.id);
+    if (t) {
+      stopTimer(up.id);
+      t.remaining = timeout;
+      startTimer(up.id);
+    }
+    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose } : x)) }));
+    closeOn(up.id, opts.closeWhen);
+    return up.id;
+  }
+  const id = nextId++;
+  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page };
   useToasts.setState((s) => {
-    // Over the cap, the oldest toast that would go away by itself goes first: one that stays (Undo) waits to be closed.
+    // Over the cap, the oldest toast that would go away by itself goes first, then the oldest Undo or note.  An error or
+    // a warning that stays is never dropped (shownToasts).
     const kept = s.toasts.filter((t) => !t.leaving);
     while (kept.length >= maxToasts()) {
       const i = kept.findIndex((t) => !t.keep);
-      kept.splice(i >= 0 ? i : 0, 1);
+      const drop = i >= 0 ? i : kept.findIndex((t) => !isProblem(t.kind));
+      if (drop < 0) break;
+      kept.splice(drop, 1);
     }
     // Toasts pushed out by the cap lose their timers too.
     for (const t of s.toasts) if (!kept.includes(t)) dropTimer(t.id);
@@ -134,11 +169,15 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
     startTimer(id);
   }
-  opts.closeWhen?.then(
+  closeOn(id, opts.closeWhen);
+  return id;
+}
+
+function closeOn(id: number, when: Promise<unknown> | undefined) {
+  when?.then(
     () => dismissToast(id),
     () => undefined,
   );
-  return id;
 }
 
 export function dismissToast(id: number) {
@@ -162,7 +201,7 @@ const TOAST_ICON: Record<ToastKind, string> = { info: 'i', ok: '✓', warn: '!',
 const TOAST_WORD: Record<ToastKind, string> = { info: 'Note', ok: 'Done', warn: 'Warning', err: 'Error' };
 
 export function ToastHost() {
-  const toasts = useToasts((s) => s.toasts);
+  const toasts = shownToasts(useToasts((s) => s.toasts));
   // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
   const cameFrom = useRef<HTMLElement | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -240,6 +279,7 @@ export function ToastHost() {
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
                 if (e.key !== 'Escape') return;
                 e.stopPropagation();
+                t.onClose?.();
                 close(t.id, e.currentTarget);
               }}
             >
@@ -266,7 +306,10 @@ export function ToastHost() {
               </div>
               <button
                 className="toast-close"
-                onClick={(e) => close(t.id, e.currentTarget.closest('.toast'))}
+                onClick={(e) => {
+                  t.onClose?.();
+                  close(t.id, e.currentTarget.closest('.toast'));
+                }}
                 title="Close (Esc)"
                 aria-label="Close this message"
               >

@@ -1,4 +1,4 @@
-// Pedro Pathing 2.x target map (DRIVE-TUNING-SPEC §3.11; directions §3.3; setup §3.2; order §3.4).
+// Pedro Pathing 2.x target map (directions §3.3; setup §3.2; order §3.4).
 // Builder chains in the team's constants: `.<member>(<value>)` in the chain of a named builder (FollowerConstants,
 // MecanumConstants, PinpointConstants, ThreeWheelConstants, ...).  Kinetic finds each chain by the builder's TYPE: anchor
 // "{pedro2:FollowerConstants}" is the field or local of type FollowerConstants built with new FollowerConstants() (only a
@@ -18,16 +18,16 @@
 //   drive-encoder localizer builders, and the Pinpoint custom resolution's unit.  Where BrakingStrength and
 //   BrakingStart live is not known, so they are not listed.
 // The writer returns builder calls as manual edits with the exact text (app/electron/lib/javaPatterns.ts).
-// Data only (item 7 plan R5).
+// Data only.
 import type { DriveLocalizerKind } from '@shared/protocol';
 import type { DriveTarget, TargetMap } from '../targetMap.ts';
 
-/** Pedro 2.x sub-modes (DRIVE-TUNING-SPEC §3.1): PIDF (2.0.x) or Predictive Braking (2.1.x). */
+/** Pedro 2.x sub-modes: PIDF (2.0.x) or Predictive Braking (2.1.x). */
 export type Pedro2Mode = 'pidf' | 'predictiveBraking';
 
 type Extra = Partial<DriveTarget>;
 
-/** Not verified against the 2.x jar (H3): shown with file and line, never written or applied. */
+/** Not verified against the 2.x jar: shown with file and line, never written or applied. */
 const UNVERIFIED = 'Not checked against the Pedro Pathing 2.x library yet: shown read-only, so edit it in your code by hand.';
 /** Measured by a test that stays read-only until the 2.x check (PIDF_LOOP, PREDICTIVE_BRAKE, CENTRIPETAL). */
 const MEASURED_READ_ONLY =

@@ -1,5 +1,5 @@
 // The default layout as makeDefaultLayout() draws it (default tabs 2, user 2026-12-18; plans/default-tabs-2), and the
-// Testing tab's graph per mechanism group (item 7a plan A2b; MECHANISM-TOOLS-SPEC §4.6.1), checked with the D4 harness:
+// Testing tab's graph per mechanism group, checked with the D4 harness:
 // JSON.stringify(makeDefaultLayout(features)) at three window sizes.
 //   - The layout is the same at every window size (Fit to window scales it), and every tab fills the 24 x 13 grid of
 //     64 px cells exactly, Tuning included, in its one fixed arrangement (layout.json, Tuning rules).
@@ -71,9 +71,9 @@ async function bundle(name) {
   await build({
     stdin: {
       contents: [
-        `export { makeDefaultLayout, detectRobotFeatures, layoutFeatures, extraMechanismGroups } from ${layout};`,
+        `export { makeDefaultLayout, layoutSignature, adaptLayoutToRobot, detectRobotFeatures, layoutFeatures, extraMechanismGroups } from ${layout};`,
         `export { useRobot } from ${JSON.stringify(slash(path.join(APP, 'src/robot/store.ts')))};`,
-        `export { getGridSize, setVisibleSize } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/layoutStore.ts')))};`,
+        `export { getGridSize, setVisibleSize, useLayout, readLayoutAutoRecord, writeLayoutAutoRecord } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/layoutStore.ts')))};`,
         `export { effectiveConfig } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/roleBind.ts')))};`,
       ].join('\n'),
       resolveDir: APP,
@@ -177,30 +177,51 @@ test('default tabs 2: the same layout at every window size, and every tab fills 
 test('default tabs 2: Tuning is one fixed arrangement, with the stated fallbacks (layout.json)', () => {
   const tuning = (features) => cells(tabOf(harness(features, SIZES[1]), 'none'));
   assert.deepEqual(tuning([]), [
-    ['pidTuner', 'PID tuner', 0, 0, 17, 7],
-    ['graph', 'Graph', 0, 7, 17, 6],
-    ['telemetry', 'Telemetry', 17, 0, 7, 13],
+    ['pidTuner', 'PID tuner', 0, 0, 10, 13],
+    ['graph', 'Graph', 10, 0, 14, 6],
+    ['telemetry', 'Telemetry', 10, 6, 14, 7],
   ]);
   assert.deepEqual(tuning(ALL_FEATURES), [
-    ['flywheelTuner', 'Flywheel tuner', 0, 0, 17, 7],
-    ['shotTable', 'Shot table', 0, 7, 17, 6],
-    ['boolean-box', 'At speed', 17, 0, 7, 2],
-    ['limelight', 'Limelight', 17, 2, 7, 6],
+    ['flywheelTuner', 'Flywheel tuner', 0, 0, 10, 13],
+    ['shotTable', 'Shot table', 10, 0, 14, 6],
+    ['limelight', 'Limelight', 10, 6, 7, 7],
+    ['boolean-box', 'At speed', 17, 6, 7, 2],
     ['telemetry', 'Telemetry', 17, 8, 7, 5],
   ]);
   assert.deepEqual(tuning(['atSpeed']), [
-    ['pidTuner', 'PID tuner', 0, 0, 17, 7],
-    ['graph', 'Graph', 0, 7, 17, 6],
-    ['boolean-box', 'At speed', 17, 0, 7, 2],
-    ['telemetry', 'Telemetry', 17, 2, 7, 11],
+    ['pidTuner', 'PID tuner', 0, 0, 10, 13],
+    ['graph', 'Graph', 10, 0, 14, 6],
+    ['boolean-box', 'At speed', 10, 6, 14, 2],
+    ['telemetry', 'Telemetry', 10, 8, 14, 5],
   ]);
   assert.deepEqual(tuning(['limelight', 'shotTable']), [
-    ['pidTuner', 'PID tuner', 0, 0, 17, 7],
-    ['shotTable', 'Shot table', 0, 7, 17, 6],
-    ['limelight', 'Limelight', 17, 0, 7, 6],
+    ['pidTuner', 'PID tuner', 0, 0, 10, 13],
+    ['shotTable', 'Shot table', 10, 0, 14, 6],
+    ['limelight', 'Limelight', 10, 6, 7, 7],
     ['telemetry', 'Telemetry', 17, 6, 7, 7],
   ]);
-  assert.deepEqual(tuning(['flywheel']).slice(0, 1), [['flywheelTuner', 'Flywheel tuner', 0, 0, 17, 7]]);
+  assert.deepEqual(tuning(['flywheel']).slice(0, 1), [['flywheelTuner', 'Flywheel tuner', 0, 0, 10, 13]]);
+});
+
+test('new cards for the robot: a default layout with other card sizes, from an earlier version, keeps its cards', () => {
+  const robot = { ...live, topics: topics([['Shooter/VelocityTps', 'double'], ['Shooter/AtSpeed', 'boolean']]) };
+  const adapt = (change) =>
+    at(SIZES[1], robot, () => {
+      const layout = structuredClone(M.makeDefaultLayout([], { name: 'Default' }));
+      change?.(layout);
+      M.useLayout.setState({ name: 'Default', layout, loaded: true, locked: false });
+      M.writeLayoutAutoRecord('Default', { ...M.readLayoutAutoRecord('Default'), sig: M.layoutSignature(layout) });
+      M.adaptLayoutToRobot();
+      return [layout, M.useLayout.getState().layout];
+    });
+  const [, today] = adapt();
+  assert.equal(cells(tabOf(today, 'none'))[0][0], 'flywheelTuner', 'the untouched default of this version gets its cards');
+  const [before, after] = adapt((l) => {
+    const setup = tabOf(l, 'disabled').widgets;
+    Object.assign(setup.find((w) => w.title === 'Auto choices'), { h: 6 });
+    Object.assign(setup.find((w) => w.title === 'Robot buttons'), { y: 9, h: 4 });
+  });
+  assert.deepEqual(after, before);
 });
 
 test('detectRobotFeatures: each mechanism group after the first, by role', () => {

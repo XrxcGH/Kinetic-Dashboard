@@ -1,4 +1,4 @@
-// seasons.* IPC tests (7b S3, PRACTICE-MATCH-SPEC 4.4): list, read, write, and delete stay inside
+// seasons.* IPC tests: list, read, write, and delete stay inside
 // <userData>/seasons, names must be pack ids, writes are JSON objects of at most 1 MB and atomic, and delete goes to
 // the trash.  electron/ipc/seasons.ts is loaded as it is through ./seasonHooks.mjs with a stub 'electron' module.
 // Run: npm test

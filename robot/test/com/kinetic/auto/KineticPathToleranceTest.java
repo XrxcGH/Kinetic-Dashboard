@@ -15,7 +15,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * A Choreo trajectory imported as a read-only sampled path (item 11 S3, plan C2) is a plain .kpath to the robot: the
+ * A Choreo trajectory imported as a read-only sampled path is a plain .kpath to the robot: the
  * reader skips the {@code source} key, every waypoint is locked, and the robot's own sampler and generator follow it
  * within the importer's tolerance of the Choreo samples, without stopping at its waypoints. No library change.
  *

@@ -1,7 +1,7 @@
-// Unit tests for the alignment math (item 8 S7): shared/cad/align.ts.
+// Unit tests for the alignment math: shared/cad/align.ts.
 // Hand cases per axis convention (Z up and Y up, forward along each plan axis and a picked face normal), the unit guess
-// (an 18 x 18 in robot drawn in mm guessed as mm, a meters model, stated units skip the guess), the tracking point origin
-// (C10), the floor offset, the GLB meters round trip, and the 1 in edge of sizeCheck.
+// (an 18 x 18 in robot drawn in mm guessed as mm, a meters model, stated units skip the guess), the tracking point origin,
+// the floor offset, the GLB meters round trip, and the 1 in edge of sizeCheck.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

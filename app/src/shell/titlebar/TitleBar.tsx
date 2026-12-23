@@ -1,4 +1,4 @@
-// Kinetic's title bar (TITLEBAR-SPEC sections 1, 3, 4, 5, and 7 to 10): one neutral row above everything else with
+// Kinetic's title bar (3, 4, 5, and 7 to 10): one neutral row above everything else with
 // the mark, the menus (File, Edit, View, Robot, and Help), the context text centered in the window, and the quick
 // actions (Add widget, Settings).  On Windows the native window buttons sit over its right end (Window Controls
 // Overlay); on macOS the traffic lights sit over its left end (titleBarStyle 'hidden'), and the bar leaves room for
@@ -28,10 +28,9 @@ import { IS_MAC, isModOnly, shortcutLabel } from '../../lib/platform';
 import { syncTitleBarOverlay, useTheme } from '../../lib/theme';
 import { setUiScale, useUiScale } from '../../lib/uiScale';
 import { stepUiScale } from '../../lib/uiScaleMath';
-import { onEscStop } from '../../robot/autoStop';
+import { onEscStop, useEscStops } from '../../robot/autoStop';
 import { isKeyboardDriving } from '../../robot/drivingStore';
 import { useRecorder, useRecordToggle } from '../../robot/recorder';
-import { activeOpModeName } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { MenuBar, type MenuDef } from '../MenuBar';
 import { setNavCollapsed, useNarrowWindow, useNavCollapse } from '../navCollapse';
@@ -83,7 +82,7 @@ function isEditable(el: Element | null): el is HTMLElement {
 }
 
 /**
- * Writes the measured height, the caption reserve, and the overlay offset on :root (TITLEBAR-SPEC sections 5 and 7).
+ * Writes the measured height, the caption reserve, and the overlay offset on :root.
  * The Window Controls Overlay rectangle is used only while caption buttons are drawn: in the app, out of full screen,
  * with the overlay visible.  In a browser and in the native frame `visible` is false; in full screen Electron keeps it
  * true although no caption buttons are drawn, so full screen is checked on its own.  In all three the bar is 40 px with
@@ -172,7 +171,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   const robotName = useRobot((s) => s.hello?.robot.name ?? null);
   const robotSim = useRobot((s) => !!s.hello?.robot.sim);
   const competition = useRobot((s) => s.competitionLocal);
-  const opActive = useRobot((s) => activeOpModeName(s.opModeState) != null);
+  const opActive = useEscStops();
   const recording = useRecorder((s) => s.recording);
   const record = useRecordToggle();
 

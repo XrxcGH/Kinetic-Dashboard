@@ -1,4 +1,4 @@
-// Unit tests for a bounded run sequence (app/src/tuning/runSequence.ts; SOLO-TESTING-SPEC §2.2, §3): Measure
+// Unit tests for a bounded run sequence (app/src/tuning/runSequence.ts): Measure
 // automatically runs its three runs from one click and continues only after DONE; STOPPED, FAULT, a refused start, and a
 // cancelled countdown end the rest and say which run ended it; every run after the first asks its card for a countdown of
 // at least 3 s (the gap, with the full cancel list), so cancelling that countdown ends the rest; unmount cancels.

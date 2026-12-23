@@ -1,4 +1,4 @@
-// The 3D view's renderer core (ROBOT3D-SPEC §3, §3b; item 8 plan S10). One `FieldRenderer` per view: a three.js
+// The 3D view's renderer core (§3b). One `FieldRenderer` per view: a three.js
 // WebGL2 renderer, its scene and camera, and the frame loop.
 //
 // - WebGL2 only. `createFieldRenderer` returns `{ ok: false, reason: 'noWebgl2' }` with a plain message when the

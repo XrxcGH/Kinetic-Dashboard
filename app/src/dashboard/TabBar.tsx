@@ -6,7 +6,7 @@
 // the mode and export.  When the tabs do not fit, the menu buttons are left out; if they still do not fit, the strip
 // fades at the hidden side and shows scroll arrows.
 // The page's tools (Auto tabs, Lock, Saved, and the side-panel toggle) sit at the right end, outside the tab list, in
-// a "Dashboard tools" group that gives way by levels (useFitLevel) instead of clipping (TITLEBAR-SPEC section 4.3).
+// a "Dashboard tools" group that gives way by levels (useFitLevel) instead of clipping.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardTab, TabMode } from './types';
 import {

@@ -1,4 +1,4 @@
-// "Open in AdvantageScope" (item 11 S11, INTEROP-SPEC §6.6 T27): the decision with fakes (open when AdvantageScope is
+// "Open in AdvantageScope": the decision with fakes (open when AdvantageScope is
 // found and the OS opens the file; otherwise show the file in its folder), the WPILOG it writes (every topic and mark,
 // poses in meters), the temporary file name, fs.writeTemp's name rules and folder, and the AdvantageScope finder on
 // Windows, macOS, and Linux with an injected file system.  Nothing here launches, downloads, or installs anything.

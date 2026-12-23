@@ -1,4 +1,4 @@
-// Practice log record tests (7b S8, PRACTICE-MATCH-SPEC §4.8): the kinetic.practice/1 record round trip, Markdown and
+// Practice log record tests: the kinetic.practice/1 record round trip, Markdown and
 // CSV columns from the pack (BIOBUZZ and the DECODE fixture, so nothing is tied to one season), the session view's
 // averages in tiebreak order, best, worst, and RP hit rates, the Test Day summary, and the browser fallback (last 50,
 // wrapped reads).  Every expected number is worked out from the pack in the comment next to it.
@@ -33,7 +33,7 @@ function play(pack, steps) {
 }
 
 const tip = { kind: 'counter', achievement: 'hiveTip', delta: 1 };
-/** LEAVE 3 + AUTO PARK 5 + one AUTO tip 20 = 28 AUTO; three TELEOP tips 60; one MINOR (G402) given away = 5. */
+/** LEAVE 3 + AUTO PARK 5 + one AUTO tip 20 = 28 AUTO; three TELEOP tips 60; one MINOR given away = 5. */
 const sheetA = () =>
   play(BIOBUZZ, [
     [{ kind: 'toggle', achievement: 'leave', period: 'auto', robot: 0, on: true }, 31],

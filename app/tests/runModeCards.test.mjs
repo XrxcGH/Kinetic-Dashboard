@@ -1,4 +1,4 @@
-// 1.9.1 run mode and quiet cards (visual audit B1, B5, and C13): while the dashboard layout is locked, a card shows
+// 1.9.1 run mode and quiet cards (visual audit B1): while the dashboard layout is locked, a card shows
 // values, states, and the buttons that act on the robot, and leaves out its setup helpers and explanatory sentences.
 //   WidgetState    on a locked card an empty, all clear, or no-topic state is its icon and title (the hint is read out
 //                  and in the tooltip); offline, waiting, missing, and error keep their hint; setup actions (Choose
@@ -182,7 +182,9 @@ test('Field card: the card passes its Tools setting and the lock; the Autos page
 test('Field card: hidden tools reserve no room, and locking stops the active tool and closes the menus', () => {
   const tsx = read('src/widgets/special/FieldWidget.tsx');
   assert.match(tsx, /const \{ direct, overflow, plan \} = hideTools \? NO_TOOLS : splitTools\(/, 'splitTools would plan a row for an empty list');
-  assert.match(tsx, /\{!hideTools && \(\n\s+<div\n\s+className=\{`sp-tools /, 'no tools element at all');
+  assert.match(tsx, /\{!hideTools && \(\n\s+<FieldToolChips /, 'no tools element at all');
+  assert.doesNotMatch(tsx, /sp-tools/, 'the tools element is only in FieldToolChips');
+  assert.match(read('src/widgets/special/FieldToolChips.tsx'), /return \(\n\s+<div\n\s+className=\{`sp-tools /);
   const at = tsx.indexOf('    if (!hideTools) return;');
   assert.ok(at > 0);
   const effect = tsx.slice(at, tsx.indexOf('}, [hideTools, markDirty]);', at));
@@ -192,13 +194,15 @@ test('Field card: hidden tools reserve no room, and locking stops the active too
 test('Field card: Text readout and Pose box settings; the readout keeps its screen reader rows', () => {
   const tsx = read('src/widgets/special/FieldWidget.tsx');
   assert.match(tsx, /const showReadout = roomy && config\.showReadout !== false;/);
-  assert.match(tsx, /\{!showReadout && readoutRows\.length > 0 && \(\n\s+<div className="sp-sr-only"/);
+  assert.match(tsx, /\{!showReadout && readout\.rows\.length > 0 && \(\n\s+<div className="sp-sr-only"/);
   // The pose box: the reference line follows the setting alone; the pose source, vision ghost, and error lines are also
-  // left out while the readout under the field says them (F1).
-  assert.match(tsx, /const poseBox = c\.showPoseBox !== false;/);
-  assert.match(tsx, /const poseLines = poseBox && !readoutShown\.current && fieldPx >= INFO_POSE_FIELD;/);
+  // left out while the readout under the field says them.
+  const frame = read('src/widgets/special/fieldFrame.ts');
+  assert.match(frame, /const poseBox = c\.showPoseBox !== false;/);
+  assert.match(frame, /const poseLines = poseBox && !input\.readoutShown && fieldPx >= INFO_POSE_FIELD;/);
   assert.match(tsx, /readoutShown\.current = showReadout;/);
-  assert.match(tsx, /if \(c\.reference && mainShown && poseBox\)/);
+  assert.match(tsx, /readoutShown: readoutShown\.current,/);
+  assert.match(read('src/widgets/special/fieldMarks.ts'), /if \(c\.reference && mainShown && f\.poseBox\)/);
   // A locked card's empty state line is its title; offline and waiting keep the hint beside it.
   assert.match(tsx, /const stateHint = !!chip && roomy && innerW >= 320 && !\(locked && chip\.kind === 'empty'\);/);
   const settings = read('src/widgets/special/FieldSettings.tsx');

@@ -1,4 +1,4 @@
-// Field components (QB-G43, G47): parts of the FIELD, not the robot, that turn or slide, such as a see-saw or a gate.
+// Field components: parts of the FIELD, not the robot, that turn or slide, such as a see-saw or a gate.
 // They live in the field frame and move with a value that comes live or from a replay through a topic, which G47 names
 // `Field/Elements/<componentId>`.
 //

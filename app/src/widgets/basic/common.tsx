@@ -154,16 +154,18 @@ const quoted = (topic: string | readonly string[] | undefined): string[] =>
   (typeof topic === 'string' ? [topic] : (topic ?? [])).filter(Boolean).map((n) => `"${n}"`);
 
 /**
- * The title for data the robot does not send, one wording everywhere: "Appears when an OpMode runs" until an OpMode has
- * run on this connection, then "No Loop time from the robot yet".  `name` is what the user calls it (the card's title,
- * a row's or a line's label); without one, the full topic path in quotes.  `row`: one of several rows on a card, so the
- * first form names it too ("Speed: appears when an OpMode runs").
+ * The title for data the robot does not send, one wording everywhere: "LoopMs" isn't sent yet until an OpMode has run on
+ * this connection, then "No Loop time from the robot yet".  The first names the topic (its last part), never says that
+ * it will come: the name may be mistyped.  `name` is what the user calls it (the card's title, a row's or a line's
+ * label); without one, the full topic path in quotes.  `row`: one of several rows on a card, so the first form uses the
+ * row's own label.
  */
 export function missingTitle(topic: string | readonly string[] | undefined, opModeSeen: boolean, name?: string, row = false): string {
   const names = quoted(topic);
   const what = name?.trim() || (names.length > 1 ? 'data' : (names[0] ?? 'data'));
   if (opModeSeen) return `No ${what} from the robot yet`;
-  return row ? `${what}: appears when an OpMode runs` : 'Appears when an OpMode runs';
+  if (row) return `${what} isn't sent yet`;
+  return names.length === 1 ? `"${shortName(names[0].slice(1, -1))}" isn't sent yet` : "This data isn't sent yet";
 }
 
 /** The sentence that goes with missingTitle (the tooltip on a small card): the full topic path, and what to do. */

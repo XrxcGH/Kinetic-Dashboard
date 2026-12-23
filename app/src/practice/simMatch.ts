@@ -1,4 +1,4 @@
-// Sim match (PRACTICE-MATCH-SPEC §4.12; item 10 plan S53, T15): the Practice page scores the simulator's autonomous and
+// Sim match: the Practice page scores the simulator's autonomous and
 // teleop from the simulator's own counts.  The run-time part is the Practice page (pages/PracticePage.tsx) and the match
 // store's `source` field (practice/matchStore.ts); this file is the pure part.
 //
@@ -37,7 +37,7 @@ export type MatchSource = 'manual' | 'sim';
 export interface SimLink {
   /** `hello.robot.sim`: the link is the Kinetic simulator. */
   sim: boolean;
-  /** Competition mode (R704 and R904): nothing is read from the robot. */
+  /** Competition mode: nothing is read from the robot. */
   competition: boolean;
 }
 
@@ -140,7 +140,7 @@ export interface SimAutoSnapshot {
 const NO_SIM_POSE = 'The simulator sent no robot pose';
 
 /**
- * The end-of-AUTO snapshot (§4.12): the one judge on the simulator's pose.  With no pose, each part keeps the judge's
+ * The end-of-AUTO snapshot: the one judge on the simulator's pose.  With no pose, each part keeps the judge's
  * result (not judged) and says the simulator sent none.
  */
 export function autoEndSnapshot(pack: SeasonPack, project: KProject, pose: FramePose | null, alliance: AllianceId, robotKnown = true): SimAutoSnapshot {
@@ -185,7 +185,7 @@ export interface SimPrefill {
 }
 
 /**
- * The Review prefill (§4.12): each gauge's last value (by achievement id) as that counter's at-rest count.  Empty while
+ * The Review prefill: each gauge's last value (by achievement id) as that counter's at-rest count.  Empty while
  * the match has not ended, because a gauge is never applied live.  Achievements the pack does not have, or that are not
  * counts, are left out.
  */

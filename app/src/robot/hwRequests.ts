@@ -1,4 +1,4 @@
-// Hardware monitor requests from several consumers (DIAGNOSTICS-SPEC §4.1, plan P5): the user's switch asks for every
+// Hardware monitor requests from several consumers: the user's switch asks for every
 // device (scope 'all'), and the Robot health cards and widgets ask for hub readings only (scope 'hubs', 1 Hz).  The
 // robot runs one monitor, so the app sends one merged hwMonitor command.  Pure (only a type import), so node tests can
 // load it; the store and the sending live in robot/hw.ts.

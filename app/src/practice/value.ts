@@ -1,5 +1,5 @@
 /**
- * The game value card's math (PRACTICE-MATCH-SPEC §4.13; item 10 plan S57): shots made, make rates (from `makeRates`),
+ * The game value card's math: shots made, make rates (from `makeRates`),
  * bursts and cycles, points per cycle from the active pack's `valueModels`, the projected TELEOP points, and what each
  * improvement is worth per match.
  *
@@ -32,7 +32,7 @@ import { assistParams } from './match.ts';
 
 /** The shot log's localStorage key (the same as pages/shooter/ShotSession.tsx `SHOT_SESSION_KEY`; a test checks it). */
 export const SHOT_LOG_KEY = 'kinetic.shotSession';
-/** Launches closer than this (s) are one burst (§4.13). */
+/** Launches closer than this (s) are one burst. */
 export const DEFAULT_BURST_GAP_S = 2;
 /** Outside a practice match, a pause this long (s) or longer is a break between drills, not a cycle. */
 export const DRILL_BREAK_S = 60;
@@ -120,7 +120,7 @@ export interface Cycles {
 }
 
 /**
- * THE cycle detector (§4.13; T25 calls it too).  Bursts are launches closer than `burstGapS`; cycles are the times
+ * THE cycle detector (T25 calls it too).  Bursts are launches closer than `burstGapS`; cycles are the times
  * between burst starts in the same group (in TELEOP when a window is given); pieces per cycle are the launches of a
  * burst capped at the possession limit.
  */

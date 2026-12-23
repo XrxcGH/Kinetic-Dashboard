@@ -1,6 +1,6 @@
 // Custom title bar: the pure helpers shared by the Electron main process (overlay colors and height, the frame choice,
 // and key handling for the window and for robot web pages in <webview>s) and the renderer (shell/titlebar/*).
-// No DOM, no React, and no Electron, so `node --test` can load it (TITLEBAR-SPEC sections 3, 5, 6, and 14).
+// No DOM, no React, and no Electron, so `node --test` can load it.
 import { contrast, mix, parseHex, toHex, type Rgb } from './colorMath.ts';
 
 export type TitleBarTheme = 'dark' | 'light';
@@ -40,7 +40,7 @@ export type OverlayPalette = Pick<TitleBarPalette, 'bg' | 'text' | 'dim'>;
 
 /**
  * Electron titleBarOverlay colors: the opaque bar color and the caption symbol color (dimmed while not focused).
- * `palette` is the derived title bar of a theme (THEME-SPEC 2.8); without it, TITLEBAR_COLORS of the mode (Iris).
+ * `palette` is the derived title bar of a theme; without it, TITLEBAR_COLORS of the mode (Iris).
  */
 export function titleBarColors(theme: TitleBarTheme, focused: boolean, palette?: OverlayPalette | null): { color: string; symbolColor: string } {
   const p = palette ?? paletteOf(theme);
@@ -109,7 +109,7 @@ export function sanitizeTitleBarRequest(x: unknown): { theme: TitleBarTheme; hei
   return { theme: o.theme, height: h, colors };
 }
 
-/** The first-paint colors of a theme (THEME-SPEC 2.8): --bg and --titlebar-bg of each mode. */
+/** The first-paint colors of a theme: --bg and --titlebar-bg of each mode. */
 export type ThemePaint = Record<TitleBarTheme, { bg: string; bar: string }>;
 
 /**

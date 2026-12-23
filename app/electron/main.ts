@@ -134,7 +134,7 @@ function savedTheme(): TitleBarTheme {
   return setting('theme') === 'light' ? 'light' : 'dark';
 }
 
-/** The first-paint colors of the saved theme colors (THEME-SPEC 2.8, `themePaint`, validated), or null for Iris. */
+/** The first-paint colors of the saved theme colors (`themePaint`, validated), or null for Iris. */
 function savedThemePaint() {
   return sanitizeThemePaint(setting('themePaint'));
 }
@@ -211,7 +211,7 @@ function setAppMenu() {
 function createWindow() {
   const icon = path.join(__dirname, '..', 'build', 'icon.png');
   const saved = savedBounds();
-  // The custom title bar ('overlay') or the system frame (TITLEBAR-SPEC section 6.1).
+  // The custom title bar ('overlay') or the system frame.
   let highContrast = false;
   try {
     highContrast = nativeTheme.shouldUseHighContrastColors;
@@ -337,7 +337,7 @@ function createWindow() {
   setTimeout(reveal, 3000);
   rememberBounds(win);
 
-  // Window state for the title bar (TITLEBAR-SPEC section 6.4).  Electron does not dim the caption symbols on blur,
+  // Window state for the title bar.  Electron does not dim the caption symbols on blur,
   // so focus and blur also recolor the overlay.
   win.on('maximize', () => broadcastWindowState({ maximized: true }));
   win.on('unmaximize', () => broadcastWindowState({ maximized: false }));

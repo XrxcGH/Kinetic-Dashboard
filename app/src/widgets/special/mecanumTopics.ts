@@ -1,4 +1,4 @@
-// Which topics the Mecanum drive card reads (DEFAULT-TABS-SPEC §6.9, item 5 R3): by ROLE first (the drive the robot
+// Which topics the Mecanum drive card reads: by ROLE first (the drive the robot
 // code sends with Kinetic.drive(...): role wheelPower or wheelVelocity, one topic per meta.wheel in one meta.group),
 // and only when that finds nothing, the hardware monitor's HW/<motor>/<power|velocity> topics matched by motor name.
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; DriveWidgets.tsx imports it.

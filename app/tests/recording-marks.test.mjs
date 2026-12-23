@@ -1,4 +1,4 @@
-// Recording marks (PRACTICE-MATCH-SPEC §4.9, item 7b plan S7a): the mark line format, the reader in
+// Recording marks: the mark line format, the reader in
 // pages/logs/recording.ts (every kind, robot marks from Kinetic.mark log messages, mark lines and unknown line kinds not
 // counted as bad lines, time order, old recordings unchanged), marksToCsv, recordingEvents, and the pure helpers in
 // robot/events.ts (phaseBands, layoutMarkLabels, live mark sources, and the replay marks).

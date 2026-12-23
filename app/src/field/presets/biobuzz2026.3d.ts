@@ -8,7 +8,7 @@
 // Each block cites the table row it came from. Where verified.md has no number (HIVE uprights and braces, flower bases,
 // axle sizes), the block leaves the part out instead of guessing; `field/3d/fieldModel.ts` lists those in its notes.
 //
-// The 2D drawing (`biobuzz2026.ts`) does not change (plan C7); `fieldModel.ts` turns this data into primitives, and
+// The 2D drawing (`biobuzz2026.ts`) does not change; `fieldModel.ts` turns this data into primitives, and
 // tests/robot3d/fieldModel.test.mjs checks every footprint against its 2D op.
 import type { Field3dPreset } from '../3d/fieldModel.ts';
 
@@ -150,7 +150,7 @@ export const BIOBUZZ_2026_3D: Field3dPreset = {
   ],
 
   // ROBOT3D-SPEC §3c (download page, version) and frame.md "Converting to the Kinetic Pedro frame". Used only by the
-  // local "Import official field CAD" step (item 8 S29) to place a user's own import; Kinetic never ships the CAD.
+  // local "Import official field CAD" step to place a user's own import; Kinetic never ships the CAD.
   officialCad: {
     downloadUrl: 'https://ftc-resources.firstinspires.org/ftc/field/field-cad-step',
     version: 'v26-27.2',

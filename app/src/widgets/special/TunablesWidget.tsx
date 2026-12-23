@@ -1,4 +1,4 @@
-// "Tunables" card (type tunableList; DEFAULT-TABS-SPEC §6.7): every tunable of the robot on a dashboard tab, with a
+// "Tunables" card (type tunableList): every tunable of the robot on a dashboard tab, with a
 // search box, a Changed only filter, Revert all, and a per-row Revert.  The single-field card is `tunable`
 // (widgets/basic/inputs.tsx); this one is never named `tunables` so the two are not confused.
 // Layout follows the card's width, measured in columns of the standard 64 px grid so it holds at every grid size: below 6
@@ -285,7 +285,7 @@ function TunablesCard({ width }: WidgetProps<TunableListConfig>) {
       <WidgetState
         kind="empty"
         icon="sliders"
-        title="No tunables yet"
+        title="No tunables from the robot yet"
         hint={
           hasTunablesFeature === false
             ? 'The robot code was built without tunables support.'
@@ -425,7 +425,7 @@ function TunablesCard({ width }: WidgetProps<TunableListConfig>) {
           )}
         </div>
       ) : (
-        <div style={S.list}>
+        <div style={S.list} data-scroll-list>
           {visible.map(({ group, fields }) => (
             <section key={group.name}>
               <div style={S.groupHead} title={group.className || group.name} role="heading" aria-level={3}>

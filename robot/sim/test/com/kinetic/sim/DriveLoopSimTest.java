@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The Phase 2 Pedro 2.x drive tests on the simulated drive (item 10 S43): PREDICTIVE_BRAKE through the real runner, and
+ * The Pedro 2.x drive tests on the simulated drive: PREDICTIVE_BRAKE through the real runner, and
  * PIDF_LOOP and CENTRIPETAL through a synthetic Pedro 2.x-shaped follower ({@code fakes/pedro2}) that testRebuild
  * builds from its team-style constants and that drives the rig's drive IO.
  */

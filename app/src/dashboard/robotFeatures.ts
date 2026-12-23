@@ -1,4 +1,4 @@
-// Robot features found in the robot's topics, by role (DEFAULT-TABS-SPEC §7.1).  A feature names data the robot
+// Robot features found in the robot's topics, by role.  A feature names data the robot
 // sends that has its own cards in the Tuning tab of the default layout (and, in generation 1 layouts, in the other
 // tabs).  defaultLayout.detectRobotFeatures() adds the features found in the tunables (a flywheel's gains, a shot
 // table) to these.

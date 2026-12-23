@@ -1,4 +1,4 @@
-// Pending IPC channels (PARALLEL-SCHEDULE-3 A5): channels typed in shared/ipc.ts before any lane builds them have a
+// Pending IPC channels: channels typed in shared/ipc.ts before any lane builds them have a
 // stub in electron/ipc/pending.ts that rejects with "Not available in this version of Kinetic."  This test checks that
 // every stub rejects with that message, that the contract, the real handlers, and the stubs line up (no channel both
 // pending and real, none missing, no stub outside the contract), and that no file under app/src calls a pending channel.
@@ -108,7 +108,7 @@ test('the A5 channel names stay as listed for the later lanes', () => {
   for (const ch of ['stats.eventsKeyStatus', 'stats.eventsKeySet', 'stats.eventsKeyRemove', 'fs.writeTemp', 'tools.findAdvantageScope', 'recorderVideo.append']) {
     assert.ok(contract.includes(ch), `${ch} missing from the contract`);
   }
-  // CF-1 (PS3-AMENDMENT §6): the powerSaveBlocker stub that lane solo-wake builds.
+  // CF-1: the powerSaveBlocker stub that lane solo-wake builds.
   for (const ch of ['powerSaveBlocker.start', 'powerSaveBlocker.stop', 'powerSaveBlocker.isStarted']) {
     assert.ok(contract.includes(ch), `${ch} missing from the contract`);
   }

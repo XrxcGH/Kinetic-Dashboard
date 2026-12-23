@@ -1,7 +1,7 @@
-// Calibration check math (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28; item 11 plan S33).  It reads a camera's
+// Calibration check math (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28).  It reads a camera's
 // intrinsics (fx, fy, cx, cy, the image size, and the lens distortion) from three kinds of file, checks them, and writes
 // the entry the FTC SDK reads from a webcam calibration file (the Control Hub's Manage page uploads that file).  No
-// solver (VISION Q3): teams calibrate with MRCAL or 3DF Zephyr, and Kinetic checks the result.
+// solver: teams calibrate with MRCAL or 3DF Zephyr, and Kinetic checks the result.
 //
 // Files read:
 // - MRCAL `.cameramodel` (a Python-style dict): `lensmodel`, `intrinsics` (fx, fy, cx, cy, then the distortion), and

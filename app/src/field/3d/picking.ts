@@ -1,4 +1,4 @@
-// Placing points of interest on the robot model (ROBOT3D-SPEC §2 "Place by clicking the model"; item 8 plan S18).
+// Placing points of interest on the robot model (ROBOT3D-SPEC §2 "Place by clicking the model").
 //
 // The math is pure and comes first (node tests load it), all in the robot frame: inches from the tracking point, +X
 // forward, +Y left, +Z up (`shared/robot3dFrames.ts`).

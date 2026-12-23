@@ -1,11 +1,11 @@
 // Replay transport bar, shown at the bottom of the main area while a recording is replayed: the scrubber across the
 // top (the whole width, so a zoomed window and a range are easy to point at), then play / pause, speed, time, the zoom
 // controls, the selected range, the recording name, and Exit replay.
-// A recording of a practice match also shows its match phases (PRACTICE-MATCH-SPEC §4.9, item 7b plan S7b): shaded
+// A recording of a practice match also shows its match phases: shaded
 // bands under the scrubber with their names where they fit, and the phase at the replay position as text beside the
 // time, so the phases never rely on color alone.  The bands come from the recording's `practice` phase marks
 // (`useReplayMarks`, set by the Logs page before the replay starts and cleared here when it ends).
-// Range and zoom (item 8 plan S28, ROBOT3D-SPEC §3b, plan C4; one timeline for every page): the scrubber shows a window
+// Range and zoom (one timeline for every page): the scrubber shows a window
 // of the recording.  The wheel (or a trackpad pinch, which arrives as Ctrl + wheel) zooms around the pointer, the
 // horizontal wheel or Shift + wheel pans, and the Zoom out, Zoom in, and Whole recording buttons do the same without a
 // wheel.  Shift-drag selects a range, drawn as a band with its start, end, and length as text.  Follow playback (the
@@ -13,7 +13,7 @@
 // (added to its own arrows, Page Up, Page Down, Home, and End): + and - zoom, 0 shows the whole recording, , and . pan,
 // [ and ] set the range's ends at the playhead, and Escape clears the range.  The math is in shell/replayRange.ts; the
 // window and range are published there for later steps (useReplayRange).  Nothing animates the zoom.
-// Phase jumps (G47): when the replay has phases, Auto, TeleOp, and Endgame buttons jump to the start of that phase (the
+// Phase jumps: when the replay has phases, Auto, TeleOp, and Endgame buttons jump to the start of that phase (the
 // next one after the playhead, so a recording of several matches steps through them).  The phases come from
 // `useReplayPhaseMarks` (field/3d/phaseSource.ts: practice marks, a Match/Phase entry, or the OpMode runs with the
 // season timing).  On the 3D Field page the keys A, T, and E do the same, except while typing in a field or while the

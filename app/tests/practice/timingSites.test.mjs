@@ -1,4 +1,4 @@
-// One timing source (7b S3, PRACTICE-MATCH-SPEC 4.5): the match timing call sites read the season timing
+// One timing source: the match timing call sites read the season timing
 // (lib/season.ts) and keep no hard-coded AUTO, TELEOP, or endgame numbers or "30 s" strings.  This is the plan's grep
 // acceptance as a test, so a new hard-coded copy fails here.
 // Run: npm test

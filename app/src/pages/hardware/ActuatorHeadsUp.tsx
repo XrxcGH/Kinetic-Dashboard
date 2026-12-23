@@ -1,8 +1,8 @@
-// Actuator heads-up (item 11 S26, PRACTICE-MATCH-SPEC T23): one line in the Hubs card header's slot (DIAGNOSTICS-SPEC
+// Actuator heads-up: one line in the Hubs card header's slot (DIAGNOSTICS-SPEC
 // §4.2, plan C10) counting the configured motors and servos against the season pack's `actuators` rule, "Motors 6 of 8,
-// servos 9 of 8 (R503)", with the note that unconfigured hardware is not seen.  Counts only, never "legal".  Over a
+// servos 9 of 8", with the note that unconfigured hardware is not seen.  Counts only, never "legal".  Over a
 // limit: a warning badge with "!" (icon plus text, never color alone).  Nothing shows without a pack rule or a
-// configuration.  Reads only what the robot already sent: no robot request (competition mode, R704).
+// configuration.  Reads only what the robot already sent: no robot request (competition mode).
 import { useMemo } from 'react';
 import type { DeviceInfo } from '@shared/protocol';
 import { useActiveSeason } from '../../lib/season';

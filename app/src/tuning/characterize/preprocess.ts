@@ -1,4 +1,4 @@
-// SysId-style preprocessing for "Measure automatically" (MECHANISM-TOOLS-SPEC §4.4.2), with Kinetic's FTC changes.
+// SysId-style preprocessing for "Measure automatically", with Kinetic's FTC changes.
 //
 // What SysId does (FilteringUtils.cpp, in our own words): an automatic velocity noise floor (the RMS deviation of the
 // velocity from its 9-sample moving average), quasistatic rows with zero volts or a velocity under the floor dropped, an
@@ -24,7 +24,7 @@
 import { centralDifference, differenceWindow, MIN_VELOCITY_WINDOW_S, velocityFromPosition } from './derivative.ts';
 import { updateExclusion, type SelectBox } from './fit.ts';
 
-/** The parts of a characterization run: the four tests, named like the SysId test-state strings (§4.4.5), and the
+/** The parts of a characterization run: the four tests, named like the SysId test-state strings, and the
  *  coasts after them (exported to SysId as `none`). */
 export type CharPart =
   | 'quasistatic-forward'

@@ -29,8 +29,8 @@ public class DriveFixturesTest {
             assertTrue("unique name " + s.name, names.add(s.name));
         }
         Set<String> phase1 = new HashSet<String>(DriveTests.KINDS);
-        phase1.removeAll(Arrays.asList("PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL")); // Phase 2 (Pedro 2.x)
-        phase1.remove("OCTOQUAD"); // Phase 3: the simulator has no OctoQuad
+        phase1.removeAll(Arrays.asList("PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL")); // Pedro 2.x only
+        phase1.remove("OCTOQUAD"); // the simulator has no OctoQuad
         assertTrue(kinds.containsAll(phase1));
         for (double dt : FixtureGen.LOOP_DTS) assertTrue(dts.contains(dt));
         for (String v : new String[]{"ideal", "lowres", "realistic", "sag", "tank"}) assertTrue(v, variants.contains(v));

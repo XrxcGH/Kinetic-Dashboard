@@ -1,4 +1,4 @@
-// The robot store's port probe (INTEROP-SPEC T2, src/robot/store.ts with src/robot/portProbe.ts), bundled with esbuild
+// The robot store's port probe (src/robot/store.ts with src/robot/portProbe.ts), bundled with esbuild
 // into a fresh OS temp folder and run against a fake WebSocket and a fake fetch: automatic mode tries 5810, then 5812,
 // at once when a socket never opens; it remembers the port that answered; another program's server on a port is left
 // for the next port; a typed port is the only one tried; old saved connections keep their meaning; competition mode

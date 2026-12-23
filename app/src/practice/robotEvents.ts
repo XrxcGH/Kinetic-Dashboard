@@ -1,5 +1,5 @@
 /**
- * Robot-reported game counts (PRACTICE-MATCH-SPEC §3 and §4.12, item 7b plan S10a): finds the `scoreCount`,
+ * Robot-reported game counts: finds the `scoreCount`,
  * `launchCount`, and `heldCount` topics and the gauges (a number topic with meta `achievement` and no count role), and
  * turns their values into events with a pure diff. The robot and the simulator publish raw facts; the Practice page
  * scores them with the season pack (`practice/score.ts`), so nothing here knows a point value.
@@ -9,7 +9,7 @@
  * in `score.ts`). Call `resetRobotCounts` when an OpMode starts: the counters then count from 0. A fresh state made for
  * a robot that is already running takes each counter's first value as the baseline instead, so connecting mid-match
  * never reports old counts as new. Gauges and `heldCount` keep their last value only and never make events: the gauge
- * fills the Review step's at-rest count, and the held count is a readout ("Held 3 of 4 (G407)").
+ * fills the Review step's at-rest count, and the held count is a readout ("Held 3 of 4").
  *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  */
@@ -222,7 +222,7 @@ export function possessionLimit(pack: SeasonPack | null | undefined): { rule: st
 }
 
 export interface HeldReadout {
-  /** "Held 3 of 4 (G407)", "Held 3", or "Held: no data". */
+  /** "Held 3 of 4", "Held 3", or "Held: no data". */
   text: string;
   /** true above the limit (the page adds a warning style and the words "risk of G407"; never color alone). */
   over: boolean;

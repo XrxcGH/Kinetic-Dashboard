@@ -38,7 +38,7 @@ test('one built-in map per usable profile (Phase 1, Pedro 2.x, and Road Runner 0
   assert.equal(profileInfo('rr05').phase, 1, 'Road Runner 0.5.x is built: the picker offers it');
   assert.equal(profileInfo('nextftc').phase, 3, 'NextFTC stays in a later phase until its getter names are checked');
   assert.equal(TARGET_MAPS.nextftc, undefined, 'its map is built (profiles/nextftc.ts) but not offered');
-  // The starter template is built too (item 9 S16), but its map is the project's own kinetic.template.json.
+  // The starter template is built too, but its map is the project's own kinetic.template.json.
   assert.equal(profileInfo('template').phase, 1, 'the starter template is built: the picker offers it for a project with its map');
   assert.equal(TARGET_MAPS.template, undefined);
   assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id).sort(), [...TUNABLE_PROFILES].sort());

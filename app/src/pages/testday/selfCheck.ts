@@ -1,4 +1,4 @@
-// The "Pre-match self-check" starter checklist (DIAGNOSTICS-SPEC §4.8, item 11 S16): the steps Kinetic can check from
+// The "Pre-match self-check" starter checklist: the steps Kinetic can check from
 // the live robot, each with its indented "<!-- kinetic-check: <id> -->" line (the ids of autoChecks.ts, so Test Day shows
 // a suggestion chip on it), then the steps only the Driver Station or a look at the robot can answer, and last the
 // "Kinetic competition mode is on" step, which Test Day's toolbar opens in Settings.  Generated text for any team: it

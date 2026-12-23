@@ -1,4 +1,4 @@
-// Golden test for the Mechanisms page's path B code (MECHANISM-TOOLS-SPEC §6.1): the three example setups render exactly
+// Golden test for the Mechanisms page's path B code: the three example setups render exactly
 // the checked-in robot/examples/mechanisms/*Mechanism.java (date masked).  The golden files also compile against the
 // library and the SDK stubs (robot/examples/check-examples).  Run: npm test.
 //

@@ -1,14 +1,13 @@
-// The points of interest in the 3D field (item 8 plan S18): app/src/field/3d/poiObjects.ts, the builder of the reserved
+// The points of interest in the 3D field: app/src/field/3d/poiObjects.ts, the builder of the reserved
 // 'pois' layer. Marker, ray, and camera view cone geometry from a POI (yaw, pitch, roll, and an explicit direction),
-// hidden POIs skipped, the DOM labels through the robot matrix (C14: no WebGL text), the label ink in the light and dark
-// themes with the real field/fieldView.ts readableInk (taken from the file's text, the poiStore.test.mjs way), a marker
+// hidden POIs skipped, the DOM labels through the robot matrix (no WebGL text), the label ink in the light and dark
+// themes with the real field/fieldInk.ts readableInk, a marker
 // shape per type, and the LayerImpl in a LayerRegistry (built, kept current, freed). Synthetic POIs and the demo robot's
 // robot3d.json only.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Group } from 'three';
@@ -19,6 +18,7 @@ import {
 import { poiLabelInks } from '../../src/field/3d/poiStore.ts';
 import { GIZMO_LENGTH_IN } from '../../src/field/3d/picking.ts';
 import { LayerRegistry } from '../../src/field/3d/layers.ts';
+import { readableInk } from '../../src/field/fieldInk.ts';
 import { poseMatrix, transformPoint } from '../../src/field/3d/sceneFrame.ts';
 import { POI_TYPES, cameraFromPreset, LIMELIGHT_3A, newPoi, parseRobot3d } from '../../shared/robot3d.ts';
 
@@ -163,17 +163,7 @@ test('labels: DOM labels above each marker in world meters through the robot mat
   assert.equal(snapLabelText('faceCenter'), 'Snap: face center');
 });
 
-const VIEW = read('src/field/fieldView.ts');
-function loadReadableInk() {
-  const a = VIEW.indexOf('export function rgbOf(');
-  const b = VIEW.indexOf('// ----', a);
-  assert.ok(a >= 0 && b > a, 'fieldView.ts has rgbOf and readableInk');
-  const js = stripTypeScriptTypes(VIEW.slice(a, b)).replace(/^export /gm, '');
-  return new Function(`${js}\nreturn readableInk;`)();
-}
-
 test('label ink: every marker label reads at 4.5:1 in the light and dark themes (the demo robot, every type color, and extremes)', () => {
-  const readableInk = loadReadableInk();
   const colors = new Set([...DEMO.pois.map((p) => p.color), ...POI_TYPES.map((t) => newPoi('x', t).color), '#ffffff', '#000000', '#f2c94c', '#1d2b6b']);
   for (const color of colors) {
     const inks = poiLabelInks(color, readableInk);

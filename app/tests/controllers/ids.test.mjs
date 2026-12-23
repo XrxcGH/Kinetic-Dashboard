@@ -1,4 +1,4 @@
-// Control ids (CONTROLLERS-SPEC section 3.1) against the hand-written fixture shared with the Java KineticControls test.
+// Control ids against the hand-written fixture shared with the Java KineticControls test.
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

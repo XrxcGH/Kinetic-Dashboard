@@ -1,4 +1,4 @@
-// The practice log on the Practice Match page (PRACTICE-MATCH-SPEC 4.8; item 7b plan S8): saving the match, its
+// The practice log on the Practice Match page: saving the match, its
 // exports, the Test Day link, and the session view.  The record, its Markdown, CSV, and JSON, and the session numbers
 // are pure (practice/record.ts); this file keeps the log and draws it.
 //

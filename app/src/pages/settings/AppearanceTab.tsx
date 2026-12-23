@@ -137,7 +137,7 @@ function forcedColors(): boolean {
 }
 
 /**
- * Restart now (TITLEBAR-SPEC section 12): asks first when a build, install, or clone is running or a recording is in
+ * Restart now: asks first when a build, install, or clone is running or a recording is in
  * progress, saves the recording, writes the batched settings (main reads titleBarStyle at start), then relaunches.
  */
 async function restartKinetic(): Promise<void> {
@@ -272,7 +272,7 @@ function fitResultText(r: FitResult, side: DsSide): string {
 }
 
 /**
- * Fit beside the Driver Station (REFRESH-SPEC section 8.4.1): the switch (fitBesideDs), the side (dsDockSide), the space
+ * Fit beside the Driver Station: the switch (fitBesideDs), the side (dsDockSide), the space
  * to leave (dsDockSize), and Fit now.  Fit now and turning the switch on pass { side, size } explicitly, because the
  * settings write is batched.  Kinetic never looks for or moves the other window.
  */
@@ -505,7 +505,7 @@ function DashboardCard() {
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
         </Row>
-        <Row label="Fit to window" hint="Every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
+        <Row label="Fit to window" hint="Every layout, text included, is scaled up (at most 1.35 times) or down to fit the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">

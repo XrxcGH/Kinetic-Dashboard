@@ -1,4 +1,4 @@
-// Path A of the Mechanisms Save step (item 11 S56, MECH T20): the starter template writer, mechanisms/templateWriter.ts,
+// Path A of the Mechanisms Save step (MECH T20): the starter template writer, mechanisms/templateWriter.ts,
 // and the rule 2 class generator, codegen.ts generateTemplateClass.  Runs on a trimmed generic copy of the template's
 // RobotConstants.java (the Mechanisms section) and the mechanism entries of its kinetic.template.json.
 // To refresh the created-class goldens after a deliberate change: set KINETIC_UPDATE_GOLDEN=1, then run this file.
@@ -129,7 +129,7 @@ test('the map reader is the project loader (lib/templateProject.ts): one path, o
   assert.doesNotMatch(src, /JSON\.parse|'TeamCode\/src\/main\/assets/, 'no second reader or path');
 });
 
-// ------------------------------------------------------------------------------------------------ device names (item 9 S17c)
+// ------------------------------------------------------------------------------------------------ device names
 
 const PROJECT = parseTemplateProject(MAP_TEXT);
 

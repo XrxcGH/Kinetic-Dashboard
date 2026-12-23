@@ -1,4 +1,4 @@
-// Settings > Network > Robot server port (INTEROP-SPEC T2): the port the robot's Kinetic server is on and why, and its
+// Settings > Network > Robot server port: the port the robot's Kinetic server is on and why, and its
 // saved port settings (server.json on the robot: port, fallback port, and what to do when NextFTC is in the robot code).
 // Shown only while connected live to a robot that reports hello.serverPort.  "Save on robot" sends the serverConfig
 // command; the robot uses the new settings when the Robot Controller app restarts.  The robot refuses while an OpMode

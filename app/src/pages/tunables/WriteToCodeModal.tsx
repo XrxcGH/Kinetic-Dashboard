@@ -33,7 +33,7 @@ export interface WriteToCodeState {
   edits: SourceEdit[];
   /** The changes the starter-template map lists, with their target edits (their results are in `edits`). */
   mapped?: MappedChange[];
-  /** kinetic.project.json values that follow a new drive motor (FB-L5), written after the code. */
+  /** kinetic.project.json values that follow a new drive motor, written after the code. */
   project?: { folder: string; motorId: string; values: SetupProjectValue[]; rows: ProjectFollowRow[] } | null;
 }
 

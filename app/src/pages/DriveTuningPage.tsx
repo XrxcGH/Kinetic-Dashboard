@@ -1,4 +1,4 @@
-// Drive Tuning (item 7 plan S11a; DRIVE-TUNING-SPEC §5.2, §5.5, §5.8, §9): measure and tune the drivetrain step by step
+// Drive Tuning: measure and tune the drivetrain step by step
 // for any team and any drive library (Pedro Pathing 3, Road Runner 1.0, the Kinetic follower, or measure only).
 //
 // The page shell: the header, the robot gate (connection, competition mode, replay, a library with tuning tests,
@@ -16,7 +16,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { DRIVE_TUNING_OPMODE, type DriveTestKind } from '@shared/protocol';
 import { useRobot, robotRequestsBlocked, isReplaying } from '../robot/store';
-import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { activeOpModeName, useBatteryStatus, useBatteryVolts } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { testSession, useTestSession } from '../robot/testSession';
@@ -49,13 +49,9 @@ import { SetupStep } from './drivetuning/SetupStep';
 import { RunStep } from './drivetuning/RunStep';
 import { ApplyStep } from './drivetuning/ApplyStep';
 import { ConfirmStep } from './drivetuning/ConfirmStep';
-// --- d2-ui (item 10 S41) ---
 import { BRIDGE_PROFILE, BridgePanel, useBridge } from './drivetuning/BridgePanel';
-// --- end d2-ui ---
-// --- d2-rr2 (item 10 S42b) ---
 import { ImportPanel, useImport } from './drivetuning/ImportPanel';
 import { IMPORT_PROFILE } from './drivetuning/importModel';
-// --- end d2-rr2 ---
 import '../components/pageKit.css';
 import './drivetuning/drivetuning.css';
 
@@ -63,13 +59,11 @@ import './drivetuning/drivetuning.css';
 // production builds).
 if (import.meta.env.DEV) void import('./drivetuning/auditSeed.dev');
 
-// --- d2-ui (item 10 S41): the Pedro AutoTune bridge's dev-only audit seed (window.__kineticDriveBridgeSeed) ---
+// The Pedro AutoTune bridge's dev-only audit seed (window.__kineticDriveBridgeSeed)
 if (import.meta.env.DEV) void import('./drivetuning/bridgeAuditSeed.dev');
-// --- end d2-ui ---
 
-// --- d2-rr2 (item 10 S42b): the Road Runner import's and Pedro 2.x's dev-only audit seed (window.__kineticDriveImportSeed) ---
+// The Road Runner import's and Pedro 2.x's dev-only audit seed (window.__kineticDriveImportSeed)
 if (import.meta.env.DEV) void import('./drivetuning/importAuditSeed.dev');
-// --- end d2-rr2 ---
 
 // ------------------------------------------------------------------------------------------------ robot facts
 
@@ -294,10 +288,10 @@ const BATTERY_ICON = { block: LINE_ICONS.warn, warn: LINE_ICONS.warn, ok: LINE_I
 
 /** The status rail: what blocks a test, the gamepad remote, and the page STOP (each card has its own Start and STOP). */
 function SafetyColumn({ gate, remote }: { gate: DriveGate; remote: { ready: boolean; chip: string | null } }) {
-  const volts = useBatteryVolts();
+  const power = useBatteryStatus();
   // Only a live robot's battery counts: not while disconnected, replaying, in competition mode, or before its hello.
   const showBattery = !(['disconnected', 'replay', 'competition', 'noLibrary', 'waiting'] as DriveGate['kind'][]).includes(gate.kind);
-  const battery = batteryNote(showBattery ? volts : undefined);
+  const battery = batteryNote(showBattery ? power?.volts : undefined, power?.status);
   const competition = gate.kind === 'competition';
   return (
     <aside className="dt-safety panel" aria-labelledby="dt-safety-title">
@@ -342,14 +336,12 @@ export default function DriveTuningPage() {
   const volts = useBatteryVolts();
   useLeaveGuard();
   useRunRecorder();
-  // One gamepad remote lease for the page (SOLO-TESTING-SPEC §2.7), never one per card.
+  // One gamepad remote lease for the page, never one per card.
   const remote = useGamepadRemote(DRIVE_TUNING_PAGE);
-  // --- d2-ui (item 10 S41): the Pedro AutoTune bridge takes the Run tests panel while open (pedro3 only) ---
+  // The Pedro AutoTune bridge takes the Run tests panel while open (pedro3 only)
   const bridgeOpen = useBridge((s) => s.open) && page.profile === BRIDGE_PROFILE;
-  // --- end d2-ui ---
-  // --- d2-rr2 (item 10 S42b): the Road Runner import takes the Run tests panel while open (rr1 only) ---
+  // The Road Runner import takes the Run tests panel while open (rr1 only)
   const importOpen = useImport((s) => s.open) && page.profile === IMPORT_PROFILE;
-  // --- end d2-rr2 ---
 
   const steps = driveSteps(stepFacts(page, testActive));
   const current = steps.find((s) => s.state === 'current') ?? steps[0];
@@ -387,15 +379,15 @@ export default function DriveTuningPage() {
           </p>
           <section id={panelId} className="dt-panel panel" role="tabpanel" aria-labelledby={`dt-step-${current.id}`}>
             {current.id === 'setup' && <SetupStep gate={gate} batteryV={volts} testActive={testActive} />}
-            {/* d2-rr2 (item 10 S42b): the Road Runner import takes Run tests' place while open (rr1 only). */}
+            {/* d2-rr2: the Road Runner import takes Run tests' place while open (rr1 only). */}
             {current.id === 'run' && importOpen ? (
               <ImportPanel gate={gate} testActive={testActive} />
             ) : (
               current.id === 'run' && !bridgeOpen && <RunStep gate={gate} batteryV={volts} testActive={testActive} />
             )}
-            {/* --- d2-ui (item 10 S41) --- */}
+            {/* Pedro AutoTune bridge */}
             {current.id === 'run' && bridgeOpen && <BridgePanel gate={gate} testActive={testActive} />}
-            {/* --- end d2-ui --- */}
+            {/* end of the Pedro AutoTune bridge */}
             {current.id === 'apply' && <ApplyStep gate={gate} testActive={testActive} />}
             {current.id === 'confirm' && <ConfirmStep gate={gate} batteryV={volts} testActive={testActive} />}
           </section>

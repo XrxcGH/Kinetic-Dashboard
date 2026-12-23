@@ -1,4 +1,4 @@
-// "Show why" of the Model check (PS3-AMENDMENT R24, triage K12-11; MECHANISM-TOOLS-SPEC §4.4.6): an offline fit of how
+// "Show why" of the Model check (triage K12-11): an offline fit of how
 // far each measured gain is off, from the same aligned, gap-free stretches the Model check compares (plant.ts
 // alignSeries, linkGaps, segments). It turns "R² fell" into "kV looks about 8% high", and it names a gain only when the
 // recording can tell that gain apart from the others.

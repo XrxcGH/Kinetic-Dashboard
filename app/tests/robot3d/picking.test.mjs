@@ -1,4 +1,4 @@
-// Placing points of interest on the robot model (item 8 plan S18): app/src/field/3d/picking.ts. Ray hits on a known
+// Placing points of interest on the robot model: app/src/field/3d/picking.ts. Ray hits on a known
 // triangle and a triangle list, the snap math on a known triangle (vertex, edge midpoint, face center), a drag that
 // stays on the surface of a box, the direction arrow, the keyboard nudges and the robot frame's signs (+X forward, +Y
 // left, +Z up), the world-to-robot ray, and the thin three.js picker on a placed box (hidden parts skipped). Also the

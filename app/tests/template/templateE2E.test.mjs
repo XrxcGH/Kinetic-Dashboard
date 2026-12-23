@@ -1,4 +1,4 @@
-// New project end to end on the real bundled template (item 9 S13 with S14; TEMPLATE-SPEC C2, C5, and C14):
+// New project end to end on the real bundled template (item 9 S13 with S14):
 // template.info() is available in a development build with app/resources/template, and template.create() builds a
 // project from kinetic-ftc-template.zip itself: the placeholders in RobotConstants.java are set exactly, the project has
 // no library until installLib runs, kinetic.template.json still loads as a target map, a package move rewrites the
@@ -88,7 +88,7 @@ test('info() in a development build: available, with app/shared/templateInfo.jso
   const { newProject, ...info } = await T.templateInfo();
   const shared = JSON.parse(fs.readFileSync(path.join(APP, 'shared', T.TEMPLATE_INFO_FILE), 'utf8'));
   assert.deepEqual(info, { available: true, ...shared });
-  // The drive questions come from the zip itself (FB-L7; tests/template/templatePresets.test.mjs pins them).
+  // The drive questions come from the zip itself (tests/template/templatePresets.test.mjs pins them).
   assert.equal(newProject.drivetrain, 'mecanum');
   // The copy next to the zip says the same (packaged builds and KINETIC_TEMPLATE_DIR read that one).
   process.env.KINETIC_TEMPLATE_DIR = TPL_DIR;

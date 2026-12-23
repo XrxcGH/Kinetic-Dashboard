@@ -1,4 +1,4 @@
-// "Measure automatically" math (plan item 10 S22; MECHANISM-TOOLS-SPEC §4.4.2-§4.4.5): the SysId-style preprocessing
+// "Measure automatically" math: the SysId-style preprocessing
 // with Kinetic's FTC changes (tuning/characterize/preprocess.ts), the lift and arm mapping (mechanismFit.ts), and the
 // diagnostics and plain-language verdicts (diagnostics.ts). Truth recovery runs on the simulator's known-truth fixtures
 // (tests/fixtures/characterize: RAMP at dt 5, 20, and 50 ms, noise, battery sag, low resolution, hub velocity, a wrapped
@@ -67,7 +67,7 @@ function describe(r) {
 // ------------------------------------------------------------------------------------------- truth recovery
 
 const REFUSED = new Set(['lift-ramp-encoder-dead-dt20.json', 'lift-ramp-reversed-encoder-dt20.json']);
-/** kS tolerance: 5% (§7), except the three harder fixtures the item 7a fixture test also allows more for (the noise
+/** kS tolerance: 5%, except the three harder fixtures the item 7a fixture test also allows more for (the noise
  *  fixture's random force dithers the friction; the arm at a 50 ms loop reaches speed inside one loop; backlash). */
 const KS_TOL = { 'lift-ramp-noise-dt20.json': 0.2, 'arm-ramp-dt50.json': 0.1, 'arm-ramp-backlash-dt20.json': 0.1 };
 

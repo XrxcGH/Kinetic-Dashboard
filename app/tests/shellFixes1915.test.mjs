@@ -1,5 +1,5 @@
-// The 1.9.15 shell lane: the library's age on Code & Deploy (K34), the version of a browser build (K46), what a browser
-// cannot do (K47), and a season pack without a field (K41).  Pure helpers plus text checks of the pages.
+// The 1.9.15 shell lane: the library's age on Code & Deploy, the version of a browser build, what a browser
+// cannot do, and a season pack without a field.  Pure helpers plus text checks of the pages.
 // Run through the memory guard (tools/lanes/memguard.ps1).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

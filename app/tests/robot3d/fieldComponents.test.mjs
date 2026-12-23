@@ -1,4 +1,4 @@
-// Tests for field components and the local glTF field (QB-G43, QB-G45, G47 Field/Elements): the sidecar and season
+// Tests for field components and the local glTF field (G47 Field/Elements): the sidecar and season
 // block parser (src/field/3d/fieldComponents.ts), the frames and the motion math, the G47 topic look-up (any log prefix,
 // the metadata role), the shipped season pack's two see-saw components on Kinetic's own field, the driver moving real
 // three.js nodes, a hand-written .gltf through officialFieldObject (named nodes kept, the omit pattern, components never
@@ -153,7 +153,7 @@ test('the shipped pack: two see-saw components on the BIOBUZZ preset axles, radi
       `${c.name} axis (red toward blue)`,
     );
   }
-  // drawn in the match-start state (G47: hiveRed -0.5236, hiveBlue +0.5236)
+  // drawn in the match-start state (hiveRed -0.5236, hiveBlue +0.5236)
   assert.equal(r.list[0].drawnAt, -0.5236);
   assert.equal(r.list[1].drawnAt, 0.5236);
 });

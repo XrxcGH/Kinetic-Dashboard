@@ -1,4 +1,4 @@
-// Robot inputs ('input-group', DEFAULT-TABS-SPEC §6.3): the robot's buttons, toggles, and numbers in one scrolling
+// Robot inputs ('input-group'): the robot's buttons, toggles, and numbers in one scrolling
 // card, plus setpoint tunables as sliders.  Buttons sit in a wrapping grid (RobotButton), toggles are switches, and
 // numbers are slider rows when a range is known (RangeSlider, range by §6.11) or a number input otherwise.  It finds
 // its rows by topic kind (every writable button / toggle / number topic, optionally of one group), from a list the user
@@ -174,21 +174,21 @@ export function emptyCopy(config: Partial<InputGroupConfig>, opModeSeen: boolean
   // The Setup tab's "Robot buttons" card shows buttons and toggles; §5 names it after the buttons.
   if (buttons && !numbers)
     return {
-      title: 'No robot buttons yet',
+      title: 'No buttons from the robot yet',
       hint: toggles
         ? `Buttons and switches show here when the robot code makes them, like Kinetic.button("Reset heading") or Kinetic.toggle("Slow mode", false).${later}`
         : `Buttons show here when the robot code makes one, like Kinetic.button("Reset heading").${later}`,
     };
   if (toggles && !numbers)
-    return { title: 'No robot toggles yet', hint: `Switches show here when the robot code makes one, like Kinetic.toggle("Slow mode", false).${later}` };
+    return { title: 'No toggles from the robot yet', hint: `Switches show here when the robot code makes one, like Kinetic.toggle("Slow mode", false).${later}` };
   if (!buttons && !toggles)
     return {
-      title: 'No sliders yet',
+      title: 'No sliders from the robot yet',
       hint: sliders
         ? `Sliders show here for Kinetic.number("Arm/Target", 0, 0, 90, 1), or for a constant with @KineticTunable(min = 0, max = 90).${later}`
         : `Sliders show here for Kinetic.number("Arm/Target", 0, 0, 90, 1).${later}`,
     };
-  return { title: 'No robot inputs yet', hint: `Buttons, toggles, and numbers show here when the robot code makes them with Kinetic.button, Kinetic.toggle, or Kinetic.number.${later}` };
+  return { title: 'No inputs from the robot yet', hint: `Buttons, toggles, and numbers show here when the robot code makes them with Kinetic.button, Kinetic.toggle, or Kinetic.number.${later}` };
 }
 
 /**
@@ -209,6 +209,7 @@ export function offlineHint(config: Partial<InputGroupConfig>): string {
 // ------------------------------------------------------------------------------------------------ rows
 
 const ROW_GAP = 12;
+const COLUMN_GAP = 20;
 const BUTTON_H = 40;
 const SLIDER_H = 40;
 
@@ -250,7 +251,7 @@ function ButtonCell({ row, connected }: { row: Extract<InputRow, { kind: 'button
   );
 }
 
-function ToggleRow({ row }: { row: Extract<InputRow, { kind: 'toggle' }> }) {
+function ToggleRow({ row, half }: { row: Extract<InputRow, { kind: 'toggle' }>; half: boolean }) {
   const binding: Binding = { kind: 'topic', name: row.topic };
   const b = useBinding(binding);
   const [busy, setBusy] = useState(false);
@@ -260,7 +261,7 @@ function ToggleRow({ row }: { row: Extract<InputRow, { kind: 'toggle' }> }) {
     <div className="row" style={{ gap: 8, minHeight: 32, flexWrap: 'nowrap', justifyContent: 'space-between', alignItems: 'center' }}>
       <RowLabel label={row.label} title={row.topic} />
       <Switch
-        big
+        big={!half}
         checked={on}
         disabled={!b.writable || busy}
         title={locked || undefined}
@@ -366,10 +367,10 @@ function NumberRow({ row, width }: { row: Extract<InputRow, { kind: 'number' }>;
   );
 }
 
-function TunableRow({ row, width }: { row: Extract<InputRow, { kind: 'tunable' }>; width: number }) {
+function TunableRow({ row, width, half }: { row: Extract<InputRow, { kind: 'tunable' }>; width: number; half: boolean }) {
   return (
     <div className="col" style={{ gap: 2, minWidth: 0 }}>
-      <RowLabel label={row.label} title={row.id} units={row.units} chip="Tunable" />
+      <RowLabel label={row.label} title={row.id} units={row.units} chip={half ? undefined : 'Tunable'} />
       <SliderBody binding={{ kind: 'tunable', id: row.id }} label={row.label} range={row.range} width={width} />
     </div>
   );
@@ -391,11 +392,29 @@ function MissingRow({ row, listed }: { row: Extract<InputRow, { kind: 'missing' 
   return <MissingState topic={row.topic} name={row.label} writable row compact action={alias} />;
 }
 
+/** The longest text that shows whole in half a card: a name beside a switch, and a name with its units over a slider. */
+const HALF_TEXT = { toggle: 16, slider: 27 };
+
+/**
+ * How many columns the rows under the buttons take: two on a wide card with more than a few rows and short names, so
+ * they all show, else one.
+ */
+export function rowColumns(rows: readonly InputRow[], width: number): 1 | 2 {
+  const short = rows.every((r) => {
+    if (r.kind === 'toggle') return r.label.length <= HALF_TEXT.toggle;
+    if (r.kind === 'missing' || r.kind === 'button') return false;
+    return r.label.length + (r.units ? r.units.length + 3 : 0) <= HALF_TEXT.slider;
+  });
+  return width >= 380 && rows.length > 4 && short ? 2 : 1;
+}
+
 function InputList({ rows, connected, listed }: { rows: InputRow[]; connected: boolean; listed: boolean }) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const width = Math.max(10, Math.round(size.width));
   const buttons = rows.filter((r): r is Extract<InputRow, { kind: 'button' }> => r.kind === 'button');
   const rest = rows.filter((r) => r.kind !== 'button');
+  const columns = rowColumns(rest, width);
+  const rowWidth = columns === 2 ? Math.floor((width - COLUMN_GAP) / 2) : width;
   return (
     <div className="sp-bleed">
       <div ref={ref} className="sp-col" style={{ gap: ROW_GAP }}>
@@ -406,16 +425,21 @@ function InputList({ rows, connected, listed }: { rows: InputRow[]; connected: b
             ))}
           </div>
         )}
-        {rest.map((r) =>
-          r.kind === 'toggle' ? (
-            <ToggleRow key={r.key} row={r} />
-          ) : r.kind === 'number' ? (
-            <NumberRow key={r.key} row={r} width={width} />
-          ) : r.kind === 'tunable' ? (
-            <TunableRow key={r.key} row={r} width={width} />
-          ) : r.kind === 'missing' ? (
-            <MissingRow key={r.key} row={r} listed={listed} />
-          ) : null,
+        {rest.length > 0 && (
+          // Switches: each column is as wide as its names need.  Sliders: equal columns, since a slider takes its width as a number.
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, ${rest.every((r) => r.kind === 'toggle') ? 'minmax(0, auto)' : 'minmax(0, 1fr)'})`, gap: `${ROW_GAP}px ${COLUMN_GAP}px` }}>
+            {rest.map((r) =>
+              r.kind === 'toggle' ? (
+                <ToggleRow key={r.key} row={r} half={columns === 2} />
+              ) : r.kind === 'number' ? (
+                <NumberRow key={r.key} row={r} width={rowWidth} />
+              ) : r.kind === 'tunable' ? (
+                <TunableRow key={r.key} row={r} width={rowWidth} half={columns === 2} />
+              ) : r.kind === 'missing' ? (
+                <MissingRow key={r.key} row={r} listed={listed} />
+              ) : null,
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -447,7 +471,7 @@ function InputGroupWidget({ config }: WidgetProps<InputGroupConfig>) {
   if (!found.length && !listed) return <WidgetState kind="waiting" title="Looking for robot inputs" hint="Connected. Waiting for the robot's list of topics." />;
   if (!rows.length) {
     const copy = emptyCopy(config, opModeSeen);
-    return <WidgetState kind="empty" icon={copy.title === 'No sliders yet' ? 'sliders' : 'list'} title={copy.title} hint={copy.hint} action={null} />;
+    return <WidgetState kind="empty" icon={copy.title === 'No sliders from the robot yet' ? 'sliders' : 'list'} title={copy.title} hint={copy.hint} action={null} />;
   }
   return <InputList rows={rows} connected={connected} listed={listed} />;
 }

@@ -1,4 +1,4 @@
-// AdvantageScope robot asset folders on disk (item 8 S25): reading a Robot_<Name>/ folder into one Kinetic mesh document
+// AdvantageScope robot asset folders on disk: reading a Robot_<Name>/ folder into one Kinetic mesh document
 // with its camera points and components, and writing the saved Kinetic model as such a folder. It runs inside the CAD
 // utility process (cadWorker.ts 'ascopeImport' and 'ascopeExport' jobs): the glTF reader and writer use meshoptimizer's
 // WebAssembly, which the renderer's Content-Security-Policy refuses. The config.json rules and the frame math are

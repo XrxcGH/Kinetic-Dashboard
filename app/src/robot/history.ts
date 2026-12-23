@@ -11,7 +11,18 @@ const CLOCK_BACK_SECONDS = 5;
 export interface Series {
   t: number[]; // robot seconds
   v: number[];
+  /** A series the laptop measures: it gets every sample, so time without one means nothing was measured. */
+  laptop?: boolean;
+  /** Times (robot seconds) after which the value was not known until the next sample: a lost link, a removed topic. */
+  ends?: number[];
 }
+
+/**
+ * The robot sends a value only when it changes, up to 50 times a second.  So this long (s) without a sample means that the
+ * value stood still, and a graph draws it level.  Samples closer than this are joined by a straight line: the slowest
+ * telemetry (four times a second) is still one smooth signal.
+ */
+export const HOLD_GAP_S = 0.5;
 
 const series = new Map<string, Series>();
 let latestTs = 0; // robot seconds of the newest sample seen
@@ -39,7 +50,7 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
   if (!Number.isFinite(value)) return;
   let s = series.get(name);
   if (!s) {
-    s = { t: [], v: [] };
+    s = advance ? { t: [], v: [] } : { t: [], v: [], laptop: true };
     series.set(name, s);
   }
   const n = s.t.length;
@@ -48,6 +59,7 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
       // Far older than the newest (the robot restarted its clock): start over.
       s.t.length = 0;
       s.v.length = 0;
+      delete s.ends;
       s.t.push(tSec);
       s.v.push(value);
     } else {
@@ -72,11 +84,36 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
     s.v.splice(0, Math.min(drop, s.v.length));
   } else if (tSec - s.t[0] > KEEP_SECONDS + TRIM_SLACK_SECONDS) {
     // Older than KEEP_SECONDS: trimmed about once a minute, and never more (a 1 Hz series keeps its last 10 minutes).
+    // The newest of the old samples stays: its value was held into the time that is kept.
     let drop = 0;
-    while (drop < s.t.length && s.t[drop] < tSec - KEEP_SECONDS) drop++;
-    s.t.splice(0, drop);
-    s.v.splice(0, drop);
+    while (drop + 1 < s.t.length && s.t[drop + 1] < tSec - KEEP_SECONDS) drop++;
+    if (drop) {
+      s.t.splice(0, drop);
+      s.v.splice(0, drop);
+      if (s.ends) s.ends = s.ends.filter((e) => e >= s.t[0]);
+    }
   }
+}
+
+/**
+ * The robot's values stop being known at latestTime(): all of them (the link was lost, seen at the next hello, which
+ * brings every value again), or those of `names` (the robot removed the topics).
+ */
+export function endValues(names: Iterable<string> = series.keys()) {
+  for (const name of names) {
+    const s = series.get(name);
+    const n = s?.t.length;
+    if (!s || !n || s.laptop) continue;
+    if (s.ends?.length && s.ends[s.ends.length - 1] >= s.t[n - 1]) continue;
+    (s.ends ??= []).push(Math.max(latestTs, s.t[n - 1]));
+  }
+}
+
+/** When the value of sample `i` stopped being known, or null when it stood until the next sample (or still stands). */
+export function endAfter(s: Series, i: number): number | null {
+  if (!s.ends) return null;
+  const next = i + 1 < s.t.length ? s.t[i + 1] : Infinity;
+  return s.ends.find((e) => e >= s.t[i] && e < next) ?? null;
 }
 
 /**
@@ -90,6 +127,7 @@ function clockWentBack(tSec: number) {
     if (s.t.length && s.t[s.t.length - 1] > tSec) {
       s.t.length = 0;
       s.v.length = 0;
+      delete s.ends;
     }
   }
 }

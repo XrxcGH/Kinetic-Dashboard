@@ -44,7 +44,7 @@ export function openUpdatePrompt() {
   useUpdate.setState({ promptOpen: true });
 }
 
-/** "Later": closes the prompt; the update installs when Kinetic quits. */
+/** "Later": closes the prompt; nothing installs, and the next start asks again. */
 export function deferUpdate(version: string) {
   useUpdate.setState({ promptOpen: false, laterVersion: version });
 }

@@ -1,4 +1,4 @@
-// Field drawing parity check (CONTROLLERS-SPEC section 8.3, task T9a).  Two parts, both against a running Vite dev
+// Field drawing parity check (task T9a).  Two parts, both against a running Vite dev
 // server (and, for the capture, the robot simulator):
 //
 //   1. Capture: opens the Dashboard, Autos & Field, and Auto Builder (example autos) pages in headless Chrome or Edge

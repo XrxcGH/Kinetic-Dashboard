@@ -1,4 +1,4 @@
-// WPILOG files (INTEROP-SPEC §6.6, item 10 S15): a writer and a reader for the WPILib data log format, written from the
+// WPILOG files: a writer and a reader for the WPILib data log format, written from the
 // published format description only (no code from WPILib or AdvantageScope).
 //
 // The format, as this module writes and reads it (all integers little-endian):
@@ -480,7 +480,7 @@ export function readWpilog(data: Uint8Array | ArrayBuffer): WpilogFile {
 }
 
 // ------------------------------------------------------------------------------------------------ build header
-// --- i3-prov (R35, QB-F16) --- the robot code build in the extra header (INTEROP-SPEC §6.6)
+// --- the robot code build in the extra header
 
 /** The robot code build a Kinetic export names in its extra header: a subset of the robot's `kinetic/build.json`. */
 export interface WpilogBuild {
@@ -527,4 +527,3 @@ export function readKineticBuild(extraHeader: string): WpilogBuild | null {
   if (typeof r.time === 'string' && r.time) b.time = r.time.slice(0, BUILD_TEXT_MAX);
   return b;
 }
-// --- end i3-prov ---

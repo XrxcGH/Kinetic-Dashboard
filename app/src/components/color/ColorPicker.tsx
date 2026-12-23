@@ -1,4 +1,4 @@
-// A reusable color picker (THEME-SPEC section 3): a saturation and brightness square, a hue strip, a HEX box, an
+// A reusable color picker: a saturation and brightness square, a hue strip, a HEX box, an
 // optional eyedropper, a live preview slot, and an optional reset.
 //
 //   <ColorPicker label="Primary" hint="Title bars, the tab strip, and the window tint." value={hex}
@@ -70,7 +70,7 @@ export interface ColorPickerProps {
   idBase?: string;
 }
 
-/** How long after the last key repeat a key gesture commits when no key up arrives (THEME-SPEC 3.3). */
+/** How long after the last key repeat a key gesture commits when no key up arrives. */
 const KEY_COMMIT_MS = 300;
 const HEX_ERROR = 'Use 3 or 6 hex digits, for example #6b4a94.';
 

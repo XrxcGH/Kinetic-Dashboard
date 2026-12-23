@@ -7,7 +7,7 @@
  *   floor.
  * - Frame center (`KMechanism`, `KRobotConfig` in `protocol.ts`): the same axes with the origin at the frame center in
  *   plan. `KRobotConfig.trackingOffset` is the tracking point measured from the frame center, so
- *   mechanism point = POI + trackingOffset (item 8 plan C10); the height is unchanged.
+ *   mechanism point = POI + trackingOffset; the height is unchanged.
  * - Field: `pedro` (the drawing frame) or `ftc` (the official field frame), as `field/routePlan.ts` defines them. A
  *   pose (x, y, heading) is the tracking point on the floor. `@shared` cannot import `src/`, so the frame conversions
  *   come in as `FrameHelpers` (pass routePlan's functions); every field result is computed in `pedro` and converted to
@@ -313,7 +313,7 @@ export function poiMatrix(poi: Pick<Poi, 'xIn' | 'yIn' | 'zIn' | 'yawDeg' | 'pit
   return mat4FromPose(poi);
 }
 
-// ------------------------------------------------------------------------------------------------ mechanism points (C10)
+// ------------------------------------------------------------------------------------------------ mechanism points
 
 export interface TrackingOffset {
   xIn: number;
@@ -338,7 +338,7 @@ export function frameCenterToTracking(p: { xIn: number; yIn: number }, trackingO
   return { xIn: p.xIn - trackingOffset.xIn, yIn: p.yIn - trackingOffset.yIn };
 }
 
-/** The Auto Builder mechanism point for a POI (item 8 plan C10): position + trackingOffset, heading = POI yaw. */
+/** The Auto Builder mechanism point for a POI: position + trackingOffset, heading = POI yaw. */
 export function poiToMechanism(poi: Pick<Poi, 'name' | 'xIn' | 'yIn' | 'yawDeg'>, trackingOffset: TrackingOffset): MechanismPoint {
   const c = trackingToFrameCenter(poi, trackingOffset);
   return { name: poi.name, xIn: c.xIn, yIn: c.yIn, headingDeg: wrapDeg(poi.yawDeg) };

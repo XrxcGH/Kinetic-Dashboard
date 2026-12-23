@@ -1,4 +1,4 @@
-// The SDK's hub warnings (Robot/HubWarnings, role hubWarnings; DIAGNOSTICS-SPEC §4.4): a keyword table that turns each
+// The SDK's hub warnings (Robot/HubWarnings, role hubWarnings): a keyword table that turns each
 // warning into a plain-language fix, and the "which warnings are new" rule behind the one-toast-per-warning watcher.
 // Pure (no imports), so node tests can load it; the subscription that toasts and logs lives in robot/diagWatch.ts.
 // The exact SDK strings are unverified, so the raw text is always shown next to the fix.

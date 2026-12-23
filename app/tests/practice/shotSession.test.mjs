@@ -1,4 +1,4 @@
-// Shot log record fields (7b S9-UI, PRACTICE-MATCH-SPEC §4.10): the pure helpers exported by
+// Shot log record fields (7b S9-UI): the pure helpers exported by
 // src/pages/shooter/ShotSession.tsx. Old stored shots load (generic words), the pack's vocabulary drives the result and
 // the status column ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture), pose (heading in
 // degrees, frame), battery volts by role, robot size sources, the match link, pending launch rows, the `shot` mark, and
@@ -360,7 +360,7 @@ test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdow
   assert.match(M.toMarkdown(old, ''), /\| Score \|/);
 });
 
-// ------------------------------------------------ pieces and predictions (Queen Bee G6 and G20, item 11 S28)
+// ------------------------------------------------ pieces and predictions (Queen Bee G6 and G20)
 
 test('pieces: each launch row takes the piece its launch count names; nectar:red and nectar:blue stay apart; 6 rows at most', () => {
   const base = { time: 1000, rangeIn: null, targetTps: null, tapedIn: null, result: '', note: '' };

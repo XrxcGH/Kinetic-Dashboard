@@ -1,4 +1,4 @@
-// Calibrate's automatic marks (SOLO-TESTING-SPEC §4.4 item 7, Phase B): during the sweep by hand, when the encoder
+// Calibrate's automatic marks (Phase B): during the sweep by hand, when the encoder
 // reading stays inside a small band for 1.5 s after the mechanism moved, Calibrate sets the next unmarked mark (Zero, then
 // the far end, then Horizontal on an arm).  Gamepad A sets the next one on demand.  A still point is used once: it must be
 // away from the sweep's start (before the first mark), from every mark, and from any mark the student undid, so a

@@ -1,6 +1,6 @@
 // Help: the app's markdown docs and the project's docs, rendered with marked.  Relative links open in place
 // (resolved against the doc's own folder), external links open in the browser, images load from disk.
-// navigate('docs', { path: '<absolute .md>', hash: 'heading-slug' }) opens any markdown file; { home: true } (F1) opens
+// navigate('docs', { path: '<absolute .md>', hash: 'heading-slug' }) opens any markdown file; { home: true } opens
 // the index of Kinetic's own docs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isElectron, native, openExternal } from '../lib/ipc';
@@ -32,7 +32,7 @@ async function loadDocs(dir: string, group: DocEntry['group'], recursive: boolea
   return out;
 }
 
-/** The doc Help opens on its own: the index with `home` (F1), else the last one open, else the index. */
+/** The doc Help opens on its own: the index with `home`, else the last one open, else the index. */
 export function startDoc(home: boolean, last: string | null, appDocs: DocEntry[], exampleDocs: DocEntry[], projDocs: DocEntry[]): DocEntry | undefined {
   const again = !home && last ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, last)) : undefined;
   return again ?? appDocs[0] ?? projDocs[0];

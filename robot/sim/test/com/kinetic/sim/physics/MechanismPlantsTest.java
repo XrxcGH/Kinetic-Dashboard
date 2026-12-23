@@ -10,7 +10,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The mechanism plants and SimMotor (MECHANISM-TOOLS-SPEC §5.1): validation messages, gravity hold volts equal to the
+ * The mechanism plants and SimMotor: validation messages, gravity hold volts equal to the
  * truth kG, cosine gravity, hard stops, battery coupling, the catalog motor fallback, and SimMotor's run-mode refusal.
  */
 public class MechanismPlantsTest {

@@ -1,7 +1,7 @@
 // Shows what is inside a recording: summary, topics (pick numeric ones to plot), the marks and events drawn on the plot
 // (with the match phase bands of a practice match), the Events list under the plot with its legend (a click zooms the
 // plot to the event; the legend shows or hides each kind), CSV and marks.csv export, and Replay.
-// Camera video (item 7c S33, VISION-TOOLS-SPEC §4.7): when the recording has a video sidecar, the frame nearest the
+// Camera video: when the recording has a video sidecar, the frame nearest the
 // plot's cursor (or the Time slider) with a ±500 ms sync-offset slider per camera, and "Add to frame library"; a plain
 // line when it has none.  The sidecar readers are the Camera widget's (widgets/special/CameraWidget.tsx).
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
@@ -20,6 +20,7 @@ import {
   type RecordingEventKind,
 } from './recording';
 import { RecordingPlot } from './RecordingPlot';
+import { holdRules } from './holdLine';
 import { WpilogExport } from './WpilogExport';
 import { preferredSeries } from './preferredSeries';
 import { formatDuration } from '../../lib/format';
@@ -101,6 +102,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   const [query, setQuery] = useState('');
   const [onlyNumeric, setOnlyNumeric] = useState(true);
   const data = useMemo(() => extractSeries(rec, selected), [rec, selected]);
+  const hold = useMemo(() => holdRules(rec, selected), [rec, selected]);
   const events = useMemo(() => recordingEvents(rec), [rec]);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   // The legend's hidden kinds (and PHASES_KEY for the match phase bands), and the event picked in the list.
@@ -258,7 +260,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
         </div>
         <div className="rec-plot-col">
           <div className="rec-plot-wrap" ref={plotWrapRef}>
-            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} />
+            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} hold={hold} />
           </div>
           {events.length > 0 && (
             <EventList
@@ -351,7 +353,7 @@ function eventKindLabel(e: RecordingEvent): string {
 const LEGEND_ORDER: readonly RecordingEventKind[] = [...MARK_KINDS, ...DIAG_EVENT_KINDS];
 
 /**
- * The legend of what the plot draws (item 7b plan S7b): one toggle button per event kind in this recording (icon, a
+ * The legend of what the plot draws: one toggle button per event kind in this recording (icon, a
  * swatch of its tick, its name, and how many), plus "Match phases" for the phase bands. Pressed = shown on the plot and
  * in the list. Keyboard: Tab to each button, Enter or Space to toggle.
  */
@@ -420,7 +422,7 @@ function eventTime(t: number): string {
 }
 
 /**
- * The Events list under the plot (DIAGNOSTICS plan T7b, P7): time, icon plus text, one row per event in time order. A
+ * The Events list under the plot: time, icon plus text, one row per event in time order. A
  * click (or Enter or Space) zooms the plot to EVENT_ZOOM_HALF_S seconds either side of the event; double-click on the
  * plot still shows it all. When the recording has the robot's wall clock, each row also opens the robot log there.
  */
@@ -570,7 +572,7 @@ function usePlotCursor(host: RefObject<HTMLDivElement | null>, on: boolean, onTi
 const secondsText = (t: number) => `${t.toFixed(2)} s`;
 
 /**
- * The recording's camera video (item 7c S33): the frame nearest the plot's cursor or the Time slider, the camera
+ * The recording's camera video: the frame nearest the plot's cursor or the Time slider, the camera
  * (when several were recorded), a sync-offset slider per camera (±500 ms; a positive offset shows a later frame, for
  * video that arrived behind the telemetry), and "Add to frame library".  A recording without video gets one line.
  */

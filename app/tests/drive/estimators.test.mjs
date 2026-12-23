@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/estimators.ts (Pedro Pathing parity estimators, DRIVE-TUNING-SPEC §3.5 and §3.6), on
+// Unit tests for src/tuning/drive/estimators.ts (Pedro Pathing parity estimators), on
 // synthetic runs with known answers. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

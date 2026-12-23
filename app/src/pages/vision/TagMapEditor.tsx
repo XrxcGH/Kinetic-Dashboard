@@ -1,4 +1,4 @@
-// Tag map editor (VISION-TOOLS-SPEC §4.4 and §4.6 V22; item 7c S28): view an AprilTag layout on a field drawing, add
+// Tag map editor: view an AprilTag layout on a field drawing, add
 // and edit the tags a team measured on its own field, check them, and export the result as a Java AprilTagLibrary
 // builder (inches; copy to the clipboard or save a file; nothing is uploaded).
 //
@@ -21,7 +21,12 @@ import { Modal } from '../../components/Modal';
 import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from '../../field/presets';
-import { aroundCands, chipBox, drawChipText, drawField, drawOp, fromFrame, frameHeadingToPedro, makeView, Placer, toScreen } from '../../field/fieldView';
+import { drawField } from '../../field/fieldDraw';
+import { chipBox, drawChipText } from '../../field/fieldText';
+import { fromFrame, frameHeadingToPedro, makeView, toScreen } from '../../field/fieldView';
+import { aroundCands } from '../../field/labelCands';
+import { drawOp } from '../../field/overlayDraw';
+import { Placer } from '../../field/placer';
 import {
   FMAP_FRAME_CONFIRMED,
   JAVA_TAG_LIBRARY_CLASS,

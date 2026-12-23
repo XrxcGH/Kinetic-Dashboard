@@ -1,4 +1,4 @@
-// The Vision page's tools (VISION-TOOLS-SPEC §4.6; item 7c plan S13, correction C9): the accuracy test, camera-pose
+// The Vision page's tools (correction C9): the accuracy test, camera-pose
 // helper, tag map, color tuner, frame runs, and calibration check each add one entry here, so no tool step edits VisionPage.tsx.
 // The Tools card lists them in this order and hides while the list is empty.
 import { ACCURACY_TEST_TOOL, openAccuracyTest } from './AccuracyTest';

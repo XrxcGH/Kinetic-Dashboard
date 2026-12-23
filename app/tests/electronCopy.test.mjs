@@ -1,4 +1,4 @@
-// Copy rules for text the main process and shared modules write (item 6 S10): real plurals instead of "file(s)", and
+// Copy rules for text the main process and shared modules write: real plurals instead of "file(s)", and
 // a cut-off message ends with the ellipsis character, not three dots.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';

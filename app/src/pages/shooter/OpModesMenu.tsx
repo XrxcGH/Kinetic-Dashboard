@@ -1,5 +1,5 @@
-// The Shooter header's one "OpModes" menu (SOLO-TESTING-SPEC §4.8 Phase B): the shooter tuner and the vision check OpModes
-// with INIT, START, and STOP, and "Choose OpModes…" (the page's settings dialog).  START stays instant (§4.10): the
+// The Shooter header's one "OpModes" menu: the shooter tuner and the vision check OpModes
+// with INIT, START, and STOP, and "Choose OpModes…" (the page's settings dialog).  START stays instant: the
 // person presses it at the laptop, where STOP is.  Safety: while one of these OpModes is in INIT or running, its name,
 // state, and STOP stay in the header outside the menu, so STOP is never inside a closed menu.
 // The menu is a small dialog under its button: focus moves into it and stays there (Tab wraps), Esc closes it and puts

@@ -1,4 +1,4 @@
-// Best-effort scan of a team's TeamCode sources for gamepad uses (CONTROLLERS-SPEC §6.4), behind source.scanControls.
+// Best-effort scan of a team's TeamCode sources for gamepad uses, behind source.scanControls.
 // Every hit is a guess the user confirms on the Controllers page.  Node-only (no electron import), so `node --test` can
 // load it (tests/controlScan.test.mjs).
 //

@@ -1,4 +1,4 @@
-// Kinetic's temporary files (fs.writeTemp, item 11 S11): plain file names under os.tmpdir()/kinetic, a folder
+// Kinetic's temporary files (fs.writeTemp): plain file names under os.tmpdir()/kinetic, a folder
 // Kinetic removes when it quits (electron/main.ts will-quit).  "Open in AdvantageScope" writes its .wpilog there.
 // Node-only (no electron import), so `node --test` can load it (tests/interop/advantageScopeOpen.test.mjs).
 import fs from 'node:fs';

@@ -1,4 +1,4 @@
-// Unit tests for the replay bar's range and zoom math (item 8 S28, plan C4): app/src/shell/replayRange.ts.
+// Unit tests for the replay bar's range and zoom math: app/src/shell/replayRange.ts.
 // Zoom keeps the anchor time at the same place in the window, clamps at the recording's ends and the span limits; pan
 // keeps the span; follow (the live-lock) pages with the playhead; a drag gives an ordered, clamped range of at least the
 // minimum width; and the time <-> x mapping round trips.  Plus the wiring in ReplayBar.tsx and the shared selection.

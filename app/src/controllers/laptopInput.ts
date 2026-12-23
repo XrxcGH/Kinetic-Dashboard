@@ -1,4 +1,4 @@
-// This laptop's controllers through the browser Gamepad API (CONTROLLERS-SPEC section 5.1).  navigator is touched only
+// This laptop's controllers through the browser Gamepad API.  navigator is touched only
 // inside functions.  Raw values: no deadzone (the diagram and the drift check need them; the virtual pad's readPad keeps
 // its own 0.06 deadzone for injection).  One poller for the whole app: getGamepads() once per animation frame while the
 // page is visible and someone listens, gamepadconnected/gamepaddisconnected, and a 1 s fallback poll for the list.

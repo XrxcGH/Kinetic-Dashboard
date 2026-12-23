@@ -1,4 +1,4 @@
-// Hardware page quick wins (MECHANISM-TOOLS-SPEC §4.8 (a) and (b), item 7a A1): the numbers behind the motor card's
+// Hardware page quick wins: the numbers behind the motor card's
 // hold-to-run velocity control (ticks/s with an RPM view, counts per revolution from the catalog motor picked on the
 // card, or typed for "Other") and the Identify nudge.  Pure module: no React, no store, no JSON import (the page parses
 // app/shared/motorCatalog.json and passes the motors in), so node tests load it by type stripping.

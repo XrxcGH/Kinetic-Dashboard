@@ -1,4 +1,4 @@
-// Known-truth checks of mechanism characterization (plan item 7a S3; MECHANISM-TOOLS-SPEC §4.4, §5.4, §7 "Fixtures"):
+// Known-truth checks of mechanism characterization (§7 "Fixtures"):
 // the simulator's fixtures (tests/fixtures/characterize, written by FixtureGen's mechanism section from plants with known
 // gains, through the real mechanism tests and runner) must give back those gains. HOLD_PROBE's kG and kS come from the
 // robot. RAMP and STEP rows go through the §4.4.2(b) preprocessing in tuning/characterize/derivative.ts (velocity from
@@ -120,7 +120,7 @@ const REFUSE_REVERSED =
   'The encoder counted the other way from the volts: check the encoder direction (Calibrate), then run the test again.';
 
 /**
- * kS, kV, kA (and kG) from one or more RAMP / STEP fixtures of the same mechanism (§4.4.3), or a refusal with a plain
+ * kS, kV, kA (and kG) from one or more RAMP / STEP fixtures of the same mechanism, or a refusal with a plain
  * message: a run that did not finish, an encoder that did not move, an encoder that counts against the volts, or data the
  * fit cannot separate. kA is flagged unreliable when the acceleration fit is weak (R² under 0.5 or β's standard error
  * over 25%) or when the mechanism reaches speed (kA / kV) in under one and a half velocity windows, where a 50 ms
@@ -254,7 +254,7 @@ for (const f of ofTest('HOLD_PROBE')) {
 const REFUSED = new Set(['lift-ramp-encoder-dead-dt20.json', 'lift-ramp-reversed-encoder-dt20.json']);
 
 /**
- * kS tolerance per fixture: 5% (§7), except three harder cases that keep 10% or 20%: the noise fixture, whose random
+ * kS tolerance per fixture: 5%, except three harder cases that keep 10% or 20%: the noise fixture, whose random
  * force dithers the friction at low speed (kS about 15% low); the arm at a 50 ms loop, which reaches speed in 40 ms, under
  * one loop (about 6% high); and the arm with backlash, whose gears knock when the loaded side changes (about 5% low).
  */

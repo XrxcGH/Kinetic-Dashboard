@@ -1,4 +1,4 @@
-// Pure helpers behind the Robot health cards (DIAGNOSTICS-SPEC §4.2) and the fault watcher (robot/diagWatch.ts): the
+// Pure helpers behind the Robot health cards and the fault watcher (robot/diagWatch.ts): the
 // topics a hub table reads, which readings are new since the last look (the fault detector must see each reading
 // once), the Loop card's numbers, the bulk-read summary, the versions line, the per-hub firmware notes, and the version
 // warnings (§4.9: hub firmware below the SDK's floor or different between hubs, and the season pack's minVersions rows
@@ -232,7 +232,7 @@ export function bulkOffHubs(rows: readonly HubRow[], opModeActive: boolean): str
   return rows.filter((r) => r.bulkMode === 'OFF').map((r) => r.name);
 }
 
-// ------------------------------------------------------------------------------------------------ version warnings (§4.9)
+// ------------------------------------------------------------------------------------------------ version warnings
 
 /** One version line: an icon and words (never color alone). */
 export interface VersionNote {
@@ -302,7 +302,7 @@ export interface PackMinimums {
 }
 
 /**
- * The season minimum rows (§4.9, PRACTICE-MATCH-SPEC §4.1 minVersions): one row for each of the SDK, the RC app, and
+ * The season minimum rows: one row for each of the SDK, the RC app, and
  * the hub firmware that the loaded pack names, each at or above (pass), below (warning), or not comparable (unknown).
  * null when no pack is loaded, the pack has no minVersions, or it names no version: Kinetic has no built-in season
  * minimum (the only built-in floor is the hub firmware's 1.8.2, firmwareWarnings).

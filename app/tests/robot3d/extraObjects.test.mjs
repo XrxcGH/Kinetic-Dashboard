@@ -1,4 +1,4 @@
-// The further object types of the 3D Field page's Objects list (item 8 plan S27, QB-G2, QB-G44):
+// The further object types of the 3D Field page's Objects list:
 // app/src/field/3d/extraObjects.ts and the six types appended to objectTypes.ts. The pure parts (the piece stride rule,
 // piece, point, tag, and tag-id parsing, the heatmap bins, the piece model and its season defaults, and the functions
 // G47's binding calls), then the drawers through ObjectList.sync: pieces drawn with one instanced mesh in the topic's

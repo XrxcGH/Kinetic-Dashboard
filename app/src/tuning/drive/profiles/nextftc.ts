@@ -1,4 +1,4 @@
-// NextFTC v2 drive config target map (item 11 S42, D15b; DRIVE-TUNING-SPEC §3.1 "with pedro3", §5.6 getter then set).
+// NextFTC v2 drive config target map (DRIVE-TUNING-SPEC §3.1 "with pedro3", §5.6 getter then set).
 // A NextFTC team drives a Pedro Pathing 3 follower through NextFTC's Pedro module, so its follower and localizer targets
 // are Pedro 3's (profiles/pedro3.ts, reused as is).  The drivetrain is a NextMecanum built from a NextMecanumConfig
 // instead of Pedro's MecanumConfig, so MecanumConfig's targets are left out and the config's four motor modules, ports,
@@ -12,7 +12,7 @@
 // the SDK's DcMotorSimple.Direction; until they are checked against the released NextFTC sources the profile stays in
 // a later phase (profiles/index.ts, detect.ts PHASE) and the page uses Pedro Pathing 3 or Measure only.  A call the
 // writer cannot find is shown as a manual edit with the exact text to type.
-// Data only (item 7 plan R5).
+// Data only.
 import type { DriveTarget, TargetMap } from '../targetMap.ts';
 import { pedro3Targets } from './pedro3.ts';
 

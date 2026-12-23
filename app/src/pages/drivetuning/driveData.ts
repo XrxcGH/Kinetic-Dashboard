@@ -1,4 +1,4 @@
-// Drive Tuning data helpers shared by the steps (item 7 plan S11b to S11d): reading the project folder for detection,
+// Drive Tuning data helpers shared by the steps: reading the project folder for detection,
 // the code preview (what the team's code holds for each target, with file and line), the resolved targets of the chosen
 // profile, the values earlier work already knows (from the code and from accepted results), and the analysis context.
 // Reads files only through the desktop app's native bridge; in a plain browser the page works without a project.
@@ -19,16 +19,16 @@ import { useRobot } from '../../robot/store';
 import { detectProfile, GRADLE_FILES, type DetectFile } from '../../tuning/drive/detect';
 import { templateUsesImu } from '../../tuning/drive/profiles';
 import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
-import type { AnalyzeContext } from './analyze';
+import type { AnalyzeContext } from './analysisTypes';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';
+import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames, type DriveSetup } from './setupModel';
 
 /** Kinetic's FTC motor catalog (the drive motor's catalog values for the cross-check and derived ticks). */
 const MOTORS = parseMotorCatalog(catalogJson).motors;
 
 /**
- * The robot's resolved selection for this project (FB-L5): the live `Setup/` topics, else the last one saved for the
+ * The robot's resolved selection for this project: the live `Setup/` topics, else the last one saved for the
  * folder (lib/setupResolution.ts).  Read now, outside React.
  */
 export function currentSetupResolution(dir: string | null | undefined): Record<string, SetupValue> | null {
@@ -121,7 +121,7 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
   const s = blankSetup(d?.drive ?? 'mecanum', localizer, usesImu);
   s.pedro2Mode = d?.pedro2Mode ?? null;
   s.massKg = massKgFromProject(read?.projectJson);
-  return fillNames(withTemplateNames(s, template), devices);
+  return withoutUnusedBackMotors(fillNames(withTemplateNames(s, template), devices), devices);
 }
 
 // ------------------------------------------------------------------------------------------------ targets
@@ -133,7 +133,7 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
 export function resolvedTargets(profile: ProfileId | null, setup: DriveSetup | null, read: ProjectRead | null): { targets: DriveTarget[]; unresolved: number } {
   const all = profileTargets(profile, setup, read?.template);
   if (!all.length) return { targets: [], unresolved: 0 };
-  // A starter template's drive motor and pod selectors pick its custom-only fields (`when.driveMotor`, FB-L6).
+  // A starter template's drive motor and pod selectors pick its custom-only fields (`when.driveMotor`).
   const code = profile === 'template' ? read?.templateValues : undefined;
   const pub = code ? currentSetupResolution(read?.dir) : null;
   const list = targetsFor(all, {

@@ -1,4 +1,4 @@
-/* Color tuner dialog (pages/vision/ColorTuner.tsx, item 7c S30).  A top row (camera, what a click does, freeze), then
+/* Color tuner dialog (pages/vision/ColorTuner.tsx).  A top row (camera, what a click does, freeze), then
    the pictures (the camera picture with the region and the picks drawn on it, and the mask preview) beside the bounds
    and the tunables they go to (stacked when narrow).  Text wraps instead of clipping; every state has an icon and
    words, and the selected buttons show a check or a filled look plus aria-checked. */

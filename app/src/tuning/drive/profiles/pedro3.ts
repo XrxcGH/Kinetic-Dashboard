@@ -1,11 +1,11 @@
-// Pedro Pathing 3 (Foresight) target map (DRIVE-TUNING-SPEC §3.10; directions §3.3; setup §3.2).
+// Pedro Pathing 3 (Foresight) target map (directions §3.3; setup §3.2).
 // Static config objects built with a lambda; each field is a public final ConfigVar<T> set with c.<field>.set(value).
 // Kinetic finds each config by its TYPE (anchor "{ForesightConfig}" = the static field of that type, wherever the team
 // keeps it), never by a variable name.  Live apply: ConfigVar.set stores without validation and the validators run on
-// every get(), so the robot validates first, sets, then calls get() in a guard and restores on an exception (§4.3).
+// every get(), so the robot validates first, sets, then calls get() in a guard and restores on an exception.
 // PinpointLocalizer and Mecanum read their config only in constructors: those values apply on a follower rebuild.
 // Names that reference other constants are never written (motor names, pod names: read-only in Setup).
-// Data only (item 7 plan R5).
+// Data only.
 import type { DriveTarget, TargetMap } from '../targetMap.ts';
 import type { DriveLocalizerKind } from '@shared/protocol';
 

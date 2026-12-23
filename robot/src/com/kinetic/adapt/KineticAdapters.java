@@ -191,7 +191,7 @@ public final class KineticAdapters {
         }
     }
 
-    // --- i2-dash2 --- Pedro target pose (INTEROP-SPEC §4.4)
+    // Pedro target pose
     /** Follower members probed in order for the target pose: Pedro 3, then Pedro 1.x and 2.x. */
     private static final String[] PEDRO_TARGET = {"closestPose", "getClosestPose"};
     /** Follower members probed for the heading goal at the closest point (Pedro 2.x). */
@@ -254,7 +254,6 @@ public final class KineticAdapters {
         out.v[2] = h;
         out.slot.put(out.v, 3);
     }
-    // --- end i2-dash2 ---
 
     private static final ConcurrentHashMap<Class<?>, PedroAccess> PEDRO = new ConcurrentHashMap<Class<?>, PedroAccess>();
     /** Pedro paths: Pedro 3 {@code get(double t)}, Pedro 1/2 {@code getPoint(double t)}. */
@@ -608,7 +607,7 @@ public final class KineticAdapters {
         o.velocity(t.x(lin), t.y(lin), w, false);
     }
 
-    // --- i2-dash2 --- Road Runner FollowTrajectoryAction keys (INTEROP-SPEC §4.4)
+    // Road Runner FollowTrajectoryAction keys
 
     /** The keys Road Runner 1.0's quickstart {@code FollowTrajectoryAction} puts into its packet each loop. */
     static final String RR_X = "x", RR_Y = "y", RR_HEADING_DEG = "heading (deg)", RR_X_ERROR = "xError",
@@ -756,7 +755,6 @@ public final class KineticAdapters {
     private static boolean finite(double d) {
         return !Double.isNaN(d) && !Double.isInfinite(d);
     }
-    // --- end i2-dash2 ---
 
     // ================================================================================================ goBILDA Pinpoint
 
@@ -1295,7 +1293,7 @@ public final class KineticAdapters {
             double lat = Reflect.invokeDouble(r, ra.captureLatency, ra.key)
                     + Reflect.invokeDouble(r, ra.targetingLatency, ra.key) + (Double.isNaN(stale) ? 0 : stale);
             if (!Double.isNaN(lat)) v.latencyMs.put(lat);
-            // A6: the frame's age from the Limelight's own latencies (never the wall-clock hub timestamp)
+            // the frame's age from the Limelight's own latencies (never the wall-clock hub timestamp)
             if (!Double.isNaN(lat) && !Double.isNaN(stale)) kv.captureAgeMs(lat);
             Object stamp = Reflect.invoke(r, ra.stamp, NO_ARGS, ra.key);
             if (stamp instanceof Number) {
@@ -1315,7 +1313,7 @@ public final class KineticAdapters {
                     v.robotPose(p3.x, p3.y, p3.yawRad, (int) tagCount);
                     stageStdDevs(kv, Reflect.invoke(r, mt2 ? ra.stddevMt2 : ra.stddevMt1, NO_ARGS, ra.key));
                 }
-                // A5: the MegaTag pose that was not selected (all zero = not computed, for example MegaTag 2 without
+                // the MegaTag pose that was not selected (all zero = not computed, for example MegaTag 2 without
                 // updateRobotOrientation)
                 Method alt = mt2 ? ra.botpose : ra.botposeMt2;
                 P3 alt3 = P3S.get()[0];
@@ -1339,7 +1337,7 @@ public final class KineticAdapters {
      * ({@code AprilTagMetadata}) on AprilTagSingleDetection, and {@code percentClusterFound} and {@code metadata}
      * ({@code AprilTagClusterMetadata}) on AprilTagClusterDetection (verified with javap against 12.0.0). Older SDKs
      * have no clusters and keep {@code id}, {@code decisionMargin}, and {@code metadata} on AprilTagDetection itself,
-     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read as before. Every
+     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read without it. Every
      * SDK keeps {@code rawPose} ({@code AprilTagPoseRaw}: public {@code x}, {@code y}, {@code z} in the detection's
      * {@code distanceUnit}) on AprilTagDetection.
      */
@@ -1453,7 +1451,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * A1: true when the tag or cluster metadata places it on the field. The SDK gives a tag that its library has no field
+     * True when the tag or cluster metadata places it on the field. The SDK gives a tag that its library has no field
      * position for a position of zero and an identity orientation (or null), which makes {@code robotPose} relative to
      * the tag; such a detection is not used for the robot pose. Null metadata has no field pose. Metadata of an unknown
      * shape (neither field present) counts as placed, so nothing is dropped that could not be checked.
@@ -1498,7 +1496,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * A3: the number of member tags of a cluster's metadata, or -1 when it cannot be read (no metadata, or the member
+     * The number of member tags of a cluster's metadata, or -1 when it cannot be read (no metadata, or the member
      * list is not accessible: logged once per class).
      */
     static int clusterMembers(Object meta) {
@@ -1516,7 +1514,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * A3: the tags of a cluster detection seen in this frame: its member count times {@code percentClusterFound}
+     * The tags of a cluster detection seen in this frame: its member count times {@code percentClusterFound}
      * percent, rounded, at least 1 and at most the member count; the member count when the percent is missing; 1 when
      * the members cannot be read.
      */
@@ -1528,7 +1526,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * A2: true when detection A should give the robot pose rather than detection B. The order is a constant: (1) a
+     * True when detection A should give the robot pose rather than detection B. The order is a constant: (1) a
      * cluster before a single tag, and among clusters the one with more tags found; (2) the smaller
      * {@code ftcPose.range} (a missing range is farthest); (3) among single tags, the larger decision margin (clusters
      * have none). A full tie keeps B (the earlier detection).
@@ -1662,7 +1660,7 @@ public final class KineticAdapters {
             int n = list == null ? 0 : list.size();
             v.ensureIds(n);
             double angScale = anglesInRadians ? 180.0 / Math.PI : 1.0;
-            // A3 and A4: per-detection arrays (up to KineticVision's cap) and the cluster with the most tags found
+            // per-detection arrays (up to KineticVision's cap) and the cluster with the most tags found
             int staged = 0;
             boolean haveCluster = false;
             Object clusterMeta = null;
@@ -1673,7 +1671,7 @@ public final class KineticAdapters {
             long newest = 0;
             int k = 0;
             int tagCount = 0;
-            // the robot pose: the best detection with a usable pose (A1, A2) and the tags behind every usable pose
+            // the robot pose: the best detection with a usable pose and the tags behind every usable pose
             Object robotPose = null;
             int poseTags = 0;
             boolean poseCluster = false;
@@ -1695,7 +1693,7 @@ public final class KineticAdapters {
                     if (s > newest) newest = s;
                 }
                 Object meta = da.metadata == null ? null : Reflect.get(d, da.metadata, da.key);
-                // A3: a cluster counts the tags of it found in this frame
+                // a cluster counts the tags of it found in this frame
                 double pct = da.cluster ? Reflect.getDouble(d, da.percent, da.key) : Double.NaN;
                 int tags = da.cluster ? clusterTagsFound(clusterMembers(meta), pct) : 1;
                 tagCount += tags;
@@ -1712,7 +1710,7 @@ public final class KineticAdapters {
                     }
                     range = Reflect.getDouble(fp, fa.range, fa.key) * unit;
                 }
-                // A1: a tag with no field pose (zero position, identity orientation) gives a tag-relative robotPose
+                // a tag with no field pose (zero position, identity orientation) gives a tag-relative robotPose
                 Object rp = Reflect.get(d, da.robotPose, da.key);
                 boolean usable = rp != null && (da.metadata == null || hasFieldPose(meta));
                 if (staged < com.kinetic.KineticVision.MAX_DETECTIONS) {
@@ -1795,7 +1793,7 @@ public final class KineticAdapters {
         }
     }
 
-    // --- v1-adapt --- (7c S6: KineticVision leaves for AprilTags and the Limelight, and color blobs)
+    // KineticVision leaves for AprilTags and the Limelight, and color blobs
 
     /**
      * The {@code Kinetic.vision(name)} handle an adapter stages its extra leaves on, set to the units the adapters pass:
@@ -1851,7 +1849,7 @@ public final class KineticAdapters {
     static final int NO_DETECTION_ID = -1;
 
     /**
-     * A4: stages one detection on {@code kv}: the {@code rawPose} translation in inches ({@code inPer} inches per
+     * Stages one detection on {@code kv}: the {@code rawPose} translation in inches ({@code inPer} inches per
      * {@code distanceUnit}), the {@code ftcPose} angles in degrees ({@code angScale} degrees per reported unit), the
      * decision margin (NaN for a cluster), and, when {@code usablePose} is not null, that detection's robot pose.
      */
@@ -1892,7 +1890,7 @@ public final class KineticAdapters {
         }
     }
 
-    /** A3: a cluster's {@code name}, else its {@code shortName}, else empty (no metadata or neither field). */
+    /** A cluster's {@code name}, else its {@code shortName}, else empty (no metadata or neither field). */
     private static String clusterName(Object meta) {
         if (meta == null) return "";
         Class<?> c = meta.getClass();
@@ -1907,7 +1905,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * A5: the Limelight's MegaTag standard deviations ({@code double[6]}: x, y, z in meters, then roll, pitch, yaw in
+     * The Limelight's MegaTag standard deviations ({@code double[6]}: x, y, z in meters, then roll, pitch, yaw in
      * degrees) staged as {@code stdDevs}: x and y in inches, yaw in radians. Anything shorter or not finite is skipped.
      */
     private static void stageStdDevs(com.kinetic.KineticVision kv, Object stddev) {
@@ -1934,7 +1932,7 @@ public final class KineticAdapters {
     private static final ConcurrentHashMap<String, AltNames> ALT_NAMES = new ConcurrentHashMap<String, AltNames>();
 
     /**
-     * A5: names the handle's alternate pose after the MegaTag that was not selected ({@code Field/<name> MT1} when the
+     * Names the handle's alternate pose after the MegaTag that was not selected ({@code Field/<name> MT1} when the
      * main pose is MegaTag 2, else {@code Field/<name> MT2}); renames only when that changes.
      */
     private static void altPoseName(com.kinetic.KineticVision kv, String name, boolean mainIsMt2) {
@@ -1951,7 +1949,7 @@ public final class KineticAdapters {
         }
     }
 
-    // color blobs (A8)
+    // color blobs
 
     /**
      * SDK 12 {@code ColorBlobLocatorProcessor.Blob}: {@code getBoxFit()} returns an OpenCV {@code RotatedRect}. The
@@ -2121,7 +2119,6 @@ public final class KineticAdapters {
         }
     }
 
-    // --- v1-adapt --- end
 
     // ================================================================================================ FTC Dashboard packet
 
@@ -2320,7 +2317,7 @@ public final class KineticAdapters {
         return t != Long.MIN_VALUE ? t : System.nanoTime();
     }
 
-    /** The operation names and fields FTC Dashboard sends to its page (INTEROP-SPEC §4.3), with prebuilt JSON keys. */
+    /** The operation names and fields FTC Dashboard sends to its page, with prebuilt JSON keys. */
     private static final class DashOps {
         private DashOps() {
         }
@@ -2667,7 +2664,7 @@ public final class KineticAdapters {
     }
 
     /**
-     * Converts the packet's field drawing (INTEROP-SPEC §4.3) into {@code Field/<group>/Overlay}: at most every
+     * Converts the packet's field drawing into {@code Field/<group>/Overlay}: at most every
      * {@link #OVERLAY_PERIOD_NS} per prefix, only when it is not empty, at most {@link #OVERLAY_MAX_OPS} operations.
      * The JSON is built into the prefix's reused builder and published only when it differs from the last value.
      */
@@ -2839,7 +2836,7 @@ public final class KineticAdapters {
         PACKET_STATES.clear();
         PACKET_STATES_BY_PREFIX.clear();
         TAG_METAS.clear();
-        RR_KEYS.clear(); // i2-dash2
-        PEDRO_TARGETS.clear(); // i2-dash2
+        RR_KEYS.clear();
+        PEDRO_TARGETS.clear();
     }
 }

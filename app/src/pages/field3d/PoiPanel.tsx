@@ -1,4 +1,4 @@
-// The 3D Field page's Points of interest panel (ROBOT3D-SPEC §2; item 8 plan S17): the POIs of the robot model shown
+// The 3D Field page's Points of interest panel: the POIs of the robot model shown
 // (field/3d/poiStore.ts), listed with their type icon and visibility, and edited with numbers in a dialog (so the side
 // column, and the 3D view beside it, keep their height): name, color from the
 // palette or custom with a contrast-checked label, label text, type, position in the robot frame (inches from the
@@ -6,7 +6,7 @@
 // (the Limelight 3A preset or custom), visibility, and notes. "Export robot3d.json" saves the file KineticRobot.poi
 // reads and says where it goes.
 //
-// "Place on the model" (item 8 S18, amendment W17-e): a switch that hands the 3D view's left-button presses on the robot
+// "Place on the model" (amendment W17-e): a switch that hands the 3D view's left-button presses on the robot
 // to placing (field/3d/picking.ts: click to put the chosen point on the surface, Shift or "Always snap" to snap to the
 // nearest vertex, edge midpoint, or face center, drag to slide it along the surface, drag the arrow tip to aim it), the
 // point it places, and six nudge buttons (0.25 in a press, 1 in with Shift) along the robot frame's axes, named with
@@ -21,7 +21,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { saveTextFile } from '../../lib/files';
 import { palette, useStyleVersion } from '../../lib/canvas';
-import { readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import {
   CAMERA_PRESETS, POI_TYPES, POI_TYPE_LABEL, cameraFromPreset, parseRobot3d, poiLabelText, type Poi, type PoiType,

@@ -1,4 +1,4 @@
-// The 3D Field page's Official field panel and dialog (Robot 3D, item 8 S29, ROBOT3D-SPEC §3c, plan C9). FIRST publishes
+// The 3D Field page's Official field panel and dialog (Robot 3D). FIRST publishes
 // its field CAD without a license, so Kinetic never includes it: the user downloads it from FIRST (the link opens the
 // download page in their browser), imports it here, and it stays on this computer (<userData>/field-cad, through
 // cad.importOfficialField). The dialog says how long it takes and how much memory it needs, shows the progress with
@@ -110,7 +110,7 @@ export const OFFICIAL_FIELD_TEXT = {
 setSeasonFieldPack(activeSeason().pack);
 useSeason.subscribe(() => setSeasonFieldPack(activeSeason().pack));
 
-/** The import time to show (the field run: about 1.5 minutes, plan C3). */
+/** The import time to show (the field run: about 1.5 minutes). */
 export const OFFICIAL_FIELD_ESTIMATE_MS = 90_000;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -191,7 +191,7 @@ export async function startOfficialImport(presetId: string, file?: string, allow
   if (!path) return;
   const jobId = `official-field-${Date.now()}-${++jobCount}`;
   if (localFieldKind(path)) {
-    // QB-G43: the user's own glTF field, copied as it is (the official import of the preset is cleared)
+    // The user's own glTF field, copied as it is (the official import of the preset is cleared)
     set({ phase: 'importing', local: true, presetId, jobId, file: path, started: Date.now(), stage: 'writing', attempt: 0, message: '' });
     try {
       const info = await importLocalField(presetId, path, omit);
@@ -368,7 +368,7 @@ export function OfficialFieldPanel(_props: { ctx: Field3dPanelContext }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Field components (QB-G43, G47)
+// Field components
 // ---------------------------------------------------------------------------------------------------------------
 
 /** How often the section reads the robot values (ms). */
@@ -683,7 +683,7 @@ export function OfficialFieldDialog({ presetId }: { presetId: string }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Audit states (8 S29; registered through auditStates.ts while the UI audit runs, from the panel)
+// Audit states (registered through auditStates.ts while the UI audit runs, from the panel)
 // ---------------------------------------------------------------------------------------------------------------
 
 /** The state names, in order. */

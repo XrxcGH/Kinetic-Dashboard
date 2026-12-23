@@ -3,8 +3,8 @@
 // painted at the placer's flush, over them, with a halo in the stage color; the halo keeps a line off the glyphs, but
 // the line still ran under the letter.  Now a band label that a registered line or footprint (Placer.runsUnder) runs
 // under goes on a chip in the stage color (P.bg2), like a crossed label on the field goes on a --panel chip.  A band
-// label with nothing under it keeps the halo only.  fieldView.ts imports extensionless modules, so it is bundled with
-// esbuild into a fresh OS temp folder first (as tests/fieldPlacerCover.test.mjs does); nothing is written inside the
+// label with nothing under it keeps the halo only.  The field's files import extensionless modules, so they are
+// bundled with esbuild into a fresh OS temp folder first (as tests/fieldPlacerCover.test.mjs does); nothing is written inside the
 // repository.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -21,9 +21,9 @@ let tmp;
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-tileband-'));
-  const out = path.join(tmp, 'fieldView.mjs');
+  const out = path.join(tmp, 'field.mjs');
   await build({
-    entryPoints: [path.join(APP, 'src/field/fieldView.ts')],
+    stdin: { contents: ['fieldView', 'placer', 'fieldDraw'].map((f) => `export * from './${f}';`).join('\n'), resolveDir: path.join(APP, 'src/field'), loader: 'ts' },
     bundle: true,
     format: 'esm',
     platform: 'node',

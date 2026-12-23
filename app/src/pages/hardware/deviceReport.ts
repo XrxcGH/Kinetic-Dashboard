@@ -1,4 +1,4 @@
-// Copy device report (MECHANISM-TOOLS-SPEC §4.8 (c), item 7a A1): the robot's active configuration and its latest
+// Copy device report: the robot's active configuration and its latest
 // hardware readings as plain text for the clipboard, to paste into a message to a mentor or a forum post.  Nothing is
 // sent anywhere.  The text is stable: the same devices and readings give the same text, in a fixed order (device type,
 // then name), whatever order they arrived in, with no clock time in it.  Every reading carries its unit.

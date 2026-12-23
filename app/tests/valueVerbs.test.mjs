@@ -20,10 +20,11 @@ function inOrder(src, labels, what) {
 
 const OLD = /Send live|Save on robot|Save to robot/;
 
-test('Shot table card: Record row, then Try (live), Keep on robot, and Write to code; Revert undoes the draft; Hardware', () => {
+test('Shot table card: Record row, then Try (live), Keep on robot, and Write to code; Hardware; Revert and Restore rows under the rows', () => {
   const src = read('src/widgets/special/ShotTableWidget.tsx');
   const bar = src.slice(src.indexOf('<div className="sp-toolbar">'), src.indexOf('<ShotLive config='));
-  inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Revert', '/> Hardware'], 'Shot table toolbar');
+  inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Hardware'], 'Shot table toolbar');
+  inOrder(src.slice(src.indexOf('<ShotLive config=')), ['/> Add row', '/> Copy as Java', '/> Revert', '/> Restore rows'], 'under the rows');
   assert.doesNotMatch(src, OLD);
   assert.doesNotMatch(bar, /\/> Setup\b/);
   // the same actions behind the new words

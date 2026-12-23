@@ -1,4 +1,4 @@
-// The Settings Theme card (THEME-SPEC section 4): the sentence builders of src/pages/settings/themeNotice.ts (the
+// The Settings Theme card: the sentence builders of src/pages/settings/themeNotice.ts (the
 // adjusted-for-contrast notice, the status look-alike note, and the gallery's accessible names) on real engine
 // results, plus text checks on ThemeCard.tsx, AppearanceTab.tsx, the View menu, and the export dialog copy.
 // Run: npm test

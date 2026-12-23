@@ -12,7 +12,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The demo CELL model (plan item 10 S52, PRACTICE-MATCH-SPEC §5): the first tip after firstTipLaunches pieces go in,
+ * The demo CELL model: the first tip after firstTipLaunches pieces go in,
  * each later tip after tipThreshold, the gauge (pieces in the up CELL, the 3 starting NECTAR included) reset at a tip,
  * the same results for one seed, and nothing at all without a tipThreshold. Pure: no topics are made here.
  */

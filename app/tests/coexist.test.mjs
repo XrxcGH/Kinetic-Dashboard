@@ -1,4 +1,4 @@
-// Unit tests for src/pages/integrations/coexist.ts (INTEROP-SPEC T4, the "Running alongside" card on Robot Web Apps):
+// Unit tests for src/pages/integrations/coexist.ts (the "Running alongside" card on Robot Web Apps):
 // ids grouped into one row per tool, the NextFTC port rule (5810 only with its telemetry server), Ivy on its own row,
 // unknown ids, the robot's notes, and the card's three states.  Plus source checks that the page renders the card
 // between "On the robot" and "Tools and docs", that it links to the docs' "Before an event", and that it stays live only.

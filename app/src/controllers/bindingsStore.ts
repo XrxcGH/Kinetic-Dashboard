@@ -1,4 +1,4 @@
-// The live bindings (CONTROLLERS-SPEC section 3.4): ControlsSettings in the app setting `controls` (every window shares
+// The live bindings: ControlsSettings in the app setting `controls` (every window shares
 // it; it survives reinstalls), migrated from absent to version 1, saved 300 ms after the last edit; the profile and map
 // shown; and the project copy controls.json (Q4: read back on page load, a dry run then Apply to save, tombstones for
 // deleted profiles, unconfirmed guesses kept on this laptop).  Every edit is a pure function in bindingsModel.ts; the
@@ -306,7 +306,7 @@ export function deleteProfileRecorded(profileId: string): void {
   updateControls((s, removed) => deleteProfilePure(s, removed, profileId, Date.now()));
 }
 
-// ------------------------------------------------------------------------------------------------ project copy (Q4)
+// ------------------------------------------------------------------------------------------------ project copy
 
 /** The project folder the page uses for controls.json ('' outside the desktop app or with none set). */
 export function useControlsProjectDir(): string {

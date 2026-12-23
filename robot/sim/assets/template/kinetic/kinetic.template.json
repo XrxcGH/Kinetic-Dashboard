@@ -3,7 +3,7 @@
   "template": {
     "name": "Kinetic FTC Template",
     "version": "1.0.0",
-    "kineticVersion": "1.9.9"
+    "kineticVersion": "1.9.14"
   },
   "placeholders": [
     {
@@ -75,13 +75,15 @@
       "label": "goBILDA FTC Starter Kit",
       "description": "The kit's StarterBot: a tank drive on the kit's Yellow Jacket drive motors. Measure the wheels and type their diameter.",
       "robot.drivetrain": "tank",
-      "Setup.DRIVE_MOTOR": "gobilda-5203-312"
+      "Setup.DRIVE_MOTOR": "gobilda-5203-312",
+      "Localizer.TYPE": "driveEncoders"
     },
     "rev-starter": {
       "label": "REV FTC Starter Kit",
       "description": "REV's Starter Bot: a tank drive on the kit's HD Hex motors with two-stage UltraPlanetary gearboxes. Measure the wheels and type their diameter.",
       "robot.drivetrain": "tank",
-      "Setup.DRIVE_MOTOR": "rev-hd-hex-up-20"
+      "Setup.DRIVE_MOTOR": "rev-hd-hex-up-20",
+      "Localizer.TYPE": "driveEncoders"
     }
   },
   "targets": [
@@ -866,7 +868,8 @@
         "pinpoint",
         "otos",
         "deadWheels3",
-        "deadWheels2"
+        "deadWheels2",
+        "driveEncoders"
       ],
       "check": "set"
     },
@@ -1568,7 +1571,8 @@
       "when": {
         "localizer": [
           "deadWheels3",
-          "deadWheels2"
+          "deadWheels2",
+          "driveEncoders"
         ]
       },
       "result": "logoFacingDirection",
@@ -1606,7 +1610,8 @@
       "when": {
         "localizer": [
           "deadWheels3",
-          "deadWheels2"
+          "deadWheels2",
+          "driveEncoders"
         ]
       },
       "result": "usbFacingDirection",

@@ -1,6 +1,6 @@
 // Robot widgets: match timer, OpMode control, telemetry mirror, log, and alerts.
 //
-// Layer note (item 7b plan C10, a documented exception in the CLEANUP-SPEC 3.3 table style): the Match timer's
+// Layer note (a documented exception in the CLEANUP-SPEC 3.3 table style): the Match timer's
 // `practice` mode imports the feature module practice/clockStore.ts (one practice clock for the whole app), so a
 // Dashboard tab can show the practice match.  clockStore imports nothing from widgets or pages.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import { useNotResponding } from '../../robot/reach';
 import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
 import { notifyOpModeFailed } from '../../robot/stopOpMode';
+import { useEscStops } from '../../robot/autoStop';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
 import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
@@ -191,7 +192,7 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
 }
 
 /**
- * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
+ * The practice match clock (practice/clockStore.ts): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
  * no special case).  It shares the Practice page's flow: Setup, the 6 s countdown after Ready ("6" to "1", then
@@ -373,6 +374,8 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
   const active = !isIdleOpMode(state?.name) && state?.state !== 'STOPPED' ? state : null;
+  // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
+  const canStop = useEscStops() || !!active;
   useEffect(() => {
     if (active?.name) setChoice(active.name);
   }, [active?.name]);
@@ -450,7 +453,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   // The OpMode list gets the room it needs first: "Choose an OpMode…" (or the chosen name) must never be cut off.
   // The state badge beside it drops its mark and keeps the word, then leaves the row (it stays in the accessibility
   // tree, and the buttons and the tooltip still say the state).  It never shrinks to a bare mark: a small round shape
-  // with no word read like a button (C12).
+  // with no word read like a button.
   const selFont = compact || micro ? 12 : 13;
   const longPlaceholder = 'Choose an OpMode…';
   // Text, the select's 12 px left padding, about 34 px for its arrow and right padding, and slack for the font.
@@ -462,7 +465,8 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const need = selNeed(choice || longPlaceholder);
   const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= plainBadgeW ? 'plain' : 'hidden';
   const microInitW = measureEm('INIT', 'ui', 700, 0.03) * 12 + 18;
-  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : plainBadgeW);
+  const rowH = clamp(height, 22, 28);
+  const selRoom = micro ? width - microInitW - 6 - (canStop ? rowH + 6 : 0) : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : plainBadgeW);
   // Truly too narrow (the smallest grid at the smallest size): a shorter placeholder instead of a cut-off one.
   const placeholder = selNeed(longPlaceholder) <= selRoom ? longPlaceholder : 'OpMode…';
 
@@ -523,7 +527,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     <button
       type="button"
       className={`btn stop bw-op op-keep ${busy === 'stop' ? 'busy' : ''}`}
-      disabled={!active}
+      disabled={!canStop}
       onClick={() => run('stop')}
       title={!connected ? 'Connect to the robot first' : 'Stop the OpMode. The Driver Station stays the emergency stop.'}
     >
@@ -535,15 +539,27 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   );
 
   if (micro) {
-    // One row with only what the current step needs.  Idle: the OpMode list and INIT (STOP has nothing to stop).
+    // One row with only what the current step needs.  Idle: the OpMode list and INIT, and STOP while an OpMode may run.
     // Active: the OpMode's name and state (the list is locked then anyway), START after INIT, and STOP.
-    const rowH = clamp(height, 22, 28);
+    const square = (
+      <button
+        type="button"
+        className={`btn stop bw-op square ${busy === 'stop' ? 'busy' : ''}`}
+        style={{ width: rowH }}
+        onClick={() => run('stop')}
+        aria-label="STOP"
+        title="Stop the OpMode. The Driver Station stays the emergency stop."
+      >
+        <span aria-hidden>■</span>
+      </button>
+    );
     if (!active) {
       return (
         <div className="bw-opmode micro narrow" title={hint}>
           <div className="bw-opmode-top" style={{ height: rowH }}>
             {select}
             {initBtn}
+            {canStop && square}
           </div>
         </div>
       );
@@ -564,20 +580,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
             <span className="truncate">{active.name}</span>
           </span>
           {isInit && startBtn}
-          {squareStop ? (
-            <button
-              type="button"
-              className={`btn stop bw-op square ${busy === 'stop' ? 'busy' : ''}`}
-              style={{ width: rowH }}
-              onClick={() => run('stop')}
-              aria-label="STOP"
-              title="Stop the OpMode. The Driver Station stays the emergency stop."
-            >
-              <span aria-hidden>■</span>
-            </button>
-          ) : (
-            stopBtn
-          )}
+          {squareStop ? square : stopBtn}
         </div>
       </div>
     );

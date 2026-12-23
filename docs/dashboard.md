@@ -61,11 +61,11 @@ The cards on **Setup**, **Autonomous**, **TeleOp**, and **Testing** are the same
 
 A card that found its data by a guess (by the topic's name, or from the robot's main pose) shows a small **Found automatically** icon in its title bar. Its settings say where the data comes from under **Data source**, with **Use automatic** when you chose a topic yourself. See [How widgets find your data](robot-api.md#how-widgets-find-your-data) for the roles each card uses.
 
-A card with nothing to show says why: **Waiting for the robot** (not connected), **No value yet** (connected, still looking), or that the value is not there yet, because many robots send it only while an OpMode runs, so press INIT. A default tab's card says, for example, **The loop time isn't sent yet**; a card that names its topic says **Appears when an OpMode runs**, and once an OpMode has run, **No Loop time from the robot yet** (with the card's own name). **Show me how** opens the few lines of robot code that send that value, with **Copy**, **Choose topic** (when your robot already sends it under another name), and **Open the guide**. The **Robot status** card counts what the cards found, including the topics a card names itself ("Dashboard data: 9 of 13 found"; before an OpMode has run, "9 of 13 found, 4 not sent yet"), and **What's missing?** lists the rest. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
+A card with nothing to show says why: **Waiting for the robot** (not connected), **No value yet** (connected, still looking), or that the value is not there yet, because many robots send it only while an OpMode runs, so press INIT. A default tab's card says, for example, **The loop time isn't sent yet**; a card that names its topic says **"LoopMs" isn't sent yet**, and once an OpMode has run, **No Loop time from the robot yet** (with the card's own name). **Show me how** opens the few lines of robot code that send that value, with **Copy**, **Choose topic** (when your robot already sends it under another name), and **Open the guide**. The **Robot status** card counts what the cards found, including the topics a card names itself ("Dashboard data: 9 of 13 found"; before an OpMode has run, "9 of 13 found, 4 not sent yet"), and **What's missing?** lists the rest. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
 #### Cards for what your robot sends
 
-Only the **Tuning** tab changes with your robot. When the robot sends one of these, Kinetic adds its card to Tuning, in the same arrangement every time (the tuner on top, then the shot table or the graph; **At speed**, the **Limelight**, and telemetry on the right):
+Only the **Tuning** tab changes with your robot. When the robot sends one of these, Kinetic adds its card to Tuning, in the same arrangement every time (the tuner on the left; the shot table or the graph on the right, with the **Limelight**, **At speed**, and telemetry under it):
 
 | The robot sends | Cards added on Tuning |
 |---|---|
@@ -77,7 +77,7 @@ Only the **Tuning** tab changes with your robot. When the robot sends one of the
 Many robots send these only while an OpMode runs, so the cards can appear the first time you press INIT. Kinetic never removes a card because a robot does not send its topic.
 
 - While your tabs are still exactly as Kinetic made them, the new cards go in by themselves and a note (**Cards added**) says so and names the tabs that got them. When another page or tab is open, its **Show** button opens the first of those tabs. **Ctrl+Z** takes the cards out again.
-- Once you have changed the layout (moved, resized, added, removed, or renamed a card, or locked the layout), Kinetic asks first: the note (**Cards for this robot**) offers **Add cards**, which puts the missing cards in free space on Tuning. It asks once for each kind of card.
+- Once you have changed the layout (moved, resized, added, removed, or renamed a card, or locked the layout), or when an earlier version of Kinetic made it with other card sizes, Kinetic asks first: the note (**Cards for this robot**) offers **Add cards**, which puts the missing cards in free space on Tuning. It asks once for each kind of card.
 
 **File > Reset to the default layout…** brings these tabs back, with the Tuning cards for what the connected robot sends. It replaces your tabs after you confirm, and **Ctrl+Z** undoes it. **File > Open the default tabs as a new layout** keeps your tabs and opens the default tabs as a separate layout instead.
 
@@ -97,9 +97,10 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 
 | Robot | Tab shown |
 |---|---|
-| An **Autonomous** OpMode is in INIT or running | The tab set to Autonomous |
-| A **TeleOp** OpMode is in INIT or running | The tab set to TeleOp |
-| A test, tuner, or diagnostic OpMode is in INIT or running (see below) | The tab set to Testing |
+| An **Autonomous** OpMode is running | The tab set to Autonomous |
+| A **TeleOp** OpMode is running | The tab set to TeleOp |
+| A test, tuner, or diagnostic OpMode is running (see below) | The tab set to Testing |
+| Any OpMode is in **INIT** | The tab stays as it is, so **START** and the auto choices on the **Setup** tab stay in reach |
 | No OpMode | The tab set to **Setup (no OpMode)**, which is the **Setup** tab in the default layout |
 
 An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
@@ -129,9 +130,9 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 | Undo or redo | **Ctrl+Z**, and **Ctrl+Y** (or **Ctrl+Shift+Z**). |
 | Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
 
-The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic of the same mechanism clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). A card with more below its bottom edge fades there while the layout is locked, and says **More below: make the card taller** while it is unlocked. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic of the same mechanism clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). When part of a card scrolls and has more below, that part fades at its bottom edge. Scroll it, or make the card taller. A long list, such as the log or **Tunables**, just scrolls. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
-Messages close by themselves: most after a few seconds, and one with a button after 15 s. Errors, warnings with a button, and **Undo** stay until you close them. Dashboard tips close when you leave the Dashboard.
+Messages close by themselves: most within 5 s, an error after 12 s, and one with a button after 15 s. An error or a warning with a button, **Undo**, and a message about **STOP** or unsaved work stay until you close them or use the button. At most four messages show at once (two in a short window). An error or a warning that stays and has no room comes back when another message closes. Dashboard tips close when you leave the Dashboard.
 
 ### Locked layout
 

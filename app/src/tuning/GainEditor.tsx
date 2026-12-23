@@ -1,5 +1,5 @@
 // Inline editor for one controller gain: a rounded stepper (minus, value, plus) and quick percent chips; every change
-// is sent live.  Where the value lives is the editor's source (MECHANISM-TOOLS-SPEC §4.1):
+// is sent live.  Where the value lives is the editor's source:
 //   tunable  a numeric tunable (its id, "<Group>.<FIELD>", sent with store.tune); the default, from the `id` prop
 //   topic    a writable gain topic the robot code publishes (Kinetic.pidf or Kinetic.gains: role 'gain'), sent with
 //            store.setTopic; the `id` prop "topic:<name>" is the same source

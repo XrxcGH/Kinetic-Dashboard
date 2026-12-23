@@ -1,4 +1,4 @@
-// Targets shared by several profiles (DRIVE-TUNING-SPEC §3.5 LOCALIZATION, §3.12).  Data only (item 7 plan R5).
+// Targets shared by several profiles.  Data only.
 import type { DriveTarget } from '../targetMap.ts';
 
 /** One argument of a call in team code (`<member>(...)`, call-argument writer); "{call:<member>}" is the calling class. */
@@ -43,7 +43,7 @@ export function projectValue(path: string[], member: string, units: string, appl
   };
 }
 
-/** robot.* values Kinetic measures: written with provenance "measured" (MECHANISM-TOOLS-SPEC §3.8 vocabulary). */
+/** robot.* values Kinetic measures: written with provenance "measured". */
 export const robotBlockTargets: DriveTarget[] = [
   projectValue(['robot'], 'maxWheelSpeedIn', 'in/s', 'nextInit', {
     label: 'Max wheel speed',

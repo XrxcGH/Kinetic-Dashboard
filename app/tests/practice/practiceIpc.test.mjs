@@ -1,4 +1,4 @@
-// practice.* IPC tests (7b S8, PRACTICE-MATCH-SPEC 4.8): list, read, write, and delete stay inside
+// practice.* IPC tests: list, read, write, and delete stay inside
 // <userData>/practice/<yyyy-mm-dd>, days and names are checked, writes are kinetic.practice/1 JSON objects of at most
 // 2 MB and atomic, and delete goes to the trash.  electron/ipc/seasons.ts is loaded as it is through ./seasonHooks.mjs
 // with a stub 'electron' module.  The channels are part of the contract (shared/ipc.ts), so the smoke harness count

@@ -1,5 +1,5 @@
-// Rules consistency (7b S2, PRACTICE-MATCH-SPEC §7): the shipped season pack's `telemetry` and `wireless` rule ids equal
-// MATCH_RULES in shared/protocol.ts (CONTROLLERS-SPEC, competition mode), so the practice-only wording and the
+// Rules consistency: the shipped season pack's `telemetry` and `wireless` rule ids equal
+// MATCH_RULES in shared/protocol.ts (competition mode), so the practice-only wording and the
 // competition-mode switch name the same rules. Every shipped pack is checked, so a new season pack cannot drift.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';

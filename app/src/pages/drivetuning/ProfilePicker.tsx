@@ -1,4 +1,4 @@
-// The drive library picker (item 7 plan S11b; DRIVE-TUNING-SPEC §5.1): the Phase 1 profiles as a radio group, the
+// The drive library picker: the Phase 1 profiles as a radio group, the
 // detected one preselected with the evidence Kinetic found, and the later-phase libraries listed with their fallback.
 import { useId } from 'react';
 import { listText, plural } from '../../lib/text';

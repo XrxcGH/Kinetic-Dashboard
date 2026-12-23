@@ -1,4 +1,4 @@
-// Code & Deploy, "New robot project from the Kinetic template" (item 9 S15, TPL-10 UI): the Project card's Template tab
+// Code & Deploy, "New robot project from the Kinetic template" (TPL-10 UI): the Project card's Template tab
 // body (TemplateSummary) and the New project dialog.  The dialog fills in a TemplateCreateRequest (newProjectModel.ts:
 // defaults, inline problems with the main process's own sentences, and the "What Kinetic will do" list), calls
 // native.template.create once (one call, no progress events, and no cancel: Close and Escape wait while it runs), and
@@ -19,6 +19,7 @@ import { Seg } from '../../components/pickers';
 import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
 import { CardHead, Callout, PathText } from '../../components/pageKit';
+import { navigate } from '../../lib/nav';
 import '../../components/panelKit.css';
 import {
   buildRequest,
@@ -31,6 +32,8 @@ import {
   editForm,
   firstProblem,
   hasProblems,
+  localizerHint,
+  localizerOptions,
   pickKit,
   planLines,
   problems as formProblems,
@@ -49,7 +52,6 @@ interface NewProjectOps {
   chooseFolder(current: string): Promise<string | null>;
   create(req: TemplateCreateRequest): Promise<TemplateCreateResult>;
   exists(path: string): Promise<boolean>;
-  openPath(path: string): Promise<void>;
   openInAndroidStudio(dir: string): Promise<void>;
 }
 
@@ -57,10 +59,6 @@ const LIVE_OPS: NewProjectOps = {
   chooseFolder: (current) => native.dialog.openFolder('Choose the folder the new project goes in', current || undefined),
   create: (req) => native.template.create(req),
   exists: (p) => native.fs.exists(p).catch(() => false),
-  openPath: async (p) => {
-    const err = await native.shell.openPath(p);
-    if (err) notify(err, 'err');
-  },
   openInAndroidStudio: async (dir) => {
     const r = await native.tools.openInAndroidStudio(dir);
     if (r.ok) notify('Opening Android Studio…', 'ok');
@@ -163,9 +161,7 @@ export interface NewProjectDialogProps {
 }
 
 /** The kit row's hint before a kit is picked. */
-const KIT_HINT = 'Optional. A kit fills in its drivetrain and drive motor.';
-/** The template cannot take the position from the drive motors' encoders yet, and a kit has no odometry sensor. */
-const KIT_NEEDS_SENSOR = 'For now, the robot also needs a Pinpoint, an OTOS, or dead wheels. Without one of them it stops at INIT, in TeleOp too.';
+const KIT_HINT = 'Optional. A kit fills in the choices below.';
 
 const RUNNING_TITLE = 'Creating the project cannot be stopped partway, so this dialog stays open until it finishes';
 
@@ -252,7 +248,18 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
         </button>
       )}
       {actions.doc && (
-        <button type="button" className="btn" onClick={() => void (preview || !actions.doc ? null : LIVE_OPS.openPath(actions.doc.path))} data-np-doc>
+        <button
+          type="button"
+          className="btn"
+          title="Opens the new project and shows its guide on the Help page"
+          data-np-doc
+          onClick={() => {
+            if (preview || !actions.doc) return;
+            onOpenProject(actions.projectDir);
+            onClose();
+            navigate('docs', { path: actions.doc.path });
+          }}
+        >
           <Icon name="book" /> {actions.doc.label}
         </button>
       )}
@@ -407,7 +414,6 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                           </option>
                         ))}
                       </select>
-                      {kit && <Callout kind="warn">{KIT_NEEDS_SENSOR}</Callout>}
                     </div>
                   )}
                   <div className="cd-field np-field">
@@ -441,6 +447,24 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                               </option>
                             ))}
                           </optgroup>
+                        ))}
+                      </select>
+                    </TextField>
+                  )}
+                  {drive.localizer && (
+                    <TextField label="Where the robot's position comes from" ids={{ id: `${id}-localizer` }} hint={localizerHint(form.localizer, drive)}>
+                      <select
+                        id={`${id}-localizer`}
+                        className="select"
+                        value={form.localizer}
+                        aria-describedby={localizerHint(form.localizer, drive) ? `${id}-localizer-hint` : undefined}
+                        onChange={(e) => set({ localizer: e.target.value })}
+                        data-np-localizer
+                      >
+                        {localizerOptions(drive).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
                         ))}
                       </select>
                     </TextField>
@@ -525,6 +549,7 @@ const PLAN_ICONS: Record<PlanLine['id'], IconName> = {
   template: 'box',
   placeholders: 'pencil',
   drive: 'robot',
+  localizer: 'route',
   package: 'code',
   library: 'download',
   git: 'branch',

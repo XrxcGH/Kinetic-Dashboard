@@ -1,4 +1,4 @@
-// Settings > Project > Public stats (PRACTICE-MATCH-SPEC §4.15; item 11 S23, T20b): the team number the Practice
+// Settings > Project > Public stats: the team number the Practice
 // page's Season stats looks up on FTCScout, the saved copies of its answers, and the credit.  The team number follows
 // the team number of Settings > Network (empty by default; any team) until it is changed here or on the Practice page.
 // Nothing is fetched from this card.  Item 11 S24 adds an Advanced section (the FTC Events API with the user's own key)
@@ -64,7 +64,7 @@ export function PublicStatsCard() {
           Data from FTCScout
         </button>
       </p>
-      {/* Item 11 S24: the Advanced section (FTC Events API, the user's own key) goes here. */}
+      {/* The Advanced section (FTC Events API, the user's own key) goes here. */}
     </Card>
   );
 }

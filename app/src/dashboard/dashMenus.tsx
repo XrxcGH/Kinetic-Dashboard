@@ -1,4 +1,4 @@
-// The Dashboard page's items in the title bar menus (TITLEBAR-SPEC section 4.3): File (the layout), Edit, View, and
+// The Dashboard page's items in the title bar menus: File (the layout), Edit, View, and
 // Help.  The page registers them with useTitleBarContribution; each menu builds its items when it opens, from the
 // page's state on its latest render.  The title bar puts them first, under their heading, above the app-wide items.
 import type { DashboardTab } from './types';
@@ -139,7 +139,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         {
           label: 'Fit to window',
           text: 'Fit to window',
-          desc: 'Every layout is scaled to fill the window, with no scrolling',
+          desc: 'Scales every layout to fit the window, up to 1.35 times',
           checked: c.fitToWindow,
           onSelect: () => c.setFitToWindow(!c.fitToWindow),
         },

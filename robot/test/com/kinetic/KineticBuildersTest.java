@@ -672,7 +672,7 @@ public class KineticBuildersTest {
 
     @Test
     public void gameCountRoleConstants() {
-        // PRACTICE-MATCH-SPEC §3 (7b S10a): the wire values the app's TOPIC_ROLES lists, and the meta keys it reads
+        // the wire values the app's TOPIC_ROLES lists, and the meta keys it reads
         assertEquals("heldCount", KineticRoles.HELD_COUNT);
         assertEquals("launchCount", KineticRoles.LAUNCH_COUNT);
         assertEquals("scoreCount", KineticRoles.SCORE_COUNT);

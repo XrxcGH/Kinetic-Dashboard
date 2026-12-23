@@ -20,7 +20,7 @@ After that, Kinetic opens like any other app. You never need to turn off Gatekee
 
 ### After you install
 
-Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and it installs the next time you quit Kinetic. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
+Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and nothing installs; Kinetic asks again the next time it starts. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
 
 To build and deploy code from Kinetic you also need what Android Studio needs: a **JDK 17** (Kinetic finds Adoptium, Microsoft, and Android Studio JDKs by itself) and the **Android SDK platform tools** (`adb`). If Android Studio already builds your project on this laptop, you have both.
 
@@ -32,11 +32,15 @@ npm install
 npm run dev
 ```
 
+### In a web browser
+
+Teams use the desktop app. Kinetic also has a browser version for people who work on its source code: run `npm run web` in the `app` folder, and open the address it prints. There is no website for it. A browser cannot read your project folder, use a USB cable, or build code, so **Code & Deploy**, **Code Editor**, and **Help** need the desktop app. Where these guides say "in a browser", they mean this version.
+
 ## 2. Put the Kinetic library in your robot code (once)
 
 Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build once while the laptop still has internet, because the first build downloads parts and the robot's Wi-Fi has no internet. You install that build on the robot in the next step.
 
-No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it, and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
+No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it (see [Start a new robot project](code-deploy.md#start-a-new-robot-project)), and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
 
 The quick install is for **Android Studio** projects (a folder with `gradlew`, `TeamCode`, and `FtcRobotController`). If your team writes OnBot Java or Blocks, read [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) first. You can also skip this step and look around first: see [Without the Kinetic library](#without-the-kinetic-library) for what works before the library is on the robot.
 
@@ -67,7 +71,7 @@ From top to bottom, the window has:
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
 | **Side menu** (left) | The pages below, in the groups **Drive**, **Robot**, **Autos & Field**, **Code**, and **App**. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
-| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
+| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode may be running, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
 | **Page** | The page you opened. |
 | **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), an update chip when a new version is ready, and the app version, on every page. The connection bar above shows the robot, its OpMode, the latency, and the battery, so the status bar does not repeat them. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
 
@@ -121,7 +125,7 @@ Drag the title bar to move the window; Snap Layouts and the window buttons work 
 
 Faster: open the **Topics** tab (press **T**) and drag a robot value straight onto the grid. When you are done arranging, click **Lock layout** (or press **L**) so nothing moves by accident.
 
-A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**Appears when an OpMode runs**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**"AtSpeed" isn't sent yet**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 ## 5. Try it without a robot
 

@@ -1,17 +1,17 @@
-// The 3D view's labels (ROBOT3D-SPEC §3, the UI row "AA for all text; no clipping"; item 8 plan S14, C14). Every label
+// The 3D view's labels (the UI row "AA for all text; no clipping"). Every label
 // of the 3D field is a DOM element, never text drawn in WebGL: its anchor (a world point) is projected through the
-// camera to view pixels, `field/fieldView.ts`'s collision-aware `Placer` puts its chip at the best free spot near the
+// camera to view pixels, `field/placer.ts`'s collision-aware `Placer` puts its chip at the best free spot near the
 // anchor (or drops it), and `readableInk` moves the thing's color toward the theme text color until it reads at 4.5:1
 // on the chip. A label whose anchor is behind the camera (or past its near and far planes) is hidden, and so is one
 // whose anchor is off the view.
 //
 // The math is plain and exported for node tests: column-major 4 x 4 matrices (three.js's `Matrix4.elements` order),
 // the perspective and look-at matrices of a three.js PerspectiveCamera, and the projection to CSS pixels (top left =
-// 0, 0). The page passes the Placer and readableInk in (fieldView.ts draws on a DOM canvas, so node cannot load it),
+// 0, 0). The page passes the Placer and readableInk in (placer.ts reads import.meta.env, so node cannot load it),
 // and `layoutLabels` refills one output array, so a steady frame allocates little here.
 //
 // Node-importable: no DOM, no three.js; relative runtime imports carry the .ts suffix.
-import type { BoxRect, LabelSpec } from '../fieldView.ts';
+import type { BoxRect, LabelSpec } from '../placer.ts';
 import { samePose } from '../poseStyle.ts';
 import { WORLD_PER_INCH, type Vec3, type WorldPose } from './sceneFrame.ts';
 
@@ -159,9 +159,9 @@ export interface PlacedLabel {
 
 /** What `layoutLabels` needs from the page. */
 export interface LabelTools {
-  /** A `field/fieldView.ts` Placer (not deferred), reset to the view's size for this frame. */
+  /** A `field/placer.ts` Placer (not deferred), reset to the view's size for this frame. */
   placer: { label(s: LabelSpec): void };
-  /** `field/fieldView.ts` readableInk. */
+  /** `field/fieldInk.ts` readableInk. */
   readableInk(color: string, bg: string, ink: string, min?: number): string;
   /** The chip size (CSS px) of a text, padding included. */
   measure(text: string): { w: number; h: number };

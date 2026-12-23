@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and {@code Kinetic.tunablesFromAnnotations} (INTEROP-SPEC §4.5, item 10 S7): the search still
+ * Competition mode and {@code Kinetic.tunablesFromAnnotations}: the search still
  * registers {@code @Config} fields and applies saved values (local files), nothing throws, and a repeated call (robot
  * code that calls it every init or every loop) allocates nothing.
  */

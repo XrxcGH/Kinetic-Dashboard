@@ -1,4 +1,4 @@
-// Tunables and the Kinetic starter template's map (item 9 S17a; TEMPLATE-SPEC C2): a field the map lists is written to
+// Tunables and the Kinetic starter template's map: a field the map lists is written to
 // the map's file through the target writer (no search), and the map's label and units fill in when the robot sends
 // none.  Reads the committed fixtures item 9 S13 writes (robot/sim/assets/template/kinetic/kinetic.template.json and
 // tests/fixtures/template/RobotConstants.java).  Nothing here names one template id: the template may change its entries.

@@ -8,7 +8,7 @@ package com.kinetic.tuning;
  *
  * <p>Rules for implementers: Java 8, no lambdas, no default methods; never throw (an unknown reading is {@code NaN},
  * or {@code false} for {@link #digital}); {@link #setPower} replaces a non-finite power by 0 and never sends it. The
- * Phase 2 readings (zero-power behavior, current, the hub's current alert, and a feeder servo) are the optional
+ * Extra readings (zero-power behavior, current, the hub's current alert, and a feeder servo) are the optional
  * {@link Extras}.
  */
 public interface TuneIO {
@@ -57,7 +57,7 @@ public interface TuneIO {
     void restore();
 
     /**
-     * The Phase 2 motor readings and settings (MECHANISM-TOOLS-SPEC §3.6, §4.5, §8.2): the zero-power behavior read
+     * The extra motor readings and settings: the zero-power behavior read
      * (the set is {@link TuneIO#setFloat}), the motor current, the hub's current alert, and an optional feeder servo
      * for BURST. A {@link TuneIO} implements it next to {@link TuneIO} ({@code ftc/FtcTuneIO} and the simulator's
      * {@code SimTuneIO} do); {@code MechanismTests.extras} finds it (also behind the runner's guard), so an IO without it
@@ -65,7 +65,7 @@ public interface TuneIO {
      * methods, never throw.
      *
      * <p><b>Restore.</b> {@link TuneIO#restore} also puts back every current alert {@link #currentAlert(int, double)}
-     * set (the alert is set only inside Kinetic Mechanism Tuning, DIAGNOSTICS-SPEC G2) and the zero-power behavior.
+     * set (the alert is set only inside Kinetic Mechanism Tuning) and the zero-power behavior.
      */
     interface Extras {
         /**

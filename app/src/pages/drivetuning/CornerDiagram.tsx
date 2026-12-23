@@ -1,4 +1,4 @@
-// The robot seen from above for the Setup step (item 7 plan S11b): the front, the four wheels with their corner and
+// The robot seen from above for the Setup step: the front, the four wheels with their corner and
 // direction, the localizer (a Pinpoint or OTOS in the middle, or the dead-wheel pods), and the hub with its logo and USB
 // directions.  Words sit beside it in the form, so nothing here is the only place a fact is shown (and nothing clips).
 import type { HubFacing } from '@shared/protocol';

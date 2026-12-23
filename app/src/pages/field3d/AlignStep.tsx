@@ -1,4 +1,4 @@
-// "Align and save" on the 3D Field page (ROBOT3D-SPEC §1 "Units and axes" and "Output"; item 8 plan S16, C8): the
+// "Align and save" on the 3D Field page (ROBOT3D-SPEC §1 "Units and axes" and "Output"): the
 // alignment step for an imported robot model, its parts (PartsPanel.tsx), and Save.
 //
 // - Units and up axis: asked when the model's size does not say them (its plan size is not within 3 times the robot
@@ -6,11 +6,11 @@
 //   choice would give. Both stay as choices afterward.
 // - Forward: one of the model's own axes (+X, -X, +Y, -Y on a Z-up model), or a face clicked in the preview (its normal,
 //   flattened; a top or bottom face is refused in words).
-// - Origin: the tracking point of the robot configuration (the default; ROBOT3D-SPEC §1), or the model's plan center.
+// - Origin: the tracking point of the robot configuration (the default), or the model's plan center.
 // - Floor: a height above the model’s lowest point.
 // - Size: the model's box against the frame and the frame plus bumpers, with the warning in words (align.ts sizeCheck).
 // - Save: robot.glb and robot3d.json into the project's TeamCode/src/main/assets/kinetic/robot/ (or Kinetic's own folder
-//   without a project), the GLB's size, and the warning above 5 MB (C8). The model store (field/3d/modelStore.ts) does
+//   without a project), the GLB's size, and the warning above 5 MB. The model store (field/3d/modelStore.ts) does
 //   the work; the desktop app's calls are set here (`setModelStoreIo`).
 //
 // The model: the one an Import CAD just showed (the desktop app exported it into <userData>/cad-preview to show it;

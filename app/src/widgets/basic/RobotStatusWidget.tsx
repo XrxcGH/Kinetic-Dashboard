@@ -1,4 +1,4 @@
-// Robot status ('robot-status', DEFAULT-TABS-SPEC §6.8): the robot's connection, its OpMode, the loop time, Kinetic's own
+// Robot status ('robot-status'): the robot's connection, its OpMode, the loop time, Kinetic's own
 // link to this laptop, the robot's status line, and how much of the dashboard has found its data, ending in ONE next
 // step ("Join the robot's Wi-Fi, then press Connect at the top.").  The card is store-based, so it is never
 // "unresolved": its three optional role binds (items.0 status, items.1 statusLevel, items.2 loopTime) only fill rows.
@@ -44,7 +44,7 @@ export interface RobotStatusConfig {
   slot?: string;
 }
 
-/** The saved form: three automatic rows, each with an optional bind (§6.8). */
+/** The saved form: three automatic rows, each with an optional bind. */
 export function robotStatusDefaults(): RobotStatusConfig {
   return {
     items: [
@@ -187,7 +187,7 @@ export interface NextStep {
 }
 
 /**
- * The one next step (§6.8), from the first rule that applies: competition mode; not connected (or, when the robot
+ * The one next step, from the first rule that applies: competition mode; not connected (or, when the robot
  * answers without the Kinetic library, add the library; the simulator's address, start it; an attempt under way, say so);
  * no OpMode run yet; cards waiting for data; else ready.
  */

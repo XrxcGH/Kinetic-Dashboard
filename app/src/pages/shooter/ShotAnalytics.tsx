@@ -1,4 +1,4 @@
-// Shot analytics (item 11 S28, PRACTICE-MATCH-SPEC T25): what the shot session measured, on the Shooter & Vision page.
+// Shot analytics: what the shot session measured, on the Shooter & Vision page.
 // Make rates overall, by distance, by battery band, by distance and battery together, by game piece (Queen Bee G6), and
 // by result word, plus cycle times from THE cycle detector (`detectCycles` in practice/value.ts, the same one the game
 // value card uses).  The math is practice/shotStats.ts; nothing here computes a rate.
@@ -25,7 +25,7 @@ import { heatBins, heatOps, type HeatShot } from '../../practice/shotHeat';
 import { combineCycles, cycleLaunches, detectCycles, fmt, teleopWindow, DEFAULT_BURST_GAP_S, DRILL_BREAK_S, type Cycles, type RobotLaunchStep, type Spread } from '../../practice/value';
 import { possessionLimit } from '../../practice/robotEvents';
 import { useRobotReports } from '../../practice/RobotEventChips';
-import type { FieldLayer } from '../../widgets/special/FieldWidget';
+import type { FieldLayer } from '../../widgets/special/fieldFrame';
 import { normalizeShots, SHOT_SESSION_KEY, statShots, type SessionShot } from './ShotSession';
 import '../../components/panelKit.css';
 import './shooter.css';

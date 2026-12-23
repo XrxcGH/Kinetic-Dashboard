@@ -1,7 +1,7 @@
 // Shot session panel: record shots with the live range and speed, write the taped distance and the result for each,
 // keep the list for the day, and export it as Markdown or CSV.
 //
-// Shot record fields (PRACTICE-MATCH-SPEC §4.10, item 7b plan S9): the result is a word from the season pack's
+// Shot record fields: the result is a word from the season pack's
 // vocabulary (with no pack, the generic score, high, low, and miss, which older stored shots use); each shot keeps the
 // robot pose and frame (the Field widget's main pose topic), the battery volts (role batteryVolts), the robot outline
 // and alliance used for the launch-area check, `legal`, and, while a practice match runs, the match link (`matchId`,
@@ -10,7 +10,7 @@
 // rate (never auto-filled). Recording a shot writes a `shot` mark into a running recording. Storage stays
 // `kinetic.shotSession`; older stored shots load unchanged.
 //
-// Pieces and predictions (Queen Bee G6 and G20, item 11 S28): a launch row keeps the game piece its launch count names
+// Pieces and predictions (Queen Bee G6 and G20): a launch row keeps the game piece its launch count names
 // (meta element, so a robot that counts POLLEN and NECTAR on two topics gets one piece per row; `nectar:red` and
 // `nectar:blue` stay apart), and every shot reads the optional `predictedPiece` and `predictedMiss` topics at its mark.
 // The Piece and Predicted columns show only when a shot has one; the exports carry both at the end. Result words are
@@ -19,7 +19,7 @@
 // Every part works without a season pack, a pose, a battery topic, or a launch count: those columns then stay empty.
 // The pure helpers below are exported for app/tests/practice/shotSession.test.mjs.
 //
-// One person (SOLO-TESTING-SPEC §4.8): a "Distances" list set once (for example 36, 48, and 60 in); each new row
+// One person: a "Distances" list set once (for example 36, 48, and 60 in); each new row
 // pre-fills the current distance as its taped distance, and "Next distance" moves on.  The launch-count rows are on by
 // default when the robot publishes a launch count (the switch still turns them off).  Large Made, Missed, Short, Long,
 // Left, and Right buttons rate the oldest shot with no result, and the M and N keys (Made and Missed) do the same when the
@@ -541,7 +541,7 @@ export function contextFields(ctx: ShotContext, match: ShotMatch | null): Partia
   return out;
 }
 
-/** The `shot` mark of a recorded shot or launch row (PRACTICE-MATCH-SPEC §4.9). `n` is its row number. */
+/** The `shot` mark of a recorded shot or launch row. `n` is its row number. */
 export function shotMark(shot: SessionShot, n: number): { kind: 'shot'; label: string; data: Record<string, unknown> } {
   const label = shot.pending ? `Launch ${n} detected` : `Shot ${n}${shot.rangeIn != null ? `: ${shot.rangeIn.toFixed(1)} in` : ''}`;
   const data: Record<string, unknown> = { id: shot.id };

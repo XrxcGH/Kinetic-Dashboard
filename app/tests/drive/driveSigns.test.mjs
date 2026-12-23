@@ -1,4 +1,4 @@
-// Drive Tuning signs and words checked against the libraries' own math (DRIVE-TUNING-SPEC §3.5; S2W9 drive lane):
+// Drive Tuning signs and words checked against the libraries' own math (S2W9 drive lane):
 //
 //   - SPIN_OFFSETS on Pedro two-wheel: Pedro's TwoWheelLocalizer (3.0.1 revhub sources, TwoWheelLocalizer.update)
 //     computes deltaX = forwardTicksToInches·forward − xPodOffset·Δθ and deltaY = strafeTicksToInches·strafe −

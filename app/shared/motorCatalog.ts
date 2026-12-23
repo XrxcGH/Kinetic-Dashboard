@@ -1,4 +1,4 @@
-// FTC motor catalog loader (MECHANISM-TOOLS-SPEC §3.9 and D15, T26 app side; item 7 plan P10).
+// FTC motor catalog loader (T26 app side).
 // The rows live in app/shared/motorCatalog.json: one JSON array, every row read from its vendor page (`source`) and
 // tagged with its provenance (`datasheet` or `estimate`).  Torque is stored in N·m; the app shows kg·cm and in·lb as
 // the vendors do.  Encoder counts are per revolution of the OUTPUT shaft.
@@ -136,7 +136,7 @@ export const NM_PER_KG_CM = 0.0980665;
 export const NM_PER_IN_LB = 0.1129848290276167;
 /** 1 oz·in in N·m. */
 export const NM_PER_OZ_IN = NM_PER_IN_LB / 16;
-/** 1 kg·m² in lb·in² (MECHANISM-TOOLS-SPEC §3.9 inertia helper). */
+/** 1 kg·m² in lb·in². */
 export const LB_IN2_PER_KG_M2 = 3417.17;
 
 export const nmToKgCm = (nm: number): number => nm / NM_PER_KG_CM;
@@ -148,7 +148,7 @@ export const rpmToRadPerS = (rpm: number): number => (rpm * 2 * Math.PI) / 60;
 
 // ------------------------------------------------------------------------------------------------ motor model
 
-// The simulator's DC motor model at the output shaft (robot/sim MotorModel.java, MECHANISM-TOOLS-SPEC §5.1), one motor:
+// The simulator's DC motor model at the output shaft (robot/sim MotorModel.java), one motor:
 // I = (V - w / kV) / R and T = kT * I - kT * Ifree * sign(w), with R = Vnominal / Istall, kT = Tstall / Istall, and
 // kV = wfree / (Vnominal - Ifree * R).  At nominal volts the motor stalls at exactly the stall torque and current and
 // spins freely at exactly the free speed and current; the free-current term is the gearbox's friction.

@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/rrFits.ts (Road Runner 1.0 ramp fits, DRIVE-TUNING-SPEC §3.5 and §3.6), on synthetic
+// Unit tests for src/tuning/drive/rrFits.ts (Road Runner 1.0 ramp fits), on synthetic
 // ramps with known kS, kV, lateralInPerTick, track width, and wheel positions. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

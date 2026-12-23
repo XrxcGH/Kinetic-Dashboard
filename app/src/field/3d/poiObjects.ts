@@ -1,4 +1,4 @@
-// The points of interest in the 3D field (ROBOT3D-SPEC §2; item 8 plan S18, C14): the builder of the reserved 'pois'
+// The points of interest in the 3D field: the builder of the reserved 'pois'
 // layer (layers.ts). Each visible POI of the robot model gets
 // - a marker in its color, shaped by its type (the type's icon in 3D: a box for a camera, a cone pointing down for an
 //   intake, a cone pointing up for a shooter exit, a diamond for a sensor, a disk for a wheel, a ball for the center of
@@ -7,14 +7,14 @@
 //   `poiDirection`) with an arrowhead, longer for a camera (its optical axis),
 // - for a camera POI, its view cone (frustum) from `PoiCamera`: the horizontal and vertical field of view, turned by
 //   the POI's yaw, pitch, and roll, with the far rectangle split into the camera's pixel aspect,
-// - a DOM label (C14: WebGL text is invisible to the UI audit): the POI's label text (`poiLabelText`, else its name),
-//   laid out by the page with labels.ts (`SceneLabel`, `layoutLabels`, the fieldView.ts Placer and readableInk). The
+// - a DOM label (WebGL text is invisible to the UI audit): the POI's label text (`poiLabelText`, else its name),
+//   laid out by the page with labels.ts (`SceneLabel`, `layoutLabels`, the placer.ts Placer and readableInk). The
 //   chip's ink is the POI color moved toward the theme text until it reads at 4.5:1, the same rule as poiStore's
 //   `poiLabelInks` (the tests check it in both themes).
 // The point being placed (picking.ts) is drawn larger with a ring, and its ray becomes the direction arrow with a
 // handle at the tip; the snap marker shows where Shift would snap, with a label that says what it snapped to.
 //
-// A point that rides on a component (`Poi.component`, K12-25 and QB-G5, r3-comp2) is drawn in a follower group
+// A point that rides on a component (`Poi.component`, r3-comp2) is drawn in a follower group
 // (components.ts `FOLLOW_KEY`): the component rig moves that group with the parts, so the marker, ray, and view cone
 // turn with a turret, and its label follows (`poiLayerLabels` reads the group each frame).
 //

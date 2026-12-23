@@ -124,6 +124,8 @@ Like the field, Kinetic leaves INIT and START to the drivers, who press them on 
 | 0:00 | Sends STOP to the OpMode that is running. |
 | **Abort match** | Sends nothing. Use the connection bar's STOP or the Driver Station. |
 
+If a STOP is refused, gets lost, or does not end the OpMode, Kinetic sends it again while that same run goes on. A new run is left alone. In the desktop app, the STOPs are on time with the window minimized too; in a browser, keep the tab in front.
+
 The Driver Station stays the emergency stop. Kinetic never sends INIT or START.
 
 During the match, Kinetic adds marks to the **Events** list (source **Kinetic**) and to the match's recording:

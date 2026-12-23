@@ -1,4 +1,4 @@
-// The expected device names check (DIAGNOSTICS-SPEC §4.8): which names the robot code asks hardwareMap for, where
+// The expected device names check: which names the robot code asks hardwareMap for, where
 // that list comes from (the user's own list, a Hardware group of text tunables, or the names found in the project's
 // code), and which of them the robot configuration has.  The Hardware page's Expected names card and the Test Day
 // `device-names` check both use it, so they always agree.  Pure: the only runtime imports are lib/text.ts and

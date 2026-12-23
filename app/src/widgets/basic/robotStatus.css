@@ -360,11 +360,12 @@
 }
 .rdout-edit-topic {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 .rdout-edit-topic > input {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
   min-width: 0;
 }

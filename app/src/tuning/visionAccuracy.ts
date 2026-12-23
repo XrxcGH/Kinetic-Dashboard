@@ -1,4 +1,4 @@
-// The Vision accuracy test's math (VISION-TOOLS-SPEC §4.6 and §9 V20; item 7c plan S26): the marks to place the robot
+// The Vision accuracy test's math: the marks to place the robot
 // on (default 24, 48, 72, and 96 in from a tag, at 0 and 30 degrees off the way it faces), per-mark stats from the
 // recorded frames of the robot's vision pose (bias in x, y, and heading against the mark, std dev, and dropout), the
 // expected error from the §10 pinhole estimates (estimates, not measurements), suggested estimator std devs, and the
@@ -12,7 +12,7 @@
 // 46,500 in^2).  So each mark's measured error, divided by the factor at its distance, is an estimate of the base std
 // devs; the suggestion is their root mean square over the marks with enough samples, rounded up.
 //
-// The distance-scale fit (PS3 amendment R40, K12-22): with marks at two or more distances, each mark's position error
+// The distance-scale fit (PS3 amendment R40): with marks at two or more distances, each mark's position error
 // is fitted against d^2 as a straight line, error = base + slope * d^2, which is base * (1 + d^2 / kd) with
 // kd = base / slope.  It fits the error itself (root mean square of x and y), not squared residuals.  When the fit
 // holds, the std dev suggestion divides by the fitted factor, so its line and distanceScaleIn2's line go together.

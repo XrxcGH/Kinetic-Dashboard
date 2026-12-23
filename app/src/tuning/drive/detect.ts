@@ -1,4 +1,4 @@
-// Drive Tuning profile detection (DRIVE-TUNING-SPEC §3.1, §3.2).  Reads the Gradle files (library coordinates) and the
+// Drive Tuning profile detection.  Reads the Gradle files (library coordinates) and the
 // TeamCode sources (classes, config objects, and calls), and says which profile fits, with the evidence in words.  The
 // student can always override the choice.  It also builds the anchors the target maps resolve against (targetMap.ts):
 // every class by simple name, every Pedro 3 config object by type, every Pedro 2.x builder chain by its builder's type
@@ -522,7 +522,7 @@ export function detectProfile(input: DetectInput): DetectResult {
   let localizer: DriveLocalizerKind | null = null;
   let usesImu = false;
   if (profile === 'rr1') {
-    usesImu = true; // RR's angular ramp uses the hub IMU for every localizer (§3.2).
+    usesImu = true; // RR's angular ramp uses the hub IMU for every localizer.
     const dcl = findDriveClass(sources);
     drive = dcl ?? (driveClasses.length === 1 && driveClasses[0].name === 'TankDrive' ? 'tank' : 'mecanum');
     const cls = drive === 'tank' ? 'TankDrive' : 'MecanumDrive';

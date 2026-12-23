@@ -28,7 +28,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * SimTuneIO (plan item 7a S2): run mode, direction, and zero-power recorded, set, and restored (also "motor left in
+ * SimTuneIO: run mode, direction, and zero-power recorded, set, and restored (also "motor left in
  * RUN_USING_ENCODER"), FLOAT during a test, the hub-style readings, the limit switch, a reversed follower, and the
  * devices a test's params name; then one CHECKS run end to end on the mechanisms profile's lift through the real
  * mechanism runner.

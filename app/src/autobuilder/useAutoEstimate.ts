@@ -1,5 +1,5 @@
 // The Auto Builder's AUTO estimate, held-count line, and Rules rows for the open auto (PRACTICE-MATCH-SPEC §4.11; item
-// 10 plan S51).  This file gathers the inputs of `autoEstimate` and `autoRuleRows` (math/score.ts, S50) and turns their
+// 10 plan S51).  This file gathers the inputs of `autoEstimate` and `autoRuleRows` (math/score.ts) and turns their
 // results into what the Timeline's chip, its held-count step line, and the Issues panel's "Rules" group show.
 //
 // Pure and node-importable (app/tests/autobuilder/estimateUi.test.mjs): type-only imports from @shared and the store,
@@ -170,7 +170,7 @@ export interface HeldLine {
   peak: number;
   /** The first time the count goes above the limit, or null. */
   overAt: number | null;
-  /** The limit line's words: "Limit 4 (G407)". */
+  /** The limit line's words: "Limit 4". */
   maxText: string | null;
   /** The whole line in words (the strip's accessible name). */
   summary: string;

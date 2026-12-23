@@ -20,7 +20,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The mechanism tests (MECHANISM-TOOLS-SPEC §3.6, §4.5, §7 "Tuning engine", §8.2) on a fake one-axis plant
+ * The mechanism tests on a fake one-axis plant
  * ({@link FakeTuneIO}) with an injected clock: guards, both tracking cases, the paired nudge order and divergence stop,
  * the gravity nudge, run mode, direction, zero-power set and restored, FLOAT during SWEEP, the NaN guard, 8-column rows,
  * duplicate refusal, the PowerGuard fault, HOLD PROBE, and stall homing with the contract constants.
@@ -141,7 +141,7 @@ public class MechanismTestsTest {
         assertNotNull(tests.create("NUDGE"));
         assertEquals(12, MechanismTests.KINDS.size());
         for (String k : MechanismTests.KINDS) assertTrue(MechanismTests.isKind(k));
-        // Phase 2 moved the flywheel and roller tests out of RESERVED: none is refused as reserved now
+        // the flywheel and roller tests are no longer RESERVED: none is refused as reserved now
         for (String k : new String[] {"MAX_SPEED", "EXERCISE", "BURST", "COAST"}) {
             assertTrue(k, MechanismTests.isKind(k));
             assertFalse(k, MechanismTests.RESERVED.contains(k));

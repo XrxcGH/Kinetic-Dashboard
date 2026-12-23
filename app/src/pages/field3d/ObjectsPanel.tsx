@@ -1,4 +1,4 @@
-// The 3D Field page's Objects panel (ROBOT3D-SPEC §3b "Object list UX"; item 8 plan S26, amendment W18-e):
+// The 3D Field page's Objects panel (ROBOT3D-SPEC §3b "Object list UX", amendment W18-e):
 // AdvantageScope-style objects drawn from robot values on top of the built-in layers (field/3d/objectStore.ts,
 // objectTypes.ts, objectObjects.ts).
 //
@@ -11,8 +11,8 @@
 // - Clear all asks first (components/Modal askConfirm). The "?" button lists each type and the data it expects.
 // - The 3D view: `useObjectsInScene` (called from Field3dView.tsx's one r3-objects block) adds the list's objects to the
 //   page's scene only (the 3D Field card's scene has none), outside the layer registry (W18-e), updates them with the
-//   live or replayed values, and frees them with the view. Their labels are DOM chips (C14) with the object's icon and
-//   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the fieldView.ts Placer (clear of the
+//   live or replayed values, and frees them with the view. Their labels are DOM chips with the object's icon and
+//   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the placer.ts Placer (clear of the
 //   view's own labels) and readableInk; the
 //   Labels layer switch hides them too.
 // - UI audit states (only while the audit runs): an empty list, a robot, a ghost, and a trajectory over the demo robot,
@@ -38,7 +38,8 @@ import { cameraPoints, elementColor, extraObjectContext, pieceDiameterProblem, p
 import { fieldCheckTags, layoutCheckTags, mergeCheckTags } from '../../field/3d/cameraCheck';
 import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { usePoiStore } from '../../field/3d/poiStore';
-import { Placer, readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets';
 import { TEAM_TAGS_KEY, defaultTagLayoutId, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { useFieldAppDefaults } from '../../lib/appSettings';
@@ -526,7 +527,7 @@ function ObjectEditor({ entry, others, id }: { entry: ObjectEntry; others: reado
   );
 }
 
-/** A game-pieces object's fields (8 S27): its season piece (the color follows) and its diameter. */
+/** A game-pieces object's fields: its season piece (the color follows) and its diameter. */
 function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
   const season = useActiveSeason();
   const elements = useMemo(() => elementsOf(season.pack), [season.pack]);
@@ -599,7 +600,7 @@ function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
 /** The object labels laid out now, and the element they go in (the binding's), for the chips below. */
 const useObjectChips = create<{ host: HTMLElement | null; placed: PlacedLabel[] }>(() => ({ host: null, placed: [] }));
 
-/** The object labels as DOM chips over the 3D view: the object's icon and name (C14). */
+/** The object labels as DOM chips over the 3D view: the object's icon and name. */
 function ObjectChips() {
   const host = useObjectChips((s) => s.host);
   const placed = useObjectChips((s) => s.placed);
@@ -930,7 +931,7 @@ function addObjectAuditStates(h: ObjectAuditHooks): () => void {
   };
 }
 
-// ------------------------------------------------------------------------------------------------ UI audit states (8 S27)
+// ------------------------------------------------------------------------------------------------ UI audit states
 
 /** The 8 S27 state names, in order (after the S26 ones). */
 export const EXTRA_OBJECT_AUDIT_STATES = ['Objects: game pieces, 3D trajectory, and more', 'Objects: game piece settings'] as const;

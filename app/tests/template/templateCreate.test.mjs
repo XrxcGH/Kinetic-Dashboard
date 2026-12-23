@@ -1,4 +1,4 @@
-// New robot project from the Kinetic template, the pure part (item 9 S14; TEMPLATE-SPEC revision 2, C2 and C14):
+// New robot project from the Kinetic template, the pure part:
 // electron/lib/templateCreate.ts checks the request with one plain sentence per problem, applies kinetic.template.json's
 // placeholders per file and token (never a global search), and moves the Java packages (package and import lines, and
 // every file and runtime.path in kinetic.template.json) while the Android namespace stays.  Runs on the synthetic

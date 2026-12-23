@@ -16,6 +16,27 @@ Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotContr
 
 Git is optional. Without it (or without a GitHub remote), open the project from the **Folder** tab; builds and deploys work the same. **Overview** shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Edit code** opens the [Code Editor](code-editor.md); **Open in Android Studio**, **Open in VS Code**, and **Show folder** open the same folder elsewhere.
 
+## Start a new robot project
+
+On the **Template** tab, **New project…** makes a project from the Kinetic starter template. It asks for the folder, your team, and the robot, and it lists what it will do before it starts.
+
+- **Start from a kit** fills in the drivetrain, the drive motor, and where the position comes from. You can still change each one.
+- **Where the robot's position comes from** sets `Localizer.TYPE` in `RobotConstants.java`. Pick what your robot has:
+
+| Choice | What follows |
+|---|---|
+| **goBILDA Pinpoint**, **SparkFun OTOS**, **Three dead wheels**, or **Two dead wheels (with the IMU)** | The best choice for autos. INIT stops if the robot does not have the sensor or the wheels. |
+| **Drive motor encoders (no sensor)** | Works on a kit robot as it comes: the drive motors measure the distance, and the hub's IMU measures the heading. The position drifts when wheels slip. |
+
+To add a sensor later, mount it, name it in the robot configuration, and change `Localizer.TYPE`. The project's `docs/HARDWARE.md` has the names.
+
+### A kit project from an older Kinetic
+
+A kit project made with Kinetic 1.9.16 or earlier stops at INIT without a sensor, and it does not know `driveEncoders`. Changing `Localizer.TYPE` is not enough, and updating the Kinetic library does not help: the new code is in the template's own files, which Kinetic does not change in a project you already have. Do one of these:
+
+- **Make a new project** with the same kit, then copy your own code and your changed constants into it.
+- **Add a sensor**, such as a Pinpoint, and set `Localizer.TYPE` to it.
+
 ## Branches and older versions (History)
 
 The **History** tab is for trying changes and going back. Nothing on it rewrites history; the one way to lose work is to choose **Leave them behind** when you leave an older version after committing on it.
@@ -32,7 +53,7 @@ The **History** tab is for trying changes and going back. Nothing on it rewrites
 |---|---|---|
 | **GitHub** | Internet (normal Wi-Fi, not the robot's) | Fetch and pull, or clone a repository into a new folder. Do this **before** you join the robot's Wi-Fi. Switch branches on **History**. |
 | **Folder** | Nothing | Use any project folder on this laptop: a USB stick copy, a teammate's zip, a second clone. |
-| **Robot** | The robot's Wi-Fi | Downloads the exact source code that is deployed on the robot (packed in by `kinetic.gradle`), with its branch, commit, build time, and who built it. Use it when you do not know what is on the robot, or to get the code onto a laptop that does not have it. |
+| **Robot** | The robot's Wi-Fi | Downloads the exact source code that is deployed on the robot (packed in by `kinetic.gradle`), with its branch, commit, build time, and who built it. Use it when you do not know what is on the robot, or to get the code onto a laptop that does not have it. A download that fails leaves no folder behind. |
 
 The **Robot** tab also compares the robot's commit with your folder: "The robot runs your current commit" or which commit, branch, and build time it runs instead, and whether that build had uncommitted changes.
 
@@ -72,7 +93,7 @@ With **USB** chosen, the list is read again every 3 seconds. If it has no USB de
 
 ## Write tuned values into the code
 
-On the **Tunables** (and **Shooter & Vision**) pages, **Write to code** changes only the value of each tuned field in its `.java` file and shows you every change first. Comments, formatting, and everything else stay the same. Then build and deploy, and commit.
+On the **Tunables** (and **Shooter & Vision**) pages, **Write to code** changes only the value of each tuned field in its `.java` file and shows you every change first. Comments, formatting, line endings, and everything else stay the same, also in a file that is not saved as UTF-8. Then build and deploy, and commit.
 
 ## Commit
 

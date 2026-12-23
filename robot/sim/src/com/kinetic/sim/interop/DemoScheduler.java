@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * The simulator's command scheduler part of {@code --interop-demo} (item 10 S11): an FTCLib-shaped
+ * The simulator's command scheduler part of {@code --interop-demo}: an FTCLib-shaped
  * {@link CommandScheduler} runs a short cycle of commands, and the demo calls
  * {@link KineticFtcLib#commandScheduler(Object)} every step with the instance of that moment, the way a team using
  * FTCLib or SolversLib would. The app shows {@code Commands/Running} (the names of the commands running now) and

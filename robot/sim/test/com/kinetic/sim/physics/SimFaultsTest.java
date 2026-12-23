@@ -13,7 +13,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** SimFaults: the MECHANISM-TOOLS-SPEC §5.1 flags are declared, validated, and reachable through a SimHandler. */
+/** SimFaults: the mechanism flags are declared, validated, and reachable through a SimHandler. */
 public class SimFaultsTest {
     @Test
     public void declaresEveryMechanismFlag() {

@@ -1,4 +1,4 @@
-// "Import CAD" from a file pick to a model shown in the 3D view (Robot 3D, item 8 plan S15, C1 and C3).
+// "Import CAD" from a file pick to a model shown in the 3D view (Robot 3D).
 //
 // - Desktop app: the cad channels (shared/ipc.ts `cad`, electron/ipc/cad.ts). cad.import reads the file in its own
 //   utility process and answers a summary (or the memory question for a large STEP, or 'canceled'); the 'cad.progress'

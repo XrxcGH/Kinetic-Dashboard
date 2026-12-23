@@ -48,7 +48,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.16";
+    public static final String VERSION = "1.9.17";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -196,7 +196,7 @@ public final class KineticCore {
     private volatile WsClient testClient;
     private volatile String lastTestKind;
     private volatile String tuningAdvertised = "";
-    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold (SOLO-TESTING-SPEC §5 Phase C). */
+    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold. */
     private volatile boolean soloRequireHold;
 
     // hello
@@ -214,6 +214,15 @@ public final class KineticCore {
     private volatile String opName;
     private volatile String opState = "STOPPED";
     private volatile double opTs;
+    /** When the current run began: its INIT, kept when it goes on to RUNNING. */
+    private volatile double opRunTs;
+    /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
+    private volatile String requestedInit;
+    /**
+     * An INIT or START this old is refused. A packet lost twice in a row is sent again within about 0.9 s, and the app's
+     * guess of this clock is behind by the link's delay, so a slow link that works stays below it.
+     */
+    private static final double LATE_MS = 1500;
     private volatile List<DeviceInfo> devices;
     private volatile String configName;
     /** The hardware map (or other configuration token) and device count the device list was last read for. */
@@ -225,6 +234,7 @@ public final class KineticCore {
     /** When robot code last published "Robot/Battery" itself (Kinetic.battery). */
     private volatile long batteryFromCodeNanos;
     private volatile boolean batteryFromCodeSeen;
+    private volatile boolean batteryNeeded;
     private double lastTelemetrySent = -1e9;
 
     // gamepad + hardware monitor
@@ -1139,9 +1149,13 @@ public final class KineticCore {
         if (state.equals(prevState) && (name == null ? prevName == null : name.equals(prevName)) && !"INIT".equals(state)) {
             return; // e.g. postStop followed by the SDK's idle OpMode: nothing changed
         }
+        boolean goesOn = "RUNNING".equals(state) && "INIT".equals(prevState) && name != null && name.equals(prevName);
+        double ts = now();
+        if (!goesOn) opRunTs = ts;
         opName = name;
         opState = state;
-        opTs = now();
+        opTs = ts;
+        if ("INIT".equals(state)) requestedInit = null; // last: until here otherRun must still count it
         resetLoopTimer();
         if (!"RUNNING".equals(state) && !"INIT".equals(state) && hwSetHandler != null && name != null
                 && DEVICE_TESTER_OPMODE.equals(name)) {
@@ -1240,6 +1254,20 @@ public final class KineticCore {
     /** True when robot code published "Robot/Battery" in the last {@code ms} milliseconds. */
     public boolean batteryFromCodeWithin(long ms) {
         return batteryFromCodeSeen && System.nanoTime() - batteryFromCodeNanos < ms * 1000000L;
+    }
+
+    /** Robot code drives with "Robot/Battery" (volts mode of KineticMecanum), so it is read without a laptop too. */
+    public void needBattery() {
+        batteryNeeded = true;
+    }
+
+    /**
+     * True when the once-a-second battery reading may run: a command on the hub's bus, which the OpMode's own reads wait
+     * for. Only while an app shows it or robot code drives with it, never in competition mode (nothing is sent then), and
+     * not while robot code sends its own reading ({@link #noteBatteryFromCode}, for 3 s).
+     */
+    public boolean batteryReadAllowed() {
+        return !off && (batteryNeeded || diagPollAllowed()) && !batteryFromCodeWithin(3000);
     }
 
     public void putHardware(String name, double v) {
@@ -1374,7 +1402,7 @@ public final class KineticCore {
         return buildInfo;
     }
 
-    // --- i3-prov (R35, QB-F16) --- the Driver Station line for a build with uncommitted changes
+    // the Driver Station line for a build with uncommitted changes
     /**
      * The Driver Station warning for a robot app built from a checkout with uncommitted changes ({@code dirty} in
      * {@code kinetic/build.json}), such as {@code "Built with uncommitted changes (main@abc1234)"}, or null for a clean
@@ -1398,7 +1426,6 @@ public final class KineticCore {
             return null;
         }
     }
-    // --- end i3-prov ---
 
     private boolean isSourceAvailable() {
         Boolean s = sourceAvailable;
@@ -2030,8 +2057,7 @@ public final class KineticCore {
                 if (!done.isEmpty()) logInternal("info", "Reverted tuned values: " + joinList(done));
                 reply(c, req, null, Json.obj("ids", done));
             } else if ("opmode".equals(t)) {
-                handleOpMode(m);
-                reply(c, req, null, null);
+                reply(c, req, null, handleOpMode(m));
             } else if ("gamepad".equals(t)) {
                 handleGamepad(m);
                 reply(c, req, null, null);
@@ -2150,7 +2176,9 @@ public final class KineticCore {
         }
     }
 
-    private void handleOpMode(Map<String, Object> m) throws Exception {
+    /** The answer's data: null, or {@code otherRun} for an automatic STOP that was ignored. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> handleOpMode(Map<String, Object> m) throws Exception {
         OpModeControl ctl = opModeControl;
         if (ctl == null) throw new IllegalStateException("OpMode control is not available on this robot");
         String action = Json.str(m, "action");
@@ -2163,8 +2191,15 @@ public final class KineticCore {
                 for (OpModeInfo i : list) if (i.name.equals(name)) found = true;
                 if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
             }
+            refuseLate("INIT", m);
             logInternal("info", "Dashboard: INIT " + name);
-            ctl.init(name);
+            requestedInit = name;
+            try {
+                ctl.init(name);
+            } catch (Exception e) {
+                requestedInit = null;
+                throw e;
+            }
         } else if ("start".equals(action)) {
             if (!"INIT".equals(opState)) throw new IllegalStateException("No OpMode is in INIT; press INIT first");
             String name = Json.str(m, "name"); // the app's Drive Station sends it; no name starts what is in INIT
@@ -2172,14 +2207,50 @@ public final class KineticCore {
             if (name != null && !name.isEmpty() && !name.equals(inInit)) {
                 throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
             }
+            refuseLate("START", m);
             logInternal("info", "Dashboard: START " + inInit);
             ctl.start();
         } else if ("stop".equals(action)) {
+            Object run = m.get("run");
+            String other = run instanceof Map ? otherRun((Map<String, Object>) run) : null;
+            if (other != null) {
+                logInternal("info", "Dashboard: automatic STOP ignored: it was for another run, and " + other + " is active");
+                return Json.obj("otherRun", other);
+            }
             logInternal("info", "Dashboard: STOP " + (opName == null ? "" : opName));
             ctl.stop();
+            requestedInit = null;
         } else {
             throw new IllegalArgumentException("Unknown OpMode action '" + action + "'");
         }
+        return null;
+    }
+
+    /**
+     * Refuses an INIT or START that waited in a paused connection: nobody expects the robot to move any more. {@code
+     * sentTs} is this clock ({@link #now()}) as the app knew it when it sent the command. The app's guess can only be
+     * behind by the network's delay, so a clock that restarted, or no time at all, never makes a command late.
+     */
+    private static void refuseLate(String what, Map<String, Object> m) {
+        Double sentTs = Json.num(m, "sentTs");
+        double late = sentTs == null ? 0 : now() - sentTs;
+        if (!(late > LATE_MS)) return;
+        throw new IllegalStateException(String.format(Locale.US,
+                "%s arrived %.1f s late, so the robot ignored it. Press INIT again.", what, late / 1000));
+    }
+
+    /**
+     * The OpMode in INIT or running when it is certainly not the run that an automatic STOP is for ({@code name}, and
+     * {@code ts}, the opmodeState.ts the app last saw, when it knows one), else null: in doubt, STOP stops.
+     */
+    private String otherRun(Map<String, Object> run) {
+        String name = Json.str(run, "name");
+        String current = opName;
+        if (name == null || name.isEmpty() || current == null || "STOPPED".equals(opState)) return null;
+        if (name.equals(requestedInit)) return null; // its INIT is about to take the place of the current one
+        if (!name.equals(current)) return current;
+        Double ts = Json.num(run, "ts");
+        return ts != null && ts < round3(opRunTs) ? current : null;
     }
 
     @SuppressWarnings("unchecked")

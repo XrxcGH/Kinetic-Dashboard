@@ -1,4 +1,4 @@
-// The Iris ladder (THEME-SPEC section 2.2): a TS copy of the brand.css value of every color token the theme engine
+// The Iris ladder: a TS copy of the brand.css value of every color token the theme engine
 // derives, per mode, with its class (section 2.3).  These are the default theme's colors (Iris: purple-tinted dark and
 // lavender light surfaces); every preset and custom theme but Graphite derives from them.  Graphite is not derived: it
 // is the Groundwork product tokens of brand.css's :root[data-theme-colors='graphite'] blocks as they are, and
@@ -228,7 +228,7 @@ export const GRAPHITE_INKS: Record<ThemeName, { paper: string; ink: string }> = 
 };
 
 /**
- * Fixed tokens the engine checks on derived surfaces (THEME-SPEC 2.4 row 14) and never changes; brand.css values (the
+ * Fixed tokens the engine checks on derived surfaces and never changes; brand.css values (the
  * dark --stop-soft is Iris's 0.15; Graphite's own is 0.13).
  */
 export const FIXED_TOKENS: Record<ThemeName, Readonly<Record<string, string>>> = {

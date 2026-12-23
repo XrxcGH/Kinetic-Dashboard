@@ -1,4 +1,4 @@
-/* Frame runs dialog (pages/vision/FrameRuns.tsx, item 11 S32).  It reuses the color tuner's layout (colorTuner.css: the
+/* Frame runs dialog (pages/vision/FrameRuns.tsx).  It reuses the color tuner's layout (colorTuner.css: the
    pictures beside the settings, stacked when narrow) and the frame library's list (frameLibrary.css).  Here: the blob
    table under the pictures, the frame list and the region boxes on the side.  Text wraps instead of clipping; the
    table and the list scroll inside their own boxes. */

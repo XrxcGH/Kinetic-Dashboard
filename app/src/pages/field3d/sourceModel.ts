@@ -1,4 +1,4 @@
-// The 3D Field page's source bar (G47, SourceBar.tsx), its pure half: the words each source chip shows, the robot
+// The 3D Field page's source bar (SourceBar.tsx), its pure half: the words each source chip shows, the robot
 // address the Robot chip connects to, the project's sim command setting, the first-run confirmation key, and the
 // wrong-season check (the camera keys 1 to 6 are views.ts VIEW_PRESET_KEYS).
 // Node-importable: type-only imports, runtime imports with the .ts suffix.

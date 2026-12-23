@@ -1,4 +1,4 @@
-// Test Day check ids in a checklist (DIAGNOSTICS-SPEC §4.8 and its parse.ts row; item 11 S14): indented
+// Test Day check ids in a checklist: indented
 // "<!-- kinetic-check: <id> -->" lines become ChecklistItem.checks, never land in the body, follow the same indentation
 // rules as other item lines, and keep ids Kinetic does not know (the page flags them).  Every other parse result is
 // unchanged.  Synthetic checklists only.  Run: npm test.

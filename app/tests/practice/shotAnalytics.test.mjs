@@ -1,4 +1,4 @@
-// Shot analytics view and shot map (item 11 S28, PRACTICE-MATCH-SPEC T25b): the pure helpers exported by
+// Shot analytics view and shot map: the pure helpers exported by
 // src/pages/shooter/ShotAnalytics.tsx.  Cycle times from a synthetic recording (shot rows and the robot's launch count
 // steps of a practice match) match `detectCycles` and the game value card; the shot map uses 12 in squares, or 24 in
 // ones on a small field, through practice/shotHeat.ts; pieces stay apart by color; a pack's new result words show with

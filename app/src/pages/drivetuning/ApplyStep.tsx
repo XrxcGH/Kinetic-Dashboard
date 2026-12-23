@@ -1,4 +1,4 @@
-// Drive Tuning, step 3: Apply (item 7 plan S11d; DRIVE-TUNING-SPEC §5.6).  Each accepted value with its target, when it
+// Drive Tuning, step 3: Apply.  Each accepted value with its target, when it
 // takes effect (in words), and what the robot and the code hold.  Update on robot applies the live values and reads them
 // back ("changed outside Kinetic" when the robot holds something other than what Kinetic applied last; "not saved" until
 // the value is in the code).  Values that take effect on a rebuild get Rebuild now.  Write to code shows one diff of

@@ -1,4 +1,4 @@
-// The 3D Field page's camera toolbar (ROBOT3D-SPEC §3 "Cameras", §3b; item 8 plan S14): the views of `field/3d/views.ts`
+// The 3D Field page's camera toolbar (ROBOT3D-SPEC §3 "Cameras", §3b): the views of `field/3d/views.ts`
 // (Orbit field, Orbit robot, Top, Alliance station with its alliance and station, Follow, and Robot camera), Set FOV,
 // saved views (save the camera now under a name, show one, or delete it), and Reset view. Every control is a native
 // button, select, or range input with a visible label, so Tab reaches each and screen readers name it; the pressed

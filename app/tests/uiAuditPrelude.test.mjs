@@ -1,5 +1,5 @@
 // Unit tests for the UI audit's prelude (scripts/ui-audit/prelude.js): the settings it seeds before the app loads, in
-// particular the generic cfg.appSettings seed (item 4 S9) that later runs use for other keys (competitionMode).
+// particular the generic cfg.appSettings seed that later runs use for other keys (competitionMode).
 // The prelude runs in a page; here it runs against small stand-ins for localStorage, sessionStorage, and the DOM.
 // Run: npm test
 import { test } from 'node:test';

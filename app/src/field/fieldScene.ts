@@ -1,4 +1,4 @@
-// The static layers of a field drawing, in one place for every view that draws them (CONTROLLERS-SPEC 8.3): the tile
+// The static layers of a field drawing, in one place for every view that draws them: the tile
 // field, the field preset's drawing, the Auto Builder project's no-go areas, the robot's field overlays, paths, and
 // planned routes, in the screen's order and with the screen's label priorities.  The Field widget (and the Autos &
 // Field page, which shows the same FieldView) draws these, then its live layers (hover, markers, trails, robots,
@@ -9,7 +9,10 @@
 // exportPalette(theme, accent) in an export.  Nothing here reads the document's styles.
 import type { FieldOp } from '@shared/protocol';
 import { resolveColorWith } from '../lib/canvas';
-import { drawField, drawOp, FIELD_TILE_BAND, fromFrame, makeView, Placer, poly, toScreen, type FieldColors, type Frame, type Rotation, type View } from './fieldView';
+import { drawField, poly } from './fieldDraw';
+import { FIELD_TILE_BAND, fromFrame, makeView, toScreen, type Frame, type Rotation, type View } from './fieldView';
+import { drawOp, type FieldColors } from './overlayDraw';
+import { Placer } from './placer';
 import { drawKeepOutAreas } from './keepOutDraw';
 import type { FieldPreset } from './presets';
 import type { FieldKeepOut } from './projectInfo';

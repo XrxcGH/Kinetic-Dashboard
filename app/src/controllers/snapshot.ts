@@ -1,4 +1,4 @@
-// Robot gamepad snapshots (CONTROLLERS-SPEC sections 5.2 and 9.1): decode the double[13] value of Kinetic/Gamepad1|2,
+// Robot gamepad snapshots: decode the double[13] value of Kinetic/Gamepad1|2,
 // map the SDK type name to a family, and derive the status chip.  Pure: node --test loads it and checks it against
 // app/tests/fixtures/gamepad-snapshot.json (shared with the Java GamepadSnapshot test).
 import type { ControlId } from '@shared/protocol';

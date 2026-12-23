@@ -1,4 +1,4 @@
-// Unit tests for field/cameraModel.ts, the shared camera model (VISION-TOOLS-SPEC §4.2; item 8 plan S3, C5; A8):
+// Unit tests for field/cameraModel.ts, the shared camera model:
 // FOV <-> intrinsics, pinhole projection, tag corners in the SDK order, ray to floor, and predicted tx/ty in the sim's
 // convention, against the shared fixture tests/fixtures/camera/predicted-txty.json and a line-for-line port of the
 // KineticSim Limelight formula, for the simulator's demo robot mount.
@@ -60,7 +60,7 @@ function angDiff(a, b) {
 
 const intrinsics = intrinsicsFromCameraSpec(fixture.camera);
 
-/** The camera for a robot pose and a mount (a camera POI), through robot3dFrames.poiToField (S2). */
+/** The camera for a robot pose and a mount (a camera POI), through robot3dFrames.poiToField. */
 function cameraFor(robotPose, mount = fixture.mount) {
   const poi = { ...mount, name: 'Camera' };
   const field = poiToField(poi, { x: robotPose.x, y: robotPose.y, headingRad: robotPose.headingDeg * D }, ctx);

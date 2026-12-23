@@ -1,4 +1,4 @@
-// The one style table of the controller diagram (CONTROLLERS-SPEC sections 4.2 and 4.5): each StyleRole maps to a CSS
+// The one style table of the controller diagram: each StyleRole maps to a CSS
 // variable NAME only.  The page resolves it with the live cssVar (or var(--…) in controllers.css); the PNG sheet resolves
 // the same name with read() from exportPalette(theme, accent).  No colors here, and lib/ never imports this (layer rule).
 // Pure: node --test loads it (export-contrast.test.mjs checks every name is in the export tables).

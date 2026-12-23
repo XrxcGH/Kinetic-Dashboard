@@ -1,4 +1,4 @@
-// Unit tests for the simplifier and the GLB writer (item 8 S6): shared/cad/simplify.ts and shared/cad/glbWrite.ts.
+// Unit tests for the simplifier and the GLB writer: shared/cad/simplify.ts and shared/cad/glbWrite.ts.
 // Worker-free: the r3-mesh fixture cylinder (tests/fixtures/cad/makeMeshes.mjs) simplified to a budget within 8 percent,
 // NOSIMPLIFY parts kept, the Original cap, and a GLB round trip through formats/gltf.ts that keeps names, colors, and
 // node groups (plain and meshopt compressed).

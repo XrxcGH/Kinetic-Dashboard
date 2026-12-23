@@ -28,7 +28,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulator's robot health (DIAGNOSTICS-SPEC §5, plan item 6b T4): hub identity and hubName in the devices message,
+ * The simulator's robot health: hub identity and hubName in the devices message,
  * the hub model, the {@code Sim/Fault/*} faults, the {@code HW/<hub>/*} readings, --hubs and --faults, and the synthetic
  * match log. Synthetic data only. The run-sim-tests scripts run LegacyTopicsTest first, so the HW topics published here
  * never reach its pinned list.

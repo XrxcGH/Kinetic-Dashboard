@@ -1,4 +1,4 @@
-// The 3D Field page's Layers panel (ROBOT3D-SPEC §3, the UI row "side panel with layers"; item 8 plan S14): one labeled
+// The 3D Field page's Layers panel (the UI row "side panel with layers"): one labeled
 // checkbox per layer that has a builder (`field/3d/layers.ts`, in panel order; a reserved layer such as the expansion
 // box is not listed until a later feature draws it). Each switch is a native checkbox, so Tab reaches it and Space
 // toggles it, and screen readers read its label and state.

@@ -1,4 +1,4 @@
-// "Open in AdvantageScope" on the Recordings list (item 11 S11, INTEROP-SPEC §6.6 T27): the recording is written as
+// "Open in AdvantageScope" on the Recordings list: the recording is written as
 // a temporary .wpilog (lib/wpilogMap.ts recordingToWpilog, poses in meters, what AdvantageScope expects) through
 // fs.writeTemp, then handed to the OS (shell.openPath) when tools.findAdvantageScope finds an installed copy.  When
 // none is found, or the OS cannot open the file, the file is shown in its folder instead.  Kinetic never downloads,
@@ -54,7 +54,7 @@ export function advantageScopeFileName(recName: string): string {
   return `${named || 'recording'}.wpilog`;
 }
 
-/** The recording as WPILOG bytes for AdvantageScope: every topic and mark, poses in meters, and the build header (R35). */
+/** The recording as WPILOG bytes for AdvantageScope: every topic and mark, poses in meters, and the build header. */
 export function advantageScopeWpilog(rec: {
   entries: readonly ReplayEntry[];
   marks?: readonly RecordingMark[];

@@ -1,4 +1,4 @@
-// Drive Tuning test plan (item 7 plan S11c; DRIVE-TUNING-SPEC §3.5, §5.5, §9 "Space"): what each test does in words,
+// Drive Tuning test plan (§9 "Space"): what each test does in words,
 // how the student runs it (hold-to-run for powered tests; push or turn by hand for the others), the space it needs on
 // 24 in tiles, its variants (forward or left, powered or by hand), and the TestStartCmd it sends.  The robot applies its
 // own per-test defaults (power cap, lane distance, time cap) when a field is absent, so only the fields the student set
@@ -9,7 +9,7 @@
 import type { DriveTestKind } from '@shared/protocol';
 import { holonomicDrive, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
-import { BRAKE_ROOM_HINT } from './analyze.ts';
+import { BRAKE_ROOM_HINT } from './analyzeMotion.ts';
 
 /** One way to run a test (DECEL forward or left, SPIN_OFFSETS powered or by hand, OTOS angular or linear). */
 export interface TestVariant {
@@ -164,7 +164,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     how: POWERED,
     fullPower: false,
     // Four passes (out, back, out, back), then it stops by itself; without a count the robot loops until STOP.  The turn
-    // (item 11 S44, Kinetic follower only): half a turn left, then right, twice, for angular kA and the moment of inertia.
+    // (Kinetic follower only): half a turn left, then right, twice, for angular kA and the moment of inertia.
     // Its circle fits an 18 in robot: the diagonal (25.5 in) plus 12 in.
     variants: [
       { id: 'default', label: 'Straight, out and back', params: { passes: 4 } },
@@ -242,14 +242,14 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     fullPower: false,
     variants: [
       { id: 'default', label: 'Out and back with the Kinetic follower', params: {} },
-      // DriveFollowTests.TeamFeedback (item 10 S46): Road Runner's own drive follows lineToX(64) and back, with its six
+      // DriveFollowTests.TeamFeedback: Road Runner's own drive follows lineToX(64) and back, with its six
       // gains (four for tank) applied live on PARAMS; refused while the wheel positions are still Road Runner's defaults.
       { id: 'rr1', label: 'Out and back with your Road Runner drive (gains apply live)', params: { follower: 'rr1' }, profiles: ['rr1'] },
     ],
     space: ONE(84, 24, 'The robot drives 64 in out and back.'),
     defaultDistanceIn: 64,
   },
-  // Pedro Pathing 2.x (DriveLoopTests; DRIVE-TUNING-SPEC §3.5, §3.11).  Read-only kinds until H3: every value they
+  // Pedro Pathing 2.x (DriveLoopTests).  Read-only kinds until H3: every value they
   // measure applies "deploy" and is shown, never written.
   PIDF_LOOP: {
     test: 'PIDF_LOOP',
@@ -301,8 +301,8 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     variants: [{ id: 'default', label: 'Drive with gamepad 1', params: {} }],
     space: ONE(96, 96, 'The robot drives wherever the driver takes it, at half power.'),
   },
-  // Phase 3 (item 11 S43; DriveSetupTests.OctoQuadPods).  The lane distance is the measured push: the robot divides each
-  // pod's ticks by it.  Shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held, 11 §6).
+  // Phase 3 (DriveSetupTests.OctoQuadPods).  The lane distance is the measured push: the robot divides each
+  // pod's ticks by it.  Shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held).
   OCTOQUAD: {
     test: 'OCTOQUAD',
     what: "Finds each OctoQuad pod's direction and ticks per inch: you push the robot forward, then to its left, along a tape measure. Not yet hub-tested with an OctoQuad.",
@@ -572,7 +572,7 @@ export function isPowered(test: DriveTestKind, variantId?: string): boolean {
 }
 
 /**
- * The validation paths' words and space (Confirm step; DRIVE-TUNING-SPEC §3.7).  Sizes are the robot's defaults
+ * The validation paths' words and space (Confirm step).  Sizes are the robot's defaults
  * (DriveFollowTests.Validate, FollowerBridge.defaultSize): Line 48 in, Curve and Interpolation d = 48 in, Circle radius
  * 10 in, Triangle d = 24 in, RR spline to (30, 30) and (0, 60); the space adds room for the robot itself.
  */

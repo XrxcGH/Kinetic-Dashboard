@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Writes the synthetic pose-estimator fixtures (VISION-TOOLS-SPEC §3.4 and §7, item 7c S21). Not a test (the JUnit
+ * Writes the synthetic pose-estimator fixtures. Not a test (the JUnit
  * runner only picks *Test).
  * <pre>
  *   powershell robot\test\run-tests.ps1          (compiles everything into robot/test/out)

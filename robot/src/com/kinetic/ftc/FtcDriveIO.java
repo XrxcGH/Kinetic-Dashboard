@@ -30,7 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The drive motors and localizer a drive test sees on a real robot (DRIVE-TUNING-SPEC §4.2, §4.3): {@link DriveIO} over
+ * The drive motors and localizer a drive test sees on a real robot: {@link DriveIO} over
  * the SDK's {@code DcMotorEx}, the hub {@code IMU}, and the goBILDA Pinpoint, SparkFun OTOS, and OctoQuad drivers, which
  * are reached by reflection (never imported, so this compiles on every SDK Kinetic supports, and the older team-copied
  * goBILDA driver works too). Internal: not a team API. Java 8, no lambdas.
@@ -56,7 +56,7 @@ import java.util.Map;
  * and per pod name ({@code par}, {@code par0}, {@code par1}, {@code perp}) for dead wheels ("REVERSED" flips that pod
  * in the estimate; {@link #pods} stays raw).
  *
- * <p><b>Cost per loop</b> (DRIVE-TUNING-SPEC §4.6): one bulk read per hub (bulk caching AUTO while a test runs, restored
+ * <p><b>Cost per loop</b>: one bulk read per hub (bulk caching AUTO while a test runs, restored
  * after; each encoder port is read once per loop and reused by the odometry and the pods), at most one I2C read for
  * Pinpoint, OTOS, or OctoQuad (in {@link #pose}; {@link #robotVelocity} and {@link #pods} reuse it), and one hub IMU
  * read when the IMU is configured (two with wheel or dead-wheel odometry, which also reads the yaw). Unchanged nonzero
@@ -112,7 +112,7 @@ final class FtcDriveIO implements DriveIO {
     private boolean odoInit;
     private double[] tickScratch = new double[0];
 
-    // One bulk read per hub per loop (DRIVE-TUNING-SPEC §4.6): with bulk caching AUTO, a second read of the same port
+    // One bulk read per hub per loop: with bulk caching AUTO, a second read of the same port
     // starts a new bulk read, and DriveTests.sense reads the wheels first, then the pose (wheel odometry) and the pods,
     // which may share the wheels' ports. Each port's position and velocity are read once per loop and reused within it.
     private static final long LOOP_REUSE_NS = 15000000L; // a read older than this is never reused
@@ -1035,7 +1035,7 @@ final class FtcDriveIO implements DriveIO {
 
     // ------------------------------------------------------------------------------------------------ OctoQuad
 
-    /** The OctoQuad (Phase 3), by reflection: its localizer block when running, and encoder channels as pods. */
+    /** The OctoQuad, by reflection: its localizer block when running, and encoder channels as pods. */
     private final class OctoQuad {
         Object dev;
         Method encoders, localizer;

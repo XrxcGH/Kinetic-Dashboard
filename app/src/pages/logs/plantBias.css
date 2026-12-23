@@ -1,4 +1,4 @@
-/* "Show why" under a Model check verdict (ModelCheck.tsx, tuning/plantBias.ts; PS3-AMENDMENT R24).  Lines wrap at any
+/* "Show why" under a Model check verdict (ModelCheck.tsx, tuning/plantBias.ts).  Lines wrap at any
    width, so nothing is clipped from 1000 px wide to 4K; the icon beside each line carries the meaning with the words,
    never color alone. */
 .rec-bias-toggle {

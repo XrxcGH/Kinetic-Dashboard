@@ -186,7 +186,7 @@ export async function saveNow(silent = true): Promise<boolean> {
     }
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
-      notify(`Could not save the layout to disk (${ipcErrorText(e)}). Kinetic keeps your changes on this laptop and tries again.`, 'warn');
+      notify(`Could not save the layout to disk: ${ipcErrorText(e).replace(/\.$/, '')}. Kinetic keeps your changes on this laptop and tries again.`, 'warn');
     }
     return false;
   }
@@ -607,8 +607,9 @@ void getAppSetting<boolean>(LAYOUT_LOCKED_KEY).then(
  */
 export function ensureUnlocked(what = 'change the layout'): boolean {
   if (!get().locked) return true;
-  notify(`The layout is locked. Unlock it to ${what}.`, 'warn', {
+  notify(`The layout is locked. Unlock it to ${what}.`, 'info', {
     timeoutMs: 4500,
+    once: true,
     action: { label: 'Unlock layout', onClick: () => setLocked(false) },
   });
   return false;

@@ -1,4 +1,4 @@
-// The 3D view's camera controls (item 8 S11; ROBOT3D-SPEC §3b) on a stand-in canvas and host: keys act only on the
+// The 3D view's camera controls on a stand-in canvas and host: keys act only on the
 // canvas and never take the app's shortcuts, held keys move the camera and drop on blur, reduced motion jumps while
 // motion animates, a manual move leaves a fixed view for Orbit field, saved views round-trip, the robot views wait for a
 // pose, and dispose removes every listener and puts the canvas back.

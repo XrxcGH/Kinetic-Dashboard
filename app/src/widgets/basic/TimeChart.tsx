@@ -4,18 +4,20 @@
 // thousands of samples stay smooth.  Used by the Graph, Sparkline, Battery, and other widgets.
 // Every color comes from the CSS tokens (read twice a second for all charts at once), so the chart follows the ink /
 // paper theme and the team color.
-// Optional overlays (DIAGNOSTICS plan P9): `guides` (dashed horizontal reference lines with labels) and `xMarks`
+// Optional overlays: `guides` (dashed horizontal reference lines with labels) and `xMarks`
 // (vertical ticks and shaded time spans in robot seconds, with labels).  Their labels go through the one collision-aware
 // label layout (robot/events.ts layoutMarkLabels): a label that has no room is left out, never drawn over another.
 // Without them the chart draws exactly as it always has.
-// Line options (MECHANISM-TOOLS §4.6.1, 7a A2a): a series may be `dashed` (the non-color cue for a setpoint), `stepped`
+// Line options (MECHANISM-TOOLS §4.6.1): a series may be `dashed` (the non-color cue for a setpoint), `stepped`
 // (each value held until the next sample, a staircase), and on the `right` axis (its own scale, labels, and the
 // `rightLabel` title); `zeroLine` draws a solid line at zero and widens the range to show it.  All optional: a chart
 // that uses none of them draws exactly as before.
+// The robot sends a value only when it changes, so every robot line holds its last value up to now, and is level until a
+// change that comes more than HOLD_GAP_S after the sample before it.  It ends where the link was lost.
 // Each line enters at the plot's left edge at its value there (windowStart), so nothing is drawn left of the plot under
 // the y labels; guide labels keep off the lines as drawn where one end of the guide is clear.
 import { useEffect, useRef } from 'react';
-import { getSeries, latestTime } from '../../robot/history';
+import { HOLD_GAP_S, endAfter, getSeries, latestTime } from '../../robot/history';
 import { MARK_BOX_H, MARK_FONT_PX, MARK_PAD_X, layoutMarkLabels } from '../../robot/events';
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
 import { formatNumber, leafName } from '../../lib/format';
@@ -631,11 +633,12 @@ export function TimeChart({
         const end = p.paused ? lowerBound(data.t, now + 1e-9) : data.t.length;
         const ws = windowStart(data.t, data.v, t0, end);
         const start = ws.first;
-        // A stepped line holds the last value before the window (not a value between it and the next sample), and
-        // keeps holding it when no sample is inside the window yet (a setpoint sent once, long ago).
-        const edge = p.series[si].stepped
-          ? (start > 0 && (start >= end || data.t[start] !== t0) ? data.v[start - 1] : null)
-          : ws.edge;
+        // A held value enters the window as it is (not as a value between it and the next sample), also when no sample
+        // is inside the window yet (a setpoint sent once, long ago).
+        const before = start > 0 && (start >= end || data.t[start] !== t0) ? start - 1 : -1;
+        const held = before >= 0 && (s.stepped || (!data.laptop && (start >= end || data.t[start] - data.t[before] > HOLD_GAP_S)));
+        const heldTo = held ? endAfter(data, before) : null;
+        const edge = held ? (heldTo != null && heldTo <= t0 ? null : data.v[before]) : ws.edge;
         // The hover readout reads from the sample before the window, as it always has.
         const hoverFrom = Math.max(0, lowerBound(data.t, t0) - 1);
         const onRight = rightOf(si);
@@ -793,9 +796,11 @@ export function TimeChart({
         let col = -1;
         let cmin = 0;
         let cmax = 0;
-        // A stepped line also keeps each column's first and last value: the level it holds runs from the last one.
+        // Each column's first and last value: a level that is held runs from the last one.
         let cfirst = 0;
         let clast = 0;
+        // A lost link splits the line: each run is drawn on its own.
+        const runs: { xs: number[]; ys: number[] }[] = [];
         // A line that started before the window enters at the plot's left edge, at its value there.
         if (edge != null) {
           col = Math.floor(xOf(t0));
@@ -821,12 +826,41 @@ export function TimeChart({
                 ys.push(yAt(cmax));
               }
             };
+        const holdTo = (x: number) => {
+          const y = yAt(clast);
+          if (ys[ys.length - 1] !== y) {
+            xs.push(xs[xs.length - 1]);
+            ys.push(y);
+          }
+          xs.push(x);
+          ys.push(y);
+        };
+        /** Ends the run after sample `last`, whose value is held to `t` when it is older. */
+        const endRun = (last: number, t: number) => {
+          if (col >= 0) flush(col);
+          col = -1;
+          if (!xs.length) return;
+          if (s.stepped) ({ xs, ys } = staircase(xs, ys, xOf(t)));
+          else if (!data.laptop && data.t[last] < t) holdTo(xOf(t));
+          runs.push({ xs, ys });
+          xs = [];
+          ys = [];
+        };
         // Every sample from start on lies inside the window; a stepped line's points are still kept to the plot's
         // first column, so the line never runs through the y labels left of the plot.
         const minCol = s.stepped ? Math.floor(left) : -Infinity;
         for (let i = start; i < end; i++) {
           const c = Math.max(minCol, Math.floor(xOf(data.t[i])));
           const v = data.v[i];
+          if (col >= 0 && !data.laptop && data.t[i] - data.t[i - 1] > HOLD_GAP_S) {
+            const lostAt = endAfter(data, i - 1);
+            if (lostAt != null) endRun(i - 1, lostAt);
+            else if (c !== col && !s.stepped) {
+              flush(col);
+              holdTo(c);
+              col = -1;
+            }
+          }
           if (c !== col) {
             if (col >= 0) flush(col);
             col = c;
@@ -839,16 +873,17 @@ export function TimeChart({
           }
           clast = v;
         }
-        if (col >= 0) flush(col);
-        if (xs.length === 0) return;
-        // A stepped line holds its last value up to now (a setpoint stands until the next one).
-        if (s.stepped) ({ xs, ys } = staircase(xs, ys, xOf(now)));
-        if (p.fill && si === 0 && xs.length > 1) {
+        // The last value stands until the next one.
+        if (end > 0) endRun(end - 1, Math.min(now, endAfter(data, end - 1) ?? now));
+        if (!runs.length) return;
+        if (p.fill && si === 0 && runs.some((r) => r.xs.length > 1)) {
           ctx.beginPath();
-          ctx.moveTo(xs[0], top + h);
-          for (let i = 0; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]);
-          ctx.lineTo(xs[xs.length - 1], top + h);
-          ctx.closePath();
+          for (const r of runs) {
+            ctx.moveTo(r.xs[0], top + h);
+            for (let i = 0; i < r.xs.length; i++) ctx.lineTo(r.xs[i], r.ys[i]);
+            ctx.lineTo(r.xs[r.xs.length - 1], top + h);
+            ctx.closePath();
+          }
           ctx.globalAlpha = 0.16 * baseAlpha;
           ctx.fillStyle = color;
           ctx.fill();
@@ -863,12 +898,14 @@ export function TimeChart({
           ctx.lineCap = 'butt';
         }
         ctx.beginPath();
-        ctx.moveTo(xs[0], ys[0]);
-        for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]);
-        // One sample alone would be invisible: draw a short dash so the value shows.
-        if (xs.length === 1) ctx.lineTo(xs[0] + 0.01, ys[0]);
+        for (const r of runs) {
+          ctx.moveTo(r.xs[0], r.ys[0]);
+          for (let i = 1; i < r.xs.length; i++) ctx.lineTo(r.xs[i], r.ys[i]);
+          // One sample alone would be invisible: draw a short dash so the value shows.
+          if (r.xs.length === 1) ctx.lineTo(r.xs[0] + 0.01, r.ys[0]);
+          drawn.push({ ...r, lw: s.dashed ? Math.max(p.lineWidth, 2) : p.lineWidth });
+        }
         ctx.stroke();
-        drawn.push({ xs, ys, lw: s.dashed ? Math.max(p.lineWidth, 2) : p.lineWidth });
         if (s.dashed) {
           ctx.setLineDash([]);
           ctx.lineCap = 'round';
@@ -938,9 +975,13 @@ export function TimeChart({
         visible.forEach((vis, si) => {
           if (!vis || vis.end <= vis.hoverFrom) return;
           let i = lowerBound(vis.data.t, t);
-          // A stepped line holds each value until the next sample: the cursor reads the level drawn there.
-          if (p.series[si].stepped && (i >= vis.end || vis.data.t[i] > t)) i -= 1;
+          // A held value stands until the next sample: the cursor reads the level drawn there, and nothing after the
+          // link was lost.
+          const gap = i > 0 && i < vis.end ? vis.data.t[i] - vis.data.t[i - 1] : Infinity;
+          if ((i >= vis.end || vis.data.t[i] > t) && (p.series[si].stepped || (!vis.data.laptop && gap > HOLD_GAP_S))) i -= 1;
           i = Math.min(vis.end - 1, Math.max(vis.hoverFrom, i));
+          const lostAt = endAfter(vis.data, i);
+          if (lostAt != null && t > lostAt) return;
           const color = resolveColor(p.series[si].color, si);
           const v = vis.data.v[i];
           rows.push({ label: p.series[si].label || leafName(p.series[si].topic), value: formatNumber(v), color });

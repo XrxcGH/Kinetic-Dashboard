@@ -1,4 +1,4 @@
-// The theme setting and presets (THEME-SPEC sections 1.2 to 1.4): src/lib/themeModel.ts and src/lib/themePresets.ts.
+// The theme setting and presets: src/lib/themeModel.ts and src/lib/themePresets.ts.
 //   migration   the old `accentColor` value maps to the default, a preset, or a linked custom theme (read-time only)
 //   normalize   unknown presets, bad hexes, missing custom colors, and odd types never give a broken pair
 //   presets     the table of 1.3: order, ids, the accents of ACCENT_PRESETS, and each primary from its accent; Graphite

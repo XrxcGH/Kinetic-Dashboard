@@ -1,11 +1,11 @@
-// Mechanisms wizard, step 3 (MECHANISM-TOOLS-SPEC §4.1, §3.6 SWEEP and JOG; item 7a plan A3c): where zero and the far end
+// Mechanisms wizard, step 3 (§3.6 SWEEP and JOG): where zero and the far end
 // are, so positions can be in inches or degrees.  A lift, arm, or turret is moved by hand from end stop to end stop while
 // the motors float (SWEEP), and the student marks Zero, Top, and (arms) Horizontal from the streamed readings; "Can't move
 // it by hand" switches to JOG: hold-to-run up and down at low power inside a small window until Zero and Top are marked.
 // The typed travel gives ticks per unit; two sweeps must agree within 3%; soft limits are proposed 3% inside each end.
-// Servo positions find the servo's safe range with the range finder (components/ServoRangeFinder.tsx, 7a A5) through the
+// Servo positions find the servo's safe range with the range finder (components/ServoRangeFinder.tsx) through the
 // Device Tester, which the step asks to INIT; its named positions are the setpoints.  A flywheel or roller needs no
-// calibration.  A live view of the mechanism (the Mechanism view card's drawing, item 10 S32) shows it move, with its
+// calibration.  A live view of the mechanism (the Mechanism view card's drawing) shows it move, with its
 // target and this setup's soft limits.  When an extension of the project's robot.envelope names the mechanism, one line
 // shows its reach and the expansion check (item 10 S55: practice/legality.ts envelopeCheck, the one R105 function; this
 // step runs no comparison of its own) with a link to Project settings > Extensions in the Auto Builder.
@@ -49,7 +49,7 @@ import { useActiveSeason } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
 import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
-// Automatic marks and gamepad A during the sweep (SOLO-TESTING-SPEC §4.4 item 7, Phase B).
+// Automatic marks and gamepad A during the sweep (Phase B).
 import { useRef } from 'react';
 import { useNav } from '../../lib/nav';
 import { getRunSettings } from '../../tuning/runSettings';
@@ -581,7 +581,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
 
 const round3 = (x: number) => Number(x.toPrecision(3));
 
-// ------------------------------------------------------------------------------------------------ expansion check (S55)
+// ------------------------------------------------------------------------------------------------ expansion check
 
 /** "2.5" (one decimal at most). */
 const inch1 = (v: number) => String(Math.round(v * 10) / 10);
@@ -681,7 +681,7 @@ function SoftLimits({ name, kinetic: k, issues, dispatch }: Pick<MechStepProps, 
  * Servo positions (§4.1 step 3 with the range finder of §4.8 (e), item 7a A5): the servo moves through the built-in
  * "Kinetic Device Tester" OpMode, which this step asks to INIT (the mechanism tuning OpMode drives no servo).  Mark min
  * and Mark max give the servo's safe range (saved as servoRange; later commands are clamped to it), and the named
- * positions are the mechanism's setpoints (the generated Setpoint enum).  Nothing is sent in competition mode (R704).
+ * positions are the mechanism's setpoints (the generated Setpoint enum).  Nothing is sent in competition mode.
  */
 function ServoRange({ name, kinetic: k, issues, dispatch, footer }: MechStepProps) {
   const id = useId();

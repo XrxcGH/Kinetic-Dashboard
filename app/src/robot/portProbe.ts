@@ -1,4 +1,4 @@
-// The robot server's port, from the app's side (INTEROP-SPEC T2): reading a typed address, the ports to try in order,
+// The robot server's port, from the app's side: reading a typed address, the ports to try in order,
 // the port each robot address answered on last time, the check that a server is Kinetic, the words for why the robot
 // is on its port, and the checks for the robot's server settings (the same sentences as ServerConfig.validate).
 //

@@ -192,7 +192,7 @@ test('writeTargets: project-folder limits, missing files, and Kotlin files', asy
   assert.match(res[0].error, /outside the project folder/);
   assert.equal(res[1].status, 'missing');
   assert.match(res[1].error, /No file TeamCode[\\/]src[\\/]main[\\/]java[\\/].*Nope\.java in the project/);
-  // a Kotlin target is written like a Java one (INTEROP-SPEC §6.8; DRIVE-TUNING-SPEC §5.6), with its backup
+  // a Kotlin target is written like a Java one, with its backup
   assert.equal(res[2].status, 'ok');
   assert.equal(res[2].ok, true);
   assert.equal(fs.readFileSync(path.join(p.java, 'Drive.kt'), 'utf8'), 'object Drive { var k = 2.0 }\n');
@@ -344,4 +344,32 @@ test('git.status on a temporary repository', { skip: hasGit ? false : 'git is no
   assert.deepEqual(await M.gitStatus(repo, 'TeamCode/A[1].java'), { repo: true, tracked: true, dirty: false, files: [] });
   assert.deepEqual(await M.gitStatus(outside), { repo: false, tracked: false, dirty: false, files: [] });
   await assert.rejects(() => M.gitStatus('relative'), /must be an absolute path/);
+});
+
+test('Write to code keeps the bytes of a file that is not UTF-8 (line ends and other files too)', async () => {
+  const p = project('latin1');
+  const file = p.abs('Cfg.java');
+  const src = '// Ma\xf1ana: \xe9l\xe9vation du bras \x80\r\npackage org.firstinspires.ftc.teamcode;\r\npublic class Cfg {\r\n  public static double kP = 0.5; // b\xe2ti\r\n  public static String name = "a";\r\n}\r\n';
+  fs.writeFileSync(file, src, 'latin1');
+  const change = (field, type, value) => [{ className: 'org.firstinspires.ftc.teamcode.Cfg', field, type, value }];
+  const [e] = await M.writeTunables(p.dir, change('kP', 'double', 0.7), false);
+  assert.equal(e.ok, true, e.error);
+  assert.equal(fs.readFileSync(file, 'latin1'), src.replace('0.5', '0.7'));
+
+  const t = { id: 'kP', file: p.rel('Cfg.java'), classChain: ['Cfg'], member: 'kP', shape: { kind: 'staticField' }, value: 0.9 };
+  const [w] = await M.writeTargets(p.dir, [t], false);
+  assert.equal(w.status, 'ok', w.error);
+  assert.equal(fs.readFileSync(file, 'latin1'), src.replace('0.5', '0.9'));
+  fs.rmSync(`${file}.kinetic-bak`);
+
+  for (const dryRun of [true, false]) {
+    const [r] = await M.writeTunables(p.dir, change('name', 'string', 'é²'), dryRun);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /^Cfg\.java is not saved as UTF-8, so Kinetic cannot add “.” to it safely\. /);
+    const [q] = await M.writeTargets(p.dir, [{ ...t, value: 1.1, comment: 'R² 0.99' }], dryRun);
+    assert.equal(q.status, 'manual');
+    assert.match(q.error, /not saved as UTF-8, so Kinetic cannot add “²”/);
+  }
+  assert.equal(fs.readFileSync(file, 'latin1'), src.replace('0.5', '0.9'), 'a refused change leaves the file alone');
+  assert.equal(fs.existsSync(`${file}.kinetic-bak`), false);
 });

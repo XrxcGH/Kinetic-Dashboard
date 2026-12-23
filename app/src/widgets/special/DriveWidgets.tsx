@@ -1,8 +1,7 @@
 // Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
 // wheel that disagrees; its wheels are found by role first, mecanumTopics.ts; a two-sided drive is drawn like the Wheel
 // vectors card), the odometry widget (pose readout,
-// distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial
-// (DEFAULT-TABS-SPEC §6.6).
+// distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findTopicByRole, roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -61,7 +60,7 @@ interface WheelTopics {
 }
 
 /**
- * The four wheel topics to read (DEFAULT-TABS-SPEC §6.9).  While all four keys are on the built-in names, the drive the
+ * The four wheel topics to read.  While all four keys are on the built-in names, the drive the
  * robot sends by role (wheelPower or wheelVelocity, by meta.wheel, in the first drive group) wins.  Only when that
  * finds nothing does a wheel still on the built-in name that the robot does not publish read the hardware monitor's
  * HW/<motor>/<power|velocity> topic whose motor name means that wheel (one match only).
@@ -701,7 +700,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
       <WidgetState
         kind="waiting"
         icon="gauge"
-        title="No speed yet"
+        title="No speed from the robot yet"
         hint={fromPose ? 'Connected. The speed shows once the robot sends its pose.' : 'Connected. The speed shows as soon as the robot sends it.'}
       />
     );
@@ -761,7 +760,7 @@ export const robotSpeedWidget: WidgetDefinition<RobotSpeedConfig> = {
   icon: '💨',
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 3, h: 3 },
-  // A card added with no topic finds its topic by role, like the default tabs' Speed card (DEFAULT-TABS-SPEC §2.1).
+  // A card added with no topic finds its topic by role, like the default tabs' Speed card.
   defaultConfig: (t) => (t ? { topic: t.name } : { topic: '', roles: [{ key: 'topic', bind: 'speed' }] }),
   fit: (t) => (roleMetaOf(t).role === 'chassisSpeeds' ? 6 : t.kind === 'pose' ? 2 : 0),
   topicsOf: (c) => (c.topic ? [c.topic] : []),

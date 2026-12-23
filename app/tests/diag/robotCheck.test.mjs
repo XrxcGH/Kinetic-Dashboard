@@ -1,4 +1,4 @@
-// The Robot check (DIAGNOSTICS-SPEC §4.11; item 11 S20): robot/robotCheck.ts's sensors (the active configuration, the
+// The Robot check: robot/robotCheck.ts's sensors (the active configuration, the
 // team's expected names first), the 4-sensor cap and the 500 ms watch resend as pure functions, each test's verdict on
 // synthetic samples (IMU sign, drift as information, switch, distance, and color), the session report and Test Day's
 // robot-check suggestion from it, and the Hardware page card bundled in node (esbuild into a fresh OS temp folder,

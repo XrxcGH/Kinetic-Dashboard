@@ -1,4 +1,4 @@
-// Dev-only layout hook for the UI audit (item 9 S15; scripts/ui-audit/audit.mjs visitNewProject).  Loaded only in dev
+// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitNewProject).  Loaded only in dev
 // builds (CodePage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit), like bridgeAuditSeed.dev.ts.  A plain browser shows Code & Deploy's desktop-only
 // fallback, so window.__kineticNewProjectSeed(state) lays out the Template tab and the New project dialog there through
@@ -14,7 +14,7 @@ import { defaults, editForm, pickKit, targetPath } from './newProjectModel';
 
 export type NewProjectSeedState = 'unavailable' | 'form' | 'kit' | 'advanced' | 'problems' | 'running' | 'success' | 'successInitOnly' | 'error' | 'reset';
 
-/** The drive questions, as template.info reads them from a template with one chassis preset (FB-L7). */
+/** The drive questions, as template.info reads them from a template with one chassis preset. */
 const DRIVE: NonNullable<TemplateInfo['newProject']> = {
   drivetrain: 'mecanum',
   drivetrains: ['mecanum', 'tank'],
@@ -22,13 +22,14 @@ const DRIVE: NonNullable<TemplateInfo['newProject']> = {
     value: 'gobilda-5203-312',
     choices: ['gobilda-5203-435', 'gobilda-5203-312', 'gobilda-5203-223', 'rev-hd-hex-20-spur', 'rev-hd-hex-up-20', 'rev-hd-hex-up-60', 'sdk', 'custom'],
   },
+  localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'] },
   chassisPresets: [
     {
       name: 'kit-starter',
       label: 'Starter kit',
       description: "The kit's robot: a tank drive on the kit's drive motors. Measure the wheels and type their diameter.",
       drivetrain: 'tank',
-      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'driveEncoders' },
     },
   ],
 };

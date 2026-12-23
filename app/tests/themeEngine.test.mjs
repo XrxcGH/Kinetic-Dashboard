@@ -1,4 +1,4 @@
-// The theme engine (THEME-SPEC sections 2 and 5.1): src/lib/themeEngine.ts, src/lib/themeTokens.ts, the OKLCH helpers of
+// The theme engine: src/lib/themeEngine.ts, src/lib/themeTokens.ts, the OKLCH helpers of
 // shared/colorMath.ts, and the export side in src/lib/accent.ts.
 //   round trip   every color of brand.css, EXPORT_TOKENS, and TITLEBAR_COLORS survives hex -> OKLCH -> hex exactly
 //   parity       Iris in, brand.css out: every derived token in both modes, nothing adjusted, nothing written

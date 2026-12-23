@@ -19,7 +19,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * FieldDraw parity with the protocol's {@code FieldOp} (app/shared/protocol.ts, INTEROP-SPEC §4.4): circle and rect
+ * FieldDraw parity with the protocol's {@code FieldOp} (app/shared/protocol.ts): circle and rect
  * fills, line width and dash, text size, the {@code width} builder default, and that every op carries only the keys its
  * {@code FieldOp} member defines.
  */

@@ -1,4 +1,4 @@
-// Tests for app/shared/motorCatalog.json and its loader app/shared/motorCatalog.ts (MECHANISM-TOOLS-SPEC §3.9, D15, T26).
+// Tests for app/shared/motorCatalog.json and its loader app/shared/motorCatalog.ts.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// recorderVideo.* IPC tests (item 7c S32, VISION-TOOLS-SPEC §4.7, 7c C13): electron/ipc/video.ts against a temp
+// recorderVideo.* IPC tests: electron/ipc/video.ts against a temp
 // userData folder (loaded as it is through ../practice/seasonHooks.mjs with its stub 'electron' module).  Append,
 // list, readIndex, and readFrame round trip; a recording outside the recordings folder and a camera name that is not a
 // plain file-name part are refused; the cap counts every camera and answers capped; and the five channels are real

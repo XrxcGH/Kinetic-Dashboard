@@ -1,7 +1,7 @@
-// The copy lint over the whole repo (item 6 S2; plan .claude/handoff/plans/item6-copy.md §2, §3 S2, §3 S20, §4),
+// The copy lint over the whole repo (plan .claude/handoff/plans/item6-copy.md §2),
 // strict since S20: no finding outside the allow entries, every allow entry still matches a finding and says why, no
 // baseline folder or --write-baseline comes back, every file the lint reads belongs to exactly one area of areas.json,
-// the twin constants (C8) still exist, and the CLI's pieces behave (globs, exceptions, worker split).
+// the twin constants still exist, and the CLI's pieces behave (globs, exceptions, worker split).
 // scripts/copy-lint/README.md explains the workflow.
 // Run: npm test   (or: npm run lint:copy for the readable report)
 import { test } from 'node:test';

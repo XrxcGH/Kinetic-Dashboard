@@ -1,4 +1,4 @@
-// Calibration check math (VISION-TOOLS-SPEC §4.6 and V28; item 11 plan S33): src/tuning/calibrationCheck.ts.  Reading
+// Calibration check math: src/tuning/calibrationCheck.ts.  Reading
 // the synthetic MRCAL, SDK XML, and 3DF Zephyr files in tests/fixtures/vision/calibration, the checks (reprojection
 // error, field of view against a datasheet, principal point, aspect, and the SDK's default fx = fy = 578.272), and the
 // SDK XML entry, pinned in sdk-entry-expected.xml and read back.  Synthetic values only.

@@ -153,8 +153,8 @@ let APPM; // the app modules
 let rafFn = null;
 
 // The 1.9.13 axis rules, applied to the base chart too so everything else is still compared call by call: at most 8
-// time labels, about one per 120 px (xTicks; L1, L64), and no guide label in a plot under 60 px tall or where the data
-// crosses both ends (L65).
+// time labels, about one per 120 px (xTicks), and no guide label in a plot under 60 px tall or where the data
+// crosses both ends.
 const BASE_PATCHES = [
   [
     'niceStep(windowSecs, Math.max(2, Math.floor(w / 76)))',
@@ -281,7 +281,7 @@ function strokePoints(log, color) {
 /** Charts as saved layouts and other widgets draw them (no line options). */
 const LEGACY = [
   {},
-  { series: [{ topic: 'X/value' }, { topic: 'X/target', label: 'Target' }, { topic: 'X/once', color: '#ff0000' }] },
+  { series: [{ topic: 'X/value' }, { topic: 'X/target', label: 'Target' }, { topic: 'X/value', color: '#ff0000' }] },
   { yMin: -5, yMax: 30 },
   { axes: false, grid: false, fill: true, lineWidth: 2 },
   { ghost: true },

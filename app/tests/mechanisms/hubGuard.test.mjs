@@ -1,4 +1,4 @@
-// The Mechanisms Save step's hub velocity guard: the scanner (electron/lib/javaPatterns.ts findHubVelocityUse) on small
+// The Mechanisms Save step's hub velocity guard: the scanner (electron/lib/hubVelocityUse.ts findHubVelocityUse) on small
 // synthetic Java fixtures (tests/fixtures/hubvelocity/*.java, one per pattern plus a negative case, no team's code), the
 // robot's Run mode reading, the warning words, and the hub PIDF values file (src/mechanisms/hubGuard.ts).
 // Run: npm test
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findHubVelocityUse } from '../../electron/lib/javaPatterns.ts';
+import { findHubVelocityUse } from '../../electron/lib/hubVelocityUse.ts';
 import {
   hitPlace,
   hubConstantsClassName,

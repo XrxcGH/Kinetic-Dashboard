@@ -1,9 +1,9 @@
-// Mechanisms wizard, step 1 (MECHANISM-TOOLS-SPEC §4.1, §4.2.1; item 7a plan A3b): the mechanism's name (a Java name:
+// Mechanisms wizard, step 1: the mechanism's name (a Java name:
 // it becomes <Name>Mechanism.java), its type (lift, arm, turret, flywheel, roller, or servo positions), its units, and
 // for lifts and arms whether gravity pulls on it.  Used for a new mechanism (a draft: Create adds it to the project),
 // for a project mechanism the wizard has not set up yet (picking a type sets it up), and for a set-up one (changing the
 // type clears what was measured for the old type, after a confirmation).  An arm or a servo can be mounted on another
-// arm (a wrist, item 11 S46): the "Mounted on" picker lists the project's arms, read from the Auto Builder project.
+// arm (a wrist): the "Mounted on" picker lists the project's arms, read from the Auto Builder project.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { KMechanism } from '@shared/protocol';
 import { useAutoBuilder } from '../../autobuilder/store';
@@ -132,7 +132,7 @@ export function TypeStep({ name, nameProblem, nameMode, onName, type, onType, ki
   const commit = () => {
     if (nameMode === 'rename' && text !== name) onName(text.trim());
   };
-  // "Mounted on" (item 11 S46): the project's other arms, read from the Auto Builder project as the page reads them
+  // "Mounted on": the project's other arms, read from the Auto Builder project as the page reads them
   const mechanisms = useAutoBuilder((s) => s.project.robot?.mechanisms);
   const arms = useMemo(
     () => (mechanisms ?? []).filter((m) => m.name !== name && isArmEntry(m)).map((m) => m.name),
@@ -305,7 +305,7 @@ const isArmEntry = (m: KMechanism): boolean => {
 };
 
 /**
- * "Mounted on" for an arm or a servo (a wrist on an arm, item 11 S46): None or one of the project's other arms.  A parent
+ * "Mounted on" for an arm or a servo (a wrist on an arm): None or one of the project's other arms.  A parent
  * that is no longer an arm in the project (renamed, removed, or set on a type that cannot ride on an arm) stays
  * selectable, so the picker shows what the file says and None clears it.  Its problems come from validate with the field
  * 'type'.

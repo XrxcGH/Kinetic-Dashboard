@@ -1,7 +1,7 @@
-// Pedro Pathing 3 AutoTune bridge: the page-side state (DRIVE-TUNING-SPEC §5.3; item 10 S40, amendment A9).
+// Pedro Pathing 3 AutoTune bridge: the page-side state.
 // The main process (electron/ipc/pedroAutoTune.ts) is the one WebSocket client of Pedro's tuning server; it pushes every
 // server message as a pedroAutoTune message event and its connection state as a pedroAutoTune state event.  This module
-// turns those into what the bridge panel (item 10 S41) shows:
+// turns those into what the bridge panel shows:
 //   - pedroSessionReduce: the current step card (confirm, inputs, or a running OpMode), with the red "cannot stop" flag
 //     for Pedro steps that STOP cannot end, and the results at the end;
 //   - pedroStopPlan: what STOP sends (stopOpMode only when the running step can stop, abort always);
@@ -12,7 +12,7 @@
 //   - checkPedroProcedure: the procedure drift check.  shared/pedroFingerprints.json holds SHA-256 fingerprints (never
 //     code) of known upstream procedure versions; a team copy that matches an older one gets a warning;
 //   - teamTunerIdentity: the team's Quickstart tuner copy (its ALPHA and fingerprint), which picks the Foresight α values
-//     (estimators.ts resolveFollowerConstants, shared/followerConstants.json; item 11 S44).
+//     (estimators.ts resolveFollowerConstants, shared/followerConstants.json).
 //
 // Pure module (node tests import it): `import type` only from @shared, erasable syntax only.
 import type { PedroAutoTuneState, PedroInputField, PedroRequestId, PedroServerMessage } from '@shared/ipc';
@@ -408,7 +408,7 @@ export function pedroSessionReduce(s: PedroSession, ev: PedroSessionEvent): Pedr
   }
 }
 
-/** What STOP sends: stopOpMode for a running step that can stop, then abort always (§5.3 item 3). */
+/** What STOP sends: stopOpMode for a running step that can stop, then abort always. */
 export function pedroStopPlan(s: PedroSession): { stopOpMode?: PedroRequestId; abort: true } {
   const c = s.card;
   return c?.kind === 'running' && c.canStop ? { stopOpMode: c.requestId, abort: true } : { abort: true };

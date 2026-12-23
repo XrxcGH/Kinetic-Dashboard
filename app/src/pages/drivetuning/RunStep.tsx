@@ -24,7 +24,10 @@ import { getRunSettings, useRunBusy, useRunSettings } from '../../tuning/runSett
 import { clearChordTarget, setChordTarget } from '../../tuning/useGamepadRemote';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
 import { kineticFollower, targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
-import { analyzeRun, BRAKE_ROOM_HINT, catalogCheckText, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
+import type { TestAnalysis } from './analysisTypes';
+import { catalogCheckText, fmtPct, fmtValue } from './analysisHelpers';
+import { BRAKE_ROOM_HINT } from './analyzeMotion';
+import { analyzeRun, samplesCsv } from './analyze';
 import { changeText, getProjectValue, projectForRun, targetKey, valueText } from './applyModel';
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
@@ -60,23 +63,15 @@ import {
   WALK_UP_CAP,
 } from './soloPlan';
 import { verdictFor } from './verdict';
-// --- d2-ui (item 10 S41) ---
 import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
-// --- end d2-ui ---
-// --- d2-rr2 (item 10 S42b) ---
 import { ImportOffer } from './ImportPanel';
 import { IMPORT_PROFILE } from './importModel';
-// --- end d2-rr2 ---
-// --- d2-refine (item 10 S47) ---
 import { GainHistory } from './GainHistory';
 import { feedbackFollower } from '../../tuning/drive/feedbackSearch';
-// --- end d2-refine ---
-// --- d3-ff (item 11 S44) ---
 import { useRobot } from '../../robot/store';
 import { ffTurnBlocked, isFfTurnVariant } from './testPlan';
 import { useTeamTuner } from './teamTuner';
 import { parseDecimal } from '../../lib/num';
-// --- end d3-ff ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
   done: LINE_ICONS.check,
@@ -119,12 +114,10 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   // The next test to offer after a result: the first ready (or by-hand) test after this one.
   const at = selected ? steps.findIndex((st) => st.test === selected.test) : -1;
   const next = steps.slice(at + 1).find((st) => st.state === 'ready' || st.state === 'manual') ?? null;
-  // --- d2-ui (item 10 S41): the Pedro AutoTune bridge is offered for Pedro Pathing 3 only ---
+  // The Pedro AutoTune bridge is offered for Pedro Pathing 3 only
   const offerBridge = useDrivePage((s) => s.profile) === BRIDGE_PROFILE;
-  // --- end d2-ui ---
-  // --- d2-rr2 (item 10 S42b): the Road Runner import is offered for Road Runner 1.0 only ---
+  // The Road Runner import is offered for Road Runner 1.0 only
   const offerImport = useDrivePage((s) => s.profile) === IMPORT_PROFILE;
-  // --- end d2-rr2 ---
 
   // Arrow keys move through the list (one tab stop).
   const onKeyDown = (e: React.KeyboardEvent<HTMLOListElement>) => {
@@ -153,12 +146,12 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
           Turn the laptop screen toward the test area, and keep the Driver Hub in your hand.
         </p>
       )}
-      {/* --- d2-ui (item 10 S41) --- */}
+      {/* Pedro AutoTune bridge */}
       {offerBridge && <BridgeOffer testActive={testActive} />}
-      {/* --- end d2-ui --- */}
-      {/* --- d2-rr2 (item 10 S42b) --- */}
+      {/* end of the Pedro AutoTune bridge */}
+      {/* Road Runner import */}
       {offerImport && <ImportOffer testActive={testActive} />}
-      {/* --- end d2-rr2 --- */}
+      {/* end of the Road Runner import */}
       <div className="dt-run">
         <nav className="dt-testlist" aria-labelledby={`${listId}-t`}>
           <h3 id={`${listId}-t`} className="dt-sub-title">
@@ -178,7 +171,7 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
                     disabled={testActive && !on}
                     title={st.message ? `${TEST_LABELS[st.test]}: ${st.message}` : TEST_LABELS[st.test]}
                     onClick={() => {
-                      // A pick at the laptop also makes it the gamepad chord target (SOLO-TESTING-SPEC §2.7).
+                      // A pick at the laptop also makes it the gamepad chord target.
                       useDrivePage.setState({ selectedTest: st.test, chordKey: st.test });
                       showCard();
                     }}
@@ -230,7 +223,7 @@ function numOrUndef(s: string): number | undefined {
 }
 
 /**
- * The gamepad chord target for a card (SOLO-TESTING-SPEC §2.7): while `key` is the test the person last picked or
+ * The gamepad chord target for a card: while `key` is the test the person last picked or
  * started at the laptop (pageStore chordKey), LB+RB starts this card through the same path as its Start.  `refuse`
  * names a reason a chord may not start it now (shown as a toast; the card's own refusals show in its run view).
  */
@@ -293,7 +286,7 @@ function TestCard({
   const devices = useDevices();
   const runSettings = useRunSettings();
   const runBusy = useRunBusy();
-  // A countdown or a run view is open: nothing that changes the kind or the command may change (§2.4).
+  // A countdown or a run view is open: nothing that changes the kind or the command may change.
   const locked = testActive || runBusy;
   const setup = state.setup;
   const profile = state.profile ?? 'measure';
@@ -301,10 +294,9 @@ function TestCard({
   // The profile picks its own variants (Road Runner 1.0's FEEDBACK runs through its own drive, not the Kinetic follower).
   const variants = variantsFor(test, drive, profile);
   const [variant, setVariant] = useState(() => initialVariant(test, variants));
-  // --- d3-ff (item 11 S44): FF_CHECK's turn goes only to a library that runs it (hello.features.driveFfTurn) ---
+  // FF_CHECK's turn goes only to a library that runs it (hello.features.driveFfTurn)
   const ffTurn = isFfTurnVariant(test, variant);
   const ffTurnLibrary = useRobot((s) => s.hello?.features?.driveFfTurn === true);
-  // --- end d3-ff ---
   const [typedDistance, setDistance] = useState('');
   // Setup's clear floor answer sets the lane distance while the field is empty; a typed value still wins (SOLO §4.3).
   const laneIn = laneDistanceFor(test, variant, setup?.clearFloorIn);
@@ -386,7 +378,7 @@ function TestCard({
   const nameProblem = setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.';
   const spaceOk = hasSpaceAck(state.acks, profile, test);
   // Click mode: the Start records the Space card's acknowledgment ("Space is clear: start"), so it is not a block here.
-  // "Require holding the button" keeps the Space card's own button for every test, hand tests included (§2.11).
+  // "Require holding the button" keeps the Space card's own button for every test, hand tests included.
   const ackOnStart = !holdPath && !runSettings.requireHold;
   const fullPower = isFullPower(test);
   const prereqOk = step.state === 'ready' || step.state === 'done';
@@ -540,7 +532,7 @@ function TestCard({
             </p>
           ))}
 
-          {/* The card's own Start (SOLO-TESTING-SPEC §4.1.1): beside the instructions, sticky in a narrow window. */}
+          {/* The card's own Start: beside the instructions, sticky in a narrow window. */}
           <div
             className="dt-start"
             data-start-block
@@ -608,7 +600,7 @@ function TestCard({
             ackOnStart={ackOnStart}
           />
 
-          {/* Expert settings, out of the way (SOLO-TESTING-SPEC §4.1.5). */}
+          {/* Expert settings, out of the way. */}
           <details className="dt-more">
             <summary>More</summary>
             <div className="dt-form-grid">
@@ -643,7 +635,7 @@ function TestCard({
               onNext={onNext}
             />
           )}
-          {/* --- d2-refine (item 10 S47): the FEEDBACK gain history and the optional refine (FEEDBACK only) --- */}
+          {/* The FEEDBACK gain history and the optional refine (FEEDBACK only) */}
           {test === 'FEEDBACK' && gainInputs && (
             <GainHistory
               follower={feedbackFollower(profile)}
@@ -653,7 +645,7 @@ function TestCard({
               onRestore={(g) => setGains((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(g).map(([k, v]) => [k, String(v)])) }))}
             />
           )}
-          {/* --- end d2-refine --- */}
+          {/* end of the FEEDBACK history */}
           {runs.length > 1 && (
             <p className="dt-small-note">
               {runs.length} runs of this test this session; the latest {variants.length > 1 ? 'of this variant ' : ''}is shown.
@@ -736,9 +728,9 @@ function sameMask(a: readonly boolean[] | undefined, b: readonly boolean[] | und
 
 /**
  * A run's result: the verdict line, then MEASURED, BEFORE, and CHANGE; the fit details, the notes, the scatter, and the
- * graph under Details.  A finished, unflagged powered result is accepted by itself with Undo (D4); a flagged one asks
+ * graph under Details.  A finished, unflagged powered result is accepted by itself with Undo; a flagged one asks
  * "Accept anyway"; a hand result is never accepted by itself and shows "Pushed to (in)" beside its Accept, so the tape
- * value is confirmed where it is used (§2.6).  A short push asks to push again.  After an accept, "Next" selects the
+ * value is confirmed where it is used.  A short push asks to push again.  After an accept, "Next" selects the
  * next test (it never starts it).
  */
 /** A result that is accepted (or marked done) and has no Undo: the same plain line as the automatic accept. */
@@ -806,12 +798,12 @@ function ResultCard({
   // A test whose normal end is the person's stop (Localization, Feedback, the hold loops) counts that stop as finished.
   const finished = runFinished(record.test, record.variant, record.run.ok, record.stopReason);
   const personEnd = finished && !!record.stopReason;
-  const verdict = verdictFor(a, finished);
-  // The verdict line already says the first warning when it is the reason for "Check it".
-  const listedWarnings = a.warnings.filter((w) => verdict.text !== `Check it: ${w}`);
   const lane = pushLaneIn(record.test);
   const moved = lane != null ? pushMovedIn(record.run.values, record.run.columns, record.run.rows) : null;
   const shortPush = lane != null && moved != null && isShortPush(moved, lane);
+  const verdict = verdictFor(a, finished, shortPush ? shortPushText(moved, lane) : null);
+  // The verdict line already says the first warning when it is the reason for "Check it".
+  const listedWarnings = a.warnings.filter((w) => verdict.text !== `Check it: ${w}`);
   const cap = (record.params.limits as { powerCap?: unknown } | undefined)?.powerCap;
   const capped = hasWalkUpCap(record.test, record.variant) && typeof cap === 'number' && cap < 1;
   const handled = state.autoHandled.includes(record.id);
@@ -819,7 +811,7 @@ function ResultCard({
   // "Require holding the button" keeps today's manual Accept (no automatic accept with Undo).
   const holdMode = useRunSettings().requireHold;
 
-  // The automatic accept (D4): decided once per run, after the result settles (late sample chunks), for a fresh run only.
+  // The automatic accept: decided once per run, after the result settles (late sample chunks), for a fresh run only.
   // The decision reads the latest analysis through a ref, so the page's other updates (the battery reading, the store)
   // never restart the settle timer; only a new or updated run does.
   const decide = useRef<() => void>(() => {});
@@ -894,7 +886,8 @@ function ResultCard({
         )
       )}
       {!a.ok && a.reason && <p className="dt-small-note">{a.reason}</p>}
-      {shortPush && moved != null && lane != null && (
+      {/* with a result, the verdict line above says it */}
+      {!a.ok && shortPush && (
         <p className="dt-inline-note dt-note-warn" data-short-push>
           <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
           {shortPushText(moved, lane)}

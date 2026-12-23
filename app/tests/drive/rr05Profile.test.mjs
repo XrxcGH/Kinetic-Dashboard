@@ -1,4 +1,4 @@
-// Tests for the Road Runner 0.5.x (legacy quickstart) profile (item 11 S41, D15a; DRIVE-TUNING-SPEC §3.9): detection on
+// Tests for the Road Runner 0.5.x (legacy quickstart) profile: detection on
 // a synthetic quickstart-shaped project (tests/fixtures/drive/rr05), every target read and written through the shared
 // writer (text only; no fixture file is written), the manual-edit fields (the final fields and MOTOR_VELO_PID) refused
 // with their reason, the LATERAL_MULTIPLIER mapping and the other conversions, and the existing profiles unchanged.

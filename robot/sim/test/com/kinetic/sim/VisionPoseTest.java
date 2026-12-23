@@ -27,7 +27,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * The simulator's vision pose ("Field/Limelight": truth plus noise, not a PnP solve), and the simulated camera's outputs
- * (plan item 7c S10a): with --sim-camera off and no odometry drift, every older topic keeps its values bit for bit. Not
+ * With --sim-camera off and no odometry drift, every older topic keeps its values bit for bit. Not
  * picked up by robot/test/run-tests.ps1 (it does not compile the sim); compile it with the library, robot/sim/src, and
  * JUnit 4, then run org.junit.runner.JUnitCore com.kinetic.sim.VisionPoseTest (robot/sim/run-sim-tests.ps1 does).
  */
@@ -67,7 +67,7 @@ public class VisionPoseTest {
         assertEquals(KineticSim.VISION_RANGE_SIGMA * 60, near[2], 0.05);
         assertEquals(Math.toRadians(KineticSim.VISION_BEARING_SIGMA_DEG) * 60, near[3], 0.05);
         assertEquals(Math.toRadians(KineticSim.VISION_HEADING_SIGMA_DEG + 0.6), near[4], 0.002);
-        // VISION §10: the range error grows with the square of the distance, the bearing error in proportion
+        // the range error grows with the square of the distance, the bearing error in proportion
         assertEquals(4 * near[2], far[2], 0.15);
         assertEquals(2 * near[3], far[3], 0.1);
         assertTrue(far[4] > near[4]);
@@ -159,11 +159,11 @@ public class VisionPoseTest {
         assertEquals("Limelight", meta.get("group"));
     }
 
-    // ------------------------------------------------------------------------ the simulated camera's outputs (7c S10a)
+    // ------------------------------------------------------------------------ the simulated camera's outputs
 
     /**
      * The topics {@link SimCamera} adds. With its flag off and no drift, every other topic must keep its values bit for
-     * bit (VISION plan C6: its draws come from a third generator).
+     * bit (its draws come from a third generator).
      */
     private static final Set<String> NEW_TOPICS = new HashSet<String>(Arrays.asList("Limelight/stdDevs",
             "Limelight/captureAgeMs", "Limelight/pipeline", "Limelight/imageW", "Limelight/imageH",
@@ -180,7 +180,7 @@ public class VisionPoseTest {
         return demo(camera, gate, false);
     }
 
-    /** The same, optionally with the pose estimator (7c S24), which KineticSim.run sets up after the camera. */
+    /** The same, optionally with the pose estimator, which KineticSim.run sets up after the camera. */
     private static KineticSim demo(boolean camera, boolean gate, boolean fusion) {
         KineticSim s = new KineticSim();
         s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
@@ -322,7 +322,7 @@ public class VisionPoseTest {
         }
     }
 
-    // ------------------------------------------------------------------------ the pose estimator (7c S24)
+    // ------------------------------------------------------------------------ the pose estimator
 
     /** The topics {@link SimFusion} adds (its estimator's own): with no drift, every other topic keeps its values. */
     private static boolean isFusedTopic(String name) {

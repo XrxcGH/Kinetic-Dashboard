@@ -77,7 +77,7 @@ test('windowRef: defaults, the stored theme and height, and no destroyed window'
   assert.equal(getOverlayHeight(), 50);
 });
 
-// ------------------------------------------------------------------------------------------------ theme colors (THEME-SPEC 2.8)
+// ------------------------------------------------------------------------------------------------ theme colors
 
 /** Runs index.html's theme pre-paint script with a fake localStorage and document; returns the style it wrote. */
 function runThemePaintScript(stored) {

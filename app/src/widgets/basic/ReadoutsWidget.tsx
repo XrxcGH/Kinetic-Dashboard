@@ -1,4 +1,4 @@
-// Readouts ('readouts', DEFAULT-TABS-SPEC §6.4): a short list of labeled values (a <dl>: the label left, the value right
+// Readouts ('readouts'): a short list of labeled values (a <dl>: the label left, the value right
 // with muted units; numbers and positions in mono, words in the UI font).  A row may set its look to Under the label:
 // the label on its own line and the value centered under it in balanced lines (long status text).  Each row reads one
 // topic as a number, a yes or no, text, or a position; a row may carry a role bind on items.N.topic, so the default
@@ -52,7 +52,7 @@ export interface ReadoutsConfig {
 const FORMATS: readonly ReadoutFormat[] = ['number', 'bool', 'text', 'pose'];
 const LOOKS: readonly ReadoutLook[] = ['beside', 'under'];
 
-/** The Setup tab's rows (§6.4; no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
+/** The Setup tab's rows (no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
 export function readoutsDefaults(): ReadoutsConfig {
   return {
     items: [
@@ -397,7 +397,7 @@ function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>
   const unresolved = rows.filter((r) => r.state === 'unresolved');
   const shownRows = rows.filter((r) => r.state !== 'unresolved');
   const showHow = () => setHelpOpen(true);
-  // The help dialog filtered to this card (§6.4); Choose topic opens this card's settings.
+  // The help dialog filtered to this card; Choose topic opens this card's settings.
   const dialog = helpOpen && (
     <SlotHelpDialog
       helps={rowsHelp(unresolved)}

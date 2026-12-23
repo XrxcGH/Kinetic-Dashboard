@@ -94,6 +94,7 @@ public final class KineticMecanum {
     public KineticMecanum feedforwardVolts(double kVVoltsPerIn, double kAVoltsPerIn2, double kSVolts) {
         feedforward(kVVoltsPerIn, kAVoltsPerIn2, kSVolts);
         this.volts = true;
+        KineticCore.get().needBattery();
         return this;
     }
 

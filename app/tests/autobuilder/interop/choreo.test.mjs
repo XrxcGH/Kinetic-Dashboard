@@ -1,4 +1,4 @@
-// Choreo import converters (INTEROP-SPEC §6.7 and §9.2, item 11 S3): `.chor` units, `.traj` sampling (read-only, every
+// Choreo import converters: `.chor` units, `.traj` sampling (read-only, every
 // waypoint locked, `source` per item 11 plan C2) and re-fit (editable), events to markers, splits to a sequential auto,
 // versions 1 and 2 only, the mecanum warning, the field options, and Choreo's flipping rules (re-derived here, not
 // copied) as alliance-flip test cases.  Fixtures are Kinetic's own synthetic files (tests/fixtures/interop/choreo,
@@ -575,7 +575,7 @@ test('traj: names are sanitized, a missing sample type is worked out, and unknow
   has(r.report.dropped, /^Sample key "jerk" has no Kinetic equivalent/, 'sample key');
 });
 
-// ------------------------------------------------------------------------------------------------ the dialog (S5)
+// ------------------------------------------------------------------------------------------------ the dialog
 
 const planOf = (sources, choice = {}, ctx = {}) => {
   const base = ctx.project ?? defaultProject();
