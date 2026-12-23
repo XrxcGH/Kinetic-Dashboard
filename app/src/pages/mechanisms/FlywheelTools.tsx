@@ -69,6 +69,12 @@ export function defaultShotSpeed(k: MechStepProps['kinetic']): number {
   return defaultStepPair(k)?.[1] ?? (k.units === 'ticks' ? 1500 : 20);
 }
 
+/** The Burst's shot speed: as above, or the first negative named speed of a wheel that shoots in reverse. */
+export function burstShotSpeed(k: MechStepProps['kinetic']): number {
+  const reverse = k.setpoints.some((s) => s.value > 0) ? undefined : k.setpoints.find((s) => s.value < 0);
+  return reverse?.value ?? defaultShotSpeed(k);
+}
+
 type FeederKind = 'motor' | 'servo' | 'hand';
 
 /** A run that may start only once the person confirmed it is on blocks or aimed into a net (TestCard's ctx). */
@@ -185,7 +191,7 @@ export function FlywheelTools(p: MechStepProps) {
         startLabel="Run the burst"
         blockedReason={noDevices ?? noGains ?? noFeeder}
         inputs={[
-          { key: 'setpoint', label: 'Shot speed', unit: units, default: shot, min: 0.01, max: 1e6 },
+          { key: 'setpoint', label: 'Shot speed', unit: units, default: burstShotSpeed(k), min: -1e6, max: 1e6, notZero: true },
           { key: 'balls', label: 'Game pieces', default: 3, min: 1, max: 20, step: 1 },
           { key: 'intervalS', label: 'Time between feeds', unit: 's', default: 1, min: 0.3, max: 5, step: 0.1, more: true },
           { key: 'bandPct', label: 'At-speed band', unit: '±%', default: 5, min: 1, max: 30, step: 0.5, more: true },
