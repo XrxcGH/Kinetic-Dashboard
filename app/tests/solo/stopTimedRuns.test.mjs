@@ -6,6 +6,7 @@
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { FakeSocket, setupDom } from './dom.mjs';
 
 const SPEED = 5;
@@ -356,6 +357,51 @@ test('INIT, START, and Start in 5 s are off while the robot is not responding; S
       await inAct(() => M.useRobot.getState().disconnect());
     }
   }
+});
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: every key press sends STOP again while the first is unanswered, and Kinetic's own retry names its run`, async () => {
+    const { sock, ts } = await timedRun(host);
+    await inAct(() => D.key('a'));
+    await inAct(() => D.key('b'));
+    await inAct(() => D.key('c'));
+    assert.deepEqual(stops(sock).map((m) => m.run), [undefined, undefined, undefined], 'they stop whatever runs');
+    for (let i = 0; i < 30; i++) await inAct(() => D.key('c', { repeat: true }));
+    assert.equal(stops(sock).length, 3, 'a held key does not send more');
+    await answer(sock);
+    await inAct(() => wait(4000));
+    const later = stops(sock).slice(3);
+    assert.ok(later.length > 0, 'still running: sent again');
+    for (const m of later) assert.deepEqual(m.run, { name: NAME, ts }, 'only that run');
+    await answer(sock);
+    await deliver(sock, state('STOPPED', robotNow()));
+  });
+}
+
+test('a second click on STOP sends it again while the first is unanswered', async () => {
+  const op = { name: NAME, group: '', flavor: 'AUTONOMOUS' };
+  const cards = {
+    runner: HOSTS['Autos & Field'],
+    quick: () => M.createElement(M.OpModeQuick, { name: NAME }),
+    step: () => M.createElement(M.OpModeButtons, { op }),
+    panel: () => M.createElement(M.LivePanel),
+  };
+  for (const [name, el] of Object.entries(cards)) {
+    const sock = await connect(state('RUNNING', robotNow()));
+    const page = await D.mount(el());
+    pages.push(page);
+    const stop = () => button(page, /^\s*STOP\s*$/);
+    await inAct(() => stop().click());
+    assert.equal(stop().disabled, false, name);
+    // .btn.busy takes no clicks, except on .op-stop (styles/theme.css)
+    assert.equal(!stop().classList.contains('busy') || stop().classList.contains('op-stop'), true, `${name}: takes clicks`);
+    await inAct(() => stop().click());
+    assert.equal(stops(sock).length, 2, name);
+    pages.pop();
+    await page.unmount();
+    await inAct(() => M.useRobot.getState().disconnect());
+  }
+  assert.match(readFileSync(new URL('../../src/styles/theme.css', import.meta.url), 'utf8'), /\.btn\.busy\.op-stop \{\s*pointer-events: auto;/);
 });
 
 test('Test Day: STOP can be pressed while START waits for its answer', async () => {

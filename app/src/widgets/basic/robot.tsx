@@ -535,7 +535,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const stopBtn = (
     <button
       type="button"
-      className={`btn stop bw-op op-keep ${busy === 'stop' ? 'busy' : ''}`}
+      className={`btn stop op-stop bw-op op-keep ${busy === 'stop' ? 'busy' : ''}`}
       disabled={!canStop}
       onClick={() => run('stop')}
       title={!connected ? 'Connect to the robot first' : 'Stop the OpMode. The Driver Station stays the emergency stop.'}
@@ -553,7 +553,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     const square = (
       <button
         type="button"
-        className={`btn stop bw-op square ${busy === 'stop' ? 'busy' : ''}`}
+        className={`btn stop op-stop bw-op square ${busy === 'stop' ? 'busy' : ''}`}
         style={{ width: rowH }}
         onClick={() => run('stop')}
         aria-label="STOP"

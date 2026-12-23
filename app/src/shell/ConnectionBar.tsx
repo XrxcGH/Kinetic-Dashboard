@@ -439,7 +439,7 @@ export function ConnectionBar() {
               </span>
             )}
             {canStop && (
-              <button className={`btn stop small connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
+              <button className={`btn stop small op-stop connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
                 <span aria-hidden>■</span> STOP
               </button>
             )}

@@ -135,32 +135,33 @@ export function TimedAutoHost() {
   const timedLive = liveRun(timed);
   useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]); // this run owns its STOP (robot/autoStop.ts)
   const elapsed = useStateElapsed(timedLive);
-  /** The STOP that waits for its answer: 'run' when it can only end this run (nobody pressed it). */
-  const stopInFlight = useRef<false | 'any' | 'run'>(false);
+  /** The last STOP, while it waits for its answer.  `pressed`: false when nobody pressed it (it can only end this run). */
+  const stopInFlight = useRef<{ pressed: boolean } | null>(null);
   const periodSent = useRef(false);
   const retries = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runIds = useRef(0);
 
   /**
-   * Sends OpMode STOP (one request at a time); a refused STOP shows in the view.  Nobody is at the laptop, so it is sent
-   * again in a moment while that same run still runs; any later stop input sends it again too.  `auto`: nobody pressed
-   * it, so it ends only that run, and a stop input never waits for it.
+   * Sends OpMode STOP; a refused STOP shows in the view.  Every stop input sends it at once, also while an earlier one
+   * waits for its answer (the last one's answer counts).  Nobody is at the laptop, so it is sent again in a moment while
+   * that same run still runs.  `auto`: nobody pressed it (that repeat too), so it ends only that run, and it waits for
+   * one on its way.
    */
   const sendStop = (auto = false) => {
-    if (stopInFlight.current === 'any' || (auto && stopInFlight.current)) return;
+    if (auto && stopInFlight.current) return;
     const t = timedRef.current;
     const id = t?.id;
-    const mine = (stopInFlight.current = auto && t ? 'run' : 'any');
+    const mine = (stopInFlight.current = { pressed: !auto });
     void act('stop', undefined, auto && t ? { name: t.name, ts: t.ts } : undefined).then((ok) => {
       if (timedRef.current?.id !== id || stopInFlight.current !== mine) return;
-      stopInFlight.current = false;
+      stopInFlight.current = null;
       if (!liveRun(timedRef.current)) return;
       patch({ stopFailed: !ok });
       clearTimeout(retryTimer.current);
       if (retries.current >= TIMED_STOP_RETRIES) return;
       retries.current += 1;
-      retryTimer.current = setTimeout(() => timedRef.current?.id === id && liveRun(timedRef.current) && sendStop(auto), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
+      retryTimer.current = setTimeout(() => timedRef.current?.id === id && liveRun(timedRef.current) && sendStop(true), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
     });
   };
 
@@ -172,10 +173,11 @@ export function TimedAutoHost() {
     if (end !== 'cancelled') playCue(end === 'done' ? 'done' : end === 'fault' ? 'fault' : 'stopped', getRunSettings());
   };
 
-  const stopTimed = (reason: string) => {
+  const stopTimed = (reason: string, held = false) => {
     const t = timedRef.current;
     if (!liveRun(t)) return;
-    // Minimizing sends blur, then hidden: only what a person does sends an answered STOP again.
+    if (t?.stopReason && held) return; // the auto-repeat of a held key is not a new press
+    // Minimizing sends blur, then hidden: only what a person does sends STOP again.
     if (t?.stopReason && !t.stopFailed && (reason === STOP_REASON_BLUR || reason === STOP_REASON_HIDDEN)) return;
     if (!t?.stopReason) patch({ stopReason: reason });
     sendStop();
@@ -189,7 +191,7 @@ export function TimedAutoHost() {
   };
 
   // Every stop input while START is on its way or the OpMode runs.
-  useCancelInputs(timedLive, (i) => stopTimed(opModeStopReason(i)));
+  useCancelInputs(timedLive, (i) => stopTimed(opModeStopReason(i), i.via === 'key' && i.repeat));
 
   // START answered: running once the robot reports it; ended when the OpMode stops or the connection is lost.
   const phase = timed?.phase;
@@ -255,7 +257,7 @@ export function TimedAutoHost() {
       const t = timedRef.current;
       timedRef.current = null; // a late answer must not bring the run back into the store
       if (t && liveRun(t)) {
-        if (stopInFlight.current !== 'any') void sendAppStop();
+        if (!stopInFlight.current?.pressed) void sendAppStop();
         oweStop(t.name, t.ts ?? null, true);
       }
       useAutoRun.setState({ run: null, request: null });
@@ -291,7 +293,7 @@ export function TimedAutoHost() {
     const flavor = r.opModes.find((o) => o.name === name)?.flavor;
     const competition = r.competitionLocal || (r.competitionRobot != null && r.status !== 'connected');
     if (timedRef.current || timedAutoState({ flavor, autoS, competition, requireHold: getRunSettings().requireHold, practiced: practicedThisSession() }) !== 'ready') return;
-    stopInFlight.current = false;
+    stopInFlight.current = null;
     periodSent.current = false;
     retries.current = 0;
     setTimed({ id: ++runIds.current, name, autoS, phase: 'counting' });
@@ -313,7 +315,7 @@ export function TimedAutoHost() {
         });
       },
       // A stop pressed at 0, before the run's own listeners are installed, still stops the OpMode.
-      onInputAfterFire: (i) => stopTimed(opModeStopReason(i)),
+      onInputAfterFire: (i) => stopTimed(opModeStopReason(i), i.via === 'key' && i.repeat),
     });
   };
   useEffect(() => {
