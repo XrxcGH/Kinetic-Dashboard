@@ -1,4 +1,4 @@
-// Feedforward overlay math (plan item 10 S28; MECHANISM-TOOLS-SPEC §4.6.3): the RMS velocity error over a window, and
+// Feedforward overlay math: the RMS velocity error over a window, and
 // "Suggest kV and kA" from the visible data through the shared fitting path, which recovers the simulator fixtures'
 // known truth (tests/fixtures/characterize, synthetic) from position, or from a lagging hub velocity when no position is
 // logged. Run: npm test

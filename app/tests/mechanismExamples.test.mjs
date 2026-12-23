@@ -1,4 +1,4 @@
-// Shape checks for the mechanism OpMode examples (MECHANISM-TOOLS-SPEC §6.1): robot/examples/Kinetic{Lift,Arm,Flywheel}
+// Shape checks for the mechanism OpMode examples: robot/examples/Kinetic{Lift,Arm,Flywheel}
 // Example.java each stay under 120 lines, drive one golden robot/examples/mechanisms/*Mechanism.java class with one
 // update() per loop, label every gamepad button they read with Kinetic.controls(...), and (flywheel) feed only at
 // speed.  Whether they compile is robot/examples/check-examples's job.  Run: npm test.

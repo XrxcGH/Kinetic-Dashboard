@@ -1,4 +1,4 @@
-// Mechanism setup validation (MECHANISM-TOOLS-SPEC §4.2.1).  Run: npm test.
+// Mechanism setup validation.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newMechanism } from '../../src/mechanisms/types.ts';

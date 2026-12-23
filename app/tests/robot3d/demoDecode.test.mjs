@@ -1,6 +1,6 @@
 // The 3D Field page reads robot GLBs (EXT_meshopt_compression) with meshoptimizer's pure JavaScript decoder
 // (meshopt_decoder_reference.js), because the app's Content-Security-Policy refuses WebAssembly in the renderer
-// (tests/cspBuild.test.mjs: no 'wasm-unsafe-eval'), so the WebAssembly MeshoptDecoder cannot start there (item 8 S14).
+// (tests/cspBuild.test.mjs: no 'wasm-unsafe-eval'), so the WebAssembly MeshoptDecoder cannot start there.
 // This checks that the JavaScript decoder gives the same bytes as the WebAssembly one for every compressed buffer view
 // of the demo robot (app/src/assets/robot3d/demo-robot.glb), and that the page imports it.
 // Run: npm test

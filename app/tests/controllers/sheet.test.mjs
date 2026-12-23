@@ -1,4 +1,4 @@
-// Controller PNG sheet (CONTROLLERS-SPEC section 7.3, plan 3 S8): sheetInput (pads, title, subtitle), layoutSheet
+// Controller PNG sheet: sheetInput (pads, title, subtitle), layoutSheet
 // (header, panels, and table bands; one and two pads; height growth; never-negative sizes; no text overlap or clipping
 // for every family and long labels), paintSheet (draws exactly the scene builder's primitives, everything inside the
 // sheet), file names, and colors: every name the sheet reads resolves in every export theme with the team color laid

@@ -1,6 +1,6 @@
-// Shot legality (7b S9, PRACTICE-MATCH-SPEC §4.10 and §7): full vs partial containment at zone edges, null without
+// Shot legality: full vs partial containment at zone edges, null without
 // rules, pose, or robot size, pedro <-> ftc frames, own/opponent areas, the robot size sources, and the status column
-// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck (item 10 S54, §4.14):
+// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck:
 // inside, at, and past each limit, longAxis, height, opposite-side sums, reach from ticks and from limits.max, the
 // software stop warning, and a missing mechanism named in words (synthetic robots and mechanisms only).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -182,7 +182,7 @@ test('robot size: pose topic meta first, then the project, then the app settings
   assert.equal(robotForLegality(undefined, undefined, { widthIn: -1, lengthIn: 18 }), null);
 });
 
-// ---- envelopeCheck (item 10 S54) ----
+// ---- envelopeCheck ----
 
 /** A 16 x 16 in frame with 1 in bumpers: an 18 x 18 in footprint. */
 const FRAME = { widthIn: 16, lengthIn: 16, bumperIn: 1 };

@@ -1,4 +1,4 @@
-// Copy lint text extractors (item 6 S1): scripts/copy-lint/extract.mjs turns TypeScript, Java, Markdown, and HTML into
+// Copy lint text extractors: scripts/copy-lint/extract.mjs turns TypeScript, Java, Markdown, and HTML into
 // the visible-text items of item 6 §2.1, and never the code a raw grep confuses with copy (C2: aria-labelledby, a
 // `cancelled` variable, a union value, className, a topic name, a code fence with '!').  The fixtures under
 // fixtures/real/ are verbatim excerpts of the representative sources on main (eb87cf9), so the cases do not move when
@@ -394,7 +394,7 @@ test('extractJava: KineticDeviceTester.java excerpt (status lines, twins, an ano
   assert.equal(find(items, 'Stopping all motors and continuous servos').symbol, 'KineticDeviceTester.handler');
   assert.equal(find(items, 'Current limit X A').kind, 'sentence');
   assert.ok(find(items, "Unknown property 'X' (use X)"));
-  // twin constants (item 6 C8) carry their field name, so S2 can tag them
+  // twin constants carry their field name, so S2 can tag them
   assert.ok(symbolMatches(find(items, 'no encoder change').symbol, 'KineticDeviceTester.NO_CHANGE'));
   assert.ok(find(items, 'power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable'));
   const doc = items.find((i) => i.kind === 'javadoc' && i.text.startsWith('Built-in OpMode'));

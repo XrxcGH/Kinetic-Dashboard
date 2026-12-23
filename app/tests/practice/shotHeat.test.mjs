@@ -1,4 +1,4 @@
-// Shot heat map (item 11 S27, PRACTICE-MATCH-SPEC T25): shots binned by position in the pedro frame (either stored
+// Shot heat map: shots binned by position in the pedro frame (either stored
 // frame), and the field ops that draw makes and misses as distinct shapes with text, never color alone.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';

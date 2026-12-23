@@ -1,4 +1,4 @@
-// Practice clock store tests (7b S5, PRACTICE-MATCH-SPEC §4.6 and §4.9; the practice-real plan): the runtime clock
+// Practice clock store tests (the practice-real plan): the runtime clock
 // writes its phase and cue marks through addMark at their own times and into the `practice-clock` live mark source,
 // Follow the robot (off by default) starts a match from an AUTONOMOUS OpMode only while armed, on the live robot, and
 // with competition mode off (manual start still works then), a late TELEOP OpMode becomes a mark, abort ends the match,

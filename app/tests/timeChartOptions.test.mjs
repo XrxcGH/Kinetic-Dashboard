@@ -1,4 +1,4 @@
-// TimeChart's line options (MECHANISM-TOOLS §4.6.1, 7a A2a; src/widgets/basic/TimeChart.tsx): dashed lines, stepped
+// TimeChart's line options (MECHANISM-TOOLS §4.6.1; src/widgets/basic/TimeChart.tsx): dashed lines, stepped
 // lines, a right axis with its own scale and title, and a zero line.  Every option is optional, so a chart (and a saved
 // Graph card) that uses none of them must draw exactly what it drew before: the first tests draw the same legacy
 // charts with the TimeChart of the base commit (item/s2 bb95fa0: no A2a, with the S2W9 window edge) and with today's,
@@ -92,8 +92,8 @@ async function bundle(entrySource, out) {
 }
 
 // The 1.9.13 axis rules, applied to the base chart too so everything else is still compared call by call: at most 8
-// time labels, about one per 120 px (xTicks; L1, L64), and no guide label in a plot under 60 px tall or where the data
-// crosses both ends (L65).
+// time labels, about one per 120 px (xTicks), and no guide label in a plot under 60 px tall or where the data
+// crosses both ends.
 const BASE_PATCHES = [
   [
     'niceStep(windowSecs, Math.max(2, Math.floor(w / 76)))',

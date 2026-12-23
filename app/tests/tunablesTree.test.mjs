@@ -1,4 +1,4 @@
-// The Tunables page tree (src/pages/tunables/tree.ts) with nested-object tunables (INTEROP-SPEC §4.5, item 10 S6): the
+// The Tunables page tree (src/pages/tunables/tree.ts) with nested-object tunables: the
 // robot sends a PARAMS-style object as the group "Owner.PARAMS" (and deeper objects as "Owner.PARAMS.inner"), and the
 // tree nests each one under its owner by splitting on dots, with no tree change. Totals, modified counts, collapse,
 // selection, and doc lookup work for the nested groups as for nested classes; the per-field source key passes through.

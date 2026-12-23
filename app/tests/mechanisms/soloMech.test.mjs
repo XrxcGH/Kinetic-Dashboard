@@ -1,4 +1,4 @@
-// One person on the Mechanisms page and Test Day's mechanism checks (SOLO-TESTING-SPEC §4.4, §4.5, §9.2 soloMech):
+// One person on the Mechanisms page and Test Day's mechanism checks (§9.2 soloMech):
 // TestCard's start kind derived from the spec it would send (JOG Hold, a read-only CHECKS Read, any other CHECKS
 // Stand-back even when a card claims Read, SWEEP and unpowered cards Hand, a Burst fed by hand Walk-up), the
 // acknowledgments ("Allow full power: start" above the test power cap, "Free to move: start" for an unticked tick, the

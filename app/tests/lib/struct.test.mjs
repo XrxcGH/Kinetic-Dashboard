@@ -1,4 +1,4 @@
-// WPILib struct decoding (lib/struct.ts; G47, the decode half of R37 S11a): struct type names, the fixed layouts of the
+// WPILib struct decoding (lib/struct.ts, the decode half of R37 S11a): struct type names, the fixed layouts of the
 // geometry types and their arrays, payloads that do not fit, the schema check (whitespace only does not matter; a
 // different layout, also of a nested type, is refused; an unknown struct is never guessed), and the yaw of a quaternion.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

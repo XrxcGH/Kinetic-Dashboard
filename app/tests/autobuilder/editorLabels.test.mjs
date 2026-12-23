@@ -1,5 +1,5 @@
 // Auto Builder field canvas: the field labels (tile labels, the preset's LOAD and HIVE text) go through one deferred
-// Placer per frame, and the flush order keeps them under the editing layers (plan item 2, S3).
+// Placer per frame, and the flush order keeps them under the editing layers.
 //
 // canvas/editorController.ts draws on a DOM canvas and cannot be loaded under node --test (its constructor uses
 // TypeScript parameter properties, and field/fieldView.ts imports extensionless modules), so this test reads the
@@ -47,7 +47,7 @@ test('the editor keeps one deferred Placer (imported from field/fieldView) and r
 test('draw(): field and preset text go into the placer, and the first flush comes before the editing layers', () => {
   const d = method('draw');
   assert.match(d, /drawField\(ctx, v, m\.tiles, P, project\.frame, placer\)/);
-  // the colors are inputs (CONTROLLERS-SPEC 8.3): the frame's palette and the document's token reader
+  // the colors are inputs: the frame's palette and the document's token reader
   assert.match(d, /drawOp\(ctx, v, op, 'pedro', rw, rl, \{ P, read: cssVar \}, placer, 30\)/);
   // the text threshold and the shape alpha stay
   assert.match(d, /fieldPx >= 380 \|\| op\.op !== 'text'/);

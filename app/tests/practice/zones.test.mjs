@@ -1,4 +1,4 @@
-// BIOBUZZ field zones and resolveZone (7b S2, PRACTICE-MATCH-SPEC §4.4 and §7): each LOADING ZONE and GARDEN rectangle
+// BIOBUZZ field zones and resolveZone: each LOADING ZONE and GARDEN rectangle
 // equals a rect op of the generated preset (drift guard), the halves and the perimeter cover the field, own/opponent
 // resolve against the alliance, and shapes convert pedro <-> ftc. Coordinates only; no CAD is read.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -45,7 +45,7 @@ test('each LOADING ZONE and GARDEN zone equals a rect op of the preset (drift gu
     // The op's color names the same alliance (red #c8553d, blue #4a78b5).
     assert.equal(op.color, z.alliance === 'red' ? '#c8553d' : '#4a78b5', `${id} color`);
   }
-  // The numbers the plan cites (C9): LOADING ZONE 11.573 x 22.69, GARDEN 22.69 x 2.
+  // The numbers the plan cites: LOADING ZONE 11.573 x 22.69, GARDEN 22.69 x 2.
   const lr = asOp(BIOBUZZ_2026_ZONES[0]);
   near(lr.w, 11.573, 'loading width');
   near(lr.h, 22.69, 'loading height');

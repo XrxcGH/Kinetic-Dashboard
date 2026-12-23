@@ -1,5 +1,5 @@
-// Remembered stats, Analyze step, Compare runs, the feedforward overlay, and gain marks from the tuner's send path
-// (plan item 10 S29; MECHANISM-TOOLS-SPEC §4.6.2-§4.6.4). The UI modules are bundled with esbuild into a fresh OS temp
+// Remembered stats, Analyze step, Compare runs, the feedforward overlay, and gain marks from the tuner's send path.
+// The UI modules are bundled with esbuild into a fresh OS temp
 // folder and run in node: pages/logs/StepAnalysis.tsx (mechanisms with a setpoint and a measured topic, one run per
 // step and per OpMode START, the overlay aligned at the step as % of the step, the compare table with its best value in
 // words), the Recording viewer's mount line, widgets/special/TunerWidgets.tsx (the stats kept with a Remember set),

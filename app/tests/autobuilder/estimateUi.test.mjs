@@ -1,4 +1,4 @@
-// The Auto Builder's AUTO estimate UI (item 10 S51, PRACTICE-MATCH-SPEC §4.11): the inputs useAutoEstimate.ts gathers
+// The Auto Builder's AUTO estimate UI: the inputs useAutoEstimate.ts gathers
 // from a synthetic project and pack, the chip text with and without measured make rates, the empty states (never a
 // zero score), each Rules row's group, text, and focus target, and the held-count line's steps and limit. Generic data
 // only: made-up command names, poses, and shot logs.

@@ -1,4 +1,4 @@
-// Recording marks on plots (PRACTICE-MATCH-SPEC §4.9, item 7b plan S7b): the one marker renderer in robot/events.ts.
+// Recording marks on plots: the one marker renderer in robot/events.ts.
 // The kind colors (3:1 on every plot surface in both themes), planMarkDrawing (ticks, phase bands, and label boxes
 // through layoutMarkLabels: none overlap, all inside the plot, band labels only inside their band), the uPlot plugin
 // drawing that plan on a fake canvas, marksToXMarks (the TimeChart adapter), robotSecondsOf, phaseAt, the practice

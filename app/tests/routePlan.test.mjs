@@ -381,7 +381,7 @@ test('asFieldFrame and robotSizeFromMeta', () => {
   assert.equal(robotSizeFromMeta(undefined), undefined);
 });
 
-// --- fused pose (7c S23, VISION-TOOLS-SPEC §3.4): KineticPoseEstimator publishes Field/<name> (role fusedPose,
+// --- fused pose: KineticPoseEstimator publishes Field/<name> (role fusedPose,
 // meta.frame, meta.group <name>) and <name>/decision (role visionDecision, group <name>).  Synthetic topics only.
 const fpose = (name, meta) => ({ name, type: 'double[]', writable: false, kind: 'pose', ...(meta ? { meta } : {}) });
 const fvalue = (name, type, meta) => ({ name, type, writable: false, kind: 'value', ...(meta ? { meta } : {}) });

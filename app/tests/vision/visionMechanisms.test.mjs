@@ -1,4 +1,4 @@
-// Vision-driven mechanisms (7c S30, VISION-TOOLS-SPEC V31): docs/vision-mechanisms.md carries the "Aim is not a turret"
+// Vision-driven mechanisms: docs/vision-mechanisms.md carries the "Aim is not a turret"
 // note and the turret target formula, docs/README.md links it, and robot/examples/KineticVisionAimExample.java aims a
 // TURRET KineticMechanismControl in degrees from tx with the angle at capture time. No new controller class: the
 // example declares only itself and a plain Target holder, and the library has no aim class. Whether the example

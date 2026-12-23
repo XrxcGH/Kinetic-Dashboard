@@ -1,4 +1,4 @@
-// Tag map editor logic (7c S28, VISION-TOOLS-SPEC §4.4 and §4.6 V22): team-measured tags validate (and bad ones give
+// Tag map editor logic: team-measured tags validate (and bad ones give
 // plain problems), the facing and tilt helpers reproduce the SDK quaternions, the 180-degree turn of non-DECODE layouts
 // into Kinetic's FTC frame, the default layout choice, the stored-tag reader, the editor's tools entry, and the exact
 // Java AprilTagLibrary text for a known layout.

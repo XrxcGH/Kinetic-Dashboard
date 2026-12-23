@@ -1,4 +1,4 @@
-// Controller geometry (CONTROLLERS-SPEC section 3.2): 5 drawings, 9 variants, every control present, anchors and
+// Controller geometry: 5 drawings, 9 variants, every control present, anchors and
 // wells inside the view box, path data that parses, and names for every control.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

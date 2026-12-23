@@ -1,4 +1,4 @@
-// Controller tests (CONTROLLERS-SPEC section 5.4): the checklist (progression, not applicable, reset on a family
+// Controller tests: the checklist (progression, not applicable, reset on a family
 // change, milestones), the drift verdict and suggested deadzone, and the range check.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

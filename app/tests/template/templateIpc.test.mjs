@@ -1,4 +1,4 @@
-// template.* IPC (item 9 S14): info() says available: false until item 9 S13 bundles the zip (no templateInfo.json, no
+// template.* IPC: info() says available: false until item 9 S13 bundles the zip (no templateInfo.json, no
 // zip), and never throws; create() refuses a bad request, a missing template, and a folder that is not empty with one
 // sentence, writes the built files, runs installLib, and starts git as far as git allows (committed, initOnly, missing,
 // or off).  electron/ipc/template.ts is loaded as it is through ./templateHooks.mjs with a stub 'electron' module;

@@ -1,4 +1,4 @@
-// Unit tests for src/widgets/special/wheelVectors.ts (the Wheel vectors widget, DRIVE-TUNING-SPEC §5.1, item 10 S48):
+// Unit tests for src/widgets/special/wheelVectors.ts (the Wheel vectors widget):
 // topics by role and the hardware monitor fallback, mecanum and tank vectors, the chassis resultant, the scaling rule,
 // the reversed-wheel hint, and missing wheels.  Fixtures are generic and simulator-shaped; no team's names.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)

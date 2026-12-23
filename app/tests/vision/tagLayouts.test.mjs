@@ -1,4 +1,4 @@
-// Tag layout tests (7c S11, VISION-TOOLS-SPEC §4.4 and V13): every shipped layout is valid (unique ids, inches, the
+// Tag layout tests: every shipped layout is valid (unique ids, inches, the
 // frame note, a cited SDK source, no CAD-derived values), the spec's id sets and sizes, the null poses where the SDK
 // gives none, the DECODE frame record, and that field presets and every shipped season pack name known layouts.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

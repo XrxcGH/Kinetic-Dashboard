@@ -1,4 +1,4 @@
-// One-person timed tools (SOLO-TESTING-SPEC §4.7 to §4.9): the Vision accuracy test's "Record in 5 s" and its steady-pose
+// One-person timed tools: the Vision accuracy test's "Record in 5 s" and its steady-pose
 // record rule, the 4 default marks in floor words, the Color tuner's "Freeze in 3 s", the OpMode runner's "Start in 5 s"
 // (offered only with `countdownSec`, the STOP at 0 forced on, every run view stop sends OpMode STOP, nothing sent
 // before 0), the shot session's Distances list and Made and Missed, and the Vision Tools card at the top of the page.

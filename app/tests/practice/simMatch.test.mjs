@@ -1,4 +1,4 @@
-// Sim match tests (item 10 plan S53, PRACTICE-MATCH-SPEC §4.12): the start rule, a real robot never in Sim match, the
+// Sim match tests: the start rule, a real robot never in Sim match, the
 // simulator's increments with the source "simulator", the end-of-AUTO snapshot through the Auto Builder estimate's one
 // judge, the gauge never applied live and its Review prefill, and the label text.  The shipped BIOBUZZ pack and its
 // field preset give the zones; every pose and count below is made up.

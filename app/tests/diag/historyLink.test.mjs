@@ -1,4 +1,4 @@
-// robot/history.ts for the laptop link (DIAGNOSTICS plan T8, R13): pushSample(..., advance = false) never moves
+// robot/history.ts for the laptop link (DIAGNOSTICS plan T8): pushSample(..., advance = false) never moves
 // latestTime(); a 1 Hz series keeps its last 10 minutes (it is trimmed, never wiped); a robot that restarts its clock
 // moves the right edge back and drops the old clock's samples; shiftSeries moves one series onto the new clock; and
 // linkStats.rebase moves the link record's robot times the same way.

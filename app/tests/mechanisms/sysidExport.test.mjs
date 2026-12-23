@@ -1,4 +1,4 @@
-// Export for SysId (plan item 10 S25; MECHANISM-TOOLS-SPEC §4.4.5): tuning/characterize/sysidExport.ts on the simulator's
+// Export for SysId: tuning/characterize/sysidExport.ts on the simulator's
 // W7 S21 known-truth fixtures (tests/fixtures/characterize/; synthetic).  Both name sets (AdvantageKit's, which ships, and
 // WPILib's, UNVERIFIED and behind the developer flag) round trip through lib/wpilog.ts's readWpilog: entry names and
 // types, the SI conversion, microsecond timestamps, sample counts, and the test-state strings.  Then the units refusals,

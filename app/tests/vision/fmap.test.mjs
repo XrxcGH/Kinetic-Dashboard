@@ -1,4 +1,4 @@
-// Limelight .fmap read and write (7c S28, VISION-TOOLS-SPEC §4.6 V22): a layout round-trips through the file, sizes are
+// Limelight .fmap read and write: a layout round-trips through the file, sizes are
 // millimeters and positions meters, the 16-value transform is row-major (translation at 3, 7, and 11), tags without a
 // pose are left out, bad files give plain problems and no tags, and the whole path stays hidden behind
 // FMAP_FRAME_CONFIRMED = false until the V2(i) bench check records the Limelight map frame.

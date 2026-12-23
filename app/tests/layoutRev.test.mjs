@@ -1,4 +1,4 @@
-// Unit tests for src/dashboard/layoutRev.ts (DEFAULT-TABS-SPEC §8 and §9, U4): which layouts the default layout
+// Unit tests for src/dashboard/layoutRev.ts: which layouts the default layout
 // generator may redraw, the one-time "New default tabs" offer, and the generation record that remembers both.  The
 // rule under test: a user's layout is never redrawn, and a layout an older generation drew (even an untouched one) is
 // never redrawn by the new generator; it is offered the new tabs once per layout name.

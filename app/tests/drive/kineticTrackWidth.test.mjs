@@ -1,4 +1,4 @@
-// RAMP_ANGULAR for the Kinetic follower, Pedro Pathing, and Measure only (DRIVE-TUNING-SPEC §3.5): the app fits the turn
+// RAMP_ANGULAR for the Kinetic follower, Pedro Pathing, and Measure only: the app fits the turn
 // radius r (one wheel's surface speed against the turn rate) and writes the track width Kinetic's own drive turns with.
 // Tank sides turn at ω × trackWidth / 2 (KineticDrivetrains.tank), so the track width is 2r; mecanum wheels turn at
 // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so it is 2r − wheelbase, with the project's robot.wheelbaseIn.
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { analyzeRun, fmtValue } from '../../src/pages/drivetuning/analyze.ts';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';
 
-/** Track width tolerance: fixtures.test.mjs TOL.trackWidth (DRIVE-TUNING-SPEC §8 2%; observed 1.6%, the 50 ms loop). */
+/** Track width tolerance: fixtures.test.mjs TOL.trackWidth (observed 1.6%, the 50 ms loop). */
 const TOL_TRACK_WIDTH = 0.0175;
 
 const runOf = (f) => ({ test: f.test, ok: f.result?.ok ?? true, message: f.result?.message ?? null, values: f.result?.values ?? {}, columns: f.columns, rows: f.rows });

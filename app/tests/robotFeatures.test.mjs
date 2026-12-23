@@ -1,4 +1,4 @@
-// Unit tests for src/dashboard/robotFeatures.ts (DEFAULT-TABS-SPEC §7.1 and §9, U8): robot features found by role.
+// Unit tests for src/dashboard/robotFeatures.ts: robot features found by role.
 // Robots that send the older names find the same features as before roles; robots that send roles under their own
 // names find them too; and an arm with a measured position is not a flywheel.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -46,7 +46,7 @@ const LEGACY = [
   ['Auto/Route', 'string', undefined, { kind: 'chooser' }],
 ];
 
-// Roles with names no default knows (DEFAULT-TABS-SPEC §9 U2 fixture c), with a shooter-like at-target topic.
+// Roles with names no default knows, with a shooter-like at-target topic.
 const ROLES_ONLY = [
   ['Bot/Volts', 'double', { role: 'batteryVolts' }],
   ['Claw/Holding', 'boolean', { role: 'gamePiece', group: 'Claw' }],

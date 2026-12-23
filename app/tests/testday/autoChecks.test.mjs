@@ -1,4 +1,4 @@
-// Test Day auto-checks (DIAGNOSTICS-SPEC §4.8; item 11 S14): every check id's evaluator at its edges (12.0 V and 12.6 V
+// Test Day auto-checks: every check id's evaluator at its edges (12.0 V and 12.6 V
 // for the battery, 0.5 V between hubs, firmware 1.8.2, the Robot Controller name forms with the team identity setting,
 // and the season pack's minVersions), plus robot/nameCheck.ts (the expected names check moved out of the Hardware page)
 // with its code scan.  Synthetic hubs, devices, and names only; no team's data.  Run: npm test.

@@ -1,7 +1,7 @@
 // The Device tester card (DIAGNOSTICS plan T13, spec §4.5): the current limit (default from Settings, the low-limit hint,
 // Off only after a confirmation that names the risk), the fault banner bound to Tester/Fault with Clear (hwSet
 // clearFault), the Run buttons blocked with the reason while a fault shows, each motor's last-run statistics, nothing
-// sent in competition mode (R704), and the Settings "Device tester current limit (A)" row.  The page is bundled with
+// sent in competition mode, and the Settings "Device tester current limit (A)" row.  The page is bundled with
 // esbuild into a fresh OS temp folder and rendered with react-dom/server; a fake WebSocket stands in for the robot.
 // Nothing is written inside the repository.  Fixtures are generic device names; no team's names.
 // Run: npm test

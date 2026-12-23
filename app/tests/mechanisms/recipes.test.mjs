@@ -1,4 +1,4 @@
-// Tune recipes (MECHANISM-TOOLS-SPEC §4.3): cards, gain labels and units, feedforward forms, and the HOLD PROBE
+// Tune recipes: cards, gain labels and units, feedforward forms, and the HOLD PROBE
 // presentation.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// WPILOG writer and reader (lib/wpilog.ts; INTEROP-SPEC §6.6, item 10 S15): round trips of every type, a hand-built
+// WPILOG writer and reader (lib/wpilog.ts): round trips of every type, a hand-built
 // byte fixture read and written byte for byte, the refusal of an unknown version and of files that are not WPILOG,
 // cut-off files, Finish, Set metadata, a restarted entry id, long timestamps, and multi-byte entry ids.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

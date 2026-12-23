@@ -1,4 +1,4 @@
-// The 3D renderer's pure parts (item 8 S10; ROBOT3D-SPEC §3, §3b): render modes and profiles, automatic low power on
+// The 3D renderer's pure parts (§3b): render modes and profiles, automatic low power on
 // battery, the pixel ratio, the adaptive resolution controller, the WebGL2-missing result, and full disposal.
 // Run: npm test
 import { test } from 'node:test';

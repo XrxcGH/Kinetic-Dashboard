@@ -1,4 +1,4 @@
-// Least-squares Bezier fitting (item 11 S3, refit.ts): the fit stays within the stated tolerance on a synthetic S-curve
+// Least-squares Bezier fitting (refit.ts): the fit stays within the stated tolerance on a synthetic S-curve
 // (measured here against the fitted curve, independently of the fit's own report), the reported largest deviation is
 // the real one, interior anchors keep collinear controls (no corner stops), real corners become anchors, and refitPath
 // turns a many-waypoint path into an editable one with its targets, markers, and zones kept in place.

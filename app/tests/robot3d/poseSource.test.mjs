@@ -1,4 +1,4 @@
-// The 3D pose source in the scene (r3-posesrc, QB-G46): robot/poseRank.ts setPoseSource3d and poseSource3d (the rank
+// The 3D pose source in the scene (r3-posesrc): robot/poseRank.ts setPoseSource3d and poseSource3d (the rank
 // stays the default and the 2D main pose never changes), field/3d/poseObjects.ts drawing the second pose as a dimmed
 // copy of the robot shown (shared geometry, its own see-through materials, colors that follow the robot, freed without
 // touching the robot), and the page wiring: one mount line in Field3dView.tsx, the control and legend files, and their

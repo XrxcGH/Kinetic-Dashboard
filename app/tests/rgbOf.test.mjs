@@ -1,4 +1,4 @@
-// Unit tests for rgbOf in src/field/fieldView.ts (item 10 S5, INTEROP-SPEC §4.4): the color parser behind readableInk
+// Unit tests for rgbOf in src/field/fieldView.ts: the color parser behind readableInk
 // accepts #rgb, #rgba, #rrggbb, and #rrggbbaa (FieldDraw and FTC Dashboard drawings send #rrggbbaa), plus rgb() and
 // rgba(), and gives null for anything else.  fieldView.ts draws on a DOM canvas and imports extensionless modules, so it
 // cannot be loaded under node --test: the self-contained function is taken from the file's text, its types stripped

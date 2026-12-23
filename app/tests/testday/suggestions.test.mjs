@@ -1,7 +1,7 @@
-// Test Day suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15): the robot store snapshot mapped to the CheckInput the
+// Test Day suggestion chips: the robot store snapshot mapped to the CheckInput the
 // auto-checks read (suggest.ts checkInputFrom), the worst verdict of a step's checks, what Accept sets (pass to pass,
 // warning and fail to fail, nothing for unknown and info), acceptSuggestion's status and "Kinetic suggestion" capture
-// in the saved session, and "Accept all suggestions" skipping done steps.  Nothing is marked without a click (Q6): the
+// in the saved session, and "Accept all suggestions" skipping done steps.  Nothing is marked without a click: the
 // page wiring is checked as text.  Synthetic robots, names, and numbers only; no team's data.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

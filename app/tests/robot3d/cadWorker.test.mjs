@@ -1,4 +1,4 @@
-// Unit tests for the CAD import worker's protocol (item 8 S9, C1 and C3): electron/cad/cadWorker.ts runCadJob in the
+// Unit tests for the CAD import worker's protocol: electron/cad/cadWorker.ts runCadJob in the
 // test's own process (the utility process runs the same function). The STEP box of fixtures/boxStep.mjs goes through
 // import (staged progress, the cache, the bbox in inches, the color), a second import (from the cache), reprocess, and
 // export (the GLB and robot3d.json, keeping an existing sidecar's POIs); a fine STL goes through the simplifier (one

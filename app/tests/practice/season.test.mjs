@@ -1,4 +1,4 @@
-// Season pack format tests (7b S1, PRACTICE-MATCH-SPEC §4.1, §4.5, and §7): validation with paths and fixes, the metric
+// Season pack format tests: validation with paths and fixes, the metric
 // grammar, the zone and element id grammars, and seasonTiming(). Inline packs come from ./packs.mjs (synthetic). 7b S2
 // adds the shipped BIOBUZZ pack, the DECODE and Ultimate Goal fixture files, their parity with the inline copies, and
 // zone ids checked against the field preset.

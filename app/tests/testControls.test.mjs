@@ -1,6 +1,6 @@
-// Tests for the tuning-test wiring and components (item 7 plan S8a): the robot store routes live testProgress,
+// Tests for the tuning-test wiring and components: the robot store routes live testProgress,
 // testResult, and testSamples to robot/testSession.ts (and not replayed ones), the session sets driveTuningActive while a
-// drive test runs and ends it when competition mode turns on or the connection drops, useRobotBusy (UPDATER-SPEC) is
+// drive test runs and ends it when competition mode turns on or the connection drops, useRobotBusy is
 // true while driveTuningActive is set, the recorder skips testSamples but keeps testProgress and testResult, TestControls
 // renders STOP, hold-to-run, the blocked reason, and the fault card, and ScatterFit's pure helpers (3-sigma pre-marks,
 // E and I keys, box exclude and include, residual view, summary) behave.  The .tsx files are bundled with esbuild (the

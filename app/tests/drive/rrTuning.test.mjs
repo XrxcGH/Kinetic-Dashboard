@@ -1,4 +1,4 @@
-// Unit tests for electron/ipc/rrTuning.ts (item 10 S42a; DRIVE-TUNING-SPEC §5.4): the Road Runner tuning-log fetch
+// Unit tests for electron/ipc/rrTuning.ts: the Road Runner tuning-log fetch
 // against a local HTTP server on 127.0.0.1 with a free port standing in for road-runner-ftc's FileServing routes.
 // Every failure must resolve to ok false with the one fallback sentence, never throw, and a refused host or kind must
 // make no request at all.  Run: npm test

@@ -1,5 +1,5 @@
-// Project settings > Constraints: the "Effective turning radius" row and its drivetrain hint (item 2 S8), and the
-// Auto Builder button on the Autos & Field Planned route card (item 2 S7).  The hints must describe what
+// Project settings > Constraints: the "Effective turning radius" row and its drivetrain hint, and the
+// Auto Builder button on the Autos & Field Planned route card.  The hints must describe what
 // physicalLimits computes for each drivetrain.  The components are .tsx (no JSX in node --test), so the wiring is
 // checked in their source.  Run: npm test.
 import { test } from 'node:test';

@@ -1,4 +1,4 @@
-// Import CAD (item 8 plan S15): the progress reducer across the stages (elapsed time, the reading estimate, the
+// Import CAD: the progress reducer across the stages (elapsed time, the reading estimate, the
 // simplifier's tries, the export job that makes the GLB to show), cancel at any stage, the memory question, errors
 // mapped to a plain message with a next step, the browser path's format choice by extension (STEP and IGES refused
 // with the reason), the browser worker's job run in node on a synthetic STL, and the wiring: the one panels.ts line,

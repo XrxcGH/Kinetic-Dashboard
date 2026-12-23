@@ -1,4 +1,4 @@
-// One docs place for Competition Manual rule numbers (CONTROLLERS-SPEC section 2): the "Match rules" section of
+// One docs place for Competition Manual rule numbers: the "Match rules" section of
 // docs/controllers.md.  The app quotes the numbers from MATCH_RULES in shared/protocol.ts, and the other guides link to
 // that section, so a renumbering is a one-line fix in each place.  This test keeps it that way:
 //   - every MATCH_RULES number is in "Match rules", and docs/controllers.md has no rule number outside that section;
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { MATCH_RULES } from '../shared/protocol.ts';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
-/** A Competition Manual rule number: a rule section letter and three digits (R704, R904, E301, G401, ...; not a model name such as F310). */
+/** A Competition Manual rule number: a rule section letter and three digits (...; not a model name such as F310). */
 const RULE_RE = /\b[EGHIRT]\d{3}\b/g;
 /** Guides that may name rule numbers: the one section (checked below) and the changelog's history. */
 const ALLOWED = new Set(['docs/controllers.md', 'docs/changelog.md']);

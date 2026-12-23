@@ -219,7 +219,7 @@ test('a guide label moves to the end of the guide the data line does not cross',
   const left = plotLeft(high);
   assert.ok(at(high, 'high guide') < left + 20, 'the ramp crosses the right end: the label is at the left end');
   assert.ok(at(low, 'low guide') > 250, 'the ramp crosses the left end: the label stays at the right end');
-  // a flat line through both ends: the label is left out, so its box never hides the data (1.9.13, L65); the line stays
+  // a flat line through both ends: the label is left out, so its box never hides the data (1.9.13); the line stays
   samples([[90, 10], [95, 10], [100, 10]]);
   assert.equal(at(draw({ guides: [{ value: 10, label: 'on the line' }] }), 'on the line'), undefined);
 });

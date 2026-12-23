@@ -1,4 +1,4 @@
-// The DIAG Phase 3 guides (DIAGNOSTICS-SPEC §6; item 11 S21): docs/test-day.md, docs/hardware.md, docs/protocol.md,
+// The DIAG Phase 3 guides: docs/test-day.md, docs/hardware.md, docs/protocol.md,
 // docs/troubleshooting.md, and docs/changelog.md describe what the app and the robot library ship: every check id and
 // the self-check's file in Test Day, the version warnings, the RHC2 hand-off, the wiring hints, the Robot check and the
 // match-safe over-current note in Hardware, the sensor watch and its topics in the protocol, an entry for each new check
@@ -53,7 +53,7 @@ test('Hardware: versions, the REV Hardware Client 2 hand-off, wiring hints, the 
   for (const id of ['version-warnings', 'update-with-rev-hardware-client-2', 'wiring-hints', 'robot-check', 'match-safe-over-current-check', 'firmware-and-rev-hardware-client', 'bulk-caching']) {
     assert.ok(h.includes(id), `heading ${id}`);
   }
-  // R06: the amps read costs a hub command in every mode; the over-current flag is free only with AUTO or MANUAL caching
+  // The amps read costs a hub command in every mode; the over-current flag is free only with AUTO or MANUAL caching
   // (key tokens only, so a copy pass can reword the sentences around them)
   assert.ok(hardware.includes('`getCurrent`') && hardware.includes('not in the bulk data'));
   assert.ok(!hardware.includes('Motor current and I2C devices are not in the bulk data'));

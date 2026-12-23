@@ -1,4 +1,4 @@
-// The starter template's project loader and Drive Tuning profile (item 9 S16; DRIVE-TUNING-SPEC D14, TEMPLATE-SPEC C2).
+// The starter template's project loader and Drive Tuning profile.
 // Reads the committed fixtures item 9 S13 writes from the pinned template commit (robot/sim/assets/template/kinetic and
 // tests/fixtures/template/RobotConstants.java): the map loads with no errors, every Drive Tuning target resolves with no
 // anchors, a writer dry run finds every RobotConstants target, and the project targets are in the fixture project.

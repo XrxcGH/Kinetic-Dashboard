@@ -1,4 +1,4 @@
-// Mechanism checks in Test Day (MECHANISM-TOOLS-SPEC §4.5 and T17; item 10 S34): the "Mechanism bring-up" starter, the
+// Mechanism checks in Test Day: the "Mechanism bring-up" starter, the
 // step the Mechanism checks card adds its report to, the evidence text (the check report and the final gains), and the
 // report reaching Test Day's session and Markdown report through appendCapture.  The pure parts run for real (through
 // ../practice/seasonHooks.mjs); the TSX wiring (the Mechanisms page's runner and labels reused, never forked) is checked

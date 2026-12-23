@@ -60,7 +60,7 @@ test('the health cards: one Live hub readings switch each, hub readings only, no
     const outside = src.replace(hint, '').replace(/^\s*(\/\/|\*).*$/gm, '');
     assert.ok(!/bus time|loop time/i.test(outside), `${rel}: no cost text outside the motor current hint`);
   }
-  // 1.9.13 (audit L19, Q10f): the motor current hint turns live readings on at 5 Hz in place, also while an OpMode
+  // 1.9.13 (audit L19): the motor current hint turns live readings on at 5 Hz in place, also while an OpMode
   // runs, and names the loop-time cost beside the button.
   const motor = fnBody(read(WIDGET), 'MotorCurrentTable');
   assert.match(motor, /useHwMonitor\.getState\(\)\.set\(true, MOTOR_CURRENT_MAX_HZ\)/, 'the button asks for every device at 5 Hz');

@@ -1,4 +1,4 @@
-// Target pose, its "Target" legend entry, and the pose error readout (item 10 S5, INTEROP-SPEC §4.4).  The legend layout
+// Target pose, its "Target" legend entry, and the pose error readout.  The legend layout
 // case: legendStackBox in src/field/fieldView.ts puts the one-row "Target" box right under (or over) the route legend,
 // on the same side edge, else in the least crowded corner, never outside the canvas or over the info boxes, and leaves
 // it out when nothing fits.  fieldView.ts and FieldWidget.tsx draw on a DOM canvas and cannot be loaded under node

@@ -1,8 +1,8 @@
-// The three.js objects of the 3D Field page's Objects list (item 8 plan S26): app/src/field/3d/objectObjects.ts. One
+// The three.js objects of the 3D Field page's Objects list: app/src/field/3d/objectObjects.ts. One
 // object per shown entry in the scene frame (Pedro and FTC exactly like the pose layers: sceneFrame.ts poseMatrix and
 // planObjects.ts's ribbon), hidden entries skipped, an object freed when its entry is deleted or hidden and rebuilt only
 // when what it is built from changes, a component set under its robot, the robot's shape from the box or a model, the
-// DOM labels (C14: no WebGL text), and the label ink in the light and dark themes with the real field/fieldView.ts
+// DOM labels (no WebGL text), and the label ink in the light and dark themes with the real field/fieldView.ts
 // readableInk (taken from the file's text, the poiStore.test.mjs way). Synthetic topics only.
 // Run: npm test
 import { test } from 'node:test';

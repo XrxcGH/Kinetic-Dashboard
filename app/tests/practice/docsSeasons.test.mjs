@@ -1,4 +1,4 @@
-// The season guides stay true to the code (item 7b plan S11):
+// The season guides stay true to the code:
 //   - the example pack in docs/seasons.md loads with no errors and no notes, and times a 30 s AUTO;
 //   - the validation messages docs/seasons.md quotes are the validator's own words;
 //   - docs/practice-match.md names the shipped pack's tip count params by their labels in Settings, and the

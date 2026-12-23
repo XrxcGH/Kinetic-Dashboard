@@ -1,4 +1,4 @@
-// Noise math (plan item 11 S50, T41a; MECHANISM-TOOLS-SPEC §4.6.5): the radix-2 FFT against a direct DFT and Parseval,
+// Noise math: the radix-2 FFT against a direct DFT and Parseval,
 // the Hann-windowed spectrum of synthetic held-still signals (a pure sine's peak frequency and amplitude, two sines
 // resolved, white noise's flat spectrum, zero padding, and the coherent-gain correction), loop jitter on synthetic loop
 // times with outliers, missing, repeated, and out-of-order times, and the noise floor shared with the fitter

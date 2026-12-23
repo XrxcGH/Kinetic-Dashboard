@@ -1,4 +1,4 @@
-// One-person Device Tester and Robot check (SOLO-TESTING-SPEC §4.6, solo Phase B; lane solo-hw): the Device Tester's
+// One-person Device Tester and Robot check (solo Phase B; lane solo-hw): the Device Tester's
 // timed run in a real DOM (jsdom: one click, a 3 s countdown that sends nothing, the 200 ms resend for the chosen 1 to
 // 10 s, 0 sent twice at the end, any key including Space stops it, a refusal ends it as a fault, the first run waits for
 // Practice stop), the Robot check's solo timing as pure rules (a hands-on test waits at least 30 s; the switch's 10 s

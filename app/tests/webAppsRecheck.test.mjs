@@ -1,4 +1,4 @@
-// Robot Web Apps' recheck (lane 1913-tools, L12 and L72): the 20 s recheck keeps each card's last answer, so the cards
+// Robot Web Apps' recheck (lane 1913-tools): the 20 s recheck keeps each card's last answer, so the cards
 // do not reset to Checking; a manual Check again, a new address, or a card with no answer yet shows Checking
 // (src/pages/integrations/reachCheck.ts), and the Check again button shows a check in progress.
 // Run through the memory guard (tools/lanes/memguard.ps1).

@@ -3,7 +3,7 @@
 // while the monitor sends it), the paired-motor nudge (two motors, the divergence result), and the servo range finder on
 // the servo card ("commanded", fine jog, Mark min and max with the clamp, named positions, Go limp, the PWM range behind
 // a warning, feedback when an analog input is configured).  The same gates as the rest of the tester: nothing runs before
-// the tester does, a latched fault blocks the checks with the reason, and competition mode sends nothing (R704).  The
+// the tester does, a latched fault blocks the checks with the reason, and competition mode sends nothing.  The
 // page is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server, with a fake WebSocket for
 // the robot.  Generic device names only.
 // Run: npm test

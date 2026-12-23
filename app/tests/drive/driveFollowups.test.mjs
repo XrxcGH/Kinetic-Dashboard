@@ -1,4 +1,4 @@
-// Drive Tuning follow-ups (DRIVE-TUNING-SPEC §3.5, §3.6; S2W7 drive lane): the lengths the robot turns wheel or pod
+// Drive Tuning follow-ups (S2W7 drive lane): the lengths the robot turns wheel or pod
 // travel into a heading with when the IMU cannot be read (setupModel.headingLengths, baseParams, FtcDriveIO odometry),
 // the validation run's turn geometry for profiles whose track width means something else (confirmModel), RAMP_FORWARD
 // leaving out the points before the robot moved (Kinetic follower, Pedro, Measure only; Road Runner keeps them as its

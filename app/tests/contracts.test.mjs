@@ -65,7 +65,7 @@ test('control-ids fixture: every case maps to a known id; combos use known modif
 
 // ------------------------------------------------------------------------------------------------ gamepad snapshot
 
-/** A reference decoder of the snapshot layout (CONTROLLERS-SPEC section 9.1), only to check the fixture. */
+/** A reference decoder of the snapshot layout, only to check the fixture. */
 function decode(values) {
   if (!Array.isArray(values) || values.length !== GAMEPAD_SNAPSHOT_LENGTH || values[0] !== GAMEPAD_SNAPSHOT_VERSION) {
     return { status: 'unsupported' };

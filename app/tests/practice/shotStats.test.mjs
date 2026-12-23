@@ -1,4 +1,4 @@
-// Shot statistics (7b S9, PRACTICE-MATCH-SPEC §4.10 and §7): makeRates per distance bin and battery band on synthetic
+// Shot statistics: makeRates per distance bin and battery band on synthetic
 // shots, counts per result word, old shot ids mapped to the generic vocabulary, and penalized hits kept as hits.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
@@ -101,7 +101,7 @@ test('a hit from outside the launch area stays a hit and is counted as penalized
   assert.equal(r.penalized, 1);
 });
 
-// Item 11 S27 (PRACTICE-MATCH-SPEC T25): the distance-by-battery grid, rates per game piece (Queen Bee G6), and the
+// The distance-by-battery grid, rates per game piece (Queen Bee G6), and the
 // one-call analytics bundle, all on top of makeRates.
 
 test('rateGrid crosses the distance bins with the battery bands', () => {

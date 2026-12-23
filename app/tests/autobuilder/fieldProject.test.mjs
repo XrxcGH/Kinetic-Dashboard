@@ -101,7 +101,7 @@ test('a project without no-go areas gives an empty list', () => {
   assert.deepEqual(f.keepOuts, []);
 });
 
-// The robot configuration in more detail, for the 3D field (item 8 S12, C11): optional FieldProject fields.
+// The robot configuration in more detail, for the 3D field: optional FieldProject fields.
 
 test('the frame, bumpers, tracking offset, and mechanism points are filled for the 3D field', () => {
   const base = defaultProject();

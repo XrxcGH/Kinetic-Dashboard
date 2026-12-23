@@ -223,7 +223,7 @@ test('inchesText keeps at most two decimals', () => {
   assert.equal(inchesText(144), '144');
 });
 
-// ------------------------------------------------------------------------------------------------ vision ghost (5 R3, VISION V3)
+// ------------------------------------------------------------------------------------------------ vision ghost
 
 /** The simulator's poses: odometry Field/Robot (group Robot, which has a chassisSpeeds topic), the planned
  *  Field/AutoPose, and the Limelight's vision pose (role visionPose, group Limelight) with its validity topic. */

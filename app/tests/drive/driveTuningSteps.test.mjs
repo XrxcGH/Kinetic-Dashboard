@@ -555,7 +555,6 @@ test('the samples CSV has a header row and one line per sample', () => {
   assert.equal(lines.length, 3);
 });
 
-// --- d2-rr2 (item 10 S42b, Pedro 2.x setup and run wiring) ---
 
 test('Pedro 2.x: the setup keeps the sub-mode and it reaches gateSteps (Predictive Braking replaces the PIDF loops)', () => {
   const setup = blankSetup('mecanum', 'pinpoint');
@@ -612,7 +611,6 @@ test('Pedro 2.x: the robot mass in kilograms, from the project in pounds, with a
   assert.equal(massKgValue(undefined), null);
 });
 
-// ------------------------------------------------------------------------------------------------ d2-refine (item 10 W12)
 
 test('Pedro 2.x: Setup reads each builder value and its line through the writer; the builder is the chain type, enums keep their type', () => {
   const p = readProject('pedro2');

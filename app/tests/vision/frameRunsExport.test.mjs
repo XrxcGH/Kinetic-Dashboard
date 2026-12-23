@@ -1,4 +1,4 @@
-// Frame runs view and VisionBench export tests (VISION-TOOLS-SPEC §4.6 and V27; item 11 plan S32): the pure parts in
+// Frame runs view and VisionBench export tests: the pure parts in
 // src/pages/vision/frameRunsModel.ts.  The region as fractions of the frame (one region for frames of different sizes),
 // the settings a run takes, the synthetic frames of tests/fixtures/vision/frames run through the view's path (their
 // pinned stats), "n/a" and null for an aspect of Infinity, the robot's tunables guessed and read, the tunable values and

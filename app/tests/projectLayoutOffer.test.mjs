@@ -1,4 +1,4 @@
-// Item 9 S17b: the Dashboard offers the robot project's own layout (TeamCode/src/main/assets/kinetic/layout.json).
+// The Dashboard offers the robot project's own layout (TeamCode/src/main/assets/kinetic/layout.json).
 // The pure parts (src/dashboard/projectLayout.ts) run in node: where the file is, when it differs from the layout on
 // screen (ids do not count), and the per-project record of the one-time offer.  The wiring (the card, its mount on the
 // Dashboard page, and the read and confirmation in layoutFiles.ts) is checked in the sources as text.

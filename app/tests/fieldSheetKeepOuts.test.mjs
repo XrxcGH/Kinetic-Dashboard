@@ -1,4 +1,4 @@
-// No-go areas on route sheets (REQUIREMENTS gap 2, AUTO-BUILDER-SPEC section 5b, CONTROLLERS-SPEC section 8): the
+// No-go areas on route sheets (REQUIREMENTS gap 2): the
 // project's areas reach every route sheet through RouteSheetData.keepOuts and are drawn by the Field widget's own code
 // (drawFieldScene -> drawKeepOutAreas: hatched, outlined, and named on a chip placed by the sheet's Placer); the legend
 // lists "No-go area" only when the sheet draws at least one.  Auto Builder autos and paths follow the export's "Show

@@ -1,4 +1,4 @@
-// Unit tests for the tuning-test client core (app/src/robot/testSessionCore.ts; item 7 plan P5, S8a): heartbeat cadence
+// Unit tests for the tuning-test client core (app/src/robot/testSessionCore.ts): heartbeat cadence
 // and the held flag, hold-to-run release stops, STOP always sent, sample chunk reassembly with testAck and testResend
 // (and "samples lost"), apply and read bookkeeping, rebuild refusal, the fault latch mirror with Clear, competition mode
 // blocking every command, and the key map (Esc stops, Space is not mapped).  A fake transport records what would go to
@@ -545,7 +545,7 @@ test('subscribe sees every change; dispose stops all timers', async () => {
   assert.equal(clock.pending(), 0);
 });
 
-// ------------------------------------------------------------------------------------------------ latched runs (SOLO-TESTING-SPEC §2.4, §3)
+// ------------------------------------------------------------------------------------------------ latched runs
 
 test('latch: held stays true until the end; setHeld(false) and release() do nothing while latched', async () => {
   const { clock, tr, s } = setup();

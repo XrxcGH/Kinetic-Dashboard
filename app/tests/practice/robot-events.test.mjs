@@ -1,4 +1,4 @@
-// Robot-reported game counts (7b S10a, PRACTICE-MATCH-SPEC §3 and §4.12): discovery of the scoreCount, launchCount, and
+// Robot-reported game counts: discovery of the scoreCount, launchCount, and
 // heldCount topics and gauges, the pure counter diff (decreases ignored and logged once), the held readout, and a replay
 // of the synthetic recording fixtures/practice/robot-events.jsonl (hello.robot.sim false, so a page offers Confirm and
 // Dismiss; the C5 replay fixture of the item 7b plan).

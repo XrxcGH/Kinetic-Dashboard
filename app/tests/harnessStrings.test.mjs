@@ -1,8 +1,8 @@
-// The UI audit harness finds elements by their text (item 6 C6; plan .claude/handoff/plans/item6-copy.md §3 S2):
+// The UI audit harness finds elements by their text (plan .claude/handoff/plans/item6-copy.md §3 S2):
 // `textContent.trim() === 'Disconnect'`, `[aria-label="Device Tester"]`, `/^Scan TeleOp source/` passed to clickMain,
 // and so on in app/scripts/ui-audit/audit.mjs and prelude.js. Every such literal label must still exist in app/src, so
 // a copy edit that renames one fails here instead of silently skipping an audit state. Wave B lanes do not rename a
-// harness-matched label; if one must change, the lane reports it and lane 6-fixups (6 S19) changes audit.mjs.
+// harness-matched label; if one must change, the lane reports it and lane 6-fixups changes audit.mjs.
 // A label is found when a string of app/src (a literal, a template part, JSX text, or a visible text the copy lint
 // extracts, with computed parts as X) matches it the way the harness does: equal, starts with, contains (any case),
 // or the regular expression.

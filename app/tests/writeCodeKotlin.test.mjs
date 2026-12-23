@@ -1,8 +1,8 @@
-// Kotlin-aware Write to code (INTEROP-SPEC §6.8 and §9 "writeCodeKotlin.test", T25; item 10 S14):
+// Kotlin-aware Write to code (INTEROP-SPEC §6.8 and §9 "writeCodeKotlin.test"):
 // electron/lib/kotlinSource.ts (`@JvmField var`, `var` in an object, `const val` refused as a compile-time constant), the
 // Kotlin mode of the shared pattern module (electron/lib/javaPatterns.ts), and source.writeTunables on a .kt file in a
 // temporary project (file lookup in src/main/java and src/main/kotlin, backup, re-check, never outside the project),
-// and source.writeTargets on .kt files (DRIVE-TUNING-SPEC §5.6: preview, then write, with the same limits as Java).
+// and source.writeTargets on .kt files (preview, then write, with the same limits as Java).
 // Synthetic fixtures only (tests/fixtures/kotlin, neutral names); every write goes to a copy in an OS temp folder.
 // Run: npm test
 import { test, before, after } from 'node:test';

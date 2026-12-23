@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/metrics.ts (validation-run metrics, DRIVE-TUNING-SPEC §3.7). Run: npm test
+// Unit tests for src/tuning/drive/metrics.ts (validation-run metrics). Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

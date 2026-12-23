@@ -1,4 +1,4 @@
-// Graph presets (src/widgets/basic/graphPresets.ts; MECHANISM-TOOLS-SPEC §4.6.1, item 7a plan A2b): every line is found
+// Graph presets (src/widgets/basic/graphPresets.ts): every line is found
 // by role in its mechanism group, never by a name the app guesses; the older built-in names count only in their own
 // group; two mechanism groups each get their own lines; applied volts go on the right axis; the setpoint is dashed and
 // stepped; the window is 5 s.  Fixtures are generic (Lift, Arm, Launcher); no team's names.  Run: npm test
@@ -183,7 +183,7 @@ test('presetCard: the same lines as role binds in one group, the key line requir
     { key: 'series.3.topic', bind: 'mechanism', role: 'appliedVolts', group: 'Lift', optional: true },
   ]);
   assert.equal(presetKeyLine('mechanismResponse'), 'series.2.topic');
-  // The role-binding host (DEFAULT-TABS-SPEC §2.1) fills the card with the group's lines on any robot.
+  // The role-binding host fills the card with the group's lines on any robot.
   const eff = effectiveConfig({ ...config, roles }, { topics: TWO });
   assert.equal(eff.state, 'resolved');
   assert.deepEqual(eff.config.series.map((s) => s.topic), ['Slides/aSetpoint', 'Slides/aGoal', 'Slides/aMeasured', 'Slides/aAppliedVolts']);

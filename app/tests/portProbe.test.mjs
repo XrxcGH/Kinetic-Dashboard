@@ -1,4 +1,4 @@
-// Unit tests for src/robot/portProbe.ts (INTEROP-SPEC T2): the ports the app tries (fallback once, and only in
+// Unit tests for src/robot/portProbe.ts: the ports the app tries (fallback once, and only in
 // automatic mode), the remembered port per address, reading a typed address, the Kinetic hello check, the words for
 // why the robot is on its port, and the server settings checks (word for word the robot's ServerConfigTest table).
 // Plus source checks that the store, the shell, and Settings use them, and that competition mode never connects.

@@ -1,4 +1,4 @@
-// Mechanism view card (plan item 10 S32; MECHANISM-TOOLS-SPEC §4.9.1): the pure part, widgets/special/mechanismView.ts
+// Mechanism view card: the pure part, widgets/special/mechanismView.ts
 // (discovery from meta.mech and mechanism2d topics, the shapes of each kind, trees with unset slots, sim drag, error
 // statistics and their windows, the cell and strip layout, and Copy as Java), then the card rendered with
 // react-dom/server from an esbuild bundle (words, badges, and states as icon plus text), and text checks of the

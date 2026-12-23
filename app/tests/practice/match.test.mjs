@@ -1,4 +1,4 @@
-// Practice match sheet tests (7b S6, PRACTICE-MATCH-SPEC §4.7): the scorer's groups for BIOBUZZ and the DECODE fixture,
+// Practice match sheet tests: the scorer's groups for BIOBUZZ and the DECODE fixture,
 // live counters landing in their period (the transition counts as AUTO for HIVE TIP), never below zero, Undo, per-robot
 // switches in Solo and Two robots, FLOWER stacks with owner and bottom bonus in words, fouls on both sides, the G426
 // reserve counter, the G410 unlock, the tip assist, ranking point rows, and the totals summary.  Every expected number is

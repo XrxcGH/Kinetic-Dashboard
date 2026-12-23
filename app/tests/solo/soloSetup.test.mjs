@@ -1,4 +1,4 @@
-// One-person setup flows (SOLO-TESTING-SPEC §4.3, §4.4 item 7 Phase B, §4.5 Phase B, §4.8 header): Drive Tuning Setup in
+// One-person setup flows (§4.4 item 7 Phase B, §4.5 Phase B, §4.8 header): Drive Tuning Setup in
 // one screen (the clear floor answer and laneDistanceFor, the names that need a fix, at most five decisions), Calibrate's
 // automatic marks after 1.5 s of stillness and gamepad A (only during a live sweep, from a real pad), the Test Day starter
 // wording and the next open step, Test Day's "Start in 5 s" for Autonomous OpModes only, and the Shooter header's OpModes

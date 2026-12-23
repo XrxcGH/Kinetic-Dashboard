@@ -1,4 +1,4 @@
-// The export's alignment option (item 8 S16, amendment W16-e): app/shared/ipc.ts CadExportOptions.alignment, used by
+// The export's alignment option (amendment W16-e): app/shared/ipc.ts CadExportOptions.alignment, used by
 // electron/cad/cadWorker.ts. Without the option the export writes alignModel's default alignment as before (the file's
 // units or the size guess, its up axis, +X forward, the lowest point as the floor, the frame center at the origin); with
 // it, the align step's choices (units, up axis, forward as an axis or a picked direction, the floor offset, and the

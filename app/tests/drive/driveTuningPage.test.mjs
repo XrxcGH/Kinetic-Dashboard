@@ -1,4 +1,4 @@
-// Unit tests for the Drive Tuning page shell (item 7 plan S11a; app/src/pages/drivetuning/pageState.ts): step state and
+// Unit tests for the Drive Tuning page shell (app/src/pages/drivetuning/pageState.ts): step state and
 // lock reasons, the robot gate (competition mode first, replay, not connected, no library, waiting for the robot's hello,
 // a library without tuning tests, the Drive Tuning OpMode missing, another OpMode, starting, not running, and ready), the §5.8 start gate (battery,
 // prerequisites, Space card, full power), the session acknowledgments, and the leave-the-page rule.  Text checks of the

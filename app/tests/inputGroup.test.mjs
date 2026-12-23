@@ -1,4 +1,4 @@
-// Unit tests for the Robot inputs card (widgets/special/InputGroupWidget.tsx, DEFAULT-TABS-SPEC §6.3) and the slider
+// Unit tests for the Robot inputs card (widgets/special/InputGroupWidget.tsx) and the slider
 // ranges of §6.11 (resolveSliderRange, RangeSlider, and RobotButton in widgets/basic/inputs.tsx).  The widgets are .tsx
 // (no JSX in node --test), so this bundles InputGroupWidget.tsx, React, and the robot store with esbuild (the app's own
 // build tool) into one CommonJS file in a fresh OS temp folder, loads it, and renders the widget with react-dom/server
@@ -352,7 +352,7 @@ test('render: the Button and Number slider widgets keep their output after the e
     );
     const s = M.renderToStaticMarkup(M.createElement(slider.component, props({ binding: { kind: 'topic', name: 'Arm/Target' }, min: 0, max: 90 })));
     assert.match(s, /^<div class="bw-slider "><div class="bw-slider-head"/);
-    // The config's range, and the topic's step (§6.11: config, then tunable, then meta).
+    // The config's range, and the topic's step (config, then tunable, then meta).
     assert.match(s, /type="range" class="bw-range"[^>]*min="0" max="90" step="1" aria-label="Arm\/Target" aria-valuetext="45" value="45"/);
     assert.match(s, /<svg class="bw-ticks"/);
     const coarse = M.renderToStaticMarkup(M.createElement(slider.component, props({ binding: { kind: 'topic', name: 'Arm/Target' }, min: 0, max: 90, step: 10 })));

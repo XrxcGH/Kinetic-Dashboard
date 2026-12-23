@@ -1,4 +1,4 @@
-// The Graph card's line options (7a A2a; src/widgets/basic/graphs.tsx): a saved Graph config without the new fields
+// The Graph card's line options (src/widgets/basic/graphs.tsx): a saved Graph config without the new fields
 // renders the same card as before (the same markup, the on-graph pause button included), the options reach the chart,
 // the legend gives a dashed line a dashed swatch and a right-axis line an "R" (never color alone), and a line option
 // set back to its default is removed from the saved config, so trying an option and undoing it saves what was there.

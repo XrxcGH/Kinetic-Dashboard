@@ -1,4 +1,4 @@
-// The latched run in the test session core (app/src/robot/testSessionCore.ts; SOLO-TESTING-SPEC §2.4, §3): held stays
+// The latched run in the test session core (app/src/robot/testSessionCore.ts): held stays
 // true until the run ends; release() and setHeld(false) do nothing while latched; every app stop reason sends testStop
 // first; the hold path is byte-identical to before (a snapshot of what goes to the robot); and TestControls wires blur,
 // hidden, leave, and unmount of a latched run to stop(reason), never to release() (the DOM behavior itself is checked in

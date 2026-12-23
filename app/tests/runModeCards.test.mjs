@@ -1,4 +1,4 @@
-// 1.9.1 run mode and quiet cards (visual audit B1, B5, and C13): while the dashboard layout is locked, a card shows
+// 1.9.1 run mode and quiet cards (visual audit B1): while the dashboard layout is locked, a card shows
 // values, states, and the buttons that act on the robot, and leaves out its setup helpers and explanatory sentences.
 //   WidgetState    on a locked card an empty, all clear, or no-topic state is its icon and title (the hint is read out
 //                  and in the tooltip); offline, waiting, missing, and error keep their hint; setup actions (Choose
@@ -194,7 +194,7 @@ test('Field card: Text readout and Pose box settings; the readout keeps its scre
   assert.match(tsx, /const showReadout = roomy && config\.showReadout !== false;/);
   assert.match(tsx, /\{!showReadout && readoutRows\.length > 0 && \(\n\s+<div className="sp-sr-only"/);
   // The pose box: the reference line follows the setting alone; the pose source, vision ghost, and error lines are also
-  // left out while the readout under the field says them (F1).
+  // left out while the readout under the field says them.
   assert.match(tsx, /const poseBox = c\.showPoseBox !== false;/);
   assert.match(tsx, /const poseLines = poseBox && !readoutShown\.current && fieldPx >= INFO_POSE_FIELD;/);
   assert.match(tsx, /readoutShown\.current = showReadout;/);

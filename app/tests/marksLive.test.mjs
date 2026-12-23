@@ -1,4 +1,4 @@
-// Tuning and robot marks (MECHANISM-TOOLS-SPEC §4.6.4; item 10 plan S30). Part 1: the pure mark makers in
+// Tuning and robot marks. Part 1: the pure mark makers in
 // src/robot/events.ts (gain labels "kP 0.010 → 0.020", test start and end marks from the session's state changes, and
 // Kinetic.mark log messages read as live `robot` marks without repeats). Part 2: the wiring, bundled with esbuild into a
 // fresh OS temp folder: robot/testSession.ts writes `gain` marks for accepted testApply changes and `test` marks at test

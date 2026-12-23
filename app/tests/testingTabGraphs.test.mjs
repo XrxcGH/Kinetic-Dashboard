@@ -1,5 +1,5 @@
 // The default layout as makeDefaultLayout() draws it (default tabs 2, user 2026-12-18; plans/default-tabs-2), and the
-// Testing tab's graph per mechanism group (item 7a plan A2b; MECHANISM-TOOLS-SPEC §4.6.1), checked with the D4 harness:
+// Testing tab's graph per mechanism group, checked with the D4 harness:
 // JSON.stringify(makeDefaultLayout(features)) at three window sizes.
 //   - The layout is the same at every window size (Fit to window scales it), and every tab fills the 24 x 13 grid of
 //     64 px cells exactly, Tuning included, in its one fixed arrangement (layout.json, Tuning rules).

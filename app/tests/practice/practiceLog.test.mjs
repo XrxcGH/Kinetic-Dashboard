@@ -1,4 +1,4 @@
-// Practice log wiring (7b S8 and S10b): the Test Day entry (the starter's practice match step, the toolbar button, and
+// Practice log wiring: the Test Day entry (the starter's practice match step, the toolbar button, and
 // appendCapture), the Practice page's save, export, session view, robot event chips, and held readout, the Ctrl+Z
 // guard while a dialog is open, the held readout on Shooter & Vision, and the UI audit's practice log capture.
 // appendCapture and the starter run for real (through ./seasonHooks.mjs); the TSX wiring is checked as text.

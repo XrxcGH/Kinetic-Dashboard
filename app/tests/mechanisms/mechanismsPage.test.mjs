@@ -1,4 +1,4 @@
-// Text checks of the Mechanisms page shell (item 7a plan A3b; MECHANISM-TOOLS-SPEC §4.1, §3.8): its navigation entry right
+// Text checks of the Mechanisms page shell: its navigation entry right
 // after Tunables, its nav icon, the Test Day links, the UI audit's scenario, the one project writer (the Auto Builder's
 // editProject and io.ts save), and the GainEditor sources.  No TSX imports (node runs .ts only).
 // Run: npm test

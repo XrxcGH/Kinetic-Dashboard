@@ -1,4 +1,4 @@
-// The 3D field model (item 8 S4; ROBOT3D-SPEC §3, §3c; plan C6, C7): every 3D footprint equals its 2D op within 0.01 in,
+// The 3D field model (§3c): every 3D footprint equals its 2D op within 0.01 in,
 // wall and HIVE heights, sticker plate centers and tag poses, the field's half-turn symmetry (red1 maps to blue2), the
 // official-CAD-to-Pedro map, the 'ftc' frame, and a plain field with no structures.
 // Run: npm test.
@@ -92,7 +92,7 @@ test('HIVE cell footprints equal the 2D cells within 0.01 in (blue x: the 2D dra
   assert.ok(red2.err <= TOL, `red2 ${red2.err}`);
   // y edges within 0.01. x edges: verified.md "Cell widths: red 21.061, blue 21.191 (blue is 0.13 wider)", while the 2D
   // drawing uses 21.06 for both, so blue x differs by up to 0.074. The 3D model follows the CAD; the 2D file is not
-  // changed here (plan C7). Drop this allowance when the 2D preset takes the measured blue width.
+  // changed here. Drop this allowance when the 2D preset takes the measured blue width.
   const BLUE_X_ALLOWANCE = 0.08;
   const blue1y = closestOp(footprint(prim('cell.blue1')), 'line', BLUE, downLine, [1, 3]);
   assert.ok(blue1y.err <= TOL, `blue1 y ${blue1y.err}`);

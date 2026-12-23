@@ -1,4 +1,4 @@
-// stats.* IPC tests (item 11 S22, PRACTICE-MATCH-SPEC §4.15): the main process fetches public stats only from
+// stats.* IPC tests: the main process fetches public stats only from
 // api.ftcscout.org and ftc-api.firstinspires.org, over https, within 10 s, refuses a redirect to another host, and caches
 // answers in <userData>/stats-cache/ with the fetch time.  Every fetch here is an injected fake (createStatsClient's
 // fetch, or the stub 'electron' module's net.fetch): no test reaches the network.

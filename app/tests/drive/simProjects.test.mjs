@@ -1,4 +1,4 @@
-// Drive Tuning profile detection on the simulator's synthetic projects (tests/fixtures/drive/projects; plan item 7 S9).
+// Drive Tuning profile detection on the simulator's synthetic projects (tests/fixtures/drive/projects).
 // Each folder is a made-up FTC project shaped like one built profile, written against Kinetic's stand-in classes
 // (com.kinetic.sim.fakes); the simulator compiles the same Java, so the anchors found here are the classes and static
 // fields its testRebuild and testApply reach.  Also a light check of the drive fixtures' index.  Run: npm test

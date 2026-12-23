@@ -1,4 +1,4 @@
-// The run view (app/src/tuning/RunOverlay.tsx and runOverlay.css; SOLO-TESTING-SPEC §2.8) in a real DOM (jsdom): role
+// The run view (app/src/tuning/RunOverlay.tsx and runOverlay.css) in a real DOM (jsdom): role
 // alertdialog with focus on STOP, the legend texts, one polite live region that never announces the seconds, "Show the
 // graph" shrinks it to a band without stopping (the one click that does not stop), the page under a full view is inert,
 // terminal states offer Close, and no hard-coded colors.  No team's names.

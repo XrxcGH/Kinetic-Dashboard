@@ -198,7 +198,7 @@ test('1.9.13: the chips follow the hello\'s sim flag on any host; the address de
   assert.equal(usingSim(link('connecting', 'localhost', undefined)), false);
   // a replay is neither
   assert.equal(usingSim({ ...link('connected', 'localhost', true), source: 'replay' }), false);
-  // the Robot chip says what it does while the simulator is in use, and asks nothing (Q10d)
+  // the Robot chip says what it does while the simulator is in use, and asks nothing
   const bar = read('src/pages/field3d/SourceBar.tsx');
   assert.match(bar, /Switch from the simulator to the robot at \$\{robotHost\}/);
   assert.match(bar, /sim: s\.hello \? !!s\.hello\.robot\.sim : undefined/);

@@ -1,4 +1,4 @@
-// Tests for AdvantageScope robot folders (item 8 S25): shared/cad/advantageScope.ts (config.json read and write, the
+// Tests for AdvantageScope robot folders: shared/cad/advantageScope.ts (config.json read and write, the
 // rotation order, meters, the field of view, cameras and components both ways, the preview placement), the worker's
 // ascopeImport and ascopeExport jobs (electron/cad/cadWorker.ts runCadJob over electron/cad/advantageScopeFolder.ts) on a
 // made-up model in temp folders (a folder round trip, the robot frame of the exported files, uncompressed GLBs, the

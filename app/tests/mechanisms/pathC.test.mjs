@@ -1,4 +1,4 @@
-// Path C library forms (MECHANISM-TOOLS-SPEC §4.2.3, T34; item 10 plan S37): which argument holds which gain in each
+// Path C library forms: which argument holds which gain in each
 // SolversLib and FTCLib form, ArmFeedforward in radians with kCos, the Motor coefficients from a typed max ticks/s,
 // the MotorEx max ticks/s read from source, the InterpLUT note, the NextFTC v2 gate (off by default), and the path C
 // target definitions in codegen.ts written through the shared writer (electron/lib/javaPatterns.ts).  Synthetic setups.

@@ -258,7 +258,7 @@ test('targetsFor: driveMotor, odometryPod, and xdrive filter; auto or an unknown
   assert.equal(holonomicDrive('tank'), false);
 });
 
-// ------------------------------------------------------------------------------------------------ auto (C15) and the resolution
+// ------------------------------------------------------------------------------------------------ auto and the resolution
 
 test('Localizer.TYPE = auto: found by its values, read from the code, and resolved before a test', () => {
   const tpl = parseTemplateProject(mapWithSelectors());

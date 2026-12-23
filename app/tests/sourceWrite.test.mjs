@@ -192,7 +192,7 @@ test('writeTargets: project-folder limits, missing files, and Kotlin files', asy
   assert.match(res[0].error, /outside the project folder/);
   assert.equal(res[1].status, 'missing');
   assert.match(res[1].error, /No file TeamCode[\\/]src[\\/]main[\\/]java[\\/].*Nope\.java in the project/);
-  // a Kotlin target is written like a Java one (INTEROP-SPEC §6.8; DRIVE-TUNING-SPEC §5.6), with its backup
+  // a Kotlin target is written like a Java one, with its backup
   assert.equal(res[2].status, 'ok');
   assert.equal(res[2].ok, true);
   assert.equal(fs.readFileSync(path.join(p.java, 'Drive.kt'), 'utf8'), 'object Drive { var k = 2.0 }\n');

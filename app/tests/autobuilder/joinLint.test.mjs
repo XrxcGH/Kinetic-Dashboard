@@ -1,4 +1,4 @@
-// Path smoothing (R23; K12-07, trimmed): the join lint, the one-handle "Smooth join" fix, the curvature strip's data,
+// Path smoothing (trimmed): the join lint, the one-handle "Smooth join" fix, the curvature strip's data,
 // and the UI mounts (Issues panel rows and action, the Timeline strip).  Generic made-up paths only.
 // Run: npm test   (node --test; the .ts modules run with type stripping)
 import { test } from 'node:test';
@@ -126,7 +126,7 @@ test('Smooth join: no change when no handle length can fix the join, at a corner
   assert.equal(smoothJoin(e, 2), e);
 });
 
-/** Made-up paths over a range of shapes: every interior waypoint is smooth (G1), with random handle lengths. */
+/** Made-up paths over a range of shapes: every interior waypoint is smooth, with random handle lengths. */
 function randomPaths(count) {
   let seed = 7;
   const rnd = (lo, hi) => {

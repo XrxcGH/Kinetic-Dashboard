@@ -2,7 +2,7 @@
 // and §9 V9; item 7c plan S12). `linear` (the default until V2(g)'s bench part, 7c S2) must reproduce the marker's old
 // formula exactly; `pinhole` must agree with predictTxTy(..., 'pinhole') through projectPoint on the shared fixture's
 // cameras (tests/fixtures/camera/predicted-txty.json, read-only here); tag-corner projection stays as it was.
-// The "within 2 px of the sim's fake stream" acceptance needs the simulated tag quads and is checked by 7c S16 (W10).
+// The "within 2 px of the sim's fake stream" acceptance needs the simulated tag quads and is checked by 7c S16.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

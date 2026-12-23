@@ -1,4 +1,4 @@
-// Unit tests for electron/ipc/pedroAutoTune.ts (item 10 S40; DRIVE-TUNING-SPEC §5.3): the Pedro Pathing 3 AutoTune
+// Unit tests for electron/ipc/pedroAutoTune.ts: the Pedro Pathing 3 AutoTune
 // client against a local fake of Pedro's tuning server (GET /api/tuners on an HTTP port, the one-client JSON WebSocket
 // on another, both on 127.0.0.1 with free ports).  The fake follows the tuning 1.0.x wire format: inputs carry
 // {inputs: {fields: [{id, name, type, defaultValue, ...}]}}, complete.resultCode is a {language: code} map, and a second

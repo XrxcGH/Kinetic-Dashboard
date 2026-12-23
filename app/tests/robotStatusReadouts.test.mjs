@@ -1,5 +1,5 @@
-// Unit tests for the Robot status card (widgets/basic/RobotStatusWidget.tsx, DEFAULT-TABS-SPEC §6.8) and the Readouts
-// card (widgets/basic/ReadoutsWidget.tsx, §6.4).  The widgets are .tsx (no JSX in node --test), so this bundles them,
+// Unit tests for the Robot status card (widgets/basic/RobotStatusWidget.tsx) and the Readouts
+// card (widgets/basic/ReadoutsWidget.tsx).  The widgets are .tsx (no JSX in node --test), so this bundles them,
 // React, and the robot store with esbuild (the app's own build tool) into one CommonJS file in a fresh OS temp folder,
 // loads it, tests the pure rules, and renders the cards with react-dom/server against the real store.  Nothing is
 // written inside the repository.  Fixtures are generic and simulator-shaped; no team's names.
@@ -551,7 +551,7 @@ test('render Readouts: values, the yes glyph, and unresolved rows folded into th
   // No Status row: Robot status shows it.
   assert.doesNotMatch(html, /Ready to run/);
   assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Yes<\/span>/);
-  // Nothing truncates (§6.4): the value wraps, the units join its last number, and a position breaks only between x
+  // Nothing truncates: the value wraps, the units join its last number, and a position breaks only between x
   // and y (non-breaking spaces everywhere else).
   assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
   assert.match(html, /<span class="rdout-text">x\u00a012\.3, y\u00a045\.6<\/span><span class="rdout-units">\u00a0in<\/span>/);

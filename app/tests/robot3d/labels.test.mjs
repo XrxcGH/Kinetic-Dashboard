@@ -1,4 +1,4 @@
-// The 3D view's DOM labels (item 8 plan S14, C14): app/src/field/3d/labels.ts. Projection against hand-computed
+// The 3D view's DOM labels: app/src/field/3d/labels.ts. Projection against hand-computed
 // values and against three.js's own camera matrices, labels behind the camera hidden, and no two placed label boxes
 // overlapping when laid out with the real field/fieldView.ts Placer and readableInk. fieldView.ts draws on a DOM canvas
 // and reads import.meta.env, so node cannot import it: the Placer class, its helpers, and readableInk are taken from

@@ -1,4 +1,4 @@
-// Practice Match page wiring (7b S6), as text checks (no TSX imports): the nav entry right after Test Day in Robot, its
+// Practice Match page wiring, as text checks (no TSX imports): the nav entry right after Test Day in Robot, its
 // stopwatch icon, the UI audit's visitPractice (Ready, AUTO, transition, TELEOP, Review, Full window) and its call, the
 // audit-only clock hook (with Setup), the footer words, the shot log's scorer link, the sounds switch and the Setup and
 // Ready buttons that create the audio only from a click, and the STOP-only robot path.

@@ -1,4 +1,4 @@
-// The 3D scene frame (item 8 S10; ROBOT3D-SPEC §3, §3b; plan C13): Pedro and FTC inches (z up) to the three.js world
+// The 3D scene frame (§3b): Pedro and FTC inches (z up) to the three.js world
 // (meters, y up, origin at the field center) and back. One pose per frame against hand values, round trips of points,
 // directions, and poses in both frames, and the matrices against the point functions.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -50,7 +50,7 @@ test('pedro frame: the red start pose lands at its hand-computed world pose', ()
 });
 
 test('ftc frame: the same physical pose, given in ftc numbers, lands at the same world pose', () => {
-  // The ftc numbers come from routePlan's own conversion (C13), and match the hand values above.
+  // The ftc numbers come from routePlan's own conversion, and match the hand values above.
   const [fx, fy] = pedroPointToFrame('ftc', S, RED_START_PEDRO.x, RED_START_PEDRO.y);
   near(fx, RED_START_FTC.x, 1e-9, 'ftc x');
   near(fy, RED_START_FTC.y, 1e-9, 'ftc y');

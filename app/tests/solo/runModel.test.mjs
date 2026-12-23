@@ -1,4 +1,4 @@
-// Unit tests for the shared start and stop model (app/src/tuning/runModel.ts; SOLO-TESTING-SPEC §2.2 to §2.4, §3):
+// Unit tests for the shared start and stop model (app/src/tuning/runModel.ts):
 // isRunStopKey (modifier keys never stop, Space stops only during a powered run, hand and band runs stop on Esc only),
 // countdownSeconds, startLabelFor for every acknowledgment, isReadKindSpec (and that the marks' READ_ONLY_CHECKS set is
 // unchanged), startFocusOk, the stop reasons, and the run view's words.  Pure; no team's names.

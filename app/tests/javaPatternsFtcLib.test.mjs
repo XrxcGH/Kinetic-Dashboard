@@ -1,4 +1,4 @@
-// The FTCLib and SolversLib writer patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8, T25; item 10 S14) as
+// The FTCLib and SolversLib writer patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8) as
 // entries of the one pattern module, electron/lib/javaPatterns.ts: setVeloCoefficients, setFeedforwardCoefficients,
 // setPositionCoefficient, new PIDFController, and lut.add, in Java (FTCLib) and Kotlin (SolversLib).  The entries build
 // ordinary TargetEdits, so they pass checkTargetEdits and source.writeTargets unchanged.  Synthetic fixtures only

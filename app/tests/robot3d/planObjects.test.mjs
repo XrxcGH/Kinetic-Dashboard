@@ -1,4 +1,4 @@
-// Plan objects of the 3D field (item 8 S13; ROBOT3D-SPEC §3; plan C14): src/field/3d/{planObjects, shotArc}.ts. Route
+// Plan objects of the 3D field: src/field/3d/{planObjects, shotArc}.ts. Route
 // ribbons from samples in both frames (straight and mitered), approximate steps dashed, keep-out extrusion (a rectangle,
 // a circle, and a concave outline, either winding) with the 2D rules, the shot arc's endpoints for a known speed, no arc
 // without a shooter-exit POI, an aim point, an alliance, a speed, or a pose, the DOM label layout through a placer, and

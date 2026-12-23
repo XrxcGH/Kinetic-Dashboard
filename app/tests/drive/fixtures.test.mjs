@@ -1,4 +1,4 @@
-// Known-truth checks of the Drive Tuning fits (plan item 7 S10, DRIVE-TUNING-SPEC §8 "Known truth on the simulator"): the
+// Known-truth checks of the Drive Tuning fits (DRIVE-TUNING-SPEC §8 "Known truth on the simulator"): the
 // app's estimators (tuning/drive/{push,rrFits,estimators}.ts) run on the simulator's fixtures (tests/fixtures/drive,
 // written by FixtureGen from DrivePlant with known true values) and must recover those values. The §8 initial tolerances
 // are inPerTick 1%, kV 3%, kS 10%, track width 2%, offsets 0.25 in, braking a and b 10%, and max velocity 3%; the

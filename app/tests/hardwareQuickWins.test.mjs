@@ -2,7 +2,7 @@
 // card's velocity control (a timed run, or hold-to-run) in ticks/s with an RPM view (counts per revolution from the catalog motor picked on
 // the card, or typed for "Other"), Identify (a 0.3 s, 15% power nudge, or a ±0.02 servo wiggle and back), disabled with
 // the reason when it cannot run, Copy device report, and the one-line link to the Mechanisms page.  Nothing is sent in
-// competition mode (R704).  The pure helpers are tested directly; the page is bundled with esbuild into a fresh OS temp
+// competition mode.  The pure helpers are tested directly; the page is bundled with esbuild into a fresh OS temp
 // folder and rendered with react-dom/server, with a fake WebSocket for the robot.  Generic device names only.
 // Run: npm test
 import { test, before, after } from 'node:test';

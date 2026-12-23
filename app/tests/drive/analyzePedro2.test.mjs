@@ -1,7 +1,7 @@
 // Tests for the Pedro Pathing 2.x analysis branch and run-test entries (item 10 S46 with d2-p2's W10 report;
 // DRIVE-TUNING-SPEC §3.5, §3.11): VMAX gives xVelocity and yVelocity; DECEL gives the signed forward and lateral
 // zero-power accelerations through estimators.ts DecelMode 'pedro2'; PIDF_LOOP, PREDICTIVE_BRAKE, and CENTRIPETAL
-// report what they measured without a writable value until the 2.x library is checked (H3), and their TEST_INFO entries
+// report what they measured without a writable value until the 2.x library is checked, and their TEST_INFO entries
 // send the params DriveLoopTests reads.
 // Run: npm test
 import { test } from 'node:test';

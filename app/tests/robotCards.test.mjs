@@ -1,4 +1,4 @@
-// Default cards that must fit any robot (audit K26, K43, K44, K48): an arm-only robot, a tank robot, and a flywheel whose
+// Default cards that must fit any robot (audit K26): an arm-only robot, a tank robot, and a flywheel whose
 // name is not English but whose type the robot code declares.
 //   K26  the side panel starts closed while Fit to window is on, and a choice already made is kept
 //   K43  the notes name the mechanism that was found, and the PID tuner reads the robot's only mechanism

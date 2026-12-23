@@ -1,4 +1,4 @@
-// PathPlanner export converters (INTEROP-SPEC §6.7 and Q6, item 11 S6): exportSettings, exportPath, and exportNavgrid
+// PathPlanner export converters: exportSettings, exportPath, and exportNavgrid
 // (keep-outs inflated by the robot radius); driveMotorType is always one of PathPlanner's 8 names, picked by free speed
 // and stall torque from app/shared/motorCatalog.json and reported "approximated"; an export loads back through the S2
 // importer within the stated tolerance.  Kinetic's own synthetic inputs only.  Run: npm test.
@@ -324,7 +324,7 @@ test('navgrid: turned-off, one-alliance, and autonomous-only areas are reported'
   assert.equal(none.json.nodeSizeMeters, 0.1, 'default cell size');
 });
 
-// ------------------------------------------------------------------------------------------------ export plan (S7)
+// ------------------------------------------------------------------------------------------------ export plan
 
 const ALL = { sourceFieldSizeIn: S, originCorner: 'redAudience', settings: true, paths: true, navgrid: true };
 const sampledPath = (name, project) => ({ ...newPath(name, project), source: { tool: 'choreo', file: `${name}.traj`, sampled: true } });

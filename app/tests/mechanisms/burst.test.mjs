@@ -1,4 +1,4 @@
-// Flywheel tools (plan item 10 S26; MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5 "Counted versus fed"):
+// Flywheel tools (§4.5 "Counted versus fed"):
 // tuning/burst.ts on the simulator's known-truth flywheel fixtures (S21: BURST at 5, 20, and 50 ms, the feed jam, MAX
 // SPEED, and EXERCISE), then pages/mechanisms/FlywheelTools.tsx bundled with esbuild into a fresh OS temp folder and
 // rendered with react-dom/server (the five cards in order, the burst results card, Counted versus fed as icon plus

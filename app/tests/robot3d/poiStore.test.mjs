@@ -1,5 +1,5 @@
-// The 3D Field page's points of interest (item 8 plan S17): app/src/field/3d/poiStore.ts. Add, edit, delete, undo,
-// updatePoi (for the camera-pose helper, VISION V21), the checks that refuse a bad value, the localStorage round trip
+// The 3D Field page's points of interest: app/src/field/3d/poiStore.ts. Add, edit, delete, undo,
+// updatePoi (for the camera-pose helper), the checks that refuse a bad value, the localStorage round trip
 // per robot model, the robot3d.json export read back by shared/robot3d.ts's parser with the same POIs (and in the shape
 // of robot/test/fixtures/robot3d/robot3d.json, which KineticRobot's tests read), the export paths against
 // KineticRobot.java's constants, and the label ink in the light and dark themes with the real field/fieldView.ts

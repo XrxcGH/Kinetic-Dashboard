@@ -1,4 +1,4 @@
-// The New project dialog's audit seed (item 9 S15; app/src/pages/code/newProjectAuditSeed.dev.ts) and the wiring around
+// The New project dialog's audit seed (app/src/pages/code/newProjectAuditSeed.dev.ts) and the wiring around
 // it: the seed is loaded only in dev builds and registers only while the UI audit runs; a preview makes no native call
 // (every native call of the dialog is in LIVE_OPS, and each use of LIVE_OPS stops first in a preview); the Template
 // tab is the Project card's sixth tab; and the audit visits the dialog and the wrist.

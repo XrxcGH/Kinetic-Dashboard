@@ -1,4 +1,4 @@
-// Tests for OCTOQUAD (item 11 S43, D15c; DRIVE-TUNING-SPEC §3.5): the analysis of a synthetic result (each pod's
+// Tests for OCTOQUAD: the analysis of a synthetic result (each pod's
 // direction and ticks per inch from a push forward and a push to the left, through push.ts podPush), the Pedro 3 order
 // for the OctoQuad localizer (a real, optional step, no longer "later"), the Run step entry (a hand test), and the
 // pedro3 OctoQuadConfig targets still at phase 3, so the result is shown without a writable value.  Synthetic values

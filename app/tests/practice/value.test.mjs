@@ -1,4 +1,4 @@
-// Game value card math (item 10 S57, PRACTICE-MATCH-SPEC §4.13): bursts and cycles on synthetic launch times, the burst
+// Game value card math: bursts and cycles on synthetic launch times, the burst
 // gap edge, the possession cap, TELEOP-only cycles, points per cycle for each factor form, the projection, each
 // sensitivity row, and missing params.  Synthetic numbers only.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

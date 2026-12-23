@@ -1,4 +1,4 @@
-// Field colors as inputs and the shared scene (CONTROLLERS-SPEC 8.3, task T9a).  field/fieldView.ts, routeDraw.ts,
+// Field colors as inputs and the shared scene (task T9a).  field/fieldView.ts, routeDraw.ts,
 // fieldScene.ts, and the Field widget draw on a DOM canvas and cannot be loaded under node --test, so this test reads
 // their source: no live-theme read is left on the scene path (the extended grep of section 8.3), and every caller
 // passes its colors.  That the drawing did not change is checked in a browser: scripts/ui-audit/field-parity.mjs

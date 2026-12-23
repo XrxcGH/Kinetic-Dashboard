@@ -1,6 +1,6 @@
-// One battery rule set (1.9.13, audit M3, M8, M17, M23, L46, N1; plan Q2): robot/powerLimits.ts batteryLevel with
+// One battery rule set (1.9.13, audit M3): robot/powerLimits.ts batteryLevel with
 // hysteresis and a card's own limits, the under-load status, the one wording table (BATTERY_TEXT), the level tracker
-// the status bar, the Battery card, and Test Day share, and lib/format.ts legendDecimals (audit L43, L58; Q7d).
+// the status bar, the Battery card, and Test Day share, and lib/format.ts legendDecimals (audit L43).
 // Pure modules, loaded directly.  Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

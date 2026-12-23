@@ -1,4 +1,4 @@
-// Item 10 S55 (PRACTICE-MATCH-SPEC §4.14): the expansion check in the UI.  The Rules rows from autoRuleRows for each
+// The expansion check in the UI.  The Rules rows from autoRuleRows for each
 // envelopeCheck status, FieldProject.envelope filled by projectToField, field/envelopeDraw.ts's outline ops (each side,
 // both field frames, nothing unless "risk"), the Calibrate step's line and link, the Extensions section, the Issues
 // panel's envelope row, and the "risk of" wording (never "legal").  Every result comes from practice/legality.ts

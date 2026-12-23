@@ -1,4 +1,4 @@
-// Tests for src/tuning/drive/order.ts (DRIVE-TUNING-SPEC §3.4 test order and gating, §3.7 validation runs).
+// Tests for src/tuning/drive/order.ts (§3.7 validation runs).
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

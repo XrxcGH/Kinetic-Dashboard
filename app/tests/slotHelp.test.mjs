@@ -1,7 +1,7 @@
 // Unit tests for src/dashboard/slotHelp.ts, the words and snippets behind the default tabs' empty states and the
-// "Show me how" dialog (DEFAULT-TABS-SPEC §5, test U5).  Every slot and every bind has help; every snippet uses only
+// "Show me how" dialog (test U5).  Every slot and every bind has help; every snippet uses only
 // the Kinetic library's real API (checked against the Java source); the copy is American English; and every docs link
-// ("Open the guide") lands on a heading or an explicit <a id> that exists in docs/ (PARALLEL-SCHEDULE amendment 11).
+// ("Open the guide") lands on a heading or an explicit <a id> that exists in docs/.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

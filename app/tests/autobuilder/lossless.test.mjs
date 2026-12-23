@@ -1,4 +1,4 @@
-// kinetic.project.json is lossless (MECHANISM-TOOLS-SPEC T2, item 7 S3): unknown keys at the top level, in robot, in each
+// kinetic.project.json is lossless: unknown keys at the top level, in robot, in each
 // mechanism (and its opaque kinetic object), and in controller survive parse and save; robot.strafeMultiplier,
 // robot.provenance, and controller.feedforward.units round-trip; old files save exactly as before.  The Java mirror is
 // robot/test/com/kinetic/auto/KineticModelTest.java on the same shared fixture.  Run: npm test.

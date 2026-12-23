@@ -1,4 +1,4 @@
-// Step metrics (plan item 10 S28; MECHANISM-TOOLS-SPEC §4.6.2): the new optional StepStats fields (10-to-90% rise time,
+// Step metrics: the new optional StepStats fields (10-to-90% rise time,
 // dead time, peak time, settling time to 2% and 5%, ITAE, and the per-cycle table for repeated steps) against analytic
 // first-order (with dead time) and second-order (underdamped) responses, with the existing fields keeping their meaning.
 // Run: npm test

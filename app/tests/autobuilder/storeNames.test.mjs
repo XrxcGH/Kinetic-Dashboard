@@ -1,5 +1,5 @@
 // Auto Builder store (src/autobuilder/store.ts): uniqueName keeps "Name N" a valid name when the base is long (names are
-// at most 64 characters, model.ts isValidName), and a read-only sampled path (item 11 plan C2, S5) refuses edits except
+// at most 64 characters, model.ts isValidName), and a read-only sampled path refuses edits except
 // a folder move, "Make editable (re-fit)", and a whole-document replace (the robot's copy, a draft).
 // Run: npm test
 //

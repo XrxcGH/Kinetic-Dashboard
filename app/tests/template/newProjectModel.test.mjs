@@ -1,4 +1,4 @@
-// The New project dialog's model (item 9 S15; app/src/pages/code/newProjectModel.ts): the defaults from Settings (a
+// The New project dialog's model (app/src/pages/code/newProjectModel.ts): the defaults from Settings (a
 // 6-digit team number is kept and shows the template's 1-to-5-digit problem), the folder name that follows the robot
 // name and team number until it is typed, the request template.create takes, the inline problems in the main
 // process's own sentences (checkTemplateRequest), the "What Kinetic will do" list, and the success view's actions and
@@ -198,7 +198,7 @@ test('the renderer’s template-missing and target-not-empty sentences are the m
   assert.match(read('src/pages/code/NewProjectDialog.tsx'), /<Callout kind="info">\{TEMPLATE_MISSING_TEXT\}<\/Callout>/);
 });
 
-// ------------------------------------------------------------------------------------------------ the drive (FB-L7)
+// ------------------------------------------------------------------------------------------------ the drive
 
 /** Drive choices as template.info reads them (generic kit names). */
 const DRIVE = {

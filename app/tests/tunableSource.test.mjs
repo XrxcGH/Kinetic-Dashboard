@@ -1,4 +1,4 @@
-// Unit tests for the tunable source badge helpers in src/components/tunables/tunableMeta.ts (INTEROP-SPEC §6.4): the
+// Unit tests for the tunable source badge helpers in src/components/tunables/tunableMeta.ts: the
 // field's `source` key becomes "Kinetic", "FTC Dashboard @Config", or "Panels @Configurable", and only a field from an
 // FTC Dashboard @Config class gets the note "Also editable in FTC Dashboard. The last change wins."
 // Also checks that the Tunables page, the editor, and the OpMode runner use them, so the badge and "then TeleOp" line

@@ -1,4 +1,4 @@
-// Calibration check view tests (VISION-TOOLS-SPEC §4.6 and V28; item 11 plan S34): the pure parts in
+// Calibration check view tests: the pure parts in
 // src/pages/vision/calibrationCheckModel.ts.  The words for every check and status, the typed boxes read into the
 // math's options, a synthetic SDK file with several entries picked one at a time, Kinetic's calls from the S33 review
 // (only unusable values fail; the principal point past 5% of the width or height, and every other problem, warns), and
