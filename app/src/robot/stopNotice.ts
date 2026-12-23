@@ -15,8 +15,8 @@ import { notify } from '../components/toast';
 export const STOP_CONFIRM_MS = 1500;
 /** An OpMode that goes on this long after the robot accepted STOP did not stop (the SDK gives it about a second). */
 export const STOP_EFFECT_MS = 2000;
-/** How long "is active now, so the automatic STOP ... did not stop it" stays: nobody has to act on it. */
-const OTHER_RUN_MS = 12_000;
+/** How long a message about an automatic STOP stays when the robot is safe. */
+const READ_MS = 12_000;
 
 /** Closes the message that is up, if any, and what it says. */
 let closeNotice: (() => void) | null = null;
@@ -68,6 +68,11 @@ export function showStopNotice(text: string, title = 'STOP not confirmed'): void
   say(title, `${text} Press STOP on the Driver Station now.`);
 }
 
+/** A pause of the connection ended an INIT or START that somebody just pressed: they see nothing else of it. */
+export function showPausedStart(action: 'init' | 'start'): void {
+  notify(`The connection paused after ${action.toUpperCase()}, so Kinetic sent STOP too. Press INIT again.`, 'warn', { timeoutMs: READ_MS, once: true });
+}
+
 /** The robot reported an OpMode state (`idle`: nothing runs), which can end what the STOP message says. */
 export function noteOpModeState(idle: boolean, ts: number): void {
   if (idle || (stillTs != null && ts !== stillTs)) clearStopNotice();
@@ -101,7 +106,7 @@ export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: (
           other === run?.name
             ? `${other} was started again, so the automatic STOP for its last run did not stop it.`
             : `${other} is active now, so the automatic STOP for ${run?.name} did not stop it.`;
-        notify(text, 'info', { timeoutMs: OTHER_RUN_MS, once: true });
+        notify(text, 'info', { timeoutMs: READ_MS, once: true });
         return;
       }
       if (stillTs == null) clearStopNotice();

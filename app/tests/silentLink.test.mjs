@@ -1186,6 +1186,69 @@ for (const [what, ms] of [['a link that comes back', 4000], ['a link that Kineti
   }
 }
 
+const paused = () => M.toasts.filter((t) => /paused/.test(t.text));
+
+test('the page says why an INIT or START ended at once after a pause, on the same link and after a reconnect', async () => {
+  for (const action of ['init', 'start']) {
+    await pressInDeadLink(action);
+    await run(4000);
+    assert.deepEqual(paused(), [], 'not before the STOP worked');
+    robot.thaw();
+    await settle();
+    assert.deepEqual(paused().map((t) => t.text), [`The connection paused after ${action.toUpperCase()}, so Kinetic sent STOP too. Press INIT again.`]);
+    assert.equal(paused()[0].timeoutMs >= 10_000, true, 'long enough to read');
+    st().disconnect();
+    M.toasts.length = 0;
+    robot = newRobot();
+  }
+
+  await pressInDeadLink();
+  await run(9000);
+  await back(op('RUNNING', clock, 'Drive'));
+  assert.deepEqual(paused(), [], 'the STOP is on its way');
+  await run(500);
+  last().say(op('STOPPED', clock));
+  await settle();
+  assert.equal(paused().length, 1);
+  last().say(op('RUNNING', clock, 'Drive'));
+  last().say(op('STOPPED', clock));
+  assert.equal(paused().length, 1, 'once');
+});
+
+test('no pause message when the robot refused the late START itself, ignored the STOP, or after Disconnect', async () => {
+  const got = robot.got.bind(robot);
+  robot.got = (sock, m) => {
+    if (m.action === 'start') sock.say({ t: 'result', re: m.req, ok: false, error: 'START arrived 4.0 s late, so the robot ignored it. Press INIT again.' });
+    else got(sock, m);
+  };
+  await pressInDeadLink();
+  await run(4000);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(paused(), []);
+  st().disconnect();
+
+  robot = newRobot();
+  robot.otherRun = 'Left auto';
+  await pressInDeadLink();
+  await run(4000);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(paused(), []);
+  st().disconnect();
+
+  robot = newRobot();
+  await pressInDeadLink();
+  await run(4000);
+  st().disconnect();
+  robot.thaw();
+  st().connect(HOST, 5810);
+  last().open();
+  last().say(op('STOPPED', clock));
+  await run(200);
+  assert.deepEqual(paused(), []);
+});
+
 test('Disconnect, another address, or competition mode right after a START that got no answer: the STOP goes out before the link closes', async () => {
   for (const leave of [() => st().disconnect(), () => st().connect('other.test', 5810), () => st().setCompetitionLocal(true)]) {
     robot = newRobot();
