@@ -280,7 +280,7 @@ test('"Start in 5 s" sends nothing before 0, stops on every input and at the per
   assert.match(host, /autoPeriodOver\(elapsed, t\.autoS\)/);
   assert.match(host, /const autoS = useSeasonTiming\(\)\.autoS;/);
   assert.doesNotMatch(host, /\b30\b/, 'the period comes from the season pack');
-  assert.match(host, /if \(liveRun\(timedRef\.current\)\) void useRobot\.getState\(\)\.opMode\('stop'\);/, 'unmount sends STOP');
+  assert.match(host, /if \(!stopInFlight\.current\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
   assert.doesNotMatch(read('src/components/OpModeRunner.tsx'), /AutoCountdown/, 'the runner is not edited');
   const panel = read('src/pages/testday/LivePanel.tsx');
   assert.match(panel, /\{active && state\?\.state === 'INIT' && <StartIn5 op=\{op\} small \/>\}/);
