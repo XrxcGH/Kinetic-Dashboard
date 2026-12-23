@@ -34,7 +34,7 @@ npm run dev
 
 ## 2. Put the Kinetic library in your robot code (once)
 
-Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build and deploy once.
+Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build once while the laptop still has internet, because the first build downloads parts and the robot's Wi-Fi has no internet. You install that build on the robot in the next step.
 
 No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it, and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
 
@@ -45,8 +45,9 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 ## 3. Connect
 
 1. Turn the robot on and wait for the Control Hub's Wi-Fi.
-2. Join the robot's Wi-Fi network on the laptop (the same network the Driver Station uses).
-3. Open Kinetic. It connects to `192.168.43.1` by itself, on port 5810 (or 5812, which the robot uses when 5810 is taken or NextFTC needs it); the dot in the connection bar (the row under Kinetic's title bar) turns **green** with the latency in ms beside the robot's name, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)**.
+2. Join the robot's Wi-Fi network on the laptop (the same network the Driver Station uses). A new Control Hub's network name starts with **FTC-**, and its password is `password`. If your team changed them, **Program & Manage** in the Driver Station's menu shows both.
+3. The first time, install your build: on **Code & Deploy**, open **Deploy** and press **Install last build**. A USB cable to the Control Hub works too, without joining its Wi-Fi.
+4. Kinetic connects to `192.168.43.1` by itself, on port 5810 (or 5812, which the robot uses when 5810 is taken or NextFTC needs it); the dot in the connection bar (the row under Kinetic's title bar) turns **green** with the latency in ms beside the robot's name, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)**.
 
 | Robot controller | Address |
 |---|---|
