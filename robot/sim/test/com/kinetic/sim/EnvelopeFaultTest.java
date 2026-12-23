@@ -21,7 +21,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The expansion envelope demo (plan item 10 S56, PRACTICE-MATCH-SPEC §4.14): the mechanisms profile's lift keeps its
+ * The expansion envelope demo: the mechanisms profile's lift keeps its
  * normal upper hard stop below the 29 in expansion height, {@code --fault envelope} moves it past 29 in, only then can
  * the lift travel past 29 in, an unknown fault name is ignored, and the simulator's example project parses with its
  * envelope block (a typed lift and arm that stay inside the box). Run after {@link LegacyTopicsTest} (it publishes the

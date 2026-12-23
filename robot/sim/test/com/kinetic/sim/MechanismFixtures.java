@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * FixtureGen's mechanism section (plan item 7a S3; MECHANISM-TOOLS-SPEC §5.4, §7 "Fixtures"): the real mechanism tests
+ * FixtureGen's mechanism section: the real mechanism tests
  * (HOLD_PROBE, RAMP, STEP) run end to end through {@link SimTuneIO} and {@code KineticTestRunner.forMechanism} on
  * plants with known gains, written as {@code lift-*.json}, {@code arm-*.json}, and {@code flywheel-*.json} with the
  * plant's true values, the test's params, the sample table exactly as {@code testSamples} sent it, and the
@@ -39,11 +39,11 @@ import java.util.Random;
  * faulted runs ({@code encoder-dead}, {@code reversed-encoder}) are data the app must refuse. Synthetic: no team data;
  * the same seed writes the same files.
  *
- * <p>Phase 2 (plan item 10 S21): the flywheel tools' runs on a physics launcher (a {@link SimpleMotorPlant} on the
+ * <p>The flywheel tools' runs on a physics launcher (a {@link SimpleMotorPlant} on the
  * synthetic bare motor): a first-order STEP held to steady speed, MAX_SPEED, COAST, EXERCISE, and BURST with game pieces
  * ({@link FlywheelLoad.Plant}, fed by a feeder motor through {@link SimTuneIO.Loads}) at every loop period plus one with
  * a feed jam; and Measure automatically's runs on the KvKa lift and arm in both directions, back to back on one bench
- * the way the panel runs them (§4.4.1: the quasistatic RAMP forward and reverse, then STEP forward, then STEP in
+ * the way the panel runs them (the quasistatic RAMP forward and reverse, then STEP forward, then STEP in
  * reverse).
  *
  * <p>{@link Bench} is also what the fault-matrix and homing tests drive a mechanism with.
@@ -449,7 +449,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
     // ------------------------------------------------------------------------------------------------ the launcher
 
     /**
-     * The launcher's truth (Phase 2): a heavier wheel than {@link #physicsFlywheel}'s, the same as the simulator's
+     * The launcher's truth: a heavier wheel than {@link #physicsFlywheel}'s, the same as the simulator's
      * mechanisms profile (kg·m² and N·m·s per radian at the wheel shaft), so a game piece dips it by about a sixth.
      */
     static final double LAUNCHER_INERTIA = 2.5e-4, LAUNCHER_VISCOUS = 1e-5;
@@ -567,7 +567,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
     }
 
     /**
-     * Measure automatically on {@code m}, as the panel runs it (§4.4.1), back to back on one bench: the quasistatic RAMP
+     * Measure automatically on {@code m}, as the panel runs it, back to back on one bench: the quasistatic RAMP
      * forward and reverse at {@code voltsPerS}, then STEP forward at {@code stepVolts} for {@code stepS}, then the same
      * STEP in reverse from where the forward step left it (it ends early near the lower soft limit).
      */
@@ -627,7 +627,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
         out.add(new Spec("flywheel-ramp-wrap-" + ms(BASE_DT), "RAMP", "wrap", kvkaFlywheel(8192), none, BASE_DT, j,
                 SimFaults.VELOCITY_WRAP));
         out.add(new Spec("flywheel-ramp-motor-" + ms(BASE_DT), "RAMP", "physics", physicsFlywheel(), none, BASE_DT, j));
-        // Phase 2 (item 10 S21). The launcher: a first-order STEP held to steady speed (about five time constants),
+        // The launcher: a first-order STEP held to steady speed (about five time constants),
         // MAX_SPEED, COAST, and EXERCISE; BURST with game pieces at every loop period, and one with a feed jam
         out.add(new Spec("flywheel-step-first-order-" + ms(BASE_DT), "STEP", "physics", launcher(null),
                 step(4, 5, 1), BASE_DT, j));

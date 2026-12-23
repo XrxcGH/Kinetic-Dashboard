@@ -14,7 +14,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Bare {@code name: number} telemetry lines (INTEROP-SPEC §4.6, item 10 S8), through the pure helper
+ * Bare {@code name: number} telemetry lines, through the pure helper
  * {@link TelemetryLines} that {@code ftc/KineticTelemetry} uses: what matches, what does not, the 64-name cap with its
  * one notice, and no allocation for a name already seen.
  */

@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Speed, coasting, and braking tests (DRIVE-TUNING-SPEC §3.5, Pedro 3 Foresight order): VMAX, DECEL, HEADING_BRAKE,
+ * Speed, coasting, and braking tests (Pedro 3 Foresight order): VMAX, DECEL, HEADING_BRAKE,
  * HEADING_ID, BRAKE, and TRANSLATIONAL_ID. Every phase has its own time cap, so no loop waits on a speed that may
  * never come; the geofence (distance + 24 in, 48 in of cross-drift) runs every loop. Multi-trial tests add a
  * {@code trial} column. The app computes the written values (last-10 mean, finite differences, first-order ID, and
- * the through-origin quadratics). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5 Phase C) the full-power tests
+ * the through-origin quadratics). In a solo run ({@code params.run}) the full-power tests
  * (VMAX, DECEL, HEADING_BRAKE, and BRAKE) wait for a person's A before every trial
  * ({@link DriveTests.Proc#gateTrial(String)}). Package-private.
  */

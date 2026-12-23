@@ -22,7 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The simulator with --season (plan item 10 S52): the demo robot's autonomous route stops at the pack's AUTO seconds,
+ * The simulator with --season: the demo robot's autonomous route stops at the pack's AUTO seconds,
  * the four topics carry their roles and meta (Sim/Score/Tips, Sim/Score/CellCount, Shooter/Shots with launchCount, and
  * Sim/Held), their values follow the model, the run is the same for one --seed, and the Kinetic Auto robot logs once
  * per auto when its intake would go over the possession max. The topic registry is one per JVM, so the launchCount

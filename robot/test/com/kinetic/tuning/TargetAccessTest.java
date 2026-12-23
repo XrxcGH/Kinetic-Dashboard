@@ -24,7 +24,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** TargetAccess and FollowerBridge on synthetic team-shaped classes (DRIVE-TUNING-SPEC §4.3, §8 Library row). */
+/** TargetAccess and FollowerBridge on synthetic team-shaped classes. */
 public class TargetAccessTest {
     static final String C = "com.kinetic.tuning.fakes.TeamConstants";
     static final double E = 1e-12;

@@ -2,8 +2,8 @@ package org.opencv.core;
 
 /**
  * Test fake of OpenCV's {@code org.opencv.core.Scalar} (the members Kinetic's tunables touch, as OpenCV's released Java
- * API declares them). It sits under the real package path because Kinetic recognizes the class by its name (item 7c
- * C12). Kinetic itself never imports OpenCV. Not compiled by run-tests.ps1: TunablesOpenCvTest compiles it.
+ * API declares them). It sits under the real package path because Kinetic recognizes the class by its name
+ * Kinetic itself never imports OpenCV. Not compiled by run-tests.ps1: TunablesOpenCvTest compiles it.
  */
 public class Scalar {
 

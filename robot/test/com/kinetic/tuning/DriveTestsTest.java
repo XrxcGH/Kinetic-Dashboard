@@ -22,7 +22,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The drive test state machines on an ideal fake drive (DRIVE-TUNING-SPEC §3.5, §8 Library row, §9): power patterns,
+ * The drive test state machines on an ideal fake drive: power patterns,
  * zero-power modes, time caps, the geofence, NaN refusals, restore, and a PowerGuard trip.
  */
 public class DriveTestsTest {
@@ -674,7 +674,7 @@ public class DriveTestsTest {
     }
 
     /**
-     * The runner's power-guard hook in miniature (DIAGNOSTICS-SPEC §3.4, as KineticTestRunner wires it): every 5th loop
+     * The runner's power-guard hook in miniature (as KineticTestRunner wires it): every 5th loop
      * feed the guard; a trip stops the procedure through stopOutputs and reports the fault.
      */
     @Test

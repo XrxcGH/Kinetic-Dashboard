@@ -33,7 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * per call, up to {@value #MAX_OBJECT_DEPTH} levels, through its public non-static non-final fields: the object becomes
  * the group {@code Owner.FIELD} and each leaf a field ({@code MecanumDrive.PARAMS.inPerTick}). Cycles and arrays of
  * objects are skipped, and the object reference is re-read on every read and write, so a reassigned object is followed
- * (INTEROP-SPEC §4.5). {@link #registerField} adds one field at a time (static or on an instance) with a source;
+ * {@link #registerField} adds one field at a time (static or on an instance) with a source;
  * every registration path dedupes by field plus the object that holds it, so a field reached twice is registered once.
  *
  * <p>Fields and classes may carry {@link KineticTunable}: its label, units, range, step, description, role, and
@@ -42,7 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>An OpenCV {@code Scalar} field is published as {@code double[]} and a {@code Rect} as {@code int[]} (x, y, width,
  * height), both with {@code fixedLength} 4; they are recognized by class name (Kinetic never depends on OpenCV), and a
- * write replaces the field's object (VISION-TOOLS-SPEC §3.7). A final 1-D array field ({@code public static final
+ * write replaces the field's object. A final 1-D array field ({@code public static final
  * double[] LOWER = {0, 0, 0};}) is published with {@code fixedLength} equal to its length: a final field keeps its array
  * object, so a write lands in place and a value of another length is refused.
  */
@@ -333,7 +333,7 @@ public final class Tunables {
         core.onTunablesChanged();
     }
 
-    // --- i2-tun2 --- annotation discovery: FTC Dashboard @Config classes (INTEROP-SPEC §4.5)
+    // annotation discovery: FTC Dashboard @Config classes
 
     /** FTC Dashboard's {@code @Config} annotation, matched by name (Kinetic never depends on FTC Dashboard). */
     public static final String FTC_DASHBOARD_CONFIG = "com.acmerobotics.dashboard.config.Config";
@@ -542,9 +542,8 @@ public final class Tunables {
         String s = c.getSimpleName();
         return s == null || s.isEmpty() ? groupName(c, c) : s;
     }
-    // --- end i2-tun2 ---
 
-    // --- i2-tun3 --- after-write hook (INTEROP-SPEC §4.6): lets an adapter refresh another tool's view of a value
+    // after-write hook: lets an adapter refresh another tool's view of a value
 
     /**
      * Told after Kinetic writes a tunable's value at the app's request (a set or a revert), so an adapter can refresh
@@ -595,7 +594,6 @@ public final class Tunables {
             }
         }
     }
-    // --- end i2-tun3 ---
 
     private void walk(Class<?> c, Class<?> top) {
         if (c.isEnum() || c.isAnnotation() || c.isAnonymousClass() || c.isLocalClass() || c.isSynthetic()) return;
@@ -879,16 +877,15 @@ public final class Tunables {
         if (t == String[].class) return "string[]";
         if (t == double[][].class) return "double[][]";
         if (t == int[][].class) return "int[][]";
-        // --- v2-ocv --- OpenCV Scalar and Rect, by class name, before the platform skip of isPlainClass (C10)
+        // OpenCV Scalar and Rect, by class name, before the platform skip of isPlainClass
         String n = t.getName();
         if (OPENCV_SCALAR.equals(n)) return "double[]";
         if (OPENCV_RECT.equals(n)) return "int[]";
-        // --- end v2-ocv ---
         if (isPlainClass(t)) return OBJECT;
         return null;
     }
 
-    // --- v2-ocv --- OpenCV Scalar and Rect tunables (VISION-TOOLS-SPEC §3.7): edited as fixed-length arrays
+    // OpenCV Scalar and Rect tunables: edited as fixed-length arrays
     /** OpenCV's {@code Scalar}, matched by name (Kinetic never depends on OpenCV): edited as its {@code val}. */
     static final String OPENCV_SCALAR = "org.opencv.core.Scalar";
     /** OpenCV's {@code Rect}, matched by name: edited as {@code int[]} x, y, width, and height. */
@@ -970,7 +967,6 @@ public final class Tunables {
             throw new IllegalArgumentException("Cannot write " + id + ": " + ex);
         }
     }
-    // --- end v2-ocv ---
 
     /**
      * True for a class whose public fields can be walked as a nested group: not a primitive, array, enum, interface,
@@ -1042,7 +1038,7 @@ public final class Tunables {
     /** The first number in v (a number or a nested array of numbers) outside [min, max], formatted; null if none. */
     static String firstOutside(Object v, double min, double max) {
         if (v == null) return null;
-        if (fixedLength(v.getClass()) > 0) return firstOutside(openCvToArray(v), min, max); // v2-ocv
+        if (fixedLength(v.getClass()) > 0) return firstOutside(openCvToArray(v), min, max);
         if (v instanceof Number) {
             double d = ((Number) v).doubleValue();
             return d < min || d > max ? fmt(d) : null;
@@ -1100,7 +1096,7 @@ public final class Tunables {
     }
 
     static Object deepCopy(Object v) {
-        if (v != null && fixedLength(v.getClass()) > 0) return openCvToArray(v); // v2-ocv: as its array
+        if (v != null && fixedLength(v.getClass()) > 0) return openCvToArray(v); // as its array
         if (v == null || !v.getClass().isArray()) return v;
         int n = Array.getLength(v);
         Object out = Array.newInstance(v.getClass().getComponentType(), n);
@@ -1212,8 +1208,8 @@ public final class Tunables {
                 "type", e.type, "value", new Json.Raw(curJson), "defaultValue", new Json.Raw(e.defaultJson),
                 "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson), "source", e.source);
         if (e.enumValues != null) m.put("enumValues", e.enumValues);
-        int fixed = fixedLength(e.field.getType()); // v2-ocv
-        if (fixed == 0) fixed = finalArrayLength(e); // v2-fcard: a final 1-D array keeps its length
+        int fixed = fixedLength(e.field.getType());
+        if (fixed == 0) fixed = finalArrayLength(e); // a final 1-D array keeps its length
         if (fixed > 0) m.put("fixedLength", fixed);
         if (e.readOnly) {
             m.put("readOnly", true);
@@ -1261,7 +1257,7 @@ public final class Tunables {
             newValue = currentValue(e);
         }
         core.onTunableChanged(id, newValue);
-        afterWrite(id); // i2-tun3
+        afterWrite(id);
     }
 
     private void applyLocked(Entry e, Object jsonValue) {
@@ -1345,7 +1341,7 @@ public final class Tunables {
             }
             throw new IllegalArgumentException(id + " needs one of " + names + ", not " + describe(v));
         }
-        if (fixedLength(t) > 0) return openCvFromJson(t, v, id); // v2-ocv: a new Scalar or Rect
+        if (fixedLength(t) > 0) return openCvFromJson(t, v, id); // a new Scalar or Rect
         if (t.isArray()) {
             if (!(v instanceof List)) throw new IllegalArgumentException(id + " needs an array, not " + describe(v));
             List<Object> l = (List<Object>) v;
@@ -1465,7 +1461,7 @@ public final class Tunables {
         }
         for (String id : changed) {
             core.onTunableChanged(id, get(id));
-            afterWrite(id); // i2-tun3
+            afterWrite(id);
         }
         return changed;
     }

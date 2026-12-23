@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Phase 2 drive tests for Pedro Pathing 2.x (DRIVE-TUNING-SPEC §3.5, §3.11): PREDICTIVE_BRAKE (Kinetic drives the
+ * Drive tests for Pedro Pathing 2.x: PREDICTIVE_BRAKE (Kinetic drives the
  * motors), and PIDF_LOOP and CENTRIPETAL (the team's own 2.x follower drives them). Fitting happens in the app; these
  * procedures drive, guard, and stream. Package-private.
  *

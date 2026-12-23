@@ -16,7 +16,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Kinetic.tuning (SOLO-TESTING-SPEC §5 Phase C, decision S3): maxPower's 0.1 to 1.0 range (clamped), the
+ * Kinetic.tuning: maxPower's 0.1 to 1.0 range (clamped), the
  * Kinetic default cap of 0.6 and its INIT line, TuneLimits applying min(cap, teamMax), and requireHold in
  * hello.features.soloRun.
  */

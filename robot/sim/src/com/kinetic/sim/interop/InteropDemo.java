@@ -14,8 +14,7 @@ import java.util.List;
 
 /**
  * The simulator's {@code --interop-demo}: synthetic stand-ins for other FTC libraries, driven through the real
- * {@code com.kinetic.adapt} adapters, so the app shows their overlays, gains, and command events with no robot
- * (INTEROP-SPEC §7).
+ * {@code com.kinetic.adapt} adapters, so the app shows their overlays, gains, and command events with no robot.
  *
  * <p>Each library is one optional part class in this package ({@link #PARTS}), loaded by name, with
  * {@code public static void start()} and {@code public static void loop(double tS)}. A part that is not compiled in is

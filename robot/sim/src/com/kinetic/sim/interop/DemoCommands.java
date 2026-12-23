@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The simulator's foreign named commands part of {@code --interop-demo} (item 10 S12): two FTCLib-shaped commands
+ * The simulator's foreign named commands part of {@code --interop-demo}: two FTCLib-shaped commands
  * registered the way a team using FTCLib or SolversLib would, one in direct mode
  * ({@link KineticNamedCommands#registerForeign}, through a supplier, so each run gets a fresh command) and one in
  * proxy mode ({@link KineticNamedCommands#registerForeignScheduled}, run by a small scheduler this part runs every

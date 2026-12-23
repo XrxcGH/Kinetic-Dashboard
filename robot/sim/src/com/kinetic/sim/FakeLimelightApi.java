@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The simulator's fake Limelight REST server (VISION plan S9): the endpoints Kinetic's Limelight proxy allows, on
+ * The simulator's fake Limelight REST server: the endpoints Kinetic's Limelight proxy allows, on
  * 127.0.0.1 and an ephemeral port (so simulators started side by side never collide). {@link KineticSim} points a
  * {@link com.kinetic.core.LimelightApi} at it, so the app reaches it through Kinetic's port at
  * {@code /limelight/api/<path>}, as it reaches a real Limelight 3A on a robot.

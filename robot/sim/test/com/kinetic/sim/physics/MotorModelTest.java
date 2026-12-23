@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** MotorModel physics identities and the motor catalog loader (MECHANISM-TOOLS-SPEC §3.9, §5.1). */
+/** MotorModel physics identities and the motor catalog loader. */
 public class MotorModelTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();

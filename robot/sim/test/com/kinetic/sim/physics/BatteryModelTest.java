@@ -7,7 +7,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** BatteryModel: terminal volts, extra sag, the DIAGNOSTICS-SPEC §5 hub input, and coupling to motors. */
+/** BatteryModel: terminal volts, extra sag, the hub input, and coupling to motors. */
 public class BatteryModelTest {
     @Test
     public void terminalVoltsDropWithCurrent() {

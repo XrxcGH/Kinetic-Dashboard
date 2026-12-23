@@ -11,7 +11,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * {@link FlywheelLoad} (plan item 10 S20, MECHANISM-TOOLS-SPEC §5.1): the per-ball energy and momentum exchange (the ball
+ * {@link FlywheelLoad}: the per-ball energy and momentum exchange (the ball
  * gains the efficiency times the energy the wheel gives up, leaves at the contact speed, and never speeds the wheel up),
  * the efficiency capped at 0.5, the feed-in speed, plain-language refusals, and the load in a plant: balls queue, each
  * takes its momentum out of the wheel over the contact time, and {@code feedJam} keeps all but the first in the feeder.

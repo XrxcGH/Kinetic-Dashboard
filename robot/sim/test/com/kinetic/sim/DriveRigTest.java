@@ -23,7 +23,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The {@code --profile drive} rig (plan item 7 S9): the OpMode it lists, the TestHandler it is, the hand pushes, the
+ * The {@code --profile drive} rig: the OpMode it lists, the TestHandler it is, the hand pushes, the
  * simFault handler, and testRebuild, testApply, and testRead on the compiled fake team classes (Pedro Pathing 3 and
  * Road Runner 1.0 shaped).
  */

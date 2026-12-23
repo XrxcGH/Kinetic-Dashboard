@@ -2,13 +2,13 @@
 package com.kinetic.sim.physics;
 
 /**
- * One simulated motor port (MECHANISM-TOOLS-SPEC §5.1, "SimMotor run mode"): the run mode, direction, and zero-power
+ * One simulated motor port ("SimMotor run mode"): the run mode, direction, and zero-power
  * behavior team code would set on a {@code DcMotorEx}, the power command, and the hub's encoder reading for the motor
  * plugged into the port. A plant ({@link SimpleMotorPlant} and its subclasses) owns the physics: it reads
  * {@link #drivePower()}, {@link #direction()}, and {@link #zeroPowerBehavior()}, turns the motor shaft, and feeds the
  * encoder.
  *
- * <p>Run modes (D11): RUN_WITHOUT_ENCODER drives the motor at power times the simulated battery volts. RUN_USING_ENCODER
+ * <p>Run modes: RUN_WITHOUT_ENCODER drives the motor at power times the simulated battery volts. RUN_USING_ENCODER
  * and RUN_TO_POSITION can be set (team code often leaves a motor in one, and a test's restore puts it back) but are not
  * simulated: the hub's built-in controllers have unmeasured units and loop rate, so {@link #setPower} refuses a non-zero
  * power in those modes with the plain message {@link #refusal()} returns, and the motor stays stopped.

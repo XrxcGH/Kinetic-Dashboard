@@ -26,7 +26,7 @@ import static org.junit.Assume.assumeNotNull;
  * back-drives, rest 45 degrees below horizontal), run through the rig's runner as {@code --profile mechanisms} runs it,
  * with the app's motor catalog (app/shared/motorCatalog.json, as run-sim passes it; skipped when it is not found). With
  * the calibration's own soft limits or limits typed in degrees, and with or without a kG, every check passes cleanly:
- * at the lower soft limit the arm holds its gravity volts instead of sinking on at zero power (plan item 7a L3 fix; the
+ * at the lower soft limit the arm holds its gravity volts instead of sinking on at zero power (the
  * Soft limits check used to warn about 30 ticks past the limit).
  */
 public class MechanismProfileArmChecksTest {

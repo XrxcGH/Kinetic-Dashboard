@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Homing on the physics lift (plan item 7a S3, T19 sim proof; MECHANISM-TOOLS-SPEC §3 L3 stall-homing contract): the
+ * Homing on the physics lift (the stall-homing contract): the
  * CHECKS Homing check, run through {@link SimTuneIO} on an {@link ElevatorPlant}, drives toward the bottom at
  * {@link MechanismTests#HOME_VOLTS} until the velocity stays within {@link MechanismTests#HOME_STALL_TPS} for
  * {@link MechanismTests#HOME_STALL_S} (stall homing) or the limit switch reads pressed, and gives up after

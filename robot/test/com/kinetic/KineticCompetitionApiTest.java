@@ -71,11 +71,9 @@ public class KineticCompetitionApiTest {
         Kinetic.field("C/draw").send();
         Kinetic.mechanism("CMech").setpoint(1).measured(2).send();
         Kinetic.vision("CCam").valid(true).send();
-        // --- v1-lib ---
         Kinetic.vision("CCam").stdDevs(1, 1, 0.1).captureAgeMs(20).pipeline(1).cluster("C", 50).imageSize(640, 480)
                 .detection(1, 2, 3, 4, 5, 6, 7, 8).detectionRobotPose(1, 2, 3).box(1, 2, 3, 4, 5)
                 .robotPoseAlt(1, 2, 3).frame("ftc").send();
-        // --- end v1-lib ---
         Kinetic.odometry("COdo").pose(1, 2, 3).send();
         Kinetic.drive("CDrive").wheels(1, 1, 1, 1).send();
         Kinetic.motor("CMotor", new KineticBuildersTest.FakeMotorEx());
@@ -124,7 +122,6 @@ public class KineticCompetitionApiTest {
         assertNull(store().get("C/d"));
     }
 
-    // --- v1-lib ---
     private static void visionLoop(KineticVision v) {
         v.valid(true).target(1, 2, 3).stdDevs(2, 2, 0.1).captureAgeMs(35).pipeline(1).cluster("Cluster", 75)
                 .imageSize(640, 480).robotPose(10, 20, 0.5).robotPoseAlt(11, 21, 0.6);
@@ -158,7 +155,6 @@ public class KineticCompetitionApiTest {
         assertTrue("50 000 competition vision loops allocated " + used + " bytes", used < 1024);
         assertEquals(0, store().size());
     }
-    // --- end v1-lib ---
 
     @Test
     public void ftcLibMotorPublishesNothing() {

@@ -23,7 +23,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The vision fixtures (item 7c S21): the files match the generator byte for byte, the streams are well formed, every
+ * The vision fixtures: the files match the generator byte for byte, the streams are well formed, every
  * decision has a fixture, and every frame's intent holds under its fixture's gates (a frame built for one reason
  * fails that gate by a margin and passes every other gate by a margin, so the estimator's gate order never matters).
  */

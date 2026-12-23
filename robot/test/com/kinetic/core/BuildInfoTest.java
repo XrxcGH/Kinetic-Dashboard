@@ -36,7 +36,7 @@ public class BuildInfoTest {
         assertEquals("laptop", b.get("host"));
     }
 
-    // --- i3-prov (R35, QB-F16): the Driver Station line for a dirty build ---
+    // the Driver Station line for a dirty build
 
     private static String notice(final String json) {
         KineticCore core = new KineticCore();

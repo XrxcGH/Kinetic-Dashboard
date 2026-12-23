@@ -28,7 +28,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code KineticPanels.configurables()} (INTEROP-SPEC §4.6, item 10 S8): the fields Panels lists register one by one as
+ * {@code KineticPanels.configurables()}: the fields Panels lists register one by one as
  * {@code <SimpleClass>.<field>} with source {@code panels} (a private field included; a field Panels leaves out, such
  * as an ignored one or one in a nested class that is not configurable, is absent), types Kinetic cannot tune yet are
  * reported once each, a field also reached by FTC Dashboard's {@code @Config} registers once, and Panels'

@@ -22,7 +22,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The Phase 2 flywheel and roller tests (MECHANISM-TOOLS-SPEC §3.6, §4.7.1, §4.7.2, §8.2; plan item 10 S18): MAX_SPEED,
+ * The flywheel and roller tests: MAX_SPEED,
  * EXERCISE, BURST, and COAST moved from RESERVED to KINDS, with their guards (the mentor's power cap and "on blocks" for
  * MAX_SPEED and BURST, the power cap, the time cap, the type), FLOAT during the tests and the team's zero-power behavior
  * restored after, BURST's dip count with per-ball markers in aux2 and its motor, servo, and hand feeders, on a fake

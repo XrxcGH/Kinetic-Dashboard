@@ -21,7 +21,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Kinetic.mark (MECHANISM-TOOLS-SPEC §4.6.4, PRACTICE-MATCH-SPEC §4.9): a log message with source "mark" that the app
+ * Kinetic.mark: a log message with source "mark" that the app
  * reads as a recording mark of kind "robot"; a no-op that allocates nothing in competition mode.
  */
 public class KineticMarkTest {

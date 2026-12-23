@@ -34,7 +34,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code KineticNextFtc} (INTEROP-SPEC §4.8 and §9.1, item 10 S13): the telemetry backend registers once across calls,
+ * {@code KineticNextFtc}: the telemetry backend registers once across calls,
  * NextFTC lines become {@code Telemetry/<key>} topics of the right type, new keys are capped per OpMode, an app without
  * NextFTC gives {@code present()} false and a no-op {@code telemetry()} with one log line, unknown shapes never throw,
  * and the hook calls through. Every fake is synthetic (member names only) and lives at a test package name, never at

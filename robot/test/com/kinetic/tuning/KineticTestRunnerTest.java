@@ -22,7 +22,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The shared runner (MECHANISM-TOOLS-SPEC §7 "Tuning engine", DRIVE-TUNING-SPEC §8, DIAGNOSTICS-SPEC T14) on fakes with
+ * The shared runner on fakes with
  * an injected clock: heartbeat, STOP, time cap, hold-to-run, the NaN guard, duplicates, samples, applies, restore, and
  * the PowerGuard hook.
  */

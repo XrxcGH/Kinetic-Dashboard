@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * The simulated drivetrain (DRIVE-TUNING-SPEC §6): a mecanum or tank chassis with known true values for everything the
+ * The simulated drivetrain: a mecanum or tank chassis with known true values for everything the
  * Drive Tuning tests measure, so the tests and the app's fits can be checked against the truth. Synthetic; no team
  * data. Java 8, SDK-free; not thread-safe (one physics thread owns it).
  *
@@ -33,7 +33,7 @@ import java.util.Random;
  * DIRECTIONS sees which wheel each motor turns. The battery is a {@link BatteryModel} loaded by four
  * catalog motors, so speed sags with current.
  *
- * <p><b>Faults</b> ({@link SimFaults}, DRIVE-TUNING-SPEC §6) handled here: {@code driveShortLane} (a wall),
+ * <p><b>Faults</b> ({@link SimFaults}) handled here: {@code driveShortLane} (a wall),
  * {@code driveNoTrigger} (a speed cap), {@code driveDegenerateFit} (jammed), {@code drivePodReversed},
  * {@code driveImuWrongOrientation} (the hub IMU's yaw stops following turns), {@code driveVelocityNoisy}, and the
  * mechanism flag {@code batterySag}. The port faults (swapped motors, a reversed side, a reversed encoder) and the dead

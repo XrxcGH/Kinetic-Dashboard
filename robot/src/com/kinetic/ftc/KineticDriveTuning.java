@@ -19,14 +19,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Built-in OpMode for the Kinetic Drive Tuning page (DRIVE-TUNING-SPEC §4.2): while it is in INIT or running, the app's
+ * Built-in OpMode for the Kinetic Drive Tuning page: while it is in INIT or running, the app's
  * drive tests ({@code testStart} and the other {@code test*} commands) run on this robot. Modeled on
  * {@link KineticDeviceTester}. Kinetic must be connected; nothing moves until the app starts a test and holds its Run
  * control, and every test stops when the app's heartbeat stops (250 ms), on STOP, at its time cap, or when this OpMode
  * stops. Refused in competition mode (R704): the handler is not registered while Kinetic is off. Internal: teams select
  * it on the Driver Station; they do not call it.
  *
- * <p><b>Threads</b> (DRIVE-TUNING-SPEC §4.6). The runner ({@link KineticTestRunner}) is stepped on this OpMode's
+ * <p><b>Threads</b>. The runner ({@link KineticTestRunner}) is stepped on this OpMode's
  * thread. The commands that touch the team's code or the hardware setup ({@code testStart} with its motor, localizer, and
  * IMU binding, {@code testApply} and {@code testRead} through {@code TargetAccess}, and {@code testRebuild} through
  * {@code FollowerBridge.create}) are moved from the connection thread onto this OpMode's loop, between steps: the team's
@@ -92,7 +92,7 @@ public class KineticDriveTuning extends LinearOpMode {
     /**
      * The Driver Station lines: what the robot is doing, or why it refuses, and under it the output cap every test runs
      * within ("Output cap 0.8", or "Output cap 0.6 (Kinetic default)" when the team's code sets no
-     * {@code Kinetic.tuning.maxPower}; SOLO-TESTING-SPEC §5 Phase C). Competition mode shows only its own line.
+     * {@code Kinetic.tuning.maxPower}). Competition mode shows only its own line.
      */
     private void showLine(boolean off, KineticTestRunner runner, FtcDriveIO io) {
         long now = System.currentTimeMillis();

@@ -23,17 +23,17 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The CHECKS fault matrix (plan item 7a S3; MECHANISM-TOOLS-SPEC §5.4): for each mechanism {@link SimFaults} flag, the
+ * The CHECKS fault matrix: for each mechanism {@link SimFaults} flag, the
  * real CHECKS suite runs through {@link SimTuneIO} and exactly the expected checks fail. The lift is the mechanisms
  * profile's own rig ({@link KineticSim.MechanismRig}: two motors on a spool, the follower REVERSE in the team's init, a
  * bottom limit switch); the arm and the flywheel are the fixture generator's {@code KvKaPlant}s with known gains (built-in
- * motor, so no catalog file is needed). §5.4's examples: "follower reversed, no follower encoder" fails Follower
+ * motor, so no catalog file is needed). Examples: "follower reversed, no follower encoder" fails Follower
  * direction only; "motor left in RUN_USING_ENCODER" fails nothing, Run mode warns, and the restore returns the mode;
  * "velocity wrap" fails nothing (the fit's recovery of the truth from the wrapped flywheel's RAMP is
  * app/tests/characterize/mechanismFixtures.test.mjs); "feed jam" fails Counted versus fed only (its own row: CHECKS after
- * a BURST on the fixture generator's launcher with game pieces, plan item 10 S21).
+ * a BURST on the fixture generator's launcher with game pieces).
  * <p>
- * Frictionless lift in FLOAT (S21): in {@link #FLAGS} the team's code leaves the lift in BRAKE, so the fault never acts.
+ * Frictionless lift in FLOAT: in {@link #FLAGS} the team's code leaves the lift in BRAKE, so the fault never acts.
  * Its own row leaves the lift in FLOAT as well: CHECKS still fails nothing (every test brakes, and a nudge always powers
  * one motor), and the restore puts back FLOAT, where the fault drops the lift.
  * <p>

@@ -29,7 +29,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** KineticMechanismView: the Mechanism2d-style builder (MECHANISM-TOOLS-SPEC §3.5), its wire format, and its cost. */
+/** KineticMechanismView: the Mechanism2d-style builder, its wire format, and its cost. */
 public class KineticMechanismViewTest {
     private static final double NaN = Double.NaN;
     private static int seq;

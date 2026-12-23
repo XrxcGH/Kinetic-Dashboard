@@ -51,7 +51,7 @@ public final class PowerGuard {
         public volatile boolean currentCheck = true;
 
         /**
-         * The Device Tester's {@code currentLimit} (DIAGNOSTICS-SPEC §3.4): 0 turns the current and current-alert checks
+         * The Device Tester's {@code currentLimit}: 0 turns the current and current-alert checks
          * off; {@link #MIN_LIMIT_AMPS} to {@link #MAX_LIMIT_AMPS} sets {@link #motorAmps} and turns them on. Anything else
          * throws (see {@link #checkCurrentLimit}) and changes nothing.
          */

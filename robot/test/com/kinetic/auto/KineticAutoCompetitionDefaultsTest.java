@@ -19,9 +19,9 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * B1 and QB-G13 (API-DESIGN §6.15): in competition mode the dashboard choosers return their code defaults, so the
+ * B1 and QB-G13: in competition mode the dashboard choosers return their code defaults, so the
  * runner falls back to {@code Options.defaultAuto} and {@code Options.defaultAlliance}; a loaded auto and
- * {@code setAlliance} still win (OPEN-QUESTIONS S2). The Driver Station picker in KineticAutoOpMode steps through
+ * {@code setAlliance} still win. The Driver Station picker in KineticAutoOpMode steps through
  * {@code autos()} with {@code load()} and picks the alliance with {@code setAlliance}; this test drives the same calls.
  */
 public class KineticAutoCompetitionDefaultsTest {

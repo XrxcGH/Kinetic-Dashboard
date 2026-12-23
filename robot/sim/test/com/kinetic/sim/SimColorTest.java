@@ -19,7 +19,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulator's color target ({@link SimColorTarget}, VISION plan item 7c S31): the "Webcam" camera draws game pieces,
+ * The simulator's color target ({@link SimColorTarget}): the "Webcam" camera draws game pieces,
  * thresholds its own pixels, and publishes one Webcam/box/* entry per blob that matches the drawn oval within a pixel
  * or two; the Sim/Color thresholds and region of interest move the box; a range that excludes every color publishes no
  * box; and the Limelight stream is unchanged. Run by robot/sim/run-sim-tests.ps1 (or .sh).

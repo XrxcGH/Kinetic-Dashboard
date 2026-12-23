@@ -16,7 +16,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and the Road Runner and Pedro helpers and FieldDraw parity (INTEROP-SPEC §4.4, item 10 C12):
+ * Competition mode and the Road Runner and Pedro helpers and FieldDraw parity:
  * {@code roadRunnerPacket} (both overloads), the Pedro target pose, and the new FieldDraw operations publish nothing
  * and allocate nothing per call.
  */

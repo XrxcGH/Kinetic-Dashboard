@@ -25,7 +25,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * KineticVision Phase 1 additions: std devs, capture age, pipeline, cluster, image size, the second robot pose, and the
+ * KineticVision detection leaves: std devs, capture age, pipeline, cluster, image size, the second robot pose, and the
  * per-detection and per-box parallel arrays (units, groups, the cap, and send() publishing only what was set).
  * Each test uses its own camera name: Kinetic.vision instances and logOnce keys live for the whole process.
  */

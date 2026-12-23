@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. Lossless
- * (MECHANISM-TOOLS-SPEC T2): keys this version does not know are kept in {@link #extras} (and in
+ * The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. Lossless:
+ * keys this version does not know are kept in {@link #extras} (and in
  * {@link Mechanism#extras}) and written back after the known keys.
  */
 public final class KineticRobotConfig {
@@ -22,7 +22,7 @@ public final class KineticRobotConfig {
         public final double yIn;
         public final double headingDeg;
         /**
-         * The mechanism tools' object (MECHANISM-TOOLS-SPEC §3.8), opaque here and kept as is on every save; null when
+         * The mechanism tools' object, opaque here and kept as is on every save; null when
          * absent. Unmodifiable, insertion-ordered.
          */
         public final Map<String, Object> kinetic;
@@ -50,7 +50,7 @@ public final class KineticRobotConfig {
         }
     }
 
-    /** The provenance vocabulary (AUTO-BUILDER-SPEC, MECHANISM-TOOLS-SPEC §3.8); other values are dropped. */
+    /** The provenance vocabulary; other values are dropped. */
     public static final String[] PROVENANCE = {"measured", "datasheet", "typed", "estimated"};
 
     public static final String[] DRIVETRAINS = {"mecanum", "xdrive", "swerve", "tank"};

@@ -15,10 +15,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A brushed DC gearmotor at its gearbox output shaft (MECHANISM-TOOLS-SPEC §5.1): free speed, stall torque, stall and
+ * A brushed DC gearmotor at its gearbox output shaft: free speed, stall torque, stall and
  * free current, the winding resistance they imply, how many motors share the load ({@link #count}), and any extra
  * gearing after the gearbox ({@link #gearing}, output turns slower by this factor). Values come from the motor catalog
- * ({@code app/shared/motorCatalog.json}, MECHANISM-TOOLS-SPEC §3.9) through {@link Catalog}; a missing or unreadable
+ * ({@code app/shared/motorCatalog.json}) through {@link Catalog}; a missing or unreadable
  * catalog falls back to built-in rows tagged {@link #ESTIMATE}.
  *
  * <p>Model (per motor, at the gearbox output): {@code I = (V - w / kV) / R} and {@code T = kT * I - kT * Ifree * sign(w)},
@@ -173,8 +173,8 @@ public final class MotorModel {
     // ------------------------------------------------------------------------------------------------ catalog
 
     /**
-     * The built-in fallback rows, all tagged {@link #ESTIMATE} (MECHANISM-TOOLS-SPEC §5.1). The goBILDA 5203 19.2:1 values
-     * (312 RPM, 24.3 kg·cm, 9.2 A, 0.25 A) are the ones §3.9 lists; the encoder resolution is not on that list.
+     * The built-in fallback rows, all tagged {@link #ESTIMATE}. The goBILDA 5203 19.2:1 values
+     * (312 RPM, 24.3 kg·cm, 9.2 A, 0.25 A) are published values; the encoder resolution is not among them.
      */
     public static List<MotorModel> builtIn() {
         List<MotorModel> out = new ArrayList<MotorModel>();

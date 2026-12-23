@@ -10,7 +10,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The demo robot's battery and flywheel tell the truth at rest (1.9.13, Q8): the battery holds its resting volts while
+ * The demo robot's battery and flywheel tell the truth at rest (1.9.13): the battery holds its resting volts while
  * nothing runs and sags and drains only under load, --low-battery rests below the warning levels, and a flywheel with no
  * command reads 0 (no noise), including after it coasts down from a run. Uses {@link HeadlessDeterminismTest}'s
  * headless demo robot, so the route's timers read simulated time.

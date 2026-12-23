@@ -16,7 +16,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulator's Robot Check sensors (DIAGNOSTICS-SPEC §5 and §4.11, item 11 S19): the sim Device Tester takes
+ * The simulator's Robot Check sensors: the sim Device Tester takes
  * {@code watch}, publishes {@code Tester/Sensor/<name>/<field>} at about 10 Hz through the library's
  * {@link TesterWatch}, ends a watch 2 s after the last resend, refuses a fifth sensor, and ends every watch when the
  * OpMode stops. The demo robot with the simulated clock; the Device Tester is running. Synthetic names only; no server.

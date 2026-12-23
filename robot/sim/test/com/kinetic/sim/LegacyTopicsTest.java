@@ -115,19 +115,19 @@ public class LegacyTopicsTest {
             {"Shooter/TargetTps", "double"},
             {"Shooter/VelocityTps", "double"},
             {"Sim/Demo gamepad", "boolean"},
-            // DIAGNOSTICS-SPEC §5 (6b T4): the fault toggles and the loop jitter number
+            // the fault toggles and the loop jitter number
             {"Sim/Fault/brownout", "boolean"},
             {"Sim/Fault/hubUnresponsive", "boolean"},
             {"Sim/Fault/hubWarning", "boolean"},
             {"Sim/Fault/oldFirmware", "boolean"},
             {"Sim/Fault/overCurrent", "boolean"},
             {"Sim/Loop delay ms", "double"},
-            // DIAGNOSTICS-SPEC §5 (11 S19): the Robot Check's sim sensor inputs
+            // the Robot Check's sim sensor inputs
             {"Sim/Sensor/distance mm", "double"},
             {"Sim/Sensor/touch", "boolean"}};
 
     /**
-     * What the mechanisms profile adds to the demo's topics with its TeleOp running (plan item 7a S2): the Lift and Arm
+     * What the mechanisms profile adds to the demo's topics with its TeleOp running: the Lift and Arm
      * live gains, the lift's target number (the arm's, "Arm/Target deg", is the demo's own), and the two controllers'
      * readouts. Only new names: every demo topic keeps its name and type.
      */

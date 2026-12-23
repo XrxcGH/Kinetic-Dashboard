@@ -22,7 +22,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The motors, encoder, and limit switch a mechanism test sees on a real robot (MECHANISM-TOOLS-SPEC §3.6, task T6):
+ * The motors, encoder, and limit switch a mechanism test sees on a real robot:
  * {@link TuneIO} over the SDK's {@code DcMotorEx}, {@code DigitalChannel} (or {@code TouchSensor}), and
  * {@code VoltageSensor}. {@link Devices} opens one per test from the names in the test's {@code params}
  * ({@link MechanismTests.Channels}). Internal: not a team API. Java 8, no lambdas, the SDK by its public API only.
@@ -44,10 +44,10 @@ import java.util.List;
  * {@code TouchSensor} reads {@code isPressed()}. A switch wired the other way reads backward; the Check step's Homing
  * check reports that. A channel set to OUTPUT is set to INPUT for the test and put back.
  *
- * <p><b>Phase 2</b> ({@link TuneIO.Extras}): the zero-power behavior now and as recorded, the motor current
+ * <p><b>Extra readings</b> ({@link TuneIO.Extras}): the zero-power behavior now and as recorded, the motor current
  * ({@code getCurrent}, one hub read each, so the tests read it only every 5th loop and only with the current check on),
  * the hub's current alert ({@code setCurrentAlert}, recorded first and put back by {@link #restore}: set only inside
- * Kinetic Mechanism Tuning, DIAGNOSTICS-SPEC G2) and {@code isOverCurrent}, and BURST's feeder servo
+ * Kinetic Mechanism Tuning) and {@code isOverCurrent}, and BURST's feeder servo
  * ({@link MechanismTests.Channels#feederServo}).
  *
  * <p><b>Threads.</b> Every method is synchronized: the runner steps on the OpMode thread, and a STOP, a lost client, or

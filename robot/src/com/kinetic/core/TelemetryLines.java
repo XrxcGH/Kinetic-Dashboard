@@ -2,7 +2,7 @@
 package com.kinetic.core;
 
 /**
- * Bare {@code name: number} telemetry lines (INTEROP-SPEC §4.6). Panels' telemetry reaches the FTC SDK only as
+ * Bare {@code name: number} telemetry lines. Panels' telemetry reaches the FTC SDK only as
  * {@code addLine} text, so a line such as {@code "Lift ticks: 512"} is the only trace of a number Panels graphs. This
  * pure helper recognizes those lines so the FTC glue can publish each one as the numeric topic
  * {@code Telemetry/<name>}.

@@ -4,7 +4,7 @@ package com.kinetic.tuning;
 import com.kinetic.core.Json;
 
 /**
- * The sample store of one tuning test (MECHANISM-TOOLS-SPEC §3.6, DRIVE-TUNING-SPEC §4.5): one preallocated
+ * The sample store of one tuning test: one preallocated
  * {@code double[96000]} (the 12,000 × 8 budget) holding rows of the test's declared columns (up to 32, the first being
  * the time), so an 8-column test keeps 12,000 rows and a 32-column test 3,000. Rows go out as numbered
  * {@code testSamples} chunks; the first chunk ({@code seq} 0) names the {@code columns}. The app confirms chunks with

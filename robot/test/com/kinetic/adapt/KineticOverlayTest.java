@@ -23,7 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The FTC Dashboard field overlay mirror (INTEROP-SPEC §4.3) against fakes with FTC Dashboard's private member names: an
+ * The FTC Dashboard field overlay mirror against fakes with FTC Dashboard's private member names: an
  * op-type enum whose constant names differ from the JSON names (read through an annotation named SerializedName, one
  * constant without it), the DEFAULT_FIELD prefix, the 100 ms rate, the 2,000-op cap, the frame overload, and the counter
  * seam that shows nothing is converted or allocated for an unchanged drawing within the 100 ms window. Each test uses its

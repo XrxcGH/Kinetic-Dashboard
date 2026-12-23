@@ -22,7 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The 1 Hz diagnostics gate (DIAGNOSTICS-SPEC section 3.2, plan P10): hub warnings and heap are published only while the
+ * The 1 Hz diagnostics gate: hub warnings and heap are published only while the
  * server runs, competition mode is off, and an app is connected; the FTC glue reads no hub otherwise. Also the loop-time
  * topics of a running core. Uses its own core on a free port and a java.net.http WebSocket client, like EndToEndTest.
  */

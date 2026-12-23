@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The mechanisms profile's rig ({@code --profile mechanisms}, plan item 7a S2): the team TeleOp holds the lift and the
+ * The mechanisms profile's rig ({@code --profile mechanisms}): the team TeleOp holds the lift and the
  * arm at their targets with the live gains, the tuning OpMode is listed only in this profile, every device is on a hub,
  * and a drag the rig cannot do says why. Run after {@link LegacyTopicsTest} (it publishes the Lift and Arm topics).
  */
