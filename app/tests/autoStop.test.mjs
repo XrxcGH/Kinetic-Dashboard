@@ -455,13 +455,11 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
   const opm = read('src/components/OpModeRunner.tsx');
   assert.match(opm, /const stopNow = effectiveStopAtZero\(timedLive\);/, 'the runner stops at 0 only for a timed run');
   assert.doesNotMatch(opm, /\.stopAtZero/, 'no runner-local auto-stop setting');
-  assert.match(opm, /const ownsStop = timedLive \|\| stopOwed;/);
-  assert.match(opm, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
+  assert.match(opm, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
   assert.match(opm, /checked=\{timedLive \|\| autoStopOn\} disabled=\{timedLive\} onChange=\{\(e\) => setAutoStopOn\(e\.target\.checked\)\}/);
 
   const tday = read('src/pages/testday/AutoCountdown.tsx');
-  assert.match(tday, /const ownsStop = timedLive \|\| stopOwed;/);
-  assert.match(tday, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
+  assert.match(tday, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
 
   // the module itself: one STOP per run through the one STOP path, and Esc never prevents the key
   const mod = read('src/robot/autoStop.ts');
