@@ -63,7 +63,7 @@ import {
 } from './ticks';
 import { niceScale, niceScaleWidth } from './niceScale';
 import './battery.css';
-import { needleReach, outsideEndLabels } from './dialLayout';
+import { needleReach, needleUnder, outsideEndLabels } from './dialLayout';
 
 /** The topic holds something that is not a number (a string or an array). */
 function NotANumber({ topic }: { topic: string }) {
@@ -577,7 +577,8 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   // a small dial) it keeps its length and passes under them.
   const needleFull = inner - (showTicks ? tickLen * 0.4 : 0);
   const labelReach = dialLabels ? needleReach(cx, cy, dialLabels.shown.map((i) => dialLabels.placed[i].box)) : Infinity;
-  const needleR = labelReach >= r * 0.4 ? Math.min(needleFull, labelReach) : needleFull;
+  const needleLen = labelReach >= r * 0.4 ? Math.min(needleFull, labelReach) : needleFull;
+  const needleR = needleUnder(cx, cy, a, needleLen, centeredTextBox(cx, valueY, text.length, valueFont), r * 0.15);
   // A nice scale keeps its minor ticks only while they stay apart.
   const shownMarks = (() => {
     if (!marks) return null;

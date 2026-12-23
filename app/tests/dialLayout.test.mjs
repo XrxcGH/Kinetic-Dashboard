@@ -3,7 +3,7 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { END_LABEL_GAP, outsideEndLabels, needleReach, NEEDLE_LABEL_GAP } from '../src/widgets/basic/dialLayout.ts';
+import { END_LABEL_GAP, outsideEndLabels, needleReach, needleUnder, NEEDLE_LABEL_GAP } from '../src/widgets/basic/dialLayout.ts';
 import { boxesClear } from '../src/widgets/basic/ticks.ts';
 
 const START = Math.PI * 0.8; // GaugeDial: 252 degrees with the gap at the bottom
@@ -143,4 +143,13 @@ test('needleReach: a needle that long never comes near a label, at any angle', (
   const reach = needleReach(50, 50, boxes);
   assert.equal(reach, 35 - NEEDLE_LABEL_GAP, 'the label above the hub is nearest');
   assert.equal(needleReach(50, 50, [{ x0: 40, x1: 60, y0: 45, y1: 55 }]), -NEEDLE_LABEL_GAP, 'a label over the hub');
+});
+test('needleUnder: no stub of the needle beside the number, and its full length everywhere else', () => {
+  const number = { x0: 30, x1: 70, y0: 60, y1: 80 }; // under a hub at 50, 50
+  const down = Math.PI / 2;
+  assert.equal(needleUnder(50, 50, -down, 60, number, 10), 60, 'pointing up, away from the number');
+  assert.equal(needleUnder(50, 50, down, 60, number, 10), 60, 'well past the number');
+  assert.equal(needleUnder(50, 50, down, 35, number, 10), 20, 'a stub of 5 px ends under the number instead');
+  assert.equal(needleUnder(50, 50, down, 8, number, 10), 8, 'too short to reach it');
+  assert.equal(needleUnder(50, 50, 0, 60, number, 10), 60, 'level, above the number');
 });
