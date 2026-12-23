@@ -1,4 +1,4 @@
-// template.* : "New robot project from the Kinetic template" (item 9 S14, TPL-10; TEMPLATE-SPEC revision 2, C5 and C14).
+// template.* : "New robot project from the Kinetic template".
 // The template is a zip bundled with the app (process.resourcesPath/template when packaged, app/resources/template in
 // development; KINETIC_TEMPLATE_DIR overrides both for tests), with app/shared/templateInfo.json describing it.  The zip
 // and templateInfo.json are made by item 9 S13 (npm run template:pack); until then info() says available: false and
@@ -95,7 +95,7 @@ async function loadTemplate(): Promise<{ zip: Buffer | null; info: InfoFields }>
 
 /**
  * template.info: available only when the zip is there and matches templateInfo.json's sha256 (when it has one), with
- * the drive questions New project asks of it (newProject; FB-L7).
+ * the drive questions New project asks of it (newProject).
  */
 export async function templateInfo(): Promise<TemplateInfo> {
   try {

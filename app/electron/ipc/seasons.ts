@@ -4,7 +4,7 @@
 // a file can never leave the folder; writes must be a JSON object of at most SEASON_FILE_MAX_BYTES and are atomic
 // (temp file + rename); deletes go to the OS trash.  The renderer validates the pack itself (shared/season.ts).
 //
-// practice.* (PRACTICE-MATCH-SPEC 4.8; item 7b plan S8): the practice log, one file per saved match in
+// practice.*: the practice log, one file per saved match in
 // <userData>/practice/<day>/<name>.practice.json.  The same safety rules: day must be yyyy-mm-dd (PRACTICE_DAY_RE) and
 // name a match id (PRACTICE_NAME_RE), so a file never leaves the folder; writes must be a kinetic.practice/1 JSON
 // object of at most PRACTICE_FILE_MAX_BYTES and are atomic; deletes go to the OS trash.  The handlers live in

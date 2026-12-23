@@ -1,7 +1,7 @@
 // source.* : write live-tuned values back into the Java source (Tunables, Drive Tuning, Mechanisms); read each field's
 // Javadoc; scan for gamepad uses; create a new file without ever replacing one.  Every write follows
 // MECHANISM-TOOLS-SPEC §4.2.5 rule 7: a backup copy first, a re-check that the file has not changed since the preview
-// (baseHash), and an atomic write.  Both writers also write Kotlin (INTEROP-SPEC §6.8, T25; DRIVE-TUNING-SPEC §5.6):
+// (baseHash), and an atomic write.  Both writers also write Kotlin:
 // writeTunables looks a class with no .java file up in the .kt files of src/main/java and src/main/kotlin
 // (electron/lib/kotlinSource.ts writes it), and writeTargets edits a .kt target in javaPatterns' Kotlin mode.
 import { app } from 'electron';
@@ -299,7 +299,7 @@ function targetFailure(file: string, e: TargetEdit, status: TargetEditResult['st
 
 /**
  * source.writeTargets (Drive Tuning, Mechanisms): one result per edit in request order.  Groups the edits by file,
- * applies them through javaPatterns.applyTargetEdits (a .kt file in its Kotlin mode, INTEROP-SPEC §6.8), and on a real
+ * applies them through javaPatterns.applyTargetEdits (a .kt file in its Kotlin mode), and on a real
  * write re-checks opts.baseHashes, backs the file up, and writes it atomically.  A dry run is the preview: the same
  * results, nothing written.  Java and Kotlin files share the project-folder limits, backups, and re-checks.
  */

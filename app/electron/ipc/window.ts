@@ -1,6 +1,6 @@
-// window.* channels and the custom title bar's main-process side (TITLEBAR-SPEC sections 6.2 to 6.5): the caption
+// window.* channels and the custom title bar's main-process side: the caption
 // overlay colors and height, the window state events, the keys main handles for the app page and for robot web pages
-// in <webview>s, and "Fit beside the Driver Station" (REFRESH-SPEC section 8.4).  Every handler returns quietly when
+// in <webview>s, and "Fit beside the Driver Station".  Every handler returns quietly when
 // there is no window; registerIpc refuses calls from <webview> senders.
 import { app, nativeTheme, screen, systemPreferences, type BrowserWindow, type Event, type Input, type InputEvent, type WebContents } from 'electron';
 import type { WindowState } from '../../shared/ipc';
@@ -83,7 +83,7 @@ export function applyOverlay(win: BrowserWindow | null = getMainWindow(), focuse
 
 // ---------------------------------------------------------------------------------------------- keys
 
-/** Alt-alone tracking per robot web page (TITLEBAR-SPEC section 10), fed from its key and mouse input. */
+/** Alt-alone tracking per robot web page, fed from its key and mouse input. */
 const guestAlt = new WeakMap<WebContents, AltState>();
 
 function feedGuestAlt(guest: WebContents, ev: AltEvent): boolean {
@@ -126,8 +126,8 @@ export function guestBlur(guest: WebContents) {
 }
 
 /**
- * One key handler for the app page (isGuest false) and for robot web pages (isGuest true), from before-input-event
- * (TITLEBAR-SPEC section 6.2).  preventDefault only for the keys of the spec's table (guestKeyAction not null); Alt
+ * One key handler for the app page (isGuest false) and for robot web pages (isGuest true), from before-input-event.
+ * preventDefault only for the keys of the spec's table (guestKeyAction not null); Alt
  * keydown, Space, Alt+Space, and Alt+F4 stay native.  macOS: Command takes Ctrl's place in the table (macKeyInput),
  * and Option alone never moves to the menus (Option types accented letters there; the native menu bar has the menus).
  */

@@ -1,4 +1,4 @@
-// Pure Kotlin-source helpers for Write to code (INTEROP-SPEC §6.8, T25): a small tokenizer that knows Kotlin's nested
+// Pure Kotlin-source helpers for Write to code: a small tokenizer that knows Kotlin's nested
 // comments and string templates, the object / companion object / class lookup behind a JVM class name, the property
 // declarations of a body, and "write a tuned value back into the property" for the Tunables writer
 // (electron/ipc/source.ts writeTunables on a .kt file).  Written: `@JvmField var NAME = value` and `var NAME = value`
@@ -462,7 +462,7 @@ export function listKotlinProps(src: string, toks: Tok[], body: Body): KotlinPro
   return out;
 }
 
-/** Why a `const val` is not written (INTEROP-SPEC §6.8). */
+/** Why a `const val` is not written. */
 export function constValMessage(name: string): string {
   return `${name} is a const val, a compile-time constant, so Kinetic does not write it. Change it to @JvmField var to tune it.`;
 }

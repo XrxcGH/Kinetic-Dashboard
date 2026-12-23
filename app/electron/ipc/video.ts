@@ -1,4 +1,4 @@
-// recorderVideo.* channels (item 7c S32, VISION-TOOLS-SPEC §4.7, 7c C13): the optional camera video sidecar of a
+// recorderVideo.* channels: the optional camera video sidecar of a
 // recording.  Each recorded camera writes <recording>.<camera>.mjpeg (JPEG frames back to back) and
 // <recording>.<camera>.frames.jsonl (one {"lt","off","len"} line per frame) next to the JSONL that recorder.start
 // returned, in <userData>/recordings (the folder storage.ts's recorder.* channels use).  The size cap counts every

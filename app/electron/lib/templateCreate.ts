@@ -1,4 +1,4 @@
-// New robot project from the Kinetic template (item 9 S14, TPL-10; TEMPLATE-SPEC revision 2, C2, C5, and C14).
+// New robot project from the Kinetic template.
 // Pure: it works on an in-memory file map {path: bytes} ('/'-separated paths from the project root), with no fs and no
 // electron import, so node tests load it directly.  electron/ipc/template.ts reads the bundled zip into a map, calls
 // buildFromTemplate, and writes the result.
@@ -14,19 +14,19 @@
 //      Every whole occurrence in the file is replaced; one inside a longer word or number stays (the template's
 //      RobotConstants.java has "00000" as the team number and 100000 as a tunable's max).  A placeholder whose file is not in the template, whose token is not in
 //      the file, or whose meaning is unknown is reported as a note, and the rest still apply.
-//   3. Moves the Java packages when javaPackage is given (C14): files under TeamCode/src/<set>/java/<template package>/
+//   3. Moves the Java packages when javaPackage is given: files under TeamCode/src/<set>/java/<template package>/
 //      (and kotlin/) move to the new package's folders, `package` and `import` lines are rewritten in every .java and .kt
 //      file under TeamCode/, and every placeholder `file`, target `file`, and target `runtime.path` in
 //      kinetic.template.json follows.  The Android namespace stays org.firstinspires.ftc.teamcode, so imports of its R
 //      and BuildConfig classes are kept as they are.
-//   4. Sets the drive (FTC backends design FB-L7 and 2.8; applyDriveSetup), before the package move: an optional chassis
+//   4. Sets the drive (applyDriveSetup), before the package move: an optional chassis
 //      preset of the map (chassisPresets.<name>), then the request's drivetrain and drive motor, which win.  Each value
 //      is written once as a literal: robot.drivetrain into kinetic.project.json, and each target's id into its Java
 //      field through javaPatterns (scoped by file, class chain, and member).  A value the map's enumValues do not list,
 //      or a motor that is not in Kinetic's motor catalog, is refused before anything is written.  A new drive motor also
 //      updates kinetic.project.json's motor values (shared/driveMotorProject.ts, as Tunables does).
 //
-// The zip has no library (C5): template.ts runs installLib afterwards, so the project's com.kinetic equals the app's.
+// The zip has no library: template.ts runs installLib afterwards, so the project's com.kinetic equals the app's.
 import type { TargetEdit, TemplateChassisPreset, TemplateCreateRequest, TemplateNewProjectChoices } from '../../shared/ipc.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 import { driveMotorProjectValues } from '../../shared/driveMotorProject.ts';
@@ -45,7 +45,7 @@ export type TemplateValues = Pick<
 /** Where kinetic.template.json sits in the project (TA/ in TEMPLATE-SPEC). */
 export const TEMPLATE_MANIFEST_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
 export const TEMPLATE_FORMAT = 'kinetic.template/1';
-/** The template's Java package, and TeamCode's Android namespace (which never moves, C14). */
+/** The template's Java package, and TeamCode's Android namespace (which never moves). */
 export const TEMPLATE_PACKAGE = 'org.firstinspires.ftc.teamcode';
 /** Classes Android generates in the namespace: their imports stay when the Java packages move. */
 const NAMESPACE_CLASSES = ['R', 'BuildConfig'];
@@ -198,7 +198,7 @@ export function projectRoot(files: TemplateFiles): { files: TemplateFiles; prefi
   return { files: out, prefix };
 }
 
-// ---------------------------------------------------------------- package move (C14)
+// ---------------------------------------------------------------- package move
 
 /** TeamCode's source roots that hold packages: src/<set>/java/ and src/<set>/kotlin/. */
 const SOURCE_ROOT = /^(TeamCode\/src\/[^/]+\/(?:java|kotlin)\/)(.*)$/;
@@ -244,17 +244,17 @@ function namesOldPackage(text: string, from: string): boolean {
   return lines.some((l) => re.test(l));
 }
 
-// ---------------------------------------------------------------- drive setup (FTC backends design FB-L7 and 2.8)
+// ---------------------------------------------------------------- drive setup
 
 /** Where the Auto Builder project sits in the template (TA/ in TEMPLATE-SPEC). */
 export const PROJECT_FILE_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.project.json';
 /** The drive motor selector (a stable target id, AUD 3.0 item 2; lib/templateSetup.ts TEMPLATE_SELECTORS). */
 export const DRIVE_MOTOR_TARGET = 'Setup.DRIVE_MOTOR';
-/** robot.drivetrain values the template runs (TEMPLATE-SPEC C1; targetMap.ts DriveKind). */
+/** robot.drivetrain values the template runs (targetMap.ts DriveKind). */
 export const DRIVETRAINS = ['mecanum', 'xdrive', 'tank'] as const;
 /** The drivetrains New project offers (the user's FB-L7 scope: mecanum as shipped, and tank). */
 export const OFFERED_DRIVETRAINS = ['mecanum', 'tank'] as const;
-/** A chassis preset's project-file key, and its text keys (TEMPLATE-SPEC FB-L6; every other key is a target id). */
+/** A chassis preset's project-file key, and its text keys (every other key is a target id). */
 const PRESET_DRIVETRAIN_KEY = 'robot.drivetrain';
 const PRESET_TEXT_KEYS = new Set(['label', 'description']);
 /** Motor selector values that are not catalog ids: the configured SDK motor type, or typed ticks. */
@@ -524,7 +524,7 @@ export function buildFromTemplate(input: TemplateFiles, req: TemplateValues, mot
   const version = typeof tv === 'string' ? tv : undefined;
   log.push(`Read the template${version ? ` ${version}` : ''}: ${plural(Object.keys(files).length, 'file')}.`);
 
-  // Placeholders (C2): exact per-file tokens.
+  // Placeholders: exact per-file tokens.
   const values: Record<PlaceholderMeaning, string> = {
     teamNumber: req.teamNumber.trim(),
     teamName: req.teamName.trim(),
@@ -560,11 +560,11 @@ export function buildFromTemplate(input: TemplateFiles, req: TemplateValues, mot
     log.push(`Set the ${meaning === 'teamNumber' ? 'team number' : meaning === 'teamName' ? 'team name' : 'robot name'} in ${ph.file} (${plural(n, 'place')}).`);
   }
 
-  // The drive (FB-L7), at the template's own paths, before the package move.
+  // The drive, at the template's own paths, before the package move.
   const driveProblems = applyDriveSetup(files, manifest, req, motors, log);
   if (driveProblems.length) return fail(driveProblems);
 
-  // Package move (C14).
+  // Package move.
   const to = req.javaPackage?.trim();
   if (to && to !== TEMPLATE_PACKAGE) {
     const from = TEMPLATE_PACKAGE;

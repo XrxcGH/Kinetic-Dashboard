@@ -1,4 +1,4 @@
-// The writer pattern library (DRIVE-TUNING-SPEC §5.6; MECHANISM-TOOLS-SPEC §4.2.5 "writer engine and pattern library").
+// The writer pattern library (MECHANISM-TOOLS-SPEC §4.2.5 "writer engine and pattern library").
 // Every Kinetic writer that edits a value in the team's Java code goes through here: Drive Tuning now, Mechanisms
 // codegen later.  Built on the tokenizer and class lookup of javaSource.ts.  Rules:
 //   - every edit is scoped by file + class chain + member, never by a name alone (Road Runner's localizers all have a
@@ -10,7 +10,7 @@
 //   - "You changed this in code": the code differs from lastWritten and from the new value, so it is kept by default.
 // Pure (no fs, no Electron): electron/ipc/source.ts reads and writes the files; tests/javaPatterns.test.mjs runs this
 // module directly with Node's type stripping (so runtime imports carry the .ts suffix, and shared types are type-only).
-// Kotlin files (INTEROP-SPEC §6.8, T25): applyTargetEdits(..., { language: 'kotlin' }) locates properties through
+// Kotlin files: applyTargetEdits(..., { language: 'kotlin' }) locates properties through
 // kotlinSource.ts and writes the field, constructor or factory argument, enum, and call shapes; the FTCLib and
 // SolversLib patterns of INTEROP-SPEC §4.7 are entries at the end of this file (FTCLIB_PATTERNS, ftclibTarget).
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '../../shared/ipc';
@@ -69,14 +69,14 @@ export interface CallMatch {
 type CallSite = Extract<ValueSite, { at: 'call' }> & { match?: CallMatch };
 type CallArgsShape = Extract<TargetShape, { kind: 'callArgs' }> & { match?: CallMatch };
 /**
- * Optional properties of the builderCall shape (Pedro 2.x, item 10 W12): `enumType`, the type an enum value is written
+ * Optional properties of the builderCall shape (Pedro 2.x): `enumType`, the type an enum value is written
  * with (`.forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED)`), and `path`, the argument inside
  * the call (`.translationalPIDFCoefficients(new PIDFCoefficients(P, I, D, F))`; a first step named like the member is
  * the call's own argument, `.driveKalmanFilterParameters(6, 1)`).  A shape without them behaves as before.
  */
 type BuilderShape = Extract<TargetShape, { kind: 'builderCall' }> & { enumType?: string; path?: ArgStep[] };
 /**
- * Optional properties of the getterSet shape (NextFTC `NextMecanumConfig`, item 11 S42): `enumType`, the type an enum
+ * Optional properties of the getterSet shape (NextFTC `NextMecanumConfig`): `enumType`, the type an enum
  * value is written with when the code has none to keep (the code's own qualifier is kept, as for every enum shape), and
  * `receiver`, the variable the getter is called on (absent: any receiver, or none).  A shape without them finds the one
  * `<receiver>.<getter>().set(...)` call in the class.
@@ -748,7 +748,7 @@ function locateKotlinField(ctx: Ctx, body: KotlinBody, member: string, wantStati
     prop = inClass;
   } else prop = inClass ?? staticProp;
   if (!prop) return { status: 'missing', error: `No property ${member} in ${cls}` };
-  // A val is written like Java's static final (source only, DRIVE-TUNING-SPEC §5.6); a const val never is (INTEROP §6.8).
+  // A val is written like Java's static final (source only); a const val never is (INTEROP §6.8).
   if (prop.modifiers.includes('const')) return { status: 'manual', error: constValMessage(member) };
   if (prop.eqTok < 0) return { status: 'missing', error: `${member} in ${cls} has no value (= ...) to change` };
   return { a: prop.initStart, b: prevCode(toks, prop.initEnd), anchor: prop.stmtStart, end: prop.stmtEnd, field: propAsField(prop) };
@@ -1134,7 +1134,7 @@ function planPiecewise(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, body: 
   return finish(ctx, edit, res, at, decide(ctx, at, { m: 'literal' }, edit.value, edit.replaceableDefaults), operand);
 }
 
-/** <member>.setDirection(<enum>.<value>); edit, uncomment, or insert (DRIVE-TUNING-SPEC §3.3 and §5.6). */
+/** <member>.setDirection(<enum>.<value>); edit, uncomment, or insert. */
 function planSetDirection(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, body: Body, shape: Extract<TargetShape, { kind: 'setDirection' }>): Plan {
   const { toks, src, eol } = ctx;
   const chain = edit.classChain;
@@ -1354,7 +1354,7 @@ function locateBuilderCall(ctx: Ctx, body: Body, builder: string, member: string
 
 /**
  * Builder calls (Pedro 2.x): found first, so the result carries the code's current value and line, then returned as a
- * manual edit with the exact text, because no Pedro 2.x member is checked against the 2.x library yet (H3).  Every
+ * manual edit with the exact text, because no Pedro 2.x member is checked against the 2.x library yet.  Every
  * result is "manual" (shared/ipc.ts TargetShape).
  */
 function planBuilderCall(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, shape: BuilderShape): Plan {
@@ -1488,7 +1488,7 @@ function sharedGetterReceiver(ctx: Ctx, body: Body): string | null {
 }
 
 /**
- * Getter then set (NextFTC `NextMecanumConfig`, DRIVE-TUNING-SPEC §5.6): `<receiver>.<getter>().set(<value>)`.  Only the
+ * Getter then set (NextFTC `NextMecanumConfig`): `<receiver>.<getter>().set(<value>)`.  Only the
  * argument of the one call in the class changes; the receiver as the code writes it, the code's enum qualifier, and the
  * code's number style are kept.  A missing call is manual with the exact text to type; Kotlin files are read-only here
  * (manual, with the property form Kotlin uses for a Java getter).
@@ -1553,7 +1553,7 @@ const sameRepl = (x: Repl, y: Repl) => x.s === y.s && x.e === y.e && x.text === 
  * Applies target edits to one Java file's text (every edit's `file` is this file).  Returns the new text and one result
  * per edit, in order (`file` = the given path, baseHash '' for the caller to fill).  Pure; never throws for a target
  * problem (that is the result's status), only for a malformed edit the input check would have refused.
- * opts.language 'kotlin': the file is Kotlin (INTEROP-SPEC §6.8); shapes the Kotlin mode does not write are manual.
+ * opts.language 'kotlin': the file is Kotlin; shapes the Kotlin mode does not write are manual.
  */
 export function applyTargetEdits(src: string, file: string, edits: TargetEdit[], opts: { language?: SourceLanguage } = {}): { text: string; results: TargetEditResult[] } {
   const kotlin = opts.language === 'kotlin';
@@ -1617,11 +1617,11 @@ export function applyTargetEdits(src: string, file: string, edits: TargetEdit[],
 }
 
 // ------------------------------------------------------------------------------------------------
-// FTCLib and SolversLib patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8, T25)
+// FTCLib and SolversLib patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8)
 // ------------------------------------------------------------------------------------------------
 // The two libraries share these member names (packages com.arcrobotics.ftclib and com.seattlesolvers.solverslib), so
 // one entry serves both.  Each entry is a writer shape above, never a second copy of the engine: Drive Tuning and
-// Mechanisms (MECHANISM-TOOLS-SPEC T34, path C) build their TargetEdits with ftclibTarget and send them through
+// Mechanisms (path C) build their TargetEdits with ftclibTarget and send them through
 // source.writeTargets unchanged.  InterpLUT's get() throws at the table ends, so Kinetic only writes lut.add rows and
 // never calls get().
 

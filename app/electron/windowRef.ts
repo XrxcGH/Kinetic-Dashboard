@@ -1,4 +1,4 @@
-// The app window, for code that has no IPC event to reach it (registerIpc drops the event; TITLEBAR-SPEC section 6.5),
+// The app window, for code that has no IPC event to reach it (registerIpc drops the event),
 // plus the title bar facts main keeps for it: the frame chosen at creation, and the mode, height, and theme colors the
 // renderer last sent.
 // Type-only Electron import, so this module has no runtime dependencies.
