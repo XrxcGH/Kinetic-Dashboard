@@ -260,7 +260,8 @@ jobs:
         # Electron needs macOS 13 (Darwin 22).  electron-updater compares this with the kernel version, so Kinetic on an
         # older macOS stays on the version it has.
         working-directory: app
-        run: echo 'minimumSystemVersion: 22.0.0' >> release/latest-mac.yml
+        run: |
+          echo 'minimumSystemVersion: 22.0.0' >> release/latest-mac.yml
 
       - name: Check the Mac files
         working-directory: app
