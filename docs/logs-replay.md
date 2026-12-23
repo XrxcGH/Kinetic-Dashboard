@@ -189,14 +189,15 @@ Each row shows the mechanism, **R²** (a number from 0 to 1; "below 0" means the
 
 | Verdict | Meaning |
 |---|---|
-| **The model matches** | R² of 0.9 or more: the measured gains still describe how the mechanism moved. |
+| **The model matches** | R² of 0.9 or more, and no gain is far off: the measured gains still describe how the mechanism moved. The row names a gain that is only a little off, and says when the recording is too short to check the gains. |
+| **kG looks off** (or another gain) | R² of 0.9 or more, but the error of this gain makes up a tenth or more of the volts the mechanism used. If the mechanism moved freely, run **Measure automatically** again. |
 | **The model fits loosely** | R² from 0.5 to 0.9. Hard hits, game pieces, or a hand on the mechanism lower the match. If it moved freely, run **Measure automatically** again. |
 | **The model does not match** | R² under 0.5. Run **Measure automatically** again. |
 | **Something changed: re-run "Measure automatically"** | R² fell by 0.1 or more from the median of the newest three earlier sessions with the same gains. Check for a loose belt, encoder, or gear, then measure again. **Open Mechanisms** goes to that page. |
 
 The model is the entry of the same name in your [Mechanisms](mechanisms.md#measure-automatically) project when it has kV and kA, and otherwise the gains the robot published in the recording. With neither, the row says to run Measure automatically for the mechanism. Under the verdict, the row lists the samples compared, the model's gains and where they came from, and the R² of earlier sessions with the same gains (kept on this laptop, one per recording), or says it is the first session checked. **Show the replay** plots the measured speed and the model's speed.
 
-**Show why** names the gain that looks off and by about how much, when the recording can tell. When it cannot, it says so, and lists the gains it could not check with what to record to check each one.
+**Show why** names each gain that looks off and by about how much, when the recording can tell. When it cannot, it says so, and lists the gains it could not check with what to record to check each one.
 
 ## Statistics
 

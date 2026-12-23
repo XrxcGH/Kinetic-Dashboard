@@ -2,6 +2,11 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Shot table**: in a table with more columns, such as a hood angle, a new row takes the values between its neighbors at the distance you type. It kept the last row's values. Past the ends of the table, it takes the nearest row's.
+- **Model check**: a gain that is far off now changes the verdict and is named in the row, such as **kG looks off**. The row said **The model matches** while **Show why** named the gain.
+
 ## 1.9.17
 
 - **Laptop gamepad**: when the robot has a library older than 1.9.14, Kinetic says that it can keep driving after the connection ends, what to do, and how to update. The message stays until you close it. Updating only the app does not fix this: update the robot library too.

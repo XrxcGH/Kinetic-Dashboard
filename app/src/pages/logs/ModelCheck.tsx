@@ -49,7 +49,7 @@ import {
   type TopicLike,
   recordedMechanisms,
 } from '../../tuning/plant';
-import { ALL_AGREE, CANT_TELL, NOTHING_STANDS_OUT, biasLine, plantBias } from '../../tuning/plantBias';
+import { ALL_AGREE, CANT_TELL, NOTHING_STANDS_OUT, biasLine, plantBias, verdictWithGains } from '../../tuning/plantBias';
 import './plantBias.css';
 
 /** localStorage: { [mechanism name]: SessionR2[] }, the R² of each checked recording. */
@@ -252,7 +252,11 @@ function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: Session
   const typeLabel = mech.type && isMechanismType(mech.type) ? MECHANISM_TYPE_LABELS[mech.type] : mech.kind === 'velocity' ? 'Spinning mechanism' : 'Mechanism';
   const speedU = speedUnits(mech.units, mech.kind);
   const accelU = /\/s$/.test(speedU) ? `${speedU}²` : `${speedU}/s`;
-  const verdict = result?.ok ? modelVerdict(result.r2, earlier) : null;
+  const bias = useMemo(
+    () => (result?.ok && model ? plantBias(series, mech.kind, model, { gaps }) : null),
+    [result, model, series, mech.kind, gaps],
+  );
+  const verdict = result?.ok && bias ? verdictWithGains(modelVerdict(result.r2, earlier), bias) : null;
   const how = mech.kind === 'velocity' ? 'speed replayed from the volts' : 'speed predicted one step ahead';
 
   const plot = useMemo(() => {
@@ -280,12 +284,6 @@ function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: Session
       labels: [`Measured speed (${speedU})`, `Model speed (${speedU})`],
     };
   }, [open, result, mech.name, speedU]);
-
-  // The offline bias fit, only once "Show why" is open.
-  const bias = useMemo(
-    () => (whyOpen && result?.ok && model ? plantBias(series, mech.kind, model, { gaps }) : null),
-    [whyOpen, result, model, series, mech.kind, gaps],
-  );
 
   const gainText = model
     ? [
@@ -351,8 +349,8 @@ function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: Session
           </button>
         </div>
       )}
-      <div id={whyId} className="rec-bias" hidden={!bias}>
-        {bias && <BiasWhy bias={bias} level={verdict?.level ?? 'ok'} />}
+      <div id={whyId} className="rec-bias" hidden={!whyOpen || !bias}>
+        {whyOpen && bias && <BiasWhy bias={bias} level={verdict?.level ?? 'ok'} />}
       </div>
       {!result?.ok && <p className="hint" style={{ margin: 0 }}>{problem ?? result?.reason}</p>}
       {result?.ok && (
