@@ -265,7 +265,7 @@ test('reach: the words name the way Kinetic connects', () => {
   assert.match(M.reachChecks(HOST, { kind: 'usb' }), /USB cable/);
 });
 
-test('toasts: a button does not keep an information message; errors, Undo, and keep do', () => {
+test('toasts: a button does not keep an information message; errors, warnings, Undo, and keep do', () => {
   const { M } = fresh();
   const action = { label: 'Show', onClick() {} };
   assert.equal(M.toastTimeout('info', { action, timeoutMs: 30000 }), 30000);
@@ -276,7 +276,7 @@ test('toasts: a button does not keep an information message; errors, Undo, and k
   assert.equal(M.toastTimeout('ok', { action: { ...action, label: 'Undo' }, timeoutMs: 4000 }), 0);
   assert.equal(M.toastTimeout('info', { action, keep: true, timeoutMs: 4000 }), 0);
   assert.equal(M.toastTimeout('warn', { action }), 0);
-  assert.equal(M.toastTimeout('warn', { action, timeoutMs: 4500 }), 4500);
+  assert.equal(M.toastTimeout('warn', { action, timeoutMs: 4500 }), 0);
 });
 
 test('formatAge', () => {

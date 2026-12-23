@@ -25,6 +25,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Shot table**: **Restore rows** puts the robot back on the rows in its code after **Try (live)** or **Keep on robot**.
 - **Topic names**: a **Topic** field in a card's settings says when the robot does not send that name, and suggests names that look like it. The card names the topic too: **"battery" isn't sent yet**.
 - **Opening files**: Kinetic never starts a program from a file it opens for you, also when the name ends in a dot or a space, or when a link points to one.
+- **Messages**: an error or a warning with a button stays until you close it or use its button. Some closed after 5 to 15 s. A new message no longer pushes one out for good, and the same one shows once.
 
 ## 1.9.16
 
