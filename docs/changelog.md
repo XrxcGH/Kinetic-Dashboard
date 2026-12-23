@@ -4,6 +4,28 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
+- **Connection**: after 8 s of **Connecting**, the connection bar and the pages say that Kinetic can't reach the robot and what to check. It keeps trying until you press **Stop trying**.
+- **Dashboard**: after the connection is lost, or while the robot is not responding, a card that still shows a value turns gray with a dashed edge and says how old the value is, such as **Last value, 0:20 ago**.
+- **Tunables**: **Live gains from robot code** shows each gain's **Started at** value and a **Modified** mark, and **Revert** (also in **Revert all**) puts back the value the gain had when Kinetic connected.
+- **Field card**: one status line under the field, with **Details** for the rest, and the tools behind an **Edit** button. A card saved in an earlier version keeps its **Tools** setting.
+- **Autos & Field**: the field turns to the alliance chosen in the connection bar until you pick a view, its pose readout shows the robot the field draws, in the field's frame, and **How autos fit together** opens the guide from here and from **Auto Builder**.
+- **Auto Builder**: **Import a file…** now also takes PathPlanner paths, autos, settings, and navgrids, and Choreo files (trajectories read-only, or re-fit to editable waypoints), with a report before anything changes. **Export for PathPlanner…** writes robot settings, paths, and no-go areas. See [Choreo and PathPlanner imports](auto-builder.md#choreo-and-pathplanner-imports).
+- **Auto Builder**: the **Issues** list flags a waypoint where the curve changes suddenly, **Smooth join** fixes it in one click, and a curvature strip above the timeline shows sideways acceleration and turn radius.
+- **Shot session**: **Short**, **Long**, **Left**, and **Right** record which way a shot missed, one press each.
+- **Shooter & Vision**: a new **Shot analytics** panel shows make rates by distance, battery, piece, and result, with cycle times. **Shot map** on **Autos & Field** draws where shots were made or missed.
+- **Practice Match**: a new **Season stats** panel loads a team's public season numbers from FTCScout, only when you press **Load**, beside your practice average. See [Season stats](practice-match.md#season-stats).
+- **Settings**: **Edit a copy…** under **Season rules** changes a season pack's timing, points, ranking point thresholds, and fouls without editing the file.
+- **Hardware**: the **Hubs** card counts configured motors and servos against the season's actuator limits.
+- **Logs**: a recording can be opened in AdvantageScope, a new **Statistics** view compares any topic with a reference (mean, RMS, peak error, and a histogram), and **Show why** in **Model check** names the gain that looks off when the data can tell.
+- **Robot library**: the Driver Station shows a line at INIT when the robot app was built with uncommitted changes, and WPILOG exports record the build. The line needs the robot library from this version.
+- **Messages**: a message with a button now closes by itself after 15 s; errors, warnings, and **Undo** still stay until you close them. Dashboard tips close when you leave the Dashboard, and **Cancel** in a new card's settings removes the card.
+- **Shooter & Vision and Hardware**: with no camera chosen, the camera picture follows the readout, and the lowest hub input shows two decimals.
+- **Accessibility**: keyboard focus and selected states show in Windows high contrast, **Go to file** keeps the focus inside the dialog, and **Test Day** steps are named for screen readers.
+- Docs: the Auto Builder, Logs & Recordings, Practice Match, Shooter & Vision, Tuning, and other guides describe the changes above.
+
+## 1.9.13
+
 - **STOP**: **Esc** now sends STOP on every page, not only on **Drive Station**, whenever an OpMode may be running: in INIT, running, just after you pressed **INIT** or **START**, or while Kinetic does not know yet. It works while you type in a text field, a dialog, or the Code Editor. If the connection dropped while an OpMode ran, **Esc** says Kinetic is not connected: use the Driver Station. It also works inside a robot web page (the page still gets the key), with a list or a color picker open, and while an input method composes text. STOP also stays usable after a reconnect, a STOP that did not get through, or a slow INIT.
 - **STOP**: the 30 s Autonomous auto-stop now runs on every page, also for an Autonomous OpMode started from the Driver Station, and sends STOP again if the OpMode still runs. It waits while a practice match runs. It is one setting: **Stop Autonomous OpModes after 30 seconds** on **Drive Station** and **Send STOP when the time reaches 0** on **Autos & Field** are the same switch, and it stays off if you had turned either one off.
 - **STOP**: an Autonomous started with **Start in 5 s** gets one STOP however it ends. If the connection drops, that STOP follows the same run after the reconnect, never a newer one.
