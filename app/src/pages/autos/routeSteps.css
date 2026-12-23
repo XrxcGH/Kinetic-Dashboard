@@ -320,6 +320,17 @@
    its areas are the .sp-autos rules in panelKit.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
+  container: autos-field / inline-size;
+}
+/* A narrow field card (a small laptop with larger text): Export PNG shows its icon only, so the head fits. */
+@container autos-field (max-width: 620px) {
+  .sp-panel-actions .xp-split > .sp-head-btn > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .rs-autos > .rs-autos-route {
   grid-area: route;
