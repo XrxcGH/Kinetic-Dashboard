@@ -12,6 +12,7 @@ import {
   fitOffset,
   fitScale,
   fitToMinSizes,
+  heightWithoutLane,
   isFree,
   layoutExtents,
   layoutWidgetCount,
@@ -266,4 +267,12 @@ test('the View menu and Settings name the limit of Fit to window', () => {
   const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
   assert.ok(read('dashboard/dashMenus.tsx').includes(`fit the window, up to ${FIT_MAX_SCALE} times`));
   assert.ok(read('pages/settings/AppearanceTab.tsx').includes(`scaled up (at most ${FIT_MAX_SCALE} times) or down`));
+});
+
+test('heightWithoutLane: an open message leaves the height the cards are scaled to alone', () => {
+  assert.equal(heightWithoutLane(600, 0, 0), 600);
+  assert.equal(heightWithoutLane(520, 80, 600), 600);
+  assert.equal(heightWithoutLane(560, 41, 600), 600, 'rounding while the lane slides');
+  assert.equal(heightWithoutLane(420, 80, 600), 500, 'the window got smaller meanwhile');
+  assert.equal(heightWithoutLane(599, 0, 600), 599, 'no message: the real height');
 });

@@ -4,6 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Dashboard**: an open message, such as **Lost the robot**, no longer makes every card smaller. The cards keep their size, and the page scrolls while the message is open.
 - **Robot library**: `Kinetic.laptopGamepadActive(1)` (or `2`) tells your code that the laptop gamepad is on, for code that ignores a gamepad when the Driver Station has none. See [Built in, no code needed](robot-api.md#built-in-no-code-needed).
 
 ## 1.9.17

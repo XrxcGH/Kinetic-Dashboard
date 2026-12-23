@@ -49,6 +49,7 @@ import {
   fitExtents,
   fitOffset,
   fitScale,
+  heightWithoutLane,
   isFree,
   layoutExtents,
   minCellsOf,
@@ -213,7 +214,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const wholeLayout = useLayout((s) => s.layout);
   // The grid's visible size, and whether the side panel is open beside it (read when the size changes: opening or
   // closing the panel is what changes it).
-  const [view, setView] = useState({ w: 0, h: 0, panel: false });
+  const [view, setView] = useState({ w: 0, h: 0, fitH: 0, panel: false });
   /** Px of the grid's width (from the right) that the side panel covers while it lies over the grid; 0 otherwise. */
   const [cover, setCover] = useState(0);
   const selection = useLayout((s) => s.selection);
@@ -264,13 +265,20 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     if (!el) return;
     const update = () => {
       const panel = readLS(SIDE_PANEL_VISIBLE_KEY) === '1';
-      setView((v) => (v.w === el.clientWidth && v.h === el.clientHeight && v.panel === panel ? v : { w: el.clientWidth, h: el.clientHeight, panel }));
+      const lane = document.querySelector<HTMLElement>('.toast-lane')?.offsetHeight ?? 0;
+      setView((v) => {
+        // The full width while a message is open: the scrollbar that comes with it must not change the scale either.
+        const w = fitOn && lane > 0 ? el.offsetWidth : el.clientWidth;
+        const h = el.clientHeight;
+        const fitH = heightWithoutLane(h, lane, v.fitH);
+        return v.w === w && v.h === h && v.fitH === fitH && v.panel === panel ? v : { w, h, fitH, panel };
+      });
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [fitOn]);
 
   // The side panel over the grid (Fit to window on): how far it reaches over the grid's right side, from the layout
   // boxes (offsetLeft / offsetTop are not moved by its slide-in transform).  Beside the grid, under it (a narrow
@@ -305,14 +313,16 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const usedExtents = useMemo(() => layoutExtents(wholeLayout), [wholeLayout]);
   const extents = useMemo(() => fitExtents(usedExtents, cell), [usedExtents, cell]);
   const scaled = fitOn && view.w > 0 && view.h > 0 && usedExtents.cols > 0;
-  const scale = scaled ? fitScale(extents, view, cell, GAP) : 1;
+  /** What the layout is scaled to: the area as it is without a message, so an open message never shrinks the cards. */
+  const area = scaled ? { w: view.w, h: view.fitH } : view;
+  const scale = scaled ? fitScale(extents, area, cell, GAP) : 1;
   /** The spare room left of the scaled layout (layout px), so it is centered across; 0 x 0 when not scaled. */
-  const offset = scaled ? fitOffset(extents, view, cell, GAP, scale) : { x: 0, y: 0 };
+  const offset = scaled ? fitOffset(extents, area, cell, GAP, scale) : { x: 0, y: 0 };
 
   // The columns and rows on screen at this scale (where new cards go): right of the centered layout, the spare room
   // holds more cells, up to the side panel when it lies over the grid.
   const fitCols = Math.max(4, Math.floor(((view.w - cover) / scale - offset.x - GAP) / cell));
-  const fitRows = Math.max(2, Math.floor((view.h / scale - offset.y - GAP) / cell));
+  const fitRows = Math.max(2, Math.floor((area.h / scale - offset.y - GAP) / cell));
   const savedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
   // Fit to window off, with the side panel open: the cards past the visible columns are shown inside them (see the top
   // of this file).  Scaled, nothing is rearranged.
@@ -730,7 +740,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
   // Scaled: the wrap starts where the centered layout starts and fills the rest of the view at its scale (its min size
   // is that rest in layout px), drawn from its top-left corner, inside a box of the view's size that clips its unscaled
-  // layout box.  The grid does not scroll (.grid-scroll.is-fit).
+  // layout box.  The grid does not scroll (.grid-scroll.is-fit), except while a message takes part of its height.
   const wrapStyle = {
     width: gridWidth,
     '--cell': `${cell}px`,
@@ -738,7 +748,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     ...(scaled
       ? {
           minWidth: view.w / scale - offset.x,
-          minHeight: view.h / scale - offset.y,
+          minHeight: area.h / scale - offset.y,
           transform: `translate(${offset.x * scale}px, ${offset.y * scale}px) scale(${scale})`,
           transformOrigin: '0 0',
         }
@@ -748,7 +758,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const fitBox: React.CSSProperties | null = scaled
     ? {
         width: onScreen(offset.x + Math.max(gridWidth, view.w / scale - offset.x), view.w),
-        height: onScreen(offset.y + Math.max(wrapH, view.h / scale - offset.y), view.h),
+        height: onScreen(offset.y + Math.max(wrapH, area.h / scale - offset.y), area.h),
         overflow: 'clip',
       }
     : null;
@@ -867,7 +877,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   );
 
   return (
-    <div className={`grid-scroll${scaled ? ' is-fit' : ''}${fitOn ? ' fit-window' : ''}`} ref={scrollRef}>
+    <div className={`grid-scroll${scaled ? ' is-fit' : ''}${scaled && area.h > view.h ? ' under-message' : ''}${fitOn ? ' fit-window' : ''}`} ref={scrollRef}>
       {/* Always rendered (a box of no layout of its own while unscaled), so the cards never mount again when the
           scale starts or ends (a graph keeps its history). */}
       <div className="grid-fit" style={fitBox ?? { display: 'contents' }}>
