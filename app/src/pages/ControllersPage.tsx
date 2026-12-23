@@ -372,7 +372,7 @@ export default function ControllersPage() {
       )}
       {empty === 'robot-old' && (
         <Callout kind="warn" className="ctl-empty">
-          <strong>This robot's Kinetic library does not report gamepads.</strong> Update the library (Code &amp; Deploy) to use this test. The diagram stays usable for
+          <strong>This robot's Kinetic library does not report gamepads.</strong> To use this test, update the library in your project (Code &amp; Deploy, <strong>Overview</strong>), then build and deploy. The diagram stays usable for
           labeling.
           <span className="ctl-empty-actions">
             <button type="button" className="btn small" onClick={() => navigate('code')}>

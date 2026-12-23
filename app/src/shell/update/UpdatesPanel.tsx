@@ -4,13 +4,13 @@
 // (status.manualInstall), the card still checks, says why it cannot install, offers "Download X" (the new DMG in the
 // browser) instead of "Restart and update", and has no "Download updates automatically" switch.
 import { useEffect, useState } from 'react';
-import type { LibraryVersions, UpdateState } from '@shared/ipc';
+import type { UpdateState } from '@shared/ipc';
 import { isElectron, native } from '../../lib/ipc';
 import { useRobot } from '../../robot/store';
 import { useProjectDir } from '../../lib/appSettings';
 import { Switch } from '../../components/Switch';
 import { notifyError } from '../../components/toast';
-import { compareLibrary, updateLibraryInProject } from './libraryCheck';
+import { compareLibrary, updateLibraryInProject, useLibraryVersions } from './libraryCheck';
 import { formatAgo, formatBytes, openUpdatePrompt, showNotes, startUpdateWatch, useUpdate } from './updateStore';
 import './update.css';
 
@@ -162,18 +162,8 @@ export function UpdatesPanel() {
 function LibraryRow() {
   const [projectDir] = useProjectDir();
   const hello = useRobot((s) => s.hello);
-  const [v, setV] = useState<LibraryVersions | null>(null);
   const [n, setN] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    native.update
-      .libraryVersions(projectDir || undefined)
-      .then((r) => alive && setV(r))
-      .catch(() => alive && setV(null));
-    return () => {
-      alive = false;
-    };
-  }, [projectDir, n]);
+  const v = useLibraryVersions(projectDir, n);
   if (!v) return null;
   const c = compareLibrary(v.bundled, v.project, hello);
   return (

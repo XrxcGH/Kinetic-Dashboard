@@ -75,6 +75,7 @@ import { feedbackFollower } from '../../tuning/drive/feedbackSearch';
 import { useRobot } from '../../robot/store';
 import { ffTurnBlocked, isFfTurnVariant } from './testPlan';
 import { useTeamTuner } from './teamTuner';
+import { parseDecimal } from '../../lib/num';
 // --- end d3-ff ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
@@ -224,8 +225,8 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
 // ------------------------------------------------------------------------------------------------ the test card
 
 function numOrUndef(s: string): number | undefined {
-  const n = Number(s);
-  return s.trim() !== '' && Number.isFinite(n) ? n : undefined;
+  const n = parseDecimal(s);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 /**

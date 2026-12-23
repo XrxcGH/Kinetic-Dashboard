@@ -1,6 +1,8 @@
 // Robot library compatibility after an app update: the app ships a robot library (KineticCore.VERSION); the robot's
 // code and the project on this laptop may hold an older copy.  Kinetic only tells the user and offers the existing
 // "install into project" step; it never changes a project by itself.
+import { useEffect, useState } from 'react';
+import type { LibraryVersions } from '@shared/ipc';
 import type { HelloMsg } from '@shared/protocol';
 import { compareVersions, extractVersion } from '@shared/semver';
 import { native } from '../../lib/ipc';
@@ -29,6 +31,22 @@ export function compareLibrary(bundled: string | null, project: string | null, h
     if (!projectOutdated && project) message += ' The project already has it: build and deploy to put it on the robot.';
   } else if (older(project)) message = `Your project has Kinetic ${project}; this app ships ${bundled}.`;
   return { bundled, project, robot, message, projectOutdated };
+}
+
+/** The bundled and project library versions, read again when `refresh` changes; null until read, or when unreadable. */
+export function useLibraryVersions(projectDir: string, refresh: unknown): LibraryVersions | null {
+  const [v, setV] = useState<LibraryVersions | null>(null);
+  useEffect(() => {
+    let alive = true;
+    native.update
+      .libraryVersions(projectDir || undefined)
+      .then((r) => alive && setV(r))
+      .catch(() => alive && setV(null));
+    return () => {
+      alive = false;
+    };
+  }, [projectDir, refresh]);
+  return v;
 }
 
 /** The "Update Kinetic in this project" action: asks first, then runs the same install as Code & Deploy. */

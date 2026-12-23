@@ -50,6 +50,7 @@ import { monoFont, palette, prepCanvas, useElementSize, useStyleVersion } from '
 import { openTextFile, saveTextFile } from '../../lib/files';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON, writeJSON } from '../../lib/storage';
+import { parseDecimal } from '../../lib/num';
 
 /** The Vision page's Tools entry, without `open` (tools.ts adds `open: openTagMapEditor`). */
 export const TAG_MAP_TOOL = {
@@ -343,9 +344,9 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
 function NumField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange(v: number): void }) {
   const [text, setText] = useState(String(value));
   useEffect(() => {
-    setText((t) => (Number(t) === value && t.trim() !== '' ? t : String(value)));
+    setText((t) => (parseDecimal(t) === value ? t : String(value)));
   }, [value]);
-  const bad = text.trim() === '' || !Number.isFinite(Number(text));
+  const bad = !Number.isFinite(parseDecimal(text));
   return (
     <div className="col" style={{ gap: 4, minWidth: 0 }}>
       <label className="label" htmlFor={id}>
@@ -360,8 +361,8 @@ function NumField({ id, label, value, onChange }: { id: string; label: string; v
         onChange={(e) => {
           const s = e.target.value;
           setText(s);
-          const n = Number(s);
-          if (s.trim() !== '' && Number.isFinite(n)) onChange(n);
+          const n = parseDecimal(s);
+          if (Number.isFinite(n)) onChange(n);
         }}
       />
     </div>

@@ -7,7 +7,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cssZoomFactor } from '../../lib/uiScale';
-import { formatNumber, metricHint, metricText, parseNumberText, stepperRoom, stepValue, type NumberRule } from './logic';
+import { formatNumber, metricHint, metricText, parseNumberText, stepperRoom, stepValue, typedToRestore, type NumberRule } from './logic';
 
 let gestureSeq = 0;
 /** A fresh gesture id (one per focus session of a field, or one per discrete action). */
@@ -82,6 +82,9 @@ export function NumberField(p: NumberFieldProps) {
   const [error, setError] = useState<string | null>(null);
   const focused = useRef(false);
   const gesture = useFieldGesture(p.label, p.onDone);
+  // Typing commits every valid prefix ("50" on the way to a refused "500"), so a refused entry goes back to the value
+  // before the typing.
+  const typed = useRef<{ from: number | null; to: number | null } | null>(null);
   const rule: NumberRule = { min: p.min, max: p.max, minExclusive: p.minExclusive, optional: p.optional, integer: p.integer };
 
   // Follow outside changes (canvas drags, undo) while the field is not being typed in.
@@ -102,14 +105,27 @@ export function NumberField(p: NumberFieldProps) {
     const r = parseNumberText(t, rule, p.unit);
     if (r.ok) {
       setError(null);
+      typed.current = { from: typed.current ? typed.current.from : p.value, to: r.value };
       commit(r.value);
     } else setError(r.error);
   };
+  /** The value a refused entry goes back to, or undefined when there is nothing to take back. */
+  const refusedFrom = () => (error ? typedToRestore(typed.current, p.value, decimals) : undefined);
+  /** Ends the typing: shows the value, after taking back what a refused entry left. */
+  const settle = () => {
+    const back = refusedFrom();
+    typed.current = null;
+    if (back !== undefined) commit(back);
+    setText(formatNumber(back !== undefined ? back : p.value, decimals));
+    setError(null);
+  };
   const stepBy = (dir: 1 | -1, big = false) => {
     if (p.disabled) return;
-    const v = stepValue(p.value, dir, big ? bigStep : step, rule);
+    const back = refusedFrom();
+    const v = stepValue(back !== undefined ? back : p.value, dir, big ? bigStep : step, rule);
     setText(formatNumber(v, decimals));
     setError(null);
+    typed.current = null;
     commit(v);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -120,13 +136,11 @@ export function NumberField(p: NumberFieldProps) {
       e.preventDefault();
       stepBy(e.key === 'PageUp' ? 1 : -1, true);
     } else if (e.key === 'Enter') {
-      setText(formatNumber(p.value, decimals));
-      setError(null);
+      settle();
       e.currentTarget.select();
     } else if (e.key === 'Escape' && error) {
       e.stopPropagation();
-      setText(formatNumber(p.value, decimals));
-      setError(null);
+      settle();
     }
   };
 
@@ -145,8 +159,7 @@ export function NumberField(p: NumberFieldProps) {
       onBlur={(e) => {
         if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
         focused.current = false;
-        setText(formatNumber(p.value, decimals));
-        setError(null);
+        settle();
         gesture.end();
       }}
     >
@@ -211,6 +224,7 @@ export function NumberField(p: NumberFieldProps) {
             const v = Number(e.target.value);
             setText(formatNumber(v, decimals));
             setError(null);
+            typed.current = null;
             commit(v);
           }}
         />

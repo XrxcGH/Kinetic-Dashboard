@@ -146,7 +146,7 @@ export function robotPadStatus(s: RobotPadStatusIn): RobotPadStatus {
   }
   if (s.decoded.status === 'none') {
     return s.waitedMs >= SNAPSHOT_WAIT_MS && !s.replay
-      ? { state: 'waiting', chip: 'Robot does not report gamepads', hint: 'No gamepad data yet. If this stays, update the Kinetic library in your TeamCode (Code & Deploy).', tone: 'warn' }
+      ? { state: 'waiting', chip: 'Robot does not report gamepads', hint: 'No gamepad data yet. If this stays, update the Kinetic library in your project (Code & Deploy, Overview), then build and deploy.', tone: 'warn' }
       : { state: 'waiting', chip: 'Waiting for the robot', tone: 'info' };
   }
   const { flags } = s.decoded;

@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
 import { partRows, type PartRowData } from '../../field/3d/components';
 import { TINY_PART_DEFAULT_IN, tinyPartNames, useModelStore } from '../../field/3d/modelStore';
+import { parseDecimal } from '../../lib/num';
 
 /** Words (sentence case, American English; the copy lint reads them). */
 export const PARTS_TEXT = {
@@ -47,7 +48,7 @@ export default function PartsPanel() {
   if (!parts) return null;
 
   const hidden = parts.filter((p) => p.hidden).length;
-  const threshold = Number(tinyText);
+  const threshold = parseDecimal(tinyText);
   const tinyOk = Number.isFinite(threshold) && threshold > 0;
 
   const applyTiny = (on: boolean, size: number) => {
@@ -105,7 +106,7 @@ export default function PartsPanel() {
               onChange={(e) => {
                 const text = e.currentTarget.value;
                 setTinyText(text);
-                const n = Number(text);
+                const n = parseDecimal(text);
                 if (tinyOn && Number.isFinite(n) && n > 0) applyTiny(true, n);
               }}
               data-al-tiny-size

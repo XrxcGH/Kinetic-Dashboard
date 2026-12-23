@@ -10,6 +10,7 @@ import { getAppSetting, setAppSetting } from '../../lib/appSettings';
 import { DEFAULT_TESTING_PATTERNS, setTestingPatterns, TESTING_PATTERNS_KEY, type TestingPatterns } from '../../dashboard/robotEvents';
 import { Card, IC, Icon, Row } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { browserVersionText } from '../../lib/version';
 
 export function DeveloperTab() {
   return (
@@ -103,7 +104,7 @@ function VersionsCard() {
     <Card id="developer" title="Protocol and versions" icon={IC.code}>
       <div className="kv settings-kv">
         <span>App version</span>
-        <span className="mono">{info ? `${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? '…' : 'Browser preview'}</span>
+        <span className="mono">{info ? `${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? '…' : browserVersionText()}</span>
         <span>Platform</span>
         <span className="mono">{info?.platform ?? navigator.platform}</span>
         <span>App protocol</span>

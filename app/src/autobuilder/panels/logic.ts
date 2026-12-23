@@ -19,6 +19,7 @@ import { wrapDeg } from '../math/trajectory.ts';
 import { flipShape } from '../canvas/geometry.ts';
 import { CONSTRAINT_PRESET_TABLE, motorWheelSpeedIn, round3, type ConstraintPresetId } from '../model.ts';
 import { isGroupNode, nodeAtPath, resolveMove, type GroupNode, type NodePath } from '../commandTree.ts';
+import { decimalPoint } from '../../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ numbers
 
@@ -105,7 +106,8 @@ export function metricText(fieldUnit: string | undefined, value: number | null |
  * carry another unit the field converts ("104 mm", "1.2 m/s", "90 deg", "3 kg"; see UNIT_CONVERSIONS).
  */
 export function parseNumberText(text: string, rule: NumberRule, unit?: string): NumberParse {
-  let t = text.trim().replace(',', '.');
+  let t = decimalPoint(text.trim());
+  if (t === null) return { ok: false, error: rangeMessage(rule) };
   if (t === '') return rule.optional ? { ok: true, value: null } : { ok: false, error: rangeMessage(rule) };
   let factor = 1;
   const withUnit = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(?![e][+-]?\d)([^\d\s+.-].*)$/i.exec(t);
@@ -129,6 +131,15 @@ export function formatNumber(v: number | null | undefined, decimals = 2): string
   if (v === null || v === undefined || !Number.isFinite(v)) return '';
   const s = String(Number(v.toFixed(decimals)));
   return s === '-0' ? '0' : s;
+}
+
+/**
+ * The value a refused entry goes back to, or undefined when there is nothing to take back: no typing was committed, or
+ * the field no longer shows what the typing left (another path was selected, or the change was undone).
+ */
+export function typedToRestore(typed: { from: number | null; to: number | null } | null, now: number | null, decimals: number): number | null | undefined {
+  if (!typed || typed.from === now) return undefined;
+  return formatNumber(typed.to, decimals) === formatNumber(now, decimals) ? typed.from : undefined;
 }
 
 /** Unit widths in a number box (px: the 11.5 px UI font plus the unit's 6 px right padding). */

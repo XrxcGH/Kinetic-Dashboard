@@ -51,6 +51,7 @@ import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './auditStates';
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
+import { parseDecimal } from '../../lib/num';
 import './objects.css';
 
 // Every object icon is an icon of components/icons (a compile-time check).
@@ -574,7 +575,7 @@ function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
             setText(v);
             const m = pieceDiameterProblem(v);
             setProblem(m);
-            if (!m) settings().set(entry.id, entry.topic, { diameterIn: Number(v) });
+            if (!m) settings().set(entry.id, entry.topic, { diameterIn: parseDecimal(v) });
           }}
           onBlur={() => {
             setText(String(model.diameterIn));

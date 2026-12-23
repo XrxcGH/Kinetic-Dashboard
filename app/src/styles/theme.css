@@ -101,7 +101,7 @@ body {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   /* No bottom padding: the sticky .nav-foot carries it, so nothing scrolls into view below the toggle. */
   padding: var(--space-3) 10px 0;
   background: var(--bg-2);
@@ -124,16 +124,15 @@ body {
 .nav-collapsed .nav-label {
   opacity: 0;
 }
+/* Every title and item is a flex item of the menu itself, so the items share the height that is left. */
 .nav-section {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: var(--space-2);
+  display: contents;
 }
 .nav-section-title {
   position: relative;
   flex: none;
   height: 26px;
+  margin-top: 10px;
   padding: 7px 12px 0;
   overflow: hidden;
   white-space: nowrap;
@@ -145,6 +144,9 @@ body {
   letter-spacing: var(--track-label, 0.14em);
   text-transform: uppercase;
   transition: color var(--dur) var(--ease);
+}
+.nav-section:first-child .nav-section-title {
+  margin-top: 0;
 }
 .nav-section-title::after {
   content: '';
@@ -168,10 +170,11 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: none;
-  /* The item height follows the window height so every page fits without scrolling the menu: 40 px tall from about
-     1060 px down to 26 px; the short-window rules below take the rest. */
-  padding: clamp(3px, calc((100vh - 680px) / 38), 10px) 12px;
+  /* 40 px tall, or less when the listed pages need it to fit, down to a 24 px target; then the menu scrolls.  The
+     short-window rules below make the section names smaller first. */
+  flex: 0 1 40px;
+  min-height: 24px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -265,16 +268,14 @@ body {
     padding-top: var(--space-1);
     padding-bottom: var(--space-2);
   }
-  .nav-section {
-    margin-bottom: 2px;
-  }
   .nav-section-title {
     height: 22px;
+    margin-top: 4px;
     padding-top: 4px;
   }
 }
 /* Short windows: section names become the thin dividers the rail shows, and items keep a 24 px target. */
-@media (max-height: 740px) {
+@media (max-height: 764px) {
   .nav-section-title {
     height: 9px;
     padding-top: 0;
@@ -284,13 +285,13 @@ body {
     opacity: 1;
   }
 }
-@media (max-height: 680px) {
-  .nav-item {
-    padding-top: 2px;
-    padding-bottom: 2px;
-  }
-  .nav-section {
+@media (max-height: 700px) {
+  .nav {
     gap: 1px;
+  }
+  .nav-section-title {
+    height: 5px;
+    margin-top: 0;
   }
 }
 

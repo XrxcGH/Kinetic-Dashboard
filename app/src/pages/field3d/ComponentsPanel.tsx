@@ -42,6 +42,7 @@ import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './auditStates';
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
+import { parseDecimal } from '../../lib/num';
 import './components.css';
 
 /** Words (sentence case, American English; the copy lint reads them). */
@@ -856,8 +857,8 @@ function NumField(p: {
             p.onClear();
             return;
           }
-          const n = Number(v.trim());
-          if (!v.trim() || !Number.isFinite(n)) return setProblem(COMPONENTS_TEXT.numberBad);
+          const n = parseDecimal(v);
+          if (!Number.isFinite(n)) return setProblem(COMPONENTS_TEXT.numberBad);
           const bad = p.check?.(n) ?? '';
           if (bad) return setProblem(bad);
           setProblem('');
