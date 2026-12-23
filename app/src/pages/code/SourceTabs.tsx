@@ -6,7 +6,7 @@ import type { TemplateInfo } from '@shared/ipc';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
-import { cantReachText, useUnreachable } from '../../robot/reach';
+import { cantReachText, NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isConnecting, robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
 import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
@@ -174,6 +174,7 @@ export function LocalTab({ ctx }: { ctx: Ctx }) {
 export function RobotTab({ ctx }: { ctx: Ctx }) {
   const status = useRobot((s) => s.status);
   const unreachable = useUnreachable();
+  const quiet = useNotResponding();
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
   const overUsb = useRobot((s) => s.link?.kind === 'usb');
@@ -212,8 +213,10 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="cd-actions">
-        <span className={`badge ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`}>
-          {status === 'connected'
+        <span className={`badge ${quiet ? 'warn' : status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`}>
+          {quiet
+            ? `! ${NOT_RESPONDING} (${host})`
+            : status === 'connected'
             ? `✓ Connected to ${host}${overUsb ? ' over USB' : ''}`
             : isConnecting(status) && unreachable
               ? `! ${cantReachText(host, overUsb ? useRobot.getState().link : null)}`

@@ -56,6 +56,8 @@ export interface NotifyOptions {
   keep?: boolean;
   /** The page it is about: it closes when the user leaves that page (closePageToasts). */
   page?: string;
+  /** Closes it once this resolves: what it says is no longer true. */
+  closeWhen?: Promise<unknown>;
 }
 
 const DEFAULT_MS = 5000;
@@ -132,6 +134,10 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
     startTimer(id);
   }
+  opts.closeWhen?.then(
+    () => dismissToast(id),
+    () => undefined,
+  );
   return id;
 }
 

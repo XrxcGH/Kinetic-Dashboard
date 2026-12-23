@@ -15,6 +15,8 @@
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first. It keeps trying until you press **Stop trying**.
 
+When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. One message from the robot clears it. After 6 s Kinetic closes the connection and reconnects as above.
+
 ## Kinetic does not connect over USB
 
 | Check | How |

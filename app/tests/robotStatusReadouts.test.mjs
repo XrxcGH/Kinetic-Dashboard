@@ -172,6 +172,7 @@ test('connectionLine: competition, replay, connected (name or address), no libra
   assert.equal(L({ ...FACTS, noLibrary: true }).text, "Kinetic isn't in the robot's code");
   assert.match(L({ ...FACTS, status: 'connecting' }).text, /^Connecting to /);
   assert.equal(L(FACTS).text, 'Not connected');
+  assert.deepEqual([L({ ...FACTS, status: 'connected', notResponding: true })].map((l) => [l.text, l.tone])[0], ['Not responding', 'warn']);
 });
 
 test('opModeLine: the name and a state chip with its glyph and word; the idle OpMode is no OpMode', () => {
@@ -236,6 +237,8 @@ test('nextStep: the first rule that applies, in the order of §6.8', () => {
   assert.equal(M.nextStep({ ...base, coverage: cov }).text, '2 cards are waiting for data.');
   assert.equal(M.nextStep({ ...base, coverage: M.summarizeCoverage([cov.missing[2]]) }).text, '1 card is waiting for data.');
   assert.equal(M.nextStep(base).text, '✓ Ready');
+  // Connected, but the robot went silent: what to check, not "Ready".
+  assert.equal(M.nextStep({ ...base, checks: 'Check the robot.' }).text, 'Check the robot.');
   // While the topic list is incomplete nothing counts as missing, so rule 4 waits and the step is Ready.
   const checking = M.summarizeCoverage([entry('gamePiece', 'readouts', false), entry('battery', 'battery', 'checking')]);
   assert.equal(checking.checking, true);

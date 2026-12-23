@@ -2,6 +2,8 @@
 // REACH_LIMIT_MS of tries without a connection and back to false the moment the robot connects, the tries stop, or the
 // person asks for a new connection.  It only watches the store: the reconnect loop (robot/store.ts) keeps its own pace.
 //
+// useNotResponding(): still connected, but nothing arrives any more (robot/silence.ts, kept by the store).
+//
 // The words are here too, so the connection bar, the status bar, and the pages say the same thing.
 import { create } from 'zustand';
 import { isConnecting } from './connStatus';
@@ -42,6 +44,14 @@ export function useUnreachable(): boolean {
 export function isUnreachable(): boolean {
   return useReach.getState().unreachable;
 }
+
+/** true while the robot is connected but has gone silent. */
+export function useNotResponding(): boolean {
+  return useRobot((s) => s.notResponding);
+}
+
+/** The words for a connected robot that has gone silent. */
+export const NOT_RESPONDING = 'Not responding';
 
 /** "Can't reach 192.168.43.1", or over a USB cable "Can't reach the robot over USB". */
 export function cantReachText(addr: string, link: RobotLink | null | undefined): string {
