@@ -6165,7 +6165,15 @@ async function practiceStopIn(page, combo, p, scope, label) {
   await settle(page, 300);
   await captureHere(page, combo, p, `${label}: run view, counting`);
   await page.keyboard.press('Space');
-  await page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
+  const stopped = () => page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
+  await stopped().catch(async () => {
+    // on a busy computer the capture above can outlast the 5 s countdown: once more, stopped at once
+    await closeRunView(page);
+    await page.click(btn);
+    await page.waitForSelector(`${RUN_VIEW}.ro-t-count`, { timeout: 3000 });
+    await page.keyboard.press('Space');
+    await stopped();
+  });
   await settle(page, 300);
   await captureHere(page, combo, p, `${label}: run view, stopped`);
   await closeRunView(page);
