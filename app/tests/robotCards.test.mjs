@@ -156,7 +156,7 @@ test('K43: the notes name the mechanism that was found, each once', () => {
   const nouns = (tp) => at(SIZE, live(tp), () => M.featureNouns([...M.detectRobotFeatures()].filter((f) => f === 'atSpeed' || f === 'flywheel' || f.startsWith('mechanism:'))));
   assert.deepEqual(nouns(ARM), ['Arm']);
   assert.deepEqual(nouns(LANZADOR), ['Lanzador']);
-  assert.deepEqual(nouns(topics([...mechanism('Arm', 'arm'), ...mechanism('Launcher')])), ['Arm', 'Launcher']);
+  assert.deepEqual(nouns(topics([...mechanism('Arm', 'arm'), ...mechanism('Launcher')])), ['Launcher'], 'the at-target card is about the shooter');
   assert.deepEqual(nouns(topics([['Shooter/VelocityTps', 'double'], ['Shooter/AtSpeed', 'boolean']])), ['shooter'], 'the older names');
   assert.equal(mechanismNoun(topics([['ready', 'boolean', { role: 'atTarget' }]]), 'atSpeed'), 'mechanism');
   assert.equal(mechanismNoun({}, 'flywheel'), 'shooter', 'found by its gains');

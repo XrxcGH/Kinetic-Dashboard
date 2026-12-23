@@ -6,6 +6,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Shot table**: in a table with more columns, such as a hood angle, a new row takes the values between its neighbors at the distance you type. It kept the last row's values. Past the ends of the table, it takes the nearest row's.
 - **Model check**: a gain that is far off now changes the verdict and is named in the row, such as **kG looks off**. The row said **The model matches** while **Show why** named the gain.
+- **Tuning** tab: the **At speed** card names its mechanism, such as **Shooter: at speed**. On a robot with an arm and a shooter it shows the shooter, no longer the arm. An arm or a lift reads **At target**. Your saved tabs get this too, and a title or text you typed stays.
+- **Flywheel tuner**: it shows the unit your robot sends, such as rpm, as the **Mechanisms** card does. It always said ticks/s. Only the label changes: the numbers it shows and sends are the same.
 
 ## 1.9.17
 
