@@ -358,7 +358,9 @@ const RunStatus = memo(function RunStatus({
     return () => window.clearInterval(id);
   }, [connected, state]);
 
-  const elapsed = startLocal == null ? 0 : performance.now() - startLocal;
+  // A replay runs on its own clock: it can pause, and play faster or slower.
+  const replay = useRobot((s) => s.source === 'replay');
+  const elapsed = replay ? Math.max(0, robotNowMs() - (opState?.ts ?? 0)) : startLocal == null ? 0 : performance.now() - startLocal;
   const countdown = isAuto && state === 'RUNNING' && autoStop && autoS > 0;
   const remaining = Math.max(0, autoMs - elapsed);
 
@@ -735,6 +737,9 @@ function TelemetryPanel() {
   );
 }
 
+/** Telemetry this much (ms) ahead of the robot clock is from another clock, not a clock estimate that is a little off. */
+const AHEAD_MS = 2000;
+
 function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -744,7 +749,8 @@ function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean
   if (ts == null || !connected) return null;
   const now = robotNowMs();
   if (now <= 0) return null;
-  const age = Math.max(0, now - ts);
+  const age = now - ts;
+  if (age < -AHEAD_MS) return <span className="badge off" title="From before the robot's clock started over">Old</span>;
   if (age < 1500) return <span className="badge ok">● Live</span>;
   return (
     <span className="badge off" title="Time since the last telemetry.update()">

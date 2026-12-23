@@ -14,6 +14,7 @@ before(async () => {
     `export { basicWidgets } from './src/widgets/basic/index.ts';`,
     `export { LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
+    `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   M = D.M;
@@ -80,4 +81,56 @@ test('a link lost mid-run: every place says unknown, and none says that nothing 
   assert.match(places.status.host.textContent, /No OpMode running/);
   assert.doesNotMatch(places.status.host.textContent, /unknown/i);
   for (const p of Object.values(places)) await p.unmount();
+});
+
+test('Disconnect mid-run: the status card and the match timer stop, and say unknown', async () => {
+  await M.act(async () => connect().deliver(state('Drive', 'RUNNING')));
+  const status = await D.mount(card('robot-status'));
+  const timer = await D.mount(card('match-timer', { mode: 'robot' }));
+  await M.act(async () => M.useRobot.getState().disconnect());
+  assert.match(status.host.textContent, /last seen: Drive \(running\)/);
+  assert.match(timer.host.textContent, /unknown/i);
+  assert.match(timer.host.textContent, /0:00/);
+  await status.unmount();
+  await timer.unmount();
+});
+
+const wait = (ms) => M.act(async () => new Promise((r) => setTimeout(r, ms)));
+
+test('Driver Station: telemetry from a clock ahead of the robot is not Live', async () => {
+  let sock;
+  await M.act(async () => {
+    sock = connect();
+    sock.deliver({ t: 'telemetry', ts: 1000, opMode: 'Drive', items: [] });
+  });
+  const page = await D.mount(M.createElement(M.DriverPage));
+  const badge = () => page.host.querySelector('.ds-tel-op ~ .badge')?.textContent;
+  assert.match(badge(), /Live/);
+  await M.act(async () => sock.deliver({ t: 'telemetry', ts: 90_000, opMode: 'Drive', items: [] }));
+  assert.equal(badge(), 'Old');
+  await page.unmount();
+});
+
+test('Driver Station: the clock of a paused replay stands still', async () => {
+  const r = () => M.useRobot.getState();
+  await M.act(async () => {
+    r().startReplay('Test', [
+      { lt: 0, m: { t: 'values', ts: 10_000, v: { A: 1 } } },
+      { lt: 0, m: { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 5000 } },
+      { lt: 60_000, m: { t: 'values', ts: 70_000, v: { A: 2 } } },
+    ]);
+    r().replayPause();
+    r().replaySeek(2000);
+  });
+  const page = await D.mount(M.createElement(M.DriverPage));
+  const clock = () => page.host.querySelector('.ds-clock').textContent;
+  const at = clock();
+  assert.match(at, /0:07/);
+  await wait(700);
+  assert.equal(clock(), at);
+  await M.act(async () => r().replaySeek(20_000));
+  await wait(150);
+  assert.match(clock(), /0:25/);
+  await page.unmount();
+  await M.act(async () => r().exitReplay());
 });

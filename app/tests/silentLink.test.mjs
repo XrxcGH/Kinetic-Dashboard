@@ -54,10 +54,10 @@ class FakeWebSocket {
     if (robot.frozen) this.held.push(deliver);
     else deliver();
   }
-  open() {
+  open(ts = clock) {
     this.readyState = 1;
     this.onopen?.();
-    this.say({ ...HELLO, ts: clock });
+    this.say({ ...HELLO, ts });
   }
 }
 
@@ -105,6 +105,9 @@ before(async () => {
     stdin: {
       contents: `
         export { useRobot, contact, linkStats } from ${src('src/robot/store.ts')};
+        export { getSeries, latestTime } from ${src('src/robot/history.ts')};
+        export { LINK_LATENCY_KEY } from ${src('src/robot/linkStats.ts')};
+        export { useLastOpMode } from ${src('src/robot/lastOpMode.ts')};
         export { sendStop } from ${src('src/robot/stopOpMode.ts')};
         export * as auto from ${src('src/robot/autoStop.ts')};
         export { toasts } from ${src('src/components/toast')};`,
@@ -679,4 +682,214 @@ test('while the robot is quiet, nothing that can start or keep motion is sent, e
   assert.equal(st().notResponding, false);
   assert.deepEqual(last().sent.filter(({ m }) => m.t !== 'ping').slice(n + sent.length), [], 'nothing was kept for later');
   assert.equal(st().send(hw('power', 0.3)), true, 'and it goes out again now');
+});
+
+// ------------------------------------------------------------------------------------------------ whose data it is
+
+const TELEMETRY = { t: 'telemetry', ts: 900, opMode: 'Drive', items: [] };
+/** The link drops (its socket closes), and the reconnect loop opens the next one at robot time `ts`. */
+async function dropAndReturn(ts) {
+  last().onclose();
+  await run(1600);
+  last().open(ts ?? clock);
+}
+/** What the store still holds from before. */
+const held = () => ({ a: st().values.A, telemetry: st().telemetry?.opMode, topics: Object.keys(st().topics).length, samples: M.getSeries('A')?.t.length ?? 0 });
+const ALL = { a: 1, telemetry: 'Drive', topics: 1, samples: 1 };
+const NOTHING = { a: undefined, telemetry: undefined, topics: 0, samples: 0 };
+function connectWithData() {
+  connect();
+  last().say({ t: 'topics', topics: [{ name: 'A', type: 'number' }] });
+  last().say(TELEMETRY);
+  last().say(op('RUNNING', clock, 'Drive'));
+  assert.deepEqual(held(), ALL);
+}
+
+test('the same robot after a lost link keeps its values, old until it sends them again', async () => {
+  connectWithData();
+  await run(20_000);
+  await dropAndReturn();
+  assert.deepEqual(held(), ALL);
+  assert.equal(typeof M.contact.oldSince(['A']), 'number');
+  await run(8000);
+  // Its hello was held up by a bad link, and a value overtook a later one: still the same robot.
+  await dropAndReturn(clock - 5000);
+  assert.deepEqual(held(), ALL);
+  last().say({ t: 'values', ts: clock, v: { B: 1 } });
+  last().say({ ...HELLO, ts: clock - 500 });
+  assert.deepEqual(held(), ALL);
+});
+
+test('a robot that restarted (its clock went back) starts with nothing from before; the latency record stays', async () => {
+  connectWithData();
+  await run(20_000);
+  const pings = M.getSeries(M.LINK_LATENCY_KEY).t.length;
+  assert.ok(pings > 10);
+  await dropAndReturn(3000);
+  assert.deepEqual(held(), NOTHING);
+  assert.equal(st().opModeState, null);
+  assert.equal(st().hello.ts, 3000);
+  assert.equal(st().status, 'connected');
+  assert.ok(M.getSeries(M.LINK_LATENCY_KEY).t.length >= pings);
+  last().say({ t: 'values', ts: 3100, v: { A: 7 } });
+  assert.equal(M.latestTime(), 3.1);
+  assert.equal(M.contact.oldSince(['A']), null);
+  last().onclose();
+  assert.equal(typeof M.contact.oldSince(['A']), 'number', 'and it grows old like any other');
+});
+
+test('a restart is seen although the new clock is already past the last time the robot sent', async () => {
+  connectWithData();
+  last().onclose();
+  await run(1600);
+  clock += 600_000;
+  last().open(60_000);
+  assert.deepEqual(held(), NOTHING);
+});
+
+test('another address clears everything in one step, also the last error; another port does with its hello', async () => {
+  connectWithData();
+  M.useRobot.setState({ lastError: 'Cannot reach the first one' });
+  const steps = [];
+  const off = M.useRobot.subscribe((s) => s.host === 'other.test' && steps.push([s.status, s.opModeState, s.lastError, s.values.A]));
+  st().connect('other.test', 5810);
+  off();
+  assert.deepEqual(steps[0], ['connecting', null, null, undefined]);
+  assert.deepEqual(held(), NOTHING);
+  assert.equal(M.useLastOpMode.getState().last, null, 'not "last seen" on the other robot');
+
+  last().open();
+  last().say({ t: 'values', ts: clock, v: { A: 2 } });
+  M.useRobot.setState({ lastError: 'x' });
+  st().connect('other.test', 5810);
+  assert.equal(st().values.A, 2, 'the same address keeps them');
+  assert.equal(st().lastError, 'x');
+  st().connect('other.test', 41020);
+  assert.equal(st().values.A, 2);
+  last().open();
+  assert.equal(st().values.A, undefined, 'another server answered');
+});
+
+test('another address in competition mode clears the old robot too', () => {
+  connectWithData();
+  st().setCompetitionLocal(true);
+  assert.equal(st().values.A, 1);
+  st().connect('other.test', 5810);
+  assert.deepEqual(held(), NOTHING);
+});
+
+test('Disconnect: the OpMode is unknown and last seen running, the values stay', () => {
+  connectWithData();
+  st().disconnect();
+  assert.equal(st().opModeState, null);
+  assert.equal(M.useLastOpMode.getState().last.name, 'Drive');
+  assert.deepEqual(held(), ALL);
+});
+
+test('Disconnect in an Autonomous: Esc still speaks up, and its STOP goes out on time after connecting again', async () => {
+  connect();
+  last().say(LIST);
+  const began = clock;
+  last().say(op('RUNNING', began));
+  await run(10_000);
+  st().disconnect();
+  esc();
+  assert.match(M.toasts.at(-1).text, /^Not connected to the robot\./);
+  await run(5000);
+  assert.equal(stopsSent(), 0);
+  st().connect(HOST, 5810);
+  last().open();
+  last().say(LIST);
+  last().say(op('RUNNING', began));
+  await run(14_000);
+  assert.equal(stopsSent(), 0, 'not before its 30 s are over');
+  await run(1500);
+  assert.equal(stopsSent(), 1);
+});
+
+test('an owed STOP goes out after a Disconnect and a new connection', async () => {
+  connect();
+  last().say(LIST);
+  const began = clock;
+  last().say(op('RUNNING', began));
+  await run(1000);
+  st().disconnect();
+  M.auto.oweStop(AUTO, began, false);
+  st().connect(HOST, 5810);
+  last().open();
+  assert.equal(stopsSent(), 0);
+  last().say(LIST);
+  last().say(op('RUNNING', began));
+  await run(100);
+  assert.equal(stopsSent(), 1);
+});
+
+// ------------------------------------------------------------------------------------------------ the lost-link message
+
+const lostToasts = () => M.toasts.filter((t) => /^Lost the robot/.test(t.text));
+
+test('a link lost while an OpMode runs says so once, until Kinetic connects again', async () => {
+  connect();
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(1000);
+  last().onclose();
+  await run(1600);
+  last().onclose(); // a try that fails
+  await run(1600);
+  assert.equal(M.toasts.length, 1);
+  const [t] = M.toasts;
+  assert.equal(t.text, 'Lost the robot while Drive was running. It may still be running. Use the Driver Station to stop it.');
+  assert.deepEqual([t.kind, t.timeoutMs, t.open], ['err', 0, true]);
+  last().open();
+  await settle();
+  assert.equal(t.open, false);
+  last().say(op('INIT', clock, 'Drive'));
+  last().onclose();
+  await run(100);
+  assert.match(M.toasts[1].text, /^Lost the robot while Drive was in INIT\./);
+  st().disconnect();
+  await settle();
+  assert.equal(M.toasts[1].open, false, 'Disconnect closes it');
+});
+
+test('no lost-link message: nothing ran, Disconnect, competition mode, or a replay', async () => {
+  connect();
+  last().say(op('STOPPED', clock));
+  last().onclose();
+  await run(1600);
+  for (const end of [
+    () => st().disconnect(),
+    () => {
+      last().say({ t: 'competition', enabled: true, message: '' });
+      last().onclose();
+    },
+    () => st().setCompetitionLocal(true),
+    () => {
+      st().setCompetitionLocal(false);
+      st().startReplay('Test', [{ lt: 0, m: op('RUNNING', 1, 'Drive') }, { lt: 1000, m: { t: 'values', ts: 2, v: {} } }]);
+      st().exitReplay();
+    },
+  ]) {
+    if (!st().competitionLocal) {
+      st().connect(HOST, 5810);
+      last().open();
+      last().say(op('RUNNING', clock, 'Drive'));
+    }
+    end();
+    await run(200);
+  }
+  assert.deepEqual(lostToasts(), []);
+});
+
+test('a STOP the lost link took with it says so alone', async () => {
+  connect();
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(3000);
+  robot.freeze();
+  await run(3000);
+  void M.sendStop();
+  await run(6000);
+  assert.notEqual(st().status, 'connected');
+  assert.deepEqual(lostToasts(), []);
+  assert.deepEqual(M.toasts.filter((t) => t.open).map((t) => t.title), ['STOP not confirmed']);
 });
