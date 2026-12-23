@@ -266,6 +266,7 @@ public final class GamepadLoopCheck {
             edges(rig, kind == 0);
         }
         fields(rig);
+        competition(rig);
         rig.on = false;
         if (problems > 0 && !report) throw new AssertionError(problems + " problems with the laptop gamepad (see above)");
         System.out.println("GamepadLoopCheck: " + (problems > 0 ? problems + " problems" : "passed"));
@@ -395,6 +396,38 @@ public final class GamepadLoopCheck {
         op.gamepad2.rumble(100);
         Gamepad.RumbleEffect effect = rig.events.getOpModeGamepads()[1].rumbleQueue.poll();
         check(effect != null && effect.user == GamepadUser.TWO.id, "rumble goes to the user of its gamepad");
+        rig.stop();
+    }
+
+    /** In competition mode an OpMode gets the SDK's own gamepads back, and its rumble; after it, Kinetic's again. */
+    private static void competition(Rig rig) throws Exception {
+        rig.station = Station.MOVING;
+        KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, true);
+        Iterative op = new Iterative();
+        op.seen.loopMs = 5;
+        rig.run(op, "Match");
+        Thread.sleep(200);
+        Gamepad[] shared = rig.events.getOpModeGamepads();
+        check(op.gamepad1.getClass() == Gamepad.class && op.gamepad2.getClass() == Gamepad.class,
+                "competition mode: the SDK's own gamepads");
+        check(shared[0] == op.gamepad1 && shared[1] == op.gamepad2, "competition mode: the SDK shares the same objects");
+        check(op.seen.stick == DRIVER && op.gamepad1.getGamepadId() == 1, "competition mode: the driver's stick and id");
+        op.gamepad2.rumble(100);
+        Gamepad.RumbleEffect effect = shared[1].rumbleQueue.poll();
+        check(effect != null && effect.user == GamepadUser.TWO.id, "competition mode: rumble");
+        rig.rest();
+        rig.stop();
+        KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, false);
+        op = new Iterative();
+        op.seen.loopMs = 5;
+        rig.run(op, "Practice");
+        rig.station = Station.AT_REST;
+        rig.laptop = stick(false);
+        Thread.sleep(200);
+        check(op.seen.stick == LAPTOP, "after competition mode: the laptop drives again");
+        check(op.gamepad1.getGamepadId() == 1, "the id is the Driver Station gamepad's while the laptop drives");
+        rig.laptop = null;
+        rig.platform.apply(1, null);
         rig.stop();
     }
 

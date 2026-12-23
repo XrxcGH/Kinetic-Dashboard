@@ -558,27 +558,31 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     /**
      * Puts a {@link LaptopPad} in the place of each of the SDK's two shared Gamepad objects and of the new OpMode's
      * fields. The SDK calls this before the OpMode's own code runs, so nothing holds the old objects yet. When an SDK
-     * has other names, the gamepads stay as they are and {@link #apply} writes into them.
+     * has other names, the gamepads stay as they are and {@link #apply} writes into them. In competition mode the new
+     * OpMode gets plain Gamepad objects again.
      */
     private void installPads(OpMode op) {
         if (op == null || padsFailed) return;
         try {
-            if (core.off()) return;
+            boolean off = core.off();
+            if (off && pad1 == null) return;
             Field f = OpModeManagerImpl.class.getDeclaredField("eventLoopManager");
             f.setAccessible(true);
             Object events = f.get(manager);
             if (events == null) return;
             Gamepad[] shared = (Gamepad[]) events.getClass().getMethod("getOpModeGamepads").invoke(events);
-            if (shared[0] instanceof LaptopPad && shared[1] instanceof LaptopPad) return;
+            if (shared[0] instanceof LaptopPad != off && shared[1] instanceof LaptopPad != off) return;
             if (shared[0] != op.gamepad1 || shared[1] != op.gamepad2) return;
-            LaptopPad one = new LaptopPad(shared[0]);
-            LaptopPad two = new LaptopPad(shared[1]);
+            Gamepad one = off ? new Gamepad() : new LaptopPad();
+            Gamepad two = off ? new Gamepad() : new LaptopPad();
+            one.copy(shared[0]);
+            two.copy(shared[1]);
             // the SDK sets these two once per OpMode, before this call: rumble and lights go to this user's gamepad
             Method user = Gamepad.class.getMethod("setUserForEffects", byte.class);
             user.invoke(one, (byte) 1);
             user.invoke(two, (byte) 2);
-            pad1 = one;
-            pad2 = two;
+            pad1 = off ? null : (LaptopPad) one;
+            pad2 = off ? null : (LaptopPad) two;
             shared[0] = one;
             shared[1] = two;
             op.gamepad1 = one;

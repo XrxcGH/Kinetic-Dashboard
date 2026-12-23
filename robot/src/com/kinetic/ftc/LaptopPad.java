@@ -28,11 +28,6 @@ final class LaptopPad extends Gamepad {
     private Gamepad mixedFrom;
     private final Object lock = new Object();
 
-    /** Takes the place of the SDK's own object, with the values it has now. */
-    LaptopPad(Gamepad replaced) {
-        super.copy(replaced);
-    }
-
     /** The SDK's copy of the Driver Station's gamepad, on the OpMode thread or the event loop's. */
     @Override
     public void copy(Gamepad from) {
