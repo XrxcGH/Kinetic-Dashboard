@@ -176,7 +176,7 @@ export function missingHint(topic: string | readonly string[] | undefined, opMod
 /**
  * The one-click "Use Drive/HeadingDeg" for a missing topic: only on an unlocked dashboard card, once an OpMode has run
  * (before that the topic itself may still come), and when exactly one topic stands in for it (topicAlias.ts).
- * `writable`: the card sends its value, so only a topic that takes one is offered.  null = nothing to offer.
+ * `writable`: the card sends its value, so only an input of the same mechanism is offered.  null = nothing to offer.
  */
 export function useAliasAction(topic: string | undefined, writable = false): WidgetStateAction | null {
   const { replaceTopic } = useWidgetEnv();
@@ -186,13 +186,13 @@ export function useAliasAction(topic: string | undefined, writable = false): Wid
   const wanted = replaceTopic && opModeSeen ? topic : undefined;
   const alias = useMemo(() => (wanted && topics ? aliasFor(wanted, topics, writable) : null), [wanted, topics, writable]);
   if (!alias || !topic || !replaceTopic) return null;
-  return { label: `Use ${alias}`, icon: 'refresh', setup: true, onClick: () => replaceTopic(topic, alias) };
+  return { label: `Use ${alias}`, icon: 'link', setup: true, named: true, onClick: () => replaceTopic(topic, alias) };
 }
 
 /**
  * The state of a card whose topic (or topics) the robot does not send: neutral until an OpMode has run on this
- * connection, then amber.  `name` defaults to the card's title.  The button is the alias when there is one, else the
- * `action` given, else Choose topic.
+ * connection, then amber.  `name` defaults to the card's title.  The button is the alias when there is one and the card has
+ * room for its name, else the `action` given, else Choose topic.
  */
 export function MissingState({
   topic,
@@ -207,6 +207,7 @@ export function MissingState({
   const single = typeof topic === 'string' ? topic : topic?.length === 1 ? topic[0] : undefined;
   const alias = useAliasAction(single, writable);
   const choose: WidgetStateAction | null = openSettings ? { label: 'Choose topic', onClick: openSettings, icon: 'gear' } : null;
+  const other = action === undefined ? choose : action;
   return (
     <WidgetState
       kind={opModeSeen ? 'missing' : 'waiting'}
@@ -214,7 +215,7 @@ export function MissingState({
       hint={missingHint(topic, opModeSeen)}
       {...rest}
       className={['ws-absent', rest.className].filter(Boolean).join(' ')}
-      action={alias ?? (action === undefined ? choose : action)}
+      action={alias ? { ...alias, small: other } : other}
     />
   );
 }

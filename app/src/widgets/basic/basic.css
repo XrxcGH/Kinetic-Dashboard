@@ -242,6 +242,10 @@
   flex: none;
   color: var(--accent);
 }
+/* A button whose words matter (WidgetStateAction.named) shows only in the large form, whole; its small stand-in, in the others. */
+.btn.ws-act.ws-act-named {
+  display: none;
+}
 
 /* row: one line */
 @container ws (min-width: 120px) and (max-height: 95.98px) {
@@ -395,6 +399,19 @@
     margin: 0;
     clip: auto;
     text-overflow: ellipsis;
+  }
+  .btn.ws-act.ws-act-named {
+    display: inline-flex;
+    height: auto;
+    padding-block: 4px;
+  }
+  .ws-act-named > .ws-act-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+  .btn.ws-act.ws-act-small {
+    display: none;
   }
 }
 @container ws (min-width: 200px) and (min-height: 168px) {

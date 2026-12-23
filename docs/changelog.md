@@ -14,6 +14,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Device Tester**: **Start Device Tester** starts only the tester. It could start another OpMode that somebody put in INIT within 5 s. Every **START** button now names its OpMode, so the robot refuses START for a different one.
 - **Autos & Field**: if the connection drops during **Start in 5 s**, the late STOP reaches only that run. It could stop a TeleOp or a new run started from the Driver Station meanwhile.
 - **Flywheels and rollers**: one that runs in reverse (a negative target) shows its error and **At speed** again, not **Off**. The **Flywheel tuner** counts its dips too.
+- **Missing data**: a card no longer offers **Use** with another mechanism's topic, such as the arm's target for a flywheel slider. The button always shows the topic's name, and the card takes its title, units, and range from the new topic.
 
 ## 1.9.15
 

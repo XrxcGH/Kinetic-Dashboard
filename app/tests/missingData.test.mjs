@@ -143,6 +143,13 @@ test('a missing topic is neutral until an OpMode has run, then amber with the to
   assert.match(after, /No Heading from the robot yet/);
   assert.match(after, /Use Drive\/HeadingDeg/);
   assert.doesNotMatch(card({}), /Use Drive/, 'a locked card has no replaceTopic, so nothing is offered');
+  // A card too small for the topic's name shows Choose topic, never the suggestion as a bare icon.
+  assert.match(after, /class="btn small ws-act ws-act-small" title="Choose topic".*class="btn small ws-act ws-act-named" title="Use Drive\/HeadingDeg"/);
+  const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/basic.css'), 'utf8');
+  const large = css.slice(css.indexOf('@container ws (min-width: 200px) and (min-height: 150px)'), css.indexOf('@container ws (min-width: 200px) and (min-height: 168px)'));
+  assert.match(css.replace(large, ''), /\.btn\.ws-act\.ws-act-named \{\s*display: none;/);
+  assert.match(large, /\.btn\.ws-act\.ws-act-named \{\s*display: inline-flex;/);
+  assert.match(large, /\.btn\.ws-act\.ws-act-small \{\s*display: none;/);
   put(M.useOpModeRan, { ran: false });
 });
 
