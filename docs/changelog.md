@@ -26,6 +26,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Dashboard**: when a layout cannot be written to disk, the header says **Not saved**, and Kinetic tries again. It said **Saved**, and the changes were gone at the next start. They now come back.
 - **Number boxes**: a decimal comma now works in the last boxes too, such as gains, mechanism settings, and test inputs. On an English computer, **2,5** as a gain reached the robot as 25. An unclear number such as **1,000** is refused there too.
 - **INIT** and **START**: one pressed just as the connection drops could still reach the robot 4 to 14 s later and leave the OpMode running. Kinetic now sends a **STOP** right behind it, so the OpMode stops as soon as it starts. Press **STOP** on the Driver Station before you go near the robot.
+- **New project**: choosing a starter kit says that the robot also needs a Pinpoint, an OTOS, or dead wheels for now. Without one of them it stops at INIT, in TeleOp too.
 
 ## 1.9.15
 
