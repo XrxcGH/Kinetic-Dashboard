@@ -104,10 +104,9 @@ test('macOS and Linux: the promise names its process, not only its ID', { skip: 
   assert.equal(quick(() => openCopyIsSilent(dir, { silentMs: LONG })), false, 'the ID belongs to another process now');
 });
 
-test('main.ts promises only once the page is up, and not while it waits in a question or closes', () => {
+test('main.ts promises only once the page is up, and not while it closes', () => {
   const main = fs.readFileSync(new URL('../electron/main.ts', import.meta.url), 'utf8');
   assert.match(main, /if \(mayRun && !manyCopies\) answer\.stop\(\); \/\/ a promise that a crash left/);
   assert.match(main, /if \(!manyCopies\) win\.webContents\.once\('did-finish-load', \(\) => answer\.start\(\)\);/);
-  assert.match(main, /answer\.stop\(\);[^\n]*\n\s*const r = dialog\.showMessageBoxSync\(/);
   assert.match(main, /holdQuitFor\(\s*app,\s*\(\) => \{\s*if \(mayRun && !manyCopies\) answer\.stop\(\);/);
 });

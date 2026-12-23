@@ -1,5 +1,5 @@
 // The Code Editor's unsaved-changes question (and the one about a recording that is only in memory, robot/recordingGuard.ts) before a quit Kinetic starts itself (Restart now in Settings, Restart and
-// update).  The window's own unload question (electron/main.ts) comes too late for these: by then the update
+// update).  The window's own unload question (electron/lib/unloadAsk.ts) comes too late for these: by then the update
 // installer is already running, or a relaunch is armed, so a Cancel there would leave Kinetic half quit.
 //
 // Kept apart from editorStore, which loads with the editor (and CodeMirror): Settings and the update prompt import

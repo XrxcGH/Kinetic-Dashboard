@@ -2,17 +2,21 @@
 // overlay colors and height, the window state events, the keys main handles for the app page and for robot web pages
 // in <webview>s, and "Fit beside the Driver Station".  Every handler returns quietly when
 // there is no window; registerIpc refuses calls from <webview> senders.
-import { app, nativeTheme, screen, systemPreferences, type BrowserWindow, type Event, type Input, type InputEvent, type WebContents } from 'electron';
+import { app, dialog, nativeTheme, screen, systemPreferences, type BrowserWindow, type Event, type Input, type InputEvent, type WebContents } from 'electron';
 import type { WindowState } from '../../shared/ipc';
 import { altTracker, ALT_IDLE, type AltEvent, type AltState } from '../../shared/altKey';
 import { isPlainEscPress } from '../../shared/escKey';
 import { guestKeyAction, sanitizeTitleBarRequest, titleBarColors } from '../../shared/titlebar';
 import { macKeyInput, trafficLightPosition } from '../../shared/macos';
+import { PRODUCT } from '../../shared/names';
 import { fitBesideDsBounds, sanitizeDsFit } from '../../shared/windowFit';
+import { unloadAsk } from '../lib/unloadAsk';
+import { unloadQuestion } from '../lib/unloadQuestion';
 import { getFrame, getMainWindow, getOverlayHeight, getOverlayPalette, getTitleBarTheme, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from '../windowRef';
 import { broadcast } from './events';
 import { runningJobs } from './proc';
 import { getSettings } from './settings';
+import { hasUnsavedRecording } from './storage';
 import type { Handler } from './util';
 
 // ---------------------------------------------------------------------------------------------- relaunch
@@ -20,11 +24,50 @@ import type { Handler } from './util';
 /** The will-quit listener of a Restart now ('window.relaunch'), while that quit has not finished or been cancelled. */
 let pendingRelaunch: (() => void) | null = null;
 
-/** The unsaved-changes question cancelled the quit (main.ts): a pending Restart now must not fire on a later close. */
-export function cancelPendingRelaunch() {
+/** The unsaved-changes question cancelled the quit: a pending Restart now must not fire on a later close. */
+function cancelPendingRelaunch() {
   if (pendingRelaunch) app.removeListener('will-quit', pendingRelaunch);
   pendingRelaunch = null;
 }
+
+// ---------------------------------------------------------------------------------------------- unsaved work
+
+const question = () => unloadQuestion(hasUnsavedRecording(), process.platform === 'darwin');
+
+/** The question before the window closes or reloads while something is not saved (main.ts feeds it the events). */
+export const unload = unloadAsk({
+  askPage: () => {
+    const win = getMainWindow();
+    if (!win) return;
+    // The question is in the page, so the window must be in view (closed from the taskbar while minimized).
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.webContents.send('window.unloadAsk', question());
+  },
+  askSystem: async (signal) => {
+    const win = getMainWindow();
+    if (!win) return false;
+    const { message, detail } = question();
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Leave without saving', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: PRODUCT,
+      message,
+      detail: `${detail}\n\nThis Kinetic window does not respond. If the robot is running, press STOP on the Driver Station.`,
+      signal,
+    });
+    return response === 0;
+  },
+  leave: (what) => {
+    if (what === 'quit') app.quit();
+    else if (what === 'close') getMainWindow()?.close();
+    else getMainWindow()?.webContents.reload();
+  },
+  canceled: cancelPendingRelaunch,
+});
 
 // ---------------------------------------------------------------------------------------------- state and overlay
 
@@ -249,6 +292,8 @@ export const windowHandlers = {
     if (app.isPackaged) throw new Error('Reload is only available in a development build');
     getMainWindow()?.webContents.reload();
   },
+  'window.unloadShown': () => unload.shown(),
+  'window.unloadAnswer': (leave) => unload.answer(leave === true),
   'window.busy': () => ({ jobs: runningJobs() }),
   'window.relaunch': () => {
     // Relaunch only once the quit is final (will-quit, after every window closed): the Code Editor's unsaved-changes
