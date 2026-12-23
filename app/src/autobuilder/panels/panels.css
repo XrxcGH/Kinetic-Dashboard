@@ -1244,6 +1244,32 @@ button.ab-cmd-chev:hover {
   color: var(--muted);
   font-size: 11.5px;
 }
+.ab-issue-note {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* A row with a fix ("Smooth join"): the fix is a separate button (never inside the row's button), drawn in the row's
+   bottom space under its text, so the row reads as one card with its message at full width. */
+.ab-issue-row {
+  position: relative;
+}
+.ab-issue-row .ab-issue {
+  padding-bottom: 40px;
+}
+.ab-issue-act {
+  position: absolute;
+  bottom: 8px;
+  /* lines up with the text: the 3 px left border, the padding, the 20 px icon, and the gap */
+  left: calc(3px + var(--space-2) + 20px + var(--space-2));
+  white-space: nowrap;
+}
+/* The panel takes the focus back after a fix removes its row; the live count says what changed. */
+.ab-issues:focus {
+  outline: none;
+}
 
 /* ---------------------------------------------------------------- project settings dialog */
 .ab-ps {

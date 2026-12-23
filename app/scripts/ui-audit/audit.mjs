@@ -3527,6 +3527,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
     if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
     if (p.id === 'logs') await visitFusionReplay(page, combo, p);
+    if (p.id === 'logs') await visitRecordingStatistics(page, combo, p);
     if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
@@ -6510,3 +6511,69 @@ async function visitMechanismsWrist(page, combo, p) {
   await closeDialogs(page);
 }
 // --- end tpl-dialog ---
+
+// ------------------------------------------------------------------------------------------------ Logs: recording statistics
+/**
+ * Logs > Recordings, the Statistics view under a recording (PS3-AMENDMENT R25), in the deep combos: opens the Model
+ * check fixture (a lift and a flywheel with measured and setpoint topics), checks that the view picked a measured topic
+ * against its setpoint and drew the stats table and the histogram, then switches to |Error| and turns on the angle
+ * wrap (with its units picker, since the fixture's topics are not angles), capturing each state.
+ */
+async function visitRecordingStatistics(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Statistics', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-stats .rec-stats-table tbody tr', { timeout: 8000 });
+      await page.waitForSelector('.rec-stats .rec-stats-hist-plot canvas', { timeout: 5000 });
+      const picked = await page.evaluate(() => [...document.querySelectorAll('.rec-stats select')].map((s) => s.value));
+      if (!/Measured$/.test(picked[0] || '') || !/Setpoint$/.test(picked[1] || '')) throw new Error(`The Statistics view opened with ${picked.join(' and ')}, not a measured topic and its setpoint`);
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-stats');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Statistics');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Statistics: |Error| and angle wrap', async () => {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.rec-stats [role="radiogroup"] button')].find((x) => (x.textContent || '').trim() === '|Error|');
+        b?.click();
+        const box = document.querySelector('.rec-stats .rec-stats-wrap input[type="checkbox"]');
+        box?.click();
+        return !!b && !!box;
+      });
+      if (!ok) throw new Error('No |Error| choice or angle-wrap toggle in the Statistics view');
+      await page.waitForFunction(() => /Angle units/.test([...document.querySelectorAll('.rec-stats [role="radiogroup"]')].map((g) => g.getAttribute('aria-label')).join(' ')), { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-stats');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Statistics: |Error| and angle wrap');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}

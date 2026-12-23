@@ -8,8 +8,9 @@
 //   Across sessions: each recording's R² is kept in localStorage (MODEL_CHECK_KEY) per mechanism with the gains it was
 //     checked against; when it falls from earlier sessions with the same gains, the verdict is "Something changed:
 //     re-run Measure automatically", with a button to the Mechanisms page.
-// Verdicts are an icon plus words, never color alone; "Show the replay" (aria-expanded) plots the measured and model
-// speeds. A recording without a mechanism shows nothing.
+// Verdicts are an icon plus words, never color alone; "Show why" (aria-expanded, collapsed by default) names the gain
+// that looks off when the recording can tell (tuning/plantBias.ts), else says which gains it can't check and how to;
+// "Show the replay" (aria-expanded) plots the measured and model speeds. A recording without a mechanism shows nothing.
 import { useEffect, useId, useMemo, useState } from 'react';
 import { extractSeries, type ParsedRecording } from './recording';
 import { RecordingPlot } from './RecordingPlot';
@@ -35,17 +36,21 @@ import {
   plantFromProject,
   plantProblem,
   r2Text,
+  SHOW_WHY_HINT,
   speedUnits,
   type ModelCheckResult,
   type ModelGainName,
   type ModelVerdict,
   type PlantModel,
+  type PlantSeries,
   type RecordedMechanism,
   type SessionR2,
   type TimeGap,
   type TopicLike,
   recordedMechanisms,
 } from '../../tuning/plant';
+import { ALL_AGREE, CANT_TELL, NOTHING_STANDS_OUT, biasLine, plantBias } from '../../tuning/plantBias';
+import './plantBias.css';
 
 /** localStorage: { [mechanism name]: SessionR2[] }, the R² of each checked recording. */
 export const MODEL_CHECK_KEY = 'kinetic.modelCheck.sessions';
@@ -93,6 +98,8 @@ interface MechCheck {
   /** Why there is no usable model (plain words), when there is none. */
   problem: string | null;
   result: ModelCheckResult | null;
+  /** The aligned series the check compared (for "Show why"). */
+  series: PlantSeries;
 }
 
 /** Three significant digits ("0.0045", "0.12", "12.3"). */
@@ -176,7 +183,7 @@ export function ModelCheck({ rec }: { rec: ParsedRecording }) {
             ? plantProblem(shown)
             : 'No measured model: run Measure automatically for this mechanism on the Mechanisms page.';
         const result = model ? checkModel(series, mech.kind, model, { gaps }) : null;
-        return { mech, model, source, problem, result };
+        return { mech, model, source, problem, result, series };
       }),
     [rec, mechs, projectMechs, gaps],
   );
@@ -227,7 +234,7 @@ export function ModelCheck({ rec }: { rec: ParsedRecording }) {
         {checks.map((c) => {
           const s = sessions.get(c.mech.name);
           const earlier = s ? earlierSessions(history[c.mech.name] ?? [], s) : [];
-          return <ModelRow key={c.mech.name} check={c} earlier={earlier} />;
+          return <ModelRow key={c.mech.name} check={c} earlier={earlier} gaps={gaps} />;
         })}
       </ul>
     </section>
@@ -236,10 +243,12 @@ export function ModelCheck({ rec }: { rec: ParsedRecording }) {
 
 /** One mechanism: the verdict (icon plus words) and R², what was compared and left out, the model, earlier sessions,
  *  and the replay plot. */
-function ModelRow({ check, earlier }: { check: MechCheck; earlier: SessionR2[] }) {
-  const { mech, model, source, problem, result } = check;
+function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: SessionR2[]; gaps: readonly TimeGap[] }) {
+  const { mech, model, source, problem, result, series } = check;
   const plotId = useId();
+  const whyId = useId();
   const [open, setOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const typeLabel = mech.type && isMechanismType(mech.type) ? MECHANISM_TYPE_LABELS[mech.type] : mech.kind === 'velocity' ? 'Spinning mechanism' : 'Mechanism';
   const speedU = speedUnits(mech.units, mech.kind);
   const accelU = /\/s$/.test(speedU) ? `${speedU}²` : `${speedU}/s`;
@@ -271,6 +280,12 @@ function ModelRow({ check, earlier }: { check: MechCheck; earlier: SessionR2[] }
       labels: [`Measured speed (${speedU})`, `Model speed (${speedU})`],
     };
   }, [open, result, mech.name, speedU]);
+
+  // The offline bias fit, only once "Show why" is open.
+  const bias = useMemo(
+    () => (whyOpen && result?.ok && model ? plantBias(series, mech.kind, model, { gaps }) : null),
+    [whyOpen, result, model, series, mech.kind, gaps],
+  );
 
   const gainText = model
     ? [
@@ -321,6 +336,24 @@ function ModelRow({ check, earlier }: { check: MechCheck; earlier: SessionR2[] }
         )}
       </div>
       {verdict && <p className="hint" style={{ margin: 0 }}>{verdict.detail}</p>}
+      {verdict && model && (
+        <div className="rec-bias-toggle">
+          <button
+            type="button"
+            className="btn ghost small"
+            aria-expanded={whyOpen}
+            aria-controls={whyId}
+            onClick={() => setWhyOpen((o) => !o)}
+            title={SHOW_WHY_HINT}
+          >
+            <Icon name="chevron" size={14} className={whyOpen ? 'rec-bias-chevron open' : 'rec-bias-chevron'} />{' '}
+            {whyOpen ? 'Hide why' : 'Show why'}
+          </button>
+        </div>
+      )}
+      <div id={whyId} className="rec-bias" hidden={!bias}>
+        {bias && <BiasWhy bias={bias} level={verdict?.level ?? 'ok'} />}
+      </div>
       {!result?.ok && <p className="hint" style={{ margin: 0 }}>{problem ?? result?.reason}</p>}
       {result?.ok && (
         <p className="hint" style={{ margin: 0 }}>
@@ -377,5 +410,51 @@ function ModelRow({ check, earlier }: { check: MechCheck; earlier: SessionR2[] }
         )}
       </div>
     </li>
+  );
+}
+
+/** "Show why": the gains that look off, or that the data can't tell which, with what would let it check each gain. */
+function BiasWhy({ bias, level }: { bias: ReturnType<typeof plantBias>; level: ModelVerdict['level'] }) {
+  if (!bias.ok) {
+    return (
+      <>
+        <p className="rec-bias-lead">{CANT_TELL}</p>
+        <p className="hint">
+          {bias.reason} {bias.notIdentifiable[0]?.howToFix}
+        </p>
+      </>
+    );
+  }
+  const unchecked = bias.notIdentifiable;
+  return (
+    <>
+      {bias.named.length ? (
+        <ul className="rec-bias-list">
+          {bias.named.map((b) => (
+            <li key={b.gain}>
+              <Icon name="alert" size={13} />
+              <span className="rec-bias-lead">{biasLine(b)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rec-bias-lead">{unchecked.length ? CANT_TELL : level === 'ok' ? ALL_AGREE : NOTHING_STANDS_OUT}</p>
+      )}
+      {unchecked.length > 0 && (
+        <>
+          {bias.named.length > 0 && <p className="hint">Gains this recording can&rsquo;t check:</p>}
+          <ul className="rec-bias-list">
+            {unchecked.map((x) => (
+              <li key={x.gain}>
+                <Icon name="info" size={13} />
+                <span>
+                  {x.howToFix} <span className="hint">{x.reason}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
   );
 }

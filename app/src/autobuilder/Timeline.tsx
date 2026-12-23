@@ -6,8 +6,12 @@
 // Autos also get (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51): the held-count step line above the lanes (pieces held
 // along the auto, the season's possession limit as a dashed line with its rule in words, and a step above the limit
 // marked with a warning sign and words), and the "Estimated AUTO" chip next to the AUTO fit chip (EstimateChip.tsx).
+//
+// Paths also get the curvature strip above the marker lane (R23; CurvatureStrip.tsx): sideways acceleration and
+// curvature against time, the sideways limit, and the joins where the curve changes suddenly.
 import { useEffect, useId, useMemo, useRef, type MouseEvent } from 'react';
 import type { KPath } from '@shared/protocol';
+import { CurvatureStrip } from './CurvatureStrip';
 import { useAutoTimeline, usePathTrajectory } from './derived';
 import { EstimateChip, useOpenAutoEstimate } from './EstimateChip';
 import { AbIcon } from './icons';
@@ -236,6 +240,7 @@ export function Timeline() {
 
       <div className="ab-tl-track" ref={trackRef}>
         {held && total > 0 && <HeldStrip line={held} total={total} timeS={time} />}
+        {sched?.kind === 'path' && activeFile?.kind === 'path' && total > 0 && <CurvatureStrip pathName={activeFile.name} timeS={time} />}
         {sched && sched.marks.length > 0 && (
           // A pointer shortcut to the step list (which has the same steps, times, and selection for the keyboard and
           // screen readers): a whole lane is the click area, so a short step is as easy to hit as a long one.
