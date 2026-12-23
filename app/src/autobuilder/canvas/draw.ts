@@ -72,6 +72,12 @@ export function pathOf(ctx: Ctx, pts: readonly { x: number; y: number }[] | read
   if (close) ctx.closePath();
 }
 
+/**
+ * A chip's text rectangle grown by 1 px on each side: a line that only grazes the glyphs still counts as crossing
+ * them (the audit measures the ink, which can start a pixel before the advance box).
+ */
+export const inkMargin = (r: BoxRect): BoxRect => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
+
 /** Text with a halo in the background color (readable over any field drawing). */
 export function haloText(ctx: Ctx, text: string, x: number, y: number, color: string, halo: string, font = uiFont(11, 600), align: CanvasTextAlign = 'center', base: CanvasTextBaseline = 'middle') {
   ctx.save();

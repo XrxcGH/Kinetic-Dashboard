@@ -204,8 +204,8 @@ test('the 3D page and card: the shared legend with the error; the card pairs by 
 });
 
 test('the Auto Builder live view: with an actual pose, the runner\'s pose is its estimate and the actual pose is solid, each named', () => {
-  const ed = read('src/autobuilder/canvas/editorController.ts');
-  const live = ed.slice(ed.indexOf('private drawLive('), ed.indexOf('private hudNotes('));
+  const ed = read('src/autobuilder/canvas/hudLayer.ts');
+  const live = ed.slice(ed.indexOf('function drawLive('), ed.indexOf('function hudNotes('));
   assert.match(live, /const truth = truthPoseTopic\(r\.topics\);/);
   assert.match(live, /draw\(AUTO_TOPICS\.pose, `\$\{POSE_KIND_WORD\.estimate\} \(live\)`, false, true\);/);
   assert.match(live, /draw\(truth, POSE_KIND_WORD\.actual, false\);/);

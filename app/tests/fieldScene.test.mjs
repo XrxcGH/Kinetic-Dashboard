@@ -16,7 +16,7 @@ const VIEW = src('field/fieldView.ts');
 const ROUTE = src('field/routeDraw.ts');
 const SCENE = src('field/fieldScene.ts');
 const WIDGET = src('widgets/special/FieldWidget.tsx');
-const EDITOR = src('autobuilder/canvas/editorController.ts');
+const EDITOR = ['editorController', 'editLayers', 'keepOutLayer', 'pathLayer', 'autoLayer', 'draftLayer', 'hudLayer'].map((f) => src(`autobuilder/canvas/${f}.ts`)).join('\n');
 const count = (text, s) => text.split(s).length - 1;
 
 /** The body of a top-level function (from its signature to the closing brace at column 0). */
