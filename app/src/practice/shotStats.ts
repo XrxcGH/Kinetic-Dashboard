@@ -15,7 +15,7 @@
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  */
 import type { ResultVocab, SeasonPack } from '@shared/season';
-import { GENERIC_RESULTS, parseElementRef, resultsFor } from '../../shared/season.ts';
+import { GENERIC_MISSES, GENERIC_RESULTS, parseElementRef, resultsFor } from '../../shared/season.ts';
 import { elementText } from './match.ts';
 
 /** The fields a shot needs for statistics (a subset of the shot log's record). */
@@ -95,13 +95,16 @@ export const DEFAULT_BIN_IN = 6;
 export const DEFAULT_BAND_V = 0.5;
 
 /**
- * A stored result id in the active vocabulary, else in the generic one (older shots); null for '' and unknown ids.
+ * A stored result id in the active vocabulary, else a generic miss (short, long, left, or right), else in the generic
+ * vocabulary (older shots); null for '' and unknown ids.
  * `generic` is true when the generic vocabulary answered while the active one is a pack's.
  */
 export function resolveResult(id: string | null | undefined, results: readonly ResultVocab[]): { vocab: ResultVocab; generic: boolean } | null {
   if (!id) return null;
   const own = results.find((r) => r.id === id);
   if (own) return { vocab: own, generic: false };
+  const miss = GENERIC_MISSES.find((r) => r.id === id);
+  if (miss) return { vocab: miss, generic: false };
   const gen = GENERIC_RESULTS.find((r) => r.id === id);
   return gen ? { vocab: gen, generic: results !== GENERIC_RESULTS } : null;
 }
