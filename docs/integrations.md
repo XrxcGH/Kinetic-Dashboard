@@ -64,6 +64,8 @@ None of the parts below has been tested on a Control Hub yet. Where a name or a 
 
 ### FTC Dashboard
 
+Moving from it? See [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
+
 - **Packets and drawings.** Add `KineticAdapters.ftcDashboardPacket(packet)` next to `sendTelemetryPacket(packet)`. Each key shows as a topic, and what your code draws on `packet.fieldOverlay()` shows on the Field widget as an **FTC Dashboard drawing** layer that you can turn off in the **Overlays** tool.
 - **`@Config` classes as tunables.** Call `Kinetic.tunablesFromAnnotations()` once at init. One background scan finds every `@Config` class in your app, skips a class that also has `@Disabled`, and lists the fields on the **Tunables** page with an **FTC Dashboard @Config** badge. Whether the scan finds the classes on Robot Controller SDK 11 and 12 is **not yet hub-tested**.
 - **The last change wins.** FTC Dashboard and Kinetic can both change the same value, and nothing arbitrates between them. Tune in one tool at a time.
@@ -75,6 +77,8 @@ None of the parts below has been tested on a Control Hub yet. Where a name or a 
 - **Constants objects.** A `PARAMS`-style object (as in a Road Runner drive class) is tunable too: `Kinetic.tunables(MyDrive.class)` walks it as a nested group.
 
 ### Panels
+
+Moving from it? See [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
 
 Call `KineticPanels.configurables()` from `init` (not from a hook), after Panels has started. Panels' `@Configurable` fields show on the **Tunables** page with a **Panels @Configurable** badge, and Kinetic asks Panels to re-read a class after Kinetic changes one of its fields. This is **not yet hub-tested**: Panels' member names and the time its search finishes are still to be confirmed. The last change wins here too, so tune in one tool at a time. A number you graph in Panels (a `name: number` telemetry line) also shows in Kinetic as `Telemetry/<name>`.
 

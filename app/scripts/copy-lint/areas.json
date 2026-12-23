@@ -95,7 +95,7 @@
       "step": "6 S12",
       "wave": "B2",
       "title": "Docs: start-here set",
-      "globs": ["README.md", "docs/{README,getting-started,robot-setup,dashboard,widgets}.md"]
+      "globs": ["README.md", "docs/{README,getting-started,robot-setup,coming-from-dashboard-or-panels,dashboard,widgets}.md"]
     },
     {
       "id": "doc-api",

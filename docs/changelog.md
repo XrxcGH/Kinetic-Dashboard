@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Help**: a new guide for teams that use another dashboard, [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
+
 ## 1.9.15
 
 - **Code & Deploy**: **Overview** shows the Kinetic library version in your project, and **Update Kinetic in this project** when it is older than the one this app ships.
