@@ -4,7 +4,7 @@
 // catalog copy, the project file that follows the drive motor, the PUSH_FORWARD and VMAX catalog cross-check, and the
 // PathPlanner export's drive motor.
 //
-// The committed template fixtures are at template 1.0.0 (8d32127), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
+// The committed template fixtures are at template 1.0.0 (c8bc5c6), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
 // check set on Localizer.TYPE and Vision.BACKEND, the drive and pod ticks fields at 0, and the flat `tiers` and
 // `chassisPresets` objects (FB-L7), whose starter tier and kits write driveEncoders.
 // The entries it does not ship yet (Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR
@@ -112,7 +112,7 @@ function rcWith(values) {
 
 // ------------------------------------------------------------------------------------------------ FB-L6: the map schema
 
-test('the 8d32127 fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
+test('the c8bc5c6 fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
   const tpl = parseTemplateProject(MAP);
   assert.deepEqual(tpl.errors, []);
   // The tiers, flat with their text keys.
