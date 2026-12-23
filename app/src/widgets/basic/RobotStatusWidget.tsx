@@ -26,7 +26,7 @@ import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { notify } from '../../components/toast';
-import { SimulatorButton } from '../../components/SimulatorButton';
+import { SimulatorButton, SimulatorConnect } from '../../components/SimulatorButton';
 import { useFirstRunCard } from '../../lib/firstRun';
 import { formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
@@ -455,7 +455,12 @@ function NextStepView({ step, mode, live, onMissing }: { step: NextStep; mode: '
         </button>
       )}
       {/* The first-run card has the same button. */}
-      {mode === 'full' && step.kind === 'connect' && !live && !settingUp && <SimulatorButton className="small ghost rstat-link" />}
+      {mode === 'full' && step.kind === 'connect' && !live && !settingUp && (
+        <>
+          <SimulatorConnect className="small ghost rstat-link" />
+          <SimulatorButton className="small ghost rstat-link" />
+        </>
+      )}
     </div>
   );
 }

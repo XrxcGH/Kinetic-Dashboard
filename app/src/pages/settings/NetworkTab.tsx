@@ -18,7 +18,8 @@ import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
-import { SimulatorButton } from '../../components/SimulatorButton';
+import { SimulatorButton, SimulatorConnect } from '../../components/SimulatorButton';
+import { useSimulatorApart } from '../../robot/simulator';
 import { notify } from '../../components/toast';
 import { isElectron } from '../../lib/ipc';
 import { parseDecimal } from '../../lib/num';
@@ -173,6 +174,7 @@ function ConnectionCard() {
   const [h, setH] = useState(host);
   const [p, setP] = useState(shownPort);
   const [customMode, setCustomMode] = useState(false);
+  const simApart = useSimulatorApart();
   const hostRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setH(host);
@@ -253,11 +255,14 @@ function ConnectionCard() {
         <Row
           label="Simulator"
           hint={
-            isElectron
-              ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
-              : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
+            simApart
+              ? 'The simulator is running, but Kinetic is not connected to it.'
+              : isElectron
+                ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
+                : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
           }
         >
+          <SimulatorConnect className="primary" />
           <SimulatorButton />
         </Row>
         <Row label="Robot address" hint="An IP address or a host name. Over USB, Kinetic reaches the robot through the cable instead." htmlFor="set-host">

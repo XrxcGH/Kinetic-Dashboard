@@ -25,7 +25,7 @@ import { reachChecks, useUnreachable } from '../robot/reach';
 import { Icon, type IconName } from './icons';
 import { KineticLoader } from './brand/KineticMark';
 import { LINE_ICONS, LineIcon } from './LineIcon';
-import { SimulatorButton } from './SimulatorButton';
+import { SimulatorButton, SimulatorConnect } from './SimulatorButton';
 import { PRODUCT } from '@shared/names';
 import './pageKit.css';
 
@@ -149,6 +149,7 @@ export function SetupActions({ noLibrary, competition = null, small }: { noLibra
         <button className={`btn ghost${sz}`} onClick={() => void openDoc(SETUP_DOC)} title={`How to put the ${PRODUCT} robot library in your robot code`}>
           <Icon name="book" size={14} /> Robot setup
         </button>
+        <SimulatorConnect className={sz.trim()} />
         <SimulatorButton className={`ghost${sz}`} />
       </>
     );

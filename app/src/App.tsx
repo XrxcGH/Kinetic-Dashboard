@@ -17,6 +17,7 @@ import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
 import { resumeSimulator } from './robot/simulator';
+import { watchFirstRun } from './dashboard/firstRunDone';
 import { finishLeftRecording } from './robot/recorder';
 import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
@@ -60,6 +61,7 @@ export default function App() {
         if (!connecting) useRobot.getState().connect();
       });
     startRobotEvents();
+    watchFirstRun();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);
   }, []);
