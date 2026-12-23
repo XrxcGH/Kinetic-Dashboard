@@ -28,9 +28,9 @@ before(async () => {
     `export { TimedAutoHost, StartIn5 } from './src/pages/testday/AutoCountdown.tsx';`,
     `export { OpModeButtons, LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export * as auto from './src/robot/autoStop.ts';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
     `export { markPracticed } from './src/tuning/runSettings.ts';`,
     `export * as settings from './src/lib/appSettings.ts';`,
-    `export { ToastHost } from './src/components/toast.tsx';`,
   ]);
   M = D.M;
   performance.now = () => realNow() * SPEED;
@@ -145,13 +145,19 @@ afterEach(async () => {
 
 for (const host of Object.keys(HOSTS)) {
   test(`${host}: the period ends, one STOP`, async () => {
+    const toasts = await D.mount(M.createElement(M.ToastHost));
     const { sock, page } = await timedRun(host, 29_000);
     await inAct(() => wait(1500));
     assert.equal(stops(sock).length, 1);
     await answer(sock);
     await deliver(sock, state('STOPPED', robotNow()));
+    // Said once: in the run view, not in a toast too.
+    const said = D.win.document.body.textContent.match(/Autonomous period over \(30 s\): STOP sent\./g) ?? [];
+    assert.equal(said.length - (toasts.host.textContent.match(/period over/g) ?? []).length > 0, true, 'the run view says it');
+    assert.doesNotMatch(toasts.host.textContent, /period over/);
     await inAct(() => wait(6000));
     assert.equal(stops(sock).length, 1);
+    await toasts.unmount();
   });
 
   test(`${host}: leaving the page sends one STOP`, async () => {

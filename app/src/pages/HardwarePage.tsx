@@ -1665,7 +1665,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
       <div className="sp-col" style={{ gap: 14 }}>
         <div className="row" style={{ gap: 10 }}>
           <span aria-live="polite">
-            {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">■ Off</span>}
+            {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">{state ? '■ Off' : '? Unknown'}</span>}
           </span>
           <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
             {active

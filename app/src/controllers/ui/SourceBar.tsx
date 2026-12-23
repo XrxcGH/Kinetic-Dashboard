@@ -45,6 +45,8 @@ const MAX_ADD = 6;
 export function SourceBar(p: SourceBarProps) {
   const menu = useMenu();
   const competitionOn = useRobot((s) => s.competitionLocal);
+  const known = useRobot((s) => s.opModeState != null);
+  const none = known ? 'None is running' : 'Not known now';
   const following = !p.chosen && !p.robotPick;
   const shown = p.chosen ? null : (p.robotPick ?? (p.activeOpMode ? null : (p.fallback?.opMode ?? null)));
   const mapName = shown ?? p.map?.name ?? ALL_TELEOPS;
@@ -56,7 +58,7 @@ export function SourceBar(p: SourceBarProps) {
     {
       label: 'The running OpMode',
       checked: following,
-      desc: p.activeOpMode ? `Now: ${p.activeOpMode}` : p.fallback ? `None is running: ${p.fallback.opMode} (${p.fallback.why === 'last' ? 'the last one run' : 'the first TeleOp'})` : `No OpMode is running: ${ALL_TELEOPS}`,
+      desc: p.activeOpMode ? `Now: ${p.activeOpMode}` : p.fallback ? `${none}: ${p.fallback.opMode} (${p.fallback.why === 'last' ? 'the last one run' : 'the first TeleOp'})` : `${known ? 'No OpMode is running' : none}: ${ALL_TELEOPS}`,
       onSelect: () => p.onChooseMap(null),
     },
     ...(p.maps.length ? [{ kind: 'sep' as const }] : []),
