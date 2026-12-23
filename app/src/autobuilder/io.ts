@@ -921,6 +921,7 @@ function offerDrafts(loc: StorageLocation): void {
   offeredDraftPending = true;
   notify(`${n === 1 ? 'One file has' : `${n} files have`} unsaved changes from ${new Date(d.savedAt).toLocaleString()}.`, 'info', {
     title: 'Unsaved changes found',
+    keep: true,
     action: { label: 'Restore', onClick: () => restoreDrafts(d) },
   });
 }

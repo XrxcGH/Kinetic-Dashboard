@@ -64,9 +64,10 @@ import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { Switch } from '../components/Switch';
 import { askConfirm } from '../components/Modal';
-import { dismissToast, notify, notifyError } from '../components/toast';
+import { closePageToasts, dismissToast, notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
+import { useNav } from '../lib/nav';
 import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
@@ -121,6 +122,7 @@ function showGettingStartedTip() {
     {
       title: 'Getting started',
       timeoutMs: DASH_TIP_MS,
+      page: 'dashboard',
       action: {
         label: 'Got it',
         // Dismissed by the user: a layout from the robot or a file does not bring it back.
@@ -284,7 +286,7 @@ export default function DashboardPage() {
 
   const { panelOpen, panelClosing, panelShown, panelTab, panelWidth, focusKey, setPanelTab, setPanelWidth, openPanel, closePanel, togglePanelTab } =
     useSidePanelState();
-  const [settingsFor, setSettingsFor] = useState<{ tabId: string; id: string } | null>(null);
+  const [settingsFor, setSettingsFor] = useState<{ tabId: string; id: string; added?: boolean } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label: string } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [loadRobot, setLoadRobot] = useState(false);
@@ -313,6 +315,17 @@ export default function DashboardPage() {
     }
     if (unseen && !locked) showGettingStartedTip();
   }, [loaded, locked, layoutNow]);
+
+  // The Dashboard's tips stay on the Dashboard.  (Checked, because React's development mode also runs this cleanup once
+  // while the page stays open.)
+  useEffect(
+    () => () => {
+      if (useNav.getState().page === 'dashboard') return;
+      closePageToasts('dashboard');
+      tipShown = null;
+    },
+    [],
+  );
 
   // If the stored active tab vanished, show the first one.
   useEffect(() => {
@@ -346,14 +359,20 @@ export default function DashboardPage() {
     const inst = addWidgetAuto(t.id, makeInstance(def));
     revealWidget(inst.id);
     // Most widgets need a topic: open their settings right away.
-    if (def.settings) setSettingsFor({ tabId: t.id, id: inst.id });
+    if (def.settings) setSettingsFor({ tabId: t.id, id: inst.id, added: true });
     else notify(`${def.name} added.`, 'ok', { timeoutMs: 1600 });
+  };
+
+  /** The settings of a card that was just added closed without Save: the card goes too (one undo step). */
+  const cancelSettings = () => {
+    if (settingsFor?.added) removeWidgetsAnimated(settingsFor.tabId, [settingsFor.id]);
+    setSettingsFor(null);
   };
 
   /** A widget was dropped from the Widgets tab onto the grid. */
   const onWidgetCreated = useCallback((inst: WidgetInstance) => {
     const t = activeTab();
-    if (t && inst.type !== LIST_LAYOUT_TYPE && widgetDef(inst.type)?.settings) setSettingsFor({ tabId: t.id, id: inst.id });
+    if (t && inst.type !== LIST_LAYOUT_TYPE && widgetDef(inst.type)?.settings) setSettingsFor({ tabId: t.id, id: inst.id, added: true });
   }, []);
 
   const widgetMenu = useCallback(
@@ -662,7 +681,9 @@ export default function DashboardPage() {
 
       {/* The one-time "New default tabs" offer for a layout an older Kinetic made (DEFAULT-TABS-SPEC §8). */}
       <NewDefaultsOffer onReset={resetDefault} />
-      {settingsFor && <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} />}
+      {settingsFor && (
+        <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} onCancel={cancelSettings} />
+      )}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onClose={() => setMenu(null)} minWidth={250} />}
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
       {loadRobot && <LoadFromRobotModal onClose={() => setLoadRobot(false)} />}
