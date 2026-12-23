@@ -133,7 +133,7 @@ Deploying an Android Studio build replaces the Robot Controller app, not your pr
 
 ## Safety and competition
 
-- The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad as soon as it moves.
+- The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad while someone uses it (see [Laptop gamepad](drive-station.md#laptop-gamepad)).
 - If no laptop is connected, Kinetic only keeps a small server waiting. It reads no hub, except the battery voltage once a second when an auto drives in volts mode. In competition mode, the server is off too, and nothing is read.
 - Values saved on the robot from the **Tunables** page are applied at every start until you clear them: see [Values saved on the robot](troubleshooting.md#values-saved-on-the-robot).
 - FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event. Turn on competition mode on the robot (the Driver Station OpMode **Kinetic Competition Mode**) and in the app (**Settings > Network > Competition mode**, which can also tell a connected robot to turn its server off).

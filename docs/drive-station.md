@@ -25,7 +25,11 @@ Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The r
 
 With a robot library older than 1.9.14, the robot can keep driving on the last stick position when Kinetic stops on the robot while you drive, for example because someone turns on competition mode. On the laptop you only see that the connection ended. A message says so when such a robot connects, and so does a note beside the gamepad and on **Controllers**. [Update the library](robot-setup.md#update-the-library), and until then press **STOP** on the Driver Station if the connection drops while you drive with the laptop gamepad.
 
-> A real Driver Station gamepad that moves overrides the laptop gamepad. Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
+When a Driver Station gamepad and the laptop gamepad are both gamepad 1 (or both gamepad 2), the Driver Station's gamepad wins while someone uses it: a stick or trigger moved at least 5%, or any button held. The laptop gamepad then does nothing. It drives again as soon as the Driver Station's gamepad is let go, so center the laptop's sticks before you hand over. When you turn the laptop gamepad off, the Driver Station's gamepad has the robot at once. The other gamepad always stays with the Driver Station.
+
+With a robot library older than 1.9.17, most OpModes with a `loop()` method miss the laptop gamepad: the robot does not move, or a button counts many times. An OpMode with `runOpMode()` can miss it for moments, and the laptop can win over a Driver Station gamepad in use. [Update the library](robot-setup.md#update-the-library) before you drive with the laptop gamepad.
+
+> Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
 
 Use it for menus at INIT (for example, an autonomous menu that picks the alliance with the D-pad) and for slow, careful tests. Keep a person at the Driver Station.
 

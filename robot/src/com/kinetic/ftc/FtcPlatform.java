@@ -20,6 +20,7 @@ import com.qualcomm.ftccommon.configuration.RobotConfigFile;
 import com.qualcomm.ftccommon.configuration.RobotConfigFileManager;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.lynx.LynxUsbDevice;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
@@ -248,6 +249,7 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
 
     @Override
     public void onOpModePreInit(OpMode opMode) {
+        installPads(opMode);
         try {
             String name = activeName(opMode);
             if (name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) {
@@ -549,24 +551,77 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
 
     // ------------------------------------------------------------------------------------------------ gamepad
 
+    /** The gamepads that Kinetic put in the place of the SDK's; null when this SDK did not let it. */
+    private volatile LaptopPad pad1, pad2;
+    private volatile boolean padsFailed;
+
+    /**
+     * Puts a {@link LaptopPad} in the place of each of the SDK's two shared Gamepad objects and of the new OpMode's
+     * fields. The SDK calls this before the OpMode's own code runs, so nothing holds the old objects yet. When an SDK
+     * has other names, the gamepads stay as they are and {@link #apply} writes into them.
+     */
+    private void installPads(OpMode op) {
+        if (op == null || padsFailed) return;
+        try {
+            if (core.off()) return;
+            Field f = OpModeManagerImpl.class.getDeclaredField("eventLoopManager");
+            f.setAccessible(true);
+            Object events = f.get(manager);
+            if (events == null) return;
+            Gamepad[] shared = (Gamepad[]) events.getClass().getMethod("getOpModeGamepads").invoke(events);
+            if (shared[0] instanceof LaptopPad && shared[1] instanceof LaptopPad) return;
+            if (shared[0] != op.gamepad1 || shared[1] != op.gamepad2) return;
+            LaptopPad one = new LaptopPad(shared[0]);
+            LaptopPad two = new LaptopPad(shared[1]);
+            // the SDK sets these two once per OpMode, before this call: rumble and lights go to this user's gamepad
+            Method user = Gamepad.class.getMethod("setUserForEffects", byte.class);
+            user.invoke(one, (byte) 1);
+            user.invoke(two, (byte) 2);
+            pad1 = one;
+            pad2 = two;
+            shared[0] = one;
+            shared[1] = two;
+            op.gamepad1 = one;
+            op.gamepad2 = two;
+        } catch (Throwable t) {
+            padsFailed = true;
+            core.logInternal("warn", "With this FTC SDK the laptop gamepad may not reach every loop of an OpMode: " + t);
+        }
+    }
+
     @Override
     public void apply(int slot, GamepadState s) {
         OpMode op = manager.getActiveOpMode();
         Gamepad target = op == null ? null : slot == 1 ? op.gamepad1 : op.gamepad2;
+        LaptopPad pad = slot == 1 ? pad1 : pad2;
+        if (pad != null && (s == null || target != pad)) pad.forget();
         if (s == null) {
             // The SDK hands the same Gamepad objects from one OpMode to the next, so a zero dropped while the OpMode
             // changes would leave the stick in the next one.  The Driver Station's OpMode has them too.
             if (target == null) throw new IllegalStateException("The OpMode is changing");
         } else {
             String name = manager.getActiveOpModeName();
-            if (target == null || name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) return;
+            if (target == null || name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) {
+                if (pad != null) pad.forget();
+                return;
+            }
         }
         long stamp = s == null ? 0 : System.nanoTime();
         if (slot == 1) injected1 = stamp;
         else injected2 = stamp;
+        if (target == pad) {
+            pad.laptop(s, s == null || op instanceof LinearOpMode);
+            return;
+        }
         Gamepad v = new Gamepad();
         v.copy(target); // keeps id, user, and type
-        if (s == null) s = new GamepadState();
+        fill(v, s == null ? new GamepadState() : s);
+        // copy() serializes and parses, which also updates the PS aliases, trigger flags, and edge detection
+        target.copy(v);
+    }
+
+    /** Writes a virtual gamepad's sticks, triggers, and buttons into v. */
+    static void fill(Gamepad v, GamepadState s) {
         v.left_stick_x = s.left_stick_x;
         v.left_stick_y = s.left_stick_y;
         v.right_stick_x = s.right_stick_x;
@@ -592,8 +647,6 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             v.refreshTimestamp();
         } catch (Throwable ignored) {
         }
-        // copy() serializes and parses, which also updates the PS aliases, trigger flags, and edge detection
-        target.copy(v);
     }
 
     // ------------------------------------------------------------------------------------------------ gamepad feedback
@@ -627,6 +680,15 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     public int buttons(Object pad) {
         if (!(pad instanceof Gamepad)) return -1;
         Gamepad g = (Gamepad) pad;
+        int b = pressed(g);
+        int id = ID == null ? 0 : readInt(ID, g);
+        if (id == ID_SYNTHETIC || injected(g)) b |= GamepadFeedback.NOT_A_PERSON;
+        if (id == ID_UNASSOCIATED) b |= GamepadFeedback.DISCONNECTED;
+        return b;
+    }
+
+    /** The button bits of an SDK gamepad, by plain field reads. */
+    static int pressed(Gamepad g) {
         int b = 0;
         b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_A, g.a);
         b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_B, g.b);
@@ -644,9 +706,6 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_LEFT_STICK_BUTTON, g.left_stick_button);
         b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_RIGHT_STICK_BUTTON, g.right_stick_button);
         b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_TOUCHPAD, readBoolean(TOUCHPAD, g));
-        int id = ID == null ? 0 : readInt(ID, g);
-        if (id == ID_SYNTHETIC || injected(g)) b |= GamepadFeedback.NOT_A_PERSON;
-        if (id == ID_UNASSOCIATED) b |= GamepadFeedback.DISCONNECTED;
         return b;
     }
 

@@ -16,6 +16,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Automatic STOP**: the STOP at the end of Autonomous, in a practice match, or behind an unanswered INIT or START no longer ends another OpMode that someone started meanwhile. Kinetic says which OpMode goes on. **STOP** and **Esc** always stop whatever runs. Update the robot library too.
 - After a pause of the connection that ends an **INIT** or **START** at once, Kinetic says so: **The connection paused after START, so Kinetic sent STOP too.**
 - **INIT** and **START** that waited in a paused connection for more than 1.5 s are refused by the robot, and Kinetic says why. Update the robot library too.
+- **Laptop gamepad**: it now reaches every loop of an OpMode with a `loop()` method. The FTC SDK replaced its values before almost every loop, so the robot did not move, or one button press counted many times. In an OpMode with `runOpMode()`, it no longer drops out while a Driver Station gamepad is connected. Update the robot library.
+- **Laptop gamepad**: a Driver Station gamepad in use now always wins over the laptop gamepad on the same number. The laptop could win before. Update the robot library.
 - **Laptop gamepad**: when its connection is lost just as the OpMode changes, the next OpMode no longer keeps its last stick position. Update the robot library.
 - The robot library no longer reads the battery voltage once a second in competition mode or without a laptop, so your loop never waits for it in a match. An auto that drives in volts mode still gets it without a laptop. Update the robot library.
 - **Burst**: a flywheel that shoots in reverse can be tested with a negative **Shot speed**. Update the robot library too.
