@@ -25,7 +25,6 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Field** card: its tools are in a menu named **Tools**, each with its name and what it does. They were icons without words behind a button named **Edit**. The tool in use shows beside the button. The tools and the card's buttons stay large enough to click when **Fit to window** makes the cards small.
 - **Windows contrast themes**: the **Battery** bar, the Limelight aim marker, the marks on the **Practice Match** time bar, the alliance mark, and the **Shot table** legend show again.
 - **Season stats**: the HIVE row says that it includes the pieces left in the CELL, as FTCScout counts them, and your practice average adds them too. Practice looked slightly worse than it was.
-- **Dashboard**: **More below: make the card taller** has a strip of its own under the card, and no longer covers words such as the **Shot table** legend.
 - **Add widget** and the empty **Shot session** show line icons, as the rest of Kinetic does.
 - **Drive Tuning**: the bar with **Next: Run tests** sits at the bottom of the page. Cut-off text showed under it.
 - **Old values**: while the robot is not responding, or after the connection is lost, **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **Drive Station** telemetry say **Last values, 0:20 ago** and gray them. They looked live.
