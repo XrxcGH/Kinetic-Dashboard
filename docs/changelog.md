@@ -11,6 +11,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Simulator**: it starts when your user name or the install folder has letters from another language, such as 李明. **Connect to the simulator** brings you back when it runs and Kinetic is not connected to it, and competition mode stops it.
 - **Simulator**: stopping it while an OpMode runs no longer shows the message about a lost robot, and the example paths no longer show the warning that the robot will fall behind.
 - **Drive Tuning** and **Mechanisms** say that the simulator Kinetic starts cannot run their tests, and how to run the one that can.
+- **Drive Station**: in a small window, an OpMode name under **Recently used** no longer breaks into single letters.
+- **Tunables**: a number whose object the robot has not created shows **No value** instead of 0.
 - **Setup card**: it no longer comes back after **All set**.
 - **Address box**: after Enter, a click selects the whole address again, and an address such as "http//192.168.43.1" is refused.
 - **Update Kinetic in this project**: the message that names your own files in `com/kinetic` stays until you close it, and a long project path wraps.

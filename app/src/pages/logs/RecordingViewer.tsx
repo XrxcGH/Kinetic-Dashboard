@@ -160,7 +160,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
       const csv = seriesToCsv(selected, data);
       const base = baseName(rec.name.replace(/\.jsonl$/i, ''));
       const path = await saveTextFile(`${base}.csv`, csv, [{ name: 'CSV', extensions: ['csv'] }], 'text/csv');
-      if (path) notify(`Exported ${data.times.length.toLocaleString()} rows${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+      if (path) notify(`Exported ${data.times.length.toLocaleString()} ${data.times.length === 1 ? 'row' : 'rows'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
       notifyError('Could not export the CSV', e);
     }
