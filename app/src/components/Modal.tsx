@@ -291,7 +291,9 @@ function TextDialog({ req }: { req: TextReq }) {
           aria-describedby={error ? `${inputId}-error` : undefined}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') ok();
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); // the focus goes back to the button that opened this: the same press must not click it
+            ok();
           }}
         />
         {error && (
