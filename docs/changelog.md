@@ -10,6 +10,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Flywheel tuner**: it shows the unit your robot sends, such as rpm, as the **Mechanisms** card does. It always said ticks/s. Only the label changes: the numbers it shows and sends are the same.
 - **Drive** card: a new **Drive type** setting. With **Tank or swerve** it shows each wheel's value, without rollers, a direction, or a check. On **Automatic**, the card says that it reads four wheels as a mecanum drive. It no longer says that all wheels agree while the robot mixes motions, and it names the whole motion.
 - **Drive** and **Wheel vectors** cards: a tank robot with two motors named like `left_drive` and `right_drive` gets its left and right sides, also without `Kinetic.drive`. The **Drive** card asked for four motors.
+- **Tunables**: when Kinetic connects again after you changed a live gain, **Live gains from robot code** says when it took the **Started at** values again. The changed gain silently lost its **Modified** mark.
 
 ## 1.9.17
 

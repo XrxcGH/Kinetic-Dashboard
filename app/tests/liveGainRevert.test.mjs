@@ -42,7 +42,7 @@ before(async () => {
   D = await setupDom('livegains', [
     `export { default as TunablesPage } from './src/pages/TunablesPage.tsx';`,
     `export { DialogHost } from './src/components/Modal.tsx';`,
-    `export { gainStart } from './src/robot/gainStarts.ts';`,
+    `export { gainStart, useGainStarts } from './src/robot/gainStarts.ts';`,
     `export { revertGain } from './src/components/tunables/revertAll.ts';`,
   ]);
   M = D.M;
@@ -132,10 +132,19 @@ test('a reconnect starts over: the old start is gone at once, before and after h
   await values({ 'Arm/kP': 7 });
   assert.match(row().textContent, /Started at 7/);
   assert.equal(modifiedCount(), '0');
+  assert.match(ui.host.textContent, /Kinetic connected again at \d{1,2}:\d\d.*, so Started at is the value each gain had then/);
   await values({ 'Arm/kP': 8 });
   await press(revertBtn());
   assert.deepEqual(sets(), [['Arm/kP', 7]]);
   await answer();
+});
+
+test('a reconnect with no changed gain says nothing about the starting values', async () => {
+  await open({ 'Arm/kP': 3 });
+  await M.act(async () => { M.useGainStarts.setState({ retakenAt: null }); });
+  await open({ 'Arm/kP': 3 });
+  assert.match(row().textContent, /Started at 3/);
+  assert.doesNotMatch(ui.host.textContent, /connected again/);
 });
 
 test('a new hello on the same socket, and a withdrawn topic, forget the start', async () => {

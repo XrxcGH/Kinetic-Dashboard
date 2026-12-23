@@ -495,6 +495,7 @@ function GainStatus({ name, label, modified }: { name: string; label: string; mo
  */
 const LiveGainsSection = memo(function LiveGainsSection({ topics, modified }: { topics: TopicInfo[]; modified: ReadonlySet<string> }) {
   const [collapsed, setCollapsed] = useState(false);
+  const retakenAt = useGainStarts((s) => s.retakenAt);
   const modifiedCount = topics.filter((t) => modified.has(t.name)).length;
   return (
     <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group="live-gains">
@@ -517,6 +518,12 @@ const LiveGainsSection = memo(function LiveGainsSection({ topics, modified }: { 
       {!collapsed && (
         <div className="tn-group-body">
           <p className="tn-group-desc">Not saved on the robot: set the starting value in Kinetic.pidf(...).</p>
+          {retakenAt !== null && (
+            <p className="tn-group-desc" role="status">
+              Kinetic connected again at {new Date(retakenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, so Started at is the value each gain had then.
+              Changes from before no longer read Modified.
+            </p>
+          )}
           {topics.map((t) => {
             const label = gainLabel(t);
             const m = t.meta ?? {};
