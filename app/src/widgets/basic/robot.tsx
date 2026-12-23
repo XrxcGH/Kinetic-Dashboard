@@ -391,7 +391,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'init' ? choice : undefined);
+      const r = await useRobot.getState().opMode(action, action === 'init' ? choice : action === 'start' ? active?.name ?? undefined : undefined);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);

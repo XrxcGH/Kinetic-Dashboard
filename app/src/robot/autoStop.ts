@@ -179,6 +179,8 @@ let unreported = 0;
 /** The opModeState.ts when that INIT or START was sent: the same state sent again (a new hello) is not its report. */
 let unreportedAt: number | undefined;
 let stopsSent = 0;
+/** How many OpMode STOPs Kinetic has sent, from any page or key. */
+export const stopCount = (): number => stopsSent;
 let lostWhileActive = false;
 /** The OpMode state kept from before this connection: it says nothing about the robot now. */
 let staleState: OpModeStateMsg | null = null;
