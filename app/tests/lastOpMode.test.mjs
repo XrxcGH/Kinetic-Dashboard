@@ -105,7 +105,10 @@ test('Disconnect mid-run: the status card and the match timer stop and say unkno
   await M.act(async () => M.useRobot.getState().disconnect());
   assert.match(status.host.textContent, /last seen: Drive \(running\)/);
   assert.match(timer.host.textContent, /unknown/i);
-  assert.match(timer.host.textContent, /2:00/, 'the time at the last contact');
+  const held = timer.host.textContent;
+  assert.match(held, /2:00|1:5\d/, 'the time at the last contact (a slow computer takes seconds to get here)');
+  await wait(1200);
+  assert.equal(timer.host.textContent, held, 'it does not count on');
   assert.equal(battery.host.textContent, 'old', 'the last reading was under load, and it is not live');
   await battery.unmount();
   await status.unmount();
