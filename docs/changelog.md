@@ -6,6 +6,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
 - **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
+- **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
+- **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
 - **STOP**: if the connection drops while a **Start in 5 s** START is on its way, Kinetic stops that run after reconnecting. When no answer came, Kinetic says the robot did not confirm the command, not that it failed.
 - **Connection**: after 8 s of **Connecting**, the connection bar and the pages say that Kinetic can't reach the robot and what to check. It keeps trying until you press **Stop trying**.
 - **Dashboard**: after the connection is lost, or while the robot is not responding, a card that still shows a value turns gray with a dashed edge and says how old the value is, such as **Last value, 0:20 ago**.
