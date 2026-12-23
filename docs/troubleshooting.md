@@ -210,7 +210,7 @@ The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. S
 
 ## A widget says it has no data from the robot
 
-The card reads **Appears when an OpMode runs** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the value isn't sent yet. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 

@@ -643,5 +643,5 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
   // A topic the user chose that the robot does not send: a muted dash, with the reason as a tooltip and for screen readers.
-  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /rdout-value tone-off[^>]*><span class="rdout-text" aria-hidden="true">–<\/span><span class="sr-only">(No Lift from the robot yet|Lift: appears when an OpMode runs)/);
+  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /rdout-value tone-off[^>]*><span class="rdout-text" aria-hidden="true">–<\/span><span class="sr-only">(No Lift from the robot yet|Lift isn't sent yet)/);
 });

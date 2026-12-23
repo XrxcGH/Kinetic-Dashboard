@@ -3,7 +3,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aliasFor, pointCardAt, replaceTopicIn } from '../src/dashboard/topicAlias.ts';
+import { aliasFor, pointCardAt, replaceTopicIn, similarTopics } from '../src/dashboard/topicAlias.ts';
 
 /** A topic map from [name, role?, writable?, meta?] rows. */
 const topics = (...rows) =>
@@ -107,4 +107,13 @@ test('replaceTopicIn changes every place that names the topic, and nothing else'
   assert.equal(config.topic, 'A/x', 'the old config is kept for Undo');
   const tunable = { binding: { kind: 'tunable', name: 'A/x' } };
   assert.ok(replaceTopicIn(tunable, 'A/x', 'C/x') === tunable);
+});
+
+test('similarTopics: other capitals, no group, part of a name, and a typo, best first', () => {
+  const names = ['Arm/Angle', 'Robot/Battery', 'Shooter/BatteryDrop', 'Shooter/VelocityTps'];
+  assert.deepEqual(similarTopics('battery', names), ['Robot/Battery', 'Shooter/BatteryDrop']);
+  assert.deepEqual(similarTopics('arm/angle', names), ['Arm/Angle']);
+  assert.deepEqual(similarTopics('Arm/Angel', names), [], 'two letters off in a short name is too far');
+  assert.deepEqual(similarTopics('Shooter/VelocityTsp', names), ['Shooter/VelocityTps']);
+  assert.deepEqual(similarTopics('Ba', names), [], 'too short to say');
 });

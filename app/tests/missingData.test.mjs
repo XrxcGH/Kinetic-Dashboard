@@ -54,7 +54,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { missingHint, missingTitle, TopicState } from ${src('src/widgets/basic/common.tsx')};`,
+        `export { missingHint, missingTitle, TopicPicker, TopicState } from ${src('src/widgets/basic/common.tsx')};`,
         `export { basicWidgets } from ${src('src/widgets/basic/index.ts')};`,
         `export { TunerLive, FLYWHEEL_DEFAULTS } from ${src('src/widgets/special/TunerWidgets.tsx')};`,
         `export { WidgetEnvContext } from ${src('src/dashboard/widgetEnv.tsx')};`,
@@ -105,8 +105,9 @@ function put(store, patch) {
 }
 
 test('missingTitle: one wording, before and after an OpMode', () => {
-  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time'), 'Appears when an OpMode runs');
-  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time', true), 'Loop time: appears when an OpMode runs');
+  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time'), '"LoopMs" isn\'t sent yet', 'it names the topic, and does not promise it');
+  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time', true), "Loop time isn't sent yet");
+  assert.equal(M.missingTitle(['A/b', 'A/c'], false), "This data isn't sent yet");
   assert.equal(M.missingTitle('Robot/LoopMs', true, 'Loop time'), 'No Loop time from the robot yet');
   assert.equal(M.missingTitle('Robot/LoopMs', true), 'No "Robot/LoopMs" from the robot yet');
   assert.equal(M.missingTitle(['A/b', 'A/c'], true), 'No data from the robot yet');
@@ -181,4 +182,35 @@ test('the flywheel tuner of a mechanism running in reverse shows its error and i
   assert.match(show(-800, -795, true), /Error 5 ticks\/s ✓ At speed/);
   assert.match(show(-800, -200, false), /Error 600 ticks\/s … Not ready/);
   assert.match(show(0, 0, false), /Error – ticks\/s Off/);
+});
+
+test('a topic field says when the robot does not send the name in it, with the names that look like it', () => {
+  const topic = (name, type = 'double') => ({ name, type, writable: false });
+  put(M.useRobot, {
+    status: 'connected',
+    source: 'live',
+    topicsListed: true,
+    values: {},
+    topics: { 'Robot/Battery': topic('Robot/Battery'), 'Arm/Angle': topic('Arm/Angle'), 'Arm/State': topic('Arm/State', 'string') },
+  });
+  const field = (value, types) => M.renderToStaticMarkup(M.createElement(M.TopicPicker, { value, types, onChange() {} })).replace(/&quot;/g, '"');
+  assert.match(field('battery'), /The robot does not send "battery" now\. Did you mean Robot\/Battery\?/);
+  assert.match(field('battery'), /aria-describedby="([^"]+)"[\s\S]*<span id="\1"/);
+  assert.match(field('Arm/angle'), /Did you mean Arm\/Angle\?/);
+  assert.match(field('Lift/Height'), /now\. Check the spelling, or run the OpMode that sends it\./);
+  for (const fine of ['Robot/Battery', '', undefined]) assert.doesNotMatch(field(fine), /does not send/);
+  assert.doesNotMatch(field('Arm/State', ['double']), /does not send/, 'the robot sends it, as another type');
+  put(M.useRobot, { topicsListed: false });
+  assert.doesNotMatch(field('battery'), /does not send/, 'the list is not complete yet');
+  put(M.useRobot, { topicsListed: true, status: 'disconnected' });
+  assert.doesNotMatch(field('battery'), /does not send/, 'no robot to compare with');
+  put(M.useRobot, { status: 'connected' });
+});
+
+test('a card with the title of its type names its topic instead of the type', () => {
+  const frame = fs.readFileSync(path.join(APP, 'src/dashboard/WidgetFrame.tsx'), 'utf8');
+  assert.match(frame, /const ownTitle = inst\.title === def\?\.name \? undefined : inst\.title;/);
+  put(M.useOpModeRan, { ran: true });
+  assert.match(card({ title: undefined }, 'battery').replace(/&quot;/g, '"'), /No "battery" from the robot yet/);
+  put(M.useOpModeRan, { ran: false });
 });

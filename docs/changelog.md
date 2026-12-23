@@ -17,6 +17,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Drive Tuning** and **Mechanisms**: the line under **STOP** says **No test running** while nothing runs. It said **Ready**, even with no robot.
 - **Mechanisms**: the steps of a hand calibration have their numbers again.
 - **Shot table**: **Restore the code's table** puts the robot back on the rows in its code after **Try (live)** or **Keep on robot**.
+- **Topic names**: a **Topic** field in a card's settings says when the robot does not send that name, and suggests names that look like it. The card names the topic too: **"battery" isn't sent yet**.
 
 ## 1.9.16
 

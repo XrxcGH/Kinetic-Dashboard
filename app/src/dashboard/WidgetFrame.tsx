@@ -344,9 +344,11 @@ function WidgetFrameImpl({
     updateWidget(tabId, inst.id, next);
     notify(`${inst.title || def?.name || 'The card'} now shows ${to}.`, 'ok', { action: { label: 'Undo', onClick: () => undo() } });
   });
+  // A title nobody chose ("Number") says nothing about the data, so an empty card names its topic instead.
+  const ownTitle = inst.title === def?.name ? undefined : inst.title;
   const env = useMemo<WidgetEnv>(
-    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings, title: inst.title, ...(editing ? { replaceTopic } : {}) }),
-    [inst.id, period, editing, live, openSettings, inst.title, replaceTopic],
+    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings, title: ownTitle, ...(editing ? { replaceTopic } : {}) }),
+    [inst.id, period, editing, live, openSettings, ownTitle, replaceTopic],
   );
 
   const Comp = def?.component;

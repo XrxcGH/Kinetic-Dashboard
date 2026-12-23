@@ -121,7 +121,7 @@ Drag the title bar to move the window; Snap Layouts and the window buttons work 
 
 Faster: open the **Topics** tab (press **T**) and drag a robot value straight onto the grid. When you are done arranging, click **Lock layout** (or press **L**) so nothing moves by accident.
 
-A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**Appears when an OpMode runs**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**"AtSpeed" isn't sent yet**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 ## 5. Try it without a robot
 
