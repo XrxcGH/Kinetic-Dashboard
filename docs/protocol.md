@@ -253,7 +253,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 |---|---|
 | `set` | Sets a writable topic (number, toggle, text, chooser, button). |
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
-| `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. |
+| `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. A `stop` that nobody pressed (the end of Autonomous, a practice match, or behind an unanswered INIT or START) carries `run`: see [Automatic STOP](#automatic-stop). |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
 | `hwMonitor`, `hwSet` | Live device readings; commands for the Device Tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
@@ -263,6 +263,12 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `serverConfig` | Saves the server's port settings on the robot (`port`, `fallbackPort`, `nextFtc`, all three required) in `server.json`. The robot answers with `result`: `ok` with `data` `{restartNeeded: true, file}`, or an `error` sentence (an invalid value, or an OpMode is running). Used when the Robot Controller app next starts. See [Server port](#server-port). |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+### Automatic STOP
+
+A STOP that nobody pressed says which run it is for, so one that arrives late never ends a newer run: `{"t": "opmode", "action": "stop", "run": {"name": "Left auto", "ts": 81250.5}}`. `ts` is the `ts` of the run's `opmodeState` (INIT or RUNNING); it is absent when the app does not know it. A robot library newer than 1.9.16 does not stop when it is certain that another run is in INIT or running: an OpMode with another name, or with the same name and an INIT later than `ts`. It then answers `ok` with `data` `{"otherRun": "Drive"}`, the OpMode that goes on, and the app says so. In doubt, it stops.
+
+A STOP from a person (**STOP** or **Esc**) never carries `run`, and always stops. An older library ignores `run` and stops whatever runs.
 
 ## Device Tester
 

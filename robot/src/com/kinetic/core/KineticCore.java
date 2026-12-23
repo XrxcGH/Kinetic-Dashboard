@@ -214,6 +214,10 @@ public final class KineticCore {
     private volatile String opName;
     private volatile String opState = "STOPPED";
     private volatile double opTs;
+    /** When the current run began: its INIT, kept when it goes on to RUNNING. */
+    private volatile double opRunTs;
+    /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
+    private volatile String requestedInit;
     private volatile List<DeviceInfo> devices;
     private volatile String configName;
     /** The hardware map (or other configuration token) and device count the device list was last read for. */
@@ -1139,9 +1143,13 @@ public final class KineticCore {
         if (state.equals(prevState) && (name == null ? prevName == null : name.equals(prevName)) && !"INIT".equals(state)) {
             return; // e.g. postStop followed by the SDK's idle OpMode: nothing changed
         }
+        boolean goesOn = "RUNNING".equals(state) && "INIT".equals(prevState) && name != null && name.equals(prevName);
+        double ts = now();
+        if (!goesOn) opRunTs = ts;
         opName = name;
         opState = state;
-        opTs = now();
+        opTs = ts;
+        if ("INIT".equals(state)) requestedInit = null; // last: until here otherRun must still count it
         resetLoopTimer();
         if (!"RUNNING".equals(state) && !"INIT".equals(state) && hwSetHandler != null && name != null
                 && DEVICE_TESTER_OPMODE.equals(name)) {
@@ -2029,8 +2037,7 @@ public final class KineticCore {
                 if (!done.isEmpty()) logInternal("info", "Reverted tuned values: " + joinList(done));
                 reply(c, req, null, Json.obj("ids", done));
             } else if ("opmode".equals(t)) {
-                handleOpMode(m);
-                reply(c, req, null, null);
+                reply(c, req, null, handleOpMode(m));
             } else if ("gamepad".equals(t)) {
                 handleGamepad(m);
                 reply(c, req, null, null);
@@ -2149,7 +2156,9 @@ public final class KineticCore {
         }
     }
 
-    private void handleOpMode(Map<String, Object> m) throws Exception {
+    /** The answer's data: null, or {@code otherRun} for an automatic STOP that was ignored. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> handleOpMode(Map<String, Object> m) throws Exception {
         OpModeControl ctl = opModeControl;
         if (ctl == null) throw new IllegalStateException("OpMode control is not available on this robot");
         String action = Json.str(m, "action");
@@ -2163,7 +2172,13 @@ public final class KineticCore {
                 if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
             }
             logInternal("info", "Dashboard: INIT " + name);
-            ctl.init(name);
+            requestedInit = name;
+            try {
+                ctl.init(name);
+            } catch (Exception e) {
+                requestedInit = null;
+                throw e;
+            }
         } else if ("start".equals(action)) {
             if (!"INIT".equals(opState)) throw new IllegalStateException("No OpMode is in INIT; press INIT first");
             String name = Json.str(m, "name"); // the app's Drive Station sends it; no name starts what is in INIT
@@ -2174,11 +2189,33 @@ public final class KineticCore {
             logInternal("info", "Dashboard: START " + inInit);
             ctl.start();
         } else if ("stop".equals(action)) {
+            Object run = m.get("run");
+            String other = run instanceof Map ? otherRun((Map<String, Object>) run) : null;
+            if (other != null) {
+                logInternal("info", "Dashboard: automatic STOP ignored: it was for another run, and " + other + " is active");
+                return Json.obj("otherRun", other);
+            }
             logInternal("info", "Dashboard: STOP " + (opName == null ? "" : opName));
             ctl.stop();
+            requestedInit = null;
         } else {
             throw new IllegalArgumentException("Unknown OpMode action '" + action + "'");
         }
+        return null;
+    }
+
+    /**
+     * The OpMode in INIT or running when it is certainly not the run that an automatic STOP is for ({@code name}, and
+     * {@code ts}, the opmodeState.ts the app last saw, when it knows one), else null: in doubt, STOP stops.
+     */
+    private String otherRun(Map<String, Object> run) {
+        String name = Json.str(run, "name");
+        String current = opName;
+        if (name == null || name.isEmpty() || current == null || "STOPPED".equals(opState)) return null;
+        if (name.equals(requestedInit)) return null; // its INIT is about to take the place of the current one
+        if (!name.equals(current)) return current;
+        Double ts = Json.num(run, "ts");
+        return ts != null && ts < round3(opRunTs) ? current : null;
     }
 
     @SuppressWarnings("unchecked")

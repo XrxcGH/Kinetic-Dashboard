@@ -8,13 +8,15 @@
 //
 // A link lost while an OpMode was in INIT or running says so too (showLostNotice), until Kinetic connects again or the
 // person presses Disconnect.  Only one of the two messages is up: the STOP one, which says more.
-import type { OpModeStateMsg, ResultMsg } from '@shared/protocol';
+import type { OpModeRun, OpModeStateMsg, ResultMsg } from '@shared/protocol';
 import { notify } from '../components/toast';
 
 /** A robot that answers confirms STOP in well under a second, also after a lost packet or two. */
 export const STOP_CONFIRM_MS = 1500;
 /** An OpMode that goes on this long after the robot accepted STOP did not stop (the SDK gives it about a second). */
 export const STOP_EFFECT_MS = 2000;
+/** How long "is active now, so the automatic STOP ... did not stop it" stays: nobody has to act on it. */
+const OTHER_RUN_MS = 12_000;
 
 /** Closes the message that is up, if any, and what it says. */
 let closeNotice: (() => void) | null = null;
@@ -71,11 +73,17 @@ export function noteOpModeState(idle: boolean, ts: number): void {
   if (idle || (stillTs != null && ts !== stillTs)) clearStopNotice();
 }
 
+/** The OpMode that goes on because the robot ignored an automatic STOP meant for another run, else null. */
+export function otherRun(r: ResultMsg): string | null {
+  const name = r.ok ? (r.data as { otherRun?: unknown } | null | undefined)?.otherRun : null;
+  return typeof name === 'string' && name ? name : null;
+}
+
 /**
  * Watches one STOP that just went out.  `silent`: the robot was not responding when it did, so say so at once.
- * `active`: the OpMode in INIT or running by the robot's last report, or null.
+ * `active`: the OpMode in INIT or running by the robot's last report, or null.  `run`: what an automatic STOP was for.
  */
-export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: () => OpModeStateMsg | null): void {
+export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: () => OpModeStateMsg | null, run?: OpModeRun): void {
   const aimed = active();
   // Not in this call: a STOP that could not go out at all is refused first, and its sender says that.
   const timer = setTimeout(
@@ -87,12 +95,21 @@ export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: (
     (r) => {
       settled();
       if (!r.ok) return; // its sender says why
+      const other = otherRun(r);
+      if (other) {
+        const text =
+          other === run?.name
+            ? `${other} was started again, so the automatic STOP for its last run did not stop it.`
+            : `${other} is active now, so the automatic STOP for ${run?.name} did not stop it.`;
+        notify(text, 'info', { timeoutMs: OTHER_RUN_MS, once: true });
+        return;
+      }
       if (stillTs == null) clearStopNotice();
-      const run = aimed ?? active();
-      if (!run) return;
+      const was = aimed ?? active();
+      if (!was) return;
       setTimeout(() => {
         const now = active();
-        if (now?.ts !== run.ts) return;
+        if (now?.ts !== was.ts) return;
         showStopNotice(`${now.name} is still ${now.state === 'RUNNING' ? 'running' : 'in INIT'} after STOP.`, 'STOP did not work');
         stillTs = now.ts;
       }, STOP_EFFECT_MS);

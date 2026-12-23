@@ -79,6 +79,8 @@ function newRobot() {
     answers: true,
     /** true: STOP is answered with an error. */
     refuses: false,
+    /** The OpMode that goes on because an automatic STOP was for another run. */
+    otherRun: null,
     stops: 0,
     /** The INITs and STARTs that reached it. */
     starts: [],
@@ -89,7 +91,8 @@ function newRobot() {
       if (m.t === 'ping') sock.say({ t: 'pong', id: m.id, ts: 1 });
       else if (m.t === 'opmode' && m.action === 'stop') {
         this.stops++;
-        if (this.answers) sock.say({ t: 'result', re: m.req, ok: !this.refuses, ...(this.refuses ? { error: 'busy' } : {}) });
+        const data = m.run && this.otherRun ? { data: { otherRun: this.otherRun } } : {};
+        if (this.answers) sock.say({ t: 'result', re: m.req, ok: !this.refuses, ...(this.refuses ? { error: 'busy' } : data) });
       } else if (m.t === 'opmode') this.starts.push(m.action);
     },
     freeze() {
@@ -1050,6 +1053,52 @@ test('a practice match sends its STOP again while that run goes on, at the end o
   assert.equal(robot.stops, end);
 });
 
+// ------------------------------------------------------------------------------------------------ whose STOP it is
+
+const stopRuns = () => sockets.flatMap((s) => s.sent).filter((x) => x.m.t === 'opmode' && x.m.action === 'stop').map((x) => x.m.run ?? null);
+
+test('a STOP nobody pressed names its run; one from Esc or a STOP button never does', async () => {
+  connect();
+  last().say(LIST);
+  const ts = clock;
+  last().say(op('RUNNING', ts));
+  await run(1000);
+  esc();
+  void M.sendStop();
+  assert.deepEqual(stopRuns(), [null, null]);
+  await run(32_000);
+  assert.deepEqual(stopRuns()[2], { name: AUTO, ts }, 'the end of Autonomous');
+  last().say(op('STOPPED', clock));
+
+  sockets.length = 0;
+  st().connect(HOST, 5810);
+  last().open();
+  last().say(LIST);
+  const ts2 = clock;
+  last().say(op('RUNNING', ts2));
+  assert.equal(M.startPracticeMatch(), true);
+  await run(31_000);
+  assert.deepEqual(stopRuns()[0], { name: AUTO, ts: ts2 }, 'a practice match');
+});
+
+test('an automatic STOP the robot ignored says which OpMode goes on, and raises no alarm', async () => {
+  connect();
+  last().say(LIST);
+  robot.otherRun = 'Drive';
+  last().say(op('RUNNING', clock));
+  await run(30_500);
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(5000);
+  const about = M.toasts.filter((t) => /automatic STOP/.test(t.text));
+  assert.deepEqual(about.map((t) => t.text), [`Drive is active now, so the automatic STOP for ${AUTO} did not stop it.`]);
+  assert.equal(about[0].timeoutMs >= 10_000, true, 'long enough to read');
+  assert.deepEqual(said(), []);
+  assert.equal(robot.stops, 1);
+  esc();
+  await run(100);
+  assert.equal(stopRuns().at(-1), null, 'a person can still stop it');
+});
+
 // ------------------------------------------------------------------------------------------------ a minimized window
 
 test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO and of a practice match are on time', async () => {
@@ -1105,6 +1154,7 @@ for (const [what, ms] of [['a link that comes back', 4000], ['a link that Kineti
       await pressInDeadLink(action);
       await run(ms);
       assert.deepEqual(robot.order, []);
+      assert.deepEqual(stopRuns(), [{ name: 'Drive' }], 'it ends only that OpMode');
       robot.thaw();
       assert.deepEqual(robot.order, [action, 'stop']);
       assert.equal(M.toasts.filter((t) => t.title === 'STOP not confirmed').length, 1, 'and Kinetic says so');

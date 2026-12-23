@@ -45,9 +45,10 @@ export function tickMatchGuard(): void {
   guard = step.state;
   for (const a of step.actions) {
     if (a.kind === 'stop') {
-      const ts = useRobot.getState().opModeState?.ts ?? null;
+      const st = useRobot.getState().opModeState;
+      const ts = st?.name === a.opMode ? st.ts : null;
       // Refused, lost with the link, or without effect: robot/autoStop.ts sends it again while that same run goes on.
-      void sendStop().then(() => ts != null && oweStop(a.opMode, ts, true));
+      void sendStop({ name: a.opMode, ts: ts ?? undefined }).then(() => ts != null && oweStop(a.opMode, ts, true));
     }
     notePracticeMatch(a.code, a.label, a.data);
   }

@@ -35,6 +35,7 @@ import type { OpModeStateMsg } from '@shared/protocol';
 import { isEscPress, type EscKey } from '@shared/escKey';
 import { onRobotMessage, robotNowMs, useRobot } from './store';
 import { sendStop } from './stopOpMode';
+import { otherRun } from './stopNotice';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
@@ -244,7 +245,7 @@ export function tickAutoStop(now: number = performance.now()): void {
       notify(`Reconnected while ${st.name} was still running: STOP sent.`, 'info');
     } else if (!mine) notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
     // sendStop never throws, and it says so itself when STOP failed.
-    void sendStop().then(() => {
+    void sendStop({ name: st.name!, ts: st.ts }).then(() => {
       run.busy = false;
       run.again = performance.now() + AUTO_STOP_RESEND_MS;
     });
@@ -342,9 +343,9 @@ const baseOpMode = useRobot.getState().opMode;
 const tellHooks = () => useRobot.setState({});
 if (typeof baseOpMode === 'function') {
   useRobot.setState({
-    opMode: (action, name) => {
+    opMode: (action, name, run) => {
       const notSent = action !== 'stop' && useRobot.getState().notResponding;
-      const answer = baseOpMode(action, name);
+      const answer = baseOpMode(action, name, run);
       if (notSent) return answer; // the store refused it: nothing is on its way
       if (action === 'stop') {
         stopsSent += 1;
@@ -352,7 +353,7 @@ if (typeof baseOpMode === 'function') {
         const before = starts;
         answer.then(
           (r) => {
-            if (!r.ok || unreported === 0 || unreported > before) return;
+            if (!r.ok || otherRun(r) || unreported === 0 || unreported > before) return;
             unreported = 0;
             tellHooks();
           },

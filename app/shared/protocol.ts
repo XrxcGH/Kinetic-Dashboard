@@ -481,7 +481,13 @@ export interface TuneCmd { t: 'tune'; id: string; value: unknown; req?: number }
 export interface TuneSaveCmd { t: 'tuneSave'; ids?: string[]; req?: number }
 /** Back to the compiled default and forget any saved override; ids absent = all. */
 export interface TuneRevertCmd { t: 'tuneRevert'; ids?: string[]; req?: number }
-export interface OpModeCmd { t: 'opmode'; action: 'init' | 'start' | 'stop'; name?: string; req?: number }
+/** The run an automatic STOP is for: its OpMode, and its opmodeState.ts (INIT or RUNNING) when the app knows it. */
+export interface OpModeRun { name: string; ts?: number }
+/**
+ * `run` goes only with a STOP that nobody pressed.  The robot ignores that STOP when another run is certainly in INIT or
+ * running, and answers ok with `data.otherRun` (its name).  An older library ignores `run` and stops what runs.
+ */
+export interface OpModeCmd { t: 'opmode'; action: 'init' | 'start' | 'stop'; name?: string; run?: OpModeRun; req?: number }
 
 export interface GamepadState {
   left_stick_x: number; left_stick_y: number; right_stick_x: number; right_stick_y: number; // -1..1, y DOWN positive like the SDK

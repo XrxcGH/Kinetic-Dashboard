@@ -16,7 +16,7 @@
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
 import { create } from 'zustand';
 import type {
-  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
+  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeRun, OpModeStateMsg, ResultMsg,
   ServerConfigInfo, ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField,
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
@@ -193,8 +193,11 @@ export interface RobotStore {
   tune(id: string, value: unknown): Promise<ResultMsg>;
   tuneSave(ids?: string[]): Promise<ResultMsg>;
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
-  /** STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts). */
-  opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
+  /**
+   * STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts).
+   * `run`: only for a STOP that nobody pressed, which must not end another run.
+   */
+  opMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg>;
   clearLogs(): void;
   /** Sets competitionLocal (the app setting's mirror). */
   setCompetitionLocal(on: boolean): void;
@@ -441,7 +444,7 @@ const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: E
 const pingSent = new Map<number, number>();
 
 /** The last INIT or START, until the robot answers it or a STOP follows it. */
-let unansweredStart: Promise<ResultMsg> | null = null;
+let unansweredStart: { answer: Promise<ResultMsg>; name?: string } | null = null;
 
 // Value batches are applied to React state at most once per animation frame.
 let pendingValues: Record<string, TopicValue> | null = null;
@@ -885,7 +888,9 @@ export const useRobot = create<RobotStore>((set, get) => {
    * after the socket was closed.  A STOP right behind it in the same stream ends that OpMode as it arrives.
    */
   function stopLateStart() {
-    if (unansweredStart) void get().opMode('stop').catch(() => undefined);
+    if (!unansweredStart) return;
+    const { name } = unansweredStart;
+    void get().opMode('stop', undefined, name ? { name } : undefined).catch(() => undefined);
   }
 
   /** Closes the socket without triggering a reconnect. */
@@ -1391,19 +1396,19 @@ export const useRobot = create<RobotStore>((set, get) => {
     tuneRevert(ids) {
       return get().request({ t: 'tuneRevert', ids });
     },
-    opMode(action, name) {
+    opMode(action, name, run) {
       const silent = get().notResponding;
-      const answer = get().request({ t: 'opmode', action, name }, 10000);
-      unansweredStart = action === 'stop' ? null : answer;
+      const answer = get().request({ t: 'opmode', action, name, run }, 10000);
+      unansweredStart = action === 'stop' ? null : { answer, name };
       const settled = () => {
-        if (unansweredStart === answer) unansweredStart = null;
+        if (unansweredStart?.answer === answer) unansweredStart = null;
       };
       answer.then(settled, settled);
       if (action === 'stop') {
         watchStop(answer, silent, () => {
           const { status, source, opModeState } = get();
           return status === 'connected' && source === 'live' && !isIdleState(opModeState) ? opModeState : null;
-        });
+        }, run);
       }
       return answer;
     },
