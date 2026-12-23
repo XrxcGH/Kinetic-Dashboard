@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.22
 
 - **Robot Web Apps**: a link that opens a new window opens in your web browser. It did nothing. A page that sets no background is white, so its black text is readable in dark mode.
 - **Robot library**: the dashboard stays connected when the Driver Station sets the Control Hub's clock. A jump forward of more than 30 s disconnected every dashboard, and a jump back could stop the data for a while.
