@@ -192,6 +192,55 @@ public class HwMonitorPassTest {
         assertEquals("a plain value, not a device reading", "value", core.topics().get("Kinetic/MonitorMs").kind());
     }
 
+    private WsClient ask(int id, double hz, String scope) {
+        WsClient c = GamepadTestSupport.fakeClient(core, id);
+        core.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", hz, "scope", scope));
+        return c;
+    }
+
+    @Test
+    public void theMonitorStopsWhenTheAskingClientCloses() {
+        WsClient c = ask(1, 20, "all");
+        assertEquals(20, core.hwMonitorHz(), 0);
+        c.close();
+        assertEquals(0, core.hwMonitorHz(), 0);
+        // a command still being handled when the client closed starts nothing
+        core.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", 20.0));
+        assertEquals(0, core.hwMonitorHz(), 0);
+    }
+
+    @Test
+    public void twoClientsAreMergedAndOneCloses() {
+        WsClient all = ask(1, 5, "all");
+        ask(2, 10, "hubs");
+        assertEquals("the highest rate wins", 10, core.hwMonitorHz(), 0);
+        assertFalse("all beats hubs", core.hwHubsOnly());
+        all.close();
+        assertEquals(10, core.hwMonitorHz(), 0);
+        assertTrue("only the hubs request is left", core.hwHubsOnly());
+    }
+
+    @Test
+    public void oneClientTurningItOffKeepsTheOther() {
+        ask(1, 2, "hubs");
+        WsClient b = ask(2, 20, "all");
+        core.handleHwMonitor(b, Json.obj("t", "hwMonitor", "enabled", false));
+        assertEquals(2, core.hwMonitorHz(), 0);
+        assertTrue(core.hwHubsOnly());
+    }
+
+    @Test
+    public void nothingIsReadWithNoClientConnected() throws Exception {
+        monitor(true, 20.0, null);
+        core.start(0, null);
+        try {
+            Thread.sleep(500);
+            assertEquals(0, mon.samples.size());
+        } finally {
+            core.stop();
+        }
+    }
+
     @Test
     public void nothingIsReadInCompetitionMode() {
         monitor(true, 1.0, null);

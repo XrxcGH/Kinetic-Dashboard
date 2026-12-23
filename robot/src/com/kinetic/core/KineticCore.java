@@ -230,9 +230,12 @@ public final class KineticCore {
     // gamepad + hardware monitor
     private final Slot[] slots = {new Slot(1), new Slot(2)};
     private volatile boolean hwEnabled;
-    private volatile double hwHz = 5;
+    private static final double HW_DEFAULT_HZ = 5;
+    private volatile double hwHz = HW_DEFAULT_HZ;
     /** hwMonitor scope "hubs": only the hub readings (HubMonitor), no per-device reads. Reset whenever the monitor stops. */
     private volatile boolean hwHubsOnly;
+    /** The three fields above are the merge of these: each client's request {hz, 1 = hubs only}, guarded by monitorLock. */
+    private final Map<WsClient, double[]> hwRequests = new LinkedHashMap<WsClient, double[]>();
     // Kinetic/MonitorMs: pass durations since the last publish (monitor thread only)
     private boolean monitorMsStarted;
     private long monitorMsSince;
@@ -258,8 +261,13 @@ public final class KineticCore {
     private final Topic[] padTypeTopics = new Topic[2];
     private final Map<String, long[]> monitorFails = new ConcurrentHashMap<String, long[]>();
 
+    /** How many times the gamepad thread tries to zero a held slot after the server stopped (20 ms apart). */
+    private static final int RELEASE_TRIES = 100;
+
     private static final class Slot {
         final int n;
+        /** Held around "read the slot, then apply", so a stopped server's thread and a new one never interleave. */
+        final Object applyLock = new Object();
         boolean enabled;
         boolean zeroPending;
         GamepadState state;
@@ -1624,6 +1632,13 @@ public final class KineticCore {
             s.close();
             return;
         }
+        // a web page open on a laptop can reach the robot too; tools that are not browsers send no Origin
+        String origin = req.header("origin");
+        if (origin != null && !HttpUtil.isAppSocketOrigin(origin)) {
+            HttpUtil.sendText(out, 403, "Only the Kinetic app can connect: this page's address is not the app's");
+            s.close();
+            return;
+        }
         String resp = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 + "Sec-WebSocket-Accept: " + WsCodec.acceptKey(key) + "\r\n\r\n";
         out.write(resp.getBytes(WsCodec.UTF8));
@@ -1645,6 +1660,7 @@ public final class KineticCore {
         }
         synchronized (monitorLock) {
             monitorLeases.remove(c);
+            if (hwRequests.remove(c) != null) mergeHwRequests();
         }
         // logged under the lock, so a connect line written by connectionLogTick always comes before this one
         synchronized (connLogLock) {
@@ -2014,7 +2030,7 @@ public final class KineticCore {
                 handleGamepad(m);
                 reply(c, req, null, null);
             } else if ("hwMonitor".equals(t)) {
-                handleHwMonitor(m);
+                handleHwMonitor(c, m);
                 reply(c, req, null, null);
             } else if ("gamepadMonitor".equals(t)) {
                 handleGamepadMonitor(c, m, monoMs());
@@ -2145,7 +2161,12 @@ public final class KineticCore {
             ctl.init(name);
         } else if ("start".equals(action)) {
             if (!"INIT".equals(opState)) throw new IllegalStateException("No OpMode is in INIT; press INIT first");
-            logInternal("info", "Dashboard: START " + opName);
+            String name = Json.str(m, "name"); // the app's Drive Station sends it; no name starts what is in INIT
+            String inInit = opName;
+            if (name != null && !name.isEmpty() && !name.equals(inInit)) {
+                throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
+            }
+            logInternal("info", "Dashboard: START " + inInit);
             ctl.start();
         } else if ("stop".equals(action)) {
             logInternal("info", "Dashboard: STOP " + (opName == null ? "" : opName));
@@ -2184,78 +2205,110 @@ public final class KineticCore {
     }
 
     private void gamepadLoop(int gen) {
-        while (running && gen == generation) {
-            for (Slot s : slots) {
-                GamepadState apply = null;
-                boolean zero = false, timedOut = false;
-                synchronized (s) {
-                    if (s.enabled) {
-                        if (monoMs() - s.lastMs > 500) {
-                            s.enabled = false;
-                            zero = true;
-                            timedOut = true;
-                        } else {
-                            apply = s.state;
+        try {
+            while (running && gen == generation) {
+                for (Slot s : slots) {
+                    boolean timedOut = false;
+                    synchronized (s.applyLock) {
+                        GamepadState apply = null;
+                        boolean zero;
+                        synchronized (s) {
+                            if (s.enabled) {
+                                if (monoMs() - s.lastMs > 500) {
+                                    s.enabled = false;
+                                    s.zeroPending = true;
+                                    timedOut = true;
+                                } else {
+                                    apply = s.state;
+                                }
+                            }
+                            zero = s.zeroPending;
                         }
-                    } else if (s.zeroPending) {
-                        s.zeroPending = false;
-                        zero = true;
+                        GamepadSink sink = gamepadSink;
+                        if (zero) {
+                            zeroSlot(s); // refused: still pending, so the next cycle tries again
+                        } else if (sink != null && apply != null) {
+                            try {
+                                sink.apply(s.n, apply);
+                            } catch (Throwable t) {
+                                // OpMode changing; try again next cycle
+                            }
+                        }
+                    }
+                    if (timedOut) {
+                        broadcast(gamepadStatusJson(), false);
+                        logInternal("warn", "Virtual gamepad " + s.n + " stopped: no update for 500 ms");
                     }
                 }
-                GamepadSink sink = gamepadSink;
-                if (sink != null && (apply != null || zero)) {
-                    try {
-                        sink.apply(s.n, zero ? null : apply);
-                    } catch (Throwable t) {
-                        // OpMode changing; try again next cycle
-                    }
+                try {
+                    gamepadMonitorTick(monoMs());
+                } catch (Throwable t) {
+                    monitorFail("gamepadMonitor", t);
                 }
-                if (timedOut) {
-                    broadcast(gamepadStatusJson(), false);
-                    logInternal("warn", "Virtual gamepad " + s.n + " stopped: no update for 500 ms");
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    break;
                 }
             }
-            try {
-                gamepadMonitorTick(monoMs());
-            } catch (Throwable t) {
-                monitorFail("gamepadMonitor", t);
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException e) {
-                break;
-            }
+        } finally {
+            releaseGamepads(gen);
         }
-        releaseGamepads();
+    }
+
+    /** Zeroes one slot in the OpMode; false (and still pending) when that failed. The caller holds the slot's applyLock. */
+    private boolean zeroSlot(Slot s) {
+        GamepadSink sink = gamepadSink;
+        if (sink == null) return false;
+        try {
+            sink.apply(s.n, null);
+        } catch (Throwable t) {
+            return false; // OpMode changing
+        }
+        synchronized (s) {
+            s.zeroPending = false;
+        }
+        return true;
     }
 
     /**
      * The server stopped (competition mode, or the robot app closing) while a laptop gamepad was on: zeroes it, so the
      * OpMode does not keep the last stick position. Runs on the gamepad thread, after its last apply. An OpMode that is
-     * just changing can refuse, so it tries for a moment.
+     * just changing can refuse, so it tries for about {@link #RELEASE_TRIES} * 20 ms. When the server is already running
+     * again, the slot stays pending and the new gamepad thread zeroes it.
      */
-    private void releaseGamepads() {
+    private void releaseGamepads(int gen) {
+        List<Slot> held = new ArrayList<Slot>(2);
         for (Slot s : slots) {
             synchronized (s) {
                 if (!s.enabled && !s.zeroPending) continue;
                 s.enabled = false;
-                s.zeroPending = false;
+                s.zeroPending = true;
             }
-            for (int i = 0; i < 10; i++) {
-                GamepadSink sink = gamepadSink;
-                if (sink == null) break;
-                try {
-                    sink.apply(s.n, null);
-                    break;
-                } catch (Throwable t) {
-                    try {
-                        Thread.sleep(20);
-                    } catch (InterruptedException e) {
-                        break;
-                    }
+            held.add(s);
+        }
+        // both slots on every try: one that refuses never delays the other
+        for (int i = 0; i < RELEASE_TRIES && !held.isEmpty(); i++) {
+            for (Slot s : new ArrayList<Slot>(held)) {
+                boolean released;
+                synchronized (s.applyLock) {
+                    if (running && gen != generation) return; // the new gamepad thread zeroes what is pending
+                    released = zeroSlot(s);
                 }
+                if (!released) continue;
+                held.remove(s);
+                logInternal("info", "Virtual gamepad " + s.n + " released: the Kinetic server stopped");
             }
-            logInternal("info", "Virtual gamepad " + s.n + " released: the Kinetic server stopped");
+            if (held.isEmpty()) return;
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                // keep trying: the robot may still be moving
+            }
+        }
+        for (Slot s : held) {
+            logInternal("warn", "Virtual gamepad " + s.n + " could not be released after the Kinetic server stopped."
+                    + " If the robot is still moving, press STOP on the Driver Station.");
         }
     }
 
@@ -2456,6 +2509,14 @@ public final class KineticCore {
             "role", com.kinetic.KineticRoles.HUB_WARNINGS));
 
     void handleHwMonitor(Map<String, Object> m) {
+        handleHwMonitor(null, m);
+    }
+
+    /**
+     * The app's HwMonitorCmd: sets or ends this client's request (c may be null in tests). The monitor runs while any
+     * client asks for it: "all" beats "hubs", and the highest rate wins. A request ends with its client's connection.
+     */
+    void handleHwMonitor(WsClient c, Map<String, Object> m) {
         HardwareMonitor mon = hardwareMonitor;
         if (mon == null) throw new IllegalStateException("The hardware monitor is not available");
         boolean en = Json.bool(m, "enabled", false);
@@ -2472,8 +2533,29 @@ public final class KineticCore {
         if (hubsOnly && en && !(mon instanceof HubMonitor)) {
             throw new IllegalStateException("This robot cannot read its hubs (hwMonitor scope \"hubs\")");
         }
-        if (hz != null) hwHz = Math.max(1, Math.min(20, hz));
-        if (!en) hubsOnly = false; // the scope never outlives the monitor
+        synchronized (monitorLock) {
+            if (!en) {
+                hwRequests.remove(c);
+            } else if (c == null || !c.isClosed()) { // a closed client's onClientClosed may have run already
+                double[] had = hwRequests.get(c);
+                double rate = hz != null ? Math.max(1, Math.min(20, hz)) : had != null ? had[0] : HW_DEFAULT_HZ;
+                hwRequests.put(c, new double[]{rate, hubsOnly ? 1 : 0});
+            }
+            mergeHwRequests();
+        }
+    }
+
+    /** Sets what the monitor does from every client's request. The caller holds monitorLock. */
+    private void mergeHwRequests() {
+        HardwareMonitor mon = hardwareMonitor;
+        boolean en = !hwRequests.isEmpty();
+        boolean hubsOnly = en; // the scope never outlives the monitor
+        double hz = 0;
+        for (double[] r : hwRequests.values()) {
+            hz = Math.max(hz, r[0]);
+            if (r[1] == 0) hubsOnly = false;
+        }
+        if (en) hwHz = hz;
         if (en != hwEnabled || hubsOnly != hwHubsOnly) {
             String what;
             if (!en) what = "off";
@@ -2485,6 +2567,11 @@ public final class KineticCore {
         }
         hwHubsOnly = hubsOnly;
         hwEnabled = en;
+    }
+
+    /** The hardware monitor's merged rate, or 0 while no client asks for it (tests). */
+    double hwMonitorHz() {
+        return hwEnabled ? hwHz : 0;
     }
 
     /** True while the app's hardware monitor asked for the hubs only (tests). */
@@ -2502,7 +2589,7 @@ public final class KineticCore {
         long tick = 0;
         while (running && gen == generation) {
             long sleep = 200;
-            if (hwEnabled) {
+            if (hwEnabled && clientCount() > 0) {
                 double hz = hwHz;
                 try {
                     monitorPass(tick, System.nanoTime());
