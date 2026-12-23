@@ -24,7 +24,7 @@
 //              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
 //              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
-//              Disconnect).  During a
+//              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
 //              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
 //              Station's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
 //              Esc stopped, unless the page's own text says so.
@@ -278,7 +278,7 @@ function escAction(): 'stop' | 'notice' | 'none' {
   });
 }
 
-/** Whether Esc sends STOP now (hook), for the hint of a field that Esc also clears. */
+/** Whether Esc sends STOP now (hook), for the STOP buttons and the hint of a field that Esc also clears. */
 export function useEscStops(): boolean {
   return useRobot(() => escAction() === 'stop');
 }
@@ -336,6 +336,8 @@ export function resetEscKey(): void {
 // Every page sends its OpMode commands through the store's opMode: Esc treats an INIT or START as running until the robot
 // refuses it or reports an OpMode, and for 2 s after it was sent.
 const baseOpMode = useRobot.getState().opMode;
+/** useEscStops reads this module's own notes too, and it looks only when the store changes. */
+const tellHooks = () => useRobot.setState({});
 if (typeof baseOpMode === 'function') {
   useRobot.setState({
     opMode: (action, name) => {
@@ -350,6 +352,7 @@ if (typeof baseOpMode === 'function') {
           (r) => {
             if (!r.ok || unreported === 0 || unreported > before) return;
             unreported = 0;
+            tellHooks();
           },
           () => undefined,
         );
@@ -359,11 +362,13 @@ if (typeof baseOpMode === 'function') {
       const id = ++starts;
       unreported = id;
       unreportedAt = useRobot.getState().opModeState?.ts;
+      tellHooks();
       // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
       answer.then(
         (r) => {
           if (r.ok || unreported !== id) return;
           unreported = 0;
+          tellHooks();
         },
         () => undefined,
       );
