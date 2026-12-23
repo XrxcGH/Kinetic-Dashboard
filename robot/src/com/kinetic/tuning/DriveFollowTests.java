@@ -946,7 +946,7 @@ final class DriveFollowTests {
      * <p>In a solo run the power limit (the output cap, or 0.5 for Confirm Hold) is held
      * on the follower through its {@code setMaxPower(double)} and {@code getMaxPowerScaling()} (restored at the end); a
      * follower without them ends the run on its first loop with a sentence that says why. Outside a solo run a power
-     * cap below 1 is refused, as before.
+     * cap below 1 is refused.
      */
     abstract static class TeamRun extends DriveTests.Proc {
         static final int MOVE = 0, PAUSE = 1;

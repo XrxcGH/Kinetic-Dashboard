@@ -94,7 +94,7 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>It publishes through the role API ({@link #setUpRoleTopics}: mechanism, vision, odometry, drive, PIDF, status, and
  * battery builders, plus {@code @KineticTunable} on {@link DemoConstants}), so every value carries {@code meta.role},
- * group, and units, while the topic names stay the ones the sim published before roles existed.
+ * group, and units.
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms|template]
@@ -110,8 +110,8 @@ import java.util.zip.ZipOutputStream;
  * the MegaTag 1 pose "Field/Limelight MT1" (role visionPoseAlt, noisier than "Field/Limelight"), plus the
  * "Sim/odometryDrift" number (default 0) and the true pose "Field/Truth" (no role). It publishes only while the
  * Limelight block reports a valid target. The camera's visibility test (frustum, incidence, every corner in the image,
- * range, and area) decides what the Limelight block reports, with or without --sim-camera (sim-ll: the tags, tx, ty,
- * ta, and the fake Limelight's results all come from the camera's geometry). Its noise has its own generator, so older
+ * range, and area) decides what the Limelight block reports, with or without --sim-camera: the tags, tx, ty, ta,
+ * and the fake Limelight's results all come from the camera's geometry. Its noise has its own generator, so the other
  * topics keep their values.
  *
  * <p>Fake Limelight ({@link FakeLimelightApi}): a local REST server on an ephemeral port answers the endpoints
@@ -190,23 +190,22 @@ public final class KineticSim {
     final Random rnd = new Random(SIM_SEED);
     /**
      * Noise of the vision pose ("Field/Limelight") only. A second generator with its own fixed seed, so {@link #rnd} draws
-     * exactly the same sequence as before and every older topic keeps its values.
+     * the same sequence with or without the vision noise.
      */
     final Random visionRnd = new Random(5045);
     /** XOR of the two default seeds: {@link #visionSeed} maps {@link #SIM_SEED} to the vision generator's 5045. */
     static final long VISION_SEED_MASK = SIM_SEED ^ 5045L;
     /**
      * Noise of the robot-health model ({@link SimHubs}: hub input voltage) and the "Sim/Loop delay ms" jitter. Its own
-     * generator, so {@link #rnd} and {@link #visionRnd} draw exactly what they drew before the hub model existed. Used on
-     * the sim thread only.
+     * generator, so {@link #rnd} and {@link #visionRnd} are not disturbed. Used on the sim thread only.
      */
     final Random diagRnd = new Random(diagSeed(SIM_SEED));
     /** XOR mask from --seed to the robot-health generator's seed. */
     static final long DIAG_SEED_MASK = 0x6B74L;
     /**
      * Noise of the simulated camera ({@link SimCamera}: detections, capture age, the MegaTag 1 pose) and of the odometry
-     * drift. A third generator, so {@link #rnd} and {@link #visionRnd} draw exactly what they drew
-     * before it existed and every older topic keeps its values. Used on the sim thread only.
+     * drift. A third generator, so {@link #rnd} and {@link #visionRnd} are not disturbed. Used on
+     * the sim thread only.
      */
     final Random simCameraRnd = new Random(simCameraSeed(SIM_SEED));
     /** XOR mask from --seed to the simulated camera's generator seed. */
@@ -437,7 +436,7 @@ public final class KineticSim {
      * loads, so every default topic and the OpMode list stay exactly as they were.
      */
     boolean interopDemo;
-    /** --season: the season pack (null: no pack, and the simulator behaves as it did before season packs). */
+    /** --season: the season pack (null: no pack, and no season rules). */
     SeasonPack season;
     /** With --season: Sim/Held and, when the pack's tipThreshold is set, the demo CELL model (null without a pack). */
     SimCellModel cellModel;
@@ -458,15 +457,15 @@ public final class KineticSim {
     /** "Shooter/TargetTps", "Shooter/VelocityTps", "Shooter/AtSpeed" (setpoint, measured, atTarget) plus Output and Error. */
     KineticMechanism shooterMech;
     /**
-     * "Limelight/valid", "tx", "ty", "ta", "tagCount", "rangeIn" as before, plus tagId, bearingDeg, yawDeg, ageMs, fps,
+     * "Limelight/valid", "tx", "ty", "ta", "tagCount", "rangeIn", plus tagId, bearingDeg, yawDeg, ageMs, fps,
      * status, and the vision pose "Field/Limelight" (role visionPose, FTC frame; {@link #sendVisionPose}).
      */
     KineticVision limelight;
-    /** "Field/Robot" (the pose, as before) and "Robot/Velocity" (field-relative chassis speeds). */
+    /** "Field/Robot" (the pose) and "Robot/Velocity" (field-relative chassis speeds). */
     KineticOdometry odometry;
     /** "Drive/frontLeft/power" ... "Drive/backRight/velocity", "Drive/Chassis", "Drive/Command". */
     KineticDrive drive;
-    /** Topics the builders do not own, with their roles: same names and types as before. */
+    /** Topics the builders do not own, with their roles. */
     KineticTopic llTagsTopic, llRangeTopic, headingTopic, shooterRangeTopic, shotsTopic;
     /** Live gains of the route follower's heading controller ("Aim/kP".."Aim/kF"); the defaults reproduce the old law. */
     KineticPidf aimPid;
@@ -1868,7 +1867,7 @@ public final class KineticSim {
         }
         llTagIds = ids;
 
-        // ---- topics (same names and types as before the role API; the builders add roles, groups, and units)
+        // ---- topics (the builders add roles, groups, and units)
         shooterMech.setpoint(targetTps).measured(flywheelTps).atTarget(atSpeed)
                 .output(motors.get("flywheel")[0]).send();
         shooterRangeTopic.put(range);
@@ -1892,7 +1891,7 @@ public final class KineticSim {
         headingTopic.put(Math.toDegrees(heading));
         // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
         double odoX = poseX, odoY = poseY;
-        // (--odometry-error: the modeled estimate; off, the odometry is the true pose as before)
+        // (--odometry-error: the modeled estimate; off, the odometry is the true pose)
         double odoH = heading;
         if (odometryError != null) {
             odometryError.step(poseX, poseY, heading, DT);
@@ -2129,7 +2128,7 @@ public final class KineticSim {
                 .frame("ftc"); // "Field/Limelight" is in the FTC frame, like a real Limelight's botpose
         // the same handles the vision builder uses for these leaves (cached per name), so the meta matches
         llRangeTopic = Kinetic.topic("Limelight/rangeIn").role(KineticRoles.TARGET_RANGE).group("Limelight").units("in");
-        // tag ids stay a string[] (as before, and as older robot code publishes them); the vision builder would send numbers
+        // tag ids stay a string[] (as older robot code publishes them); the vision builder would send numbers
         llTagsTopic = Kinetic.topic("Limelight/tags").role(KineticRoles.TAG_IDS).group("Limelight");
         // "Robot/HeadingDeg" (role heading) from the odometry builder, matching Field/Robot; the older name,
         // Drive/HeadingDeg, is still published (the true heading) for saved layouts, with no role
@@ -4418,7 +4417,7 @@ public final class KineticSim {
 
     /**
      * The flywheel part of one sim step with --physics-flywheel: the robot code aims the hood from the range, a ball goes
-     * in when the demo feeds (at speed, one per "Time per shot", as before), the controller (or the Device Tester's power)
+     * in when the demo feeds (at speed, one per "Time per shot"), the controller (or the Device Tester's power)
      * drives the motor, the plant advances on the battery, and every ball that left publishes its exit speed and counts
      * as a hit or a miss ({@link PhysicsFlywheel#hit}).
      */
@@ -4837,7 +4836,7 @@ public final class KineticSim {
          * {@link #WRIST} servo rides on the arm, and the profile publishes its absolute angle ({@link #WRIST_ANGLE}: the
          * arm's angle plus the servo's, from horizontal-forward) and the arm's angle ({@link #WRIST_PARENT}: the gravity
          * offset a wrist's code passes to {@code KineticGains.gravityAngleOffset}, in degrees). Off by default: neither
-         * topic is published, and the servo holds 0.5 as before.
+         * topic is published, and the servo holds 0.5.
          */
         public static final String WRIST_ON_ARM = "Sim/Wrist on arm", WRIST_ANGLE = "Sim/Wrist/Angle deg",
                 WRIST_PARENT = "Sim/Wrist/Arm deg";
@@ -5042,7 +5041,7 @@ public final class KineticSim {
                 turretCtl.useGains(Kinetic.gains("Turret", tg));
                 turretTarget();
             }
-            // (off by default, so the profile publishes what it did before)
+            // (off by default)
             Kinetic.toggle(WRIST_ON_ARM, false);
             wristTopics = true;
         }

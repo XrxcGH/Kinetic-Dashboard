@@ -77,7 +77,7 @@ final class SimAuto {
         this.sim = sim;
     }
 
-    /** Takes the possession max and the preload from a season pack (null: {@link #CAPACITY} for both, as before). */
+    /** Takes the possession max and the preload from a season pack (null: {@link #CAPACITY} for both). */
     void useSeason(SeasonPack pack) {
         capacity = capacityOf(pack);
         preload = preloadOf(pack);

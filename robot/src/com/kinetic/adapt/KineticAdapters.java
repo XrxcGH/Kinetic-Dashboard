@@ -1337,7 +1337,7 @@ public final class KineticAdapters {
      * ({@code AprilTagMetadata}) on AprilTagSingleDetection, and {@code percentClusterFound} and {@code metadata}
      * ({@code AprilTagClusterMetadata}) on AprilTagClusterDetection (verified with javap against 12.0.0). Older SDKs
      * have no clusters and keep {@code id}, {@code decisionMargin}, and {@code metadata} on AprilTagDetection itself,
-     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read as before. Every
+     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read without it. Every
      * SDK keeps {@code rawPose} ({@code AprilTagPoseRaw}: public {@code x}, {@code y}, {@code z} in the detection's
      * {@code distanceUnit}) on AprilTagDetection.
      */
