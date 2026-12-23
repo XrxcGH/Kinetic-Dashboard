@@ -26,13 +26,15 @@ export interface Contact {
   at(): number;
   /** These names are as fresh as the message that arrived at `at`. */
   stamp(names: Iterable<string>, at: number): void;
+  /** Still connected, but the robot went silent: everything is old until the next message. */
+  silent(): void;
   /** The connection ended, for whatever reason.  Nothing happens when nothing arrived since the last time. */
   lost(): void;
   /** The robot's values were cleared (a replay starts or ends).  The last contact is kept. */
   reset(): void;
   /**
    * When the newest of `names` was last known to be true, or null while one of them is live (or none ever arrived):
-   * the last message of the connection it came from.
+   * the last message of the connection it came from (of this one, while it is silent).
    */
   oldSince(names: readonly string[]): number | null;
   /** When Kinetic on `host` last sent anything, or null when it has not since the app opened. */
@@ -46,20 +48,26 @@ export function createContact(): Contact {
   let losses: number[] = [];
   let lastAt = 0;
   let open = false;
+  let quiet = false;
 
   return {
     message(host, now) {
       lastAt = now;
       open = true;
+      quiet = false;
       hosts.set(host, now);
     },
     at: () => lastAt,
     stamp(names, at) {
       for (const n of names) stamps.set(n, at);
     },
+    silent() {
+      quiet = open;
+    },
     lost() {
       if (!open) return;
       open = false;
+      quiet = false;
       losses.push(lastAt);
       if (losses.length > MAX_LOSSES) losses = losses.slice(-MAX_LOSSES);
     },
@@ -67,15 +75,16 @@ export function createContact(): Contact {
       stamps.clear();
       losses = [];
       open = false;
+      quiet = false;
     },
     oldSince(names) {
-      if (!losses.length) return null;
+      if (!losses.length && !quiet) return null;
       let newest: number | null = null;
       for (const n of names) {
         const at = stamps.get(n);
         if (at === undefined) continue;
         const end = losses.find((l) => l >= at);
-        if (end === undefined) return null;
+        if (end === undefined) return quiet ? lastAt : null;
         if (newest === null || end > newest) newest = end;
       }
       return newest;

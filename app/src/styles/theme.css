@@ -485,6 +485,13 @@ body {
 .connbar-reach-checks {
   font-size: 12px;
 }
+/* A robot that is not responding: the OpMode and the battery are the last ones known, gray with a dashed edge like an old
+   Dashboard card.  STOP keeps its color. */
+.connbar-robot.old .badge {
+  border: 1px dashed var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text-2);
+}
 /* "No Kinetic library on the robot": the same look as the status text, as a link to the setup guide. */
 .connbar-status-link {
   padding: 0;

@@ -14,7 +14,7 @@ import { portReasonText } from '../robot/portProbe';
 import { addrText, useCompetitionOff } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
-import { cantReachText, reachChecks, useUnreachable } from '../robot/reach';
+import { cantReachText, reachChecks, useNotResponding, useUnreachable } from '../robot/reach';
 import { UpdateChip } from './update/UpdateChip';
 import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
@@ -63,6 +63,7 @@ export function StatusBar() {
   const source = useRobot((s) => s.source);
   const link = useRobot((s) => s.link);
   const unreachable = useUnreachable();
+  const quiet = useNotResponding();
   const noLibrary = useRobot((s) => s.noLibrary);
   const competitionOff = useCompetitionOff();
   const competitionLocal = useRobot((s) => s.competitionLocal);
@@ -93,11 +94,13 @@ export function StatusBar() {
   const cantReach = cantReachText(addr, usb);
 
   // What is shown, for the fit.
-  const fitKey = [status, noAnswer, source, addr, version ?? '', teamText, comp?.kind ?? '', fault?.text ?? ''].join('|');
+  const fitKey = [status, noAnswer, quiet, source, addr, version ?? '', teamText, comp?.kind ?? '', fault?.text ?? ''].join('|');
   const level = useFitLevel(barRef, LV_SHORT_FAULT, fitKey);
 
   const conn = replay
     ? { tone: 'warn', icon: '⟲', text: 'Replaying a recording', tip: 'The data on every page comes from a recording, not from the robot' }
+    : quiet
+      ? { tone: 'warn', icon: '!', text: 'Robot: not responding', tip: `Nothing arrives from the robot. ${reachChecks(host, usb)}` }
     : connected
       ? {
           tone: 'ok',

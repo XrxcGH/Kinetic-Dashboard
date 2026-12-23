@@ -29,6 +29,7 @@ import { DashIcon, type DashIconName } from './icons';
 import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
 import { contact, useRobot } from '../robot/store';
+import { useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
 import { replaceTopicIn } from './topicAlias';
@@ -357,6 +358,7 @@ function WidgetFrameImpl({
   const missingBind = eff?.state === 'unresolved' ? readRoles(inst.config).find((b) => !b.optional && eff.resolved.get(b.key) === null) : undefined;
   const guessed = guessedTopics(eff);
   const oldSince = useOldSince(inst, shownConfig, !isList && !!def && !missingBind);
+  const silent = useNotResponding();
   const showsState = useShowsState(contentRef, oldSince != null);
   const stale = oldSince != null && !showsState;
   const slot = typeof inst.config?.slot === 'string' ? inst.config.slot : undefined;
@@ -599,7 +601,7 @@ function WidgetFrameImpl({
         {stale && (
           <span
             className="wf-age"
-            title={live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost'}
+            title={silent ? 'Not live: the robot is not responding' : live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost'}
           >
             <DashIcon name="clock" size={11} />
             <span className="wf-age-words">Last value, </span>

@@ -20,7 +20,7 @@ import { BIND_HELP } from '../../dashboard/slotHelp';
 import type { CoverageSummary } from '../../dashboard/slotCoverage';
 import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { reachChecks, useUnreachable } from '../../robot/reach';
+import { NOT_RESPONDING, reachChecks, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isLocalHost } from '../../robot/competitionStatus';
 import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
@@ -88,6 +88,8 @@ export interface ConnFacts {
   competition: boolean;
   /** Tried for a while with no answer (robot/reach.ts). */
   unreachable?: boolean;
+  /** Connected, but the robot has gone silent (robot/silence.ts). */
+  notResponding?: boolean;
 }
 
 /** The Connection row's words. */
@@ -95,6 +97,7 @@ export function connectionLine(f: ConnFacts): Line {
   if (f.competition) return { text: 'Competition mode: Kinetic is off', tone: 'off', tip: 'Kinetic makes no robot connection while competition mode is on.' };
   if (f.source === 'replay') return { text: `Replaying ${f.replayName || 'a recording'}`, tone: 'info', tip: 'The data comes from a recording, not from the robot.' };
   const addr = addrText(f.host, f.port);
+  if (f.status === 'connected' && f.notResponding) return { text: NOT_RESPONDING, tone: 'warn', tip: `Nothing arrives from the robot at ${addr}.` };
   if (f.status === 'connected') {
     const name = f.robotName?.trim() ? `${f.robotName.trim()}${f.sim ? ' (simulator)' : ''}` : addr;
     return { text: `Connected to ${name}`, tone: 'ok', tip: `Connected to ${addr}` };
@@ -195,7 +198,7 @@ export function nextStep(f: {
   connecting?: boolean;
   /** The robot address Kinetic connects to. */
   host?: string;
-  /** What to check, once the attempts have gone unanswered for a while (robot/reach.ts reachChecks). */
+  /** What to check, once the attempts have gone unanswered or the robot has been silent for a while (robot/reach.ts reachChecks). */
   checks?: string;
 }): NextStep {
   if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings > Network to practice with Kinetic.' };
@@ -203,6 +206,7 @@ export function nextStep(f: {
   if (!f.live && f.host && isLocalHost(f.host)) return { kind: 'connect', text: 'Start the simulator on this laptop.' };
   if (!f.live && f.connecting && f.checks) return { kind: 'connect', text: f.checks };
   if (!f.live && f.connecting && f.host) return { kind: 'connect', text: `Connecting to ${f.host}…` };
+  if (f.live && f.checks) return { kind: 'connect', text: f.checks };
   if (!f.live) return { kind: 'connect', text: "Join the robot's Wi-Fi, then press Connect at the top." };
   if (!f.opModeSeen) return { kind: 'opMode', text: 'Pick an OpMode on the Driver Station or the OpMode card, then press INIT.' };
   const n = f.coverage.missingCards;
@@ -296,7 +300,8 @@ function useConnFacts(): ConnFacts {
   const noLibrary = useRobot((s) => s.noLibrary);
   const competition = useCompetitionOff();
   const unreachable = useUnreachable();
-  return { status, source, replayName, robotName, sim, host, port, noLibrary, competition, unreachable };
+  const notResponding = useNotResponding();
+  return { status, source, replayName, robotName, sim, host, port, noLibrary, competition, unreachable, notResponding };
 }
 
 function RobotStatusWidget({ config, width, height, editing }: WidgetProps<RobotStatusConfig>) {
@@ -322,7 +327,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
   const op = opModeLine(opState);
   const opActive = !!activeOpModeName(opState);
   const loop = loopLine(loopMs, loopHz, { live, topic: loopTopic, listed, opModeActive: opActive });
-  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host, checks: facts.unreachable ? reachChecks(facts.host, link) : undefined });
+  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host, checks: facts.unreachable || facts.notResponding ? reachChecks(facts.host, link) : undefined });
   const showMissing = () => setMissingOpen(true);
   const cov = coverageLine(coverage, live);
 
@@ -381,7 +386,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
             if (id === 'link')
               return (
                 <Row key={id} id={id} compact={compact} tip="Kinetic's own connection to this laptop (round trip), not the Driver Station link">
-                  <Value line={facts.status === 'connected' && facts.source !== 'replay' && latencyMs != null ? { text: `${Math.round(latencyMs)} ms`, tone: 'info' } : { text: '–', tone: 'off' }} />
+                  <Value line={facts.status === 'connected' && facts.source !== 'replay' && !facts.notResponding && latencyMs != null ? { text: `${Math.round(latencyMs)} ms`, tone: 'info' } : { text: '–', tone: 'off' }} />
                 </Row>
               );
             if (id === 'says')

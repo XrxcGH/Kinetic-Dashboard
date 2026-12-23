@@ -2,12 +2,14 @@
 // connection bar), so the failure wording cannot drift apart.
 import { useRobot } from './store';
 import { notify } from '../components/toast';
+import { clearStopNotice } from './stopNotice';
 
 /**
  * Tells the student that STOP did not reach the robot and what to do now.  The robot may still be moving, so the
  * toast stays until it is closed.  `e` is the reason: a ResultMsg error string or a thrown exception.
  */
 export function notifyStopFailed(e: unknown): void {
+  clearStopNotice(); // this says it instead
   const reason = e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : 'the robot did not answer';
   notify(`Kinetic could not stop the OpMode (${reason}). Press STOP on the Driver Station now.`, 'err', {
     title: 'STOP failed',
