@@ -46,29 +46,11 @@
   width: calc(100% + 8px);
   height: calc(100% + 8px);
 }
-/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): locked, the edge fades, so a cut row reads as
-   "scroll" and not as a broken card; unlocked, a strip under the card's body says what to do. */
-.wf.locked [data-more-below] {
+/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): the edge fades, so a cut row reads as
+   "scroll" and not as a broken card. */
+[data-more-below] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-}
-.wf-more-hint {
-  flex: none;
-  box-sizing: border-box;
-  height: var(--wf-more-h);
-  padding: 0 8px;
-  border-top: 1px solid var(--border-strong, var(--border));
-  background: var(--panel-2);
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: calc(var(--wf-more-h) - 1px);
-  text-align: center;
-  white-space: nowrap;
-}
-@container (max-width: 230px) {
-  .wf-more-do {
-    display: none;
-  }
 }
 .sp-abs {
   position: absolute;
@@ -360,23 +342,6 @@
 .sp-note.go {
   color: var(--go, #7cc69a);
 }
-/* Old values: the line that says so (LastValues.tsx), and the values, gray and muted. */
-.last-values {
-  align-items: center;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.is-old {
-  filter: grayscale(1);
-}
-.is-old .mono,
-.is-old .num-big,
-.is-old .kv1 b,
-.is-old .sp-stat .v,
-.is-old.sp-stats .sp-stat .v {
-  color: var(--muted);
-}
 
 /* banner */
 .sp-banner {
@@ -466,15 +431,15 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: var(--chip, 30px);
-  min-width: var(--chip, 30px);
+  height: 30px;
+  min-width: 30px;
   padding: 0 11px 0 9px;
   border-radius: var(--radius-sm, 8px);
   border: 1px solid var(--border, #3b2f58);
   background: var(--panel-2, #281f40);
   color: var(--text, #f5f1fb);
   font-family: var(--font-ui);
-  font-size: calc(var(--chip, 30px) * 5 / 12);
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -486,8 +451,6 @@
     transform var(--dur-fast, 120ms) var(--ease, ease-out);
 }
 .sp-tool .sp-icon {
-  width: calc(var(--chip, 30px) / 2);
-  height: calc(var(--chip, 30px) / 2);
   color: var(--accent, #b79ce0);
 }
 .sp-tool-note {
@@ -515,7 +478,7 @@
 }
 .sp-tool.icon-only {
   padding: 0;
-  width: var(--chip, 30px);
+  width: 30px;
 }
 .sp-tools.rail .sp-tool:not(.icon-only) {
   justify-content: flex-start;
