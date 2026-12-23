@@ -4,7 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## 1.9.24
 
-- **Layouts**: renaming a dashboard layout, saving it under a new name, or adding one from a file no longer replaces another layout of that name without asking. When Kinetic cannot save your changes, the warning stays and says how to keep them. Changes it does keep now survive a crash. Deleting a layout whose file is in use says that it could not be deleted.
+- **Layouts**: renaming a dashboard layout, saving it under a new name, or adding one from a file no longer replaces another layout of that name without asking. When Kinetic can neither save your changes nor keep a copy of them, the warning stays and says how to keep them. Changes it does keep now survive a crash. Deleting a layout whose file is in use says that it could not be deleted.
 - **Number boxes**: card settings no longer store 1,000 as 1 or 2,800 as 2.8. A number Kinetic cannot read keeps the old value and says why, and **Save** waits for it. Update periods, current limits, servo ranges, motor counts, the 3D Field, and the tag map are fixed the same way.
 - **Auto Builder**: **On robot** no longer stays green after the connection ends or after **Send to robot** finds a different copy. Kinetic compares the files again when the page opens and after each connection.
 - **Send to robot**: Kinetic asks first when the robot has autos but no project file, because your project file changes the settings those autos run with. The question can show every auto and every change.
