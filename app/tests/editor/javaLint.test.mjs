@@ -1,6 +1,7 @@
 // Code Editor live Java lint: syntax errors and the FTC checks.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from '../helpers/limits.mjs';
 import { lintJava } from '../../src/pages/editor/lang/javaLint.ts';
 import { maskModuleWords, maskTextBlockEscapes, moduleWordMask, unmaskModuleWords } from '../../src/pages/editor/lang/javaGenerics.ts';
 
@@ -526,7 +527,7 @@ test('a 2000-line file lints in under 200 ms', () => {
   const out = lintJava(src);
   const ms = performance.now() - t0;
   assert.deepEqual(out, []);
-  assert.ok(ms < 200, `took ${ms.toFixed(1)} ms`);
+  assert.ok(ms < limitMs(200), `took ${ms.toFixed(1)} ms`);
 });
 
 test('module words used as names (to, with, uses, requires...) are not syntax errors, and module-info is left alone', () => {

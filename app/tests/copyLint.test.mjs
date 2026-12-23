@@ -6,6 +6,7 @@
 // Run: npm test   (or: npm run lint:copy for the readable report)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from './helpers/limits.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,7 +56,7 @@ test('the whole repo has no copy finding outside the allow entries, and no stale
   assert.ok(r.files > 500 && r.items > 10000, `the walker read only ${r.files} files and ${r.items} strings`);
   // C10: the target is under 5 s on an idle laptop (about 2 s with the worker split); the bound here only catches a
   // regression of several times, because npm test runs every test file at once.
-  assert.ok(r.ms < 20000, `the copy lint took ${r.ms} ms (target: under 5 s on an idle machine)`);
+  assert.ok(r.ms < limitMs(20000), `the copy lint took ${r.ms} ms (target: under 5 s on an idle machine)`);
 });
 
 test('every file the lint reads belongs to exactly one area', () => {

@@ -11,6 +11,7 @@
 // Run: npm test   (Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from './helpers/limits.mjs';
 import { readFileSync } from 'node:fs';
 import { contrast, fromOklch, oklabDistance, over, parseHex, toHex, toOklch } from '../shared/colorMath.ts';
 import { TITLEBAR_COLORS, titlebarAccent } from '../shared/titlebar.ts';
@@ -477,7 +478,7 @@ test('AA over the custom sweep: linked themes on the full grid and extremes, unl
     }
   }
   assert.ok(checked > 5000, `checked ${checked}`);
-  assert.ok(Date.now() - started < 20000, `sweep took ${Date.now() - started} ms`);
+  assert.ok(Date.now() - started < limitMs(20000), `sweep took ${Date.now() - started} ms`);
   // reported for the record: the prototype never needed the safety net
   assert.ok(netCount >= 0);
 });
