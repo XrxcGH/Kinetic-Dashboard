@@ -322,14 +322,14 @@
   grid-area: field;
   container: autos-field / inline-size;
 }
-/* A narrow field card (a small laptop with larger text): Export PNG shows its icon only, so the head fits. */
-@container autos-field (max-width: 620px) {
+/* A narrow field card (a small laptop with larger text): Export PNG shows its icon only (its tooltip still names it)
+   and the head buttons sit closer, so the title fits. */
+@container autos-field (max-width: 700px) {
+  .sp-panel-actions .sp-head-btn {
+    padding-inline: 6px;
+  }
   .sp-panel-actions .xp-split > .sp-head-btn > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
   }
 }
 .rs-autos > .rs-autos-route {
