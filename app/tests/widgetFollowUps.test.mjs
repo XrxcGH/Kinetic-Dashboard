@@ -201,7 +201,8 @@ before(async () => {
   globalThis.devicePixelRatio = 1;
   APPM = await bundleApp(
     [
-      `export { reflowIntoCols, settleOver } from ${src('src/dashboard/Grid.tsx')};`,
+      `export { settleOver } from ${src('src/dashboard/Grid.tsx')};`,
+      `export { reflowIntoCols } from ${src('src/dashboard/layoutGeometry.ts')};`,
       `export { footSqueezesRows, MIN_ROWS_PX, FOOT_IN_LIST_PX } from ${src('src/widgets/basic/ReadoutsWidget.tsx')};`,
       `export { WidgetState } from ${src('src/widgets/basic/common.tsx')};`,
       `export { createElement } from 'react';`,
@@ -434,6 +435,21 @@ test('Readouts: a fixed footer that would leave the rows under two rows scrolls 
 const W = (id, x, y, w, h) => ({ id, x, y, w, h });
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+test('Grid reflowIntoCols: in a small window, a card moves up into the space above it that a moved card leaves', () => {
+  const W = (id, x, y, w, h) => ({ id, x, y, w, h });
+  // the default Tuning tab at 1366 px: the shot table goes below, and the Limelight card under it moves up
+  const tuning = [W('fly', 0, 0, 10, 13), W('shots', 10, 0, 14, 6), W('ll', 10, 6, 7, 7)];
+  assert.deepEqual(APPM.reflowIntoCols(tuning, 17, true), new Map([
+    ['ll', { x: 10, y: 0, w: 7, h: 7 }],
+    ['shots', { x: 0, y: 13, w: 14, h: 6 }],
+  ]));
+  assert.equal(APPM.reflowIntoCols(tuning, 17).has('ll'), false, 'beside the side panel it stays');
+  // a gap the user left, and a card held by another one above it, stay
+  const kept = APPM.reflowIntoCols([W('a', 0, 0, 5, 2), W('gap', 0, 5, 5, 2), W('hold', 10, 3, 4, 1), W('under', 10, 4, 4, 2), W('past', 10, 0, 10, 2)], 14, true);
+  assert.equal(kept.has('gap'), false);
+  assert.deepEqual([kept.get('hold')?.y, kept.get('under')?.y], [0, 1]);
+});
+
 test('Grid reflowIntoCols: only the cards past the columns move, inside them, clear of the others', () => {
   // 14 visible columns; a 17-column layout (the Setup tab at 1366 x 768 with the side panel open).
   const ws = [W('a', 0, 0, 5, 3), W('b', 5, 0, 5, 3), W('c', 10, 0, 7, 4), W('d', 0, 3, 5, 3), W('e', 13, 4, 4, 3), W('wide', 0, 7, 20, 2)];
@@ -450,6 +466,12 @@ test('Grid reflowIntoCols: only the cards past the columns move, inside them, cl
   assert.ok(out.get('e').y >= 4, 'a card goes at or below its own row');
   // The input is not changed (the saved layout is untouched).
   assert.deepEqual(ws[2], W('c', 10, 0, 7, 4));
+  // From the left (a small window): c takes the first free spot of the lowest row it can, at the left edge.
+  assert.deepEqual(APPM.reflowIntoCols([W('a', 0, 0, 10, 13), W('b', 10, 0, 7, 2), W('c', 17, 0, 7, 2), W('d', 17, 2, 7, 5)], 14, true), new Map([
+    ['b', { x: 0, y: 13, w: 7, h: 2 }],
+    ['c', { x: 7, y: 13, w: 7, h: 2 }],
+    ['d', { x: 0, y: 15, w: 7, h: 5 }],
+  ]));
   // Everything fits: nothing moves.
   assert.equal(APPM.reflowIntoCols([W('a', 0, 0, 5, 3)], 14).size, 0);
 });
@@ -516,9 +538,10 @@ test('Grid reflow and settle: any drop or move on free shown cells leaves a save
   }
 });
 
-test('Grid: the reflow is for the side panel with Fit to window off only, and an edit saves only the card that moved', () => {
+test('Grid: the reflow is for a scaled layout too wide for the window, and beside the side panel with Fit to window off; an edit saves only the card that moved', () => {
   const tsx = read('src/dashboard/Grid.tsx');
-  assert.match(tsx, /!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
+  assert.match(tsx, /const intoCols = tooWide \? [^:]+ : !scaled && view\.panel && view\.w > 0 \? fitCols : Infinity;/);
+  assert.match(tsx, /savedCols > intoCols \? reflowIntoCols\(tab\.widgets, intoCols, scaled\) : null/);
   assert.match(tsx, /const panel = readLS\(SIDE_PANEL_VISIBLE_KEY\) === '1';/);
   assert.match(tsx, /else if \(!sameRect\(item, o\)\) applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
   assert.match(tsx, /if \(!reflowed\?\.size\) applyPositions\(tab\.id, l\);/, 'without a reflow, the grid saves as before');

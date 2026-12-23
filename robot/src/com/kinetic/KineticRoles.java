@@ -238,6 +238,8 @@ public final class KineticRoles {
     public static final String META_STEP = "step";
     /** Which wheel: fl, fr, bl, br, l, or r. */
     public static final String META_WHEEL = "wheel";
+    /** The drive's type on the topics of a drive: mecanum, xDrive, tank, or swerve ({@link KineticDrive#type}). */
+    public static final String META_DRIVE_TYPE = "driveType";
     /**
      * Which gain: kP, kI, kD, kF (PIDF), kS, kV, kA, kG (static, velocity, acceleration, and gravity feedforward), or kCos
      * (the display name of kG for an arm, whose gravity term follows the cosine of the angle).

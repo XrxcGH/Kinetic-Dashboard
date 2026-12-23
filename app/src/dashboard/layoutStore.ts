@@ -816,6 +816,16 @@ export function applyPositions(tabId: string, items: { i: string; x: number; y: 
 export type NudgeRefusal = 'edge' | 'occupied' | 'min' | 'max';
 export type NudgeResult = { ok: true; rect: Box } | { ok: false; reason: NudgeRefusal };
 
+/** What the grid shows, when that is not just the saved layout: keyboard moves then work on the cards as shown. */
+export interface NudgeView {
+  /** The cards where they are shown. */
+  widgets: WidgetInstance[];
+  /** The columns of the grid: a card does not go past them. */
+  cols: number;
+  /** The positions to save for other cards once `rect` is taken (Grid.tsx settleOver). */
+  settle(rect: Box): ({ i: string } & Box)[];
+}
+
 /**
  * Keyboard move / resize of one top-level widget by whole cells (dx, dy move it; dw, dh grow or shrink it from its
  * right and bottom edges).  Nothing happens when the new rectangle would leave the grid ('edge'), overlap another
@@ -826,10 +836,11 @@ export function nudgeWidget(
   id: string,
   delta: { dx?: number; dy?: number; dw?: number; dh?: number },
   min: { w: number; h: number } = { w: 1, h: 1 },
+  view?: NudgeView,
 ): NudgeResult {
-  const tab = tabById(tabId);
-  const w = tab?.widgets.find((x) => x.id === id);
-  if (!tab || !w) return { ok: false, reason: 'edge' };
+  const widgets = view?.widgets ?? tabById(tabId)?.widgets;
+  const w = widgets?.find((x) => x.id === id);
+  if (!widgets || !w) return { ok: false, reason: 'edge' };
   const next = {
     x: w.x + (delta.dx ?? 0),
     y: w.y + (delta.dy ?? 0),
@@ -837,10 +848,10 @@ export function nudgeWidget(
     h: Math.max(min.h, w.h + (delta.dh ?? 0)),
   };
   if (next.x === w.x && next.y === w.y && next.w === w.w && next.h === w.h) return { ok: false, reason: 'min' };
-  if (next.x < 0 || next.y < 0) return { ok: false, reason: 'edge' };
+  if (next.x < 0 || next.y < 0 || (view && next.x + next.w > view.cols)) return { ok: false, reason: 'edge' };
   if (next.w > 60 || next.h > 60) return { ok: false, reason: 'max' };
-  if (!isFree(tab.widgets, next, id)) return { ok: false, reason: 'occupied' };
-  mapTab(tabId, (t) => ({ ...t, widgets: t.widgets.map((x) => (x.id === id ? { ...x, ...next } : x)) }));
+  if (!isFree(widgets, next, id)) return { ok: false, reason: 'occupied' };
+  applyPositions(tabId, [{ i: id, ...next }, ...(view?.settle(next) ?? [])]);
   return { ok: true, rect: next };
 }
 

@@ -2,14 +2,15 @@
 // keep their x / y / w / h at every window size.
 //
 // Fit to window (the 'fitToWindow' app setting, on by default; user 2026-12-18): every layout (the default tabs, and
-// layouts from the robot or a file) is drawn at one scale, text included, that fills the dashboard area without
-// scrolling: min(area width / layout width, area height / layout height), smaller to fit with no floor, and larger to
+// layouts from the robot or a file) is drawn at one scale, text included, that fills the dashboard area:
+// min(area width / layout width, area height / layout height), smaller to fit down to FIT_MIN_SCALE, and larger to
 // fill up to FIT_MAX_SCALE (1.35; user 2026-12-21), centered across with the spare width as two gutters and
-// top-aligned (layoutGeometry.fitScale and fitOffset).  One scale for every tab (the widest and the tallest tab
-// count, layoutGeometry.layoutExtents; a layout smaller than FIT_MIN_EXTENTS counts as that size), so a card keeps its
-// size and place from tab to tab.  Nothing is rearranged, and the side panel lies over the right of the grid instead of
-// narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the columns left of it (the
-// covered width is measured from the panel, `cover`).  It is a CSS transform on .grid-wrap inside a box of the area's
+// top-aligned (layoutGeometry.cardScale and fitOffset).  A layout that does not fit at that scale scrolls down, never
+// sideways: the cards past the columns that fit are shown under the others (reflowIntoCols; saved as below).  One
+// scale for every tab (the widest and the tallest tab count, layoutGeometry.layoutExtents; a layout smaller than
+// FIT_MIN_EXTENTS counts as that size), so a card keeps its size from tab to tab.  The side panel lies over the right
+// of the grid instead of narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the
+// columns left of it (the covered width is measured from the panel, `cover`).  It is a CSS transform on .grid-wrap inside a box of the area's
 // size, so the layout, its cells, and the saved positions do not change; it stays while the layout is unlocked (the
 // spare cells right of and under the layout take new cards).  Pointer math measures the wrap on screen (wrapScale, and
 // react-grid-layout's transformScale), so dragging, resizing, and drops from the side panel land on the right cells at
@@ -43,18 +44,21 @@ import {
   LIST_LAYOUT_TYPE,
   addWidget,
   applyPositions,
+  cardScale,
   ensureUnlocked,
   findFreeSpot,
   findWidget,
   fitExtents,
   fitOffset,
-  fitScale,
   heightWithoutLane,
   isFree,
   layoutExtents,
   minCellsOf,
   moveIntoContainer,
   moveOutOfContainer,
+  nudgeWidget,
+  reflowIntoCols,
+  scrollToShow,
   setSelection,
   setVisibleSize,
   updateWidget,
@@ -75,6 +79,7 @@ import { leafName } from '../lib/format';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../lib/storage';
 import { SIDE_PANEL_VISIBLE_KEY, onSidePanelChange } from './layoutSettings';
 import { useStableCallback } from '../lib/hooks';
+import { useUiScale } from '../lib/uiScale';
 
 interface Rect {
   x: number;
@@ -118,39 +123,6 @@ interface ActiveMove {
 const ALL_HANDLES: ('s' | 'w' | 'e' | 'n' | 'sw' | 'nw' | 'se' | 'ne')[] = ['s', 'w', 'e', 'n', 'sw', 'nw', 'se', 'ne'];
 
 const rectsOverlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/**
- * Where to show the cards of a layout wider than `cols` columns without scrolling sideways (the side panel is open):
- * every card that ends past the last column gets a place inside the columns (its width cut to the columns when it is
- * wider), the first free one at or below its own row, as far right as it can go, clear of the cards that fit and of
- * each other.  Returns the shown place of each moved card (by id); the cards that fit stay where they are.  Pure;
- * exported for tests.
- */
-export function reflowIntoCols(widgets: readonly ({ id: string } & Rect)[], cols: number): Map<string, Rect> {
-  const out = new Map<string, Rect>();
-  const past = widgets.filter((w) => w.x + w.w > cols).sort((a, b) => a.y - b.y || a.x - b.x);
-  if (!past.length || cols < 1) return out;
-  const taken: Rect[] = widgets.filter((w) => w.x + w.w <= cols);
-  for (const c of past) {
-    const w = Math.min(c.w, cols);
-    // Below every card there is always room, so the search ends there at the latest.
-    const end = taken.reduce((m, r) => Math.max(m, r.y + r.h), 0);
-    let place: Rect | null = null;
-    for (let y = Math.max(0, c.y); !place && y <= end; y++) {
-      for (let x = cols - w; x >= 0; x--) {
-        const r = { x, y, w, h: c.h };
-        if (!taken.some((t) => rectsOverlap(t, r))) {
-          place = r;
-          break;
-        }
-      }
-    }
-    place ??= { x: cols - w, y: end, w, h: c.h };
-    out.set(c.id, place);
-    taken.push(place);
-  }
-  return out;
-}
 
 /**
  * What to save when cards land on `rects` while the view is reflowed: every card shown elsewhere whose saved cells
@@ -215,7 +187,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const wholeLayout = useLayout((s) => s.layout);
   // The grid's visible size, and whether the side panel is open beside it (read when the size changes: opening or
   // closing the panel is what changes it).
-  const [view, setView] = useState({ w: 0, h: 0, fitH: 0, panel: false });
+  const [view, setView] = useState({ w: 0, h: 0, fitH: 0, panel: false, winW: 0, winH: 0, ui: 1 });
   /** Px of the grid's width (from the right) that the side panel covers while it lies over the grid; 0 otherwise. */
   const [cover, setCover] = useState(0);
   const selection = useLayout((s) => s.selection);
@@ -268,11 +240,12 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       const panel = readLS(SIDE_PANEL_VISIBLE_KEY) === '1';
       const lane = document.querySelector<HTMLElement>('.toast-lane')?.offsetHeight ?? 0;
       setView((v) => {
-        // The full width while a message is open: the scrollbar that comes with it must not change the scale either.
-        const w = fitOn && lane > 0 ? el.offsetWidth : el.clientWidth;
+        // The full width with Fit to window on: a scrollbar that comes or goes must not change the scale or the columns.
+        const w = fitOn ? el.offsetWidth : el.clientWidth;
         const h = el.clientHeight;
-        const fitH = heightWithoutLane(h, lane, v.fitH);
-        return v.w === w && v.h === h && v.fitH === fitH && v.panel === panel ? v : { w, h, fitH, panel };
+        const { scale: ui, cssZoom } = useUiScale.getState();
+        const next = { w, h, fitH: heightWithoutLane(h, lane, v.fitH), panel, winW: window.innerWidth / cssZoom, winH: window.innerHeight / cssZoom, ui };
+        return (Object.keys(next) as (keyof typeof next)[]).every((k) => v[k] === next[k]) ? v : next;
       });
     };
     update();
@@ -316,7 +289,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const scaled = fitOn && view.w > 0 && view.h > 0 && usedExtents.cols > 0;
   /** What the layout is scaled to: the area as it is without a message, so an open message never shrinks the cards. */
   const area = scaled ? { w: view.w, h: view.fitH } : view;
-  const scale = scaled ? fitScale(extents, area, cell, GAP) : 1;
+  const scale = scaled ? cardScale(extents, area, { w: view.winW, h: view.winH }, view.ui, cell, GAP) : 1;
   /** The spare room left of the scaled layout (layout px), so it is centered across; 0 x 0 when not scaled. */
   const offset = scaled ? fitOffset(extents, area, cell, GAP, scale) : { x: 0, y: 0 };
 
@@ -325,11 +298,15 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const fitCols = Math.max(4, Math.floor(((view.w - cover) / scale - offset.x - GAP) / cell));
   const fitRows = Math.max(2, Math.floor((area.h / scale - offset.y - GAP) / cell));
   const savedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
-  // Fit to window off, with the side panel open: the cards past the visible columns are shown inside them (see the top
-  // of this file).  Scaled, nothing is rearranged.
+  // At its scale the layout is wider or taller than the area (half a px is rounding): the grid scrolls down.
+  const tooWide = scaled && (extents.cols * cell + GAP) * scale > view.w + 0.5;
+  const tooTall = scaled && (extents.rows * cell + GAP) * scale > area.h + 0.5;
+  // The columns the cards are shown in: those that fit the area when the scaled layout is too wide (the side panel over
+  // it does not count, so opening it moves nothing), and with Fit to window off those beside the open side panel.
+  const intoCols = tooWide ? Math.max(4, Math.floor((view.w / scale - GAP) / cell)) : !scaled && view.panel && view.w > 0 ? fitCols : Infinity;
   const reflowed = useMemo(
-    () => (!scaled && view.panel && view.w > 0 && savedCols > fitCols ? reflowIntoCols(tab.widgets, fitCols) : null),
-    [scaled, view.panel, view.w, savedCols, fitCols, tab.widgets],
+    () => (savedCols > intoCols ? reflowIntoCols(tab.widgets, intoCols, scaled) : null),
+    [scaled, savedCols, intoCols, tab.widgets],
   );
   /** The cards where they are shown: the saved places, or the reflowed ones for the cards past the columns. */
   const shown = useMemo(() => (reflowed?.size ? tab.widgets.map((w) => (reflowed.has(w.id) ? { ...w, ...reflowed.get(w.id)! } : w)) : tab.widgets), [reflowed, tab.widgets]);
@@ -684,6 +661,22 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     else if (!sameRect(item, o)) applyPositions(tab.id, [item, ...settle([item], item.i)]);
   };
 
+  /** Keyboard moves work on the cards as shown, inside the columns the mouse has, and keep the card in view. */
+  const nudge = useStableCallback((id: string, delta: Parameters<typeof nudgeWidget>[2], min: { w: number; h: number }) => {
+    const r = nudgeWidget(tab.id, id, delta, min, scaled || reflowed ? { widgets: shown, cols, settle: (rect) => settle([rect], id) } : undefined);
+    if (r.ok) {
+      const { y, h } = r.rect;
+      // Two frames: the grid has its new height by then.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const el = scrollRef.current;
+          if (el) el.scrollTop = scrollToShow(y * cell * scale, ((y + h) * cell + GAP) * scale, el.scrollTop, el.clientHeight);
+        }),
+      );
+    }
+    return r;
+  });
+
   const stableSettings = useStableCallback(onSettings);
   const stableContext = useStableCallback(onContextMenu);
 
@@ -741,7 +734,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
   // Scaled: the wrap starts where the centered layout starts and fills the rest of the view at its scale (its min size
   // is that rest in layout px), drawn from its top-left corner, inside a box of the view's size that clips its unscaled
-  // layout box.  The grid does not scroll (.grid-scroll.is-fit), except while a message takes part of its height.
+  // layout box.  The grid scrolls (.can-scroll) only when the layout does not fit, or a message takes part of its height.
   const wrapStyle = {
     width: gridWidth,
     '--cell': `${cell}px`,
@@ -827,6 +820,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
                   dropLabel={rglHover === w.id ? 'Move into this list' : dropState ? preview?.label : undefined}
                   onSettings={stableSettings}
                   onContextMenu={stableContext}
+                  onNudge={nudge}
                   childDrop={childDrop?.parentId === w.id ? childDrop.drop : undefined}
                 />
                 {mine && (mine.mode === 'resize' || mine.blocked) && (
@@ -879,7 +873,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   );
 
   return (
-    <div className={`grid-scroll${scaled ? ' is-fit' : ''}${scaled && area.h > view.h ? ' under-message' : ''}${fitOn ? ' fit-window' : ''}`} ref={scrollRef}>
+    <div className={`grid-scroll${scaled ? ' is-fit' : ''}${scaled && (tooWide || tooTall || area.h > view.h) ? ' can-scroll' : ''}${fitOn ? ' fit-window' : ''}`} ref={scrollRef}>
       {/* Always rendered (a box of no layout of its own while unscaled), so the cards never mount again when the
           scale starts or ends (a graph keeps its history). */}
       <div className="grid-fit" style={fitBox ?? { display: 'contents' }}>

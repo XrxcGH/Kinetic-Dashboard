@@ -166,7 +166,7 @@ export function drawInfoBox(
 ): BoxRect | null {
   if (!allLines.length) return null;
   ctx.save();
-  ctx.font = monoFont(opts.small ? LABEL_MIN_PX - 0.5 : 12, 500);
+  ctx.font = monoFont(opts.small ? LABEL_MIN_PX : 12, 500);
   const lh = opts.small ? 14 : 17;
   const padX = opts.small ? 6 : 9;
   const padY = opts.small ? 3 : 6;

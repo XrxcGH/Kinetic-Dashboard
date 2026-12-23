@@ -294,6 +294,11 @@ public class LegacyTopicsTest {
     }
 
     @Test
+    public void theDriveDeclaresItsType() {
+        assertEquals("mecanum", KineticCore.get().topics().get("Drive/frontLeft/power").meta().get("driveType"));
+    }
+
+    @Test
     public void theHeadingRoleIsOnRobotHeadingOnly() {
         Topic robot = KineticCore.get().topics().get("Robot/HeadingDeg");
         Topic drive = KineticCore.get().topics().get("Drive/HeadingDeg");

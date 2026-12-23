@@ -57,9 +57,9 @@ const FIXED = {
     '.sp-cam-overlay text': '12px',
   },
   'widgets/special/mecanum.css': {
-    // SVG text in the drawing's own units: it scales with the drawing.
-    '.sp-mec-label': '15px',
-    '.sp-mec-value': '17px',
+    // SVG text in the drawing's own units: it scales with the drawing, down to 12 px as drawn.
+    '.sp-mec-label': 'max(15px, calc(12px * var(--units-per-px, 1)))',
+    '.sp-mec-value': 'max(17px, calc(12px * var(--units-per-px, 1)))',
   },
 };
 
@@ -123,7 +123,11 @@ test('dashboard.css: the card frame uses the tokens (title bar, nested title, pi
   assert.match(bySel['.wf-title'], /font: 600 var\(--t-title, 13\.5px\)\/1\.2 var\(--font-ui\);/);
   assert.match(bySel['.wf.wf-nested > .wf-title'], /font-size: var\(--t-body, 13px\);/);
   assert.match(bySel['.wf-pill'], /font-size: var\(--t-label, 11px\);/);
+  // The captions over values are labels, not notes: 12 px in a card, whatever the shared kit has.
+  const captions = ['.wf .label, .wf .table th', '.wf .sp-stat .k, .wf .diag-kv dt'];
+  for (const sel of captions) assert.match(bySel[sel] ?? '', /font-size: 12px;/, sel);
   for (const r of card) {
+    if (captions.includes(r.sel)) continue;
     for (const m of r.body.matchAll(/(?:^|;|\s)font-size:\s*([^;]+);/g)) assert.ok(scaled(m[1].trim()) || m[1].trim() === 'inherit', `${r.sel}: ${m[1]}`);
     assert.doesNotMatch(r.body.replace(new RegExp(TOKEN, 'g'), 'var(--t)'), /(?:^|;|\s)font:\s*[^;]*\d+(?:\.\d+)?px/, `${r.sel}: a font shorthand with a fixed size`);
   }

@@ -539,8 +539,8 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   // ("42" to "42.125", or to "! 42" past a limit).
   const span = max - min;
   const chars = [min, max, min + span / 7, max - span / 7].reduce((m, v) => Math.max(m, formatNumber(v, precision).length + (limited ? 2 : 0)), text.length);
-  const valueMax = clamp(Math.min(r * 0.36, (r * 1.25) / Math.max(1, chars * 0.6)), 11, 64);
-  const valueFont = ring ? gaugeValueSize(ring, cx, valueY0, chars, valueMax, Math.max(11, valueMax * 0.5)) : valueMax;
+  const valueMax = clamp(Math.min(r * 0.36, (r * 1.25) / Math.max(1, chars * 0.6)), 12, 64);
+  const valueFont = ring ? gaugeValueSize(ring, cx, valueY0, chars, valueMax, Math.max(12, valueMax * 0.5)) : valueMax;
   // The units sit under the number's line box (its descent, about 0.25 em of the mono face, then the units' ascent,
   // about 1 em of the UI face), so a large number never runs into them; a small one keeps the 1.25-line step.  Where
   // that would push the units past the bottom of a short dial, the pair moves up a little (never onto the hub).
@@ -816,7 +816,7 @@ function Gyro({ config, width, height, updatePeriodMs }: WidgetProps<GyroCfg>) {
   const showLabels = r >= 44;
   const labelFont = clamp(r * 0.15, 11, 16);
   const text = `${formatNumber(deg, 1)}°`;
-  const valueFont = clamp(Math.min(r * 0.3, (r * 0.86) / Math.max(1, text.length * 0.6)), 11, 48);
+  const valueFont = clamp(Math.min(r * 0.3, (r * 0.86) / Math.max(1, text.length * 0.6)), 12, 48);
   const labels = [
     { a: 0, t: '0' },
     { a: 90, t: '90' },

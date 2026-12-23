@@ -184,7 +184,7 @@ export const FIT_MAX_SCALE = 1.35;
 
 /**
  * The one scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px:
- * min(view width / layout width, view height / layout height), smaller to fit with no floor (nothing scrolls), and
+ * min(view width / layout width, view height / layout height), smaller to fit (cardScale has the lower limit), and
  * larger to fill up to FIT_MAX_SCALE.  Rounded down to a thousandth, so a resize by a fraction of a pixel does not
  * change it.  1 for an empty layout or a view not measured yet.
  */
@@ -192,6 +192,82 @@ export function fitScale(extents: { cols: number; rows: number }, view: { w: num
   if (extents.cols <= 0 || extents.rows <= 0 || view.w <= 0 || view.h <= 0 || cell <= 0) return 1;
   const s = Math.min(view.w / (extents.cols * cell + gap), view.h / (extents.rows * cell + gap), FIT_MAX_SCALE);
   return Math.max(0.001, Math.floor(s * 1000) / 1000);
+}
+
+/**
+ * The least Fit to window shrinks a layout; past it, the page scrolls down.  At scale 1 the smallest values and labels
+ * on the cards are 12 px and the smallest notes (ticks, units, captions) 11 px, so 1 keeps them at those sizes.
+ * A lower number fits more cards on a small screen, with smaller text.
+ */
+export const FIT_MIN_SCALE = 1;
+
+/**
+ * The scale the cards are drawn at with Fit to window on.  They are fitted to the window as it is at a UI scale of
+ * 100 %, and the UI scale then enlarges them like the rest of the app, so a larger one never makes them smaller.
+ * `view` is the dashboard area and `win` the window, both in CSS px at UI scale `ui`; the frame around the area takes
+ * the same CSS px at every UI scale.  Never under FIT_MIN_SCALE on screen, the UI scale included.
+ */
+export function cardScale(
+  extents: { cols: number; rows: number },
+  view: { w: number; h: number },
+  win: { w: number; h: number },
+  ui: number,
+  cell: number,
+  gap: number,
+): number {
+  const full = { w: view.w + win.w * (ui - 1), h: view.h + win.h * (ui - 1) };
+  return Math.max(fitScale(extents, full, cell, gap), FIT_MIN_SCALE / Math.min(1, ui));
+}
+
+/**
+ * Where to show the cards of a layout wider than `cols` columns without scrolling sideways: every card that ends past
+ * the last column gets a place inside the columns (its width cut to the columns when it is wider), the first free one
+ * at or below its own row, clear of the cards that fit and of each other.  In a row it goes as far right as it can
+ * (beside the side panel), or as far left with `fromLeft` (a small window, where the columns continue under the first
+ * ones).  The cards that fit stay where they are, except that with `fromLeft` one that sat under a card that leaves
+ * moves up into the space it leaves.  Returns the shown place of each moved card (by id).
+ */
+export function reflowIntoCols(widgets: readonly ({ id: string } & Box)[], cols: number, fromLeft = false): Map<string, Box> {
+  const out = new Map<string, Box>();
+  const past = widgets.filter((w) => w.x + w.w > cols).sort((a, b) => a.y - b.y || a.x - b.x);
+  if (!past.length || cols < 1) return out;
+  const taken: Box[] = [];
+  const fit = widgets.filter((w) => w.x + w.w <= cols).sort((a, b) => a.y - b.y);
+  fit.forEach((c, i) => {
+    const above = fromLeft ? past.filter((p) => p.y + p.h <= c.y && p.x < c.x + c.w && c.x < p.x + p.w) : [];
+    const top = Math.min(c.y, ...above.map((p) => p.y));
+    const others = [...taken, ...fit.slice(i + 1)];
+    let place: Box = c;
+    while (place.y > top && !others.some((t) => overlaps(t, { ...place, y: place.y - 1 }))) place = { x: c.x, y: place.y - 1, w: c.w, h: c.h };
+    if (place !== c) out.set(c.id, place);
+    taken.push(place);
+  });
+  for (const c of past) {
+    const w = Math.min(c.w, cols);
+    const lastX = cols - w;
+    // Below every card there is always room, so the search ends there at the latest.
+    const end = taken.reduce((m, r) => Math.max(m, r.y + r.h), 0);
+    let place: Box | null = null;
+    for (let y = Math.max(0, c.y); !place && y <= end; y++) {
+      for (let i = 0; i <= lastX; i++) {
+        const r = { x: fromLeft ? i : lastX - i, y, w, h: c.h };
+        if (!taken.some((t) => overlaps(t, r))) {
+          place = r;
+          break;
+        }
+      }
+    }
+    place ??= { x: fromLeft ? 0 : lastX, y: end, w, h: c.h };
+    out.set(c.id, place);
+    taken.push(place);
+  }
+  return out;
+}
+
+/** The scroll position that shows `top` to `bottom` in a view of `height` px at `at` (its top when it is taller). */
+export function scrollToShow(top: number, bottom: number, at: number, height: number): number {
+  if (top < at || bottom - top > height) return top;
+  return Math.max(at, bottom - height);
 }
 
 /**

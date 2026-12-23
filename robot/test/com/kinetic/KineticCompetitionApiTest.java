@@ -75,7 +75,7 @@ public class KineticCompetitionApiTest {
                 .detection(1, 2, 3, 4, 5, 6, 7, 8).detectionRobotPose(1, 2, 3).box(1, 2, 3, 4, 5)
                 .robotPoseAlt(1, 2, 3).frame("ftc").send();
         Kinetic.odometry("COdo").pose(1, 2, 3).send();
-        Kinetic.drive("CDrive").wheels(1, 1, 1, 1).send();
+        Kinetic.drive("CDrive").type(KineticDrive.Type.TANK).wheels(1, 1, 1, 1).send();
         Kinetic.motor("CMotor", new KineticBuildersTest.FakeMotorEx());
         Kinetic.status("warn", "x");
         Kinetic.battery(12);

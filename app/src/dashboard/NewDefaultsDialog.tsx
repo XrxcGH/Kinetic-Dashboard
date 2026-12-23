@@ -162,7 +162,7 @@ export function NewDefaultsDialog({ gen = 2, onClose, onReset }: { gen?: OfferGe
       {gen === 4 ? (
         <p>
           Kinetic's default tabs have a new arrangement: fewer, larger cards that keep their place from tab to tab, on one grid that scales
-          to fit the window without scrolling.
+          to the window.
         </p>
       ) : (
         <p>

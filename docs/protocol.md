@@ -123,6 +123,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `label`, `description` | A short display name and one sentence. |
 | `min`, `max`, `step` | The range and step of a number (sliders use them). |
 | `wheel` | For `wheelPower` and `wheelVelocity`: `fl`, `fr`, `bl`, `br`, or `l` and `r` for a two-sided drive. |
+| `driveType` | On the topics of a drive (`Kinetic.drive`): `mecanum`, `xDrive`, `tank`, or `swerve`, once the robot code declares it with `type(...)`. Absent, or a type the app does not know: the app reads four wheels as a mecanum drive. |
 | `gain` | For `gain`: `kP`, `kI`, `kD`, or `kF` (`Kinetic.pidf`); `kS`, `kV`, `kA`, or `kG` (static, velocity, acceleration, and gravity feedforward); or `kCos` (an arm's name for `kG`, whose gravity term follows the cosine of the angle). |
 | `kind` | On a `mechanismView` topic: `mechanism2d`, the drawing's format. |
 | `mech` | On a mechanism's `Setpoint` topic: an object `{type, units, min, max}` (`type` is `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; `min` and `max` are the soft limits in `units`), plus `len`, `px`, and `py` (arm or slide length and pivot position from the frame center, in inches) when the code gives them. The app ignores a `type` it does not know. On a `mechanismView` topic, `mech` instead holds the drawing (see [Mechanism views](#mechanism-views)). |
