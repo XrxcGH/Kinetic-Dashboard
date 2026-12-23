@@ -18,6 +18,7 @@ import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
+import { parseDecimal } from '../../lib/num';
 
 export function NetworkTab() {
   return (
@@ -368,7 +369,7 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    const n = Number(text.replace(',', '.'));
+    const n = parseDecimal(text);
     if (!text.trim() || !Number.isFinite(n)) {
       setText(String(value));
       return;

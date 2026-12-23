@@ -3,6 +3,7 @@
 // card, or typed for "Other") and the Identify nudge.  Pure module: no React, no store, no JSON import (the page parses
 // app/shared/motorCatalog.json and passes the motors in), so node tests load it by type stripping.
 import { motorById, type CatalogMotor } from '../../../shared/motorCatalog.ts';
+import { parseDecimal } from '../../lib/num.ts';
 
 /** The motor picker's value for "Other (type the counts per revolution)". */
 export const OTHER_MOTOR = 'other';
@@ -35,7 +36,7 @@ export const IDENTIFY = {
 
 /** A typed counts per revolution: a positive number up to 100,000, or null. */
 export function parseCountsPerRev(text: string): number | null {
-  const n = Number(String(text).trim().replace(',', '.'));
+  const n = parseDecimal(String(text));
   return Number.isFinite(n) && n > 0 && n <= 100000 ? n : null;
 }
 

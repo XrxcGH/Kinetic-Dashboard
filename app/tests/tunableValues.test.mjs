@@ -61,6 +61,8 @@ test('scalarParser: numbers, int ranges, chars, booleans, and strings', () => {
   assert.deepEqual(d(' 1.5 '), { ok: true, value: 1.5 });
   assert.deepEqual(d(''), { ok: false });
   assert.deepEqual(d('abc'), { ok: false, error: '"abc" is not a number.' });
+  assert.deepEqual(d('2,5'), { ok: true, value: 2.5 }, 'a decimal comma');
+  assert.deepEqual(d('1,000'), { ok: false, error: '"1,000" is not clear. Type it with no thousands separator.' });
   const b = scalarParser('byte');
   assert.deepEqual(b('12.6'), { ok: true, value: 13 });
   assert.deepEqual(b('200'), { ok: false, error: '200 is out of range for byte (-128 to 127).' });

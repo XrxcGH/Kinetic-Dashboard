@@ -29,6 +29,7 @@ import {
   robot3dToJson, uniquePoiId, type Poi, type PoiCamera, type PoiType, type Robot3d,
 } from '../../../shared/robot3d.ts';
 import { useModelStore } from './modelStore.ts';
+import { decimalPoint } from '../../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ storage and export
 
@@ -176,12 +177,13 @@ export const POI_FIELD_NAME: Record<string, string> = {
 
 /** Reads a number typed in a field: the number, or a message in words. */
 export function parsePoiNumber(text: string, field: string): { value: number } | { error: string } {
-  // a comma is refused, not dropped: "7,5" (a decimal comma) must not read as 75
   const t = text.trim();
+  // null ("1,000") is refused below: it could mean 1 or 1000
+  const plain = decimalPoint(t);
   const what = POI_FIELD_NAME[field] ?? 'This field';
   if (!t) return { error: `${what} needs a number, like 7.5.` };
-  if (!NUMBER_TEXT.test(t)) return { error: `${what} needs a number, like 7.5, not "${text.trim().slice(0, 20)}".` };
-  const value = Number(t);
+  if (plain === null || !NUMBER_TEXT.test(plain)) return { error: `${what} needs a number, like 7.5, not "${text.trim().slice(0, 20)}".` };
+  const value = Number(plain);
   if (!Number.isFinite(value)) return { error: `${what} is too large.` };
   return { value };
 }

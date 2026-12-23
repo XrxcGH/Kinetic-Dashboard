@@ -25,6 +25,7 @@ import {
   type ParseResult,
   type UsbCameraId,
 } from '../../tuning/calibrationCheck.ts';
+import { parseDecimal } from '../../lib/num.ts';
 
 /** Each check's name, in the order the math lists them. */
 export const CHECK_LABELS: Record<CheckId, string> = {
@@ -60,7 +61,7 @@ export const CALIBRATION_FILE_FILTERS = [{ name: 'Calibration files', extensions
 export function readPositive(text: string): number | null {
   const t = text.trim();
   if (!t) return null;
-  const v = Number(t);
+  const v = parseDecimal(t);
   return Number.isFinite(v) && v > 0 ? v : NaN;
 }
 

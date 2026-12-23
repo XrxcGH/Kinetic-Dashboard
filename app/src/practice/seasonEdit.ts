@@ -13,6 +13,7 @@
  */
 import type { SeasonError, SeasonValidation, ValidateOptions } from '@shared/season';
 import { validateSeason } from '../../shared/season.ts';
+import { parseDecimal } from '../lib/num.ts';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -328,7 +329,7 @@ export function fieldValue(field: EditField, text: string): unknown {
   if (t === '' && field.optional) return undefined;
   if (field.kind !== 'number') return field.path === 'id' ? t : text;
   if (t === '') return null;
-  const n = Number(t);
+  const n = parseDecimal(t);
   return Number.isFinite(n) ? n : null;
 }
 
