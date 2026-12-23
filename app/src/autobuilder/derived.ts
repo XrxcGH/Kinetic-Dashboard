@@ -7,6 +7,7 @@ import { walkCommands } from './commandTree';
 import { checkTrajectory, type CollisionIssue } from './math/collision';
 import { flipPath, flipsFor } from './math/frames';
 import { lintJoins, type JoinIssue } from './math/joinLint';
+import { wheelOverload, type WheelLoad } from './math/wheelLoad';
 import { buildTimeline, pathNamesOf, validateCommandTree, type AutoTimeline, type CommandIssue } from './math/timeline';
 import { tryGenerateTrajectory, type TrajectoryResult } from './math/trajectory';
 import { allPaths, fileKey, useAutoBuilder } from './store';
@@ -62,6 +63,16 @@ export function pathJoinIssues(path: KPath, project: KProject): JoinIssue[] {
   return memo(joinMemo, path, project, 'drawn', () => {
     const res = pathTrajectory(path, project, null);
     return res.traj ? lintJoins(res.traj, project) : [];
+  });
+}
+
+const wheelMemo: Memo<WheelLoad | null> = new WeakMap();
+
+/** The moment a mecanum path asks the most of its wheels, when that is more than they can do. */
+export function pathWheelOverload(path: KPath, project: KProject): WheelLoad | null {
+  return memo(wheelMemo, path, project, 'drawn', () => {
+    const res = pathTrajectory(path, project, null);
+    return res.traj ? wheelOverload(res.traj, project) : null;
   });
 }
 
