@@ -238,6 +238,8 @@ export default function ShooterPage() {
   const matchAlliance = useMatchAlliance();
 
   const src = useShooterSources(ll.prefix);
+  // With no camera chosen, the picture is the one from the camera the readout reads.
+  const readoutGroup = useRobot((s) => groupOfPrefix(autoVisionPrefix(s.topics, ll.prefix)));
   const connected = useRobot((s) => s.status === 'connected');
   const hasCamera = useRobot((s) => (s.hello?.cameras?.length ?? 0) > 0) || camera.source !== 'robot';
   const tunerName = useOpModeChoice(tunerOpMode, TUNER_TEST);
@@ -325,7 +327,7 @@ export default function ShooterPage() {
                   <div className="sp-ll-grid">
                     {showCamera && (
                       <div className="sp-ll-cam">
-                        <CameraView config={camera} onSettings={() => setCameraOpen(true)} />
+                        <CameraView config={camera} cameraHint={readoutGroup} onSettings={() => setCameraOpen(true)} />
                       </div>
                     )}
                     {showReadout ? (

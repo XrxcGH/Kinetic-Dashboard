@@ -10,13 +10,13 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - where the pose comes from: a **tag fix** (checked against AprilTags) or an **odometry estimate** (see [Pose source](#pose-source-tag-fix-or-odometry));
 - the **planned route** of the chosen auto, step by step: the drive legs, where the robot intakes and scores, waits, parks, and ends (see [The planned route](#the-planned-route));
 - the **path** being driven, the **target** pose it holds, and the chosen route's **start pose** as a ghost;
-- the **target pose** of a path follower: where it is driving the robot right now, as a long-dashed outline with a cross at its center, in the color of the robot's pose and labeled "Target" (or "Drive target" for a group named Drive), with a **Target** entry under the route legend. Pedro Pathing's `KineticAdapters.pedro(follower)` sends it while the follower has a path, and Road Runner's `KineticAdapters.roadRunnerPacket(packet)` sends it with the pose error. When the code sends the error too, a row under the field reads, for example, "Drive pose error: 2.4 in (x 2.0 in, y -1.3 in, robot frame), heading 3.1°";
+- the **target pose** of a path follower: where it is driving the robot right now, as a long-dashed outline with a cross at its center, in the color of the robot's pose and labeled "Target" (or "Drive target" for a group named Drive), with a **Target** entry under the route legend. Pedro Pathing's `KineticAdapters.pedro(follower)` sends it while the follower has a path, and Road Runner's `KineticAdapters.roadRunnerPacket(packet)` sends it with the pose error. When the code sends the error too, the line under the field has it, and its **Details** has a row such as "Drive pose error: 2.4 in (x 2.0 in, y -1.3 in, robot frame), heading 3.1°";
 - **overlays**: drawings your code already makes for FTC Dashboard (`packet.fieldOverlay()`), when it sends them with `KineticAdapters.ftcDashboardPacket(packet)` (see [FTC Dashboard packets and Road Runner](robot-api.md#ftc-dashboard-packets-and-road-runner)). The **Overlays** tool lists each source as a layer (**FTC Dashboard drawing**, or the name of the source followed by "drawing" for another prefix); check or uncheck a layer to show or hide it. The tool shows only when the robot sends at least one overlay layer, and each Field widget keeps its own choices;
 - the **vision ghost**: the pose your camera computes, drawn dashed beside the robot with the distance between the two. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. The field's **Vision ghost** setting is **Automatic** (the vision pose your code sends, found by role), **Topic** (one you name), or **Off**;
 - the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
-Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, show or hide the **No-go areas**, clear the trail, and save the field as an image (**Export PNG**, see [Export the field as a PNG](#export-the-field-as-a-png); on the Autos & Field page it is in the Field card's title bar, not among the tools).
+Tools (on a dashboard Field card, behind its **Edit** button): turn the view to look from the RED or the BLUE side (until you do, the field follows the alliance chosen in the connection bar), hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, show or hide the **No-go areas**, clear the trail, and save the field as an image (**Export PNG**, see [Export the field as a PNG](#export-the-field-as-a-png); on the Autos & Field page it is in the Field card's title bar, not among the tools).
 
 **No-go areas.** The **No-go areas** tool (off by default) draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project on the field, with their names: hatched where they apply now, and dashed for the other alliance and for AUTO-only areas during TeleOp. The tool shows when the project has at least one area turned on; the same switch is the **No-go areas** check box under **Show** in the field's settings, whose hint says where the project came from. The open Auto Builder project wins, then the project in your project folder, then the robot's `kinetic.project.json`. A project made for a field of another size is not drawn.
 
@@ -103,7 +103,7 @@ Save the field with a route as an image, to print for the drive team, post for s
 
 | Where | How |
 |---|---|
-| **Field** widget (Dashboard) | The **Export PNG** tool. On a small widget it is in **More tools**. |
+| **Field** widget (Dashboard) | **Edit**, then the **Export PNG** tool. On a small widget it is in **More tools**. |
 | **Autos & Field** page | **Export PNG** in the Field card's title bar. Its **⋯** menu (**Export choices**) has **Options…**, **Copy to clipboard**, **Save PNG…**, and **All routes…**. |
 | **Auto Builder** | The location menu (the first toolbar button): **Export \<auto\> as PNG…** and **Export all autos as PNG…** (see [Auto Builder](auto-builder.md#export-autos-as-images)). |
 
@@ -144,7 +144,7 @@ The main robot shows where its pose comes from. The main robot is the pose your 
 
 | Source | When | How it looks | Info box |
 |---|---|---|---|
-| **Tag fix** | 1 or more tags in view | **Green**, solid outline and fill, a small tag badge, and "· tags 2" after the label. | "Pose: tag fix (2 tags)" |
+| **Tag fix** | 1 or more tags in view | **Green**, solid outline and fill, a small tag badge, and "· 2 tags" after the label. | "Pose: tag fix (2 tags)" |
 | **Odometry estimate** | 0 tags in view | **Amber**, dashed outline, and a dashed **uncertainty ring**; "· odometry 4.2 s" after the label. | "Pose: odometry only, 4.2 s since tags" ("no tag fix yet" before the first fix) |
 | **Unknown** | The robot does not say | The robot's usual color, as before. | Nothing extra. |
 

@@ -222,7 +222,7 @@ function HubsCard() {
             <div className="sp-note">
               <span aria-hidden>ⓘ</span>
               <span>
-                Bulk reads are OFF on {listText(off)}. Each read costs one hub command. gm0 recommends AUTO.{' '}
+                Bulk reads are OFF on {listText(off)}. Each read costs one hub command. The FTC community guide (gm0) recommends AUTO.{' '}
                 <ExternalLink url={GM0_BULK_URL}>gm0: bulk reads</ExternalLink>
               </span>
             </div>
