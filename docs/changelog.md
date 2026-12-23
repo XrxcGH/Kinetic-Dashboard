@@ -29,6 +29,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Season rules**: the check of how far the robot reaches out uses the limits of your season rules everywhere, also on the **Field** card. Season rules without a size limit are no longer checked against R105.
 - **Logs**: the plot of a recording draws a value level until it changes, as the **Dashboard** graphs do, up to the end of the recording. It drew a slanted line between two values. Exported files are the same as before.
 - **Tuning graphs**: each time under the graph shows once, as **-2 s** and **Now**. A short graph showed the same second twice.
+- **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
 
 ## 1.9.16
 
