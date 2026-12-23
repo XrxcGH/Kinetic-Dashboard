@@ -6,6 +6,8 @@
 // focus back on the button, and a click outside closes it.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useRobot } from '../../robot/store';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { useNotResponding } from '../../robot/reach';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/panelKit';
 import { headerActiveOpMode, menuAlign } from './quickRun';
@@ -17,6 +19,7 @@ const MENU_WIDTH = 440;
 /** One OpMode in the menu: its name, its state while it is the robot's OpMode, and INIT, START, and STOP. */
 function MenuRow({ name }: { name: string }) {
   const state = useRobot((s) => s.opModeState);
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
@@ -27,13 +30,13 @@ function MenuRow({ name }: { name: string }) {
       </span>
       {mine && <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>}
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button type="button" className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={`Initialize ${name}`}>
+        <button type="button" className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={quiet ? OFF_NOT_RESPONDING : `Initialize ${name}`}>
           INIT
         </button>
-        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
           <Icon name="play" size={13} /> START
         </button>
-        <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

@@ -4,11 +4,12 @@
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { notifyOpModeFailed } from '../../robot/stopOpMode';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
-import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { StartIn5, StartIn5Note, TimedAutoHost } from './AutoCountdown';
 
@@ -34,18 +35,19 @@ export function telemetryText(items: TelemetryItem[]): string {
 export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
-  const [busy, setBusy] = useState(false);
+  const quiet = useNotResponding();
+  // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
+  const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
   const run = async (action: 'init' | 'start' | 'stop') => {
-    setBusy(true);
+    setBusy(action);
     try {
-      const verb = action === 'init' ? 'INIT' : action;
       const r = await useRobot.getState().opMode(action, action === 'init' ? op.name : undefined);
-      if (!r.ok) notify(r.error || `Could not ${verb} ${op.name}`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action === 'init' ? 'INIT' : action} ${op.name}`, e);
+      notifyOpModeFailed(action, e);
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   };
   return (
@@ -54,19 +56,19 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         {op.flavor === 'AUTONOMOUS' ? 'Auto' : 'TeleOp'}: {op.name}
       </span>
       {!active && (
-        <button className={`btn small primary ${busy ? 'busy' : ''}`} disabled={!connected} onClick={() => run('init')}>
+        <button className={`btn small primary ${busy ? 'busy' : ''}`} disabled={!connected || quiet} onClick={() => run('init')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
           INIT
         </button>
       )}
       {active && state?.state === 'INIT' && (
-        <button className={`btn small go ${busy ? 'busy' : ''}`} onClick={() => run('start')}>
+        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
       {active && state?.state === 'INIT' && <StartIn5 op={op} small />}
       {active && (
-        <button className={`btn small stop ${busy ? 'busy' : ''}`} onClick={() => run('stop')}>
-          {!busy && <Icon name="stop" size={12} />} STOP
+        <button className={`btn small stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
+          {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
         </button>
       )}
       {active && <span className={`badge ${state?.state === 'RUNNING' ? 'ok' : 'warn'}`}>{state?.state === 'RUNNING' ? '● Running' : '◐ INIT'}</span>}
@@ -100,16 +102,16 @@ export function LivePanel() {
   const battery = useBatteryStatus();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'' | 'start' | 'stop'>('');
   const act = async (action: 'start' | 'stop') => {
-    setBusy(true);
+    setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action);
-      if (!r.ok) notify(r.error || `Could not ${action} the OpMode`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action} the OpMode`, e);
+      notifyOpModeFailed(action, e);
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   };
   return (
@@ -155,14 +157,14 @@ export function LivePanel() {
             </div>
             <div className="td-side-actions">
               {active?.state === 'INIT' && (
-                <button className={`btn go ${busy ? 'busy' : ''}`} onClick={() => act('start')}>
+                <button className={`btn go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
                   {!busy && <Icon name="play" size={14} />} START
                 </button>
               )}
               {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} />}
               {active && (
-                <button className={`btn stop ${busy ? 'busy' : ''}`} onClick={() => act('stop')}>
-                  {!busy && <Icon name="stop" size={14} />} STOP
+                <button className={`btn stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
+                  {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
                 </button>
               )}
               {!active && (

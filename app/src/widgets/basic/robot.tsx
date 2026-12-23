@@ -10,10 +10,11 @@ import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
-import { isIdleOpMode, matchTimerTotal, opModeButtonTitles } from '../../robot/opMode';
+import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
+import { useNotResponding } from '../../robot/reach';
 import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
-import { notify, notifyError } from '../../components/toast';
+import { notifyOpModeFailed } from '../../robot/stopOpMode';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
 import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
@@ -366,6 +367,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const connected = useRobot((s) => s.status === 'connected');
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
+  const quiet = useNotResponding();
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
@@ -389,9 +391,9 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action, action === 'init' ? choice : undefined);
-      if (!r.ok) notify(r.error || `Could not ${action} the OpMode`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action} the OpMode`, e);
+      notifyOpModeFailed(action, e);
     } finally {
       setBusy(null);
     }
@@ -401,6 +403,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const isInit = !!active && !isRunning;
   const titles = opModeButtonTitles({
     connected,
+    notResponding: quiet,
     competition,
     controlOn,
     state: active?.state ?? 'STOPPED',
@@ -410,6 +413,8 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   });
   const hint = !connected
     ? 'Connect to the robot to run OpModes.'
+    : quiet
+      ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : isRunning
       ? `${active!.name} is running. STOP ends it.`
       : isInit
@@ -490,7 +495,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     <button
       type="button"
       className={`btn primary bw-op op-keep ${busy === 'init' ? 'busy' : ''}`}
-      disabled={!connected || !choice || !!active}
+      disabled={!connected || quiet || !choice || !!active}
       onClick={() => run('init')}
       title={titles.init}
     >
@@ -502,7 +507,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     <button
       type="button"
       className={`btn go bw-op op-keep ${busy === 'start' ? 'busy' : ''}`}
-      disabled={!isInit}
+      disabled={!isInit || quiet}
       onClick={() => run('start')}
       title={titles.start}
     >

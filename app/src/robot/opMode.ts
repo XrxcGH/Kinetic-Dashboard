@@ -26,8 +26,13 @@ export function opModeKind(state: OpModeStateMsg | null | undefined, opModes: re
   return /auto/i.test(name) ? 'auto' : 'teleop';
 }
 
+/** Why INIT and START are off while a connected robot is silent (robot/silence.ts). */
+export const OFF_NOT_RESPONDING = 'The robot is not responding';
+
 export interface OpModeButtonInput {
   connected: boolean;
+  /** Connected, but silent: INIT and START are not sent, since they could arrive seconds later (robot/store.ts opMode). */
+  notResponding?: boolean;
   /** Competition mode keeps Kinetic off the robot (the app's setting, or the robot's own). */
   competition: boolean;
   /** The robot's features.opmodeControl; only false turns the buttons off. */
@@ -47,6 +52,8 @@ export function opModeButtonTitles(i: OpModeButtonInput): { init: string; start:
     ? i.competition
       ? 'Competition mode is on'
       : 'Connect to the robot first'
+    : i.notResponding
+      ? OFF_NOT_RESPONDING
     : i.controlOn === false
       ? 'OpMode control is turned off on this robot'
       : i.state === 'RUNNING'

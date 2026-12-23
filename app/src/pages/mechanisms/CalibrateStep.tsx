@@ -15,6 +15,8 @@ import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { HW_PREFIX } from '../../robot/hw';
 import { activeOpModeName, useCompetitionOff } from '../../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { useNotResponding } from '../../robot/reach';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { ServoRangeFinder, useServoCommand } from '../../components/ServoRangeFinder';
 import { rangeFromMarks, type ServoMarks, type ServoPreset } from '../../components/servoRange';
@@ -774,6 +776,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
   const live = useRobot((s) => s.source === 'live');
   const competition = useCompetitionOff();
   const fault = useRobot((s) => s.values[DIAG_TOPICS.testerFault]);
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const running = activeOpModeName(state);
   const active = running === DEVICE_TESTER_OPMODE;
@@ -792,7 +795,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
       reason: `Stop ${running} first`,
       text: `${running} is running. Stop it, then INIT "${DEVICE_TESTER_OPMODE}" to move the servo.`,
       action: (
-        <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')}>
+        <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => void act('stop')}>
           <Icon name="stop" size={14} /> Stop {running}
         </button>
       ),
@@ -803,7 +806,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
       reason: 'INIT the Device Tester first',
       text: `The servo moves through "${DEVICE_TESTER_OPMODE}". INIT it to jog and mark the servo; a servo holds its position, so keep hands clear.`,
       action: (
-        <button type="button" className={`btn primary small ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('init', DEVICE_TESTER_OPMODE)} data-mech-tester-init>
+        <button type="button" className={`btn primary small ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy} onClick={() => void act('init', DEVICE_TESTER_OPMODE)} title={quiet ? OFF_NOT_RESPONDING : undefined} data-mech-tester-init>
           <Icon name="play" size={14} /> INIT the Device Tester
         </button>
       ),
@@ -813,7 +816,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     reason: null,
     text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
     action: (
-      <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')} data-mech-tester-stop>
+      <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => void act('stop')} data-mech-tester-stop>
         <Icon name="stop" size={14} /> Stop the Device Tester
       </button>
     ),

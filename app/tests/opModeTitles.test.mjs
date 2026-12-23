@@ -19,6 +19,8 @@ test('INIT and START say why they are off, the reason nearest the user first', (
   const both = (over, text) => assert.deepEqual(titles(over), { init: text, start: text });
   both({ connected: false }, 'Connect to the robot first');
   both({ connected: false, competition: true, state: 'RUNNING' }, 'Competition mode is on');
+  both({ notResponding: true, state: 'INIT', inInit: 'Drive' }, 'The robot is not responding');
+  both({ connected: false, notResponding: true }, 'Connect to the robot first');
   both({ controlOn: false }, 'OpMode control is turned off on this robot');
   both({ state: 'RUNNING', inInit: 'Drive' }, 'Already running: press STOP first');
   both({ selected: null }, 'Choose an OpMode first');

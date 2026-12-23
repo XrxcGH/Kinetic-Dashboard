@@ -57,7 +57,7 @@ class FakeWebSocket {
   open() {
     this.readyState = 1;
     this.onopen?.();
-    this.say(HELLO);
+    this.say({ ...HELLO, ts: clock });
   }
 }
 
@@ -78,12 +78,14 @@ function newRobot() {
     /** false: STOP reaches the robot and is not answered. */
     answers: true,
     stops: 0,
+    /** The INITs and STARTs that reached it. */
+    starts: [],
     got(sock, m) {
       if (m.t === 'ping') sock.say({ t: 'pong', id: m.id, ts: 1 });
       else if (m.t === 'opmode' && m.action === 'stop') {
         this.stops++;
         if (this.answers) sock.say({ t: 'result', re: m.req, ok: true });
-      }
+      } else if (m.t === 'opmode') this.starts.push(m.action);
     },
     freeze() {
       this.frozen = true;
@@ -104,6 +106,7 @@ before(async () => {
       contents: `
         export { useRobot, contact, linkStats } from ${src('src/robot/store.ts')};
         export { sendStop } from ${src('src/robot/stopOpMode.ts')};
+        export * as auto from ${src('src/robot/autoStop.ts')};
         export { toasts } from ${src('src/components/toast')};`,
       resolveDir: APP,
       loader: 'ts',
@@ -152,6 +155,7 @@ before(async () => {
       return storage.size;
     },
   };
+  globalThis.dispatchEvent ??= () => true;
   globalThis.requestAnimationFrame = (cb) => (cb(0), 1);
   globalThis.cancelAnimationFrame = () => {};
   globalThis.WebSocket = FakeWebSocket;
@@ -415,7 +419,7 @@ test('STOP during a 1.5 s and a 4 s freeze goes out at once, says within 2 s tha
   }
 });
 
-test('STOP to a robot that is gone: not confirmed, then "STOP failed" in its place when the link is given up', async () => {
+test('STOP to a robot that is gone: not confirmed, then the lost connection in its place when the link is given up', async () => {
   connect();
   await run(3000);
   robot.freeze();
@@ -426,11 +430,12 @@ test('STOP to a robot that is gone: not confirmed, then "STOP failed" in its pla
   await run(100);
   assert.equal(M.toasts.length, 1);
   between(M.toasts[0].at - pressed, 0, 100, 'said after');
-  assert.match(M.toasts[0].text, /is not responding/);
+  assert.match(M.toasts[0].text, /was not responding/);
   await run(5000);
   assert.equal(M.toasts.length, 2);
   assert.equal(M.toasts[0].open, false);
-  assert.equal(M.toasts[1].title, 'STOP failed');
+  assert.equal(M.toasts[1].title, 'STOP not confirmed');
+  assert.match(M.toasts[1].text, /Disconnected from the robot/);
   assert.match(M.toasts[1].text, /Press STOP on the Driver Station now\./);
   // Pressed again while Kinetic reconnects: the message for a robot that is not connected, as before.
   void M.sendStop();
@@ -449,4 +454,189 @@ test('STOP from any other button is watched too, and one the robot never answers
   between(M.toasts[0].at - pressed, 1000, 2000, 'said after');
   assert.equal(M.toasts[0].open, true, 'no answer ever came: it stays');
   assert.deepEqual(st().status, 'connected');
+});
+
+// ------------------------------------------------------------------------------------------------ STOP and a silent link
+
+const AUTO = 'Left auto';
+const op = (state, ts, name = AUTO) => ({ t: 'opmodeState', name: state === 'STOPPED' ? null : name, state, ts });
+const LIST = { t: 'opmodes', list: [{ name: AUTO, group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] };
+const esc = () => M.auto.onEscStop({ key: 'Escape', repeat: false });
+const sentOn = (sock, action) => sock.sent.filter((x) => x.m.t === 'opmode' && x.m.action === action).length;
+/** The answer that is there at once, or null: a command that went out waits for the robot. */
+const atOnce = async (answer) => {
+  let r = null;
+  answer.then((x) => (r = x), () => undefined);
+  await settle();
+  return r;
+};
+/** The link comes back: what was held on the old socket arrives first, then the reconnect loop's socket opens. */
+async function back(first) {
+  robot.thaw();
+  await run(1600);
+  last().open();
+  last().say(LIST);
+  last().say(first);
+}
+
+test('INIT and START are not sent while the robot is not responding, and say why; STOP is', async () => {
+  connect();
+  last().say(op('INIT', clock));
+  await run(3000);
+  robot.freeze();
+  void st().opMode('init', AUTO).catch(() => undefined); // before the silence is known: it went out
+  await run(3000);
+  assert.equal(st().notResponding, true);
+  for (const action of ['init', 'start']) {
+    const r = await atOnce(st().opMode(action, AUTO));
+    assert.equal(r?.ok, false);
+    assert.match(r.error, /not responding.*not sent/);
+  }
+  void M.sendStop();
+  assert.deepEqual([sentOn(sockets[0], 'init'), sentOn(sockets[0], 'start'), sentOn(sockets[0], 'stop')], [1, 0, 1]);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(robot.starts, ['init'], 'nothing pressed in the silence arrives later');
+  void st().opMode('start').catch(() => undefined);
+  await run(200);
+  assert.deepEqual(robot.starts, ['init', 'start'], 'on again once the robot answers');
+});
+
+test('Esc while the robot is not responding sends STOP, also when the last state it sent was STOPPED', async () => {
+  connect();
+  last().say(op('STOPPED', clock));
+  await run(3000);
+  esc();
+  assert.equal(stopsSent(), 0, 'known idle');
+  robot.freeze();
+  await run(3000);
+  esc();
+  assert.equal(stopsSent(), 1, 'the Driver Station may have started one since');
+  robot.thaw();
+  await run(1000);
+  assert.equal(robot.stops, 1);
+  esc();
+  assert.equal(stopsSent(), 1, 'known idle again');
+});
+
+test('an INIT that was not sent does not count as one on its way', async () => {
+  connect();
+  last().say(op('STOPPED', clock));
+  await run(3000);
+  robot.freeze();
+  await run(3000);
+  await atOnce(st().opMode('init', AUTO));
+  robot.thaw();
+  await run(2500);
+  esc();
+  assert.equal(stopsSent(), 0);
+});
+
+test('AUTO ends while the robot is silent: one STOP at once, again after the reconnect while that run runs, none for a newer run', async () => {
+  for (const newer of [false, true]) {
+    sockets.length = 0;
+    robot = newRobot();
+    connect();
+    last().say(LIST);
+    const ts = clock - 27_000;
+    last().say(op('RUNNING', ts));
+    const first = last();
+    robot.freeze();
+    await run(5000);
+    assert.equal(sentOn(first, 'stop'), 1, 'sent while silent');
+    first.held.length = 0; // it never arrives
+    await run(5000);
+    assert.equal(st().status, 'reconnecting');
+    await back(op('RUNNING', newer ? clock - 1000 : ts));
+    await run(1000);
+    assert.equal(sentOn(last(), 'stop'), newer ? 0 : 1);
+    st().disconnect();
+    await run(100);
+  }
+});
+
+test('a START that left just before the silence and lands after the reconnect: the timed run it began still gets its STOP', async () => {
+  connect();
+  last().say(LIST);
+  last().say(op('INIT', clock));
+  await run(3000);
+  robot.freeze();
+  void st().opMode('start').catch(() => undefined);
+  await run(7000);
+  assert.equal(st().status, 'reconnecting');
+  M.auto.oweStop(AUTO, null, false); // what the run's page does when the link is lost before RUNNING was reported
+  await run(8000);
+  await back(op('RUNNING', clock - 100));
+  await run(500);
+  assert.equal(sentOn(last(), 'stop'), 1);
+  last().say(op('STOPPED', clock));
+  await run(500);
+
+  // The person starts the same OpMode again: that run is not the lost one.
+  M.auto.oweStop(AUTO, null, false);
+  last().say(op('INIT', clock));
+  void st().opMode('start').catch(() => undefined);
+  await run(1500);
+  last().say(op('RUNNING', clock));
+  await run(3000);
+  assert.equal(sentOn(last(), 'stop'), 1, 'started from Kinetic after the loss');
+});
+
+test('a START whose STOP went out just before the loss: a late run gets a STOP, one begun late in a long loss does not', async () => {
+  for (const [away, began, want] of [[8000, 100, 1], [120_000, 10_000, 0]]) {
+    connect();
+    last().say(LIST);
+    last().say(op('INIT', clock));
+    await run(3000);
+    M.auto.oweStop(AUTO, null, true); // START got no answer in time: its page sent STOP
+    await run(500);
+    robot.freeze();
+    await run(7000);
+    assert.equal(st().status, 'reconnecting');
+    await run(away);
+    await back(op('RUNNING', clock - began));
+    await run(1000);
+    assert.equal(sentOn(last(), 'stop'), want, `away ${away} ms`);
+    last().say(op('STOPPED', clock));
+    await run(500);
+    st().disconnect();
+    await run(500);
+  }
+});
+
+test('a run of the same name that starts long after the link was lost is not the lost one', async () => {
+  connect();
+  last().say(LIST);
+  M.auto.oweStop(AUTO, null, false);
+  last().say(op('INIT', clock));
+  await run(60_000);
+  last().say(op('RUNNING', clock));
+  await run(3000);
+  assert.equal(sentOn(last(), 'stop'), 0);
+});
+
+test('a STOP lost with the link never says it failed, and its message closes once the robot reports that nothing runs', async () => {
+  for (const send of [() => M.sendStop(), () => st().opMode('stop').catch(() => undefined)]) {
+    sockets.length = 0;
+    robot = newRobot();
+    connect();
+    last().say(op('RUNNING', clock, 'Drive'));
+    robot.freeze();
+    await run(3000);
+    M.toasts.length = 0;
+    void send();
+    await run(6000);
+    const open = M.toasts.filter((t) => t.open);
+    assert.equal(open.length, 1);
+    assert.equal(open[0].title, 'STOP not confirmed');
+    assert.doesNotMatch(open[0].text, /could not stop|failed/i);
+    await back(op('RUNNING', clock, 'Drive'));
+    await run(200);
+    assert.equal(open[0].open, true, 'still running: it stays');
+    last().say(op('STOPPED', clock));
+    await run(200);
+    assert.equal(open[0].open, false);
+    st().disconnect();
+    await run(100);
+  }
 });
