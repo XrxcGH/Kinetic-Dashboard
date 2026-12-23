@@ -1,5 +1,6 @@
-// 1.9.0 fix (b1): the library's mechanism tests (Mechanism*.java) name the flywheel tests in their messages the way the app's cards do (Burst, Max
-// speed, Exercise, Spin-down), never by their protocol ids, which stay unchanged in KINDS.  Checked as text.
+// 1.9.0 fix (b1): the library's mechanism tests (Mechanism*.java) name the flywheel tests in their messages the way the
+// app's cards do (Burst, Max speed, Exercise, Spin-down), never by their protocol ids, which stay unchanged in KINDS.
+// Checked as text.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
