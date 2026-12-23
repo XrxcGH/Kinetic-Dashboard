@@ -39,6 +39,7 @@ import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, 
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
+import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -288,6 +289,9 @@ export function robotNowMs(): number {
  */
 export const linkStats = createLinkStats();
 
+/** When each value last came from the live robot (robot/contact.ts): the Dashboard's "Last value, 0:20 ago". */
+export const contact = createContact();
+
 /** A hello whose clock differs from the last one by more than this (ms) comes from a robot that restarted its clock. */
 const CLOCK_JUMP_MS = 2000;
 /** The robot clock offset (robot ms - performance.now()) the link record's robot times are on; null before a live hello. */
@@ -414,6 +418,8 @@ const pingSent = new Map<number, number>();
 // Value batches are applied to React state at most once per animation frame.
 let pendingValues: Record<string, TopicValue> | null = null;
 let pendingTs: Record<string, number> | null = null;
+/** The time of the last live message with pending values (contact.at()). */
+let pendingAt = 0;
 let flushScheduled = false;
 
 /**
@@ -467,6 +473,10 @@ export const useRobot = create<RobotStore>((set, get) => {
     const ts = pendingTs!;
     pendingValues = null;
     pendingTs = null;
+    if (!replayActive) {
+      contact.stamp(Object.keys(v), pendingAt);
+      contact.stamp([ANY_VALUES], pendingAt);
+    }
     set((s) => ({ values: { ...s.values, ...v }, valueTs: { ...s.valueTs, ...ts } }));
   }
 
@@ -488,6 +498,11 @@ export const useRobot = create<RobotStore>((set, get) => {
     else set(p);
   }
 
+  /** What the live message being handled brings is fresh. */
+  function stampLive(name: string) {
+    if (!replayActive && !draft) contact.stamp([name], contact.at());
+  }
+
   function handle(msg: ServerMsg) {
     switch (msg.t) {
       case 'hello':
@@ -506,6 +521,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
+        stampLive(LOGS);
         apply({ hello: msg, logs: [], topicsListed: false });
         break;
       case 'topics': {
@@ -534,6 +550,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         break;
       case 'values': {
         if (!replayActive && !draft) linkStats.values(performance.now());
+        pendingAt = contact.at();
         const off = msg.ts - performance.now();
         if (clockOffset == null || off > clockOffset) clockOffset = off;
         if (!pendingValues) {
@@ -565,6 +582,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         apply({ opModeState: msg });
         break;
       case 'telemetry':
+        stampLive(TELEMETRY);
         apply({ telemetry: msg });
         break;
       case 'log':
@@ -582,6 +600,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'tunables':
+        stampLive(TUNABLES);
         apply({
           tunables: msg.groups,
           tunableById: indexTunables(msg.groups),
@@ -796,6 +815,8 @@ export const useRobot = create<RobotStore>((set, get) => {
     clearHelloTimer();
     // The app closed the socket (or the close below already counted a lost link): pending pings are not missed.
     linkStats.idle();
+    // Every way a connection ends comes through here, before the status changes: what it brought is old from now on.
+    contact.lost();
     if (pingTimer != null) {
       clearInterval(pingTimer);
       pingTimer = null;
@@ -833,6 +854,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     pendingValues = null;
     pendingTs = null;
     clockOffset = null;
+    contact.reset();
     clearHistory();
     set({
       hello: null,
@@ -954,6 +976,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
       }
       const now = performance.now();
+      if (kinetic) contact.message(h, now);
       handle(msg);
       for (const l of listeners) {
         try {
