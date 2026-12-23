@@ -124,25 +124,25 @@ public class AnalogReadingsTest {
         mon.inputs.add(bad);
         mon.inputs.add(ok);
         core.setHardwareMonitor(mon);
-        core.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 10.0));
+        core.hwMonitor.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 10.0));
         mon.nowNanos = 0;
-        core.monitorPass(0, 0);
+        core.hwMonitor.monitorPass(0, 0);
         assertEquals(2.5, (Double) core.topics().get("HW/feedback/voltage").value(), 1e-12);
         assertNull("a read that throws publishes nothing", core.topics().get("HW/unplugged/voltage"));
         // the next 10 Hz pass skips the analog reads; the one after reads again
         ok.volts = 3.0;
         mon.nowNanos = 100 * MS;
-        core.monitorPass(1, 100 * MS);
+        core.hwMonitor.monitorPass(1, 100 * MS);
         assertEquals(1, ok.reads);
         assertEquals(2.5, (Double) core.topics().get("HW/feedback/voltage").value(), 1e-12);
         mon.nowNanos = 200 * MS;
-        core.monitorPass(2, 200 * MS);
+        core.hwMonitor.monitorPass(2, 200 * MS);
         assertEquals(2, ok.reads);
         assertEquals(3.0, (Double) core.topics().get("HW/feedback/voltage").value(), 1e-12);
         // the hub recovers
         bad.fails = false;
         mon.nowNanos = 400 * MS;
-        core.monitorPass(3, 400 * MS);
+        core.hwMonitor.monitorPass(3, 400 * MS);
         assertEquals(1.0, (Double) core.topics().get("HW/unplugged/voltage").value(), 1e-12);
     }
 
@@ -169,8 +169,8 @@ public class AnalogReadingsTest {
         FakeAnalogInput in = new FakeAnalogInput("feedback", 2.5);
         mon.devices.inputs.add(in);
         core.setHardwareMonitor(mon);
-        core.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 2.0, "scope", "hubs"));
-        core.monitorPass(0, 0);
+        core.hwMonitor.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 2.0, "scope", "hubs"));
+        core.hwMonitor.monitorPass(0, 0);
         assertEquals("the hub pass ran", 1, mon.hubPasses);
         assertEquals("scope hubs: no per-device read", 0, in.reads);
         assertNull(core.topics().get("HW/feedback/voltage"));
@@ -183,10 +183,10 @@ public class AnalogReadingsTest {
         FakeAnalogInput in = new FakeAnalogInput("feedback", 2.5);
         mon.inputs.add(in);
         core.setHardwareMonitor(mon);
-        core.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 5.0));
+        core.hwMonitor.handleHwMonitor(Json.obj("t", "hwMonitor", "enabled", true, "hz", 5.0));
         core.setCompetitionVote(KineticCore.VOTE_CODE, true);
         try {
-            core.monitorPass(0, 0);
+            core.hwMonitor.monitorPass(0, 0);
             assertEquals("competition mode: no device read", 0, in.reads);
         } finally {
             core.setCompetitionVote(KineticCore.VOTE_CODE, false);

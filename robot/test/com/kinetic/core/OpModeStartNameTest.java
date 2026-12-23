@@ -51,7 +51,7 @@ public class OpModeStartNameTest {
     }
 
     private void send(String json) {
-        core.onClientMessage(GamepadTestSupport.fakeClient(core, 1), json);
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), json);
     }
 
     @Test

@@ -48,9 +48,12 @@ public class KineticMarkTest {
     /** The log lines the app gets on connect (the core's in-memory ring), newest last. */
     @SuppressWarnings("unchecked")
     private static List<String> ring() throws Exception {
-        Field f = KineticCore.class.getDeclaredField("logRing");
+        Field log = KineticCore.class.getDeclaredField("robotLog");
+        log.setAccessible(true);
+        Object robotLog = log.get(KineticCore.get());
+        Field f = robotLog.getClass().getDeclaredField("logRing");
         f.setAccessible(true);
-        ArrayDeque<String> r = (ArrayDeque<String>) f.get(KineticCore.get());
+        ArrayDeque<String> r = (ArrayDeque<String>) f.get(robotLog);
         synchronized (r) {
             return new ArrayList<String>(r);
         }

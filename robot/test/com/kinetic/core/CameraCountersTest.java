@@ -55,7 +55,7 @@ public class CameraCountersTest {
         }
     }
 
-    private static void feed(KineticCore.CountingStream cs, byte[] b, long now) {
+    private static void feed(CountingStream cs, byte[] b, long now) {
         cs.count(0, b, 0, b.length, now);
     }
 
@@ -174,7 +174,7 @@ public class CameraCountersTest {
 
     @Test
     public void countsFramesByBoundaryAcrossSplitWrites() {
-        KineticCore.CountingStream cs = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream cs = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(cs, ascii("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=kineticframe\r\n"), 0);
         feed(cs, ascii("\r\n"), 0);
         assertEquals(0, cs.totalFrames);
@@ -187,12 +187,12 @@ public class CameraCountersTest {
 
     @Test
     public void boundaryDeclaredWithDashesOrQuotesStillCounts() {
-        KineticCore.CountingStream a = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream a = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(a, ascii("HTTP/1.0 200 OK\r\ncontent-type: multipart/x-mixed-replace;boundary=--BoundaryDoNotCross\r\n\r\n"),
                 0);
         feed(a, ascii("--BoundaryDoNotCross\r\n\r\nx\r\n--BoundaryDoNotCross\r\n\r\ny"), 0);
         assertEquals(2, a.totalFrames);
-        KineticCore.CountingStream b = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream b = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(b, ascii("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=\"q\"; x=1\r\n\r\n"), 0);
         feed(b, ascii("--q\r\n\r\nx\r\n----q\r\n\r\ny"), 0);
         assertEquals(2, b.totalFrames);
@@ -200,10 +200,10 @@ public class CameraCountersTest {
 
     @Test
     public void singleImageCountsOneFrameAndTextCountsNone() {
-        KineticCore.CountingStream img = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream img = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(img, ascii("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: 3\r\n\r\nabc"), 0);
         assertEquals(1, img.totalFrames);
-        KineticCore.CountingStream txt = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream txt = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(txt, ascii("HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\n\r\n--x--x"), 0);
         assertEquals(0, txt.totalFrames);
         assertEquals(68, txt.totalBytes);
@@ -211,7 +211,7 @@ public class CameraCountersTest {
 
     @Test
     public void ratesComeFromTheLastFullWindow() {
-        KineticCore.CountingStream cs = new KineticCore.CountingStream(new ByteArrayOutputStream(), 0);
+        CountingStream cs = new CountingStream(new ByteArrayOutputStream(), 0);
         feed(cs, ascii("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=f\r\n\r\n"), 0);
         byte[] frame = new byte[125];
         byte[] mark = ascii("--f\r\n");
@@ -239,7 +239,7 @@ public class CameraCountersTest {
         com.sun.management.ThreadMXBean bean = (com.sun.management.ThreadMXBean) b;
         Assume.assumeTrue("per-thread allocation counter unavailable", bean.isThreadAllocatedMemorySupported());
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
-        KineticCore.CountingStream cs = new KineticCore.CountingStream(new OutputStream() {
+        CountingStream cs = new CountingStream(new OutputStream() {
             @Override
             public void write(int b) {
             }

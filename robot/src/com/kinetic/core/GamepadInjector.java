@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.kinetic.core;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The laptop's gamepads: applies them to the OpMode at 50 Hz, and zeroes them when they go silent, are turned off, or the
+ * server stops. A slot's applyLock is always taken before the slot itself.
+ */
+final class GamepadInjector {
+    /** How many times the gamepad thread tries to zero a held slot after the server stopped (20 ms apart). */
+    private static final int RELEASE_TRIES = 100;
+    /** A laptop gamepad that sent nothing for this long is released. */
+    private static final long GAMEPAD_TIMEOUT_MS = 500;
+
+    private final KineticCore core;
+    final Slot[] slots = {new Slot(1), new Slot(2)};
+
+    GamepadInjector(KineticCore core) {
+        this.core = core;
+    }
+
+    static final class Slot {
+        final int n;
+        /** Held around "read the slot, then apply", so a stopped server's thread and a new one never interleave. */
+        final Object applyLock = new Object();
+        volatile boolean enabled; // volatile, like lastMs: laptopGamepadActive reads them without the lock
+        boolean zeroPending;
+        GamepadState state;
+        volatile long lastMs;
+
+        Slot(int n) {
+            this.n = n;
+        }
+    }
+
+    String gamepadStatusJson() {
+        boolean e1, e2;
+        synchronized (slots[0]) {
+            e1 = slots[0].enabled;
+        }
+        synchronized (slots[1]) {
+            e2 = slots[1].enabled;
+        }
+        return Json.write(Json.obj("t", "gamepadStatus", "slot1", Json.obj("injecting", e1), "slot2",
+                Json.obj("injecting", e2)));
+    }
+
+    @SuppressWarnings("unchecked")
+    void handleGamepad(Map<String, Object> m) {
+        if (core.gamepadSink == null) {
+            throw new IllegalStateException("Gamepad injection is not available on this robot");
+        }
+        Double slotD = Json.num(m, "slot");
+        int slot = slotD == null ? 0 : slotD.intValue();
+        if (slot != 1 && slot != 2) throw new IllegalArgumentException("Gamepad slot must be 1 or 2");
+        boolean enabled = Json.bool(m, "enabled", false);
+        Slot s = slots[slot - 1];
+        boolean changed;
+        synchronized (s) {
+            changed = s.enabled != enabled;
+            if (enabled) {
+                Object st = m.get("state");
+                s.state = GamepadState.fromJson(st instanceof Map ? (Map<String, Object>) st : null);
+                s.lastMs = KineticCore.monoMs();
+                s.enabled = true;
+                s.zeroPending = false;
+            } else if (s.enabled) {
+                s.enabled = false;
+                s.zeroPending = true;
+            }
+        }
+        if (changed) {
+            core.broadcaster.broadcast(gamepadStatusJson(), false);
+            core.logInternal("info", "Virtual gamepad " + slot + (enabled ? " enabled" : " disabled"));
+        }
+    }
+
+    /** See {@link KineticCore#laptopGamepadActive}. */
+    boolean laptopGamepadActive(int slot) {
+        if (core.competition.off || !core.running || slot < 1 || slot > slots.length) return false;
+        Slot s = slots[slot - 1];
+        return s.enabled && KineticCore.monoMs() - s.lastMs <= GAMEPAD_TIMEOUT_MS;
+    }
+
+    void gamepadLoop(int gen) {
+        try {
+            while (core.running && gen == core.generation) {
+                for (Slot s : slots) {
+                    boolean timedOut = false;
+                    synchronized (s.applyLock) {
+                        GamepadState apply = null;
+                        boolean zero;
+                        synchronized (s) {
+                            if (s.enabled) {
+                                if (KineticCore.monoMs() - s.lastMs > GAMEPAD_TIMEOUT_MS) {
+                                    s.enabled = false;
+                                    s.zeroPending = true;
+                                    timedOut = true;
+                                } else {
+                                    apply = s.state;
+                                }
+                            }
+                            zero = s.zeroPending;
+                        }
+                        GamepadSink sink = core.gamepadSink;
+                        if (zero) {
+                            zeroSlot(s); // refused: still pending, so the next cycle tries again
+                        } else if (sink != null && apply != null) {
+                            try {
+                                sink.apply(s.n, apply);
+                            } catch (Throwable t) {
+                                // OpMode changing; try again next cycle
+                            }
+                        }
+                    }
+                    if (timedOut) {
+                        core.broadcaster.broadcast(gamepadStatusJson(), false);
+                        core.logInternal("warn", "Virtual gamepad " + s.n + " stopped: no update for 500 ms");
+                    }
+                }
+                try {
+                    core.padMonitor.gamepadMonitorTick(KineticCore.monoMs());
+                } catch (Throwable t) {
+                    core.padMonitor.monitorFail("gamepadMonitor", t);
+                }
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    break;
+                }
+            }
+        } finally {
+            releaseGamepads(gen);
+        }
+    }
+
+    /** Zeroes one slot in the OpMode; false (and still pending) when that failed. The caller holds the slot's applyLock. */
+    private boolean zeroSlot(Slot s) {
+        GamepadSink sink = core.gamepadSink;
+        if (sink == null) return false;
+        try {
+            sink.apply(s.n, null);
+        } catch (Throwable t) {
+            return false; // OpMode changing
+        }
+        synchronized (s) {
+            s.zeroPending = false;
+        }
+        return true;
+    }
+
+    /**
+     * The server stopped (competition mode, or the robot app closing) while a laptop gamepad was on: zeroes it, so the
+     * OpMode does not keep the last stick position. Runs on the gamepad thread, after its last apply. An OpMode that is
+     * just changing can refuse, so it tries for about {@link #RELEASE_TRIES} * 20 ms. When the server is already running
+     * again, the slot stays pending and the new gamepad thread zeroes it.
+     */
+    private void releaseGamepads(int gen) {
+        List<Slot> held = new ArrayList<Slot>(2);
+        for (Slot s : slots) {
+            synchronized (s) {
+                if (!s.enabled && !s.zeroPending) continue;
+                s.enabled = false;
+                s.zeroPending = true;
+            }
+            held.add(s);
+        }
+        // both slots on every try: one that refuses never delays the other
+        for (int i = 0; i < RELEASE_TRIES && !held.isEmpty(); i++) {
+            for (Slot s : new ArrayList<Slot>(held)) {
+                boolean released;
+                synchronized (s.applyLock) {
+                    if (core.running && gen != core.generation) return; // the new gamepad thread zeroes what is pending
+                    released = zeroSlot(s);
+                }
+                if (!released) continue;
+                held.remove(s);
+                core.logInternal("info", "Virtual gamepad " + s.n + " released: the Kinetic server stopped");
+            }
+            if (held.isEmpty()) return;
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                // keep trying: the robot may still be moving
+            }
+        }
+        for (Slot s : held) {
+            core.logInternal("warn", "Virtual gamepad " + s.n + " could not be released after the Kinetic server"
+                    + " stopped. If the robot is still moving, press STOP on the Driver Station.");
+        }
+    }
+
+    /** See {@link KineticCore#stopGamepads}. */
+    void stopGamepads() {
+        for (Slot s : slots) {
+            synchronized (s) {
+                if (s.enabled) {
+                    s.enabled = false;
+                    s.zeroPending = true;
+                }
+            }
+        }
+        core.broadcaster.broadcast(gamepadStatusJson(), false);
+    }
+}

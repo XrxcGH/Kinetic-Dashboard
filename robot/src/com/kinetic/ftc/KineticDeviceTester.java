@@ -130,7 +130,7 @@ public class KineticDeviceTester extends LinearOpMode {
             SIGN_STALLED = "current with no motion";
     static final String PAIR_OK = "ok", PAIR_DIVERGED = "diverged", PAIR_OPPOSITE = "opposite";
     static final String PAIR_TOPIC = "Tester/Pair/Result";
-    /** Every hwSet prop this OpMode takes, for the unknown-prop error (KineticCore lists the same in its own). */
+    /** Every hwSet prop this OpMode takes, for the unknown-prop error (ClientCommands lists the same in its own). */
     static final String PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
             + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot";
     /** The props that name a device. */

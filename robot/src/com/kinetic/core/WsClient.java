@@ -33,7 +33,7 @@ public final class WsClient {
     private final AtomicBoolean closed = new AtomicBoolean();
     volatile boolean synced; // set by the broadcaster once the initial state was queued
     final long connectedMs = System.currentTimeMillis();
-    int connLog; // 0 = not logged yet, 1 = "Dashboard connected" logged, 2 = closed (guarded by the core's connLogLock)
+    int connLog; // 0 = not logged yet, 1 = "Dashboard connected" logged, 2 = closed (guarded by connLogLock)
     long logFloor; // the last log line the initial sync replayed (broadcaster thread only)
     volatile long lastReceiveMs = System.currentTimeMillis();
     volatile long dropped;
@@ -220,7 +220,7 @@ public final class WsClient {
 
     private void deliver(byte[] payload) {
         String text = new String(payload, WsCodec.UTF8);
-        core.onClientMessage(this, text);
+        core.commands.onClientMessage(this, text);
     }
 
     private void closeSoon() {
@@ -246,7 +246,7 @@ public final class WsClient {
             }
             queue.clear();
             queue.add(CLOSE_TOKEN);
-            core.onClientClosed(this);
+            core.connections.onClientClosed(this);
         }
     }
 }

@@ -169,14 +169,14 @@ public class LogEndpointsTest {
             assertEquals(path, 404, r.status);
             assertFalse(path, r.body.contains("secret") || r.body.contains("line one"));
         }
-        assertTrue(KineticCore.safeLogName("Match 2.txt"));
-        assertFalse(KineticCore.safeLogName(""));
-        assertFalse(KineticCore.safeLogName(null));
-        assertFalse(KineticCore.safeLogName("a/b"));
-        assertFalse(KineticCore.safeLogName("a\\b"));
-        assertFalse(KineticCore.safeLogName("a..b"));
-        assertFalse(KineticCore.safeLogName("a\nb"));
-        assertFalse(KineticCore.safeLogName("a\u007Fb"));
+        assertTrue(LogFileRoutes.safeLogName("Match 2.txt"));
+        assertFalse(LogFileRoutes.safeLogName(""));
+        assertFalse(LogFileRoutes.safeLogName(null));
+        assertFalse(LogFileRoutes.safeLogName("a/b"));
+        assertFalse(LogFileRoutes.safeLogName("a\\b"));
+        assertFalse(LogFileRoutes.safeLogName("a..b"));
+        assertFalse(LogFileRoutes.safeLogName("a\nb"));
+        assertFalse(LogFileRoutes.safeLogName("a\u007Fb"));
     }
 
     @Test
@@ -199,7 +199,7 @@ public class LogEndpointsTest {
 
     @Test
     public void headSendsTheHeadersWithoutTheFile() throws Exception {
-        core.logMaxBytes = 10;
+        core.logRoutes.logMaxBytes = 10;
         for (String path : new String[] {"/api/logs/robot/full", "/api/logs/file/robotControllerLog.txt"}) {
             Response r = request("HEAD " + path + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
             assertEquals(path, 200, r.status);
@@ -210,14 +210,14 @@ public class LogEndpointsTest {
 
     @Test
     public void rcLogNames() {
-        assertTrue(KineticCore.isRcLogName("robotControllerLog.txt"));
-        assertTrue(KineticCore.isRcLogName("robotControllerLog-2026.txt"));
-        assertTrue(KineticCore.isRcLogName("robotControllerLog.txt.12"));
-        assertFalse(KineticCore.isRcLogName("robotControllerLog.txt."));
-        assertFalse(KineticCore.isRcLogName("robotControllerLog.txt.1a"));
-        assertFalse(KineticCore.isRcLogName("robotControllerLog.log"));
-        assertFalse(KineticCore.isRcLogName("RobotControllerLog.txt"));
-        assertFalse(KineticCore.isRcLogName("driverStationLog.txt"));
+        assertTrue(LogFileRoutes.isRcLogName("robotControllerLog.txt"));
+        assertTrue(LogFileRoutes.isRcLogName("robotControllerLog-2026.txt"));
+        assertTrue(LogFileRoutes.isRcLogName("robotControllerLog.txt.12"));
+        assertFalse(LogFileRoutes.isRcLogName("robotControllerLog.txt."));
+        assertFalse(LogFileRoutes.isRcLogName("robotControllerLog.txt.1a"));
+        assertFalse(LogFileRoutes.isRcLogName("robotControllerLog.log"));
+        assertFalse(LogFileRoutes.isRcLogName("RobotControllerLog.txt"));
+        assertFalse(LogFileRoutes.isRcLogName("driverStationLog.txt"));
     }
 
     @Test
@@ -247,7 +247,7 @@ public class LogEndpointsTest {
         assertEquals(text, whole.body);
         assertNull(whole.header("x-kinetic-truncated"));
 
-        core.logMaxBytes = 100;
+        core.logRoutes.logMaxBytes = 100;
         Response cut = get("/api/logs/robot/full");
         assertEquals(200, cut.status);
         assertEquals("1", cut.header("x-kinetic-truncated"));
@@ -271,7 +271,7 @@ public class LogEndpointsTest {
         while (sb.length() < 600 * 1024) sb.append("a robot log line that repeats\n");
         String text = sb.toString();
         write(rcLog, text);
-        core.logMaxBytes = 100; // the tail route keeps its own 512 KB
+        core.logRoutes.logMaxBytes = 100; // the tail route keeps its own 512 KB
         Response r = get("/api/logs/robot");
         assertEquals(200, r.status);
         assertNull(r.header("x-kinetic-truncated"));

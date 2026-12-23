@@ -1,5 +1,5 @@
 // Device Tester checks and servo setup (7a L5, MECHANISM-TOOLS-SPEC §4.8 (d), (e), (g), T28 robot side): the hwSet props
-// in protocol.ts, the robot library's KineticDeviceTester.java, and KineticCore's "hwSet needs prop" text list the same
+// in protocol.ts, the robot library's KineticDeviceTester.java, and ClientCommands' "hwSet needs prop" text list the same
 // props; the check limits, result texts, and topic agree; and the pair-nudge helpers. KineticDeviceTester is in ftc/,
 // which the library tests cannot load without the FTC SDK, so its constants are read from the source here.
 // Run: npm test
@@ -18,7 +18,7 @@ import {
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
 const tester = read('robot/src/com/kinetic/ftc/KineticDeviceTester.java');
-const core = read('robot/src/com/kinetic/core/KineticCore.java');
+const commands = read('robot/src/com/kinetic/core/ClientCommands.java');
 const protocol = read('app/shared/protocol.ts');
 
 /** The value after `NAME = ` in a Java constant declaration (several may share one statement). */
@@ -45,15 +45,15 @@ function hwSetProps() {
   return [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]);
 }
 
-test('protocol.ts, the Device Tester, and KineticCore list the same hwSet props', () => {
+test('protocol.ts, the Device Tester, and ClientCommands list the same hwSet props', () => {
   const union = hwSetProps();
   const testerProps = propList(concat(/static final String PROPS = ([\s\S]*?);/.exec(tester)[1]));
-  const coreText = concat(/"hwSet needs prop: ([\s\S]*?)\);/.exec(core)[0].replace(/\);$/, ''));
-  assert.ok(coreText.startsWith('hwSet needs prop: '), coreText);
-  const coreProps = propList(coreText.slice('hwSet needs prop: '.length));
+  const commandsText = concat(/"hwSet needs prop: ([\s\S]*?)\);/.exec(commands)[0].replace(/\);$/, ''));
+  assert.ok(commandsText.startsWith('hwSet needs prop: '), commandsText);
+  const commandsProps = propList(commandsText.slice('hwSet needs prop: '.length));
   const sorted = (a) => [...a].sort();
   assert.deepEqual(sorted(testerProps), sorted(union));
-  assert.deepEqual(sorted(coreProps), sorted(union));
+  assert.deepEqual(sorted(commandsProps), sorted(union));
   for (const p of ['signCheck', 'pairNudge', 'servoMin', 'servoMax', 'pwmLow', 'pwmHigh', 'pwmEnable', 'watch']) {
     assert.ok(union.includes(p), `HwSetCmd.prop has ${p}`);
     assert.match(tester, new RegExp(`"${p}"`), `the tester handles ${p}`);
