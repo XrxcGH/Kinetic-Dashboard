@@ -53,22 +53,22 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
 .wf-more-hint {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  bottom: 6px;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 16px);
-  padding: 3px 10px;
-  border: 1px solid var(--border-strong, var(--border));
-  border-radius: var(--radius-sm, 8px);
+  flex: none;
+  box-sizing: border-box;
+  height: var(--wf-more-h);
+  padding: 0 8px;
+  border-top: 1px solid var(--border-strong, var(--border));
   background: var(--panel-2);
   color: var(--text-2);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: calc(var(--wf-more-h) - 1px);
   text-align: center;
-  pointer-events: none;
+  white-space: nowrap;
+}
+@container (max-width: 230px) {
+  .wf-more-do {
+    display: none;
+  }
 }
 .sp-abs {
   position: absolute;
