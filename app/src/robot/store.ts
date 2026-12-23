@@ -43,7 +43,7 @@ import type { ConnStatus } from './connStatus';
 import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
 import { clearStopNotice, watchStop } from './stopNotice';
-import { isIdleState } from './opMode';
+import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -108,7 +108,7 @@ export interface RobotStore {
    */
   portAuto: boolean;
   status: ConnStatus;
-  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts); commands still go out. */
+  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts).  STOP still goes out, INIT and START do not. */
   notResponding: boolean;
   autoReconnect: boolean;
   lastError: string | null;
@@ -192,6 +192,7 @@ export interface RobotStore {
   tune(id: string, value: unknown): Promise<ResultMsg>;
   tuneSave(ids?: string[]): Promise<ResultMsg>;
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
+  /** STOP always goes out.  INIT and START are refused here while the robot is not responding. */
   opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
   clearLogs(): void;
   /** Sets competitionLocal (the app setting's mirror). */
@@ -1321,6 +1322,10 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     opMode(action, name) {
       const silent = get().notResponding;
+      if (silent && action !== 'stop') {
+        // It would wait in the dead link and move the robot when that comes back, with people near it.
+        return Promise.resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${action.toUpperCase()} was not sent` });
+      }
       const answer = get().request({ t: 'opmode', action, name }, 10000);
       if (action === 'stop') watchStop(answer, silent);
       return answer;

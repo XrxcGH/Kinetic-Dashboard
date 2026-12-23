@@ -306,7 +306,9 @@ const baseOpMode = useRobot.getState().opMode;
 if (typeof baseOpMode === 'function') {
   useRobot.setState({
     opMode: (action, name) => {
+      const notSent = action !== 'stop' && useRobot.getState().notResponding;
       const answer = baseOpMode(action, name);
+      if (notSent) return answer; // the store refused it: nothing is on its way
       if (action === 'stop') {
         stopsSent += 1;
         // Accepted: it ends an INIT or START sent before it, also one the robot then never reports.

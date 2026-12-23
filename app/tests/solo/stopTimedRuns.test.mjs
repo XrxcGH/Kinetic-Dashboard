@@ -24,7 +24,7 @@ const robotNow = () => performance.now() + AHEAD;
 
 before(async () => {
   D = await setupDom('stop-timed', [
-    `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
+    `export { OpModeRunner, OpModeQuick } from './src/components/OpModeRunner.tsx';`,
     `export { TimedAutoHost, StartIn5 } from './src/pages/testday/AutoCountdown.tsx';`,
     `export { OpModeButtons, LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export * as auto from './src/robot/autoStop.ts';`,
@@ -64,6 +64,13 @@ async function connect(first) {
     const st = M.useRobot.getState();
     st.connect('127.0.0.1', 8099);
     sock = FakeSocket.all[FakeSocket.all.length - 1];
+    // A robot that is there answers every ping (`silent`: it went silent).
+    const send = sock.send.bind(sock);
+    sock.send = (text) => {
+      send(text);
+      const m = sock.sent.at(-1);
+      if (m.t === 'ping') queueMicrotask(() => sock.silent || sock.readyState !== 1 || sock.deliver({ t: 'pong', id: m.id, ts: robotNow() }));
+    };
     sock.open();
     sock.deliver({ t: 'hello', protocol: 1, ts: robotNow(), features: { opmodeControl: true } });
     sock.deliver({ t: 'opmodes', list: [{ name: NAME, group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
@@ -236,6 +243,56 @@ for (const host of Object.keys(HOSTS)) {
 // ------------------------------------------------------------------------------------------------ a robot that is not responding
 
 const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: a robot that goes silent during the countdown cancels it, and START is not sent`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    sock.silent = true;
+    let said = false;
+    for (let i = 0; i < 25; i++) {
+      await inAct(() => wait(200));
+      said ||= /The robot is not responding\./.test(D.win.document.body.textContent);
+    }
+    assert.deepEqual(sock.of('opmode'), []);
+    assert.equal(said, true, 'and the view says why');
+  });
+}
+
+test('INIT, START, and Start in 5 s are off while the robot is not responding; STOP is on', async () => {
+  const op = { name: NAME, group: '', flavor: 'AUTONOMOUS' };
+  const cards = {
+    runner: HOSTS['Autos & Field'],
+    quick: () => M.createElement(M.OpModeQuick, { name: NAME }),
+    step: () => M.createElement(M.OpModeButtons, { op }),
+    panel: () => M.createElement(M.LivePanel),
+  };
+  for (const [name, el] of Object.entries(cards)) {
+    for (const st of ['STOPPED', 'INIT']) {
+      const sock = await connect(state(st, robotNow()));
+      const page = await D.mount(el());
+      pages.push(page);
+      const on = () => [...page.host.querySelectorAll('button')].filter((b) => /^(INIT|START|Start in 5 s)$/.test(b.textContent.trim()) && !b.disabled).length;
+      if (name !== 'panel' || st === 'INIT') assert.ok(on() > 0, `${name} ${st}: on while the robot answers`);
+      await inAct(() => M.useRobot.setState({ notResponding: true }));
+      assert.equal(on(), 0, `${name} ${st}`);
+      const off = [...page.host.querySelectorAll('button')].filter((b) => /^(INIT|START)$/.test(b.textContent.trim()));
+      assert.equal(off.every((b) => b.title === 'The robot is not responding'), true, `${name} ${st} says why`);
+      if (st === 'INIT') {
+        const stop = button(page, /^\s*STOP\s*$/);
+        assert.equal(stop.disabled, false, `${name}: STOP`);
+        await inAct(() => stop.click());
+        assert.equal(stops(sock).length, 1, `${name}: STOP goes out`);
+      }
+      pages.pop();
+      await page.unmount();
+      await inAct(() => M.useRobot.getState().disconnect());
+    }
+  }
+});
 
 test('Test Day: STOP can be pressed while START waits for its answer', async () => {
   for (const el of [M.createElement(M.OpModeButtons, { op: { name: NAME, group: '', flavor: 'AUTONOMOUS' } }), M.createElement(M.LivePanel)]) {

@@ -13,6 +13,8 @@ import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { OpModeInfo } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
+import { useNotResponding } from '../../robot/reach';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useCompetitionOff } from '../../robot/selectors';
 import { useSeasonTiming } from '../../lib/season';
 import { Icon } from '../../components/icons';
@@ -85,16 +87,17 @@ export function StartIn5({ op, small }: { op: Pick<OpModeInfo, 'name' | 'flavor'
   const st = useTimedAutoState(op.flavor);
   const run = useAutoRun((s) => s.run);
   const request = useAutoRun((s) => s.request);
+  const quiet = useNotResponding();
   const lastKey = useRef<string | null>(null);
   if (st === 'off' || st === 'hold') return null;
   return (
     <button
       type="button"
       className={`btn go op-keep${small ? ' small' : ''}`}
-      disabled={st !== 'ready' || !!run || !request}
+      disabled={st !== 'ready' || quiet || !!run || !request}
       onKeyDown={(e) => (lastKey.current = e.key)}
       onClick={(e) => request?.(op.name, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-      title={st === 'practice' ? 'Practice stopping once first, in the Live robot panel' : `Start ${op.name} after a ${TIMED_START_S} second countdown`}
+      title={quiet ? OFF_NOT_RESPONDING : st === 'practice' ? 'Practice stopping once first, in the Live robot panel' : `Start ${op.name} after a ${TIMED_START_S} second countdown`}
       data-testday-start-in
     >
       <Icon name="play" size={small ? 12 : 14} /> Start in {TIMED_START_S} s
@@ -269,6 +272,7 @@ export function TimedAutoHost() {
   function gate(name: string): string | null {
     const st = useRobot.getState();
     if (st.status !== 'connected') return 'The robot is not connected.';
+    if (st.notResponding) return `${OFF_NOT_RESPONDING}.`;
     if (getRunSettings().requireHold) return TIMED_HOLD_OFF;
     const os = st.opModeState;
     if (!os || os.name !== name || os.state !== 'INIT') return `${name} is no longer in INIT. Press INIT again.`;

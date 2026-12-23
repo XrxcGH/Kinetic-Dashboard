@@ -17,6 +17,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { DRIVE_TUNING_OPMODE, type DriveTestKind } from '@shared/protocol';
 import { useRobot, robotRequestsBlocked, isReplaying } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { testSession, useTestSession } from '../robot/testSession';
 import { TestControls } from '../tuning/TestControls';
 import { useGamepadRemote } from '../tuning/useGamepadRemote';
@@ -184,10 +186,11 @@ function GateCard({ gate }: { gate: DriveGate }) {
 function GateActions({ gate, busy, onInit }: { gate: DriveGate; busy: string; onInit(): void }) {
   // The app setting can be turned off in Settings; a robot that announced competition mode is turned back on there.
   const competitionSetting = useRobot((s) => robotRequestsBlocked(s));
+  const quiet = useNotResponding();
   const buttons: ReactNode[] = [];
   if (gate.canInit) {
     buttons.push(
-      <button key="init" type="button" className="btn primary small" disabled={!!busy} onClick={onInit} title={`INIT "${DRIVE_TUNING_OPMODE}" on the robot`}>
+      <button key="init" type="button" className="btn primary small" disabled={quiet || !!busy} onClick={onInit} title={quiet ? OFF_NOT_RESPONDING : `INIT "${DRIVE_TUNING_OPMODE}" on the robot`}>
         <LineIcon className="dt-ic" d={LINE_ICONS.power} size={14} />
         {busy === 'init' ? 'Starting INIT…' : 'INIT Drive Tuning'}
       </button>,

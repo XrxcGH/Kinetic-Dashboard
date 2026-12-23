@@ -25,6 +25,8 @@ import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
 import { robotRequestsBlocked, useRobot, useTopicValue } from '../robot/store';
 import { useCompetitionOff } from '../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { askConfirm } from '../components/Modal';
 import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
@@ -1607,6 +1609,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const diag = useRobot((s) => !!s.hello?.features.diag);
   const competitionOff = useCompetitionOff();
   const rawFault = useTopicValue(DIAG_TOPICS.testerFault);
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const [lastHeld, setLastHeld] = useState<string | null>(null);
   const faultId = useId();
@@ -1679,8 +1682,8 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             <button
               className={`btn primary ${busy ? 'busy' : ''}`}
               onClick={startTester}
-              disabled={!canSend || !has || !!busy || otherRunning}
-              title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}
+              disabled={!canSend || quiet || !has || !!busy || otherRunning}
+              title={quiet ? OFF_NOT_RESPONDING : `INIT and START "${DEVICE_TESTER_OPMODE}"`}
             >
               <Icon name="play" size={15} /> Start Device Tester
             </button>

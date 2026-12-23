@@ -19,7 +19,8 @@ import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type C
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
-import { opModeButtonTitles } from '../robot/opMode';
+import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
@@ -93,6 +94,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const noLibrary = useRobot((s) => s.noLibrary);
   const connected = status === 'connected';
+  const quiet = useNotResponding();
   // Competition mode keeps Kinetic off the robot on purpose: say so instead of "connect" (Connect is disabled).
   const competition = useCompetitionOffKind();
 
@@ -123,10 +125,11 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   };
 
   const selectedInfo = opModes.find((o) => o.name === selected);
-  const canInit = connected && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
-  const canStart = connected && controlOn !== false && state === 'INIT';
+  const canInit = connected && !quiet && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
+  const canStart = connected && !quiet && controlOn !== false && state === 'INIT';
   const titles = opModeButtonTitles({
     connected,
+    notResponding: quiet,
     competition: !!competition,
     controlOn,
     state,
@@ -142,6 +145,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
         : noLibrary
           ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
           : 'Connect to the robot to run OpModes.'
+    : quiet
+      ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
       : state === 'RUNNING'
@@ -212,7 +217,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
     },
   ];
-  const whyTone = !connected || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
+  const whyTone = !connected || quiet || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
 
   return (
     <>
@@ -237,7 +242,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           onSelect={setSelected}
           onInit={(name) => {
             setSelected(name);
-            if (connected && controlOn !== false && state !== 'RUNNING') void doInit(name);
+            if (connected && !quiet && controlOn !== false && state !== 'RUNNING') void doInit(name);
           }}
         />
       </section>

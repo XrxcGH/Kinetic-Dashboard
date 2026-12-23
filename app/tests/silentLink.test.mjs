@@ -479,6 +479,29 @@ async function back(first) {
   last().say(first);
 }
 
+test('INIT and START are not sent while the robot is not responding, and say why; STOP is', async () => {
+  connect();
+  last().say(op('INIT', clock));
+  await run(3000);
+  robot.freeze();
+  void st().opMode('init', AUTO).catch(() => undefined); // before the silence is known: it went out
+  await run(3000);
+  assert.equal(st().notResponding, true);
+  for (const action of ['init', 'start']) {
+    const r = await atOnce(st().opMode(action, AUTO));
+    assert.equal(r?.ok, false);
+    assert.match(r.error, /not responding.*not sent/);
+  }
+  void M.sendStop();
+  assert.deepEqual([sentOn(sockets[0], 'init'), sentOn(sockets[0], 'start'), sentOn(sockets[0], 'stop')], [1, 0, 1]);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(robot.starts, ['init'], 'nothing pressed in the silence arrives later');
+  void st().opMode('start').catch(() => undefined);
+  await run(200);
+  assert.deepEqual(robot.starts, ['init', 'start'], 'on again once the robot answers');
+});
+
 test('Esc while the robot is not responding sends STOP, also when the last state it sent was STOPPED', async () => {
   connect();
   last().say(op('STOPPED', clock));
@@ -494,6 +517,19 @@ test('Esc while the robot is not responding sends STOP, also when the last state
   assert.equal(robot.stops, 1);
   esc();
   assert.equal(stopsSent(), 1, 'known idle again');
+});
+
+test('an INIT that was not sent does not count as one on its way', async () => {
+  connect();
+  last().say(op('STOPPED', clock));
+  await run(3000);
+  robot.freeze();
+  await run(3000);
+  await atOnce(st().opMode('init', AUTO));
+  robot.thaw();
+  await run(2500);
+  esc();
+  assert.equal(stopsSent(), 0);
 });
 
 test('AUTO ends while the robot is silent: one STOP at once, again after the reconnect while that run runs, none for a newer run', async () => {

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
 import { formatVolts } from '../../robot/format';
@@ -34,6 +35,7 @@ export function telemetryText(items: TelemetryItem[]): string {
 export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const quiet = useNotResponding();
   // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
   const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
@@ -55,12 +57,12 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         {op.flavor === 'AUTONOMOUS' ? 'Auto' : 'TeleOp'}: {op.name}
       </span>
       {!active && (
-        <button className={`btn small primary ${busy ? 'busy' : ''}`} disabled={!connected} onClick={() => run('init')}>
+        <button className={`btn small primary ${busy ? 'busy' : ''}`} disabled={!connected || quiet} onClick={() => run('init')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
           INIT
         </button>
       )}
       {active && state?.state === 'INIT' && (
-        <button className={`btn small go ${busy ? 'busy' : ''}`} onClick={() => run('start')}>
+        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
@@ -156,7 +158,7 @@ export function LivePanel() {
             </div>
             <div className="td-side-actions">
               {active?.state === 'INIT' && (
-                <button className={`btn go ${busy ? 'busy' : ''}`} onClick={() => act('start')}>
+                <button className={`btn go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
                   {!busy && <Icon name="play" size={14} />} START
                 </button>
               )}
