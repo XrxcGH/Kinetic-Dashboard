@@ -20,7 +20,7 @@ import { BIND_HELP } from '../../dashboard/slotHelp';
 import type { CoverageSummary } from '../../dashboard/slotCoverage';
 import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { NOT_RESPONDING, reachChecks, useNotResponding, useUnreachable } from '../../robot/reach';
+import { NOT_RESPONDING, PAGE_REFUSED, pageRefused, reachChecks, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isLocalHost } from '../../robot/competitionStatus';
 import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
@@ -206,6 +206,7 @@ export function nextStep(f: {
 }): NextStep {
   if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings > Network to practice with Kinetic.' };
   if (!f.live && f.noLibrary) return { kind: 'library', text: 'Add Kinetic to your robot code from Code & Deploy, then deploy.' };
+  if (!f.live && pageRefused()) return { kind: 'connect', text: PAGE_REFUSED };
   if (!f.live && f.host && isLocalHost(f.host)) return { kind: 'connect', text: 'Start the simulator on this laptop.' };
   if (!f.live && f.connecting && f.checks) return { kind: 'connect', text: f.checks };
   if (!f.live && f.connecting && f.host) return { kind: 'connect', text: `Connecting to ${f.host}…` };
