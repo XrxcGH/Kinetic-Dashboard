@@ -2,6 +2,7 @@
 // Fixtures: tests/fixtures/controlscan/TeamCode/src/main/java and src/main/kotlin (neutral class names; com/kinetic must be\n// skipped).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from './helpers/limits.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -244,7 +245,7 @@ test('scanSource: one huge statement stays fast, and one file gives at most SCAN
   const started = Date.now();
   const hits = scanSource(list, 'Table.kt');
   assert.equal(hits.length, 1, 'one line, one control, one mode');
-  assert.ok(Date.now() - started < 15000, `took ${Date.now() - started} ms`);
+  assert.ok(Date.now() - started < limitMs(15000), `took ${Date.now() - started} ms`);
 
   const lines = ['class Many { void loop() {'];
   for (let i = 0; i < 2500; i++) lines.push(`  if (gamepad1.a) { run${i}(); }`);

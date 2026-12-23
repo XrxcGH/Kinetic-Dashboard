@@ -5,6 +5,7 @@
 // Run: npm test   (node --test picks up tests/**/*.test.mjs)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from '../helpers/limits.mjs';
 import { readFileSync } from 'node:fs';
 import { checkText, RULES, DEFAULT_PROPER_NOUNS, formatFinding } from '../../scripts/copy-lint/rules.mjs';
 import { listText } from '../../src/lib/text.ts';
@@ -357,5 +358,5 @@ test('speed: 20,000 checks of mixed text run well under the 5 s lint budget', ()
   }
   const { user, system } = process.cpuUsage(t0);
   const ms = (user + system) / 1000;
-  assert.ok(ms < 4000, `${ms.toFixed(0)} ms of CPU time`);
+  assert.ok(ms < limitMs(4000), `${ms.toFixed(0)} ms of CPU time`);
 });
