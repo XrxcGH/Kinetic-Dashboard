@@ -1,6 +1,9 @@
 // What the field editor draws over the field: the live robot, the notes, the legends, and the readout at the pointer.
 import { AUTO_TOPICS } from '@shared/protocol';
-import { cornerAnchor, drawInfoBox, drawRobot, fieldRect, frameHeadingToPedro, fromFrame, type BoxRect, type Placer } from '../../field/fieldView';
+import { drawInfoBox } from '../../field/fieldText';
+import { cornerAnchor, fieldRect, frameHeadingToPedro, fromFrame } from '../../field/fieldView';
+import type { BoxRect, Placer } from '../../field/placer';
+import { drawRobot } from '../../field/robotDraw';
 import { currentPathfind, drawPathfindLive, pathfindTrail } from '../../field/pathfindDraw';
 import { pathfindText, plannedPath } from '../../field/pathfindLive';
 import { POSE_KIND_WORD } from '../../field/poseStyle';

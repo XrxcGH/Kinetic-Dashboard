@@ -18,7 +18,7 @@
 // is between 0 and 180 degrees, and its resolution is whole pixels.
 //
 // The label ink (`poiLabelInks`) is the POI color moved toward the theme's text color until it reads at 4.5:1 on the
-// panel color (field/fieldView.ts `readableInk`, passed in, since fieldView.ts cannot load in node), checked in the
+// panel color (field/fieldInk.ts `readableInk`, passed in), checked in the
 // light and dark themes.
 //
 // Node-importable: zustand and pure modules only, relative runtime imports with .ts, localStorage read only when present.
@@ -105,7 +105,7 @@ export const POI_LABEL_THEMES: Record<PoiTheme, { bg: string; ink: string }> = {
 /** WCAG AA for label text. */
 export const POI_LABEL_MIN_CONTRAST = 4.5;
 
-/** field/fieldView.ts `readableInk(color, bg, ink, min)`: `color` moved toward `ink` until it reads on `bg`. */
+/** field/fieldInk.ts `readableInk(color, bg, ink, min)`: `color` moved toward `ink` until it reads on `bg`. */
 export type ReadableInk = (color: string, bg: string, ink: string, min?: number) => string;
 
 export interface PoiLabelInk {

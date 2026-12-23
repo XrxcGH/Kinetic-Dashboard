@@ -1,4 +1,4 @@
-// Field colors as inputs and the shared scene (task T9a).  field/fieldView.ts, routeDraw.ts,
+// Field colors as inputs and the shared scene (task T9a).  The field drawing files, routeDraw.ts,
 // fieldScene.ts, and the Field widget draw on a DOM canvas and cannot be loaded under node --test, so this test reads
 // their source: no live-theme read is left on the scene path (the extended grep of section 8.3), and every caller
 // passes its colors.  That the drawing did not change is checked in a browser: scripts/ui-audit/field-parity.mjs
@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = (rel) => readFileSync(join(here, '..', 'src', rel), 'utf8').replace(/\r\n/g, '\n');
-const VIEW = src('field/fieldView.ts');
+/** The field's geometry, label layout, and drawing helpers. */
+const VIEW_FILES = ['fieldView', 'labelCands', 'placer', 'fieldInk', 'fieldText', 'fieldDraw', 'robotDraw', 'targetLegend', 'overlayDraw'];
+const VIEW = VIEW_FILES.map((f) => src(`field/${f}.ts`)).join('\n');
 const ROUTE = src('field/routeDraw.ts');
 const SCENE = src('field/fieldScene.ts');
 const WIDGET = ['FieldWidget.tsx', 'fieldFrame.ts', 'fieldRobots.ts', 'fieldMarks.ts', 'fieldReadout.ts', 'fieldTopics.ts'].map((f) => src(`widgets/special/${f}`)).join('\n');
@@ -28,7 +30,7 @@ function fn(text, name) {
 
 test('no live-theme read on the scene path (extended grep, R6)', () => {
   for (const [name, text] of [
-    ['fieldView.ts', VIEW],
+    ...VIEW_FILES.map((f) => [`${f}.ts`, src(`field/${f}.ts`)]),
     ['routeDraw.ts', ROUTE],
     ['fieldScene.ts', SCENE],
   ]) {
@@ -38,11 +40,11 @@ test('no live-theme read on the scene path (extended grep, R6)', () => {
   }
   assert.equal(count(ROUTE, 'document.'), 0, 'routeDraw.ts never touches the document');
   assert.equal(count(SCENE, 'document.'), 0, 'fieldScene.ts never touches the document');
-  // fieldView.ts: the theme only in speedColor (live trails and the Auto Builder); the text-size cache watches font
+  // the field drawing files: the theme only in speedColor (live trails and the Auto Builder); the text-size cache watches font
   // loading (document.fonts), which is not a color
   const speed = fn(VIEW, 'speedColor');
   const rest = VIEW.replace(speed, '').replace(/document\.fonts/g, '');
-  assert.equal(count(rest, 'document.'), 0, 'fieldView.ts reads the document only in speedColor (and the font-load state)');
+  assert.equal(count(rest, 'document.'), 0, 'the field drawing files read the document only in speedColor (and the font-load state)');
   assert.match(speed, /document\.documentElement\.dataset\.theme/);
 });
 

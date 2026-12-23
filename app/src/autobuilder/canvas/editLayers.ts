@@ -1,7 +1,8 @@
 // The editing layers draw over the field's labels. This file registers their shapes with the label placer first, so the
 // field labels keep off them, and holds the geometry that the registration and the drawing share.
 import type { KRobotConfig } from '@shared/protocol';
-import { frameHeadingToPedro, fromFrame, toScreen, type Placer } from '../../field/fieldView';
+import { frameHeadingToPedro, fromFrame, toScreen } from '../../field/fieldView';
+import type { Placer } from '../../field/placer';
 import { asFieldFrame, type RoutePlanView } from '../../field/routePlan';
 import { collisionStretches, footprintCorners } from '../math/collision';
 import { flipPose, toPedro } from '../math/frames';

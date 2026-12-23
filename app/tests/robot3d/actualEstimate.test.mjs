@@ -138,7 +138,7 @@ test('fieldPosePair: the actual pose in the drawn list and the first other pose 
 });
 
 test('the 2D field: the estimate drawn see-through and dashed, the actual pose solid, the legend under the field, and the error everywhere', () => {
-  const view = read('src/field/fieldView.ts');
+  const view = read('src/field/robotDraw.ts');
   assert.match(view, /estimate\?: boolean;/);
   assert.match(view, /if \(st\.estimate\) ctx\.globalAlpha = base \* ESTIMATE_OPACITY;/);
   assert.match(view, /ctx\.setLineDash\(st\.dash \?\? \(ESTIMATE_DASH as number\[\]\)\)/);

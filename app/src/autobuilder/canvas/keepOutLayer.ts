@@ -1,6 +1,9 @@
 // The no-go areas on the field editor: their shapes and names, and the handles of the selected one.
 import type { KKeepOut } from '@shared/protocol';
-import { anchorCands, chipBox, drawChipText, fitText, LABEL_MIN_PX, putCand, readableInk, type BoxRect, type Placer } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from '../../field/fieldText';
+import { anchorCands, putCand } from '../../field/labelCands';
+import type { BoxRect, Placer } from '../../field/placer';
 import { uiFont, withAlpha } from '../../lib/canvas';
 import { shapePolygon } from '../math/collision';
 import { keepOutHandles, type KeepOutHandle } from '../math/editor';

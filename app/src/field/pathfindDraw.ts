@@ -5,7 +5,10 @@
 // meaning, never color alone: the planned path is dashed, the trail solid, the goal a ring with a label.
 import { onRobotMessage, useRobot } from '../robot/store';
 import { getTrail } from '../robot/poseTrail';
-import { aroundCands, chipBox, drawChipText, LABEL_MIN_PX, toScreen, type Placer, type View } from './fieldView';
+import { chipBox, drawChipText, LABEL_MIN_PX } from './fieldText';
+import { toScreen, type View } from './fieldView';
+import { aroundCands } from './labelCands';
+import type { Placer } from './placer';
 import { uiFont, withAlpha, type Palette } from '../lib/canvas';
 import {
   PATHFIND_POSE_TOPIC, PATHFIND_TOPICS, pathfindFrame, pathfindGoalLabel, pathfindText, readPathfindLive, trailSince, type PathfindLive,

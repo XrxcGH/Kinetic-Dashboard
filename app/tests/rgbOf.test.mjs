@@ -1,35 +1,11 @@
-// Unit tests for rgbOf in src/field/fieldView.ts: the color parser behind readableInk
+// Unit tests for rgbOf in src/field/fieldInk.ts: the color parser behind readableInk
 // accepts #rgb, #rgba, #rrggbb, and #rrggbbaa (FieldDraw and FTC Dashboard drawings send #rrggbbaa), plus rgb() and
-// rgba(), and gives null for anything else.  fieldView.ts draws on a DOM canvas and imports extensionless modules, so it
-// cannot be loaded under node --test: the self-contained function is taken from the file's text, its types stripped
-// (node:module stripTypeScriptTypes), and run.  The hex forms agree with canvasOps.ts parseCanvasColor.
+// rgba(), and gives null for anything else.  The hex forms agree with canvasOps.ts parseCanvasColor.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseCanvasColor } from '../src/field/canvasOps.ts';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const VIEW = readFileSync(join(here, '..', 'src', 'field', 'fieldView.ts'), 'utf8').replace(/\r\n/g, '\n');
-
-/** A top-level function of fieldView.ts (from its signature to the closing brace at column 0), as TypeScript text. */
-function fnText(name) {
-  let at = VIEW.indexOf(`export function ${name}(`);
-  if (at < 0) at = VIEW.indexOf(`\nfunction ${name}(`) + 1;
-  assert.ok(at > 0, `fieldView.ts has ${name}`);
-  return VIEW.slice(at, VIEW.indexOf('\n}\n', at) + 2).replace(/^export /, '');
-}
-
-/** The named functions of fieldView.ts run together (with `prelude` first); returns the last one. */
-function load(names, prelude = '') {
-  const src = prelude + names.map(fnText).join('\n');
-  return new Function(`${stripTypeScriptTypes(src)}\nreturn ${names[names.length - 1]};`)();
-}
-
-const rgbOf = load(['rgbOf']);
+import { readableInk, rgbOf } from '../src/field/fieldInk.ts';
 
 test('#rrggbbaa and #rgba parse to the color, the alpha dropped', () => {
   assert.deepEqual(rgbOf('#4caf507a'), [0x4c, 0xaf, 0x50]);
@@ -66,7 +42,6 @@ test('the hex forms agree with parseCanvasColor (the FTC Dashboard canvas parser
 });
 
 test('readableInk keeps a #rrggbbaa drawing color (moved toward the text color for contrast), not the text color', () => {
-  const readableInk = load(['rgbOf', 'luminance', 'readableInk'], 'const readableCache = new Map();\n');
   // a dark green with an alpha on a white chip: already 4.5:1 or close, so it stays green, never plain black
   const out = readableInk('#1b5e2080', '#ffffff', '#000000');
   assert.notEqual(out, '#000000');

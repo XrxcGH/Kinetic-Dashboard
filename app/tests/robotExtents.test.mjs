@@ -248,14 +248,14 @@ test('legality: app settings with extents, and a centered meta size as before', 
 
 // ------------------------------------------------------------------------------------------------ drawing call sites
 
-// fieldView.ts and the Field widget's files draw on a DOM canvas and cannot be loaded under node --test (see fieldScene.test.mjs),
+// robotDraw.ts and the Field widget's files draw on a DOM canvas and cannot be loaded under node --test (see fieldScene.test.mjs),
 // so their source is read: drawRobot takes its marks from robotMarksAt, and every robot box of the live Field passes
 // the footprint's center with the pose point (not a precomputed box center).
 const { readFileSync } = await import('node:fs');
 const srcText = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 test('drawRobot draws the box from robotMarksAt and the dot and arrow from the pose point', () => {
-  const view = srcText('field/fieldView.ts');
+  const view = srcText('field/robotDraw.ts');
   const body = view.slice(view.indexOf('export function drawRobot('), view.indexOf('\n}\n', view.indexOf('export function drawRobot(')));
   assert.match(body, /const marks = robotMarksAt\(x, y, h, st\);/);
   assert.match(body, /const \[sx, sy\] = toScreen\(v, x, y\);/);

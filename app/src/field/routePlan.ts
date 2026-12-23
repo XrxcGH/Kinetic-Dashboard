@@ -152,7 +152,7 @@ export function boxCenterAt(x: number, y: number, h: number, center: XY | undefi
 
 /**
  * The four corners of a robot box at pose (x, y, h), in the same frame: front-left, front-right, rear-right, rear-left
- * (left = the robot's +y).  The order and the math of fieldView's drawRobot, around the box center.
+ * (left = the robot's +y).  The order and the math of robotDraw's drawRobot, around the box center.
  */
 export function footprintCornersAt(x: number, y: number, h: number, fp: RobotFootprint): XY[] {
   const [bx, by] = boxCenterAt(x, y, h, fp.center);
@@ -170,7 +170,7 @@ export function footprintReach(fp: RobotFootprint): number {
   return Math.hypot(Math.max(e.front, e.rear), Math.max(e.left, e.right));
 }
 
-/** What fieldView's drawRobot draws for a robot box, in the frame of its pose (see robotMarksAt). */
+/** What robotDraw's drawRobot draws for a robot box, in the frame of its pose (see robotMarksAt). */
 export interface RobotMarks {
   /** The box center. */
   box: XY;

@@ -13,7 +13,9 @@
 // - Double-clicking a path of an open auto opens that path.
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KPath, type KPoint, type KProject } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { drawField, drawOp, Placer } from '../../field/fieldView';
+import { drawField } from '../../field/fieldDraw';
+import { drawOp } from '../../field/overlayDraw';
+import { Placer } from '../../field/placer';
 import { PATHFIND_TOPICS } from '../../field/pathfindLive';
 import { fieldPreset } from '../../field/presets';
 import { parseRoutePlan, type RoutePlanView } from '../../field/routePlan';

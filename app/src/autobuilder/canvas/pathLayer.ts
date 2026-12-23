@@ -1,6 +1,9 @@
 // The open path on the field editor (curve, zones, robots, handles, and markers) and the other paths of its folder.
 import type { KPath } from '@shared/protocol';
-import { aroundInto, chipBox, drawChipText, fitText, LABEL_MIN_PX, toScreen, type Placer } from '../../field/fieldView';
+import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from '../../field/fieldText';
+import { toScreen } from '../../field/fieldView';
+import { aroundInto } from '../../field/labelCands';
+import type { Placer } from '../../field/placer';
 import { monoFont, uiFont, withAlpha } from '../../lib/canvas';
 import { collisionStretches } from '../math/collision';
 import { toPedro } from '../math/frames';

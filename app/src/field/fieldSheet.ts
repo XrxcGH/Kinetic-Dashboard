@@ -26,7 +26,8 @@ import {
   COLUMN_W, contactSheetLayout, FIELD_PANEL, layoutRouteSheet, LEGEND_INSET, LEGEND_SCALE, longDate, routeSheetInput, sheetFont, sheetKeepOutScene, type RouteSheetItem,
   type RouteSheetLayout, type RouteSheetOptions, type SheetKeepOuts, type SheetMeasure,
 } from './fieldSheetLayout';
-import { drawRobot, type Frame, type Rotation } from './fieldView';
+import type { Frame, Rotation } from './fieldView';
+import { drawRobot } from './robotDraw';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from './presets';
 import { clockGlyph, diamondPath, drawLegend, flagGlyph, pinPath, routeColors, starPath, type LegendKind, type RouteColors, type RouteDrawInput } from './routeDraw';
 import type { PoseSource, RoutePlanView } from './routePlan';

@@ -21,7 +21,12 @@ import { Modal } from '../../components/Modal';
 import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from '../../field/presets';
-import { aroundCands, chipBox, drawChipText, drawField, drawOp, fromFrame, frameHeadingToPedro, makeView, Placer, toScreen } from '../../field/fieldView';
+import { drawField } from '../../field/fieldDraw';
+import { chipBox, drawChipText } from '../../field/fieldText';
+import { fromFrame, frameHeadingToPedro, makeView, toScreen } from '../../field/fieldView';
+import { aroundCands } from '../../field/labelCands';
+import { drawOp } from '../../field/overlayDraw';
+import { Placer } from '../../field/placer';
 import {
   FMAP_FRAME_CONFIRMED,
   JAVA_TAG_LIBRARY_CLASS,

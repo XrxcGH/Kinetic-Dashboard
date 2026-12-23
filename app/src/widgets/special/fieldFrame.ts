@@ -2,7 +2,10 @@
 // (fieldRobots.ts and fieldMarks.ts), with every label in one layout.
 import type { DashCanvasOp, FieldOp, FieldOverlay } from '@shared/protocol';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
-import { drawCanvasOps, LABEL_MIN_PX, type Frame, type Placer, type View } from '../../field/fieldView';
+import { LABEL_MIN_PX } from '../../field/fieldText';
+import type { Frame, View } from '../../field/fieldView';
+import { drawCanvasOps } from '../../field/overlayDraw';
+import type { Placer } from '../../field/placer';
 import { currentPathfind, drawPathfindLive, pathfindTrail } from '../../field/pathfindDraw';
 import { PATHFIND_PATH_TOPIC, pathfindText, plannedPath } from '../../field/pathfindLive';
 import type { PedroPose } from '../../field/poseStyle';

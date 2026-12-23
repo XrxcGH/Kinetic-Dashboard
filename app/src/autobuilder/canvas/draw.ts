@@ -4,7 +4,9 @@
 // a legend with numbers for the speed colors).
 import type { KRobotConfig } from '@shared/protocol';
 import { cssVar, seriesColors } from '../../lib/theme';
-import { fitText, speedColor, type BoxRect } from '../../field/fieldView';
+import { speedColor } from '../../field/fieldInk';
+import { fitText } from '../../field/fieldText';
+import type { BoxRect } from '../../field/placer';
 import { diamondPath } from '../../field/routeDraw';
 import { monoFont, uiFont, withAlpha, type Palette } from '../../lib/canvas';
 import { footprintCorners } from '../math/collision';

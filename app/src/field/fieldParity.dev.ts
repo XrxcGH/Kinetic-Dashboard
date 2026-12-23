@@ -14,7 +14,7 @@ import { palette } from '../lib/canvas';
 import { exportPalette } from '../lib/exportPalette';
 import { cssVar, SERIES_COLORS, useTheme } from '../lib/theme';
 import { drawFieldScene, makeFramePlacer, sceneView, SMALL_FIELD, LABEL_FIELD, type FieldScene, type SceneColors } from './fieldScene';
-import type { PlacedBox } from './fieldView';
+import type { PlacedBox } from './placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from './presets';
 import { routeColors } from './routeDraw';
 import { parseRoutePlan } from './routePlan';

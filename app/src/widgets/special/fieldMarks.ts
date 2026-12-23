@@ -1,9 +1,11 @@
 // What stands still on the live field: the markers, the reference point, the target poses, the measure tool, and the boxes
 // (info, tool tip, and legend).
-import {
-  aroundCands, chipBox, cornerAnchor, drawChipText, drawInfoBox, drawTargetLegend, drawTargetPose, fieldRect, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroVectorToFrame, readableInk, tileName,
-  toFrame, toScreen,
-} from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { chipBox, drawChipText, drawInfoBox, LABEL_MIN_PX } from '../../field/fieldText';
+import { cornerAnchor, fieldRect, frameHeadingToPedro, fromFrame, pedroVectorToFrame, tileName, toFrame, toScreen } from '../../field/fieldView';
+import { aroundCands } from '../../field/labelCands';
+import { drawTargetPose } from '../../field/robotDraw';
+import { drawTargetLegend } from '../../field/targetLegend';
 import { LABEL_FIELD } from '../../field/fieldScene';
 import { drawLegend, type LegendKind, type RouteHit } from '../../field/routeDraw';
 import type { PoseSource } from '../../field/routePlan';

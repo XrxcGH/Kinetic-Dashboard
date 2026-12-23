@@ -2,7 +2,7 @@
 // Placer per frame, and the flush order keeps them under the editing layers.
 //
 // The canvas code draws on a DOM canvas and cannot be loaded under node --test (the controller's constructor uses
-// TypeScript parameter properties, and field/fieldView.ts imports extensionless modules), so this test reads the
+// TypeScript parameter properties, and the field's drawing files import extensionless modules), so this test reads the
 // source and checks the order of the calls in each drawing function.  The UI audit checks the result on screen
 // (npm run audit:ui --pages autobuilder: no canvas-label-crowded "LOAD", no HIVE label on marks or lines).
 // Run: npm test.
@@ -51,8 +51,8 @@ function inOrder(text, snippets, what) {
 
 const count = (text, s) => text.split(s).length - 1;
 
-test('the editor keeps one deferred Placer (imported from field/fieldView) and resets it every frame', () => {
-  assert.match(SRC, /import \{[^}]*\bPlacer\b[^}]*\} from '\.\.\/\.\.\/field\/fieldView';/);
+test('the editor keeps one deferred Placer (imported from field/placer) and resets it every frame', () => {
+  assert.match(SRC, /import \{[^}]*\bPlacer\b[^}]*\} from '\.\.\/\.\.\/field\/placer';/);
   assert.doesNotMatch(SRC, /import \{[^}]*\bPlacer\b[^}]*\} from '\.\.\/\.\.\/field\/routeDraw';/);
   assert.equal(count([SRC, LAYERS, KEEP_OUTS, PATHS, AUTO, HUD].join('\n'), 'new Placer('), 1, 'one placer for the whole editor, not one per frame or per layer');
   assert.match(SRC, /private readonly placer = new Placer\(1, 1, \{ deferred: true \}\);/);

@@ -8,7 +8,8 @@
 // ops in Pedro inches (the drawing frame), from a pose in either field frame (pedro or ftc).  drawEnvelopeOutline paints
 // those ops on a canvas through the helpers the caller passes (the view's toScreen, the frame's label layout, and the
 // chip drawing), so this file imports only the pure frame helpers at run time.
-import type { BoxRect, Cands, Placer } from './fieldView';
+import type { Cands } from './labelCands';
+import type { BoxRect, Placer } from './placer';
 import { footprintCornersAt, frameHeadingToPedro, framePointToPedro, type FieldFrame, type XY } from './routePlan.ts';
 
 /** How far the extensions reach past the bumpers on each side (in; 0 = nothing). EnvelopeResult.sides. */
@@ -85,17 +86,17 @@ export function envelopeOutlineOps(input: EnvelopeOutlineInput): EnvelopeDrawOp[
   ];
 }
 
-/** What drawEnvelopeOutline needs from the caller's canvas code (fieldView's helpers, bound to the widget's view). */
+/** What drawEnvelopeOutline needs from the caller's canvas code (the field's drawing helpers, bound to the widget's view). */
 export interface EnvelopeDrawKit {
   /** Pedro inches to canvas px (fieldView toScreen with the widget's view). */
   toScreen(x: number, y: number): readonly [number, number];
   /** The frame's label layout: the outline and the badge are registered, and the words are queued as a label. */
   placer: Pick<Placer, 'path' | 'block' | 'label'>;
-  /** A chip's size for a text (fieldView chipBox with the widget's chip font). */
+  /** A chip's size for a text (fieldText chipBox with the widget's chip font). */
   measure(text: string): { w: number; h: number; text: BoxRect };
-  /** Top-left corners for a w x h label around a circle (fieldView aroundCands with the placer). */
+  /** Top-left corners for a w x h label around a circle (labelCands aroundCands with the placer). */
   around(cx: number, cy: number, r: number, w: number, h: number): Cands;
-  /** Draws the words on their chip (fieldView drawChipText). */
+  /** Draws the words on their chip (fieldText drawChipText). */
   chip(text: string, box: BoxRect): void;
   /** Called after the badge's "!" is drawn, with its center (the UI audit's text registry). */
   onText?(text: string, x: number, y: number): void;
