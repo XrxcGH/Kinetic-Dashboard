@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { CommandResult, ProjectInfo } from '../../shared/ipc';
 import { LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
 import { plural } from '../../shared/plural';
+import { leftoversText, libLeftovers } from '../lib/libLeftovers';
 import { appInfo } from './settings';
 import { gitInfo } from './git';
 import { absPath, errText, exists, isDir, LIB, PRODUCT, readTextSafe } from './util';
@@ -63,6 +64,8 @@ export async function installLib(dirArg: unknown): Promise<CommandResult> {
     const copied: string[] = [];
     await copyTree(src, libJavaDir(dir), copied);
     lines.push(`Copied ${plural(copied.length, 'file')} to ${libJavaDir(dir)}`);
+    const leftovers = await libLeftovers(src, libJavaDir(dir));
+    if (leftovers.length) lines.push(leftoversText(leftovers));
     if (exists(gradleSrc)) {
       await fsp.copyFile(gradleSrc, path.join(dir, 'TeamCode', LIB_GRADLE));
       lines.push(`Copied ${LIB_GRADLE} to TeamCode/`);
