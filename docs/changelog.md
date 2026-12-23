@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.17
 
 - **Laptop gamepad**: when the robot has a library older than 1.9.14, Kinetic says that it can keep driving after the connection ends, what to do, and how to update. The message stays until you close it. Updating only the app does not fix this: update the robot library too.
 - **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
@@ -100,7 +100,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Kinetic**: **Restart now**, an update, or Command+Q on a Mac always ends the running copy. It could stay in the background with no window.
 - **Tunables**: clicking into a box and leaving it without a change no longer overwrites a newer value from another laptop.
 - **Drive Tuning**: ramp and feedforward results ignore the samples recorded after the power stops. Those samples could make **kS** and **kV** wrong, so run the forward ramp again if you tuned with an earlier version. The plotted line now matches the saved result.
-- **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
+- **STOP**: **INIT** and **START** are off while the robot is not responding, which Kinetic notices after about 2.5 s. One pressed before that could still arrive late. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
 - **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
 - **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
 - **STOP**: if the connection drops while a **Start in 5 s** START is on its way, Kinetic stops that run after reconnecting. When no answer came, Kinetic says the robot did not confirm the command, not that it failed.
