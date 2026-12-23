@@ -68,17 +68,6 @@
     transform: none;
   }
 }
-/* Kept for older references. */
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes kf-spin-in {
   from {
     opacity: 0;
@@ -149,11 +138,6 @@
   100% {
     clip-path: inset(0 0 0 0);
     opacity: 0.35;
-  }
-}
-@keyframes kf-shimmer {
-  to {
-    transform: translateX(100%);
   }
 }
 
@@ -250,8 +234,5 @@
     animation: none !important;
     clip-path: none;
     opacity: 0.45;
-  }
-  .skeleton::after {
-    display: none;
   }
 }

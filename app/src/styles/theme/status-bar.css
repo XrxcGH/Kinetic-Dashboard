@@ -2,8 +2,8 @@
 
 /* StatusBar fits itself to the width by levels (useFitLevel), like the connection bar: every column is at least
    as wide as its content, so a bar that does not fit overflows (and the next level drops a detail) instead of
-   cutting text.  The middle stays centered while the sides have room.  Only the last levels (.statusbar-tight)
-   let the middle shorten; the very last one also shortens the fault chip to "Fault". */
+   cutting text.  The middle stays centered while the sides have room.  The very last
+   level shortens the fault chip to "Fault". */
 .statusbar {
   height: var(--status-h);
   flex: none;
@@ -25,20 +25,6 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.statusbar-text {
-  white-space: nowrap;
-}
-.statusbar-tight {
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-}
-.statusbar-tight .statusbar-center {
-  overflow: hidden;
-}
-.statusbar-tight .statusbar-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .statusbar-conn {
   font-weight: 600;
@@ -83,16 +69,6 @@
 }
 .statusbar-key {
   color: var(--muted);
-}
-/* The reading keeps one width as the digits change (so the bar does not jitter or need a new fit). */
-.statusbar-latency {
-  display: inline-block;
-  min-width: 6ch;
-  text-align: right;
-}
-.statusbar-sep {
-  color: var(--muted);
-  flex: none;
 }
 /* "Team 12345" in the middle: the middle's text color, digits of one width, never shortened (a fit level drops it). */
 .statusbar-team {

@@ -14,7 +14,7 @@
               .split, .scroll (overflow auto), .spacer (flex: 1)
      cards    .panel (12 px radius, 20 px padding, resting shadow; change the padding with --panel-pad),
               .panel-title (heading inside a panel), .panel-head (purple header bar as the first child of a .panel),
-              .card (the panel look without padding, clips its children) > .card-head (purple title bar)
+              .card (the panel look without padding, clips its children)
      buttons  .btn (36 px) + .primary (Iris) | .go (green) | .stop (red) | .warn (amber) | .ghost | .small (28 px) |
               .icon (square) | .busy (spinner, blocks clicks; not .op-stop) | .block (full width)
      inputs   .input, .select, .textarea (+ .small for 28 px), .checkbox (label wrapping an input), .slider,
@@ -31,15 +31,15 @@
               .menu > .menu-title / .menu-item(.focus, .danger) / .menu-sep (use <PopupMenu/>),
               .toast-stack > .toast (use notify() from components/toast.tsx)
      states   .empty (friendly empty state: optional .empty-icon, .empty-title, .empty-hint, .empty-actions),
-              .nodata (muted "no data" centered in its box), .skeleton (shimmer placeholder), .spinner (the
-              small Kinetic loader for buttons and inline spots; .lg is its 24 px size for large buttons only;
+              .nodata (muted "no data" centered in its box), .spinner (the small Kinetic loader for
+              buttons and inline spots; .lg is its 24 px size for large buttons only;
               waiting, empty, and loading states use <KineticLoader/> from components/brand/KineticMark.tsx)
 
    MOTION (durations come from tokens that collapse under prefers-reduced-motion; see theme/motion.css)
      enter    .fade-in, .slide-up (fade + 8 px rise), .slide-down, .pop-in (fade + scale), .page-anim (page entrance)
      lists    .stagger > * (children rise in with a small per-child delay, first 12 children)
      state    .pulse (soft breathing opacity), .flash (brief accent highlight; change the element's key to replay),
-              .shake (error nudge), .btn.busy, .skeleton, <span className="spinner" />
+              .shake (error nudge), .btn.busy, <span className="spinner" />
      Buttons, inputs, tabs, nav items, menu items, switches, modals, menus, and toasts already animate.
      Animate only transform, opacity, color, and box-shadow (and clip-path for the small loader's draw-in).  Never
      CSS-animate things that update at 50 Hz (graphs, canvases, live numbers).  .dot.ok pulses (live).
@@ -52,7 +52,7 @@
      color     Never rely on color alone: pair green / red / amber with a symbol or a word
                (✓ OK, ✕ Failed, ! Warning, On / Off, Running / Stopped).
      focus     Every interactive element shows var(--focus-ring) on :focus-visible (global).  On purple bars
-               (.card-head, .panel-head, tab strips) use var(--focus-ring-head) instead.  Icon-only buttons need
+               (.panel-head, tab strips) use var(--focus-ring-head) instead.  Icon-only buttons need
                aria-label; toasts and the status bar are aria-live="polite"; tie labels to inputs.
      type      14 px body text, 13 px in dense tables and buttons, 11 px minimum for captions, line-height >= 1.4,
                tabular numbers (.mono / .num-big) for live values.  UI scale (90-150 %) is CSS zoom.

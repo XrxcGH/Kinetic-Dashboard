@@ -147,9 +147,6 @@
   gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
-.dt-field-window {
-  flex: 0 1 130px;
-}
 .dt-graph {
   margin: 0;
   min-width: 0;

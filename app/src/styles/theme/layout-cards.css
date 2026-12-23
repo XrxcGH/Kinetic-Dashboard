@@ -92,8 +92,7 @@
   box-shadow: var(--shadow-1);
   overflow: hidden;
 }
-/* Purple title bars: .card-head inside a .card, .panel-head as the first child of a padded .panel. */
-.card-head,
+/* Purple title bar: .panel-head as the first child of a padded .panel. */
 .panel-head {
   display: flex;
   align-items: center;
@@ -111,25 +110,22 @@
   padding: 0 var(--space-4);
   border-radius: max(0px, var(--radius) - 1px) max(0px, var(--radius) - 1px) 0 0;
 }
-:where(.card-head, .panel-head) :where(h2, h3, h4) {
+:where(.panel-head) :where(h2, h3, h4) {
   font-family: var(--font-ui);
   font-size: inherit;
   font-weight: inherit;
   letter-spacing: 0;
 }
-:where(.card-head, .panel-head) .btn.ghost {
+:where(.panel-head) .btn.ghost {
   color: inherit;
 }
 /* (0,3,0): these must beat the generic .btn.ghost hover and .btn:focus-visible rules in buttons.css, wherever they sit,
    so a button in a purple bar never gets the pale --panel-hover fill or the --focus-ring that vanishes on Iris. */
-.card-head .btn.ghost:where(:hover:not(:disabled)),
 .panel-head .btn.ghost:where(:hover:not(:disabled)) {
   background: var(--card-head-hover);
   border-color: transparent;
 }
-.card-head :focus-visible,
 .panel-head :focus-visible,
-.card-head .btn:focus-visible,
 .panel-head .btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-head);
