@@ -20,6 +20,7 @@ import {
   ensureUnlocked,
   importTabsJson,
   layoutWidgetCount,
+  parseLayoutJson,
   moveWidgetsToTab,
   pasteWidgets,
   removeWidgetsAnimated,
@@ -44,6 +45,7 @@ import { useTitleBarContribution } from '../shell/titlebar/titlebarStore';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
+import { elasticImport } from '../dashboard/layoutFiles';
 import {
   currentLayoutLoadedUntouched,
   fittingWidgets,
@@ -418,8 +420,11 @@ export default function DashboardPage() {
     try {
       const f = await openTextFile([{ name: 'Tab or layout JSON', extensions: ['json'] }]);
       if (!f) return;
-      const n = importTabsJson(f.text);
-      notify(`Imported ${plural(n, 'tab')}.`, 'ok');
+      // An Elastic layout's tabs come in as Kinetic tabs (dashboard/elastic.ts).
+      const elastic = elasticImport(parseLayoutJson(f.text));
+      const n = importTabsJson(elastic ? JSON.stringify(elastic.layout) : f.text);
+      const held = elastic?.placeholders.length ?? 0;
+      notify(`Imported ${plural(n, 'tab')}.${held ? ` ${plural(held, 'card')} ${held === 1 ? 'has' : 'have'} no Kinetic widget yet.` : ''}`, 'ok');
     } catch (e) {
       notifyError('Import failed', e);
     }

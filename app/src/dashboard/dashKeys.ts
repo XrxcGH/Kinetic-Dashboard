@@ -20,7 +20,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: 'Ctrl+N', what: 'Start a new, blank layout' },
   { keys: 'Ctrl+S', what: 'Save the layout now (it also saves by itself)' },
   { keys: 'Ctrl+Shift+S', what: 'Save a copy of the layout as a JSON file' },
-  { keys: 'Ctrl+O', what: 'Open a layout JSON file from this laptop' },
+  { keys: 'Ctrl+O', what: 'Open a Kinetic or Elastic layout JSON file from this laptop' },
   { keys: 'Ctrl+D', what: 'Download the layout stored on the robot' },
   { keys: 'Ctrl+C', what: 'Copy the selected widgets' },
   { keys: 'Ctrl+V', what: 'Paste widgets (on any tab)' },

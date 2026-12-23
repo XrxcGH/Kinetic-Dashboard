@@ -24,6 +24,7 @@ import {
   writeLayoutAutoRecord,
 } from '../../dashboard/layoutStore';
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
+import { elasticImport } from '../../dashboard/layoutFiles';
 import { noteLayoutFrom } from '../../dashboard/widgetFactory';
 import { Card, IC, Icon, Row, Toggle } from './blocks';
 
@@ -95,7 +96,9 @@ function LayoutsCard() {
     try {
       const f = await openTextFile([{ name: 'Layout JSON', extensions: ['json'] }]);
       if (!f) return;
-      const layout = validateLayout(parseLayoutJson(f.text));
+      const data = parseLayoutJson(f.text);
+      // An Elastic layout is stored as the Kinetic layout it becomes (dashboard/elastic.ts).
+      const layout = validateLayout(elasticImport(data)?.layout ?? data);
       const base = baseName(f.name).replace(/\.json$/i, '');
       const name = await askText({ title: 'Add a layout from a file', label: 'Save it as', initial: base, okLabel: 'Add layout', validate: validName });
       if (!name) return;

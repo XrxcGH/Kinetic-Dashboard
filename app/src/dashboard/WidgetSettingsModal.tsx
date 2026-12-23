@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
+import { IMPORTED_WIDGET_TYPE } from './elastic';
 import { LIST_LAYOUT_TYPE, findWidget, minCellsOf, resizeWidget, updateWidget, useGridSize, useLayout, useLayoutLocked } from './layoutStore';
 import { useDefaultUpdatePeriod } from './widgetEnv';
 import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widgetFactory';
@@ -379,7 +380,13 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
           <Settings config={draft.config} setConfig={(patch) => setDraft((d) => (d ? { ...d, config: { ...d.config, ...patch } } : d))} />
         </div>
       )}
-      {!isList && !def && <p className="hint">This widget type is not installed, so only the title and size can be changed.</p>}
+      {!isList && !def && (
+        <p className="hint">
+          {draft.type === IMPORTED_WIDGET_TYPE
+            ? 'Kinetic has no widget for this imported card yet, so only the title and size can be changed.'
+            : 'This widget type is not installed, so only the title and size can be changed.'}
+        </p>
+      )}
 
       {isList && (
         <div className="ws-own">
