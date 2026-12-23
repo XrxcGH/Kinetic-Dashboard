@@ -332,6 +332,22 @@
     display: none;
   }
 }
+/* Narrower still (three columns with the side menu open): the buttons get a row of their own under the title. */
+@container autos-field (max-width: 500px) {
+  .panel-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 7px;
+  }
+  .sp-panel-title {
+    flex: 1 1 60%;
+  }
+  .sp-panel-actions {
+    margin-left: -6px;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+  }
+}
 .rs-autos > .rs-autos-route {
   grid-area: route;
 }
