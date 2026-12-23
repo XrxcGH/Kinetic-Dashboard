@@ -25,7 +25,8 @@
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
 //              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent.  During a "Start in
 //              5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
-//              Station's STOP button flashes on ESC_STOP_EVENT.
+//              Station's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
+//              Esc stopped, unless the page's own text says so.
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
 import type { OpModeStateMsg } from '@shared/protocol';
@@ -33,7 +34,9 @@ import { isEscPress, type EscKey } from '@shared/escKey';
 import { onRobotMessage, robotNowMs, useRobot } from './store';
 import { sendStop } from './stopOpMode';
 import { isIdleOpMode, isIdleState } from './opMode';
+import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
+import { useNav } from '../lib/nav';
 import { getSeasonTiming, secondsWords } from '../lib/season';
 import { migrateAutoStopSetting, peekAutoStopAuto } from '../lib/appSettings';
 import { usePracticeClock } from '../practice/clockStore';
@@ -254,6 +257,36 @@ export function tickAutoStop(now: number = performance.now()): void {
 
 /** The page saw this press of Esc (until its release). */
 let escSeen = false;
+/** The page's own text says that this press of Esc ended the OpMode. */
+let escSaid = false;
+
+/** For a page that says itself that Esc ended the OpMode (tuning/escStop.ts): no notice for this press. */
+export function sayEscStop(): void {
+  escSaid = true;
+}
+
+function escAction(): 'stop' | 'notice' | 'none' {
+  const r = useRobot.getState();
+  return escStopAction({
+    source: r.source,
+    connected: r.status === 'connected',
+    state: r.notResponding ? null : currentState(r),
+    sentAgoMs: sentAgo(),
+    startPending: unreported > 0,
+    lostWhileActive,
+  });
+}
+
+/** Whether Esc sends STOP now (hook), for the hint of a field that Esc also clears. */
+export function useEscStops(): boolean {
+  return useRobot(() => escAction() === 'stop');
+}
+
+/** Sends the STOP of an Esc press, and names the OpMode it stopped where no STOP button flashes. */
+async function sendEscStop(): Promise<void> {
+  const name = activeOpModeName(currentState(useRobot.getState()));
+  if ((await sendStop()) && name && !escSaid && useNav.getState().page !== 'driver') notify(`Esc stopped ${name}.`, 'info');
+}
 
 /**
  * The Esc listener (App.tsx, capture phase; TitleBar calls it for Esc pressed inside a robot web page).  Never prevents
@@ -262,25 +295,18 @@ let escSeen = false;
 export function onEscStop(e: EscKey): void {
   if (!isEscPress(e) || e.repeat) return;
   escSeen = true;
-  const r = useRobot.getState();
-  const action = escStopAction({
-    source: r.source,
-    connected: r.status === 'connected',
-    state: r.notResponding ? null : currentState(r),
-    sentAgoMs: sentAgo(),
-    startPending: unreported > 0,
-    lostWhileActive,
-  });
+  escSaid = false;
+  const action = escAction();
   if (action === 'none') return;
   if (claims > 0 && action === 'stop') {
     // A "Start in 5 s" run answers Esc itself, after this listener: send STOP here only when it did not.
     const before = stopsSent;
     setTimeout(() => {
-      if (stopsSent === before) void sendStop();
+      if (stopsSent === before) void sendEscStop();
     }, 0);
   } else {
     // sendStop sends STOP, or (not connected) shows "Not connected to the robot. Use the Driver Station to stop the robot."
-    void sendStop();
+    void sendEscStop();
   }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent(ESC_STOP_EVENT));

@@ -16,6 +16,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Flywheels and rollers**: one that runs in reverse (a negative target) shows its error and **At speed** again, not **Off**. The **Flywheel tuner** counts its dips too.
 - **Missing data**: a card no longer offers **Use** with another mechanism's topic, such as the arm's target for a flywheel slider. The button always shows the topic's name, and the card takes its title, units, and range from the new topic.
 - **Trajectory**: a **Basket** opening with **Air drag** no longer recommends about 45 ticks/s. **Needed** says **Not reachable** when no speed works, also when the robot is too close for the ball to come down into the basket. **Calibrate from table** uses the same fix.
+- **Esc**: when it stops the robot from any page but **Drive Station**, a notice names the OpMode, such as **Esc stopped Drive.** While an OpMode may be running, the hint under a number or text card says **Esc stops the robot**, not **Esc cancels**.
 
 ## 1.9.15
 

@@ -38,6 +38,7 @@ import { WidgetState as BaseWidgetState } from '../../components/WidgetState';
 import { useRobot } from '../../robot/store';
 import { useOpModeRan } from '../../robot/opModeRan';
 import { useRobotLive } from '../../robot/selectors';
+import { useEscStops } from '../../robot/autoStop';
 import { isIdleOpMode } from '../../robot/opMode';
 import { aliasFor } from '../../dashboard/topicAlias';
 import { useOpenSettings, useWidgetEnv } from '../../dashboard/widgetEnv';
@@ -291,3 +292,12 @@ export function readableOn(color: string | undefined): string | undefined {
 
 // The scale's numbers and label geometry live in ticks.ts (pure, unit-tested); TickScale draws from them.
 export { SCALE_H, SCALE_H_TICKS, scaleWidth, tickLabel, tickLabels } from './ticks';
+
+/**
+ * What Enter and Esc do in a field that sends its value to the robot: Esc drops the draft, and also stops the robot
+ * while an OpMode may be running.  A narrow card keeps the part that matters.
+ */
+export function useEnterEscHint(width = Infinity): { text: string; stops: boolean } {
+  const stops = useEscStops();
+  return { stops, text: !stops ? 'Enter sends, Esc cancels' : width < 210 ? 'Esc stops the robot' : 'Enter sends, Esc stops the robot' };
+}

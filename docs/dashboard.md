@@ -223,4 +223,4 @@ Press **?** on the Dashboard for the full list (it is also in **Settings > Short
 | **Ctrl+S** / **Ctrl+Shift+S** | Save the layout now / save a copy as a JSON file |
 | **Ctrl+N** | Start a new, blank layout |
 | **Ctrl+O** / **Ctrl+D** | Open a layout file / download the layout stored on the robot |
-| **Esc** | Clear the selection |
+| **Esc** | Stop a running OpMode, and clear the selection |

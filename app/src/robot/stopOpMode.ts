@@ -32,17 +32,19 @@ export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown
   else notify(`The robot did not confirm ${action.toUpperCase()}: ${e instanceof Error && e.message ? e.message : 'no answer'}`, 'err');
 }
 
-/** Sends STOP.  Never throws: a failure or a missing connection is reported with a toast. */
-export async function sendStop(): Promise<void> {
+/** Sends STOP; true once the robot accepted it.  Never throws: a failure or a missing connection is reported with a toast. */
+export async function sendStop(): Promise<boolean> {
   const st = useRobot.getState();
   if (st.status !== 'connected') {
     notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err');
-    return;
+    return false;
   }
   try {
     const r = await st.opMode('stop');
     if (!r.ok) notifyStopFailed(r.error || 'the robot refused');
+    return r.ok;
   } catch (e) {
     notifyStopFailed(e);
+    return false;
   }
 }

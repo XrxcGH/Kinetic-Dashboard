@@ -2,6 +2,7 @@
 // Esc says that the OpMode ended too and what to press to go on.  Call these while handling the key: the robot reports
 // the end a moment later, so the OpMode is still the active one then.
 import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE } from '@shared/protocol';
+import { sayEscStop } from '../robot/autoStop';
 import { activeOpModeName } from '../robot/selectors';
 import { useRobot } from '../robot/store';
 import { CANCELLED_TEXT } from './runModel';
@@ -19,6 +20,7 @@ const CANCELLED_ESC = 'Canceled with Esc.';
 export function withEscNote(text: string): string {
   const s = useRobot.getState();
   const name = s.status === 'connected' && s.source === 'live' ? activeOpModeName(s.opModeState) : null;
+  if (name) sayEscStop();
   return name ? `${text} ${name} ended too: ${AGAIN[name] ?? 'INIT it again'} to go on.` : text;
 }
 
