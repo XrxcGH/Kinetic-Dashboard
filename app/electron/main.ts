@@ -13,11 +13,10 @@ import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
 import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
-import { unloadQuestion } from './lib/unloadQuestion';
 import { flushSettings, getSettings, setSettings } from './ipc/settings';
-import { hasUnsavedRecording, shutdownRecorder } from './ipc/storage';
+import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
-import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
+import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds, unload } from './ipc/window';
 import { getMainWindow, setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { GROUNDWORK_LINE, INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT, startupLogLine } from '../shared/names';
 import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
@@ -303,23 +302,11 @@ function createWindow() {
   // Not before the page is up: a slow start keeps the main thread busy and must not look frozen.
   if (!manyCopies) win.webContents.once('did-finish-load', () => answer.start());
   // The page blocks the unload (beforeunload) while the Code Editor has unsaved changes or a recording is only in
-  // memory: ask before closing or reloading.
-  win.webContents.on('will-prevent-unload', (ev) => {
-    if (!manyCopies) answer.stop(); // the main thread waits in this question, so it cannot answer a second start
-    const r = dialog.showMessageBoxSync(win, {
-      type: 'warning',
-      buttons: ['Leave without saving', 'Cancel'],
-      defaultId: 1,
-      cancelId: 1,
-      noLink: true,
-      title: PRODUCT,
-      ...unloadQuestion(hasUnsavedRecording(), process.platform === 'darwin'),
-    });
-    if (!manyCopies) answer.start();
-    if (r === 0) ev.preventDefault();
-    // Cancel ends a quit that may have been a Restart now: it must not relaunch on a later close.
-    else cancelPendingRelaunch();
-  });
+  // memory: it asks before closing or reloading (lib/unloadAsk.ts).
+  win.on('close', () => unload.starts('close'));
+  win.webContents.on('will-prevent-unload', (ev) => unload.prevented(ev));
+  win.webContents.on('did-navigate', () => unload.pageGone());
+  win.webContents.on('render-process-gone', () => unload.pageGone());
 
   // The app page never navigates away from itself.  A link in a rendered doc that slipped past the sanitizer would
   // otherwise load any site in this window, with the preload bridge (every IPC channel).  Reloads do not come here.
@@ -448,8 +435,10 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => unload.starts('quit'));
+
 // will-quit, not before-quit: before-quit comes before the windows close, and the Code Editor's unsaved-changes
-// question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
+// question (lib/unloadAsk.ts) can still cancel the quit then, which would leave Kinetic open with its builds
 // killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
 // recording file to be closed and the last settings to be written, then goes on.
 holdQuitFor(

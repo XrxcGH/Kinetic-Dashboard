@@ -1,4 +1,4 @@
-// The question before the window closes or reloads while something is not saved (main.ts, 'will-prevent-unload').
+// The question before the window closes or reloads while something is not saved (lib/unloadAsk.ts).
 // `recording`: a recording is only in memory ('recorder.setUnsaved'); otherwise the Code Editor has unsaved changes.
 export function unloadQuestion(recording: boolean, mac: boolean): { message: string; detail: string } {
   return recording

@@ -1,6 +1,6 @@
 // Desktop app: a recording that is only in memory (its file could not be written) is not lost without a question when
-// the window closes or reloads, or when Kinetic restarts itself.  The window's question is the main process's
-// (electron/lib/unloadQuestion.ts), which learns from recorder.setUnsaved what it is about.
+// the window closes or reloads, or when Kinetic restarts itself.  The main process words the window's question
+// (electron/lib/unloadQuestion.ts), and learns from recorder.setUnsaved what it is about.
 import { askConfirm } from '../components/Modal';
 import { isElectron, native } from '../lib/ipc';
 import { allowUnloadOnce, registerUnsavedAsk, unloadAllowed } from '../pages/editor/unsavedGuard';

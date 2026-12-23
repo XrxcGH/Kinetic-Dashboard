@@ -10,6 +10,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Robot library**: a power loss while the robot saves tuned values, the dashboard layout, or the port settings no longer loses them. Kinetic restores the last complete copy at the next start.
 - **Field** card: a target pose sent without a frame follows `Kinetic.setFieldFrame` again, also after `Kinetic.pose` named another frame for the same topic.
 - **Kinetic is open but not responding**: this message appears after about 5 seconds instead of 20 when you start Kinetic while an open Kinetic is frozen.
+- **STOP**: closing or reloading Kinetic with unsaved changes in the Code Editor, or with a recording that is only in memory, no longer freezes it while it asks. Values keep updating, the robot stays connected, and **Esc** and a **STOP** button in the question stop the OpMode. Before, STOP could not be sent until you answered.
 - **Enter in a dialog**: pressing Enter in **New tab**, in another dialog that asks for a name, or in a card's settings no longer opens the dialog again.
 - **Robot log**: a warning meant to appear once no longer repeats after many different errors.
 
