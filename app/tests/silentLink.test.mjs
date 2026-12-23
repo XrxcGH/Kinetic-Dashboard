@@ -54,10 +54,10 @@ class FakeWebSocket {
     if (robot.frozen) this.held.push(deliver);
     else deliver();
   }
-  open(ts = clock) {
+  open(ts = clock, more = {}) {
     this.readyState = 1;
     this.onopen?.();
-    this.say({ ...HELLO, ts });
+    this.say({ ...HELLO, ts, ...more });
   }
 }
 
@@ -787,6 +787,15 @@ test('a restart is seen although the new clock is already past the last time the
   clock += 600_000;
   last().open(60_000);
   assert.deepEqual(held(), NOTHING);
+});
+
+test('another robot at the same address starts with nothing from the first, also when it has been on for longer', async () => {
+  connectWithData();
+  last().onclose();
+  await run(1600);
+  last().open(clock + 1_000_000, { robot: { ...HELLO.robot, name: 'Robot B' } });
+  assert.deepEqual(held(), NOTHING);
+  assert.equal(st().hello.robot.name, 'Robot B');
 });
 
 test('another address clears everything in one step, also the last error; another port does with its hello', async () => {
