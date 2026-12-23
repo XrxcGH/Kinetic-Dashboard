@@ -8,13 +8,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DashIcon } from './icons';
 import { fitLayout, useLayout } from './layoutStore';
 import { openProjectLayout, readProjectLayout } from './layoutFiles';
-import { markOfferAnswered, offerAnswered, parseOfferRecord, PROJECT_LAYOUT_OFFER_KEY, projectLayoutDiffers } from './projectLayout';
+import { layoutDiffSummary, markOfferAnswered, offerAnswered, parseOfferRecord, PROJECT_LAYOUT_OFFER_KEY, projectLayoutDiffers } from './projectLayout';
 import type { DashboardLayout } from './types';
 import { dashTabId } from './TabBar';
 import { useTemplateProject } from '../lib/useTemplateProject';
 import { templateTitle } from '../lib/templateProject';
 import { readLS, writeLS } from '../lib/storage';
-import { listText, plural } from '../lib/text';
 
 function answeredFor(dir: string): boolean {
   return offerAnswered(parseOfferRecord(readLS(PROJECT_LAYOUT_OFFER_KEY)), dir);
@@ -57,9 +56,9 @@ export function ProjectLayoutOffer() {
   // Compared as replaceLayout would show it (widgets below today's minimum size enlarged), so a used layout matches.
   const fitted = useMemo(() => (offer ? fitLayout(offer.layout).layout : null), [offer]);
   const differs = useMemo(() => !!fitted && projectLayoutDiffers(fitted, current), [fitted, current]);
+  const summary = useMemo(() => (fitted && differs ? layoutDiffSummary(fitted, current) : ''), [fitted, differs, current]);
   if (!loaded || !offer || offer.dir !== dir || answered || !differs) return null;
 
-  const tabs = offer.layout.tabs.map((t) => t.name);
   const from = project ? `${templateTitle(project.template)}: ` : '';
   const answer = () => {
     // The card goes away: focus moves from its buttons to the selected tab instead of falling to the page.
@@ -86,7 +85,7 @@ export function ProjectLayoutOffer() {
         </div>
         <p>
           {from}
-          {plural(tabs.length, 'tab')} ({listText(tabs)}). Your tabs stay as they are until you choose.
+          {summary} Your tabs stay as they are until you choose.
         </p>
       </div>
       <div className="dash-project-offer-actions">

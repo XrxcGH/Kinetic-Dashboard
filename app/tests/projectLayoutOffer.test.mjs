@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   layoutContentKey,
+  layoutDiffSummary,
   markOfferAnswered,
   offerAnswered,
   parseOfferRecord,
@@ -92,6 +93,34 @@ test('the record keeps the 50 most recent projects', () => {
   assert.equal(rec.length, 50);
   assert.equal(offerAnswered(rec, '/robots/9'), false);
   assert.equal(offerAnswered(rec, '/robots/59'), true);
+});
+
+test('what a card writes while it is used does not make two layouts differ, nor does the order cards are saved in', () => {
+  const a = layout('t', [widget('w1', { config: { topic: 'A/B', markers: [1], history: [], stepA: 5 } }), widget('w2', { x: 4 })]);
+  const b = layout('u', [widget('w3', { x: 4 }), widget('w4', { config: { topic: 'A/B', markers: [], stepA: 9, stepPeriod: 2 } })]);
+  assert.equal(projectLayoutDiffers(a, b), false);
+  assert.equal(projectLayoutDiffers(a, layout('u', [widget('w4', { config: { topic: 'A/C' } }), widget('w3', { x: 4 })])), true);
+});
+
+test('layoutDiffSummary names the cards that differ', () => {
+  const tabs = (route, shots, extra = []) => ({
+    version: 1,
+    tabs: [
+      { id: '1', name: 'Route', widgets: [widget('r', { title: 'Route and alliance', w: route })] },
+      { id: '2', name: 'TeleOp', widgets: [widget('s', { title: 'Shots', w: shots }), widget('k', { title: 'Keep', x: 6 })] },
+      ...extra,
+    ],
+  });
+  assert.equal(layoutDiffSummary(tabs(2, 2), tabs(3, 3)), 'Same 2 tabs; 2 cards differ: Route (Route and alliance), TeleOp (Shots).');
+  assert.equal(layoutDiffSummary(tabs(2, 2), tabs(2, 3)), 'Same 2 tabs; 1 card differs: TeleOp (Shots).');
+  const pit = [{ id: '3', name: 'Pit', widgets: [] }];
+  assert.equal(layoutDiffSummary(tabs(2, 2, pit), tabs(2, 2)), 'Adds 1 tab (Pit).');
+  assert.equal(layoutDiffSummary(tabs(2, 2), tabs(2, 2, pit)), 'Leaves out 1 tab (Pit).');
+  const swapped = tabs(2, 2);
+  swapped.tabs.reverse();
+  assert.equal(layoutDiffSummary(swapped, tabs(2, 2)), 'Same 2 tabs; in another order.');
+  const many = (w) => layout('t', Array.from({ length: 8 }, (_, i) => widget(`c${i}`, { title: `Card ${i}`, x: i, w })));
+  assert.equal(layoutDiffSummary(many(1), many(2)), 'Same 1 tab; 8 cards differ: TeleOp (8).');
 });
 
 // ------------------------------------------------------------------------------------------------ wiring
