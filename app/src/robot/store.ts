@@ -42,7 +42,7 @@ import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
 import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
-import { clearLostNotice, clearStopNotice, showLostNotice, watchStop } from './stopNotice';
+import { clearLostNotice, noteOpModeState, showLostNotice, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
 
@@ -1060,7 +1060,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (kinetic) contact.message(h, now);
       handle(msg);
       // Nothing runs any more: a STOP that was never answered needs no one at the Driver Station.
-      if (msg.t === 'opmodeState' && isIdleState(msg)) clearStopNotice();
+      if (msg.t === 'opmodeState') noteOpModeState(isIdleState(msg), msg.ts);
       for (const l of listeners) {
         try {
           l(msg, now);
@@ -1365,7 +1365,12 @@ export const useRobot = create<RobotStore>((set, get) => {
     opMode(action, name) {
       const silent = get().notResponding;
       const answer = get().request({ t: 'opmode', action, name }, 10000);
-      if (action === 'stop') watchStop(answer, silent);
+      if (action === 'stop') {
+        watchStop(answer, silent, () => {
+          const { status, source, opModeState } = get();
+          return status === 'connected' && source === 'live' && !isIdleState(opModeState) ? opModeState : null;
+        });
+      }
       return answer;
     },
     clearLogs() {

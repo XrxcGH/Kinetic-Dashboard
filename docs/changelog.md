@@ -9,6 +9,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
 - **Updates**: quitting Kinetic no longer installs a downloaded update, so none starts between matches. An update installs only when you choose **Restart and update**; after **Later**, Kinetic asks again the next time it starts.
 - **Drive Tuning**: a sideways push without a measured forward push no longer records a strafe multiplier of 1. It says nothing until both are measured.
+- **STOP**: when the robot accepts STOP but the OpMode goes on, Kinetic says **STOP did not work** and names it. Messages about STOP no longer pile up.
+- **Practice Match**: a STOP that is refused or lost is sent again while that same run goes on.
 - **Auto tabs**: the tab stays open during **INIT**, so **START** and the auto choices stay in reach. It switches when the OpMode starts.
 
 ## 1.9.16

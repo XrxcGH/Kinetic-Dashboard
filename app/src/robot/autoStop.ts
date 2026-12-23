@@ -6,15 +6,15 @@
 //              robot clock decides; a backup timer from when Kinetic first saw the run covers a clock offset that is
 //              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
 //              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
-//              robot's messages drive the check too, because a minimized window's timers slow to one a minute.  Skipped
-//              for a replay, in competition mode (no connection), while a practice match runs (practice/matchRuntime.ts
-//              sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
+//              robot's messages drive the check too, because a minimized window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), while a
+//              practice match runs (practice/matchRuntime.ts sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
 //              claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP, retries, and message, so
 //              a timed run never gets two STOPs or two toasts).  When a claim or a practice match ends, the auto-stop
 //              waits HANDOVER_MS, so the STOP its owner just sent can take effect.
 //   Owed STOP  A timed run that lost the link, or whose page went away before the run ended, hands its STOP over with
-//              oweStop(): it goes out while that same run (its opModeState.ts) still runs, again when it did not end the
-//              run, also after a reconnect and with `autoStopAuto` off.  Any other run or state drops it.  A START that
+//              oweStop(), and so does a practice match after each STOP it sent: it goes out while that same run (its
+//              opModeState.ts) still runs, again when it did not end the run, also after a reconnect and with
+//              `autoStopAuto` off.  Any other run or state drops it.  A START that
 //              left just before the link went silent can reach the robot after the reconnect: when the link was lost
 //              before the run was reported, a run of that name that starts soon after counts as the same one.
 //   Esc        onEscStop, a capture-phase keydown listener App.tsx registers: Esc sends STOP unless the robot is known
@@ -23,8 +23,9 @@
 //              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
 //              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
-//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent.  During a "Start in
-//              5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
+//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
+//              Disconnect).  During a
+//              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
 //              Station's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
 //              Esc stopped, unless the page's own text says so.
 //
@@ -245,7 +246,7 @@ export function tickAutoStop(now: number = performance.now()): void {
       run.again = performance.now() + AUTO_STOP_RESEND_MS;
     });
   }
-  const watch = live && st?.state === 'RUNNING' && flavor === 'AUTONOMOUS';
+  const watch = live && st?.state === 'RUNNING' && (forced || flavor === 'AUTONOMOUS');
   if (watch && timer == null) {
     timer = setInterval(() => tickAutoStop(), TICK_MS);
     (timer as unknown as { unref?: () => void }).unref?.();
@@ -298,6 +299,8 @@ export function onEscStop(e: EscKey): void {
   escSaid = false;
   const action = escAction();
   if (action === 'none') return;
+  // Nobody tries to connect again (Disconnect): say it once, so a later Esc that only closes a dialog stays quiet.
+  if (action === 'notice' && useRobot.getState().status === 'disconnected') lostWhileActive = false;
   if (claims > 0 && action === 'stop') {
     // A "Start in 5 s" run answers Esc itself, after this listener: send STOP here only when it did not.
     const before = stopsSent;
@@ -345,7 +348,8 @@ if (typeof baseOpMode === 'function') {
         const before = starts;
         answer.then(
           (r) => {
-            if (r.ok && unreported <= before) unreported = 0;
+            if (!r.ok || unreported === 0 || unreported > before) return;
+            unreported = 0;
           },
           () => undefined,
         );
@@ -358,7 +362,8 @@ if (typeof baseOpMode === 'function') {
       // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
       answer.then(
         (r) => {
-          if (!r.ok && unreported === id) unreported = 0;
+          if (r.ok || unreported !== id) return;
+          unreported = 0;
         },
         () => undefined,
       );

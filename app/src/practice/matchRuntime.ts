@@ -11,6 +11,7 @@
 //            Follow the robot starts from a Dashboard tab still plays its sounds.
 //   Files    practice/soundFiles.ts registers how to read the team's own sound files.
 import { useRobot } from '../robot/store';
+import { oweStop } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';
 import { mainPoseTopic } from '../robot/poseRank';
 import { notePracticeMatch, practiceClockArmed, practiceClockNow, usePracticeClock } from './clockStore';
@@ -42,7 +43,11 @@ export function tickMatchGuard(): void {
   const step = guardStep(guard, clock, practiceClockNow(), robotSnap());
   guard = step.state;
   for (const a of step.actions) {
-    if (a.kind === 'stop') void sendStop();
+    if (a.kind === 'stop') {
+      const ts = useRobot.getState().opModeState?.ts ?? null;
+      // Refused, lost with the link, or without effect: robot/autoStop.ts sends it again while that same run goes on.
+      void sendStop().then(() => ts != null && oweStop(a.opMode, ts, true));
+    }
     notePracticeMatch(a.code, a.label, a.data);
   }
   syncGuardTimer();
