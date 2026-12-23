@@ -8,6 +8,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
+import { parseDecimal } from '../../lib/num';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
@@ -345,8 +346,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
             setText(e.target.value);
           }}
           onKeyDown={(e) => {
-            // An empty field is not 0 (Number('') is 0).
-            if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
+            if (e.key === 'Enter') void commit(parseDecimal(text));
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
             if (e.key === 'ArrowUp' && Number.isFinite(value)) {
               e.preventDefault();

@@ -14,6 +14,7 @@ import { useDefaultUpdatePeriod } from './widgetEnv';
 import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widgetFactory';
 import { DashIcon } from './icons';
 import { Modal } from '../components/Modal';
+import { NumberInput } from '../components/pickers';
 import { useRobot } from '../robot/store';
 import {
   carryRoles,
@@ -148,22 +149,12 @@ function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(
 
 // ------------------------------------------------------------------------------------------------ dialog
 
-/** One size field (W or H) in cells: at least 1 while typing; the store applies the minimum on Save. */
+/** One size field (W or H) in cells. */
 function CellInput({ letter, label, min, disabled, value, onChange }: CellInputProps) {
   return (
     <label className="row" style={{ gap: 4 }}>
       <span className="muted">{letter}</span>
-      <input
-        className="input"
-        type="number"
-        min={min}
-        max={40}
-        style={{ width: 70 }}
-        disabled={disabled}
-        value={value}
-        onChange={(e) => onChange(Math.max(1, parseInt(e.target.value, 10) || 1))}
-        aria-label={label}
-      />
+      <NumberInput className="input" min={min} max={40} step={1} width={70} disabled={disabled} value={value} onChange={(v) => onChange(Math.round(v))} ariaLabel={label} />
     </label>
   );
 }
