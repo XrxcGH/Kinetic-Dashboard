@@ -71,6 +71,24 @@ test('a countdown canceled with Esc does not claim that nothing was sent', async
   }
 });
 
+test('Practice stop with Esc says what to press while an OpMode ran, and only then', async () => {
+  const sock = D.connect();
+  const ui = await D.mount(M.createElement(M.PracticeStop, { compact: true }));
+  const drill = async (key) => {
+    await M.act(async () => ui.host.querySelector('.ps-start').click());
+    await M.act(async () => D.key(key));
+    return ui.host.querySelector('.ps-result').textContent;
+  };
+  await opMode(sock, 'Kinetic Device Tester', 'RUNNING');
+  assert.equal(await drill('Escape'), 'Stopped with Esc. You are ready. Kinetic Device Tester ended too: press Start Device Tester to go on.');
+  await M.act(async () => document.querySelector('.ro-close')?.click());
+  assert.equal(await drill(' '), 'Stopped with Space. You are ready.');
+  await M.act(async () => document.querySelector('.ro-close')?.click());
+  await opMode(sock, 'Kinetic Device Tester', 'STOPPED');
+  assert.equal(await drill('Escape'), 'Stopped with Esc. You are ready.');
+  await ui.unmount();
+});
+
 test('a gain change that the end of the OpMode cuts off is kept', async () => {
   const sock = D.connect();
   await opMode(sock, 'Kinetic Mechanism Tuning', 'INIT');
