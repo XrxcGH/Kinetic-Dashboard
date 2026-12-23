@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { electronProblem, ELECTRON_SUPPORT_ENDS, lockedElectron } from '../scripts/electron-support.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.dirname(APP);
@@ -170,6 +171,21 @@ test('release.yml: a dry run builds the dispatched branch and skips the tag chec
   assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, 4, 'every job checks out BUILD_REF');
   assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
   assert.match(job('publish'), /^\s+if: \$\{\{ !inputs\.dry_run \}\}/m);
+});
+
+test('release.yml: a release stops when its Electron is out of support', () => {
+  assert.match(job('test'), /node scripts\/electron-support\.mjs/);
+  assert.ok(ELECTRON_SUPPORT_ENDS[Number.parseInt(lockedElectron(), 10)], 'the shipped Electron major has a support date');
+  assert.equal(electronProblem('45.8.2', '2027-04-27'), null);
+  assert.match(electronProblem('45.8.2', '2027-04-28'), /out of support since 2027-04-27/);
+  assert.match(electronProblem('33.2.1', '2026-12-23'), /no support date/);
+});
+
+test('release.yml: the Mac update is offered only to macOS 13 and later (Darwin 22), which Electron needs', () => {
+  const mac = job('build-mac');
+  const at = mac.indexOf("echo 'minimumSystemVersion: 22.0.0' >> release/latest-mac.yml");
+  assert.ok(at > mac.lastIndexOf('npx electron-builder --mac'), 'after both builds write latest-mac.yml');
+  assert.ok(at < mac.indexOf('- name: Keep the build as a workflow artifact'));
 });
 
 test('ci.yml: app tests and the type check run on macOS too', () => {

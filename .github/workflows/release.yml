@@ -110,6 +110,10 @@ jobs:
         working-directory: app
         run: npm ci
 
+      - name: Check that Electron is still supported
+        working-directory: app
+        run: node scripts/electron-support.mjs
+
       - name: App unit tests
         working-directory: app
         run: npm test
@@ -247,6 +251,12 @@ jobs:
         run: |
           echo "::notice title=Mac build signed ad-hoc::There is no CSC_LINK secret, so the Mac app is signed ad-hoc and not notarized. Users press Open Anyway once (docs/getting-started.md)."
           npx electron-builder --mac --universal --publish never
+
+      - name: Offer the update only to Macs that can run it
+        # Electron needs macOS 13 (Darwin 22).  electron-updater compares this with the kernel version, so Kinetic on an
+        # older macOS stays on the version it has.
+        working-directory: app
+        run: echo 'minimumSystemVersion: 22.0.0' >> release/latest-mac.yml
 
       - name: Check the Mac files
         working-directory: app
