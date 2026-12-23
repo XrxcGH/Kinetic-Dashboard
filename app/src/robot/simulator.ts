@@ -56,6 +56,17 @@ function onStatus(next: SimulatorStatus) {
   if (next.error?.kind === 'stopped') notify(next.error.text, 'err');
 }
 
+/** Resolves once the simulator is off. */
+function simulatorOff(): Promise<void> {
+  return new Promise((resolve) => {
+    const un = useSimulator.subscribe((s) => {
+      if (s.state !== 'off') return;
+      un();
+      resolve();
+    });
+  });
+}
+
 /** Starts the simulator and connects to it.  A failure shows as a message. */
 export async function startSimulator(): Promise<void> {
   if (useRobot.getState().competitionLocal) {
@@ -66,7 +77,7 @@ export async function startSimulator(): Promise<void> {
     const s = await native.simulator.start();
     if (s.state === 'running' && s.port != null) {
       connectToSimulator(s.port);
-      notify('The simulator is running: a demo robot on this laptop. Stop it in Settings > Network.', 'ok');
+      notify('The simulator is running: a demo robot on this laptop. Stop it in Settings > Network.', 'ok', { closeWhen: simulatorOff() });
     } else if (s.error) {
       const java = s.error.kind === 'noJava';
       notify(s.error.text, 'err', java ? { action: { label: 'Get Java 17', onClick: () => openExternal(JAVA_URL) } } : {});

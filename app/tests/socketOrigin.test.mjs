@@ -45,6 +45,10 @@ setTimeout(() => app.exit(1), 45000);`,
     child?.kill();
     await exited;
     server.close();
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      /* Windows can hold the profile's files for longer than this; the system empties its temp folder */
+    }
   }
 });

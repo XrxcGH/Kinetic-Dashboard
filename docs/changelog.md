@@ -4,6 +4,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
+- **Dashboard**: a new install shows a short setup card: **I have robot code**, **I have no code yet**, or **I have no robot**. Its steps check themselves off as you do them.
 - **Auto Builder**: **Issues** warns when a mecanum path needs more than the wheels' top speed, such as a fast diagonal.
 - **Update Kinetic in this project**: names the files in com/kinetic that are not part of the new version, and says first that your team's changes to the library are replaced.
 - **Field**: the legend picks a corner that does not hide a name on the field.
@@ -22,11 +24,6 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Help**: search finds pages with all your words, in any order, with the best matches first. Hyphens do not matter.
 - **Season rules**: a season pack that names no field warns that the current field stays.
 - **Browser version**: **Settings** shows the Kinetic version, and pages say what needs the desktop app.
-
-### For 1.9.16
-
-- **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
-- **Dashboard**: a new install shows a short setup card: **I have robot code**, **I have no code yet**, or **I have no robot**. Its steps check themselves off as you do them.
 
 ## 1.9.14
 
