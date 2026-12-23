@@ -81,6 +81,7 @@ jobs:
 
   test-macos:
     runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
