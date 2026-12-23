@@ -536,13 +536,13 @@ export class FieldEditorController {
     placer.flush(); // first flush: the field chips, under every editing layer
 
     if (s.view.showKeepOuts) this.drawKeepOutHandles(ctx, m, C, scene);
-    if (m.pm) this.drawPath(ctx, m, m.pm, C, scene);
+    if (m.pm) this.drawPath(ctx, m, m.pm, C, scene, placer);
     else if (m.am) this.drawAuto(ctx, m, m.am, C, scene, placer);
 
     this.drawDrafts(ctx, m, C);
     this.drawLive(ctx, m, C);
     this.drawHud(ctx, m, C, scene, placer);
-    placer.flush(); // last flush: anything still queued (normally nothing)
+    placer.flush(); // last flush: the open path's marker names, and anything still queued
     this.scene = scene;
     this.updateCursor();
   }
@@ -583,6 +583,7 @@ export class FieldEditorController {
         const [x, y] = pm.scr(p.x, p.y);
         placer.block(x, y - 9, 8);
       }
+      for (const [x, y] of this.collisionBadges(pm)) placer.block(x, y, 9);
       // the robots drawPath draws: at the preview time, the start and end ghosts, and the rotation targets
       const traj = pm.traj;
       if (traj && s.view.showRobot) {
@@ -937,6 +938,18 @@ export class FieldEditorController {
     return out;
   }
 
+  /** Centers of the "!" badges of the open path's colliding stretches: 16 px left of travel, at the middle of each. */
+  private collisionBadges(pm: PathModel): [number, number][] {
+    return collisionStretches(pm.issues).map((st) => {
+      const mid = pointOnPath(pm.disp, (st.tStart + st.tEnd) / 2);
+      const [x, y] = pm.scr(mid.x, mid.y);
+      const a = (mid.headingDeg * Math.PI) / 180;
+      const [qx, qy] = pm.scr(mid.x + Math.cos(a), mid.y + Math.sin(a));
+      const L = Math.hypot(qx - x, qy - y) || 1;
+      return [x + (-(qy - y) / L) * 16, y + ((qx - x) / L) * 16];
+    });
+  }
+
   /** The start and end robot ghosts of the open path: which, waypoint index, rotation (deg). */
   private endGhosts(pm: PathModel): ['start' | 'end', number, number][] {
     const n = pm.disp.waypoints.length;
@@ -947,7 +960,7 @@ export class FieldEditorController {
     ];
   }
 
-  private drawPath(ctx: CanvasRenderingContext2D, m: Model, pm: PathModel, C: EditorColors, scene: HitScene) {
+  private drawPath(ctx: CanvasRenderingContext2D, m: Model, pm: PathModel, C: EditorColors, scene: HitScene, placer: Placer) {
     const { s, project } = m;
     const sel = s.selection;
     const disp = pm.disp;
@@ -1011,14 +1024,8 @@ export class FieldEditorController {
       ctx.setLineDash([7, 5]);
       ctx.stroke();
       ctx.restore();
-      const mid = posAt((st.tStart + st.tEnd) / 2);
-      const [bx, by] = scr(mid.x, mid.y);
-      const a = (mid.headingDeg * Math.PI) / 180;
-      // badge offset to the left of travel on screen
-      const [qx, qy] = scr(mid.x + Math.cos(a), mid.y + Math.sin(a));
-      const L = Math.hypot(qx - bx, qy - by) || 1;
-      alertBadge(ctx, bx + (-(qy - by) / L) * 16, by + ((qx - bx) / L) * 16, C);
     }
+    for (const [x, y] of this.collisionBadges(pm)) alertBadge(ctx, x, y, C);
 
     const robot = project.robot;
 
@@ -1167,7 +1174,24 @@ export class FieldEditorController {
       const item: HitItem = { kind: 'marker', index: i, end: false };
       drawPin(ctx, x, y, C.marker, { selected, hovered: isHov(item) }, C);
       scene.points.push({ item, x, y: y - 9, r: HIT_PX.marker, priority: PRIORITY.marker });
-      if (mk.name) haloText(ctx, fitText(ctx, mk.name, 140), x, y - 24, C.ink, C.halo, uiFont(10, 600));
+      if (!mk.name) return;
+      // the name, beside the pin and off the path (a chip, so a line it cannot avoid stays under it)
+      const font = uiFont(LABEL_MIN_PX, 600);
+      const text = fitText(ctx, mk.name, 140, font);
+      const chip = chipBox(ctx, font, text, 4, 1);
+      const cands = placer.list();
+      cands.length = aroundInto(cands, 0, x, y - 9, 9, chip.w, chip.h, 3);
+      placer.label({
+        prio: 60,
+        w: chip.w,
+        h: chip.h,
+        text: inkMargin(chip.text),
+        em: LABEL_MIN_PX,
+        group: 'ab:marker',
+        cands,
+        keep: true,
+        draw: (box) => drawChipText(ctx, text, box, { font, color: C.ink, bg: C.P.panel, border: withAlpha(C.marker, 0.6), padX: 4, padY: 1, radius: 4, src: 'ab:marker' }),
+      });
     });
 
   }

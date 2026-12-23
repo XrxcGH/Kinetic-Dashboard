@@ -1705,6 +1705,7 @@ button.ab-cmd-chev:hover {
 }
 .ab-import-converted > summary {
   width: fit-content;
+  line-height: 24px;
   color: var(--text-2);
   font-size: 12px;
   font-weight: 600;
