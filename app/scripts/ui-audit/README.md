@@ -144,8 +144,8 @@ built yet and exits; then there is nothing to run.
   the PNG export options ("Dialog: Export PNG"), and opens "Scan TeleOp source" when it is there (the desktop app
   with a project folder only, so a browser run skips it, with a note).
 - **PNG export dialogs elsewhere**: in the deep combinations, the Autos & Field page's Export PNG options dialog and
-  its "All routes…" dialog ("Dialog: Export all routes as PNG"), the Dashboard Field widget's Export PNG (a toolbar
-  button on a wide card, "More tools → Export PNG" on a small one), and the Auto Builder Location menu's
+  its "All routes…" dialog ("Dialog: Export all routes as PNG"), the Dashboard Field widget's Export PNG ("Tools →
+  Export PNG"; a card that always shows its tools has a button, or "More tools → Export PNG" when it is small), and the Auto Builder Location menu's
   "Export <file> as PNG…" ("Dialog: Export the open file as PNG") and "Export all autos as PNG…" ("Dialog: Export all
   autos as PNG"). The Autos & Field and Dashboard steps are skipped, with a note in the report, until that entry point
   exists in `src/`.

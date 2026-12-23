@@ -136,7 +136,7 @@ test('Setup reaches Run tests in at most five decisions with a detected project'
   assert.match(src, /onChange=\{\(v\) => edit\(\{ clearFloorIn: v \}\)\}/);
   // Next stays at the bottom, and the selectors the UI audit uses are kept
   assert.match(src, /<div className="dt-actions dt-actions-end" style=\{STICKY_NEXT\}>/);
-  assert.match(src, /position: 'sticky',\s+bottom: 0,/);
+  assert.match(src, /position: 'sticky',\s+bottom: 'calc\(-1 \* var\(--page-pad\)\)',/, 'at the page\'s edge, not above its padding');
   for (const sel of ['data-step-body="setup"', 'data-setup-continue', 'data-directions-unread', 'data-pedro2-setup', 'data-pedro2-mass', '<FirmwareHandoff firmware={firmware} />']) assert.ok(src.includes(sel), sel);
 });
 

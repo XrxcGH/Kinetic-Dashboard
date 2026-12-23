@@ -160,7 +160,7 @@ export const chooserGroupWidget: WidgetDefinition<ChooserGroupConfig> = {
   description: 'Every chooser (route, alliance, and so on) as buttons or a dropdown, like an auto selector.',
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 3, h: 2 },
-  icon: '🔀',
+  icon: 'dropdown',
   defaultConfig: (topic) => ({ topics: topic && topic.kind === 'chooser' ? [topic.name] : null }),
   fit: (t) => (t.kind === 'chooser' ? 6 : 0),
   component: ChooserGroupWidget,

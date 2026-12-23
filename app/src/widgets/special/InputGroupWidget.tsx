@@ -531,7 +531,7 @@ export const inputGroup: WidgetDefinition<InputGroupConfig> = {
   name: 'Robot inputs',
   category: 'Inputs',
   description: "The robot's buttons, toggles, and numbers in one card: press, flip, or slide them. Setpoint tunables can join as sliders.",
-  icon: '🕹️',
+  icon: 'sliders',
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 3, h: 2 },
   defaultConfig: (t) => ({ kinds: [...INPUT_KINDS], topics: t && t.writable && inputKindOf(t) ? [t.name] : null }),

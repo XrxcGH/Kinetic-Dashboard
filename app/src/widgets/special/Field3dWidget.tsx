@@ -532,7 +532,7 @@ export const field3dWidget: WidgetDefinition<Field3dWidgetConfig> = {
   name: FIELD3D_WIDGET_TEXT.name,
   category: 'Field & Vision',
   description: FIELD3D_WIDGET_TEXT.description,
-  icon: '🧊',
+  icon: 'box',
   defaultSize: { w: 6, h: 5 },
   minSize: { w: 5, h: 4 },
   bodyPadding: 0,

@@ -84,8 +84,8 @@ export interface FieldConfig {
    */
   hiddenOverlays?: string[];
   /**
-   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'edit' (behind one
-   * Edit chip; the default tabs and new cards, NEW_FIELD_TOOLS), 'always' (also for saved layouts without the key),
+   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'edit' (in the menu of
+   * one Tools button; the default tabs and new cards, NEW_FIELD_TOOLS), 'always' (also for saved layouts without the key),
    * 'unlocked' (only while the layout is unlocked), or 'off'.  Every view toggle and the
    * overlay layers are in the settings too, so 'off' loses only Measure, Marker, Zero here, Clear, and Export PNG.
    */
@@ -150,7 +150,7 @@ export function fieldToolsMode(v: unknown): FieldToolsMode {
 }
 
 /**
- * Whether a Field card shows its tools (or its Edit chip): always, only while the layout is unlocked, or never.  `locked` is false off
+ * Whether a Field card shows its tools (or its Tools button): always, only while the layout is unlocked, or never.  `locked` is false off
  * the dashboard (the Autos page has no lock), so only 'off' hides them there.
  */
 export function fieldToolsShown(v: unknown, locked: boolean): boolean {

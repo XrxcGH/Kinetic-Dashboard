@@ -1650,12 +1650,12 @@ async function visitAutoBuilderExport(page, combo, p) {
   await exportAllDialog(page, combo, p, 'Dialog: Export all autos as PNG', openLoc, /^Export all autos as PNG/);
 }
 
-/** Dashboard: the Field widget's Export PNG, under "More tools" on small cards (skipped while the widget has none). */
+/** Dashboard: the Field widget's Export PNG, in its "Tools" (or "More tools") menu (skipped while the widget has none). */
 async function visitFieldExport(page, combo, p) {
   if (!HAS_FIELD_EXPORT) return;
   const state = 'Dialog: Field widget Export PNG';
   await step(combo, p, state, async () => {
-    // small cards keep Export PNG under "More tools"; wide cards show it as a toolbar button
+    // in the Tools menu; a card that always shows its tools has a button for it, or More tools when it is small
     const how = await page.evaluate(() => {
       const fields = [...document.querySelectorAll('[data-widget-id]')].filter((w) => w.querySelector('canvas') && /field/i.test(w.getAttribute('aria-label') || w.textContent || ''));
       const named = (x, re) => re.test(`${x.getAttribute('aria-label') || ''} ${x.getAttribute('title') || ''} ${x.textContent || ''}`);
@@ -1666,7 +1666,7 @@ async function visitFieldExport(page, combo, p) {
           direct.click();
           return 'direct';
         }
-        const more = buttons.find((x) => named(x, /more tools/i));
+        const more = buttons.find((x) => named(x, /more tools|field tools/i));
         if (more) {
           more.click();
           return 'more';
@@ -3797,7 +3797,7 @@ async function main() {
   if (pages.some((p) => p.id === 'autobuilder') && !HAS_NOGO_SETTING)
     notes.push('The Auto Builder step skipped the "No-go areas on" screen of the Autos & Field page: its Field settings have no No-go areas check box yet.');
   if (pages.some((p) => p.id === 'autos') && !HAS_AUTOS_EXPORT) notes.push('The Autos & Field "Export PNG" dialog step was skipped: the page has no Export PNG button yet.');
-  if (pages.some((p) => p.id === 'dashboard') && !HAS_FIELD_EXPORT) notes.push('The Dashboard Field widget "More tools → Export PNG" step was skipped: the widget has no Export PNG yet.');
+  if (pages.some((p) => p.id === 'dashboard') && !HAS_FIELD_EXPORT) notes.push('The Dashboard Field widget "Tools → Export PNG" step was skipped: the widget has no Export PNG yet.');
   if (pages.some((p) => p.id === 'controllers')) notes.push('The Controllers "Scan TeleOp source" dialog step runs only in the desktop app with a project folder; a browser run skips it.');
   if (pages.some((p) => p.id === 'hardware'))
     notes.push(

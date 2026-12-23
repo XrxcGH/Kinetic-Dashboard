@@ -647,7 +647,7 @@ export const readouts: WidgetDefinition<ReadoutsConfig> = {
   name: 'Readouts',
   category: 'Values',
   description: 'A short list of labeled values: numbers, yes or no, text, and positions. Rows can find their data by role on any robot.',
-  icon: '🧾',
+  icon: 'list',
   defaultSize: { w: 3, h: 4 },
   minSize: { w: 3, h: 2 },
   defaultConfig: (t) => (t ? { items: [itemFor(t)] } : readoutsDefaults()),

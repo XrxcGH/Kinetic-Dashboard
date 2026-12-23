@@ -16,6 +16,7 @@ import { setDragPayload, TOPIC_MIME } from './dragState';
 import { activeTab, addTab, addWidgetAuto, addWidgetsAuto, ensureUnlocked, useLayout } from './layoutStore';
 import { autoPopulateWidgets, bestWidget, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
 import type { WidgetInstance } from './types';
+import { Icon } from '../components/icons';
 import { DashIcon } from './icons';
 import { PanelSearch } from './PanelSearch';
 import { parseRoutePlan } from '../field/routePlan';
@@ -208,7 +209,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
           { kind: 'title', label: `Add ${row.name} as` },
           ...cands.map((c, i) => ({
             label: c.def.name,
-            icon: i === 0 ? <DashIcon name="star" /> : <span aria-hidden>{c.def.icon ?? ''}</span>,
+            icon: i === 0 ? <DashIcon name="star" /> : c.def.icon && <Icon name={c.def.icon} />,
             desc: i === 0 ? 'Best fit' : undefined,
             onSelect: () => addToTab(row.name, c.def.type),
           })),

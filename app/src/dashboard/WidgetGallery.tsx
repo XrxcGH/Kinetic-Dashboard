@@ -8,6 +8,7 @@ import { allWidgets } from './registry';
 import { LIST_LAYOUT_TYPE, useGridSize } from './layoutStore';
 import { listLayoutSize, sizeOf } from './widgetFactory';
 import { WIDGET_MIME, setDragPayload } from './dragState';
+import { Icon, type IconName } from '../components/icons';
 import { DashIcon } from './icons';
 import { PanelSearch } from './PanelSearch';
 
@@ -19,19 +20,6 @@ const CATEGORY_ORDER: GalleryCategory[] = ['Values', 'Graphs', 'Inputs', 'Robot'
 const CATEGORY_LABEL: Partial<Record<GalleryCategory | 'All', string>> = { 'Field & Vision': 'Field & vision' };
 const categoryLabel = (c: GalleryCategory | 'All') => CATEGORY_LABEL[c] ?? c;
 
-/** Shown when a widget definition has no icon of its own. */
-const CATEGORY_ICON: Record<GalleryCategory, string> = {
-  Values: '🔢',
-  Graphs: '📈',
-  Inputs: '🎚️',
-  Robot: '🤖',
-  'Field & Vision': '🎯',
-  Tuning: '🔧',
-  Testing: '🧪',
-  // Not used by any widget (the List layout entry shows it, so it must be unique).
-  Layout: '🧱',
-};
-
 /** Extra words the search matches for a widget type (what people look for that its name does not say). */
 const SEARCH_WORDS: Record<string, string> = {
   field: 'route planned route auto autonomous plan pose odometry apriltag tags map',
@@ -42,7 +30,7 @@ interface Entry {
   name: string;
   description: string;
   category: GalleryCategory;
-  icon: string;
+  icon: IconName;
   w: number;
   h: number;
 }
@@ -54,7 +42,7 @@ function buildEntries(): Entry[] {
     name: d.name,
     description: d.description,
     category: d.category,
-    icon: d.icon || CATEGORY_ICON[d.category] || '▦',
+    icon: d.icon ?? 'grid',
     ...sizeOf(d),
   }));
   out.push({
@@ -62,7 +50,7 @@ function buildEntries(): Entry[] {
     name: 'List layout',
     description: 'A card that stacks several widgets. Drop widgets or topics onto it.',
     category: 'Layout',
-    icon: CATEGORY_ICON.Layout,
+    icon: 'list',
     ...listLayoutSize(),
   });
   return out;
@@ -203,7 +191,7 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
                 onDragEnd={() => setDragPayload(null)}
               >
                 <span className="wg-icon" aria-hidden>
-                  {e.icon}
+                  <Icon name={e.icon} size={20} />
                 </span>
                 <span className="wg-text">
                   <span className="wg-name">{e.name}</span>
