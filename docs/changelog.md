@@ -33,6 +33,9 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
 - **Opening files**: Kinetic never starts a program from a file it opens for you, also when the name ends in a dot or a space, or when a link points to one.
 - **Messages**: an error or a warning with a button stays until you close it or use its button. Some closed after 5 to 15 s. A new message no longer pushes one out for good, and the same one shows once.
+- **New robot project**: a project from a starter kit now passes INIT without an odometry sensor. It takes the position from the drive motors' encoders and the hub's IMU. A kit project you already have does not get this by itself: make a new project with the same kit and copy your own code into it, or add a sensor. See [A kit project from an older Kinetic](code-deploy.md#a-kit-project-from-an-older-kinetic).
+- **New robot project**: a new question, **Where the robot's position comes from**, sets the localizer. The answer stays when you change the drive motor or the drivetrain.
+- **Drive Tuning**: with the Kinetic follower or the starter template, drive motor encoders no longer ask for **Spin for offsets**, because they have no pods. A tank drive with one motor on each side can run the tests: leave both back motor names empty.
 
 ## 1.9.16
 

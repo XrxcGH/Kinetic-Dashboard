@@ -40,7 +40,7 @@ Teams use the desktop app. Kinetic also has a browser version for people who wor
 
 Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build once while the laptop still has internet, because the first build downloads parts and the robot's Wi-Fi has no internet. You install that build on the robot in the next step.
 
-No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it, and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
+No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it (see [Start a new robot project](code-deploy.md#start-a-new-robot-project)), and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
 
 The quick install is for **Android Studio** projects (a folder with `gradlew`, `TeamCode`, and `FtcRobotController`). If your team writes OnBot Java or Blocks, read [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) first. You can also skip this step and look around first: see [Without the Kinetic library](#without-the-kinetic-library) for what works before the library is on the robot.
 

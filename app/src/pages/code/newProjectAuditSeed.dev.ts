@@ -22,13 +22,14 @@ const DRIVE: NonNullable<TemplateInfo['newProject']> = {
     value: 'gobilda-5203-312',
     choices: ['gobilda-5203-435', 'gobilda-5203-312', 'gobilda-5203-223', 'rev-hd-hex-20-spur', 'rev-hd-hex-up-20', 'rev-hd-hex-up-60', 'sdk', 'custom'],
   },
+  localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'] },
   chassisPresets: [
     {
       name: 'kit-starter',
       label: 'Starter kit',
       description: "The kit's robot: a tank drive on the kit's drive motors. Measure the wheels and type their diameter.",
       drivetrain: 'tank',
-      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'driveEncoders' },
     },
   ],
 };

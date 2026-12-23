@@ -32,6 +32,8 @@ import {
   editForm,
   firstProblem,
   hasProblems,
+  localizerHint,
+  localizerOptions,
   pickKit,
   planLines,
   problems as formProblems,
@@ -159,9 +161,7 @@ export interface NewProjectDialogProps {
 }
 
 /** The kit row's hint before a kit is picked. */
-const KIT_HINT = 'Optional. A kit fills in its drivetrain and drive motor.';
-/** The template cannot take the position from the drive motors' encoders yet, and a kit has no odometry sensor. */
-const KIT_NEEDS_SENSOR = 'For now, the robot also needs a Pinpoint, an OTOS, or dead wheels. Without one of them it stops at INIT, in TeleOp too.';
+const KIT_HINT = 'Optional. A kit fills in the choices below.';
 
 const RUNNING_TITLE = 'Creating the project cannot be stopped partway, so this dialog stays open until it finishes';
 
@@ -414,7 +414,6 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                           </option>
                         ))}
                       </select>
-                      {kit && <Callout kind="warn">{KIT_NEEDS_SENSOR}</Callout>}
                     </div>
                   )}
                   <div className="cd-field np-field">
@@ -448,6 +447,24 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                               </option>
                             ))}
                           </optgroup>
+                        ))}
+                      </select>
+                    </TextField>
+                  )}
+                  {drive.localizer && (
+                    <TextField label="Where the robot's position comes from" ids={{ id: `${id}-localizer` }} hint={localizerHint(form.localizer, drive)}>
+                      <select
+                        id={`${id}-localizer`}
+                        className="select"
+                        value={form.localizer}
+                        aria-describedby={localizerHint(form.localizer, drive) ? `${id}-localizer-hint` : undefined}
+                        onChange={(e) => set({ localizer: e.target.value })}
+                        data-np-localizer
+                      >
+                        {localizerOptions(drive).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
                         ))}
                       </select>
                     </TextField>
@@ -532,6 +549,7 @@ const PLAN_ICONS: Record<PlanLine['id'], IconName> = {
   template: 'box',
   placeholders: 'pencil',
   drive: 'robot',
+  localizer: 'route',
   package: 'code',
   library: 'download',
   git: 'branch',

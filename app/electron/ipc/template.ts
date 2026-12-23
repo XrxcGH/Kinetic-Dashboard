@@ -144,11 +144,13 @@ function readRequest(v: unknown): TemplateCreateRequest | null {
   const chassisPreset = optional('chassisPreset');
   const drivetrain = optional('drivetrain');
   const driveMotor = optional('driveMotor');
-  if (javaPackage === null || chassisPreset === null || drivetrain === null || driveMotor === null) return null;
+  const localizer = optional('localizer');
+  if (javaPackage === null || chassisPreset === null || drivetrain === null || driveMotor === null || localizer === null) return null;
   const out: TemplateCreateRequest = { parentDir, folderName, teamNumber, teamName, robotName, javaPackage, gitInit: r.gitInit === true };
   if (chassisPreset !== undefined) out.chassisPreset = chassisPreset;
   if (drivetrain !== undefined) out.drivetrain = drivetrain;
   if (driveMotor !== undefined) out.driveMotor = driveMotor;
+  if (localizer !== undefined) out.localizer = localizer;
   return out;
 }
 

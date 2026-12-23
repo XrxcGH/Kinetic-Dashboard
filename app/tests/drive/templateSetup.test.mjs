@@ -4,10 +4,9 @@
 // catalog copy, the project file that follows the drive motor, the PUSH_FORWARD and VMAX catalog cross-check, and the
 // PathPlanner export's drive motor.
 //
-// The committed template fixtures are at template 1.0.0 (f79077c), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
+// The committed template fixtures are at template 1.0.0 (8d32127), which ships Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD,
 // check set on Localizer.TYPE and Vision.BACKEND, the drive and pod ticks fields at 0, and the flat `tiers` and
-// `chassisPresets` objects (FB-L7; its starter tier writes driveEncoders, which the map lists only from lane fb-auto,
-// so it is pending).
+// `chassisPresets` objects (FB-L7), whose starter tier and kits write driveEncoders.
 // The entries it does not ship yet (Setup.LEDS, auto on Localizer.TYPE and Vision.BACKEND, and a mechanism MOTOR
 // selector) are added to an in-memory copy of the fixture map here, as the template lanes (fb-mech, fb-auto) will add
 // them to the real one.
@@ -113,26 +112,25 @@ function rcWith(values) {
 
 // ------------------------------------------------------------------------------------------------ FB-L6: the map schema
 
-test('the f79077c fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
+test('the 8d32127 fixture map loads with no errors: its presets as shipped, and one motor selector (Setup.DRIVE_MOTOR)', () => {
   const tpl = parseTemplateProject(MAP);
   assert.deepEqual(tpl.errors, []);
-  // The tiers, flat with their text keys.  starter's driveEncoders is not in Localizer.TYPE's enumValues until fb-auto:
-  // pending, not an error, and the tier is never offered while it is.
+  // The tiers, flat with their text keys.
   assert.deepEqual(Object.keys(tpl.tiers), ['starter', 'standard', 'advanced']);
   assert.equal(tpl.tiers.starter.label, 'Starter');
   assert.match(tpl.tiers.starter.description, /hub IMU/);
-  assert.deepEqual(tpl.tiers.starter.values, { 'Vision.BACKEND': 'webcam' });
-  assert.deepEqual(tpl.tiers.starter.pending, { 'Localizer.TYPE': 'driveEncoders' });
+  assert.deepEqual(tpl.tiers.starter.values, { 'Localizer.TYPE': 'driveEncoders', 'Vision.BACKEND': 'webcam' });
+  assert.deepEqual(tpl.tiers.starter.pending, {});
   assert.deepEqual(tpl.tiers.standard.values, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'webcam' });
   assert.deepEqual(tpl.tiers.advanced.values, { 'Localizer.TYPE': 'pinpoint', 'Vision.BACKEND': 'limelight' });
-  assert.deepEqual(offeredPresets(tpl.tiers).map((p) => p.name), ['standard', 'advanced']);
-  // The chassis preset: the drivetrain (a project-file field) and the drive motor id, nothing else.
+  assert.deepEqual(offeredPresets(tpl.tiers).map((p) => p.name), ['starter', 'standard', 'advanced']);
+  // The chassis presets: the drivetrain (a project-file field), the drive motor id, and the localizer id, nothing else.
   assert.deepEqual(tpl.chassisPresets, {
     'gobilda-starter': {
       label: 'goBILDA FTC Starter Kit',
       description: MAP.chassisPresets['gobilda-starter'].description,
       drivetrain: 'tank',
-      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312' },
+      values: { 'Setup.DRIVE_MOTOR': 'gobilda-5203-312', 'Localizer.TYPE': 'driveEncoders' },
       pending: {},
       invalid: [],
     },
@@ -140,7 +138,7 @@ test('the f79077c fixture map loads with no errors: its presets as shipped, and 
       label: 'REV FTC Starter Kit',
       description: MAP.chassisPresets['rev-starter'].description,
       drivetrain: 'tank',
-      values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20' },
+      values: { 'Setup.DRIVE_MOTOR': 'rev-hd-hex-up-20', 'Localizer.TYPE': 'driveEncoders' },
       pending: {},
       invalid: [],
     },
@@ -164,7 +162,7 @@ test('tiers: each preset keeps only values its target allows, and names the rest
   };
   const tpl = parseTemplateProject(mapWithSelectors({ tiers }));
   assert.deepEqual(tpl.tiers.starter.values, tiers.starter);
-  assert.deepEqual(tpl.tiers.starter.pending, {}, 'with fb-auto, driveEncoders is listed, so starter is no longer pending');
+  assert.deepEqual(tpl.tiers.starter.pending, {});
   assert.equal(tpl.tiers.starter.label, 'starter', 'no label: the name');
   assert.equal(tpl.tiers.starter.description, null);
   assert.deepEqual(tpl.tiers.standard.values, tiers.standard);
@@ -190,8 +188,12 @@ test('tiers: each preset keeps only values its target allows, and names the rest
 });
 
 test('tiers: a value outside its target\'s enumValues is pending, not an error, and keeps the tier from being offered', () => {
-  // The shipped map without fb-auto: Localizer.TYPE has no driveEncoders yet.
-  const tpl = parseTemplateProject(mapWithSelectors({ localizerAuto: false, tiers: MAP.tiers }));
+  // A map like template 1.0.0's first one: Localizer.TYPE has no driveEncoders yet.
+  const older = mapWithSelectors({ localizerAuto: false, tiers: MAP.tiers });
+  const loc = older.targets.find((t) => t.id === 'Localizer.TYPE');
+  loc.enumValues = loc.enumValues.filter((v) => v !== 'driveEncoders');
+  delete older.chassisPresets;
+  const tpl = parseTemplateProject(older);
   assert.deepEqual(tpl.errors, []);
   assert.deepEqual(tpl.tiers.starter.pending, { 'Localizer.TYPE': 'driveEncoders' });
   assert.ok(!('Localizer.TYPE' in tpl.tiers.starter.values));
