@@ -54,7 +54,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 | Android phone robot controller | `192.168.49.1` |
 | Kinetic simulator on this laptop | `localhost` |
 
-To use another address, type it in the address box in the connection bar (or pick one from its ▾ list) and press **Enter**, choose one under **Robot > Connect to**, or choose a preset in **Settings > Network**.
+To use another address, click the address box in the connection bar, type the address (or pick one from the ▾ list), and press **Enter**. What you type replaces the old address, and Kinetic says so when it cannot be an address. You can also choose one under **Robot > Connect to**, or a preset in **Settings > Network**.
 
 If the dot stays amber and the status bar changes to **Robot: can't reach 192.168.43.1**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
 
@@ -141,7 +141,7 @@ powershell -ExecutionPolicy Bypass -File run-sim.ps1
 
 `-ExecutionPolicy Bypass` applies to this one command only. Without it, Windows may refuse to run a downloaded script.
 
-Then type `localhost` in the address box and press **Enter**. This way needs a JDK, because it builds the simulator first. It prints the one it uses, and with no JDK it stops and says what to install.
+Then choose **Robot > Connect to > Simulator on this laptop**, or type `localhost` in the address box and press **Enter**. This way needs a JDK, because it builds the simulator first. It prints the one it uses, and with no JDK it stops and says what to install.
 
 Your robot does not need any of the demo's parts. Kinetic does not expect a particular constants class, a shooter, a Limelight, Pedro Pathing, or the demo's topic names. For one real team's integration, see [Example: team 38063's robot](examples/team-38063.md).
 
