@@ -54,7 +54,7 @@ import {
 import { bridgeAlphaText, resolveFollowerConstants } from '../../tuning/drive/estimators';
 import { useTeamTuner } from './teamTuner';
 import type { DriveKind, DriveTarget } from '../../tuning/drive/targetMap';
-import type { MeasuredValue, TestAnalysis } from './analyze';
+import type { MeasuredValue, TestAnalysis } from './analysisTypes';
 import { targetKey, targetsForKey, valueText } from './applyModel';
 import { useTargets } from './driveData';
 import { drivePage, useDrivePage } from './pageStore';

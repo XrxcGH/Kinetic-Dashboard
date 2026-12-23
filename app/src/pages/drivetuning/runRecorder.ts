@@ -13,7 +13,7 @@ import { testSession } from '../../robot/testSession';
 import type { TestSessionState } from '../../robot/testSessionCore';
 import { gateSteps } from '../../tuning/drive/order';
 import { DISCARDED_TEXT, reviewOf } from '../../tuning/soloRun';
-import type { TestRun } from './analyze';
+import type { TestRun } from './analysisTypes';
 import { validationMetrics } from './confirmModel';
 import { drivePage, useDrivePage, type ArmedTest } from './pageStore';
 import { orderContextFor } from './setupModel';

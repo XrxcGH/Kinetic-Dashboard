@@ -20,7 +20,7 @@ import {
   type FeedbackTrial,
   type PassMetrics,
 } from '../../tuning/drive/feedbackSearch';
-import { fmtValue } from './analyze';
+import { fmtValue } from './analysisHelpers';
 import { drivePage, useDrivePage } from './pageStore';
 
 const NOT_MEASURED = 'Not measured';

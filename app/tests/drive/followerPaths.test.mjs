@@ -29,7 +29,8 @@ import {
   validationPaths,
 } from '../../src/pages/drivetuning/confirmModel.ts';
 import { feedbackParams, RR_FEEDBACK_GAINS, rrGainProblem, rrGainProblems, runCardParams, testParams, variantsFor, VALIDATION_WORDS } from '../../src/pages/drivetuning/testPlan.ts';
-import { ALONG_NOT_MEASURED, analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
+import { ALONG_NOT_MEASURED } from '../../src/pages/drivetuning/analyzeFeedback.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { gateSteps, testOrder } from '../../src/tuning/drive/order.ts';
 import { rr1Map } from '../../src/tuning/drive/profiles/rr1.ts';
 

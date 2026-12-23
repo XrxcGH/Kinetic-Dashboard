@@ -24,7 +24,10 @@ import { getRunSettings, useRunBusy, useRunSettings } from '../../tuning/runSett
 import { clearChordTarget, setChordTarget } from '../../tuning/useGamepadRemote';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
 import { kineticFollower, targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
-import { analyzeRun, BRAKE_ROOM_HINT, catalogCheckText, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
+import type { TestAnalysis } from './analysisTypes';
+import { catalogCheckText, fmtPct, fmtValue } from './analysisHelpers';
+import { BRAKE_ROOM_HINT } from './analyzeMotion';
+import { analyzeRun, samplesCsv } from './analyze';
 import { changeText, getProjectValue, projectForRun, targetKey, valueText } from './applyModel';
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';

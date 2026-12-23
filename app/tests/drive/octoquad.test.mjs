@@ -8,15 +8,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NO_TARGET_NOTE } from '../../src/pages/drivetuning/analysisHelpers.ts';
 import {
-  analyzeRun,
-  NO_TARGET_NOTE,
   OCTOQUAD_CROSS_LIMIT,
   OCTOQUAD_DIRECTION_NOTE,
   OCTOQUAD_NOT_HUB_TESTED,
   OCTOQUAD_READ_ONLY_NOTE,
   octoQuadPods,
-} from '../../src/pages/drivetuning/analyze.ts';
+} from '../../src/pages/drivetuning/analyzeOctoQuad.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { isPowered, spaceText, TEST_INFO, testParams, variantsFor } from '../../src/pages/drivetuning/testPlan.ts';
 import { gateSteps, TEST_LABELS, testOrder } from '../../src/tuning/drive/order.ts';
 import { GOBILDA_POD_TICKS_PER_IN } from '../../src/tuning/drive/push.ts';

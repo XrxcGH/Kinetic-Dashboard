@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';
-import { analyzeRun, isFfTurn } from '../../src/pages/drivetuning/analyze.ts';
+import { isFfTurn } from '../../src/pages/drivetuning/analyzeFfCheck.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { FF_TURN, FF_TURN_TOO_OLD, ffTurnBlocked, isFfTurnVariant, spaceArea, spaceText, testParams, variantsFor } from '../../src/pages/drivetuning/testPlan.ts';
 import { FF_TURN_VARIANT, RESULT_LABELS, stepVariants, testOrder } from '../../src/tuning/drive/order.ts';
 import { moiEstimate, turnLeverIn } from '../../src/tuning/drive/estimators.ts';

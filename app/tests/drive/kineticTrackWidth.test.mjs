@@ -7,7 +7,8 @@
 // width is checked in driveTuningSteps.test.mjs and fixtures.test.mjs. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, fmtValue } from '../../src/pages/drivetuning/analyze.ts';
+import { fmtValue } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';
 
 /** Track width tolerance: fixtures.test.mjs TOL.trackWidth (observed 1.6%, the 50 ms loop). */

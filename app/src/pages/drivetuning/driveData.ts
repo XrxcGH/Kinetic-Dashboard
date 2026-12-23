@@ -19,7 +19,7 @@ import { useRobot } from '../../robot/store';
 import { detectProfile, GRADLE_FILES, type DetectFile } from '../../tuning/drive/detect';
 import { templateUsesImu } from '../../tuning/drive/profiles';
 import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
-import type { AnalyzeContext } from './analyze';
+import type { AnalyzeContext } from './analysisTypes';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
 import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';

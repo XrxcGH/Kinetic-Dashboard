@@ -8,7 +8,7 @@
 import type { Applies } from '@shared/protocol';
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '@shared/ipc';
 import type { AnchorMap, DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
-import { fmtValue } from './analyze.ts';
+import { fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
