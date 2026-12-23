@@ -18,6 +18,8 @@ import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
+import { SimulatorButton } from '../../components/SimulatorButton';
+import { isElectron } from '../../lib/ipc';
 import { parseDecimal } from '../../lib/num';
 
 export function NetworkTab() {
@@ -243,6 +245,16 @@ function ConnectionCard() {
       </div>
 
       <div className="settings-rows">
+        <Row
+          label="Simulator"
+          hint={
+            isElectron
+              ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
+              : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
+          }
+        >
+          <SimulatorButton />
+        </Row>
         <Row label="Robot address" hint="An IP address or a host name. Over USB, Kinetic reaches the robot through the cable instead." htmlFor="set-host">
           <input
             id="set-host"
