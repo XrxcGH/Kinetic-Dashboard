@@ -66,11 +66,12 @@ async function loadLayout(file: string): Promise<unknown> {
       text = await fsp.readFile(file, 'utf8');
       break;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      const code = (e as NodeJS.ErrnoException).code ?? '';
+      if (code === 'ENOENT') return null;
       if (attempt >= READ_TRIES) {
         unread.add(file.toLowerCase());
         throw new Error(
-          `${shown} could not be read (${errText(e)}). Close any program that has it open, then restart Kinetic. If you change the dashboard first, Kinetic keeps the file under another name.`,
+          `${shown} could not be read (${/^(EBUSY|EPERM|EACCES)$/.test(code) ? 'another program is using it, or access is denied' : errText(e)}). Close any program that has it open, then restart Kinetic. If you change the dashboard first, Kinetic keeps the file under another name.`,
         );
       }
       await new Promise((r) => setTimeout(r, READ_RETRY_MS));
