@@ -317,7 +317,14 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClo
         </>
       }
     >
-      <div className="form-grid ws-common" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && save()}>
+      <div
+        className="form-grid ws-common"
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
+          e.preventDefault(); // the same press must not click the button that gets the focus back
+          save();
+        }}
+      >
         <label className="label" htmlFor="ws-title">
           Title
         </label>

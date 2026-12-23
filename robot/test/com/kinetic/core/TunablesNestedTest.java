@@ -61,15 +61,15 @@ public class TunablesNestedTest {
 
     @Test
     public void typeOfHasAnObjectCaseForPlainClassesOnly() {
-        assertEquals("object", Tunables.typeOf(TunNestedFixture.Params.class));
-        assertEquals("object", Tunables.typeOf(TunNestedFixture.Node.class));
-        assertEquals("double", Tunables.typeOf(double.class));
-        assertEquals("string", Tunables.typeOf(String.class));
-        assertEquals("enum", Tunables.typeOf(TunNestedFixture.Mode.class));
-        assertEquals("double[]", Tunables.typeOf(double[].class));
+        assertEquals("object", TunableTypes.typeOf(TunNestedFixture.Params.class));
+        assertEquals("object", TunableTypes.typeOf(TunNestedFixture.Node.class));
+        assertEquals("double", TunableTypes.typeOf(double.class));
+        assertEquals("string", TunableTypes.typeOf(String.class));
+        assertEquals("enum", TunableTypes.typeOf(TunNestedFixture.Mode.class));
+        assertEquals("double[]", TunableTypes.typeOf(double[].class));
         for (Class<?> c : new Class<?>[]{Object.class, Integer.class, Double.class, Boolean.class, Runnable.class,
                 TunNestedFixture.Params[].class, List.class, java.util.ArrayList.class, Thread.class, Deprecated.class}) {
-            assertNull(c.getName(), Tunables.typeOf(c));
+            assertNull(c.getName(), TunableTypes.typeOf(c));
         }
         assertEquals(3, Tunables.MAX_OBJECT_DEPTH);
     }

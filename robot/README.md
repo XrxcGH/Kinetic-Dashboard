@@ -7,6 +7,8 @@ code, FTC SDK glue that captures telemetry and OpModes automatically, a laptop s
 ```
 robot/
   src/com/kinetic/Kinetic.java     public API (static methods)
+  src/com/kinetic/*.java           what the API calls, one job per file (TopicValues, Handles, FieldMeta, FieldTopics,
+                                   InputTopics, MatchState, StatusTopics, ApiLog)
   src/com/kinetic/Kinetic*.java    handles and builders (KineticTopic, KineticGroup, KineticOdometry, KineticVision,
                                    KineticMechanism, KineticDrive, KineticPidf, KineticControls), KineticRoles,
                                    @KineticTunable

@@ -93,7 +93,7 @@ public class KineticMatchTest {
     public void aDashboardChangeWhileStoppedHoldsWhenRobotCodeFirstReadsItAfterStart() {
         Kinetic.setAlliance("red");
         dashboardSet(Kinetic.ALLIANCE_TOPIC, "blue");
-        Kinetic.ALLIANCE_HOOK.run(); // the broadcaster's cycle hook takes it while stopped
+        MatchState.ALLIANCE_HOOK.run(); // the broadcaster's cycle hook takes it while stopped
         KineticCore.get().setOpModeState("TeleOp", "INIT");
         KineticCore.get().setOpModeState("TeleOp", "RUNNING");
         assertEquals("blue", Kinetic.alliance());

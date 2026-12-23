@@ -13,6 +13,6 @@ public final class RouteTopics {
     /** Sends routePlanJson (the RoutePlan shape of app/shared/protocol.ts; it should name its own "frame"). */
     public static void send(String name, String routePlanJson) {
         if (name == null || routePlanJson == null) return;
-        Kinetic.sendRoute(name, routePlanJson);
+        FieldTopics.sendRoute(name, routePlanJson);
     }
 }

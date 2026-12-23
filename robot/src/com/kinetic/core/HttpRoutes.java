@@ -118,9 +118,9 @@ final class HttpRoutes {
         File dir = core.storageDir;
         if (dir != null) {
             File f = new File(dir, KineticCore.LAYOUT_FILE);
-            if (f.isFile()) {
-                HttpUtil.send(out, 200, "application/json; charset=utf-8",
-                        Tunables.readFile(f).getBytes(WsCodec.UTF8));
+            String text = Io.readSaved(f, core);
+            if (text != null) {
+                HttpUtil.send(out, 200, "application/json; charset=utf-8", text.getBytes(WsCodec.UTF8));
                 return;
             }
         }

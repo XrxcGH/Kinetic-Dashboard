@@ -367,7 +367,7 @@ public final class KineticTopic {
                 while (i < n && Kinetic.sameBits(c[i], v[i])) i++;
                 if (i == n) return;
             }
-            s.setValue(t, Kinetic.toDoubles(v), KineticCore.now());
+            s.setValue(t, TopicValues.toDoubles(v), KineticCore.now());
         } catch (Throwable t) {
             Kinetic.failOnce("put", name, t);
         }
@@ -387,7 +387,7 @@ public final class KineticTopic {
                 while (i < n && Kinetic.sameBits(c[i], v[i])) i++;
                 if (i == n) return;
             }
-            s.setValue(t, Kinetic.toDoubles(v), KineticCore.now());
+            s.setValue(t, TopicValues.toDoubles(v), KineticCore.now());
         } catch (Throwable t) {
             Kinetic.failOnce("put", name, t);
         }
@@ -407,7 +407,7 @@ public final class KineticTopic {
                 while (i < n && Kinetic.sameBits(c[i], (double) v[i])) i++;
                 if (i == n) return;
             }
-            s.setValue(t, Kinetic.toDoubles(v), KineticCore.now());
+            s.setValue(t, TopicValues.toDoubles(v), KineticCore.now());
         } catch (Throwable t) {
             Kinetic.failOnce("put", name, t);
         }
@@ -419,7 +419,7 @@ public final class KineticTopic {
         try {
             TopicStore s = Kinetic.store();
             Topic t = ensureValue(s, Topic.BOOLEAN_ARR);
-            boolean[] a = v == null ? Kinetic.NO_BOOLEANS : v;
+            boolean[] a = v == null ? TopicValues.NO_BOOLEANS : v;
             Object cur = t.value();
             if (cur instanceof boolean[] && Arrays.equals((boolean[]) cur, a)) return;
             s.setValue(t, a.clone(), KineticCore.now());
@@ -434,7 +434,7 @@ public final class KineticTopic {
         try {
             TopicStore s = Kinetic.store();
             Topic t = ensureValue(s, Topic.STRING_ARR);
-            String[] a = v == null ? Kinetic.NO_STRINGS : v;
+            String[] a = v == null ? TopicValues.NO_STRINGS : v;
             Object cur = t.value();
             if (cur instanceof String[] && Arrays.equals((String[]) cur, a)) return;
             s.setValue(t, a.clone(), KineticCore.now());
@@ -460,7 +460,7 @@ public final class KineticTopic {
             TopicStore s = Kinetic.store();
             Topic cur = s.get(name);
             Object[] out = new Object[1];
-            String type = Kinetic.convert(name, v, cur == null ? null : cur.type(), out);
+            String type = TopicValues.convert(name, v, cur == null ? null : cur.type(), out);
             if (type == null) return;
             if (Topic.DOUBLE.equals(type)) {
                 s.setDouble(ensureValue(s, type), ((Double) out[0]).doubleValue(), KineticCore.now());
