@@ -68,18 +68,19 @@ public final class GamepadLoopCheck {
         final Seen seen = new Seen();
         boolean menu;
         volatile boolean picked, other;
-        private Gamepad first;
+        private Gamepad first, second;
 
         @Override
         public void init() {
             first = gamepad1;
+            second = gamepad2;
             long end = System.nanoTime() + 2000000000L;
             while (menu && !picked && System.nanoTime() < end) picked = gamepad1.a;
         }
 
         @Override
         public void loop() {
-            if (gamepad1 != first) other = true;
+            if (gamepad1 != first || gamepad2 != second) other = true;
             try {
                 seen.loop(gamepad1, gamepad2);
             } catch (InterruptedException e) {
@@ -390,12 +391,15 @@ public final class GamepadLoopCheck {
         check(op.picked, "a menu that waits in init() sees the laptop's button");
         OpModeRunner.start(op);
         Thread.sleep(100);
-        check(!op.other, "gamepad1 is the same object from init() to loop()");
+        check(!op.other, "gamepad1 and gamepad2 are the same objects from init() to loop()");
         rig.laptop = null;
         rig.platform.apply(1, null);
         op.gamepad2.rumble(100);
         Gamepad.RumbleEffect effect = rig.events.getOpModeGamepads()[1].rumbleQueue.poll();
         check(effect != null && effect.user == GamepadUser.TWO.id, "rumble goes to the user of its gamepad");
+        op.gamepad2.setLedColor(1, 0, 0, Gamepad.LED_DURATION_CONTINUOUS);
+        Gamepad.LedEffect light = rig.events.getOpModeGamepads()[1].ledQueue.poll();
+        check(light != null && light.user == GamepadUser.TWO.id, "lights go to the user of their gamepad");
         rig.stop();
     }
 
