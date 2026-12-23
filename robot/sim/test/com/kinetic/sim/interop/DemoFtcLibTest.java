@@ -7,6 +7,7 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -38,10 +39,13 @@ public class DemoFtcLibTest {
 
     /** The app's "set" command, as the WebSocket server runs it. */
     private static void appSet(String name, double v) throws Exception {
-        Method m = KineticCore.class.getDeclaredMethod("handleSet", Map.class);
+        Field f = KineticCore.class.getDeclaredField("commands");
+        f.setAccessible(true);
+        Object commands = f.get(KineticCore.get());
+        Method m = commands.getClass().getDeclaredMethod("handleSet", Map.class);
         m.setAccessible(true);
         try {
-            m.invoke(KineticCore.get(), Json.obj("t", "set", "name", name, "value", v));
+            m.invoke(commands, Json.obj("t", "set", "name", name, "value", v));
         } catch (InvocationTargetException e) {
             throw new AssertionError("set " + name + ": " + e.getCause());
         }

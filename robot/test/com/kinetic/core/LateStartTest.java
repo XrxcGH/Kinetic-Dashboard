@@ -55,7 +55,7 @@ public class LateStartTest {
 
     /** @param sentTs JSON for the field, or null for a command without one */
     private void send(String action, String sentTs) {
-        core.onClientMessage(GamepadTestSupport.fakeClient(core, 1), "{\"t\":\"opmode\",\"action\":\"" + action
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), "{\"t\":\"opmode\",\"action\":\"" + action
                 + "\",\"name\":\"Sample Auto\"" + (sentTs == null ? "" : ",\"sentTs\":" + sentTs) + "}");
     }
 

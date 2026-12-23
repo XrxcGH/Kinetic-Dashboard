@@ -60,9 +60,9 @@ public class ConnectionLogTest {
     }
 
     private void invoke(String name, Class<?>[] types, Object... args) throws Exception {
-        Method m = KineticCore.class.getDeclaredMethod(name, types);
+        Method m = Broadcaster.class.getDeclaredMethod(name, types);
         m.setAccessible(true);
-        m.invoke(core, args);
+        m.invoke(core.broadcaster, args);
     }
 
     /** How many queued messages for c contain text. */
@@ -80,10 +80,10 @@ public class ConnectionLogTest {
     @Test
     public void aLastingConnectionIsLoggedOnceAndItsEndToo() {
         WsClient c = connect(1);
-        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS - 1);
+        core.connections.connectionLogTick(c.connectedMs + ClientConnections.CONNECT_LOG_MIN_MS - 1);
         assertEquals("nothing before it lasted 2 s", Collections.<String>emptyList(), dashboardLines());
-        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS);
-        core.connectionLogTick(c.connectedMs + KineticCore.CONNECT_LOG_MIN_MS + 1000);
+        core.connections.connectionLogTick(c.connectedMs + ClientConnections.CONNECT_LOG_MIN_MS);
+        core.connections.connectionLogTick(c.connectedMs + ClientConnections.CONNECT_LOG_MIN_MS + 1000);
         assertEquals(Collections.singletonList("info Dashboard connected from " + c.remote), dashboardLines());
         c.close();
         assertEquals(2, dashboardLines().size());
@@ -94,15 +94,15 @@ public class ConnectionLogTest {
     public void shortConnectionsAreSummedUpAtMostOncePerMinute() {
         long start = System.currentTimeMillis();
         for (int i = 1; i <= 3; i++) connect(i).close();
-        core.connectionLogTick(start + 1000);
+        core.connections.connectionLogTick(start + 1000);
         assertEquals("a short connection writes no line of its own", Collections.<String>emptyList(), dashboardLines());
-        core.connectionLogTick(System.currentTimeMillis() + KineticCore.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(System.currentTimeMillis() + ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals(Collections.singletonList("info Dashboard: 3 short connections (under 2 s) in the last minute"),
                 dashboardLines());
-        core.connectionLogTick(System.currentTimeMillis() + 2 * KineticCore.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(System.currentTimeMillis() + 2 * ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals("nothing new to sum up", 1, dashboardLines().size());
         connect(4).close();
-        core.connectionLogTick(System.currentTimeMillis() + KineticCore.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(System.currentTimeMillis() + ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals("info Dashboard: 1 short connection (under 2 s) in the last minute", dashboardLines().get(1));
     }
 

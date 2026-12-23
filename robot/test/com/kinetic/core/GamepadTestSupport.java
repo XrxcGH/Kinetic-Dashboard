@@ -1,13 +1,11 @@
 package com.kinetic.core;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.net.Socket;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Test-only helpers for the gamepad monitor and Kinetic.controls tests (core internals and the shared fixtures). */
@@ -29,16 +27,9 @@ public final class GamepadTestSupport {
     }
 
     /** Adds a client to the core's list as a synced dashboard (isDashboardConnected() is then true). */
-    @SuppressWarnings("unchecked")
     static void connect(KineticCore core, WsClient c) {
-        try {
-            Field f = KineticCore.class.getDeclaredField("clients");
-            f.setAccessible(true);
-            ((List<WsClient>) f.get(core)).add(c);
-            c.synced = true;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        core.connections.clients.add(c);
+        c.synced = true;
     }
 
     /** A shared app/robot fixture: app/tests/fixtures/NAME, found from the compiled classes or the working directory. */

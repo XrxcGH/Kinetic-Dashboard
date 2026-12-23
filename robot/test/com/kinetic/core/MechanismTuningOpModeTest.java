@@ -57,9 +57,9 @@ public class MechanismTuningOpModeTest {
     private List<String> drain() {
         List<String> out = new ArrayList<String>();
         try {
-            Field f = KineticCore.class.getDeclaredField("outbox");
+            Field f = Broadcaster.class.getDeclaredField("outbox");
             f.setAccessible(true);
-            Queue<Object> q = (Queue<Object>) f.get(core);
+            Queue<Object> q = (Queue<Object>) f.get(core.broadcaster);
             Object o;
             while ((o = q.poll()) != null) {
                 Field jf = o.getClass().getDeclaredField("json");
@@ -75,7 +75,7 @@ public class MechanismTuningOpModeTest {
     /** Sends {@code json} as the client and returns the {@code result} reply. */
     private Map<String, Object> send(String json) {
         drain();
-        core.onClientMessage(client, json);
+        core.commands.onClientMessage(client, json);
         for (String j : drain()) {
             if (j != null && j.startsWith("{\"t\":\"result\"")) return Json.parseObject(j);
         }
@@ -118,10 +118,10 @@ public class MechanismTuningOpModeTest {
         assertEquals(Boolean.FALSE, r.get("ok"));
         assertTrue(String.valueOf(r.get("error")).contains("INIT or running"));
         assertEquals(0, io.binds);
-        assertEquals(Collections.<String>emptyList(), core.tuningKinds());
+        assertEquals(Collections.<String>emptyList(), core.tests.tuningKinds());
 
         core.setOpModeState(KineticCore.MECHANISM_TUNING_OPMODE, "INIT");
-        assertEquals(Arrays.asList("mechanism"), core.tuningKinds());
+        assertEquals(Arrays.asList("mechanism"), core.tests.tuningKinds());
         r = send(sweep());
         assertEquals(String.valueOf(r), Boolean.TRUE, r.get("ok"));
         assertTrue(runner.running());

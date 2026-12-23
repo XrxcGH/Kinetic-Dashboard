@@ -16,7 +16,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The hardware monitor pass (KineticCore.monitorPass): the hwMonitor scope, the hub sub-sampling at 2 Hz or less, the
+ * The hardware monitor pass (HardwareMonitorLoop.monitorPass): the hwMonitor scope, the hub sub-sampling at 2 Hz or less, the
  * slow hub pass every 4th, and Kinetic/MonitorMs at most once a second. Uses its own core, never started.
  */
 public class HwMonitorPassTest {
@@ -63,25 +63,25 @@ public class HwMonitorPassTest {
         Map<String, Object> m = Json.obj("t", "hwMonitor", "enabled", enabled);
         if (hz != null) m.put("hz", hz);
         if (scope != null) m.put("scope", scope);
-        core.handleHwMonitor(m);
+        core.hwMonitor.handleHwMonitor(m);
     }
 
     private void run(int ticks) {
         for (long t = 0; t < ticks; t++) {
             mon.tick = t;
-            core.monitorPass(t, t * 100000000L);
+            core.hwMonitor.monitorPass(t, t * 100000000L);
         }
     }
 
     @Test
     public void hubEveryIsCeilOfHalfTheRate() {
-        assertEquals(1, KineticCore.hubEvery(1));
-        assertEquals(1, KineticCore.hubEvery(2));
-        assertEquals(2, KineticCore.hubEvery(3));
-        assertEquals(2, KineticCore.hubEvery(4));
-        assertEquals(3, KineticCore.hubEvery(5));
-        assertEquals(5, KineticCore.hubEvery(10));
-        assertEquals(10, KineticCore.hubEvery(20));
+        assertEquals(1, HardwareMonitorLoop.hubEvery(1));
+        assertEquals(1, HardwareMonitorLoop.hubEvery(2));
+        assertEquals(2, HardwareMonitorLoop.hubEvery(3));
+        assertEquals(2, HardwareMonitorLoop.hubEvery(4));
+        assertEquals(3, HardwareMonitorLoop.hubEvery(5));
+        assertEquals(5, HardwareMonitorLoop.hubEvery(10));
+        assertEquals(10, HardwareMonitorLoop.hubEvery(20));
     }
 
     @Test
@@ -118,7 +118,7 @@ public class HwMonitorPassTest {
     @Test
     public void scopeHubsNeverSamplesTheDevices() {
         monitor(true, 2.0, "hubs");
-        assertTrue(core.hwHubsOnly());
+        assertTrue(core.hwMonitor.hwHubsOnly());
         run(8);
         assertEquals(0, mon.samples.size());
         assertEquals(8, mon.hubTicks.size());
@@ -132,17 +132,17 @@ public class HwMonitorPassTest {
         } catch (IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("\"all\"") && e.getMessage().contains("\"hubs\""));
         }
-        assertFalse(core.hwHubsOnly());
+        assertFalse(core.hwMonitor.hwHubsOnly());
     }
 
     @Test
     public void scopeResetsWithEnabled() {
         monitor(true, 2.0, "hubs");
-        assertTrue(core.hwHubsOnly());
+        assertTrue(core.hwMonitor.hwHubsOnly());
         monitor(false, null, "hubs");
-        assertFalse("the scope never outlives the monitor", core.hwHubsOnly());
+        assertFalse("the scope never outlives the monitor", core.hwMonitor.hwHubsOnly());
         monitor(true, 2.0, null);
-        assertFalse("scope defaults to all", core.hwHubsOnly());
+        assertFalse("scope defaults to all", core.hwMonitor.hwHubsOnly());
         run(2);
         assertEquals(2, mon.samples.size());
     }
@@ -158,7 +158,7 @@ public class HwMonitorPassTest {
             // the app checks hello features.diag first
         }
         monitor(true, 2.0, null);
-        core.monitorPass(0, 0);
+        core.hwMonitor.monitorPass(0, 0);
         assertEquals(1, plain.samples);
     }
 
@@ -179,54 +179,54 @@ public class HwMonitorPassTest {
     @Test
     public void monitorMsAtMostOnceASecond() {
         monitor(true, 10.0, null);
-        core.monitorPass(0, 0);
+        core.hwMonitor.monitorPass(0, 0);
         Topic t = core.topics().get("Kinetic/MonitorMs");
         assertNotNull("first pass publishes", t);
         assertEquals("ms", t.meta.get("units"));
         core.topics().remove("Kinetic/MonitorMs");
-        core.monitorPass(1, 500000000L);
-        core.monitorPass(2, 999000000L);
+        core.hwMonitor.monitorPass(1, 500000000L);
+        core.hwMonitor.monitorPass(2, 999000000L);
         assertNull("not again within the second", core.topics().get("Kinetic/MonitorMs"));
-        core.monitorPass(3, 1000000000L);
+        core.hwMonitor.monitorPass(3, 1000000000L);
         assertNotNull("a second later", core.topics().get("Kinetic/MonitorMs"));
         assertEquals("a plain value, not a device reading", "value", core.topics().get("Kinetic/MonitorMs").kind());
     }
 
     private WsClient ask(int id, double hz, String scope) {
         WsClient c = GamepadTestSupport.fakeClient(core, id);
-        core.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", hz, "scope", scope));
+        core.hwMonitor.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", hz, "scope", scope));
         return c;
     }
 
     @Test
     public void theMonitorStopsWhenTheAskingClientCloses() {
         WsClient c = ask(1, 20, "all");
-        assertEquals(20, core.hwMonitorHz(), 0);
+        assertEquals(20, core.hwMonitor.hwMonitorHz(), 0);
         c.close();
-        assertEquals(0, core.hwMonitorHz(), 0);
+        assertEquals(0, core.hwMonitor.hwMonitorHz(), 0);
         // a command still being handled when the client closed starts nothing
-        core.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", 20.0));
-        assertEquals(0, core.hwMonitorHz(), 0);
+        core.hwMonitor.handleHwMonitor(c, Json.obj("t", "hwMonitor", "enabled", true, "hz", 20.0));
+        assertEquals(0, core.hwMonitor.hwMonitorHz(), 0);
     }
 
     @Test
     public void twoClientsAreMergedAndOneCloses() {
         WsClient all = ask(1, 5, "all");
         ask(2, 10, "hubs");
-        assertEquals("the highest rate wins", 10, core.hwMonitorHz(), 0);
-        assertFalse("all beats hubs", core.hwHubsOnly());
+        assertEquals("the highest rate wins", 10, core.hwMonitor.hwMonitorHz(), 0);
+        assertFalse("all beats hubs", core.hwMonitor.hwHubsOnly());
         all.close();
-        assertEquals(10, core.hwMonitorHz(), 0);
-        assertTrue("only the hubs request is left", core.hwHubsOnly());
+        assertEquals(10, core.hwMonitor.hwMonitorHz(), 0);
+        assertTrue("only the hubs request is left", core.hwMonitor.hwHubsOnly());
     }
 
     @Test
     public void oneClientTurningItOffKeepsTheOther() {
         ask(1, 2, "hubs");
         WsClient b = ask(2, 20, "all");
-        core.handleHwMonitor(b, Json.obj("t", "hwMonitor", "enabled", false));
-        assertEquals(2, core.hwMonitorHz(), 0);
-        assertTrue(core.hwHubsOnly());
+        core.hwMonitor.handleHwMonitor(b, Json.obj("t", "hwMonitor", "enabled", false));
+        assertEquals(2, core.hwMonitor.hwMonitorHz(), 0);
+        assertTrue(core.hwMonitor.hwHubsOnly());
     }
 
     @Test

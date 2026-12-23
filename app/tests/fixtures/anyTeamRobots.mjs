@@ -13,7 +13,7 @@
 //   Kinetic.tunables(Launcher.class);             // core/Tunables: group = the class's simple name
 //
 // plus what the library sends by itself on any robot: Robot/Battery (ftc/KineticHooks battery loop, role
-// batteryVolts), Robot/OpMode and Robot/OpModeState (KineticCore.publishOpModeTopics), and Kinetic/LiveTuning
+// batteryVolts), Robot/OpMode and Robot/OpModeState (OpModeTracker.publishOpModeTopics), and Kinetic/LiveTuning
 // (KineticCore.setLiveTuning).  The team never calls Kinetic.setFieldFrame, so Out.Odom.pose and Out.path give the
 // pose and the path their own meta.frame "pedro".  The hardware monitor (HW/...) runs only while the app turns it on.
 //

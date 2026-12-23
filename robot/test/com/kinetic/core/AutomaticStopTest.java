@@ -53,7 +53,7 @@ public class AutomaticStopTest {
     }
 
     private void send(String json) {
-        core.onClientMessage(GamepadTestSupport.fakeClient(core, 1), json);
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), json);
     }
 
     /** Reports a state, and returns its ts as opmodeState carries it. */
