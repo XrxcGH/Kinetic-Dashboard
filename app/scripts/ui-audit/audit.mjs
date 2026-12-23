@@ -713,6 +713,17 @@ const closeDialogs = async (page) => {
   }
 };
 
+/** Closes a confirmation with its Cancel button: while an OpMode runs, Escape would also stop the OpMode. */
+async function cancelDialog(page) {
+  const ok = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => (x.textContent || '').trim() === 'Cancel');
+    b?.click();
+    return !!b;
+  });
+  if (!ok) throw new Error('The dialog has no Cancel button');
+  await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+}
+
 /** Every tab of every tab list on the page (not the side menu). */
 async function visitTabs(page, combo, p) {
   const lists = await page.evaluate(() =>
@@ -2844,7 +2855,7 @@ async function visitDeviceTester(page, combo, p) {
       await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
       await settle(page, 300);
       await capture(page, combo, p, 'Dialog: Turn off the current limit', { shotAlways: true });
-      await closeDialogs(page); // Cancel: the limit stays on
+      await cancelDialog(page); // the limit stays on
     });
     await step(combo, p, 'Device Tester: fault cleared', async () => {
       const ok = await page.evaluate((s) => {
@@ -3148,7 +3159,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
           await settle(page, 300);
           await capture(page, combo, p, 'Dialog: Widen the PWM range', { shotAlways: true });
-          await closeDialogs(page); // Cancel: the usual range stays
+          await cancelDialog(page); // the usual range stays
         });
       }
       await step(combo, p, 'Device Tester: strip charts', async () => {
@@ -6136,8 +6147,8 @@ async function closeRunView(page) {
 
 /**
  * Practice stop for real inside `scope`: its button starts the dry countdown (nothing moves), the run view is checked
- * while it counts, Esc stops it, and the ended view ("Stopped with Esc. You are ready.") is checked and closed.  False
- * when `scope` shows no Practice stop button to press (the Device Tester hides its drill once it passed this session).
+ * while it counts, Space stops it (Esc would also end the OpMode the next steps need), and the ended view ("Stopped with
+ * Space. You are ready.") is checked and closed.  False when `scope` shows no Practice stop button to press (the Device Tester hides its drill once it passed this session).
  */
 async function practiceStopIn(page, combo, p, scope, label) {
   const btn = `${scope} [data-practice-stop] .ps-start`;
@@ -6153,7 +6164,7 @@ async function practiceStopIn(page, combo, p, scope, label) {
   await page.waitForSelector(`${RUN_VIEW}.ro-t-count`, { timeout: 3000 });
   await settle(page, 300);
   await captureHere(page, combo, p, `${label}: run view, counting`);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
   await page.waitForSelector(`${RUN_VIEW}.ro-t-stop`, { timeout: 3000 });
   await settle(page, 300);
   await captureHere(page, combo, p, `${label}: run view, stopped`);
