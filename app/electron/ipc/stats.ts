@@ -233,7 +233,7 @@ export function createStatsClient(opts: StatsClientOptions = {}) {
     let method = plan.method;
     let body = plan.body;
     for (let hop = 0; ; hop++) {
-      // Electron 33's net.fetch rejects a 'manual' redirect ("Redirect was cancelled") instead of answering the 3xx, so
+      // Electron's net.fetch rejects a 'manual' redirect ("Redirect was cancelled") instead of answering the 3xx, so
       // in the app every redirect is refused; a fetch that answers the 3xx (WHATWG) gets the same-host rule below.
       const r = await doFetch(url, { method, headers, body, signal, redirect: 'manual', credentials: 'omit' }).catch((e: unknown) => {
         if (!signal.aborted && /redirect/i.test(e instanceof Error ? e.message : String(e))) throw new RefusedRedirect();
