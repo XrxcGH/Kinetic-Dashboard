@@ -1318,7 +1318,7 @@ export function testerTopic(motor: string, prop: 'peakA' | 'meanA' | 'SignCheck'
   return `Tester/${motor}/${prop}`;
 }
 
-// Robot Check sensor watch (DIAGNOSTICS-SPEC §4.11; item 11 S1 contract, built by item 11 S19 on the robot and S20 in the
+// Robot Check sensor watch (DIAGNOSTICS-SPEC §4.11; built on the robot and in the
 // app).  The app sends hwSet {name, prop: 'watch', value: 1} for each watched sensor every TESTER_WATCH_RESEND_MS, and
 // value 0 to end it.  While watched, the Device Tester reads the sensor on its OpMode thread at most 10 Hz and publishes
 // testerSensorTopic(name, field).  At most TESTER_WATCH_MAX sensors at once; a watch ends TESTER_WATCH_TTL_MS after the
@@ -1354,7 +1354,7 @@ export function testerSensorTopic(name: string, field: TesterSensorField): strin
   return `${TESTER_SENSOR_PREFIX}${name}/${field}`;
 }
 
-// Device Tester settings snapshot (item 11 S1 contract, built by item 11 S47).  On request the
+// Device Tester settings snapshot .  On request the
 // Device Tester publishes Tester/Snapshot/<device> once: a JSON string of TesterSnapshot.  The app shows it with "Copy
 // as Java" and never stores it.
 
@@ -1473,7 +1473,7 @@ export interface DriveTestParams {
   /**
    * FF_CHECK only: 'linear' (default) is the profiled 64 in back-and-forth;
    * 'turn' is a profiled in-place turn of ±180° from the measured angular limits, for angular kA and the MOI estimate.
-   * The app sends 'turn' only to a library that has it (item 11 S44 decides how the app knows).
+   * The app sends 'turn' only to a library that has it (how the app knows is not decided here).
    */
   variant?: 'linear' | 'turn';
 }

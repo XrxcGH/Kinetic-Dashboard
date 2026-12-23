@@ -384,7 +384,7 @@ export type TargetShape =
   /** `.<member>(<value>)` in the chain of a named builder (Pedro 2, Phase 2): manual until verified. */
   | { kind: 'builderCall'; builder: string };
 
-/** One value to write (item 7 plan P3/P4). */
+/** One value to write. */
 export interface TargetEdit {
   /** Optional caller id, echoed in the result (a target-map id such as "inPerTick"). */
   id?: string;
@@ -507,7 +507,7 @@ export interface KineticNativeApi {
     trash(path: string): Promise<void>;
     /** Creates a folder and its parents. */
     mkdir(path: string): Promise<void>;
-    // --- fs.writeTemp --- (item 11 S1 contract, INTEROP T27; built by item 11 S11 in electron/ipc/files.ts)
+    // --- fs.writeTemp --- (built in electron/ipc/files.ts)
     /**
      * Writes bytes to a temporary file named `name` (a plain file name: no folders and no path characters) under
      * os.tmpdir()/kinetic and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
@@ -537,7 +537,7 @@ export interface KineticNativeApi {
     openInVSCode(dir: string): Promise<CommandResult>;
     /** Starts the installed REV Hardware Client (RHC2 preferred); fails when none is found. */
     openRevHardwareClient(): Promise<CommandResult>;
-    // --- tools.findAdvantageScope --- (item 11 S1 contract; built by item 11 S11 in electron/ipc/tools.ts)
+    // --- tools.findAdvantageScope --- (built in electron/ipc/tools.ts)
     /** The installed AdvantageScope program (absolute path), or null when none is found. */
     findAdvantageScope(): Promise<string | null>;
   };
@@ -797,7 +797,7 @@ export interface KineticNativeApi {
   // channels live in electron/ipc/pending.ts and reject with "Not available in this version of Kinetic"; no page may
   // call them before then.  Each implementing lane edits only its own marked block (here and in the types below).
 
-  // --- stats --- (item 11 S1 contract; item 11 S22 builds electron/ipc/stats.ts, S24 the key)
+  // --- stats --- (built in electron/ipc/stats.ts; the key is pending)
   /**
    * Public season stats, fetched by the main process only (allowlist api.ftcscout.org and ftc-api.firstinspires.org,
    * 10 s timeout, no redirect to another host, cache in <userData>/stats-cache/).  The FTC Events API key is stored by
@@ -816,7 +816,7 @@ export interface KineticNativeApi {
     eventsKeyRemove(): Promise<StatsEventsKeyStatus>;
   };
 
-  // --- pedroAutoTune --- (item 10 S40 contract; item 10 S40 builds electron/ipc/pedroAutoTune.ts)
+  // --- pedroAutoTune --- (built in electron/ipc/pedroAutoTune.ts)
   /**
    * The Pedro Pathing 3 AutoTune client in the main process: GET http://<host>:10158/api/tuners, then the one-client
    * WebSocket ws://<host>:12649.  Server messages arrive as 'pedroAutoTune.message' events and the connection state as
@@ -843,7 +843,7 @@ export interface KineticNativeApi {
     state(): Promise<PedroAutoTuneState>;
   };
 
-  // --- rrTuning --- (item 10 S42a contract; item 10 S42a builds electron/ipc/rrTuning.ts)
+  // --- rrTuning --- (built in electron/ipc/rrTuning.ts)
   rrTuning: {
     /**
      * GET http://<host>:8080/tuning/<kind>/latest.json (road-runner-ftc FileServing), or `port` instead of 8080 (the USB
@@ -853,7 +853,7 @@ export interface KineticNativeApi {
     fetch(host: string, kind: RrTuningKind, port?: number): Promise<RrTuningFetchResult>;
   };
 
-  // --- cad --- (item 8 S9 contract; item 8 S9 builds electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
+  // --- cad --- (built in electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
   /**
    * CAD import in an Electron utility process (cancel = kill the process).  Meshes stay in <userData>/cad-cache/<key>/;
    * bytes never cross IPC.  Progress arrives as 'cad.progress' events with the caller's jobId.
@@ -897,7 +897,7 @@ export interface KineticNativeApi {
     exportAdvantageScope(options: AdvantageScopeExportOptions, destDir: string): Promise<AdvantageScopeExportResult>;
   };
 
-  // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
+  // --- template --- (built in electron/ipc/template.ts and electron/lib/templateCreate.ts)
   /** "New robot project from the Kinetic template": the template zip bundled with the app. */
   template: {
     /** templateInfo.json and whether the bundled zip is there. */
@@ -906,7 +906,7 @@ export interface KineticNativeApi {
     create(req: TemplateCreateRequest): Promise<TemplateCreateResult>;
   };
 
-  // --- recorderVideo --- (item 7c S32 contract, 7c C13 "recorder.video"; item 7c S32 builds electron/ipc/video.ts)
+  // --- recorderVideo --- ("recorder.video"; built in electron/ipc/video.ts)
   /**
    * The optional camera video sidecar of a recording, under <userData>/recordings next to the
    * JSONL: <recording>.<camera>.mjpeg (JPEG frames back to back) and <recording>.<camera>.frames.jsonl (one
@@ -1139,7 +1139,7 @@ export interface PracticeFileInfo {
 // electron/ipc/pending.ts until each lane builds them).  One marked block per namespace; a lane edits only its own.
 // ---------------------------------------------------------------------------------------------------------------
 
-// --- stats --- (types; item 11 S22 to S24)
+// --- stats --- (types)
 
 /** Where stats.fetch goes: FTCScout (no key) or the FTC Events API (the user's own key, Advanced). */
 export type StatsSource = 'ftcscout' | 'ftcEvents';
