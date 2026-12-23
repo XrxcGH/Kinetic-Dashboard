@@ -2,6 +2,7 @@
 // "name:42" opens at line 42.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
+import { useModalKeyboard } from '../../components/Modal';
 import { openFile } from './editorStore';
 import { listProjectFiles } from './projectFiles';
 import { fuzzyScore, relPath } from './editorLogic';
@@ -11,8 +12,10 @@ export function QuickOpen({ root, onClose }: { root: string; onClose(): void }) 
   const [files, setFiles] = useState<string[] | null>(null);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
+  const dialog = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const onKeyDown = useModalKeyboard(dialog, onClose);
 
   useEffect(() => {
     listProjectFiles(root).then(setFiles, () => setFiles([]));
@@ -46,7 +49,16 @@ export function QuickOpen({ root, onClose }: { root: string; onClose(): void }) 
 
   return (
     <div className="ed-quick-backdrop" onMouseDown={onClose}>
-      <div className="ed-quick" role="dialog" aria-modal="true" aria-label="Go to file" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={dialog}
+        className="ed-quick"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Go to file"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <input
           ref={input}
           className="input ed-quick-input"
@@ -63,7 +75,6 @@ export function QuickOpen({ root, onClose }: { root: string; onClose(): void }) 
             if (e.key === 'ArrowDown') setSel((s) => Math.min(s + 1, results.length - 1));
             else if (e.key === 'ArrowUp') setSel((s) => Math.max(s - 1, 0));
             else if (e.key === 'Enter') choose(sel);
-            else if (e.key === 'Escape') onClose();
             else return;
             e.preventDefault();
           }}

@@ -173,7 +173,7 @@ test('Field card: the card passes its Tools setting and the lock; the Autos page
   assert.match(form, /setConfig, card = false \}/);
   assert.match(form, /return <FieldSettings \{\.\.\.props\} card \/>;/);
   assert.doesNotMatch(autos, /<FieldSettings[^>]*\bcard\b/);
-  // New cards from the gallery or the Topics panel start as While unlocked.
+  // New cards from the gallery or the Topics panel start with the tools behind the Edit chip.
   const def = tsx.slice(tsx.indexOf('  defaultConfig(topic) {'), tsx.indexOf('  fit(topic) {'));
   assert.match(def, /const base: FieldConfig = \{ \.\.\.FIELD_DEFAULTS, tools: NEW_FIELD_TOOLS \};/);
   assert.equal((def.match(/\.\.\.base,/g) ?? []).length, 4, 'every topic kind starts from the same base');
@@ -193,14 +193,18 @@ test('Field card: Text readout and Pose box settings; the readout keeps its scre
   const tsx = read('src/widgets/special/FieldWidget.tsx');
   assert.match(tsx, /const showReadout = roomy && config\.showReadout !== false;/);
   assert.match(tsx, /\{!showReadout && readoutRows\.length > 0 && \(\n\s+<div className="sp-sr-only"/);
-  // The pose box lines: pose source, vision ghost, reference, and the estimate's error against the actual pose (f-pose).
-  assert.equal((tsx.match(/showPoseBox !== false/g) ?? []).length, 4);
+  // The pose box: the reference line follows the setting alone; the pose source, vision ghost, and error lines are also
+  // left out while the readout under the field says them (F1).
+  assert.match(tsx, /const poseBox = c\.showPoseBox !== false;/);
+  assert.match(tsx, /const poseLines = poseBox && !readoutShown\.current && fieldPx >= INFO_POSE_FIELD;/);
+  assert.match(tsx, /readoutShown\.current = showReadout;/);
+  assert.match(tsx, /if \(c\.reference && mainShown && poseBox\)/);
   // A locked card's empty state line is its title; offline and waiting keep the hint beside it.
   assert.match(tsx, /const stateHint = !!chip && roomy && innerW >= 320 && !\(locked && chip\.kind === 'empty'\);/);
   const settings = read('src/widgets/special/FieldSettings.tsx');
   assert.match(settings, /\/> Text readout\n/);
   assert.match(settings, /\/> Pose box\n/);
-  assert.match(settings, /\{ value: 'always', label: 'Always' \},\n\s+\{ value: 'unlocked', label: 'While unlocked' \},\n\s+\{ value: 'off', label: 'Off' \},/);
+  assert.match(settings, /\{ value: 'edit', label: 'Edit button' \},\n\s+\{ value: 'always', label: 'Always' \},\n\s+\{ value: 'unlocked', label: 'While unlocked' \},\n\s+\{ value: 'off', label: 'Off' \},/);
   // The Overlays tool's layer toggles are in the settings too, so Off keeps them reachable.
   assert.match(settings, /overlayLayerChoices\(layerGroups, config\.hiddenOverlays\)/);
   assert.match(settings, /toggleOverlayLayer\(config\.hiddenOverlays, g\)/);

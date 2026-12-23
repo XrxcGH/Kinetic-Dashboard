@@ -1,0 +1,118 @@
+/* Custom season editor (SeasonEditor.tsx): grouped rows of values, label and hint on the left, fields on the right
+   (wrapping under the label when narrow).  Theme tokens only. */
+.season-edit-intro {
+  margin: 0 0 var(--space-4);
+  max-width: 76ch;
+}
+.season-edit-problems {
+  margin-bottom: var(--space-4);
+}
+.season-edit-list {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
+.season-edit-list li + li {
+  margin-top: 2px;
+}
+.season-edit-goto {
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-xs);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.season-edit-goto:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.season-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.season-edit-title {
+  margin: 0;
+  font-size: 15px;
+}
+.season-edit-note {
+  margin: 2px 0 0;
+}
+.season-edit-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+}
+.season-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.season-edit-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.season-edit-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.season-edit-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.season-edit-err {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--stop);
+  overflow-wrap: anywhere;
+}
+.season-edit-fields {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.season-edit-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.season-edit-cell-label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.season-edit-num {
+  width: 96px;
+}
+.season-edit-str {
+  width: min(280px, 100%);
+}
+.season-edit-date {
+  width: 168px;
+}
+.season-edit-status {
+  align-self: center;
+  margin-right: auto;
+}

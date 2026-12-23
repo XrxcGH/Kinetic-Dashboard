@@ -8,7 +8,7 @@
 // The dialog renders into document.body (a portal), so it always covers the whole window, whatever the page around
 // it does with overflow or transforms.  The title row and the action row stay in place; the body scrolls.  Keyboard:
 // Escape closes the top dialog, Tab stays inside it, and the focus returns to where it was when the dialog closes.
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { captureReturnFocus, focusIsLost, restoreFocus, type FocusTarget } from '../lib/focus';
@@ -43,10 +43,16 @@ export const modalOpen = () => openModals.length > 0;
 /** Dialog element -> where it gives the focus back (for a dialog opened from inside another one). */
 const dialogReturns = new WeakMap<Element, FocusTarget | null>();
 
-export function Modal({ title, onClose, children, actions, width, headerExtra, describedBy, role = 'dialog', returnFocus }: ModalProps) {
-  const downOnBackdrop = useRef(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
+/**
+ * What every modal dialog does with the keyboard, for `dialogRef` (an element with tabIndex -1): Escape closes the top
+ * dialog, Tab stays inside, the focus moves in on open, and goes back to where it was on close.  Returns the dialog's
+ * onKeyDown.  <Modal> uses it; so does a dialog with its own frame, such as the Code Editor's Go to file.
+ */
+export function useModalKeyboard(
+  dialogRef: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  returnFocus?: ModalProps['returnFocus'],
+): (e: ReactKeyboardEvent<HTMLElement>) => void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const returnFocusRef = useRef(returnFocus);
@@ -91,7 +97,7 @@ export function Modal({ title, onClose, children, actions, width, headerExtra, d
   }, [returnTo, openerDialog]);
 
   // Keep Tab inside the dialog.
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+  return (e) => {
     if (e.key !== 'Tab' || e.defaultPrevented) return;
     const el = dialogRef.current;
     if (!el || !el.contains(e.target as Node)) return; // from a portal child such as a popup menu
@@ -111,6 +117,13 @@ export function Modal({ title, onClose, children, actions, width, headerExtra, d
       first.focus();
     }
   };
+}
+
+export function Modal({ title, onClose, children, actions, width, headerExtra, describedBy, role = 'dialog', returnFocus }: ModalProps) {
+  const downOnBackdrop = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const onKeyDown = useModalKeyboard(dialogRef, onClose, returnFocus);
 
   return createPortal(
     <div

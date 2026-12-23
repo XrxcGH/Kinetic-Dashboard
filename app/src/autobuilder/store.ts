@@ -7,7 +7,7 @@ import type { Rotation } from '../field/fieldView';
 import { renamePathRefs } from './commandTree';
 import type { DocOriginKind, LoadError, RobotSyncState } from './ioCore';
 import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
-import { defaultProject, newAuto, newPath, serializeAuto, serializeDoc, serializeProject, type FileKind } from './model';
+import { defaultProject, isSampledPath, newAuto, newPath, serializeAuto, serializeDoc, serializePath, serializeProject, type FileKind } from './model';
 
 export type { FileKind } from './model';
 
@@ -89,6 +89,8 @@ export interface EditOpts {
   gesture?: string;
   /** Selection to set together with the edit. */
   select?: Selection;
+  /** A whole document from elsewhere (the robot's copy, a draft): taken even over a read-only sampled path. */
+  replace?: boolean;
 }
 
 export interface LoadEntry {
@@ -252,7 +254,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
     const e = get().files[key] as DocEntry<T> | undefined;
     if (!e) return;
     const next = recipe(e.doc);
-    if (next === e.doc) {
+    if (next === e.doc || (kind === 'path' && !opts?.replace && refusedSampledEdit(e.doc as KPath, next as KPath))) {
       if (opts?.select) set({ selection: opts.select });
       return;
     }
@@ -577,7 +579,17 @@ export function anyDirty(s: AutoBuilderState): boolean {
 export function uniqueName(s: AutoBuilderState, kind: FileKind, base: string): string {
   if (!s.files[fileKey(kind, base)]) return base;
   for (let n = 2; ; n++) {
-    const name = `${base} ${n}`;
+    // Names are at most 64 characters (model.ts isValidName), so a long base is cut to fit its number.
+    const name = `${base.slice(0, 64 - 1 - String(n).length).replace(/[ .]+$/, '')} ${n}`;
     if (!s.files[fileKey(kind, name)]) return name;
   }
+}
+
+/**
+ * A read-only sampled path (item 11 plan C2: a Choreo trajectory's samples, `source.sampled`) refuses edits; only a
+ * move to another folder and "Make editable (re-fit)" (which clears `sampled`) go through.
+ */
+export function refusedSampledEdit(cur: KPath, next: KPath): boolean {
+  if (!isSampledPath(cur) || !isSampledPath(next)) return false;
+  return serializePath({ ...next, folder: cur.folder }) !== serializePath(cur);
 }

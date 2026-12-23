@@ -9,6 +9,12 @@ const F = { fill: 'currentColor', stroke: 'none' } as const;
 const ICONS = {
   plus: <path {...S} strokeWidth={1.9} d="M8 3.4v9.2M3.4 8h9.2" />,
   close: <path {...S} strokeWidth={1.9} d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" />,
+  clock: (
+    <>
+      <circle {...S} cx="8" cy="8" r="5.6" />
+      <path {...S} d="M8 4.9V8l2.1 1.5" />
+    </>
+  ),
   check: <path {...S} strokeWidth={2} d="M3.2 8.6l3.1 3.1 6.5-7" />,
   gear: (
     <>

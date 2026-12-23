@@ -28,11 +28,15 @@ import { CARD_KEYS_HINT_ID, announceGrid } from '../lib/a11y';
 import { DashIcon, type DashIconName } from './icons';
 import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
-import { useRobot } from '../robot/store';
+import { contact, useRobot } from '../robot/store';
+import { useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
 import { replaceTopicIn } from './topicAlias';
+import { cardOldSince, colorIsData } from './staleCard';
+import { widgetTopics } from './widgetFactory';
 import { notify } from '../components/toast';
+import { Age } from '../components/Age';
 
 /** What a keyboard move or resize that did not happen is announced as. */
 const REFUSAL_TEXT: Record<NudgeRefusal, string> = {
@@ -154,6 +158,44 @@ function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): boole
 
 /** Less than this below the edge is padding, not content. */
 const MORE_BELOW_PX = 6;
+
+// ------------------------------------------------------------------------------------------------ old values
+
+/** An empty or waiting state is the card's message when it takes at least this share of the card, or is its only text. */
+const STATE_SHARE = 0.4;
+
+/** true while the card shows its empty or waiting state (WidgetState) instead of values.  Watched only while `on`. */
+function useShowsState(content: React.RefObject<HTMLElement>, on: boolean): boolean {
+  const [shows, setShows] = useState(false);
+  useLayoutEffect(() => {
+    const host = content.current;
+    if (!host || !on) {
+      setShows(false);
+      return;
+    }
+    const check = () => {
+      const area = host.offsetWidth * host.offsetHeight;
+      const text = host.textContent?.trim();
+      setShows(
+        Array.from(host.querySelectorAll<HTMLElement>('.ws')).some((s) => s.offsetWidth * s.offsetHeight >= area * STATE_SHARE || s.textContent?.trim() === text),
+      );
+    };
+    const mo = new MutationObserver(check);
+    mo.observe(host, { childList: true, subtree: true });
+    check();
+    return () => mo.disconnect();
+  }, [content, on]);
+  return shows;
+}
+
+/**
+ * When the card's value was last live (performance.now() ms), or null while it is live or has none (staleCard.ts).
+ * The subscription gives the same number until the card turns old or live again, so nothing renders each second.
+ */
+function useOldSince(inst: WidgetInstance, config: Record<string, unknown> | undefined, on: boolean): number | null {
+  const topics = useMemo(() => widgetTopics({ ...inst, config: config ?? {} }).filter(Boolean), [inst.type, config]); // keyed on what names them
+  return useRobot((s) => (on && s.source === 'live' ? cardOldSince(inst.type, topics, s.values, contact) : null));
+}
 
 // ------------------------------------------------------------------------------------------------ role binds
 
@@ -315,6 +357,10 @@ function WidgetFrameImpl({
   // The first required bind that found nothing: the card shows the slot's empty state for it instead of the widget.
   const missingBind = eff?.state === 'unresolved' ? readRoles(inst.config).find((b) => !b.optional && eff.resolved.get(b.key) === null) : undefined;
   const guessed = guessedTopics(eff);
+  const oldSince = useOldSince(inst, shownConfig, !isList && !!def && !missingBind);
+  const silent = useNotResponding();
+  const showsState = useShowsState(contentRef, oldSince != null);
+  const stale = oldSince != null && !showsState;
   const slot = typeof inst.config?.slot === 'string' ? inst.config.slot : undefined;
   // "Open the settings" for the widget itself (WidgetState's "Choose topic"): a stable callback that always opens the
   // current instance, so a config change does not re-render every widget through a new env.
@@ -470,6 +516,7 @@ function WidgetFrameImpl({
         fresh ? 'wf-new' : '',
         removing ? 'removing' : '',
         live ? '' : 'offline',
+        stale ? (colorIsData(inst.type) ? 'stale stale-color' : 'stale') : '',
         drop ? `drop-${drop}` : '',
         isList ? 'wf-list' : '',
         nested ? 'wf-nested' : '',
@@ -491,7 +538,7 @@ function WidgetFrameImpl({
       }}
       tabIndex={0}
       role="group"
-      aria-label={`${title} widget${selected ? ', selected' : ''}${live || isList ? '' : ', offline, no robot data'}`}
+      aria-label={`${title} widget${selected ? ', selected' : ''}${stale ? ', not live, last value from the robot' : live || isList ? '' : ', offline, no robot data'}`}
       aria-describedby={editing && !nested ? CARD_KEYS_HINT_ID : undefined}
     >
       <div
@@ -511,7 +558,7 @@ function WidgetFrameImpl({
       >
         <span className="wf-title-side wf-title-start">
           {/* No per-card "Offline" tag: the connection bar and the status bar already say it, and the widget's own
-              empty state reads "Waiting for the robot".  Screen readers get it from the card's label. */}
+              empty state reads "Waiting for the robot".  A card that still shows a value says how old it is (.wf-age). */}
           {titleStart(false)}
         </span>
         {renaming ? (
@@ -549,6 +596,18 @@ function WidgetFrameImpl({
         {(isList || found) && (
           <span className="wf-title-side wf-title-mirror" aria-hidden>
             {titleStart(true)}
+          </span>
+        )}
+        {stale && (
+          <span
+            className="wf-age"
+            title={silent ? 'Not live: the robot is not responding' : live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost'}
+          >
+            <DashIcon name="clock" size={11} />
+            <span className="wf-age-words">Last value, </span>
+            <span className="wf-age-time">
+              <Age since={oldSince} /> ago
+            </span>
           </span>
         )}
         {/* Over the title's end, shown on hover or focus while unlocked; never while locked (dashboard.css). */}

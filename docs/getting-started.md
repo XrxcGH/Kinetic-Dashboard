@@ -36,6 +36,8 @@ npm run dev
 
 Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build and deploy once.
 
+No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **New project…**. It makes a complete FTC project with Kinetic already in it, and its `docs/START_HERE.md` leads you step by step to a robot that drives and runs an autonomous.
+
 The quick install is for **Android Studio** projects (a folder with `gradlew`, `TeamCode`, and `FtcRobotController`). If your team writes OnBot Java or Blocks, read [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) first. You can also skip this step and look around first: see [Without the Kinetic library](#without-the-kinetic-library) for what works before the library is on the robot.
 
 Kinetic does not need any particular hardware or code style. A Limelight, a shooter, Pedro Pathing, Road Runner, or a constants class are all optional: the pages and widgets for them simply stay empty until your code sends something.
@@ -54,7 +56,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 To use another address, type it in the address box in the connection bar (or pick one from its ▾ list) and press **Enter**, choose one under **Robot > Connect to**, or choose a preset in **Settings > Network**.
 
-If the dot stays amber and the status bar keeps reading **Robot: connecting to 192.168.43.1…**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
+If the dot stays amber and the status bar changes to **Robot: can't reach 192.168.43.1**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
 
 ## 4. Look around
 
@@ -124,10 +126,13 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that reports the goal's AprilTags that its camera would see from where the robot is, the `DemoConstants` tunables, and a hardware list.
 
+The simulator is not part of the installed app. It comes with Kinetic's source code: on the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest), download **Source code (zip)** and unzip it (or clone the repository). Open PowerShell in its `robot/sim` folder and run:
+
 ```powershell
-cd Kinetic-Dashboard/robot/sim
-./run-sim.ps1
+powershell -ExecutionPolicy Bypass -File run-sim.ps1
 ```
+
+`-ExecutionPolicy Bypass` applies to this one command only. Without it, Windows may refuse to run a downloaded script.
 
 Then type `localhost` in the address box and press **Enter**. The simulator needs a JDK, preferably 17 (what FTC builds with). It looks in `JAVA_HOME`, your `PATH`, and the usual install folders (Eclipse Temurin, Microsoft, Azul Zulu, Amazon Corretto, Oracle, and the JDK inside Android Studio), prefers 17 and then 21, and prints the one it uses. With no JDK it stops and says what to install.
 
@@ -135,7 +140,7 @@ Your robot does not need any of the demo's parts. Kinetic does not expect a part
 
 ## Without the Kinetic library
 
-You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection bar keeps saying **Connecting…** because nothing on the robot answers on port 5810 or 5812 (press **Disconnect** to stop trying); everything else that does not need live robot data still works.
+You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection bar says that Kinetic can't reach the robot, because nothing on it answers on port 5810 or 5812 (press **Stop trying** to stop); everything else that does not need live robot data still works.
 
 **Works without the library:**
 

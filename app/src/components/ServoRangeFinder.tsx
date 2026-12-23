@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { HwSetCmd } from '@shared/protocol';
 import { useRobot, useTopicValue } from '../robot/store';
+import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { HW_PREFIX } from '../robot/hw';
 import { askConfirm } from './Modal';
 import { notify, notifyError } from './toast';
@@ -281,7 +282,7 @@ export function ServoRangeFinder({
         <button
           type="button"
           className="btn small"
-          disabled={!!reason}
+          disabled={!!reason && reason !== OFF_NOT_RESPONDING} // off always goes out (robot/silentGate.ts)
           aria-describedby={reason ? describedBy : undefined}
           onClick={() => void limp(false)}
           title="Turns the servo's PWM signal off: it stops holding and can be moved by hand (the safe state)"

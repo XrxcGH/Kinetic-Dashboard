@@ -2,7 +2,7 @@
 
 The **Hardware** page starts with **Robot health** (the Hubs, Link and power, and Loop time cards), then shows the devices of the robot's active configuration and lets you test each one.
 
-Robot health needs a Kinetic robot library with robot health (the one that ships with this app). With an older library, the cards say **No hub readings from this robot** or **No loop time from this robot**: update the library in your project, then build and deploy (see [Put Kinetic in your robot code](robot-setup.md)). Kinetic only reads the hubs; it never changes a hub setting, the hub LED, or the firmware.
+Robot health needs a Kinetic robot library with robot health (the one that ships with this app). With an older library, the cards say **No hub readings from this robot** or **No loop time from this robot**: update the library in your project, then build and deploy (see [Update the library](robot-setup.md#update-the-library)). Kinetic only reads the hubs; it never changes a hub setting, the hub LED, or the firmware.
 
 ## Robot health
 
@@ -36,6 +36,8 @@ The hub table:
 | **Firmware** | The hub firmware version and how the hub is connected: **Built into the Control Hub**, **Through Control Hub (RS485)** for a hub on RS485 behind another hub, or the serial number of a hub on USB. A note says **! Older than 1.8.2** (the version the SDK itself warns below) or **! Differs from** another hub that runs newer firmware. Update firmware with REV Hardware Client 2 (see [Firmware and REV Hardware Client](#firmware-and-rev-hardware-client)). |
 
 A dash (**—**) means no reading has arrived yet. **Not reported by this SDK** means no hub sent that reading for several seconds: the FTC SDK on the robot does not offer it.
+
+When the season pack limits actuators, the Hubs card header counts the configured motors and servos, such as "Motors 6 of 8, servos 9 of 8", with a warning mark over a limit. It counts the configuration only, so unconfigured hardware is not seen.
 
 #### Version warnings
 

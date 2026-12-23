@@ -10,19 +10,36 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /**
  * Writes `data` to `file` through a temporary file in the same folder, then renames it over `file`, so a reader never
- * sees half a file and a failed write leaves no partial file behind.  Creates the folder first.
+ * sees half a file and a failed write leaves no partial file behind.  Creates the folder first.  The data is flushed
+ * to the disk before the rename, so a power loss cannot leave the new name on an empty file.  `mode`: the file's
+ * permissions (macOS and Linux).
  */
-export async function writeAtomic(file: string, data: string | Uint8Array): Promise<void> {
+export async function writeAtomic(file: string, data: string | Uint8Array, mode?: number): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
-    if (typeof data === 'string') await fsp.writeFile(tmp, data, 'utf8');
-    else await fsp.writeFile(tmp, data);
+    if (typeof data === 'string') await fsp.writeFile(tmp, data, { encoding: 'utf8', flush: true });
+    else await fsp.writeFile(tmp, data, { flush: true });
+    if (mode != null) await fsp.chmod(tmp, mode).catch(() => undefined);
     await renameRetrying(tmp, file);
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => undefined);
     throw e;
   }
+}
+
+/**
+ * writeAtomic over a file the user may have set up themselves: its permissions stay, and a read-only file is refused
+ * (a rename would replace it).  `file` must not be a symbolic link, which a rename would turn into a plain file.
+ */
+export async function replaceFile(file: string, data: string): Promise<void> {
+  const st = await fsp.stat(file).catch(() => null);
+  if (st) {
+    await fsp.access(file, fsp.constants.W_OK).catch(() => {
+      throw new Error(`${path.basename(file)} is read-only, so it was not saved. Allow changes to the file, then save again.`);
+    });
+  }
+  await writeAtomic(file, data, st?.mode);
 }
 
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);

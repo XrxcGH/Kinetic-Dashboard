@@ -90,6 +90,145 @@ public class CompetitionModeTest {
         }
     }
 
+    /** What the fake OpMode's gamepad 1 holds. It refuses the first two releases, as an OpMode that is changing does. */
+    private static final class HeldStick implements GamepadSink {
+        volatile double y;
+        int refusals = 2;
+
+        @Override
+        public void apply(int slot, GamepadState state) {
+            if (state == null && refusals-- > 0) throw new IllegalStateException("OpMode changing");
+            y = state == null ? 0 : state.left_stick_y;
+        }
+    }
+
+    @Test
+    public void aHeldLaptopStickIsReleasedWhenTheServerStops() throws Exception {
+        int[] votes = {KineticCore.VOTE_CODE, KineticCore.VOTE_FILE, KineticCore.VOTE_APP, 0};
+        for (int vote : votes) {
+            final HeldStick pad = new HeldStick();
+            core.setGamepadSink(pad);
+            core.start(0, dir);
+            Client c = new Client().connect(core.port());
+            c.next("hello");
+            c.ws.sendText("{\"t\":\"gamepad\",\"slot\":1,\"enabled\":true,\"state\":{\"left_stick_y\":-1}}", true);
+            waitFor("the stick to reach the OpMode", new Check() {
+                @Override
+                public boolean ok() {
+                    return pad.y == -1;
+                }
+            });
+            if (vote == 0) core.stop();
+            else core.setCompetitionVote(vote, true);
+            waitFor("the stick to be released (vote " + vote + ")", new Check() {
+                @Override
+                public boolean ok() {
+                    return pad.y == 0;
+                }
+            });
+            core.setCompetitionVote(vote, false);
+            core.stop();
+            settledThreads("kinetic-gamepad");
+        }
+    }
+
+    private Client holdStick(final double[] y) throws Exception {
+        core.start(0, dir);
+        Client c = new Client().connect(core.port());
+        c.next("hello");
+        c.ws.sendText("{\"t\":\"gamepad\",\"slot\":1,\"enabled\":true,\"state\":{\"left_stick_y\":-1}}", true);
+        waitFor("the stick to reach the OpMode", new Check() {
+            @Override
+            public boolean ok() {
+                synchronized (y) {
+                    return y[0] == -1;
+                }
+            }
+        });
+        return c;
+    }
+
+    /** Waits until the stick has read 0 for 200 ms in a row (a late apply would set it again). */
+    private static void waitForSteadyZero(String what, final double[] y) throws InterruptedException {
+        final int[] zeros = {0};
+        waitFor(what, new Check() {
+            @Override
+            public boolean ok() {
+                synchronized (y) {
+                    zeros[0] = y[0] == 0 ? zeros[0] + 1 : 0;
+                }
+                return zeros[0] >= 10;
+            }
+        });
+    }
+
+    @Test
+    public void aRefusedReleaseIsTriedAgainAfterATimeout() throws Exception {
+        final double[] y = {0};
+        core.setGamepadSink(new GamepadSink() {
+            int refusals = 1;
+
+            @Override
+            public void apply(int slot, GamepadState state) {
+                if (state == null && refusals-- > 0) throw new IllegalStateException("OpMode changing");
+                synchronized (y) {
+                    y[0] = state == null ? 0 : state.left_stick_y;
+                }
+            }
+        });
+        holdStick(y); // one message, then silence: the robot lets go after 500 ms
+        waitForSteadyZero("the stick to be released after the timeout", y);
+        assertTrue(core.isRunning());
+    }
+
+    @Test
+    public void aHeldStickIsReleasedWhenTheServerRestartsAtOnce() throws Exception {
+        final double[] y = {0};
+        core.setGamepadSink(new GamepadSink() {
+            @Override
+            public void apply(int slot, GamepadState state) {
+                try {
+                    if (state != null) Thread.sleep(30); // a slow copy: the other server's thread runs meanwhile
+                } catch (InterruptedException ignored) {
+                }
+                synchronized (y) {
+                    y[0] = state == null ? 0 : state.left_stick_y;
+                }
+            }
+        });
+        for (int i = 0; i < 8; i++) {
+            holdStick(y);
+            core.stop();
+            core.start(0, dir);
+            waitForSteadyZero("the stick to be released after a restart (round " + i + ")", y);
+            core.stop();
+            settledThreads("kinetic-gamepad");
+        }
+    }
+
+    @Test
+    public void aReleaseThatFailsIsNotLoggedAsReleased() throws Exception {
+        final double[] y = {0};
+        core.setGamepadSink(new GamepadSink() {
+            @Override
+            public void apply(int slot, GamepadState state) {
+                if (state == null) throw new IllegalStateException("OpMode changing");
+                synchronized (y) {
+                    y[0] = state.left_stick_y;
+                }
+            }
+        });
+        holdStick(y);
+        core.stop();
+        waitFor("the warning", new Check() {
+            @Override
+            public boolean ok() {
+                return logs.toString().contains("Virtual gamepad 1 could not be released");
+            }
+        });
+        assertFalse(logs.toString(), logs.toString().contains("Virtual gamepad 1 released"));
+    }
+
     private static boolean canConnect(int port) {
         Socket s = new Socket();
         try {

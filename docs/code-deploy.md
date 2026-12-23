@@ -36,6 +36,8 @@ The **History** tab is for trying changes and going back. Nothing on it rewrites
 
 The **Robot** tab also compares the robot's commit with your folder: "The robot runs your current commit" or which commit, branch, and build time it runs instead, and whether that build had uncommitted changes.
 
+When the running robot app was built with uncommitted changes, the FTC Driver Station also shows a line at INIT, such as "Built with uncommitted changes (main@abc1234)". It does not stop the OpMode.
+
 ## Build
 
 1. Choose the **JDK**. Kinetic lists every JDK it finds and recommends **JDK 17** (Adoptium or Microsoft before Android Studio's bundled one). Your choice is remembered.

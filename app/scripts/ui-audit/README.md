@@ -51,6 +51,7 @@ Options (after `--`):
 | `--jobs N` | 3 | Browser tabs working in parallel |
 | `--no-running` | off | Skip the passes with an OpMode running |
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
+| `--step-timeout MS` | 25000 | Longest time for one step; raise it for `xl` and `xxl` on a computer with no graphics card |
 | `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
 | `--headful` | off | Show the browser (for debugging the audit itself) |
 | `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, 2560x1440, and 3840x2160 at 150 % (and 2560x1440 at 125 %), both themes, and the theme sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |

@@ -6,18 +6,30 @@ import { registerIpc } from './ipc';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
+import { logLine, recoverPage } from './lib/pageRecovery';
+import { holdQuitFor } from './lib/quitCleanup';
+import { claimSingleInstance } from './lib/singleInstance';
+import { removeTempRoot } from './lib/tempFiles';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
-import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
+import { getMainWindow, setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { GROUNDWORK_LINE, INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT, startupLogLine } from '../shared/names';
 import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
 import { trafficLightPosition, windowFrame } from '../shared/macos';
 import { WINDOW_MIN } from '../shared/windowFit';
-import { startSmokeWatch } from './smoke';
+import { isSmokeRun, startSmokeWatch } from './smoke';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
+
+// Before anything opens the user data folder.  Not in the smoke check, and not in a development build, which shares the
+// installed app's data folder and must start beside it.
+const mayRun = claimSingleInstance(app, {
+  skip: isSmokeRun() || !app.isPackaged,
+  window: getMainWindow,
+  log: (line) => logLine(app.getPath('userData'), line),
+});
 
 /*
  * <LOCAL_FILE_SCHEME>://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin)
@@ -251,6 +263,26 @@ function createWindow() {
   });
   startSmokeWatch(win, app); // KINETIC_SMOKE=1 only (electron/smoke.ts)
 
+  // Not in the smoke check, which reports a lost page as its failure.
+  if (!process.env.KINETIC_SMOKE)
+    recoverPage(win.webContents, {
+      log: (line) => logLine(app.getPath('userData'), line),
+      ask: async () => {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'error',
+          buttons: ['Reload', 'Close'],
+          defaultId: 0,
+          cancelId: 1,
+          noLink: true,
+          title: PRODUCT,
+          message: 'Kinetic keeps stopping.',
+          detail: 'If the robot is running, press STOP on the Driver Station. The reason is in app.log, in the logs folder of the Kinetic data folder.',
+        });
+        if (response !== 0) win.close();
+        return response === 0;
+      },
+    });
+
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
   // The Code Editor blocks the unload (beforeunload) while a file has unsaved changes: ask before closing or reloading.
@@ -358,6 +390,7 @@ app.on('web-contents-created', (_e, contents) => {
 
 app.whenReady().then(() => {
   console.log(startupLogLine(app.getVersion()));
+  if (!mayRun) return;
   registerLocalFileProtocol();
   // The Help page and the Code Editor preview (default session) render untrusted Markdown.  Whatever a README finds
   // to make the page load (an SVG animation, a filter url(), a future trick), a file: URL with a host (UNC,
@@ -386,16 +419,14 @@ app.whenReady().then(() => {
 // question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
 // killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
 // recording file to be closed, then goes on.
-let quitCleanupDone = false;
-app.on('will-quit', (e) => {
-  killAll(); // builds, installs, clones
-  if (quitCleanupDone) return;
-  quitCleanupDone = true;
-  e.preventDefault();
-  void shutdownRecorder()
-    .catch(() => {})
-    .finally(() => app.quit());
-});
+holdQuitFor(
+  app,
+  () => {
+    killAll(); // builds, installs, clones
+    removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
+  },
+  shutdownRecorder,
+);
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):
 // builds, installs, and the recorder stop with it (before-quit) instead of running on with no window to show them.

@@ -84,15 +84,17 @@ export interface FieldConfig {
    */
   hiddenOverlays?: string[];
   /**
-   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'always' (the
-   * default, also for saved layouts without the key and the default tabs), 'unlocked' (only while the layout is
-   * unlocked; new cards from the gallery or the Topics panel, NEW_FIELD_TOOLS), or 'off'.  Every view toggle and the
+   * The tool chips (Measure, Marker, Zero here, Clear, Overlays, Export PNG, and the view toggles): 'edit' (behind one
+   * Edit chip; the default tabs and new cards, NEW_FIELD_TOOLS), 'always' (also for saved layouts without the key),
+   * 'unlocked' (only while the layout is unlocked), or 'off'.  Every view toggle and the
    * overlay layers are in the settings too, so 'off' loses only Measure, Marker, Zero here, Clear, and Export PNG.
    */
   tools?: FieldToolsMode;
-  /** The text readout under the field (poses, pose source, routes; only on large cards).  Absent = on. */
+  /** The text readout under the field (one status line, and its Details; only on large cards).  Absent = on. */
   showReadout?: boolean;
-  /** The info box in a field corner (pose source, vision ghost, reference).  Absent = on. */
+  /** The readout's Details are open: the other poses, the vision ghost, follower errors, and routes.  Absent = closed. */
+  showDetails?: boolean;
+  /** The info box in a field corner (the reference, and what the text readout says while it is not shown).  Absent = on. */
   showPoseBox?: boolean;
 }
 
@@ -137,23 +139,23 @@ export function pinViewPatch(
 // ------------------------------------------------------------------------------------------------ tools and readout
 
 /** When a Field card shows its tool chips (FieldConfig.tools). */
-export type FieldToolsMode = 'always' | 'unlocked' | 'off';
+export type FieldToolsMode = 'edit' | 'always' | 'unlocked' | 'off';
 
-/** The Tools setting of a new Field card added from the gallery or the Topics panel (saved layouts keep 'always'). */
-export const NEW_FIELD_TOOLS: FieldToolsMode = 'unlocked';
+/** The Tools setting of a new Field card: the default tabs', the gallery's, and the Topics panel's (saved cards keep theirs). */
+export const NEW_FIELD_TOOLS: FieldToolsMode = 'edit';
 
-/** A stored Tools setting, cleaned: anything but 'unlocked' or 'off' (absent, an old or a bad value) is 'always'. */
+/** A stored Tools setting, cleaned: anything but 'edit', 'unlocked', or 'off' (absent, an old or a bad value) is 'always'. */
 export function fieldToolsMode(v: unknown): FieldToolsMode {
-  return v === 'unlocked' || v === 'off' ? v : 'always';
+  return v === 'edit' || v === 'unlocked' || v === 'off' ? v : 'always';
 }
 
 /**
- * Whether a Field card shows its tools: always, only while the layout is unlocked, or never.  `locked` is false off
+ * Whether a Field card shows its tools (or its Edit chip): always, only while the layout is unlocked, or never.  `locked` is false off
  * the dashboard (the Autos page has no lock), so only 'off' hides them there.
  */
 export function fieldToolsShown(v: unknown, locked: boolean): boolean {
   const mode = fieldToolsMode(v);
-  return mode === 'always' || (mode === 'unlocked' && !locked);
+  return mode === 'always' || mode === 'edit' || (mode === 'unlocked' && !locked);
 }
 
 // ------------------------------------------------------------------------------------------------ overlay layers
@@ -374,7 +376,7 @@ export function ghostAgeText(ageMs: number): string {
 /**
  * The vision ghost in words, for the info box, the rows under the field, and the canvas's accessible name (VISION V3:
  * "the legend shows the age"): "Limelight vs. Robot: 0.3 in, 0.8°, 0.3 s old", or "Limelight, 0.3 s old" when there is
- * no main pose to compare with (a comma, so the row "Vision ghost: Limelight, 0.3 s old" has one colon).  `cmp` holds
+ * no main pose to compare with (a comma, so the row "Measured: Limelight, 0.3 s old" has one colon).  `cmp` holds
  * the main pose's label, the distance in inches, and the heading difference in degrees; an unknown age (no robot clock
  * yet) leaves the age out.
  */
@@ -382,6 +384,21 @@ export function ghostReadoutText(label: string, cmp: { main: string; d: number; 
   const age = ageMs != null && Number.isFinite(ageMs) ? ghostAgeText(ageMs) : '';
   if (cmp) return `${label} vs. ${cmp.main}: ${cmp.d.toFixed(1)} in, ${cmp.dh.toFixed(1)}°${age ? `, ${age}` : ''}`;
   return age ? `${label}, ${age}` : label;
+}
+
+/** A pose source line as a phrase: "Pose: tag fix (4 tags)" is "Tag fix (4 tags)". */
+function sourcePhrase(text: string): string {
+  const t = text.replace(/^Pose: /, '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * The one status line under the field: the main pose (in the readout frame, the heading in degrees), where it comes from
+ * (the pose source line, else the topic's label), and its error when there is one.
+ */
+export function fieldStatusLine(pose: { x: number; y: number; heading: number }, sourceText: string, label: string, error: string): string {
+  const at = `x ${pose.x.toFixed(1)}, y ${pose.y.toFixed(1)}, ${pose.heading.toFixed(1)}°`;
+  return [at, sourceText ? sourcePhrase(sourceText) : label, error].filter(Boolean).join(' · ');
 }
 
 /** Field side length in inches: the preset's, else the configured size. */

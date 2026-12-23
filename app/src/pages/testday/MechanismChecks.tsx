@@ -20,6 +20,8 @@ import { useAutoBuilder } from '../../autobuilder/store';
 import { hasUnsavedWork, lastLocation, openLocation } from '../../autobuilder/io';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { useNotResponding } from '../../robot/reach';
 import { isTestActive, testSession } from '../../robot/testSession';
 import { TestControls } from '../../tuning/TestControls';
 import { useStopOnLeave } from '../../tuning/useStopOnLeave';
@@ -259,6 +261,7 @@ function OpModeLine() {
   const listed = useRobot((s) => s.opModes.some((o) => o.name === MECHANISM_TUNING_OPMODE));
   const active = useRobot((s) => activeOpModeName(s.opModeState));
   const competition = useRobot((s) => robotRequestsBlocked(s));
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const isReady = active === MECHANISM_TUNING_OPMODE && !competition;
   const level = isReady ? 'ok' : 'warn';
@@ -282,7 +285,7 @@ function OpModeLine() {
         </li>
       </ul>
       {connected && listed && !isReady && !active && !competition && (
-        <button type="button" className="btn small mx-init" disabled={!!busy} onClick={() => void act('init', MECHANISM_TUNING_OPMODE)} data-testday-checks-init>
+        <button type="button" className="btn small mx-init" disabled={quiet || !!busy} onClick={() => void act('init', MECHANISM_TUNING_OPMODE)} title={quiet ? OFF_NOT_RESPONDING : undefined} data-testday-checks-init>
           <LineIcon className="mx-ic" d={LINE_ICONS.power} size={14} />
           {busy === 'init' ? 'Starting INIT…' : 'INIT Mechanism Tuning'}
         </button>

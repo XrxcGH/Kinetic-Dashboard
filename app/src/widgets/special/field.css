@@ -103,7 +103,52 @@
 .sp-field-state > .ws-pending + .sp-field-state-hint {
   visibility: hidden;
 }
-/* The readout: one row per part (pose, pose source, route).  A row wraps onto more lines rather than being cut; the
+/* The status line (main pose, its source, and its error) with the Details button at its right. */
+.sp-field-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.sp-field-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-body, 13px);
+  line-height: 18px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.sp-field-details {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: none;
+  color: var(--muted, #aa9fc2);
+  font-family: var(--font-ui);
+  font-size: var(--t-body, 13px);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sp-field-details:hover {
+  background: var(--panel-hover, #32274e);
+  color: var(--text, #f5f1fb);
+}
+.sp-field-details-ic {
+  transition: transform var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-field-details[aria-expanded='true'] .sp-field-details-ic {
+  transform: rotate(90deg);
+}
+/* The Details: one row per part (other poses, the vision ghost, errors, routes).  A row wraps onto more lines rather than being cut; the
    field above shrinks to make room. */
 .sp-field-readout {
   display: flex;

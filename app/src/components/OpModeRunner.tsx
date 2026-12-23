@@ -23,11 +23,11 @@ import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
-import { sendStop } from '../robot/stopOpMode';
-import { opModeButtonTitles } from '../robot/opMode';
+import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
+import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
-import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
 import { LINE_ICONS, LineIcon } from './LineIcon';
@@ -85,10 +85,10 @@ export function useOpModeActions() {
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action, name);
-      if (!r.ok) throw new Error(r.error || 'refused');
-      return true;
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
+      return r.ok;
     } catch (e) {
-      notify(`${action.toUpperCase()} failed: ${errorText(e)}`, 'err');
+      notifyOpModeFailed(action, e);
       return false;
     } finally {
       setBusy('');
@@ -124,11 +124,11 @@ export const TIMED_STOP_RETRIES = 5;
 export const OPMODE_STOP_BUTTON = 'Stopped with STOP.';
 export const OPMODE_STOP_ESC = 'Stopped with Esc.';
 export const OPMODE_STOP_CONNECTION = 'Stopped: the connection to the robot changed.';
-export const OPMODE_NOT_STARTED = 'The OpMode did not start, so STOP was sent.';
+export const OPMODE_NOT_STARTED = 'The robot did not report that the OpMode started, so STOP was sent.';
 export const OPMODE_ENDED = 'The OpMode ended.';
 export const OPMODE_STOPPING = 'Stopping.';
-export const OPMODE_STOP_FAILED = 'STOP did not reach the robot. Use STOP on the Driver Hub.';
-export const OPMODE_START_FAILED = 'START failed, so STOP was sent. Check the robot, then try again.';
+export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Hub.';
+export const OPMODE_START_FAILED = 'The robot did not confirm START. Check the robot, then try again.';
 export const OPMODE_CONNECTION_LOST =
   'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Hub. Kinetic sends STOP again if it reconnects while the OpMode runs.';
 export const TIMED_HOLD_OFF = 'Start in 5 s is off while "Require holding the button" is on.';
@@ -210,6 +210,7 @@ export function OpModeRunner({
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const quiet = useNotResponding();
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const unknownOp = useUnknownOpMode();
@@ -436,6 +437,7 @@ export function OpModeRunner({
   function timedGate(name: string): string | null {
     const st = useRobot.getState();
     if (st.status !== 'connected') return 'The robot is not connected.';
+    if (st.notResponding) return `${OFF_NOT_RESPONDING}.`;
     const os = st.opModeState;
     if (!os || os.name !== name || os.state !== 'INIT') return `${name} is no longer in INIT. Press INIT again.`;
     if (typeof document !== 'undefined' && !startFocusOk(document)) return REFUSE_FOCUS;
@@ -483,6 +485,7 @@ export function OpModeRunner({
   const initSel = active?.state === 'INIT' && active.name === sel;
   const titles = opModeButtonTitles({
     connected,
+    notResponding: quiet,
     competition,
     controlOn,
     state: active?.state ?? 'STOPPED',
@@ -545,10 +548,10 @@ export function OpModeRunner({
       <div className="sp-runner-step">
         <span className="sp-step-num">Step 2 · INIT, then START</span>
         <div className="sp-steps" role="group" aria-label="OpMode controls">
-          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={titles.start}>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || quiet || !!busy} onClick={() => act('start')} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
           <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
@@ -583,10 +586,10 @@ export function OpModeRunner({
                 <button
                   type="button"
                   className="btn go op-keep"
-                  disabled={!initSel || !connected || !!busy || !!timed || !practiced}
+                  disabled={!initSel || !connected || quiet || !!busy || !!timed || !practiced}
                   onKeyDown={(e) => (lastKey.current = e.key)}
                   onClick={(e) => startTimed(sel, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-                  title={!practiced ? 'Practice stopping once first' : initSel && connected ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
+                  title={!practiced ? 'Practice stopping once first' : initSel && connected && !quiet ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
                 >
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>
@@ -637,6 +640,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const quiet = useNotResponding();
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
@@ -645,6 +649,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const running = mine && state?.state === 'RUNNING';
   const titles = opModeButtonTitles({
     connected,
+    notResponding: quiet,
     competition,
     controlOn,
     state: mine && state ? state.state : 'STOPPED',
@@ -658,10 +663,10 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       </span>
       {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={titles.init}>
+        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
         </button>
-        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
         <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">

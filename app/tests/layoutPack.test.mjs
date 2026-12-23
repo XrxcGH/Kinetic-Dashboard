@@ -262,14 +262,13 @@ test('data: the match timers show their own period while nothing runs', () => {
   assert.equal(slotDef('teleop.timer').config?.period, 'teleop');
 });
 
-test("data: the default tabs' Field cards keep their tools in run mode (1.9.1 audit B1: Always)", () => {
-  // A new Field card from the gallery starts as While unlocked (FieldWidget defaultConfig, NEW_FIELD_TOOLS); the slot
-  // config is applied over it when the default layout builds the card, so the default tabs keep Always.
+test("data: the default tabs' Field cards keep their tools behind the Edit chip", () => {
+  // The slot config is applied over the widget's defaultConfig when the default layout builds the card.
   for (const id of ['auto.field', 'teleop.field']) {
     assert.equal(slotDef(id).type, 'field', id);
-    assert.equal(slotDef(id).config?.tools, 'always', id);
+    assert.equal(slotDef(id).config?.tools, 'edit', id);
   }
-  for (const def of DEFAULT_TAB_DEFS) for (const p of placeTab(def)) if (p.type === 'field') assert.equal(p.config?.tools, 'always', p.slot);
+  for (const def of DEFAULT_TAB_DEFS) for (const p of placeTab(def)) if (p.type === 'field') assert.equal(p.config?.tools, 'edit', p.slot);
   const dl = readFileSync(new URL('dashboard/defaultLayout.ts', SRC), 'utf8');
   const build = dl.slice(dl.indexOf('function build(spec: Spec)'), dl.indexOf('function withSlot('));
   assert.ok(build.indexOf('makeInstance(def, topic') > 0, 'build makes the card from its defaultConfig');

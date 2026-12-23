@@ -169,9 +169,9 @@ export function drawAnchor(ctx: Ctx, x: number, y: number, n: number, st: { sele
     ctx.stroke();
   }
   if (st.locked) {
-    // small padlock at the lower right
-    const lx = x + r * 0.95;
-    const ly = y + r * 0.95;
+    // small padlock at the lower right, clear of the number
+    const lx = x + r * 1.35;
+    const ly = y + r * 1.35;
     ctx.fillStyle = C.halo;
     ctx.beginPath();
     ctx.arc(lx, ly, 6, 0, Math.PI * 2);

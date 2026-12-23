@@ -7,11 +7,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
-import { notifyError } from '../components/toast';
 import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
-import { sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { ESC_STOP_EVENT } from '../robot/autoStop';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
@@ -19,7 +18,8 @@ import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type C
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
-import { opModeButtonTitles } from '../robot/opMode';
+import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
@@ -94,6 +94,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const noLibrary = useRobot((s) => s.noLibrary);
   const connected = status === 'connected';
+  const quiet = useNotResponding();
   // Competition mode keeps Kinetic off the robot on purpose: say so instead of "connect" (Connect is disabled).
   const competition = useCompetitionOffKind();
 
@@ -124,10 +125,11 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   };
 
   const selectedInfo = opModes.find((o) => o.name === selected);
-  const canInit = connected && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
-  const canStart = connected && controlOn !== false && state === 'INIT';
+  const canInit = connected && !quiet && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
+  const canStart = connected && !quiet && controlOn !== false && state === 'INIT';
   const titles = opModeButtonTitles({
     connected,
+    notResponding: quiet,
     competition: !!competition,
     controlOn,
     state,
@@ -143,6 +145,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
         : noLibrary
           ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
           : 'Connect to the robot to run OpModes.'
+    : quiet
+      ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
       : state === 'RUNNING'
@@ -160,10 +164,10 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     setBusy('init');
     try {
       const r = await useRobot.getState().opMode('init', name);
-      if (!r.ok) notifyError(`INIT ${name} failed`, r.error ?? 'the robot refused');
+      if (!r.ok) notifyOpModeFailed('init', r.error ?? '');
       else pushRecent(name);
     } catch (e) {
-      notifyError(`INIT ${name} failed`, e);
+      notifyOpModeFailed('init', e);
     } finally {
       setBusy(null);
     }
@@ -174,9 +178,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     setBusy('start');
     try {
       const r = await useRobot.getState().opMode('start', active ?? selected ?? undefined);
-      if (!r.ok) notifyError('START failed', r.error ?? 'the robot refused');
+      if (!r.ok) notifyOpModeFailed('start', r.error ?? '');
     } catch (e) {
-      notifyError('START failed', e);
+      notifyOpModeFailed('start', e);
     } finally {
       setBusy(null);
     }
@@ -213,7 +217,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
     },
   ];
-  const whyTone = !connected || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
+  const whyTone = !connected || quiet || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
 
   return (
     <>
@@ -238,7 +242,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           onSelect={setSelected}
           onInit={(name) => {
             setSelected(name);
-            if (connected && controlOn !== false && state !== 'RUNNING') void doInit(name);
+            if (connected && !quiet && controlOn !== false && state !== 'RUNNING') void doInit(name);
           }}
         />
       </section>
@@ -354,7 +358,9 @@ const RunStatus = memo(function RunStatus({
     return () => window.clearInterval(id);
   }, [connected, state]);
 
-  const elapsed = startLocal == null ? 0 : performance.now() - startLocal;
+  // A replay runs on its own clock: it can pause, and play faster or slower.
+  const replay = useRobot((s) => s.source === 'replay');
+  const elapsed = replay ? Math.max(0, robotNowMs() - (opState?.ts ?? 0)) : startLocal == null ? 0 : performance.now() - startLocal;
   const countdown = isAuto && state === 'RUNNING' && autoStop && autoS > 0;
   const remaining = Math.max(0, autoMs - elapsed);
 
@@ -731,6 +737,9 @@ function TelemetryPanel() {
   );
 }
 
+/** Telemetry this much (ms) ahead of the robot clock is from another clock, not a clock estimate that is a little off. */
+const AHEAD_MS = 2000;
+
 function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -740,7 +749,8 @@ function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean
   if (ts == null || !connected) return null;
   const now = robotNowMs();
   if (now <= 0) return null;
-  const age = Math.max(0, now - ts);
+  const age = now - ts;
+  if (age < -AHEAD_MS) return <span className="badge off" title="From before the robot's clock started over">Old</span>;
   if (age < 1500) return <span className="badge ok">● Live</span>;
   return (
     <span className="badge off" title="Time since the last telemetry.update()">

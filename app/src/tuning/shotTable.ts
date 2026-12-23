@@ -11,20 +11,30 @@ import { num } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
 import { errorText } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
+import { outputCount, outputsAt, parseTableValue } from './shotFit.ts';
 
 export interface ShotRow {
   d: number; // distance (in)
   v: number; // flywheel speed (ticks/s)
+  /** The table's other columns (such as a hood angle), kept as they are. */
+  out?: number[];
 }
 
 /** double[][] tunable value -> rows (bad rows are kept as NaN so the editor can flag them). */
 export function parseRows(value: unknown): ShotRow[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((r) => (Array.isArray(r) ? { d: Number(r[0]), v: Number(r[1]) } : { d: NaN, v: NaN }));
+  return parseTableValue(value);
 }
 
 export function rowsToValue(rows: ShotRow[]): number[][] {
-  return rows.map((r) => [r.d, r.v]);
+  return rows.map((r) => [r.d, r.v, ...(r.out ?? [])]);
+}
+
+/** Gives rows without the table's other columns (a new row, a draft from an older version) the values between their
+ *  neighbors in `from`; the same distance takes that row's values. */
+export function fillOutputs(rows: ShotRow[], from: ShotRow[]): ShotRow[] {
+  const known = sortRows(from.filter((r) => r.out && Number.isFinite(r.d)));
+  if (!outputCount(known)) return rows;
+  return rows.map((r) => (r.out || !Number.isFinite(r.d) ? r : { ...r, out: outputsAt(known, r.d).out }));
 }
 
 export function sortRows(rows: ShotRow[]): ShotRow[] {
@@ -62,9 +72,11 @@ export interface RowProblem {
 /** Problems the robot would refuse at INIT (errors) and suspicious values (warnings). */
 export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProblem[] {
   const out: RowProblem[] = [];
+  const outputs = outputCount(rows);
   if (!rows.length) out.push({ row: -1, level: 'err', text: 'The table needs at least one row.' });
   rows.forEach((r, i) => {
-    if (!Number.isFinite(r.d) || !Number.isFinite(r.v)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: not a number.` });
+    if (![r.d, r.v, ...(r.out ?? [])].every(Number.isFinite)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: not a number.` });
+    else if ((r.out?.length ?? 0) < outputs) out.push({ row: i, level: 'err', text: `Row ${i + 1}: has fewer columns than the other rows. Fix it in your code.` });
     else {
       if (!(r.d > 0) || !(r.v > 0)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: distance and speed must be positive.` });
       if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ticks/s.` });
@@ -101,20 +113,38 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
       near = i;
     }
   });
-  const row = { d: Math.round(d * 10) / 10, v: Math.round(v) };
+  const row: ShotRow = { d: Math.round(d * 10) / 10, v: Math.round(v) };
   let next: ShotRow[];
   let replaced = false;
   if (near >= 0 && best <= replaceWithin) {
+    if (rows[near].out) row.out = rows[near].out;
     next = rows.map((r, i) => (i === near ? row : r));
     replaced = true;
-  } else next = [...rows, row];
+  } else {
+    const [{ out }] = fillOutputs([row], rows);
+    if (out) row.out = out;
+    next = [...rows, row];
+  }
   next = sortRows(next);
   return { rows: next, index: next.indexOf(row), replaced };
 }
 
+/**
+ * Gives the row a shot was recorded at (its robot range, and its speed when two rows match) the taped distance and keeps
+ * its other values, or adds a row at the taped distance. Returns the sorted rows and the index of that row.
+ */
+export function tapeRow(rows: ShotRow[], shot: { tapedIn: number; rangeIn: number; targetTps: number }): { rows: ShotRow[]; index: number } {
+  const near = (r: ShotRow) => Math.abs(r.d - shot.rangeIn) < 0.06;
+  let idx = rows.findIndex((r) => near(r) && Math.abs(r.v - shot.targetTps) < 0.6);
+  if (idx < 0) idx = rows.findIndex(near);
+  const row = idx >= 0 ? { ...rows[idx], d: shot.tapedIn } : fillOutputs([{ d: shot.tapedIn, v: shot.targetTps }], rows)[0];
+  const next = sortRows(idx >= 0 ? rows.map((r, i) => (i === idx ? row : r)) : [...rows, row]);
+  return { rows: next, index: next.indexOf(row) };
+}
+
 /** Rows as Java source: {24.0, 1000.0}, ... */
 export function rowsToJava(rows: ShotRow[]): string {
-  return rows.map((r) => `{${r.d.toFixed(1)}, ${r.v.toFixed(1)}}`).join(',\n');
+  return rows.map((r) => `{${[r.d.toFixed(1), r.v.toFixed(1), ...(r.out ?? [])].join(', ')}}`).join(',\n');
 }
 
 // The shot table model (MECHANISM-TOOLS-SPEC §4.7.4, plan item 10 S35): extra output columns interpolated like
@@ -162,7 +192,7 @@ export const useShotDrafts = create<DraftStore>((set, get) => ({
     // an unsent draft from before a reload, made from the same robot value, comes back
     const saved = !d ? loadSaved()[id] : undefined;
     if (saved && saved.base === base) {
-      set((s) => ({ drafts: { ...s.drafts, [id]: { rows: saved.rows, base, dirty: true, flash: -1, flashKey: 0 } } }));
+      set((s) => ({ drafts: { ...s.drafts, [id]: { rows: fillOutputs(saved.rows, parseRows(value)), base, dirty: true, flash: -1, flashKey: 0 } } }));
       return;
     }
     set((s) => ({ drafts: { ...s.drafts, [id]: { rows: parseRows(value), base, dirty: false, flash: -1, flashKey: d?.flashKey ?? 0 } } }));
@@ -241,7 +271,11 @@ export function useShotTable(raw: ShotTableConfig) {
   useEffect(() => {
     if (id && field) useShotDrafts.getState().sync(id, robotValue);
   }, [id, field, robotValue]);
-  const rows = draft?.rows ?? [];
+  // A draft with none of the robot table's other columns (every row was replaced) gets them back from the robot's rows.
+  const rows = useMemo(() => {
+    const list = draft?.rows ?? [];
+    return outputCount(list) ? list : fillOutputs(list, parseRows(robotValue));
+  }, [draft?.rows, robotValue]);
   const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
   const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
   const hasErrors = problems.some((p) => p.level === 'err');

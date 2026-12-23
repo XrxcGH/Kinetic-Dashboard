@@ -3,6 +3,7 @@
 // Every operation returns the SAME object when nothing changes (no history entry).
 import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath, KPoint, KPointTowardsZone, KProject, KRotationTarget, KWaypoint } from '@shared/protocol';
 import { segmentControls, splitBezier } from './math/trajectory.ts';
+import { smoothJoinFix } from './math/joinLint.ts';
 import { convertPoint, flipPoint, flipsFor } from './math/frames.ts';
 import { findPath } from './math/pathfind.ts';
 import { round3 } from './model.ts';
@@ -115,6 +116,20 @@ export function setControlLength(p: KPath, i: number, which: 'prev' | 'next', le
   }
   const pt = add(w.anchor, ux * lengthIn, uy * lengthIn);
   return withWaypoint(p, i, { ...w, [which === 'prev' ? 'prevControl' : 'nextControl']: pt });
+}
+
+/**
+ * "Smooth join" (R23): sets ONE handle length of interior waypoint i (direction kept, rounded to 3 decimals) so the
+ * curvature matches on both sides (math/joinLint.ts smoothJoinFix).  Same path when
+ * the join is already smooth or no single handle length can.
+ */
+export function smoothJoin(p: KPath, i: number): KPath {
+  const fix = smoothJoinFix(p, i);
+  if (!fix) return p;
+  const out = setControlLength(p, i, fix.handle, fix.lengthIn);
+  if (out === p) return p;
+  const w = out.waypoints[i];
+  return withWaypoint(out, i, fix.handle === 'prev' ? { ...w, prevControl: r3p(w.prevControl) } : { ...w, nextControl: r3p(w.nextControl) });
 }
 
 /** Appends a waypoint at (x, y); controls at 1/3 of the new chord. */

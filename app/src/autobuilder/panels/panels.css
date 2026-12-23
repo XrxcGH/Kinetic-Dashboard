@@ -1244,6 +1244,32 @@ button.ab-cmd-chev:hover {
   color: var(--muted);
   font-size: 11.5px;
 }
+.ab-issue-note {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* A row with a fix ("Smooth join"): the fix is a separate button (never inside the row's button), drawn in the row's
+   bottom space under its text, so the row reads as one card with its message at full width. */
+.ab-issue-row {
+  position: relative;
+}
+.ab-issue-row .ab-issue {
+  padding-bottom: 40px;
+}
+.ab-issue-act {
+  position: absolute;
+  bottom: 8px;
+  /* lines up with the text: the 3 px left border, the padding, the 20 px icon, and the gap */
+  left: calc(3px + var(--space-2) + 20px + var(--space-2));
+  white-space: nowrap;
+}
+/* The panel takes the focus back after a fix removes its row; the live count says what changed. */
+.ab-issues:focus {
+  outline: none;
+}
 
 /* ---------------------------------------------------------------- project settings dialog */
 .ab-ps {
@@ -1539,4 +1565,207 @@ button.ab-cmd-chev:hover {
   .ab-ps-panel {
     animation: none;
   }
+}
+
+/* ---------------------------------------------------------------- import from PathPlanner (ImportDialog.tsx) */
+.ab-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ab-import-lead {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.ab-import-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ab-import-files li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px var(--space-3);
+  min-width: 0;
+}
+.ab-import-files li + li {
+  border-top: 1px solid var(--border);
+}
+.ab-import-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.ab-import-kind,
+.ab-import-target {
+  flex: none;
+  max-width: 50%;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ab-import-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+}
+.ab-import-controls {
+  display: flex;
+  flex: 1 1 300px;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ab-import-controls .hint {
+  margin: 0;
+}
+.ab-import-diagram {
+  flex: 0 0 168px;
+  width: 168px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+.ab-import-fieldbox {
+  fill: var(--panel-2);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.ab-import-side {
+  fill: var(--text-2);
+  font-size: 10px;
+}
+.ab-import-axis line,
+.ab-import-axis path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ab-import-axis text {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ab-import-origin {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+.ab-import-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.ab-import-file-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 13px;
+  min-width: 0;
+}
+.ab-import-group {
+  min-width: 0;
+}
+.ab-import-group-head {
+  margin: 0 0 2px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ab-import-lines {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ab-import-lines li {
+  overflow-wrap: anywhere;
+}
+.ab-import-lines li + li {
+  margin-top: 2px;
+}
+.ab-import-converted > summary {
+  width: fit-content;
+  line-height: 24px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ab-import-converted[open] > summary {
+  margin-bottom: 2px;
+}
+
+/* ---------------------------------------------------------------- Choreo import and sampled paths (item 11 S5) */
+.ab-import-mode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.ab-import-mode .hint {
+  margin: 0;
+  line-height: 1.45;
+}
+.ab-sampled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ab-sampled h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.ab-sampled p {
+  margin: 0;
+  color: var(--text-2);
+}
+.ab-sampled .btn {
+  align-self: flex-start;
+}
+.ab-readonly {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------- export for PathPlanner (item 11 S7) */
+.ab-export-what {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }

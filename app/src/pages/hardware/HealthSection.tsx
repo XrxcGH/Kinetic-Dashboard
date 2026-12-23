@@ -6,8 +6,8 @@
 // robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
 // 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
 // Hubs card's switch turns on hub readings only (1 Hz); the page's Live readings (top right) turns on every device at
-// its rate.  The empty slot
-// data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
+// its rate.  The slot
+// data-slot="r503" holds PRACTICE-MATCH-SPEC's R503 actuator heads-up (./ActuatorHeadsUp.tsx, plan C10).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS, type DeviceInfo, type HelloMsg } from '@shared/protocol';
 import { RC_CONSOLE_PORT, robotUrl, useRobot } from '../../robot/store';
@@ -45,6 +45,7 @@ import { listText } from '../../lib/text';
 import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidget';
 import { LinkChart, LinkWindowPicker, type LinkWindowMin } from '../../widgets/special/LinkPowerWidget';
 import { LoopCard } from './LoopCard';
+import { ActuatorHeadsUp } from './ActuatorHeadsUp';
 import '../../components/diag/diag.css';
 
 function FaultList() {
@@ -202,7 +203,7 @@ function HubsCard() {
               )}
               <HubLedHelpButton small />
               <Rhc2Handoff small />
-              <div className="diag-slot" data-slot="r503" />
+              <div className="diag-slot" data-slot="r503"><ActuatorHeadsUp devices={devices} /></div>
             </div>
           </div>
           <VersionWarnings devices={devices} hello={hello} />
@@ -221,7 +222,7 @@ function HubsCard() {
             <div className="sp-note">
               <span aria-hidden>ⓘ</span>
               <span>
-                Bulk reads are OFF on {listText(off)}. Each read costs one hub command. gm0 recommends AUTO.{' '}
+                Bulk reads are OFF on {listText(off)}. Each read costs one hub command. The FTC community guide (gm0) recommends AUTO.{' '}
                 <ExternalLink url={GM0_BULK_URL}>gm0: bulk reads</ExternalLink>
               </span>
             </div>

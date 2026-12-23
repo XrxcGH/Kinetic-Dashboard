@@ -13,7 +13,9 @@
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
-Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it.
+Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first, and the robot pages say **Can't reach the robot**. It keeps trying until you press **Stop trying**.
+
+When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. One message from the robot clears it. Until then, Kinetic sends nothing that could reach the robot late and move it while people are near it: INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above.
 
 ## Kinetic does not connect over USB
 
@@ -242,7 +244,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 
 - **Hub firmware (older, or different between hubs).** Press **Update with REV Hardware Client 2**, and follow its steps: connect the hub to the laptop by USB, update it in REV Hardware Client 2, power-cycle the hub, and reconnect Kinetic. Keep the hub powered during the update, and update an Expansion Hub through its own USB port, not the RS485 cable. If the button says **Download REV Hardware Client 2**, Kinetic did not find it on this laptop: install it from REV's page, then press the button again.
 - **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
-- **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Put Kinetic in your robot code](robot-setup.md)).
+- **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Update the library](robot-setup.md#update-the-library)).
 - **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
 - **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
 

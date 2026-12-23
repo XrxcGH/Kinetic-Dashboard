@@ -1,11 +1,13 @@
-// tools.*: find JDKs, the Android SDK / adb, git, Android Studio, VS Code, REV Hardware Client.  The search places for
-// Windows, macOS, and Linux are in electron/lib/toolPaths.ts (pure, unit-tested); this file supplies the real file system.
+// tools.*: find JDKs, the Android SDK / adb, git, Android Studio, VS Code, REV Hardware Client, AdvantageScope.  The
+// search places for Windows, macOS, and Linux are in electron/lib/toolPaths.ts, revClient.ts, and advantageScope.ts
+// (pure, unit-tested); this file supplies the real file system.
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { shell } from 'electron';
 import type { CommandResult, JdkInfo, ToolsInfo } from '../../shared/ipc';
+import { findAdvantageScope as findAdvantageScopeIn } from '../lib/advantageScope';
 import { sortJdks } from '../lib/parse';
 import { findRevHardwareClient, type RevProbeEnv } from '../lib/revClient';
 import { findAdb, findAndroidSdk, findAndroidStudio, findVsCode, jdkCandidates, macJvmRoots, parseJavaHomeList } from '../lib/toolPaths';
@@ -159,4 +161,9 @@ export async function openRevHardwareClient(): Promise<CommandResult> {
   const err = await shell.openPath(rev.path);
   if (err) return { ok: false, code: -1, stdout: '', stderr: err };
   return { ok: true, code: 0, stdout: `Started ${path.basename(rev.path)}`, stderr: '' };
+}
+
+/** tools.findAdvantageScope: searches again each time, so a copy installed while Kinetic runs is found. */
+export async function findAdvantageScope(): Promise<string | null> {
+  return findAdvantageScopeIn(revProbeEnv());
 }

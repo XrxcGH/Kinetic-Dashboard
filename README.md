@@ -19,14 +19,14 @@ Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the Device 
 ## Quick start
 
 1. Download Kinetic from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) (or build the app, see below):
-   - **Windows**: run the installer, **Kinetic-x.y.z-setup.exe**.
+   - **Windows**: run the installer, **Kinetic-x.y.z-setup.exe**. It is not code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
    - **Mac** (Apple Silicon or Intel): open **Kinetic-x.y.z-mac.dmg** and drag Kinetic onto **Applications**. The Mac version is not signed by Apple yet, so the first open shows a warning: on macOS 15 and later, press **Open Anyway** in **System Settings > Privacy & Security**; on older macOS, Control-click Kinetic and choose **Open**. See [Install on a Mac](docs/getting-started.md#install-on-a-mac).
-2. Add the robot library to your code: **Code & Deploy > Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
+2. Add the robot library to your code: **Code & Deploy > Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). No robot code yet? **Code & Deploy > Template > New project…** makes a project with Kinetic already in it. This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
 3. Join the robot's Wi-Fi. Kinetic connects to `192.168.43.1` by itself.
 
 Without the library, the robot web apps, builds and deploys, Test Day, and recordings still work: see [Without the Kinetic library](docs/getting-started.md#without-the-kinetic-library).
 
-No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`. It plays a demo robot for the 2026-27 season, with a shooter, a Limelight, and Pedro Pathing autos; your robot needs none of those.
+No robot? Run the simulator and connect to `localhost`. It is not part of the installed app: it needs this repository's source code and a JDK (see [Try it without a robot](docs/getting-started.md#5-try-it-without-a-robot)). It plays a demo robot for the 2026-27 season, with a shooter, a Limelight, and Pedro Pathing autos; your robot needs none of those.
 
 ## Build the app
 

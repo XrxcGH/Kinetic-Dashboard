@@ -22,7 +22,7 @@ The panel is titled **Limelight** when the robot has one, and **Vision** otherwi
 
 ## Shot table
 
-The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings.
+The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings. Other columns, such as a hood angle, are kept unchanged: a new row gets values between its neighbors, and you edit them in your code.
 
 | You can | How |
 |---|---|
@@ -65,9 +65,9 @@ The row it adds is the median distance and target speed of the scoring shots. Th
 
 The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note. **How to run a shot session** above the table opens the steps; it starts closed, and stays open or closed the way you leave it.
 
-To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. The large **Made (M)** and **Missed (N)** buttons, readable from across the room, rate the oldest shot with no result; its row is highlighted and scrolled into view in the table. The M and N keys do the same when the cursor is not in a field.
+To shoot from a few set spots, type them once in **Distances (in)**, such as 36, 48, and 60. Each new row starts with the current distance as its taped distance, and **Next distance** moves to the next one. The large **Made (M)** and **Missed (N)** buttons, readable from across the room, rate the oldest shot with no result; its row is highlighted and scrolled into view in the table. The M and N keys do the same when the cursor is not in a field. To say where a shot missed, press **Short**, **Long**, **Left**, or **Right** instead of Missed; each counts as a miss.
 
-Each row's **Result** menu lists the words of the [season rules](settings.md#season-rules) with their symbols: for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score** (✓), **High** (↑), **Low** (↓), and **Miss** (✕). Shots saved by older versions keep their words.
+Each row's **Result** menu lists the words of the [season rules](settings.md#season-rules) with their symbols: for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score** (✓), **High** (↑), **Low** (↓), and **Miss** (✕). Every menu also has **Short** (−), **Long** (+), **Left** (←), and **Right** (→). Shots saved by older versions keep their words.
 
 Each row also keeps what the robot reported when the shot was recorded. A column stays empty when the robot does not send it.
 
@@ -94,6 +94,10 @@ When the robot sends a held count (see [Game counts](robot-api.md#game-counts)),
 Export the session as **Markdown** or **CSV**, or copy it as Markdown. The CSV has the columns `n`, `time`, `robot_range_in`, `taped_in`, `target_tps`, `actual_tps`, `dip_pct`, `result`, `note`, `x`, `y`, `heading`, `frame`, `battery_v`, `legal`, `status`, `match_id`, `match_s`, and `period`; the Markdown adds the make rate and the scoring rows as Java to paste into the shot table. While a recording runs, each shot also writes a **Shot** mark into it (see [Marks and match phases](logs-replay.md#marks-and-match-phases)).
 
 For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Example: team 38063's robot](examples/team-38063.md) shows one such wiring.
+
+### Shot analytics
+
+The **Shot analytics** panel reads the shot session: the make rate, cycle time, and pieces per burst, then make rates by distance, battery, game piece, and result, and by distance and battery together. To see where on the field the shots came from, turn on **Shot map** on the [Autos & Field](autos-field.md) page: each square shows made of taken, such as 3/5, with a circle for makes and a cross for misses.
 
 ## Flywheel tuning
 

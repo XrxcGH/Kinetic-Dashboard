@@ -1,8 +1,8 @@
 // Field widget: the 144 x 144 in field with every robot pose, paths, overlays, a fading trail, a measure tool,
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -28,6 +28,7 @@ import { fitScaleOf, palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoo
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
+import { LineIcon, LINE_ICONS } from '../../components/LineIcon';
 import { prefersReducedMotion } from '../../lib/a11y';
 import {
   asFieldFrame, boxCenterAt, fmt1, footprintReach, fusedDecisionOf, fusedDecisionTopic, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
@@ -48,13 +49,14 @@ import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/e
 import type { SheetAdapter } from '../../components/export/types';
 import {
   displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPosePair, fieldPoseTopics, fieldSizeOf, fieldToolsShown, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
-  keepOutsFit, inchesText, NEW_FIELD_TOOLS, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
+  keepOutsFit, fieldStatusLine, fieldToolsMode, inchesText, NEW_FIELD_TOOLS, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
 import PoseLegend from '../../field/poseLegend';
-import { actualEstimateLegend, estimateErrorShort, estimateErrorText, posePairError } from '../../field/poseStyle';
+import { actualEstimateLegend, estimateErrorShort, estimateErrorText, POSE_KIND_WORD, poseKindLabel, posePairError, samePose, type PedroPose, type PoseKind } from '../../field/poseStyle';
 import { truthPoseTopic } from '../../robot/poseRank';
+import { VISION_POSE_ROLES } from '../../robot/roles';
 import { useAllianceView } from './useAllianceView';
 import { FieldCardSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
@@ -213,6 +215,12 @@ function poseErrorText(group: string, e: readonly number[], t: TopicInfo | undef
   return head == null ? `${who}: ${along}` : `${who}: ${along}, heading ${fx(wrapDeg(head))}°`;
 }
 
+/** The same error in a few words for the status line: "Pedro pose error 1.2 in". */
+function poseErrorShort(group: string, e: readonly number[], t: TopicInfo | undefined): string {
+  const u = (typeof t?.meta?.units === 'string' && t.meta.units.split(',')[0].trim()) || 'in';
+  return `${group ? `${group} pose error` : 'Pose error'} ${fx(Math.hypot(e[0], e[1]))} ${u}`;
+}
+
 /** One FTC Dashboard canvas to draw (FieldOverlay.canvas): its ops and frame ('ftc' unless the overlay names one). */
 interface CanvasDraw {
   ops: DashCanvasOp[];
@@ -346,15 +354,27 @@ export function useFieldSheetExport(raw: FieldConfig): {
   return { adapter, sources, alliance, view };
 }
 
+/**
+ * A drawing the page adds to the field (the Autos page's shot map), drawn with the robot's overlays and in their label
+ * layout.  `ops` gets the field's drawn size (px) and side (in) on every frame, so a layer can coarsen on a small field;
+ * keep it cheap (cache by those two).  A new `layers` array redraws the field.
+ */
+export interface FieldLayer {
+  frame: Frame;
+  ops(fieldPx: number, fieldIn: number): readonly FieldOp[];
+}
+
 export function FieldView({
   config: raw,
   setConfig,
   compact,
   flush,
   hideTools,
+  editTools,
   locked,
   briefState,
   omitTools,
+  layers,
 }: {
   config: FieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
@@ -366,6 +386,8 @@ export function FieldView({
    * active tool and its menus close.  Only the dashboard card sets it; the Autos page keeps its tools.
    */
   hideTools?: boolean;
+  /** The tool chips are behind one Edit chip (the card's Tools setting 'edit'). */
+  editTools?: boolean;
   /** On a dashboard card while the layout is locked: the empty state shows its title without the hint. */
   locked?: boolean;
   /**
@@ -375,6 +397,8 @@ export function FieldView({
   briefState?: boolean;
   /** Tool keys to leave out ('export' on the Autos page, whose header already has Export PNG). */
   omitTools?: readonly string[];
+  /** Drawings the page adds (FieldLayer), over the robot's overlays. */
+  layers?: readonly FieldLayer[];
 }) {
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
@@ -419,6 +443,8 @@ export function FieldView({
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const routeTopics = config.showRoute ? allRouteTopics : [];
   const [tool, setTool] = useState<Tool>('none');
+  /** With editTools: the Edit chip is on and the tools show. */
+  const [editOpen, setEditOpen] = useState(false);
   // PNG export (the "Export PNG" tool): the route sheet of this view; the options dialog on first use
   const sheet = useFieldSheetExport(raw);
   const [exportOpen, setExportOpen] = useState(false);
@@ -428,8 +454,14 @@ export function FieldView({
     else void exportSave(sheet.adapter, stored);
   };
   /** The text readout: one row per pose, the pose source, and one per route (rows wrap; the full text is also the
-   *  canvas's accessible name). */
+   *  canvas's accessible name).  Under the field it is one status line (main pose, source, error), and Details has the
+   *  rows the line does not say. */
   const [readoutRows, setReadoutRows] = useState<string[]>([]);
+  const [statusLine, setStatusLine] = useState('');
+  const [detailRows, setDetailRows] = useState<string[]>([]);
+  /** The readout shows under the field, so the info box leaves out what it says. */
+  const readoutShown = useRef(false);
+  const detailsId = useId();
   const [readoutFull, setReadoutFull] = useState('');
   const readout = readoutFull;
 
@@ -459,8 +491,10 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
-  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair });
-  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair };
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair, truthTopic });
+  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics, posePair, truthTopic };
   /** The legend under the field while the actual pose and its estimate are both drawn (f-pose; the 4 Hz readout sets it). */
   const [pairLegend, setPairLegend] = useState<{ measured: string; error: string } | null>(null);
   /** The vision ghost was drawn in the last frame (it fades and hides with its age, so it redraws while shown). */
@@ -511,6 +545,28 @@ export function FieldView({
   function displayFrame(): Frame {
     const main = listsRef.current.poseTopics[0];
     return displayFrameOf(cfgRef.current.frame, main ? useRobot.getState().topics[main] : undefined);
+  }
+
+  /** A pose topic's value in the drawing (Pedro) frame, or null while it has none. */
+  function pedroPose(st: ReturnType<typeof useRobot.getState>, name: string | undefined, S: number): PedroPose | null {
+    const p = name ? numArray(st.values[name]) : undefined;
+    if (!name || !p || p.length < 2) return null;
+    const frame = frameOf(st.topics[name]);
+    const [x, y] = fromFrame(frame, S, p[0], p[1]);
+    return { x, y, h: frameHeadingToPedro(frame, p[2] ?? 0) };
+  }
+  /** What a drawn pose is (its label's first word): the actual pose, a camera's, or the robot's own main one. */
+  function kindOf(name: string): PoseKind | null {
+    const { poseTopics: poses, posePair: pair, truthTopic: truth, compareTopic: cmp } = listsRef.current;
+    if (name === truth) return 'actual';
+    const role = useRobot.getState().topics[name]?.meta?.role;
+    if (name === cmp || (typeof role === 'string' && VISION_POSE_ROLES.includes(role))) return 'measured';
+    return name === (pair?.estimate ?? poses[0]) ? 'estimate' : null;
+  }
+  /** A pose's label with its kind ("Estimate · Field/Robot"); on a small field the kind alone. */
+  function kindLabel(name: string, short = false): string {
+    const kind = kindOf(name);
+    return kind ? poseKindLabel(kind, short ? undefined : poseLabel(name)) : poseLabel(name);
   }
 
   const drawFrame = (): boolean | void => {
@@ -567,6 +623,16 @@ export function FieldView({
       if (Array.isArray(ov.ops) && ov.ops.length) overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
       // an FTC Dashboard canvas is in the FTC frame unless the overlay names another (INTEROP-SPEC §5)
       if (Array.isArray(ov.canvas) && ov.canvas.length) canvasDraws.push({ ops: ov.canvas, frame: asFieldFrame(ov.frame) ?? 'ftc' });
+    }
+
+    // the page's own layers (the shot map), sized for the field as drawn: the same view the scene gets below
+    const pageLayers = layersRef.current;
+    if (pageLayers?.length) {
+      const px = S * sceneView(w, h, { S, rot: c.rotation, mirror: c.mirror }).scale;
+      for (const l of pageLayers) {
+        const ops = l.ops(px, S);
+        if (ops.length) overlayDraws.push({ ops, frame: l.frame });
+      }
     }
 
     // paths (the series color after the pose's when a path has no color of its own)
@@ -655,6 +721,9 @@ export function FieldView({
      *  pointer position); lines without one (pose source, compare, reference) stay out there, they would cover the field. */
     const info: { text: string; color?: string; prio?: number }[] = [];
     const chipFont = uiFont(LABEL_MIN_PX, 600);
+    // the reference line follows the setting; the pose lines are also left out while the readout under the field says them
+    const poseBox = c.showPoseBox !== false;
+    const poseLines = poseBox && !readoutShown.current && fieldPx >= INFO_POSE_FIELD;
 
     // hovered step: a ring on the canvas and its tooltip first in the info box.  Badge spots are only known after the
     // labels are placed (at the end of the frame), so the pointer is matched against the last frame's targets; they
@@ -793,6 +862,8 @@ export function FieldView({
     // the pair holds only while the actual pose has a value (else the estimate is the solid robot, as before)
     const pairTopics = listsRef.current.posePair;
     const pair = pairTopics && (numArray(st.values[pairTopics.truth])?.length ?? 0) >= 2 ? pairTopics : null;
+    // the main pose as sent: a pose lying on it (samePose) gets no label of its own, so the names do not stack
+    const mainPose = pedroPose(st, pair?.estimate ?? poses[0], S);
     poses.forEach((name, i) => {
       const topic = st.topics[name];
       const frame = frameOf(topic);
@@ -866,11 +937,12 @@ export function FieldView({
       shown.current.set(name, sh);
       if (pair?.truth === name) {
         // the actual pose: the solid robot
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 95 });
+        const named = c.showLabels && !(mainPose && samePose({ x: tx, y: ty, h: th }, mainPose));
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: named ? kindLabel(name, small) : undefined, placer, labelPrio: 95 });
         return;
       }
       if (i !== 0) {
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, estimate, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, estimate, label: c.showLabels ? kindLabel(name, small) : undefined, placer, labelPrio: 90 });
         return;
       }
       mainShown = sh;
@@ -932,7 +1004,7 @@ export function FieldView({
       let line = '';
       if (src === 'fix') {
         const n = Math.max(1, Math.round(tags ?? 1));
-        suffix = ` · tags ${n}`;
+        suffix = ` · ${plural(n, 'tag')}`;
         line = `Pose: tag fix (${plural(n, 'tag')})`;
       } else if (src === 'odometry') {
         const since = odo.current.sinceFixSec(clk);
@@ -956,7 +1028,7 @@ export function FieldView({
         dash: src === 'odometry' ? [6, 4] : undefined,
         fillAlpha: src === 'odometry' ? 0.12 : undefined,
         estimate,
-        label: c.showLabels ? poseLabel(name) + (small ? '' : suffix) : undefined,
+        label: c.showLabels ? kindLabel(name, small) + (small ? '' : suffix) : undefined,
         placer,
         labelPrio: 100,
       });
@@ -986,15 +1058,15 @@ export function FieldView({
             short: small,
           },
         );
-      // In the info box from INFO_POSE_FIELD up; on smaller fields the box would sit on the robot, and the robot's label
-      // ("· tags 2", "· odometry 1.4 s") and the readout row under the field already say it.
-      if (line && fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false) info.push({ text: line, color: target });
+      // In the info box from INFO_POSE_FIELD up, while the readout under the field is not shown (poseLines); on smaller
+      // fields the box would sit on the robot, and the robot's label ("· 2 tags", "· odometry 1.4 s") already says it.
+      if (line && poseLines) info.push({ text: line, color: target });
     });
     if (!mainShown) poseSrc.current.text = '';
 
-    // f-pose: the estimate's error against the actual pose, in the info box from INFO_POSE_FIELD up (the legend under
-    // the field and the canvas's accessible name always have it)
-    if (pair && fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false) {
+    // f-pose: the estimate's error against the actual pose, in the info box while the readout is not shown (its
+    // status line has the error, and the canvas's accessible name always has it)
+    if (pair && poseLines) {
       const err = posePairError(st.topics, st.values, pair.truth, pair.estimate, S, c.frame === 'auto' ? 'pedro' : c.frame);
       if (err) info.push({ text: estimateErrorText(err), color: P.text });
     }
@@ -1095,15 +1167,13 @@ export function FieldView({
           center,
           ghost: true,
           alpha: gs.alpha,
-          label: c.showLabels ? poseLabel(cmpTopic) : undefined,
+          label: c.showLabels && !(mainPose && samePose({ x: cx, y: cy, h: ch }, mainPose)) ? kindLabel(cmpTopic, small) : undefined,
           labelBelow: true,
           placer,
           labelPrio: 80,
         });
-        // In the info box from INFO_POSE_FIELD up, like the pose source line: on smaller fields the box would crowd the
-        // field and its tile labels.  The rows under the field and the canvas's accessible name always have the
-        // comparison and its age (ghostText).
-        const boxed = fieldPx >= INFO_POSE_FIELD && c.showPoseBox !== false;
+        // In the info box like the pose source line (poseLines).  The readout's Details and the canvas's accessible name
+        // always have the comparison and its age (ghostText).
         const mainName = poses[0];
         const main = mainName ? numArray(st.values[mainName]) : undefined;
         if (mainName && main && main.length >= 2) {
@@ -1125,18 +1195,18 @@ export function FieldView({
           const d = Math.hypot(cx - mx, cy - my);
           const dh = wrapDeg(deg(ch - frameHeadingToPedro(mainFrame, main[2] ?? 0)));
           ghostLine = ghostReadoutText(poseLabel(cmpTopic), { main: poseLabel(mainName), d, dh }, gs.ageMs);
-          if (boxed) info.push({ text: ghostLine, color: col });
+          if (poseLines) info.push({ text: ghostLine, color: col });
         } else {
           // no main pose to compare with (a typed topic need not be a camera's, so no "vision pose" here)
           ghostLine = ghostReadoutText(poseLabel(cmpTopic), null, gs.ageMs);
-          if (gs.ageMs != null && boxed) info.push({ text: ghostLine, color: col });
+          if (gs.ageMs != null && poseLines) info.push({ text: ghostLine, color: col });
         }
       }
     }
     ghostShown.current = ghostOn;
     ghostText.current = ghostLine;
 
-    if (c.reference && mainShown && c.showPoseBox !== false) {
+    if (c.reference && mainShown && poseBox) {
       const m = mainShown as Shown;
       // pedro displacement, shown in the readout frame
       const [dx, dy] = pedroVectorToFrame(disp, m.x - c.reference.x, m.y - c.reference.y);
@@ -1376,6 +1446,7 @@ export function FieldView({
     allRouteTopics.join(),
     tool,
     fp.project,
+    layers,
     markDirty,
   ]);
   useInterval(() => {
@@ -1395,6 +1466,11 @@ export function FieldView({
     const rows: string[] = [];
     const full: string[] = [];
     const disp = displayFrame();
+    // the status line's parts, and the rows it already says (left out of Details)
+    const mainName = listsRef.current.posePair?.estimate ?? listsRef.current.poseTopics[0];
+    let mainAt: { x: number; y: number; heading: number } | null = null;
+    let error = '';
+    const said = new Set<string>();
     for (const name of listsRef.current.poseTopics.slice(0, 3)) {
       const p = numArray(st.values[name]);
       if (!p || p.length < 2) continue;
@@ -1402,25 +1478,35 @@ export function FieldView({
       const tf = frameOf(st.topics[name]);
       const [x, y] = toFrame(disp, S, ...fromFrame(tf, S, p[0], p[1]));
       const hd = pedroHeadingToFrame(disp, frameHeadingToPedro(tf, p[2] ?? 0));
-      rows.push(`${poseLabel(name)}: x ${fx(x)}, y ${fx(y)}, heading ${fx(wrapDeg(deg(hd)))}°`);
+      const heading = wrapDeg(deg(hd));
+      const row = `${kindLabel(name)}: x ${fx(x)}, y ${fx(y)}, heading ${fx(heading)}°`;
+      rows.push(row);
+      if (name === mainName) {
+        mainAt = { x, y, heading };
+        said.add(row);
+      }
     }
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
-    if (poseSrc.current.text) rows.push(poseSrc.current.text);
+    if (poseSrc.current.text) {
+      rows.push(poseSrc.current.text);
+      said.add(poseSrc.current.text);
+    }
     // pose errors (role poseError): how far the robot is from its follower's target, in the topic's units
     for (const name of listsRef.current.errorTopics.slice(0, 2)) {
       const e = numArray(st.values[name]);
       if (!e || e.length < 2) continue;
       const t = st.topics[name];
       rows.push(poseErrorText(topicGroupOf(name, t), e, t));
+      if (!error) error = poseErrorShort(topicGroupOf(name, t), e, t);
     }
     // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
     // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
     // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
     // time the camera finds or loses its tags.
     const cmp = listsRef.current.compareTopic;
-    if (ghostText.current) rows.push(`Vision ghost: ${ghostText.current}`);
-    else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`Vision ghost: ${poseLabel(cmp)}, hidden (no fresh pose)`);
+    if (ghostText.current) rows.push(`${POSE_KIND_WORD.measured}: ${ghostText.current}`);
+    else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`${POSE_KIND_WORD.measured}: ${poseLabel(cmp)}, hidden (no fresh pose)`);
     // f-pose: the actual pose and its estimate: the legend under the field (with the error) while both have a pose, and
     // the error in the accessible name after the rows
     let pairError = '';
@@ -1429,13 +1515,15 @@ export function FieldView({
       const fc = cfgRef.current;
       const err = pair ? posePairError(st.topics, st.values, pair.truth, pair.estimate, fieldSizeOf(fc), fc.frame === 'auto' ? 'pedro' : fc.frame) : null;
       const next = pair && err ? { measured: ghostShown.current && cmp ? cmp : '', error: estimateErrorShort(err) } : null;
-      if (err) pairError = estimateErrorText(err);
+      if (err) {
+        pairError = estimateErrorText(err);
+        error = `Error ${err.d.toFixed(1)} in`; // how far the pose is off goes before a follower's error; Details has the heading
+      }
       setPairLegend((was) => (was?.measured === next?.measured && was?.error === next?.error ? was : next));
     }
     // --- v2-fuse --- up to two fused poses, with their distance to the main robot (fusedTrace.ts)
     {
       const S = fieldSizeOf(cfgRef.current);
-      const mainName = listsRef.current.poseTopics[0];
       const mp = mainName ? fusedMarker(st.values[mainName], frameOf(st.topics[mainName]), S) : null;
       const fused = fusedRef.current;
       for (const name of fused.slice(0, 2)) {
@@ -1464,7 +1552,11 @@ export function FieldView({
       rows.push(planSummary(plan, { end: false }) + tail);
       full.push(planSummary(plan) + tail);
     }
-    setReadoutRows((r) => (r.length === rows.length && r.every((x, i) => x === rows[i]) ? r : rows));
+    const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+    setReadoutRows((r) => (same(r, rows) ? r : rows));
+    const more = rows.filter((r) => !said.has(r));
+    setDetailRows((r) => (same(r, more) ? r : more));
+    setStatusLine(mainAt && mainName ? fieldStatusLine(mainAt, poseSrc.current.text, poseLabel(mainName), error) : '');
     const text = full.join(' · ');
     setReadoutFull((r) => (r === text ? r : text));
   }, 250);
@@ -1487,6 +1579,7 @@ export function FieldView({
   // tip go, and the More tools and Overlays menus close.
   useEffect(() => {
     if (!hideTools) return;
+    setEditOpen(false);
     setTool('none');
     measure.current = { a: null, b: null };
     setMoreAt(null);
@@ -1620,6 +1713,7 @@ export function FieldView({
       pressed: tool === 'marker',
       onClick: () => setTool(tool === 'marker' ? 'none' : 'marker'),
     },
+    { key: 'trail', icon: 'eraser', label: 'Clear trail', title: 'Clear the trail of every robot', onClick: () => clearTrails() },
     {
       key: 'zero',
       icon: 'crosshair',
@@ -1630,7 +1724,6 @@ export function FieldView({
     },
   ];
   if (config.reference) tools.push({ key: 'clearRef', icon: 'x', label: 'Clear ref', title: 'Forget the reference point', onClick: () => setConfig({ reference: null }) });
-  tools.push({ key: 'trail', icon: 'eraser', label: 'Clear trail', title: 'Clear the trail of every robot', onClick: () => clearTrails() });
   if (routeTopics.length > 0 || poseSourceAvail) {
     tools.push({
       key: 'legend',
@@ -1684,9 +1777,10 @@ export function FieldView({
     tools.push({
       key: 'rotate',
       icon: 'rotate',
-      label: `${config.rotation}°`,
+      label: 'Rotate',
+      note: `now ${config.rotation}°`,
       title: `Rotate the view 90° (now ${config.rotation}°)`,
-      ariaLabel: `Rotate view (now ${config.rotation}°)`,
+      ariaLabel: `Rotate (now ${config.rotation}°)`,
       onClick: () => setConfig({ rotation: (((config.rotation + 90) % 360) as Rotation) }),
     });
     tools.push({
@@ -1700,6 +1794,25 @@ export function FieldView({
     });
   }
 
+  // The Edit chip: closing it also stops the active tool and closes the Overlays menu, like hiding the tools.
+  const editTool: ToolSpec = {
+    key: 'edit',
+    icon: 'pencil',
+    label: 'Edit',
+    title: editOpen ? 'Hide the field tools' : 'Show the field tools: measure, markers, the reference point, the view, and image export',
+    pressed: editOpen,
+    onClick: () => {
+      setEditOpen(!editOpen);
+      if (!editOpen) return;
+      setTool('none');
+      measure.current = { a: null, b: null };
+      setMoreAt(null);
+      setLayersAt(null);
+      markDirty();
+    },
+  };
+  const shownTools = !editTools ? tools : editOpen ? [editTool, ...tools] : [editTool];
+
   const pad = flush ? 8 : 0;
   const innerW = Math.max(0, root.width - pad * 2);
   const innerH = Math.max(0, root.height - pad * 2);
@@ -1710,10 +1823,17 @@ export function FieldView({
   // Under the field, across the whole card (also beside a tool rail, so its width never depends on where the tools
   // go): the state line while there is no pose, then the readout rows.  Both wrap instead of being cut; the tools plan
   // with the height the browser measured (a ResizeObserver, not a read per frame).
-  const visibleRows = showReadout ? readoutRows : [];
-  // f-pose: the pose legend (with the error) while the actual pose and its estimate are drawn, on all but the smallest cards
-  const legendShown = !!pairLegend && !!posePair && innerW >= 180 && innerH >= 180;
-  const footShown = !!chip || visibleRows.length > 0 || legendShown;
+  // The readout is one status line; its Details hold the other rows and the pose legend.
+  readoutShown.current = showReadout;
+  const pairShown = !!pairLegend && !!posePair;
+  const hasDetails = detailRows.length > 0 || pairShown;
+  const detailsOpen = showReadout && !!config.showDetails && hasDetails;
+  const barShown = showReadout && (!!statusLine || hasDetails);
+  const visibleRows = detailsOpen ? detailRows : [];
+  // f-pose: the pose legend (with the error) while the actual pose and its estimate are drawn, on all but the smallest cards: in
+  // Details, or by itself where there is no readout
+  const legendShown = pairShown && innerW >= 180 && innerH >= 180 && (detailsOpen || !showReadout);
+  const footShown = !!chip || barShown || legendShown;
   // While the layout is locked an empty state is its title alone; offline and waiting keep the hint (it says what to do).
   const stateHint = !!chip && roomy && innerW >= 320 && !(locked && chip.kind === 'empty');
   const footH = footShown ? Math.ceil(foot.height) + FOOT_GAP : 0;
@@ -1730,7 +1850,7 @@ export function FieldView({
     },
   };
   // Hidden tools are not planned at all: splitTools would still reserve a row (or a rail) for an empty list.
-  const { direct, overflow, plan } = hideTools ? NO_TOOLS : splitTools(innerW, innerH - footH, tools, moreTool);
+  const { direct, overflow, plan } = hideTools ? NO_TOOLS : splitTools(innerW, innerH - footH, shownTools, moreTool);
   const overflowItems: MenuEntry[] = overflow.map((t) => ({
     label: t.ariaLabel ?? t.label,
     text: t.ariaLabel ?? t.label,
@@ -1808,8 +1928,10 @@ export function FieldView({
                   icon={t.icon}
                   label={t.label}
                   title={t.title}
+                  note={t.note}
                   aria-label={t.ariaLabel}
-                  aria-pressed={t.pressed}
+                  aria-pressed={t.key === 'edit' ? undefined : t.pressed}
+                  aria-expanded={t.key === 'edit' ? editOpen : undefined}
                   on={!!t.pressed}
                   iconOnly={plan.iconOnly}
                   disabled={t.disabled}
@@ -1859,12 +1981,32 @@ export function FieldView({
             )}
           </div>
         )}
+        {barShown && (
+          <div className="sp-field-bar">
+            <span className="sp-field-status" title={readout}>
+              {statusLine}
+            </span>
+            {hasDetails && (
+              <button
+                type="button"
+                className="sp-field-details"
+                aria-expanded={detailsOpen}
+                aria-controls={visibleRows.length > 0 ? detailsId : undefined}
+                title={detailsOpen ? 'Hide the other poses, errors, and routes' : 'Show the other poses, errors, and routes'}
+                onClick={() => setConfig({ showDetails: !detailsOpen })}
+              >
+                Details
+                <LineIcon d={LINE_ICONS.chevron} size={12} className="sp-field-details-ic" />
+              </button>
+            )}
+          </div>
+        )}
         {legendShown && pairLegend && posePair && (
           <PoseLegend items={actualEstimateLegend(posePair.truth, posePair.estimate, pairLegend.measured || undefined)} error={pairLegend.error} />
         )}
         {/* Each row wraps (never cut); the canvas's accessible name has the full text, ends of routes included. */}
         {visibleRows.length > 0 && (
-          <div className="sp-field-readout" title={readout} aria-live="off">
+          <div id={detailsId} className="sp-field-readout" title={readout} aria-live="off">
             {visibleRows.map((r, i) => (
               <div key={i} className="sp-field-readout-row">
                 {r}
@@ -1887,7 +2029,7 @@ export function FieldView({
 function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
   // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
   const [config, setConfig] = useAllianceView(stored, setStored);
-  return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} />;
+  return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} editTools={fieldToolsMode(config.tools) === 'edit'} />;
 }
 
 export const fieldWidget: WidgetDefinition<FieldConfig> = {
@@ -1900,8 +2042,7 @@ export const fieldWidget: WidgetDefinition<FieldConfig> = {
   minSize: { w: 3, h: 3 },
   bodyPadding: 0,
   icon: '🗺️',
-  // A new card (the gallery, the Topics panel) shows its tools only while the layout is unlocked; saved layouts without
-  // the key, and the default tabs (their slot config sets 'always'), keep them.
+  // A new card keeps its tools behind the Edit chip; saved layouts keep their Tools setting (without the key: always).
   defaultConfig(topic) {
     const base: FieldConfig = { ...FIELD_DEFAULTS, tools: NEW_FIELD_TOOLS };
     if (!topic) return base;

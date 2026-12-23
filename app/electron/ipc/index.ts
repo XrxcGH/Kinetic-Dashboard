@@ -19,11 +19,12 @@ import { rrTuningHandlers } from './rrTuning';
 import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { simRunHandlers } from './simRun';
+import { statsHandlers } from './stats';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
 import { templateHandlers } from './template';
 import { usbLinkHandlers } from './usbLink';
-import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
+import { detectTools, findAdvantageScope, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
 import { videoHandlers } from './video';
 import { windowHandlers } from './window';
@@ -50,11 +51,13 @@ const handlers: Record<Channel, Handler> = {
   ...templateHandlers,
   ...simRunHandlers,
   ...powerSaveHandlers,
+  ...statsHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
   'tools.openInVSCode': openInVSCode,
   'tools.openRevHardwareClient': openRevHardwareClient,
+  'tools.findAdvantageScope': findAdvantageScope,
   'project.info': projectInfo,
   'project.installKinetic': installLib,
   'build.start': startBuild,

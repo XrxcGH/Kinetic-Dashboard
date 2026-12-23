@@ -14,7 +14,7 @@ import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { Modal } from '../../components/Modal';
 import {
-  batterySpread, compareShotFits, FIT_NOTE, fitAt, hasSetup, inRange, isSorted, markStale, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
+  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
   SETUP_FIELDS, SHOT_TABLE_DEFAULTS, sortRows, staleText, useShotDrafts, useShotTable, velocityAt,
   type RowEvidence, type ShotFit, type ShotRow, type ShotSetup, type ShotTableConfig, type ShotTableRow, type SetupField,
 } from '../../tuning/shotTable';
@@ -242,7 +242,7 @@ export function normalizeMeta(raw: unknown): Record<string, TableMeta> {
 export function withMeta(rows: readonly ShotRow[], meta: TableMeta | undefined): ShotTableRow[] {
   return rows.map((r) => {
     const m = meta?.rows[metaKey(r.d)];
-    return m ? { d: r.d, v: r.v, batteryV: m.batteryV, setup: m.setup } : { d: r.d, v: r.v };
+    return m ? { ...r, batteryV: m.batteryV, setup: m.setup } : { ...r };
   });
 }
 
@@ -493,9 +493,10 @@ export function ShotTableEditor({
     const last = sorted[sorted.length - 1];
     const d = last ? last.d + 5 : 36;
     const v = last ? Math.round(velocityAt(sorted, d)) : 1200;
-    st.setRows([...rows, { d, v }], rows.length);
+    st.setRows([...rows, ...fillOutputs([{ d, v }], rows)], rows.length);
   };
   const sortedNow = isSorted(rows);
+  const outputs = outputCount(rows);
   const rowErr = new Set(problems.filter((p) => p.row >= 0 && p.level === 'err').map((p) => p.row));
   const allProblems = extras.spread.text ? [...problems, { row: -1, level: 'warn' as const, text: extras.spread.text }] : problems;
 
@@ -626,6 +627,11 @@ export function ShotTableEditor({
                 </tbody>
               </table>
             </div>
+            {outputs > 0 && (
+              <p className="hint" style={{ flex: 'none', margin: 0 }}>
+                {outputs === 1 ? 'Your table has 1 more column' : `Your table has ${outputs} more columns`}, kept unchanged. A new row gets values between its neighbors.
+              </p>
+            )}
             <div className="row" style={{ flex: 'none', gap: 6 }}>
               <button className="btn small" onClick={addRow}>
                 <Icon name="plus" size={14} /> Add row

@@ -5,6 +5,7 @@
 // periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
+import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isConnecting, useRobot } from '../../robot/store';
 import { parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
@@ -157,6 +158,8 @@ function ConnectionCard() {
   const port = useRobot((s) => s.port);
   const portAuto = useRobot((s) => s.portAuto);
   const status = useRobot((s) => s.status);
+  const unreachable = useUnreachable();
+  const quiet = useNotResponding();
   const autoReconnect = useRobot((s) => s.autoReconnect);
   const lastError = useRobot((s) => s.lastError);
   const source = useRobot((s) => s.source);
@@ -276,13 +279,16 @@ function ConnectionCard() {
           <span role="status" aria-live="polite" className="settings-status">
             {source === 'replay' ? (
               <span className="badge info">⟲ Replaying a recording</span>
+            ) : quiet ? (
+              <span className="badge warn">! {NOT_RESPONDING}</span>
             ) : status === 'connected' ? (
               <span className="badge ok" title={link?.kind === 'usb' ? `Connected ${usbLinkTip(link)}` : undefined}>
                 ✓ Connected{link?.kind === 'usb' ? ' over USB' : ''}
               </span>
             ) : isConnecting(status) ? (
               <span className="badge warn">
-                <span className="spinner" /> Connecting{link?.kind === 'usb' ? ' over USB' : ''}
+                <span className="spinner" /> {unreachable ? "Can't reach the robot" : 'Connecting'}
+                {link?.kind === 'usb' ? ' over USB' : ''}
               </span>
             ) : (
               <span className="badge err">✕ Not connected</span>

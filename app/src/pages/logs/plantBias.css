@@ -1,0 +1,71 @@
+/* "Show why" under a Model check verdict (ModelCheck.tsx, tuning/plantBias.ts; PS3-AMENDMENT R24).  Lines wrap at any
+   width, so nothing is clipped from 1000 px wide to 4K; the icon beside each line carries the meaning with the words,
+   never color alone. */
+.rec-bias-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-bias-toggle .btn {
+  gap: 6px;
+}
+.rec-bias-chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.rec-bias-chevron.open {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-bias-chevron {
+    transition: none;
+  }
+}
+.rec-bias {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--bg);
+  border-radius: 0 var(--radius, 12px) var(--radius, 12px) 0;
+}
+.rec-bias[hidden] {
+  display: none;
+}
+.rec-bias p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rec-bias-lead {
+  color: var(--text);
+  font-weight: 600;
+}
+.rec-bias-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rec-bias-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+}
+.rec-bias-list li > .kicon {
+  flex: none;
+  margin-top: 2px;
+}
+.rec-bias-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

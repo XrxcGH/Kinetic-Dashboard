@@ -23,6 +23,11 @@ export const POSE_KIND_WORD: Readonly<Record<PoseKind, string>> = {
   measured: 'Measured',
 };
 
+/** A pose's label: its kind, then where it comes from ("Estimate · Field/Robot"); the actual pose needs no source. */
+export function poseKindLabel(kind: PoseKind, source?: string): string {
+  return kind === 'actual' || !source ? POSE_KIND_WORD[kind] : `${POSE_KIND_WORD[kind]} · ${source}`;
+}
+
 /** The estimate's body (fill, and the whole 3D robot copy) is this see-through (1 = solid). */
 export const ESTIMATE_OPACITY = 0.35;
 /** The estimate's dashed outline, front edge, and heading arrow: lighter than solid, still easy to follow. */

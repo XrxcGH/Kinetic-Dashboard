@@ -8,7 +8,8 @@
 //
 // The status (robot/connStatus.ts): the automatic reconnect loop is 'reconnecting', steady from the first failed or lost
 // connection until the robot connects or the loop stops; it never flips to 'disconnected' between tries.  send() and
-// request() refuse until the status is 'connected'.
+// request() refuse until the status is 'connected'.  A robot that goes silent without closing the socket is
+// `notResponding` first, still connected so that STOP goes out, and then a lost link like any other (robot/silence.ts).
 //
 // Laptop link statistics (robot/linkStats.ts): `linkStats` below is fed from the handlers that already exist (the 1 Hz
 // ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
@@ -20,7 +21,7 @@ import type {
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
 import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
-import { clearHistory, pushSample, shiftSeries, toNumber } from './history';
+import { clearHistory, getSeries, pushSample, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
@@ -39,6 +40,11 @@ import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, 
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
+import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
+import { createSilence, LOOK_MS } from './silence';
+import { clearLostNotice, clearStopNotice, showLostNotice, watchStop } from './stopNotice';
+import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
+import { refusedWhileSilent } from './silentGate';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -103,6 +109,8 @@ export interface RobotStore {
    */
   portAuto: boolean;
   status: ConnStatus;
+  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts).  STOP still goes out; what can start or keep motion does not (robot/silentGate.ts). */
+  notResponding: boolean;
   autoReconnect: boolean;
   lastError: string | null;
   /**
@@ -185,6 +193,7 @@ export interface RobotStore {
   tune(id: string, value: unknown): Promise<ResultMsg>;
   tuneSave(ids?: string[]): Promise<ResultMsg>;
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
+  /** STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts). */
   opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
   clearLogs(): void;
   /** Sets competitionLocal (the app setting's mirror). */
@@ -288,10 +297,22 @@ export function robotNowMs(): number {
  */
 export const linkStats = createLinkStats();
 
+/** When each value last came from the live robot (robot/contact.ts): the Dashboard's "Last value, 0:20 ago". */
+export const contact = createContact();
+
 /** A hello whose clock differs from the last one by more than this (ms) comes from a robot that restarted its clock. */
 const CLOCK_JUMP_MS = 2000;
 /** The robot clock offset (robot ms - performance.now()) the link record's robot times are on; null before a live hello. */
 let linkClockOffset: number | null = null;
+/** A hello this much (ms) later by the laptop's clock than the last one is a restart, not a slow link (a link silent for LOST_MS is closed). */
+const RESTART_MS = 10_000;
+/** The server the live data in the store came from: its port, its newest time (ms), and the clock offset of its last hello.  null: no live data. */
+let dataFrom: { port: number; ts: number; offset: number } | null = null;
+
+/** Whether this hello is from another server than the data in the store: another port, or a clock that went back (the robot restarted). */
+function isNewServer(port: number, ts: number, offset: number): boolean {
+  return !!dataFrom && (port !== dataFrom.port || ts < dataFrom.ts - CLOCK_JUMP_MS || dataFrom.offset - offset > RESTART_MS);
+}
 
 /** Now on the link record's three clocks (robot NaN before the first hello: no robot clock yet). */
 function linkNow(): LinkTime {
@@ -405,6 +426,9 @@ let reconnectTimer: number | null = null;
 /** Set by the reconnect loop just before its connect(): that try keeps the status 'reconnecting'. */
 let loopTry = false;
 let pingTimer: number | null = null;
+/** Looks for a robot that went silent while connected. */
+let silenceTimer: number | null = null;
+const silence = createSilence();
 /** Automatic port mode: closes a socket that opened but sent no Kinetic hello in time, so the next port is tried. */
 let helloTimer: number | null = null;
 let reqCounter = 1;
@@ -414,6 +438,8 @@ const pingSent = new Map<number, number>();
 // Value batches are applied to React state at most once per animation frame.
 let pendingValues: Record<string, TopicValue> | null = null;
 let pendingTs: Record<string, number> | null = null;
+/** The time of the last live message with pending values (contact.at()). */
+let pendingAt = 0;
 let flushScheduled = false;
 
 /**
@@ -467,6 +493,10 @@ export const useRobot = create<RobotStore>((set, get) => {
     const ts = pendingTs!;
     pendingValues = null;
     pendingTs = null;
+    if (!replayActive) {
+      contact.stamp(Object.keys(v), pendingAt);
+      contact.stamp([ANY_VALUES], pendingAt);
+    }
     set((s) => ({ values: { ...s.values, ...v }, valueTs: { ...s.valueTs, ...ts } }));
   }
 
@@ -488,24 +518,40 @@ export const useRobot = create<RobotStore>((set, get) => {
     else set(p);
   }
 
+  /** What the live message being handled brings is fresh. */
+  function stampLive(name: string) {
+    if (!replayActive && !draft) contact.stamp([name], contact.at());
+  }
+
   function handle(msg: ServerMsg) {
     switch (msg.t) {
       case 'hello':
         if (msg.protocol !== PROTOCOL_VERSION) {
           apply({ lastError: `The robot speaks protocol ${msg.protocol}, and this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
         }
-        clockOffset = msg.ts - performance.now();
+        const offset = msg.ts - performance.now();
         if (!replayActive && !draft) {
           // The robot restarted its clock (its app restarted): the laptop link record moves onto the new clock with it.
-          if (linkClockOffset != null && Math.abs(clockOffset - linkClockOffset) > CLOCK_JUMP_MS) {
-            const dt = (clockOffset - linkClockOffset) / 1000;
+          if (linkClockOffset != null && Math.abs(offset - linkClockOffset) > CLOCK_JUMP_MS) {
+            const dt = (offset - linkClockOffset) / 1000;
             linkStats.rebase(dt);
             shiftSeries(LINK_LATENCY_KEY, dt);
           }
-          linkClockOffset = clockOffset;
+          linkClockOffset = offset;
+          const { port } = get();
+          if (isNewServer(port, msg.ts, offset)) {
+            // What the last server said is over; the laptop's own latency series stays.
+            const link = getSeries(LINK_LATENCY_KEY);
+            resetRobotData({ hello: msg });
+            link?.t.forEach((t, i) => pushSample(LINK_LATENCY_KEY, t, link.v[i], false));
+            contact.message(get().host, contact.at()); // this hello
+          }
+          dataFrom = { port, ts: msg.ts, offset };
         }
+        clockOffset = offset;
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
+        stampLive(LOGS);
         apply({ hello: msg, logs: [], topicsListed: false });
         break;
       case 'topics': {
@@ -533,7 +579,11 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'values': {
-        if (!replayActive && !draft) linkStats.values(performance.now());
+        if (!replayActive && !draft) {
+          linkStats.values(performance.now());
+          if (dataFrom && msg.ts > dataFrom.ts) dataFrom.ts = msg.ts;
+        }
+        pendingAt = contact.at();
         const off = msg.ts - performance.now();
         if (clockOffset == null || off > clockOffset) clockOffset = off;
         if (!pendingValues) {
@@ -565,6 +615,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         apply({ opModeState: msg });
         break;
       case 'telemetry':
+        stampLive(TELEMETRY);
         apply({ telemetry: msg });
         break;
       case 'log':
@@ -582,6 +633,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'tunables':
+        stampLive(TUNABLES);
         apply({
           tunables: msg.groups,
           tunableById: indexTunables(msg.groups),
@@ -796,9 +848,15 @@ export const useRobot = create<RobotStore>((set, get) => {
     clearHelloTimer();
     // The app closed the socket (or the close below already counted a lost link): pending pings are not missed.
     linkStats.idle();
+    // Every way a connection ends comes through here, before the status changes: what it brought is old from now on.
+    contact.lost();
     if (pingTimer != null) {
       clearInterval(pingTimer);
       pingTimer = null;
+    }
+    if (silenceTimer != null) {
+      clearInterval(silenceTimer);
+      silenceTimer = null;
     }
     for (const [, p] of pending) {
       clearTimeout(p.timer);
@@ -828,11 +886,13 @@ export const useRobot = create<RobotStore>((set, get) => {
     cleanupSocket();
   }
 
-  /** Forgets everything the robot (or a replay) told us. */
-  function resetRobotData() {
+  /** Forgets everything the robot (or a replay) told us.  `also` changes in the same step. */
+  function resetRobotData(also: Partial<RobotStore> = {}) {
     pendingValues = null;
     pendingTs = null;
     clockOffset = null;
+    dataFrom = null;
+    contact.reset();
     clearHistory();
     set({
       hello: null,
@@ -850,6 +910,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       devices: null,
       gamepadStatus: null,
       latencyMs: null,
+      ...also,
     });
   }
 
@@ -861,6 +922,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
     set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    clearLostNotice();
     // Another robot address starts the link record over; the same robot keeps it, so a lost link shows as one.
     // Its clock is not the last robot's either, so its first hello is not read as a clock restart.
     if (linkHost != null && linkHost !== h) {
@@ -876,6 +938,42 @@ export const useRobot = create<RobotStore>((set, get) => {
       get().send({ t: 'ping', id });
       if (pingSent.size > 20) pingSent.clear();
     }, 1000);
+    silence.heard(performance.now());
+    silenceTimer = window.setInterval(() => {
+      const hearing = silence.look(performance.now());
+      if (hearing === 'lost') giveUp();
+      else if (hearing === 'quiet' && !get().notResponding) {
+        contact.silent();
+        set({ notResponding: true });
+      }
+    }, LOOK_MS);
+  }
+
+  /** The connected socket is gone: the link is lost, and the reconnect loop takes over. */
+  function linkLost() {
+    ws = null;
+    linkStats.disconnected(linkNow());
+    cleanupSocket();
+    const { opModeState: op, competitionRobot } = get();
+    // A robot that turned competition mode on closed the link on purpose.
+    if (op?.name && !isIdleState(op) && !competitionRobot) showLostNotice(op.name, op.state === 'RUNNING');
+    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+  }
+
+  /** Silent for too long: closes the socket, which would stay open for minutes, and goes on as when it closes itself. */
+  function giveUp() {
+    const s = ws;
+    if (!s) return;
+    s.onopen = null;
+    s.onmessage = null;
+    s.onerror = null;
+    s.onclose = null;
+    try {
+      s.close();
+    } catch {
+      /* ignore */
+    }
+    linkLost();
   }
 
   /**
@@ -931,6 +1029,12 @@ export const useRobot = create<RobotStore>((set, get) => {
     };
     sock.onmessage = (ev) => {
       if (ws !== sock) return;
+      const now = performance.now();
+      silence.heard(now);
+      if (get().notResponding) {
+        if (kinetic) contact.message(h, now);
+        set({ notResponding: false });
+      }
       let msg: ServerMsg;
       try {
         msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
@@ -953,8 +1057,10 @@ export const useRobot = create<RobotStore>((set, get) => {
           return;
         }
       }
-      const now = performance.now();
+      if (kinetic) contact.message(h, now);
       handle(msg);
+      // Nothing runs any more: a STOP that was never answered needs no one at the Driver Station.
+      if (msg.t === 'opmodeState' && isIdleState(msg)) clearStopNotice();
       for (const l of listeners) {
         try {
           l(msg, now);
@@ -975,11 +1081,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         tryNext();
         return;
       }
-      ws = null;
       // Closed on its own after it connected: the link is lost (a socket that never connected was never up).
-      linkStats.disconnected(linkNow());
-      cleanupSocket();
-      set({ status: lostStatus(), connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+      linkLost();
     };
   }
 
@@ -1079,6 +1182,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     usbSerial: saved.serial,
     link: null,
     status: 'disconnected',
+    notResponding: false,
     autoReconnect: true,
     lastError: null,
     noLibrary: false,
@@ -1118,14 +1222,17 @@ export const useRobot = create<RobotStore>((set, get) => {
       const typed = auto ? null : (port ?? get().port);
       const ports = portCandidates(typed, rememberedPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h), DEFAULT_PORT, FALLBACK_PORT);
       const p = ports[0];
+      const moved = h !== get().host;
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
         saveConnection(h, p, auto);
-        if (h !== get().host) set({ noLibrary: false, competitionRobot: null });
-        set({ host: h, port: p, portAuto: auto });
+        const to = { host: h, port: p, portAuto: auto };
+        if (!moved) set(to);
+        else if (replayActive) set({ ...to, noLibrary: false, competitionRobot: null });
+        else resetRobotData({ ...to, noLibrary: false, competitionRobot: null });
         if (!replayActive) {
           closeSocketQuietly();
-          set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
+          set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
         }
         return;
       }
@@ -1143,11 +1250,13 @@ export const useRobot = create<RobotStore>((set, get) => {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (h !== get().host) set({ noLibrary: false });
       // Every try clears the robot's competition message: the loop's tries too, since the loop pauses after that message
       // until the user presses Connect.
       const status: ConnStatus = retry ? 'reconnecting' : 'connecting';
-      set({ host: h, port: p, portAuto: auto, status, autoReconnect: true, topicsListed: false, competitionRobot: null });
+      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null };
+      // Another robot: nothing the last one said is true of it.  One step, so nobody sees the new address with the old data.
+      if (moved) resetRobotData({ ...next, noLibrary: false, lastError: null });
+      else set(next);
       startLink(h, ports);
     },
 
@@ -1184,7 +1293,9 @@ export const useRobot = create<RobotStore>((set, get) => {
         s.close();
       }
       cleanupSocket();
-      set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false });
+      clearLostNotice();
+      // Nobody watches the OpMode any more: its state is unknown, as after a lost link.
+      set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
     },
 
     setAutoReconnect(on) {
@@ -1209,6 +1320,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      if (get().notResponding && refusedWhileSilent(msg)) return false;
       ws.send(JSON.stringify(msg));
       return true;
     },
@@ -1217,6 +1329,11 @@ export const useRobot = create<RobotStore>((set, get) => {
       return new Promise<ResultMsg>((resolve, reject) => {
         if (replayActive) {
           reject(new Error(REPLAY_BLOCKED_MESSAGE));
+          return;
+        }
+        const refused = get().status === 'connected' && get().notResponding ? refusedWhileSilent(msg) : null;
+        if (refused) {
+          resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${refused} was not sent` });
           return;
         }
         const req = reqCounter++;
@@ -1246,7 +1363,10 @@ export const useRobot = create<RobotStore>((set, get) => {
       return get().request({ t: 'tuneRevert', ids });
     },
     opMode(action, name) {
-      return get().request({ t: 'opmode', action, name }, 10000);
+      const silent = get().notResponding;
+      const answer = get().request({ t: 'opmode', action, name }, 10000);
+      if (action === 'stop') watchStop(answer, silent);
+      return answer;
     },
     clearLogs() {
       set({ logs: [] });
@@ -1265,7 +1385,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
         if (!replayActive) {
           closeSocketQuietly();
-          set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
+          set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
         }
       } else if (get().lastError === COMPETITION_LOCAL_ERROR) {
         // Off: no automatic connect here (the banner's Turn off connects once; Settings leaves it to the user).
@@ -1300,6 +1420,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       set({
         source: 'replay',
         status: 'connected',
+        notResponding: false,
         autoReconnect: false,
         lastError: null,
         latencyMs: null,

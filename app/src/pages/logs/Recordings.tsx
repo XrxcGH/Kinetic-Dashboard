@@ -4,12 +4,14 @@
 // them where it is: beginReplay takes the page to show (the Logs page keeps going to the dashboard). Every replay also
 // sets its phase marks (field/3d/phaseSource.ts: practice marks, else Match/Phase, else the OpMode runs and the season
 // timing) for the replay bar's bands and phase jumps.
+// Each listed recording can also open in AdvantageScope (item 11 S11, desktop app only): advantageScope.ts writes it
+// as a temporary .wpilog and opens it with the OS when AdvantageScope is installed, or shows the file in its folder.
 // The recorder's "Record camera video" switch (item 7c S32, off by default) and the list's Video badges read the
 // recording's camera video sidecar (robot/videoSidecar.ts, recorderVideo.*); the list hides the sidecar index files.
 import { useEffect, useState } from 'react';
 import { VIDEO_SIDECAR_MAX_FPS, VIDEO_SIDECAR_MAX_WIDTH, type RecordingInfo } from '@shared/ipc';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
-import { isElectron, native } from '../../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { navigate, useNav } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { openBinaryFile } from '../../lib/files';
@@ -24,6 +26,7 @@ import { recordingPhaseMarks } from '../../field/3d/phaseSource';
 import { getSeasonTiming } from '../../lib/season';
 import { isWpilogBytes, isWpilogName, parseRecording, wpilogToRecording, type ParsedRecording } from './recording';
 import { importSummaryText } from './WpilogExport';
+import { advantageScopeMessage, advantageScopeWpilog, openInAdvantageScope } from './advantageScope';
 import { RecordingViewer } from './RecordingViewer';
 import { Icon } from '../../components/icons';
 import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
@@ -106,8 +109,9 @@ export function RecordingsTab() {
   const openRec = useLogsUi((s) => s.openRec);
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
 
-  const load = async (item: ListedRecording): Promise<ParsedRecording | null> => {
-    setLoadingKey(item.key);
+  /** Reads and parses a listed recording; `busyKey` names the button that shows it is busy (Open by default). */
+  const load = async (item: ListedRecording, busyKey = item.key): Promise<ParsedRecording | null> => {
+    setLoadingKey(busyKey);
     try {
       const text = item.memoryText ?? (item.file ? await native.recorder.read(item.file) : '');
       // Let the spinner paint before parsing a large file.
@@ -133,6 +137,31 @@ export function RecordingsTab() {
   const replayItem = async (item: ListedRecording) => {
     const rec = await load(item);
     if (rec) await beginReplay(rec);
+  };
+  const ascopeItem = async (item: ListedRecording) => {
+    const busyKey = `ascope:${item.key}`;
+    const rec = await load(item, busyKey);
+    if (!rec) return;
+    setLoadingKey(busyKey);
+    try {
+      const wpilog = advantageScopeWpilog(rec);
+      if (!wpilog.entries.length) {
+        notify('This recording has no topics or marks to send to AdvantageScope.', 'warn');
+        return;
+      }
+      const outcome = await openInAdvantageScope(rec.name, wpilog.bytes, {
+        writeTemp: native.fs.writeTemp,
+        findAdvantageScope: native.tools.findAdvantageScope,
+        openPath: native.shell.openPath,
+        showItemInFolder: native.shell.showItemInFolder,
+      });
+      const msg = advantageScopeMessage(outcome, displayName(rec.name));
+      notify(msg.text, msg.kind);
+    } catch (e) {
+      notify(`Could not open the recording in AdvantageScope: ${ipcErrorText(e)}`, 'err');
+    } finally {
+      setLoadingKey(null);
+    }
   };
   const importFile = async () => {
     try {
@@ -167,7 +196,7 @@ export function RecordingsTab() {
   return (
     <div className="rec-grid">
       <RecorderPanel />
-      <RecordingsList loadingKey={loadingKey} onOpen={openItem} onReplay={replayItem} onImport={importFile} />
+      <RecordingsList loadingKey={loadingKey} onOpen={openItem} onReplay={replayItem} onAdvantageScope={ascopeItem} onImport={importFile} />
     </div>
   );
 }
@@ -231,7 +260,7 @@ function RecorderPanel() {
                 <span style={{ flex: 'none' }}>Saving to</span> <PathText path={rec.file} />
               </>
             ) : (
-              'Kept in memory; it downloads when you stop.'
+              'Kept in memory; it is saved when you stop.'
             )}
           </div>
           <VideoLive />
@@ -369,11 +398,13 @@ function RecordingsList({
   loadingKey,
   onOpen,
   onReplay,
+  onAdvantageScope,
   onImport,
 }: {
   loadingKey: string | null;
   onOpen(item: ListedRecording): void;
   onReplay(item: ListedRecording): void;
+  onAdvantageScope(item: ListedRecording): void;
   onImport(): void;
 }) {
   const memory = useRecorder((s) => s.memory);
@@ -483,6 +514,17 @@ function RecordingsList({
                       <button className="btn small primary" onClick={() => onReplay(it)} disabled={!!loadingKey} title="Play it back through every page, as if the robot were live">
                         <Icon name="play" size={12} /> Replay
                       </button>
+                      {isElectron && (
+                        <button
+                          className={`btn small ghost icon ${loadingKey === `ascope:${it.key}` ? 'busy' : ''}`}
+                          onClick={() => onAdvantageScope(it)}
+                          disabled={!!loadingKey}
+                          title="Open in AdvantageScope (as a WPILOG file)"
+                          aria-label={`Open ${displayName(it.name)} in AdvantageScope`}
+                        >
+                          {loadingKey !== `ascope:${it.key}` && <Icon name="external" size={14} />}
+                        </button>
+                      )}
                       {it.file && (
                         <button
                           className="btn small ghost icon"

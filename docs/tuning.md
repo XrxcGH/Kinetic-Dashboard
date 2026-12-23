@@ -58,6 +58,8 @@ Use the search box and the filters (**Modified**, **Saved on robot**, **Read-onl
 
 When the robot code locks live tuning (`Kinetic.liveTuning(false)`), the page still shows the values, and a note says the robot refuses changes until its code unlocks them. See [Tunable constants](robot-api.md#tunable-constants) for `@KineticTunable`.
 
+**Live gains.** Gains your code sends with `Kinetic.pidf` are listed under **Live gains from robot code**. The robot does not save them, so **Started at** is the value each had when Kinetic connected. A gain that differs reads **Modified**, and **Revert** (on the row, or **Revert all**) puts the starting value back.
+
 ## Where a value comes from
 
 When the page lists fields from more than one source, each field shows a badge with where the robot found it. A field from FTC Dashboard or Panels always shows its badge:

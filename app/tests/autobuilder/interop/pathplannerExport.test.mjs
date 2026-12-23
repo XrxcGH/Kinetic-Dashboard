@@ -16,6 +16,7 @@ import {
 import {
   closestCatalogMotor, exportNavgrid, exportPath, exportSettings, freeWheelSpeedIn, pickPathPlannerMotor, robotRadiusIn,
 } from '../../../src/autobuilder/interop/pathplannerExport.ts';
+import { exportPathFileName, planPathPlannerExport } from '../../../src/autobuilder/interop/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP = join(here, '..', '..', '..');
@@ -321,4 +322,64 @@ test('navgrid: turned-off, one-alliance, and autonomous-only areas are reported'
   const none = exportNavgrid([], small, { frame: 'pedro', fieldSizeIn: S });
   assert.ok(none.json.grid.every((row) => row.every((b) => b === false)));
   assert.equal(none.json.nodeSizeMeters, 0.1, 'default cell size');
+});
+
+// ------------------------------------------------------------------------------------------------ export plan (S7)
+
+const ALL = { sourceFieldSizeIn: S, originCorner: 'redAudience', settings: true, paths: true, navgrid: true };
+const sampledPath = (name, project) => ({ ...newPath(name, project), source: { tool: 'choreo', file: `${name}.traj`, sampled: true } });
+
+test('export plan: settings.json, one .path per path by name, and navgrid.json, each loading back through import', () => {
+  const project = { ...defaultProject(), keepOut: [rectKeepOut()] };
+  const b = { ...newPath('B side', project), folder: 'Left' };
+  const a = newPath('A start', project);
+  const plan = planPathPlannerExport(project, [b, a], ALL, MOTORS);
+  assert.deepEqual(plan.files.map((f) => f.fileName), ['settings.json', 'paths/A start.path', 'paths/B side.path', 'navgrid.json']);
+  assert.equal(exportPathFileName('A start'), 'paths/A start.path');
+  assert.equal(plan.summary, 'the robot settings, 2 paths, and the no-go areas');
+  for (const f of plan.files) {
+    assert.equal(f.error, null, f.fileName);
+    assert.ok(f.text.endsWith('}\n') && f.text.includes('\n  "'), `${f.fileName}: 2-space JSON with a final newline`);
+  }
+  const settings = JSON.parse(plan.files[0].text);
+  assert.deepEqual(settings.pathFolders, ['Left'], 'the exported paths\' folders');
+  assert.ok(PATHPLANNER_MOTOR_NAMES.includes(settings.driveMotorType));
+  importSettings(settings, { base: project.robot });
+  const back = importPath(JSON.parse(plan.files[1].text), { frame: project.frame, fieldSizeIn: project.fieldSizeIn, name: 'A start' });
+  near(back.kpath.waypoints[0].anchor.x, a.waypoints[0].anchor.x, TOL_IN, 'anchor x');
+  near(back.kpath.waypoints[0].anchor.y, a.waypoints[0].anchor.y, TOL_IN, 'anchor y');
+  assert.equal(JSON.parse(plan.files[2].text).folder, 'Left');
+  assert.ok(JSON.parse(plan.files[3].text).grid.some((row) => row.includes(true)), 'the no-go area is blocked');
+  assert.equal(plan.files[3].target, '1 no-go area');
+});
+
+test('export plan: a sampled Choreo path is refused with a plain sentence and never written', () => {
+  const project = defaultProject();
+  const plan = planPathPlannerExport(project, [sampledPath('Choreo run', project), newPath('Plain', project)], { ...ALL, settings: false, navgrid: false }, MOTORS);
+  const refused = plan.files.find((f) => f.fileName === 'paths/Choreo run.path');
+  assert.equal(refused.text, null);
+  assert.equal(refused.target, null);
+  assert.match(refused.error, /^This path is read-only: its waypoints are the samples of a Choreo trajectory\. Choose Make editable \(re-fit\) in the Inspector to export it\.$/);
+  assert.equal(plan.summary, '1 path');
+  const only = planPathPlannerExport(project, [sampledPath('Choreo run', project)], { ...ALL, settings: false, navgrid: false }, MOTORS);
+  assert.equal(only.summary, '', 'nothing to write');
+  // a sampled path's folder is not added to pathFolders
+  const withSettings = planPathPlannerExport(project, [{ ...sampledPath('S', project), folder: 'Choreo' }], { ...ALL, navgrid: false }, MOTORS);
+  assert.deepEqual(JSON.parse(withSettings.files[0].text).pathFolders, []);
+});
+
+test('export plan: the choices pick the files; an empty project writes an open navgrid', () => {
+  const project = defaultProject();
+  const none = planPathPlannerExport(project, [newPath('P', project)], { ...ALL, settings: false, paths: false, navgrid: false }, MOTORS);
+  assert.deepEqual(none.files, []);
+  assert.equal(none.summary, '');
+  const grid = planPathPlannerExport({ ...project, keepOut: [] }, [], { ...ALL, settings: false }, MOTORS);
+  assert.deepEqual(grid.files.map((f) => f.fileName), ['navgrid.json']);
+  assert.equal(grid.files[0].target, 'An open field (no no-go areas)');
+  assert.ok(JSON.parse(grid.files[0].text).grid.every((row) => row.every((b) => b === false)));
+  // the field answers reach the path files: another origin corner moves the anchors
+  const p = newPath('P', project);
+  const red = JSON.parse(planPathPlannerExport(project, [p], { ...ALL, settings: false, navgrid: false }, MOTORS).files[0].text);
+  const blue = JSON.parse(planPathPlannerExport(project, [p], { ...ALL, settings: false, navgrid: false, originCorner: 'blueFar' }, MOTORS).files[0].text);
+  assert.notDeepEqual(red.waypoints[0].anchor, blue.waypoints[0].anchor);
 });

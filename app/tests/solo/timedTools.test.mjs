@@ -271,7 +271,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 400);
   assert.match(send, /void act\('stop'\)\.then\(\(ok\) => \{/);
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
-  assert.equal(OPM.OPMODE_STOP_FAILED, 'STOP did not reach the robot. Use STOP on the Driver Hub.');
+  assert.equal(OPM.OPMODE_STOP_FAILED, 'The robot did not confirm STOP. Use STOP on the Driver Hub.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
   assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running

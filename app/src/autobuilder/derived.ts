@@ -6,11 +6,13 @@ import { useRobot } from '../robot/store';
 import { walkCommands } from './commandTree';
 import { checkTrajectory, type CollisionIssue } from './math/collision';
 import { flipPath, flipsFor } from './math/frames';
+import { lintJoins, type JoinIssue } from './math/joinLint';
 import { buildTimeline, pathNamesOf, validateCommandTree, type AutoTimeline, type CommandIssue } from './math/timeline';
 import { tryGenerateTrajectory, type TrajectoryResult } from './math/trajectory';
 import { allPaths, fileKey, useAutoBuilder } from './store';
 
 export type { CollisionIssue } from './math/collision';
+export type { JoinIssue } from './math/joinLint';
 export type { AutoTimeline, CommandIssue } from './math/timeline';
 export type { TrajectoryResult } from './math/trajectory';
 
@@ -50,6 +52,16 @@ export function pathIssues(path: KPath, project: KProject): CollisionIssue[] {
       if (b.traj) out.push(...checkTrajectory(b.traj, path.name, project, other));
     }
     return out;
+  });
+}
+
+const joinMemo: Memo<JoinIssue[]> = new WeakMap();
+
+/** Smooth joins of a path where the sideways acceleration jumps (R23 join lint), on the drawn alliance's trajectory. */
+export function pathJoinIssues(path: KPath, project: KProject): JoinIssue[] {
+  return memo(joinMemo, path, project, 'drawn', () => {
+    const res = pathTrajectory(path, project, null);
+    return res.traj ? lintJoins(res.traj, project) : [];
   });
 }
 

@@ -10,8 +10,9 @@
 // lane's top to the bottom of the window), and .modal-backdrop keeps its dialog above that line (theme.css).
 //
 // Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
-// and resumes with the time that was left.  A toast with an action button stays until it is closed, so nobody has
-// to race a timer to reach Undo.  Escape closes the toast that has the focus, and the focus then goes back to where
+// and resumes with the time that was left.  A toast with a button goes away by itself too, after a longer time, except an
+// error, Undo, and a toast that asks to stay (NotifyOptions.keep): nobody has to race a timer to get work back.  A
+// warning with a button stays unless it names its own time.  Escape closes the toast that has the focus, and the focus then goes back to where
 // it was before it entered the toast.
 import { useEffect, useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
@@ -33,6 +34,9 @@ export interface Toast {
   title?: string;
   text: string;
   action?: ToastAction;
+  /** Stays until it is closed. */
+  keep: boolean;
+  page?: string;
 }
 
 interface ToastState {
@@ -44,14 +48,30 @@ let nextId = 1;
 
 export interface NotifyOptions {
   title?: string;
-  /** A button on the toast.  Toasts with an action stay until they are closed (timeoutMs is ignored). */
+  /** A button on the toast.  An error or an Undo with a button stays until it is closed (timeoutMs is ignored). */
   action?: ToastAction;
-  /** ms before it disappears (default 5 s, errors 12 s).  0 = stays until closed. */
+  /** ms before it disappears (default 5 s, 15 s with a button, errors 12 s).  0 = stays until closed. */
   timeoutMs?: number;
+  /** Stays until it is closed: for a button that is the only way to get work back. */
+  keep?: boolean;
+  /** The page it is about: it closes when the user leaves that page (closePageToasts). */
+  page?: string;
+  /** Closes it once this resolves: what it says is no longer true. */
+  closeWhen?: Promise<unknown>;
 }
 
 const DEFAULT_MS = 5000;
 const ERROR_MS = 12000;
+const ACTION_MS = 15000;
+
+/** ms before a toast disappears by itself; 0 = it stays until it is closed. */
+export function toastTimeout(kind: ToastKind, opts: Pick<NotifyOptions, 'action' | 'timeoutMs' | 'keep'>): number {
+  if (opts.keep) return 0;
+  if (opts.action && (kind === 'err' || opts.action.label === 'Undo')) return 0;
+  if (opts.timeoutMs != null) return opts.timeoutMs;
+  if (opts.action) return kind === 'warn' ? 0 : ACTION_MS;
+  return kind === 'err' ? ERROR_MS : DEFAULT_MS;
+}
 
 /** Countdown of each toast; paused while hovered or focused. */
 interface Timer {
@@ -97,23 +117,27 @@ function maxToasts(): number {
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
   const id = nextId++;
-  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action };
+  const timeout = toastTimeout(kind, opts);
+  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, keep: timeout <= 0, page: opts.page };
   useToasts.setState((s) => {
-    // Over the cap, the oldest toast without a button goes first: a toast with one (Undo, Got it) waits to be closed.
+    // Over the cap, the oldest toast that would go away by itself goes first: one that stays (Undo) waits to be closed.
     const kept = s.toasts.filter((t) => !t.leaving);
     while (kept.length >= maxToasts()) {
-      const i = kept.findIndex((t) => !t.action);
+      const i = kept.findIndex((t) => !t.keep);
       kept.splice(i >= 0 ? i : 0, 1);
     }
     // Toasts pushed out by the cap lose their timers too.
     for (const t of s.toasts) if (!kept.includes(t)) dropTimer(t.id);
     return { toasts: [...kept, toast] };
   });
-  const timeout = opts.action ? 0 : opts.timeoutMs ?? (kind === 'err' ? ERROR_MS : DEFAULT_MS);
   if (timeout > 0) {
     timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
     startTimer(id);
   }
+  opts.closeWhen?.then(
+    () => dismissToast(id),
+    () => undefined,
+  );
   return id;
 }
 
@@ -122,6 +146,11 @@ export function dismissToast(id: number) {
   // Slide out, then remove.
   useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
   window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 200);
+}
+
+/** Closes the toasts about `page` (the user left it). */
+export function closePageToasts(page: string) {
+  for (const t of useToasts.getState().toasts) if (t.page === page && !t.leaving) dismissToast(t.id);
 }
 
 /** Shows an error toast for a rejected promise / failed ResultMsg. */

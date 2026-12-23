@@ -70,6 +70,16 @@ export function formatDuration(ms: number, tenths = false): string {
   return `${m}:${si < 10 ? '0' : ''}${si}`;
 }
 
+/** An age: 20400 -> "0:20", 3725000 -> "1:02:05". */
+export function formatAge(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) ms = 0;
+  const s = Math.floor(ms / 1000);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`;
+}
+
 /** Local clock time "14:03:22.120" for a Date.now()-style ms value. */
 export function formatClock(ms: number, millis = true): string {
   const d = new Date(ms);

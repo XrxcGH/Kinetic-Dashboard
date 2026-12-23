@@ -10,6 +10,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
+import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { useNotResponding } from '../../robot/reach';
 import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
 import { findGains, gainScore, roleTopicFor, shooterGroup, topicGroup, useRoleGroups, type RoleTopicResult, type TopicMap } from '../../robot/discover';
@@ -319,10 +321,12 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const stepPhase = useRef(false);
   const spInfo = useRobot((s) => (config.setpointTopic ? s.topics[config.setpointTopic] : undefined));
   const connected = useRobot((s) => s.status === 'connected');
+  const quiet = useNotResponding();
   useEffect(() => {
     if (!stepOn) return;
-    if (!connected) {
+    if (!connected || quiet) {
       setStepOn(false);
+      if (connected) notify('Step test stopped: the robot is not responding.', 'err');
       return;
     }
     const tick = () => {
@@ -338,7 +342,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
     tick();
     const id = window.setInterval(tick, Math.max(0.5, config.stepPeriod) * 1000);
     return () => clearInterval(id);
-  }, [stepOn, connected, config.setpointTopic, config.stepA, config.stepB, config.stepPeriod]);
+  }, [stepOn, connected, quiet, config.setpointTopic, config.stepA, config.stepB, config.stepPeriod]);
 
   // the latest stats, for a Remember that runs from a timer (auto-remember after a send)
   const statsRef = useRef<StepStats | null>(null);
@@ -544,6 +548,8 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                     </div>
                     <button
                       className={`btn ${stepOn ? 'stop' : 'warn'}`}
+                      disabled={!stepOn && quiet}
+                      title={!stepOn && quiet ? OFF_NOT_RESPONDING : undefined}
                       onClick={async () => {
                         if (stepOn) return setStepOn(false);
                         const ok = await askConfirm({

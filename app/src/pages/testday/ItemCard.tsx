@@ -1,6 +1,6 @@
 // One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, captures, and
 // for a step with auto-checks, Kinetic's suggestion chip with Accept (DIAGNOSTICS-SPEC §4.8; never marked without a click).
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import type { ItemResult, ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
@@ -171,6 +171,7 @@ export const ItemCard = memo(function ItemCard({
   }, [opModes, phrases, context]);
   const [showNotes, setShowNotes] = useState(!!result.notes);
   const status = result.status;
+  const labelId = useId();
   let blankIndex = 0;
 
   const renderWithBlanks = (md: string) => {
@@ -209,13 +210,17 @@ export const ItemCard = memo(function ItemCard({
       }}
       tabIndex={0}
       onFocus={() => onSelect(item.id)}
-      aria-label={`Step ${item.num ?? ''}: ${STATUS_LABEL[status]}`}
+      role="group"
+      aria-labelledby={`${labelId}-status ${labelId}-text`}
     >
       <div className="testday-item-head">
+        <span className="sr-only" id={`${labelId}-status`}>
+          {STATUS_LABEL[status]}:
+        </span>
         <span className={`td-state ${status === 'todo' ? (isNext ? 'next' : '') : status}`} key={status} aria-hidden>
           {status === 'todo' ? isNext ? <span className="td-state-dot" /> : null : <Icon name={STATUS_ICON[status]} size={16} />}
         </span>
-        <div className="testday-item-text">
+        <div className="testday-item-text" id={`${labelId}-text`}>
           {item.num && <span className="testday-num mono">{item.num}</span>}
           {renderWithBlanks(item.text)}
           {isNext && status === 'todo' && <span className="badge info testday-next-badge">Next step</span>}

@@ -320,6 +320,33 @@
    its areas are the .sp-autos rules in panelKit.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
+  container: autos-field / inline-size;
+}
+/* A narrow field card (a small laptop with larger text): Export PNG shows its icon only (its tooltip still names it)
+   and the head buttons sit closer, so the title fits. */
+@container autos-field (max-width: 700px) {
+  .sp-panel-actions .sp-head-btn {
+    padding-inline: 6px;
+  }
+  .sp-panel-actions .xp-split > .sp-head-btn > span {
+    display: none;
+  }
+}
+/* Narrower still (three columns with the side menu open): the buttons get a row of their own under the title. */
+@container autos-field (max-width: 500px) {
+  .panel-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 7px;
+  }
+  .sp-panel-title {
+    flex: 1 1 60%;
+  }
+  .sp-panel-actions {
+    margin-left: 0;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+  }
 }
 .rs-autos > .rs-autos-route {
   grid-area: route;

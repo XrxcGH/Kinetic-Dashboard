@@ -1,0 +1,132 @@
+/* The Statistics view under a recording (StatisticsView.tsx, PS3-AMENDMENT R25).  The pickers and options wrap, the
+   table and histogram sit side by side when there is room and stack when there is not, and every text block may wrap,
+   so nothing is clipped from 1000 px wide to 4K. */
+.rec-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-stats-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2, 8px);
+  row-gap: 2px;
+  min-width: 0;
+}
+.rec-stats-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.rec-stats-head .hint {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rec-stats-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+}
+.rec-stats-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.rec-stats-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+}
+.rec-stats-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.rec-stats-field > span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rec-stats-field .select {
+  width: 100%;
+  min-width: 0;
+}
+.rec-stats-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.rec-stats-options .hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rec-stats-wrap {
+  white-space: normal;
+}
+.rec-stats-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+}
+.rec-stats-table {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  align-self: flex-start;
+}
+.rec-stats-table .table {
+  width: auto;
+}
+.rec-stats-table .table {
+  font-size: 12.5px;
+}
+.rec-stats-table th,
+.rec-stats-table td {
+  padding: 6px 10px;
+  text-align: left;
+}
+.rec-stats-table td {
+  white-space: nowrap;
+}
+.rec-stats-table tbody th {
+  position: static;
+  background: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+.rec-stats-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+.rec-stats-hist {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.rec-stats-hist-plot {
+  height: 220px;
+  min-width: 0;
+  overflow: hidden;
+}
+.rec-stats-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

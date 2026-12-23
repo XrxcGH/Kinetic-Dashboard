@@ -29,6 +29,8 @@ It works for any FTC robot:
 - [Preview and the AUTO limit](#preview-and-the-auto-limit)
 - [Save to the project or send to the robot](#save-to-the-project-or-send-to-the-robot)
 - [Export autos as images](#export-autos-as-images)
+- [Choreo and PathPlanner imports](#choreo-and-pathplanner-imports)
+- [Export for PathPlanner](#export-for-pathplanner)
 - [Run it on the robot](#run-it-on-the-robot)
 - [Tune the controller live](#tune-the-controller-live)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -130,6 +132,8 @@ The curve is drawn colored by speed (a legend shows slow to fast), with small ti
 | **Reversed** | Non-holonomic paths only: drive the path backward. |
 | **Use the project defaults** | On: the project's speed limits apply. Turning it off copies them into the path so you can change them for this path only. |
 | **Folder** | Groups files in the list. It is only for display; files are stored flat. |
+
+**Sudden curve changes.** Where two curves meet at a waypoint and the robot's sideways acceleration would jump, the **Issues** list says so. **Smooth join** changes the length of one handle so the curves match (one undo step); when one handle cannot do it, the row says what to do instead. Above the timeline, a strip plots sideways acceleration and curvature along the path, with the turn radius, the sideways limit, and a warning sign at each sudden change.
 
 ## Rotation
 
@@ -303,6 +307,23 @@ The location menu (the first toolbar button) has two image exports, to print an 
 | **Export all autos as PNG…** | One route sheet per auto of the open location (and, with **Include paths**, per path), for **Red**, **Blue**, or **Both**, with an optional contact sheet (`index.png`). |
 
 Both draw the files as they are in the editor, unsaved changes included. The options and the folder they go to are described in [Export the field as a PNG](autos-field.md#export-the-field-as-a-png).
+
+## Choreo and PathPlanner imports
+
+**Import a file…** in the location menu takes PathPlanner `.path`, `.auto`, `settings.json`, and `navgrid.json` files and Choreo `.chor` and `.traj` files, as well as Kinetic's own. Pick the files together: an auto that runs Choreo trajectories needs their `.traj` files.
+
+The dialog asks for the source field size and which corner its origin sits on, then lists what each file becomes, with what was approximated or dropped. Nothing changes until **Import**, and imported files stay unsaved until you save.
+
+| Choreo trajectories | What you get |
+|---|---|
+| **Sampled, read-only** (the default) | Choreo's samples as locked waypoints, so the robot follows the trajectory as solved. **Make editable (re-fit)** in the inspector changes it later. |
+| **Re-fit to editable anchors** | The fewest waypoints that stay within 0.5 in of the samples, which you can edit. |
+
+The dialog shows the largest distance from Choreo's samples. Choreo plans for swerve and differential drives, so on a mecanum or X-drive robot, try imported paths in the simulator and at low speed first.
+
+## Export for PathPlanner
+
+**Export for PathPlanner…** in the location menu writes robot settings (`settings.json`), one file per path, and the no-go areas (`navgrid.json`) into the PathPlanner folder you pick, from the project as it is in the editor, unsaved changes included. Choose what to write and how PathPlanner's field sits, and Kinetic asks before it replaces a file. Autos are not exported, and neither are read-only Choreo paths. Writing the folder needs the desktop app.
 
 ## Run it on the robot
 

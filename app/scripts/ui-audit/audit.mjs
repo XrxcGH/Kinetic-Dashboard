@@ -82,7 +82,7 @@ const ONLY_PAGES = (opt('pages', '') || '').split(',').map((s) => s.trim()).filt
 const RUNNING = !flag('no-running');
 const HEADFUL = flag('headful');
 const SETTLE_MS = parseInt(opt('settle', QUICK ? '450' : '600'), 10);
-const STATE_TIMEOUT_MS = 25000;
+const STATE_TIMEOUT_MS = Math.max(1000, parseInt(opt('step-timeout', '25000'), 10) || 25000);
 const BROWSERS = [
   opt('browser', process.env.UI_AUDIT_BROWSER || ''),
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -3497,6 +3497,9 @@ async function visitPage(page, combo, p, holder) {
   // --- p2-lint ---
   if (p.id === 'autobuilder' && combo.deep) await visitAutoEstimate(page, combo, p);
   // --- end p2-lint ---
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderImport(page, combo, p); // i3-dlg
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderChoreo(page, combo, p); // i3-choreo2
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderPathPlannerExport(page, combo, p); // i3-export
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
@@ -3535,6 +3538,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
     if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
     if (p.id === 'logs') await visitFusionReplay(page, combo, p);
+    if (p.id === 'logs') await visitRecordingStatistics(page, combo, p);
     if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
@@ -6181,6 +6185,178 @@ async function practiceStopIn(page, combo, p, scope, label) {
 }
 // --- end solo-hw ---
 
+// --- i3-dlg ---
+/**
+ * Auto Builder: Import from PathPlanner (item 11 S4, INTEROP-SPEC §6.7), in the deep combos after the example autos.
+ * The Location menu's "Import a file…" gets Kinetic's own synthetic PathPlanner files (tests/fixtures/interop/
+ * pathplanner, nothing copied from PathPlanner) through the file chooser: the field step, then the report with every
+ * kind of file (a path, an auto, settings.json, navgrid.json, and a refused Choreo auto), canceled so the project stays
+ * as it was.  Then the path and auto files alone are imported, and the imported auto is captured on the field (its
+ * preview).  The imported files stay unsaved, as the examples do.
+ */
+async function visitAutoBuilderImport(page, combo, p) {
+  const FIX = path.join(APP, 'tests', 'fixtures', 'interop', 'pathplanner');
+  const files = ['paths/Sample Curve.path', 'paths/Old Style.path', 'autos/Two Piece.auto', 'settings.json', 'navgrid.json', 'autos/Choreo Run.auto'].map((f) => path.join(FIX, f));
+  if (!files.every((f) => fs.existsSync(f))) return;
+  const DIALOG = '[aria-modal="true"] .ab-import';
+  const pick = async (list) => {
+    await closeDialogs(page);
+    const opened = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+    if (!opened) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 5000 }),
+      clickMenuItem(page, /^Import a file/).then((ok) => {
+        if (!ok) throw new Error('"Import a file…" not found in the Location menu');
+      }),
+    ]);
+    await chooser.accept(list);
+    await page.waitForSelector(`${DIALOG}[data-import-stage="field"]`, { timeout: 8000 });
+  };
+  const toReport = async () => {
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => /^\s*continue\s*$/i.test(x.textContent || ''));
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('"Continue" not found in the import dialog');
+    await page.waitForSelector(`${DIALOG}[data-import-stage="report"]`, { timeout: 3000 });
+  };
+  const opened = await step(combo, p, 'Dialog: Import from PathPlanner, field', async () => {
+    await pick(files);
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from PathPlanner, field', { shotAlways: true });
+  });
+  if (!opened) return;
+  await step(combo, p, 'Dialog: Import from PathPlanner, report', async () => {
+    await toReport();
+    await page.evaluate(() => document.querySelector('[aria-modal="true"] .ab-import-converted')?.setAttribute('open', ''));
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from PathPlanner, report', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Imported from PathPlanner', async () => {
+    await pick(files.slice(0, 3));
+    await toReport();
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => /^\s*import\s*$/i.test(x.textContent || ''));
+      if (b && !b.disabled) b.click();
+      return !!b && !b.disabled;
+    });
+    if (!ok) throw new Error('"Import" is missing or off in the import dialog');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"] .ab-import'), { timeout: 3000 });
+    await page.waitForSelector('.ab-page canvas.ab-canvas-surface', { timeout: 5000 });
+    await settle(page);
+    await capture(page, combo, p, 'Imported from PathPlanner', { shotAlways: true });
+    if (await dismissToasts(page)) await settle(page, 250);
+  });
+  await closeDialogs(page).catch(() => {});
+}
+// --- end i3-dlg ---
+
+// --- i3-choreo2 ---
+// Import from Choreo (item 11 S5): a .chor and two .traj files (one split), the report with "Sampled, read-only" and
+// "Re-fit to editable anchors", then one sampled trajectory imported, with the Inspector's read-only card.
+async function visitAutoBuilderChoreo(page, combo, p) {
+  const FIX = path.join(APP, 'tests', 'fixtures', 'interop', 'choreo');
+  const files = ['S Curve.traj', 'Two Parts.traj', 'Swerve Project.chor'].map((f) => path.join(FIX, f));
+  if (!files.every((f) => fs.existsSync(f))) return;
+  const DIALOG = '[aria-modal="true"] .ab-import';
+  const clickButton = (re) =>
+    page.evaluate((src) => {
+      const rx = new RegExp(src, 'i');
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => rx.test((x.textContent || '').trim()));
+      if (b && !b.disabled) b.click();
+      return !!b && !b.disabled;
+    }, re.source);
+  const toReport = async (list) => {
+    await closeDialogs(page);
+    const menu = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+    if (!menu) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 5000 }),
+      clickMenuItem(page, /^Import a file/).then((ok) => {
+        if (!ok) throw new Error('"Import a file…" not found in the Location menu');
+      }),
+    ]);
+    await chooser.accept(list);
+    await page.waitForSelector(`${DIALOG}[data-import-stage="field"]`, { timeout: 8000 });
+    if (!(await clickButton(/^continue$/))) throw new Error('"Continue" not found in the import dialog');
+    await page.waitForSelector(`${DIALOG}[data-import-stage="report"] .ab-import-mode`, { timeout: 3000 });
+  };
+  const opened = await step(combo, p, 'Dialog: Import from Choreo, report', async () => {
+    await toReport(files);
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from Choreo, report', { shotAlways: true });
+  });
+  if (!opened) return;
+  await step(combo, p, 'Dialog: Import from Choreo, re-fit', async () => {
+    if (!(await clickButton(/^re-fit to editable anchors$/))) throw new Error('"Re-fit to editable anchors" not found');
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Import from Choreo, re-fit', { shotAlways: true });
+    if (!(await clickButton(/^sampled, read-only$/))) throw new Error('"Sampled, read-only" not found');
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Imported from Choreo, read-only path', async () => {
+    await toReport(files.slice(0, 1));
+    if (!(await clickButton(/^import$/))) throw new Error('"Import" is missing or off in the import dialog');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"] .ab-import'), { timeout: 3000 });
+    await page.waitForSelector('.ab-inspector .ab-sampled', { timeout: 5000 });
+    await settle(page);
+    await capture(page, combo, p, 'Imported from Choreo, read-only path', { shotAlways: true });
+    if (await dismissToasts(page)) await settle(page, 250);
+  });
+  await closeDialogs(page).catch(() => {});
+}
+// --- end i3-choreo2 ---
+
+// --- i3-export ---
+// Export for PathPlanner (item 11 S7): the field step with the three file switches, then the report (after the Choreo
+// visit, so a read-only sampled path shows its refusal).  The folder step needs the desktop app, so it is not opened.
+async function visitAutoBuilderPathPlannerExport(page, combo, p) {
+  const DIALOG = '[aria-modal="true"] .ab-import';
+  const clickButton = (re) =>
+    page.evaluate((src) => {
+      const rx = new RegExp(src, 'i');
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => rx.test((x.textContent || '').trim()));
+      if (b && !b.disabled) b.click();
+      return !!b && !b.disabled;
+    }, re.source);
+  const opened = await step(combo, p, 'Dialog: Export for PathPlanner, field', async () => {
+    await closeDialogs(page);
+    const menu = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+    if (!menu) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^Export for PathPlanner/))) throw new Error('"Export for PathPlanner…" not found in the Location menu');
+    await page.waitForSelector(`${DIALOG}[data-export-stage="field"]`, { timeout: 8000 });
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Export for PathPlanner, field', { shotAlways: true });
+  });
+  if (!opened) return;
+  await step(combo, p, 'Dialog: Export for PathPlanner, report', async () => {
+    if (!(await clickButton(/^continue$/))) throw new Error('"Continue" is missing or off in the export dialog');
+    await page.waitForSelector(`${DIALOG}[data-export-stage="report"]`, { timeout: 3000 });
+    await page.evaluate(() => document.querySelector('[aria-modal="true"] .ab-import-converted')?.setAttribute('open', ''));
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Export for PathPlanner, report', { shotAlways: true });
+  });
+  await closeDialogs(page).catch(() => {});
+}
+// --- end i3-export ---
+
 // --- tpl-dialog ---
 /**
  * Code & Deploy, New robot project from the Kinetic template (item 9 S15).  With the desktop bridge (#proj-tab-template
@@ -6363,3 +6539,69 @@ async function visitMechanismsWrist(page, combo, p) {
   await closeDialogs(page);
 }
 // --- end tpl-dialog ---
+
+// ------------------------------------------------------------------------------------------------ Logs: recording statistics
+/**
+ * Logs > Recordings, the Statistics view under a recording (PS3-AMENDMENT R25), in the deep combos: opens the Model
+ * check fixture (a lift and a flywheel with measured and setpoint topics), checks that the view picked a measured topic
+ * against its setpoint and drew the stats table and the histogram, then switches to |Error| and turns on the angle
+ * wrap (with its units picker, since the fixture's topics are not angles), capturing each state.
+ */
+async function visitRecordingStatistics(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Statistics', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-stats .rec-stats-table tbody tr', { timeout: 8000 });
+      await page.waitForSelector('.rec-stats .rec-stats-hist-plot canvas', { timeout: 5000 });
+      const picked = await page.evaluate(() => [...document.querySelectorAll('.rec-stats select')].map((s) => s.value));
+      if (!/Measured$/.test(picked[0] || '') || !/Setpoint$/.test(picked[1] || '')) throw new Error(`The Statistics view opened with ${picked.join(' and ')}, not a measured topic and its setpoint`);
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-stats');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Statistics');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Statistics: |Error| and angle wrap', async () => {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.rec-stats [role="radiogroup"] button')].find((x) => (x.textContent || '').trim() === '|Error|');
+        b?.click();
+        const box = document.querySelector('.rec-stats .rec-stats-wrap input[type="checkbox"]');
+        box?.click();
+        return !!b && !!box;
+      });
+      if (!ok) throw new Error('No |Error| choice or angle-wrap toggle in the Statistics view');
+      await page.waitForFunction(() => /Angle units/.test([...document.querySelectorAll('.rec-stats [role="radiogroup"]')].map((g) => g.getAttribute('aria-label')).join(' ')), { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-stats');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Statistics: |Error| and angle wrap');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}

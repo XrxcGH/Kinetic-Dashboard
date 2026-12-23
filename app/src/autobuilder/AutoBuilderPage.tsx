@@ -26,9 +26,11 @@ import {
   saveAll,
   startDraftKeeper,
   startUnsaved,
+  useExportRequest,
+  useImportRequest,
   useShell,
 } from './io';
-import { FieldEditorSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
+import { ExportDialogSlot, FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';
 import { canRedo, canUndo, parseFileKey, useAutoBuilder, type DocEntry, type EditorTool, type HistoryKey } from './store';
@@ -271,6 +273,9 @@ function FirstRun() {
           <button type="button" className="btn small ghost" onClick={() => void openDoc('auto-builder.md', 'run-it-on-the-robot')}>
             How the robot runs autos
           </button>
+          <button type="button" className="btn small ghost" onClick={() => void openDoc('autos-field.md', 'how-autos-fit-together')}>
+            How autos fit together
+          </button>
         </div>
       </div>
     </div>
@@ -373,6 +378,8 @@ export function AutoBuilderPage() {
   }, [fileCount, location]);
 
   const started = useShell((s) => s.started);
+  const importOpen = useImportRequest((s) => !!s.sources);
+  const exportOpen = useExportRequest((s) => s.open);
   const firstRun = !started && location.kind === 'none' && fileCount === 0 && !projectDirty;
 
   if (firstRun) {
@@ -428,6 +435,8 @@ export function AutoBuilderPage() {
         <ProjectSettingsDialogSlot open tab={dialog.tab} onTab={(tab) => setDialog({ kind: 'project', tab })} onClose={() => setDialog(null)} />
       )}
       <ConflictHost />
+      {importOpen && <ImportDialogSlot />}
+      {exportOpen && <ExportDialogSlot />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { isConnecting, useRobot } from '../robot/store';
 import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
+  addrText,
   BATTERY_TEXT,
   buildLabel,
   opStateInfo,
@@ -21,12 +22,15 @@ import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
+import { contact } from '../robot/store';
+import { cantReachText, NOT_RESPONDING, reachChecks, useNotResponding, useUnreachable } from '../robot/reach';
 import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
 import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
 import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
+import { Age } from '../components/Age';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
 import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
@@ -69,6 +73,9 @@ export function ConnectionBar() {
   const competitionRobot = useRobot((s) => s.competitionRobot);
   const recording = useRecorder((s) => s.recording);
   const recStarted = useRecorder((s) => s.startedAt);
+  const unreachable = useUnreachable();
+  // Connected, but the robot went silent: the bar says so, and what it still shows of the robot is old.
+  const quiet = useNotResponding();
   const { theme, toggle } = useTheme();
   // The field shows what the user typed: the host alone when Kinetic picks the port (5810, then 5812).
   const [addr, setAddr] = useState(typedAddress(host, port, portAuto));
@@ -127,11 +134,16 @@ export function ConnectionBar() {
   const comp = compOff ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host }) : null;
   // The robot app answered on port 8080 but Kinetic did not: the robot's code has no Kinetic library.
   const missingLib = noLibrary && !connected && !replay && !compOff;
-  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
+  // Connecting for a while with no answer: the bar says so, when it last heard from the robot, and what to check.
+  const noAnswer = unreachable && connecting && !replay && !compOff && !missingLib;
+  const cantReach = cantReachText(portAuto ? host : addrText(host, port), link);
+  const checks = reachChecks(host, link);
+  const lastContact = noAnswer || quiet ? contact.last(host) : null;
+  const dot = replay ? 'info' : quiet ? 'warn' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
   const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
-  const latencyText = `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
+  const latencyText = quiet ? 'No answer' : `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
   // Over a USB cable (Settings > Network > Connect over): a "USB" chip in the address well, the device in its tooltip.
   const usbLink = !replay && status !== 'disconnected' && link?.kind === 'usb' ? link : null;
   const usbTip = usbLink ? `${connected ? 'Connected' : 'Connecting'} to the robot ${usbLinkTip(usbLink)}. The address is used for Wi-Fi.` : '';
@@ -152,6 +164,8 @@ export function ConnectionBar() {
     source,
     missingLib,
     compOff,
+    noAnswer,
+    quiet,
     robotName,
     // The reading has a fixed slot for up to "999 ms" (.connbar-latency), so only a longer one needs a new fit.
     latencyMs != null && Math.round(latencyMs) >= 1000,
@@ -172,20 +186,24 @@ export function ConnectionBar() {
 
   const fullStatus = replay
     ? 'Replaying a recording (not connected)'
+    : quiet
+      ? NOT_RESPONDING
     : connected
       ? `${robotName} · ${latencyText}`
       : comp
         ? comp.full
         : missingLib
         ? `No ${PRODUCT} library on the robot`
-        : connecting
+        : noAnswer
+          ? cantReach
+          : connecting
           ? 'Connecting…'
           : 'Not connected';
   const statusText = replay
     ? lv >= LV_SHORT_STATUS
       ? 'Replaying'
       : fullStatus
-    : connected
+    : connected && !quiet
       ? lv >= LV_SHORT_STATUS
         ? 'Connected'
         : lv >= LV_NO_LATENCY
@@ -198,7 +216,7 @@ export function ConnectionBar() {
           : fullStatus;
   // On screen, the round trip sits in a fixed-width slot so the bar does not jump (or need a new fit) as it changes.
   const statusShown =
-    connected && !replay && lv < LV_NO_LATENCY ? (
+    connected && !replay && !quiet && lv < LV_NO_LATENCY ? (
       // One inline run (a flex container would drop the space before the slot).
       <span>
         {robotName} · <span className="connbar-latency">{latencyText}</span>
@@ -206,6 +224,27 @@ export function ConnectionBar() {
     ) : (
       statusText
     );
+  // The checks give way first on a narrow bar, then the last contact; the tooltip keeps both.
+  const reachShown = (noAnswer || quiet) && (
+    <span className="connbar-reach">
+      <span>
+        <strong>{quiet ? NOT_RESPONDING : cantReach}</strong>
+        {lv < LV_SHORT_STATUS && (
+          <>
+            {' · '}
+            {lastContact != null ? (
+              <>
+                Last contact <Age since={lastContact} /> ago
+              </>
+            ) : (
+              'No contact yet'
+            )}
+          </>
+        )}
+      </span>
+      {noAnswer && lv < LV_NO_LATENCY && <span className="connbar-reach-checks">{checks}</span>}
+    </span>
+  );
   const iconOnly = hasRobot && lv >= LV_ICON_STATUS;
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
@@ -230,14 +269,14 @@ export function ConnectionBar() {
   ];
 
   // Connecting: the small Kinetic loader (the mark drawing in), in the status's amber.
-  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : connecting ? <span className="spinner" /> : '✕';
-  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || connecting ? 'text-warn' : 'muted';
+  const statusIcon = replay ? '⟲' : quiet ? '!' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : connecting ? <span className="spinner" /> : '✕';
+  const statusTone = quiet ? 'text-warn' : connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || connecting ? 'text-warn' : 'muted';
   // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.
   const statusTip = comp
     ? comp.long
-    : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, usbTip].filter(Boolean).join('\n');
+    : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, noAnswer ? `${checks} Kinetic keeps trying.` : quiet ? `Nothing arrives from the robot. ${checks}` : '', usbTip].filter(Boolean).join('\n');
   const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : opModeState ? 'No OpMode is running' : UNKNOWN_OPMODE_TIP;
@@ -306,8 +345,8 @@ export function ConnectionBar() {
             Connect
           </button>
         ) : (
-          <button className="btn" onClick={() => useRobot.getState().disconnect()} title="Disconnect from the robot and stop reconnecting">
-            Disconnect
+          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={noAnswer ? 'Stop trying to connect to the robot' : 'Disconnect from the robot and stop reconnecting'}>
+            {noAnswer ? 'Stop trying' : 'Disconnect'}
           </button>
         )}
       </div>
@@ -330,13 +369,17 @@ export function ConnectionBar() {
           <span className={`connbar-status-icon ${statusTone}`} aria-hidden>
             {statusIcon}
           </span>
-          {iconOnly ? <span className="sr-only">{statusText}</span> : statusShown}
+          {iconOnly ? <span className="sr-only">{statusText}</span> : reachShown || statusShown}
         </span>
       )}
       {hasRobot && (
         <>
           <div className="sep" />
-          <div className="connbar-group connbar-robot">
+          <div
+            className={`connbar-group connbar-robot${quiet ? ' old' : ''}`}
+            role={quiet ? 'group' : undefined}
+            aria-label={quiet ? 'Last known, the robot is not responding' : undefined}
+          >
             {showOp && (
               <span
                 className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}

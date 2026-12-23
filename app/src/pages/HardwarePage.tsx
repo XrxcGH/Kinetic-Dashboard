@@ -25,6 +25,8 @@ import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
 import { robotRequestsBlocked, useRobot, useTopicValue } from '../robot/store';
 import { useCompetitionOff } from '../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { askConfirm } from '../components/Modal';
 import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
@@ -32,6 +34,7 @@ import { notify, notifyError } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
 import { checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDeviceNames } from '../robot/nameCheck';
 import { connectionText } from '../robot/deviceLinks';
+import { formatVolts } from '../robot/format';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { opModeStopReason, useOpModeActions } from '../components/OpModeRunner';
@@ -380,6 +383,7 @@ function HoldButton({
   const timer = useRef<number | null>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
+  const quiet = useNotResponding();
   // the prop of the running hold: the release stops what the press started
   const propRef = useRef(prop);
   const release = () => {
@@ -429,8 +433,8 @@ function HoldButton({
     };
   }, []);
   useEffect(() => {
-    if (blocked && (heldRef.current || timer.current != null)) release();
-  }, [blocked]);
+    if ((blocked || quiet) && (heldRef.current || timer.current != null)) release();
+  }, [blocked, quiet]);
   if (blocked)
     return (
       <button type="button" className="btn sp-hold" disabled aria-describedby={describedBy} title="The guard stopped the tester: press Clear in the fault message first">
@@ -441,6 +445,7 @@ function HoldButton({
     <button
       type="button"
       className={`btn sp-hold ${held ? 'held' : 'primary'}`}
+      disabled={quiet}
       onPointerDown={(e) => {
         (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         void press();
@@ -459,7 +464,7 @@ function HoldButton({
       }}
       aria-pressed={held}
       aria-label={`Hold to run ${name} at ${valueText}`}
-      title="Hold (mouse or Space) to run; let go to stop"
+      title={quiet ? OFF_NOT_RESPONDING : 'Hold (mouse or Space) to run; let go to stop'}
     >
       <Icon name={held ? 'record' : 'play'} size={15} /> {held ? 'Running: let go to stop' : 'Hold to run'}
     </button>
@@ -476,6 +481,7 @@ export const TESTER_RUN_S = Object.freeze({ min: 1, max: 10, initial: 3 });
 const TESTER_LINGER_MS = 3000;
 export const TESTER_RUN_FAULT = 'The guard stopped the tester. Read the fault message, then press Clear.';
 export const TESTER_RUN_OFF = 'Stopped: the Device Tester OpMode stopped.';
+export const TESTER_RUN_SILENT = `${OFF_NOT_RESPONDING}, so Kinetic ended the run.`;
 
 /** Why a stop input ended a timed run; Esc also ended the tester OpMode. */
 function testerStopReason(i: CancelInput): string {
@@ -526,6 +532,7 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
   const countdown = useCountdown();
   const [run, setRunState] = useState<TimedRun | null>(null);
   const runRef = useRef<TimedRun | null>(null);
+  const quiet = useNotResponding();
   const setRun = (r: TimedRun | null) => {
     runRef.current = r;
     setRunState(r);
@@ -591,6 +598,7 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
     const s = useRobot.getState();
     if (robotRequestsBlocked(s)) return 'Competition mode is on: the tester sends nothing to the robot.';
     if (s.status !== 'connected' || s.source !== 'live') return 'Needs a live connection to the robot.';
+    if (s.notResponding) return `${OFF_NOT_RESPONDING}.`;
     const os = s.opModeState;
     if (!(os?.name === DEVICE_TESTER_OPMODE && (os.state === 'INIT' || os.state === 'RUNNING'))) return 'Start the Device Tester first.';
     if (blockedRef.current) return TESTER_RUN_FAULT;
@@ -633,12 +641,12 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
   }, [phase]);
   // a latched fault, or the tester stopping, ends a countdown or a run
   useEffect(() => {
-    const why = blocked ? TESTER_RUN_FAULT : !allowed ? TESTER_RUN_OFF : null;
+    const why = blocked ? TESTER_RUN_FAULT : quiet ? TESTER_RUN_SILENT : !allowed ? TESTER_RUN_OFF : null;
     if (!why) return;
     if (runRef.current?.phase === 'counting') countdown.cancel(why);
     else if (runRef.current?.phase === 'running') end(blocked ? 'fault' : 'stopped', why);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocked, allowed]);
+  }, [blocked, quiet, allowed]);
   // an ended run view closes by itself after a moment, unless it shows a fault or a refusal
   const ended = run?.phase === 'ended' ? run.end : null;
   useEffect(() => {
@@ -693,11 +701,11 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
       <button
         type="button"
         className="btn sp-hold primary"
-        disabled={!practiced}
+        disabled={!practiced || quiet}
         onKeyDown={(e) => (lastKey.current = e.key)}
         onClick={(e) => start(e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
         aria-label={`Run ${name} at ${valueText} for ${seconds} s`}
-        title={practiced ? `Runs it for ${seconds} s after a ${TESTER_COUNTDOWN_S} s countdown. Any key or a click stops it.` : REFUSE_PRACTICE}
+        title={quiet ? OFF_NOT_RESPONDING : practiced ? `Runs it for ${seconds} s after a ${TESTER_COUNTDOWN_S} s countdown. Any key or a click stops it.` : REFUSE_PRACTICE}
       >
         <Icon name="play" size={15} /> Run {seconds} s
       </button>
@@ -737,7 +745,7 @@ function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: 
   return (
     <div className="sp-dev-stats" role="group" aria-label={`${name} last run`}>
       {amps.length > 0 && <span>Last run: {amps.join(', ')}</span>}
-      {minV != null && <span>Lowest hub input {minV.toFixed(1)} V</span>}
+      {minV != null && <span>Lowest hub input {formatVolts(minV)}</span>}
     </div>
   );
 }
@@ -823,6 +831,8 @@ interface CardGate {
   active: boolean;
   /** Connected, live, and not in competition mode (R704). */
   canSend: boolean;
+  /** Connected, but the robot is not responding. */
+  quiet: boolean;
   /** Competition mode is on (it says so rather than asking for a connection). */
   competition: boolean;
   /** The id of the tester status text (it says to start the tester). */
@@ -834,6 +844,7 @@ function gateReason(g: CardGate): [string | null, string | undefined] {
   if (g.competition) return ['Competition mode is on: the tester sends nothing to the robot', undefined];
   if (!g.active) return ['Start the Device Tester first', g.notActiveId];
   if (!g.canSend) return ['Needs a live connection to the robot', undefined];
+  if (g.quiet) return [OFF_NOT_RESPONDING, undefined];
   return [null, undefined];
 }
 
@@ -1584,6 +1595,7 @@ function LimitControl({ active, canSend, supported }: { active: boolean; canSend
 
 /** The guard's latched trip (Tester/Fault) with Clear (hwSet clearFault, which also re-enables a disabled motor). */
 function FaultBanner({ id, message, canSend }: { id: string; message: string; canSend: boolean }) {
+  const quiet = useNotResponding();
   const [clearing, setClearing] = useState(false);
   const clear = async () => {
     setClearing(true);
@@ -1598,7 +1610,7 @@ function FaultBanner({ id, message, canSend }: { id: string; message: string; ca
       <span className="sp-tester-fault-text" id={id}>
         <b>Fault:</b> {message}
       </span>
-      <button type="button" className={`btn small ${clearing ? 'busy' : ''}`} onClick={() => void clear()} disabled={!canSend || clearing} aria-describedby={id}>
+      <button type="button" className={`btn small ${clearing ? 'busy' : ''}`} onClick={() => void clear()} disabled={!canSend || quiet || clearing} title={quiet ? OFF_NOT_RESPONDING : undefined} aria-describedby={id}>
         <Icon name="check" size={14} /> Clear
       </button>
     </div>
@@ -1613,6 +1625,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const diag = useRobot((s) => !!s.hello?.features.diag);
   const competitionOff = useCompetitionOff();
   const rawFault = useTopicValue(DIAG_TOPICS.testerFault);
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const [lastHeld, setLastHeld] = useState<string | null>(null);
   const faultId = useId();
@@ -1624,7 +1637,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const fault = active && typeof rawFault === 'string' && rawFault.trim() ? rawFault.trim() : null;
   const motors = devices.filter((d) => d.type === 'DcMotor' || d.type === 'CRServo');
   const servos = devices.filter((d) => d.type === 'Servo');
-  const gate = { active, canSend, competition: competitionOff, notActiveId: statusId };
+  const gate = { active, canSend, quiet, competition: competitionOff, notActiveId: statusId };
   const pairMotors = devices.filter((d) => d.type === 'DcMotor').map((d) => d.name);
   const analogInputs = useMemo(() => devices.filter((d) => d.type === 'AnalogInput').map((d) => d.name), [devices]);
   const [gateText, gateId] = gateReason(gate);
@@ -1678,15 +1691,15 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot. Run, identify, and move devices once it runs.`}
           </span>
           {active ? (
-            <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={!!busy}>
+            <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={busy === 'stop'}>
               <Icon name="stop" size={15} /> Stop the tester OpMode
             </button>
           ) : (
             <button
               className={`btn primary ${busy ? 'busy' : ''}`}
               onClick={startTester}
-              disabled={!canSend || !has || !!busy || otherRunning}
-              title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}
+              disabled={!canSend || quiet || !has || !!busy || otherRunning}
+              title={quiet ? OFF_NOT_RESPONDING : `INIT and START "${DEVICE_TESTER_OPMODE}"`}
             >
               <Icon name="play" size={15} /> Start Device Tester
             </button>

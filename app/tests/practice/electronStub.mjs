@@ -17,4 +17,12 @@ export const shell = {
   },
 };
 
-export default { app, shell };
+// net.fetch for electron/ipc/stats.ts: the fake in globalThis.__kineticNetFetch, never the network.
+export const net = {
+  fetch(url, init) {
+    if (!globalThis.__kineticNetFetch) return Promise.reject(new Error('stub: no network in tests'));
+    return globalThis.__kineticNetFetch(url, init);
+  },
+};
+
+export default { app, shell, net };

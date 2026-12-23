@@ -345,6 +345,15 @@ public final class HttpUtil {
         return true;
     }
 
+    /**
+     * True for the origins that may open the robot's WebSocket, which can start and drive the robot: those of
+     * {@link #isAppOrigin} except {@code null}. The installed app sends {@code file://} there, while any website can send
+     * {@code null} from a sandboxed frame.
+     */
+    static boolean isAppSocketOrigin(String origin) {
+        return isAppOrigin(origin) && !"null".equalsIgnoreCase(origin.trim());
+    }
+
     public static String htmlEscape(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }

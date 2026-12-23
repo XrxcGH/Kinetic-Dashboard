@@ -456,7 +456,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                     </span>
                   )}
                   {row.isDeadline && <span className="ab-tag">Deadline</span>}
-                  {group && (
+                  {isCollapsed && (
                     <span className="ab-cmd-count muted">
                       {plural((n as { children: KCommandNode[] }).children.length, 'step')}
                     </span>

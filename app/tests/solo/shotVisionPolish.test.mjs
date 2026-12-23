@@ -65,7 +65,7 @@ test('Made and Missed are large buttons (M and N still work); they stay in place
   assert.match(src, /aria-keyshortcuts="N"/);
   assert.match(src, /Made \(M\)/);
   assert.match(src, /Missed \(N\)/);
-  assert.equal((src.match(/aria-disabled=\{!target \|\| undefined\}/g) ?? []).length, 2, 'off, not removed, so the table does not jump');
+  assert.equal((src.match(/aria-disabled=\{!target \|\| undefined\}/g) ?? []).length, 3, 'off, not removed, so the table does not jump');
   assert.doesNotMatch(src, /\sdisabled=\{!target\}/, 'aria-disabled, so a focused button keeps the focus after the last rating');
   assert.match(src, /if \(!target \|\| !word\) return false;/, 'with nothing to rate, a press does nothing');
   const offCss = read('src/pages/shooter/shotSession.css');
@@ -92,11 +92,11 @@ test('the next shot to rate scrolls into view in the table box only, by the near
   assert.doesNotMatch(fx, /scrollIntoView/, 'never scrolls the page');
 });
 
-test('at 1024 px and narrower, Dip, Battery, and Pose hide so the table never scrolls sideways', () => {
+test('at 1024 px and narrower, Dip, Battery, Pose, and Predicted hide so the table never scrolls sideways', () => {
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /<table className="table sp-dense-table ss-table"/);
   const heads = [...src.matchAll(/<th className="ss-col-wide"[^>]*>\s*(\w+)\s*<\/th>/g)].map((m) => m[1]);
-  assert.deepEqual(heads, ['Dip', 'Battery', 'Pose']);
+  assert.deepEqual(heads, ['Dip', 'Battery', 'Pose', 'Predicted']);
   assert.equal((src.match(/<td[^>]*className="mono ss-col-wide"/g) ?? []).length, 3, 'one cell per hidden column');
   const css = read('src/pages/shooter/shotSession.css');
   assert.match(css, /@media \(max-width: 1024px\) \{\s*\.ss-table \.ss-col-wide \{\s*display: none;/);

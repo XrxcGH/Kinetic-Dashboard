@@ -2,6 +2,47 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.14
+
+- **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
+- **Laptop gamepad**: turning on competition mode while a stick is held now releases it at once. The robot kept driving on the last stick position until the OpMode stopped. This needs the robot library from this version.
+- **Robot library**: the robot now refuses live connections from websites, so a page open in a laptop's browser can no longer send it commands. The hardware monitor also stops when the laptop that asked for it disconnects.
+- **Drive Station**: **START** is refused, with the reason, when a different OpMode is in INIT than the one shown.
+- **Lost connection**: losing the robot while an OpMode is in INIT or running now shows a message that stays until Kinetic reconnects, because the robot may still be moving. After **Disconnect**, the OpMode shows as unknown, not running.
+- **Switching robots**: values from another robot, or from before a robot restart, no longer appear as live, and a new address no longer shows the last one's error.
+- **Layouts**: a layout file that is damaged or in use is no longer replaced by the default tabs. Kinetic says so and keeps the file under another name.
+- **Recordings**: when a recording can no longer be written to disk, Kinetic records the rest in memory and tells you which file holds each part. The rest was lost before.
+- **Kinetic**: opening Kinetic a second time shows the window that is already open. Two copies could overwrite each other's layouts and settings. A crash or power loss during a save no longer leaves half a file.
+- **Kinetic**: **Restart now**, an update, or Command+Q on a Mac always ends the running copy. It could stay in the background with no window.
+- **Tunables**: clicking into a box and leaving it without a change no longer overwrites a newer value from another laptop.
+- **Drive Tuning**: ramp and feedforward results ignore the samples recorded after the power stops. Those samples could make **kS** and **kV** wrong, so run the forward ramp again if you tuned with an earlier version. The plotted line now matches the saved result.
+- **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
+- **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
+- **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
+- **STOP**: if the connection drops while a **Start in 5 s** START is on its way, Kinetic stops that run after reconnecting. When no answer came, Kinetic says the robot did not confirm the command, not that it failed.
+- **Connection**: after 8 s of **Connecting**, the connection bar and the pages say that Kinetic can't reach the robot and what to check. It keeps trying until you press **Stop trying**.
+- **Dashboard**: after the connection is lost, or while the robot is not responding, a card that still shows a value turns gray with a dashed edge and says how old the value is, such as **Last value, 0:20 ago**.
+- **Dashboard**: **Auto tabs** stay on the current tab when the connection drops during an OpMode, so the last values stay in view. They switched to **Setup**.
+- **App**: if Kinetic's page stops unexpectedly, it reloads by itself and reconnects, and the reason goes to `logs/app.log` in the Kinetic data folder. The window stayed open without working.
+- **Tunables**: **Live gains from robot code** shows each gain's **Started at** value and a **Modified** mark, and **Revert** (also in **Revert all**) puts back the value the gain had when Kinetic connected.
+- **Field card**: one status line under the field, with **Details** for the rest, and the tools behind an **Edit** button. A card saved in an earlier version keeps its **Tools** setting.
+- **Autos & Field**: the field turns to the alliance chosen in the connection bar until you pick a view, its pose readout shows the robot the field draws, in the field's frame, and **How autos fit together** opens the guide from here and from **Auto Builder**.
+- **Auto Builder**: **Import a file…** now also takes PathPlanner paths, autos, settings, and navgrids, and Choreo files (trajectories read-only, or re-fit to editable waypoints), with a report before anything changes. **Export for PathPlanner…** writes robot settings, paths, and no-go areas. See [Choreo and PathPlanner imports](auto-builder.md#choreo-and-pathplanner-imports).
+- **Auto Builder**: the **Issues** list flags a waypoint where the curve changes suddenly, **Smooth join** fixes it in one click, and a curvature strip above the timeline shows sideways acceleration and turn radius.
+- **Shot table**: a table with more than two columns, such as a hood angle, keeps them. **Try (live)**, **Keep on robot**, and **Write to code** removed every column after the speed.
+- **Shot session**: **Short**, **Long**, **Left**, and **Right** record which way a shot missed, one press each.
+- **Shooter & Vision**: a new **Shot analytics** panel shows make rates by distance, battery, piece, and result, with cycle times. **Shot map** on **Autos & Field** draws where shots were made or missed.
+- **Practice Match**: a new **Season stats** panel loads a team's public season numbers from FTCScout, only when you press **Load**, beside your practice average. See [Season stats](practice-match.md#season-stats).
+- **Settings**: **Edit a copy…** under **Season rules** changes a season pack's timing, points, ranking point thresholds, and fouls without editing the file.
+- **Hardware**: the **Hubs** card counts configured motors and servos against the season's actuator limits.
+- **Logs**: a recording can be opened in AdvantageScope, a new **Statistics** view compares any topic with a reference (mean, RMS, peak error, and a histogram), and **Show why** in **Model check** names the gain that looks off when the data can tell.
+- **Robot library**: the Driver Station shows a line at INIT when the robot app was built with uncommitted changes, and WPILOG exports record the build. The line needs the robot library from this version.
+- **Messages**: a message with a button now closes by itself after 15 s; errors, warnings, and **Undo** still stay until you close them. Dashboard tips close when you leave the Dashboard, and **Cancel** in a new card's settings removes the card.
+- **Shooter & Vision and Hardware**: with no camera chosen, the camera picture follows the readout, and the lowest hub input shows two decimals.
+- **Accessibility**: keyboard focus and selected states show in Windows high contrast, **Go to file** keeps the focus inside the dialog, and **Test Day** steps are named for screen readers.
+- Docs: how to start a robot project from the template, [update the library](robot-setup.md#update-the-library), and run the simulator when you installed Kinetic.
+- Docs: the Auto Builder, Logs & Recordings, Practice Match, Shooter & Vision, Tuning, and other guides describe the changes above.
+
 ## 1.9.13
 
 - **STOP**: **Esc** now sends STOP on every page, not only on **Drive Station**, whenever an OpMode may be running: in INIT, running, just after you pressed **INIT** or **START**, or while Kinetic does not know yet. It works while you type in a text field, a dialog, or the Code Editor. If the connection dropped while an OpMode ran, **Esc** says Kinetic is not connected: use the Driver Station. It also works inside a robot web page (the page still gets the key), with a list or a color picker open, and while an input method composes text. STOP also stays usable after a reconnect, a STOP that did not get through, or a slow INIT.

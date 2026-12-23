@@ -21,6 +21,8 @@ import { useAutoBuilder } from '../autobuilder/store';
 import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { OFF_NOT_RESPONDING } from '../robot/opMode';
+import { useNotResponding } from '../robot/reach';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
 import { isTestActive, useTestSession, useTestStartBlocked } from '../robot/testSession';
 import { TestControls } from '../tuning/TestControls';
@@ -553,6 +555,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const replay = useRobot((s) => s.source === 'replay') || isReplaying();
   const volts = useBatteryVolts();
   const op = useTuningOpMode();
+  const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const testsBlocked = useTestStartBlocked('mechanism');
   const onBlocks = useMechPage((s) => (name ? !!s.onBlocks[name] : false));
@@ -591,9 +594,9 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
           <button
             type="button"
             className="btn small mx-init"
-            disabled={!!busy}
+            disabled={quiet || !!busy}
             onClick={() => void act('init', MECHANISM_TUNING_OPMODE)}
-            title={`INIT "${MECHANISM_TUNING_OPMODE}" on the robot`}
+            title={quiet ? OFF_NOT_RESPONDING : `INIT "${MECHANISM_TUNING_OPMODE}" on the robot`}
           >
             <LineIcon className="mx-ic" d={LINE_ICONS.power} size={14} />
             {busy === 'init' ? 'Starting INIT…' : 'INIT Mechanism Tuning'}

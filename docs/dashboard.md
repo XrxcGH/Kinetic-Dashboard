@@ -104,6 +104,8 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 
 An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
 
+If the connection drops while an OpMode runs, the current tab stays open, with its last values marked as old. After the reconnect, Kinetic changes tabs only if the robot now runs a different OpMode, or none.
+
 Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · Paused**). Click **Resume** beside it to turn switching back on at once: Kinetic opens the tab for the robot's state now. Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 
 ## Widgets
@@ -112,7 +114,7 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 
 | To | Do |
 |---|---|
-| Add a widget | Click **Add widget** (or press **A**) to open the **Widgets** tab of the side panel. Search or pick a category, then drag a card onto the grid, or click it (or press Enter) to add it at the first free spot. Most widgets then open their settings so you can pick a topic. |
+| Add a widget | Click **Add widget** (or press **A**) to open the **Widgets** tab of the side panel. Search or pick a category, then drag a card onto the grid, or click it (or press Enter) to add it at the first free spot. Most widgets then open their settings so you can pick a topic; **Cancel** there removes the new card again. |
 | Add a widget for a robot value | Drag a topic from the **Topics** tab onto the grid. A green outline means it fits there; red means the cells are taken. Kinetic asks which widget to use when several fit (hold **Alt** while dropping to take the best one). You can also double-click a topic. |
 | Add a line to a graph | Drag another topic onto the graph. |
 | Move | Drag the widget's title bar. Widgets snap to the grid and never overlap. |
@@ -127,7 +129,9 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 | Undo or redo | **Ctrl+Z**, and **Ctrl+Y** (or **Ctrl+Shift+Z**). |
 | Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
 
-The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows values keeps them, slightly dimmed. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). A card with more below its bottom edge fades there while the layout is locked, and says **More below: make the card taller** while it is unlocked. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). A card with more below its bottom edge fades there while the layout is locked, and says **More below: make the card taller** while it is unlocked. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+
+Messages close by themselves: most after a few seconds, and one with a button after 15 s. Errors, warnings with a button, and **Undo** stay until you close them. Dashboard tips close when you leave the Dashboard.
 
 ### Locked layout
 
@@ -139,7 +143,7 @@ A locked layout is for driving: it shows values and the buttons that act on the 
 - Setup helpers on the cards, such as **Choose topic**, **Show me how**, and **What's missing?**.
 - Explanatory hints: an empty card, or one with no topic yet, shows its icon and a short title. A card that is offline, waiting, or missing data keeps its hint, since it says what to do.
 
-**Unlock**, **Fit to window**, and the **Field** card's tools (when its **Tools** setting is **Always**) still work.
+**Unlock**, **Fit to window**, and the **Field** card's tools (when its **Tools** setting is **Edit button** or **Always**) still work.
 
 ### Fit to window
 

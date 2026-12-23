@@ -11,6 +11,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
 import { HTTP_ENDPOINTS, type TopicInfo, type TunableField, type TunableGroup } from '@shared/protocol';
+import { modifiedGains, useGainStarts } from '../robot/gainStarts';
 import { robotHttpUrl, useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
@@ -37,7 +38,7 @@ import {
   unitsOf,
 } from '../components/tunables/tunableMeta';
 import { NUMERIC_TYPES } from '../components/tunables/values';
-import { confirmRevertAll, revertableCount, revertField } from '../components/tunables/revertAll';
+import { confirmRevertAll, revertableCount, revertField, revertGain } from '../components/tunables/revertAll';
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
@@ -65,6 +66,7 @@ import {
   type FieldFilters,
   type TreeNode,
 } from './tunables/tree';
+import type { SearchableField } from '../components/tunables/search';
 import { robotFieldDocs } from './tunables/robotDocs';
 import { scrollBehavior } from '../lib/a11y';
 import { NotConnected } from '../components/notConnected';
@@ -435,12 +437,65 @@ function gainName(t: TopicInfo): string {
   return typeof g === 'string' && g ? g : (t.name.split('/').pop() ?? t.name);
 }
 
+/** What the page calls a live gain: its group and gain name, such as "Arm kP". */
+function gainLabel(t: TopicInfo): string {
+  const group = (typeof t.meta?.group === 'string' && t.meta.group) || t.name.split('/')[0];
+  return `${group} ${gainName(t)}`;
+}
+
+/** The status and Revert cells of a live gain row, the same as a normal tunable's. */
+function GainStatus({ name, label, modified }: { name: string; label: string; modified: boolean }) {
+  const start = useGainStarts((s) => s.starts[name]);
+  const connected = useRobot((s) => s.status === 'connected');
+  const locked = useLiveTuningLocked();
+  const [busy, setBusy] = useState(false);
+  const revert = async () => {
+    setBusy(true);
+    try {
+      await revertGain(name, label);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="tn-status-cell">
+        {start !== undefined && (
+          <div className="tn-default mono" title="The value when Kinetic connected to the robot">
+            <span className="tn-default-label">Started at</span> {formatTunableValue(start)}
+          </div>
+        )}
+        <div className="tn-states">
+          {modified && (
+            <span className="badge info tn-state" title="Differs from the value when Kinetic connected to the robot">
+              <Icon d={IC.pencil} size={12} /> Modified
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="tn-actions">
+        <button
+          className={`btn small ghost icon tn-revert ${modified ? '' : 'idle'} ${busy ? 'busy' : ''}`}
+          disabled={!connected || locked || !modified || busy}
+          onClick={revert}
+          title={locked ? `${LOCK_REASON.liveTuning}.` : 'Revert: back to the value when Kinetic connected to the robot'}
+          aria-label={`Revert ${label}`}
+        >
+          {!busy && <Icon d={IC.revert} size={14} />}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /**
  * "Live gains from robot code" (Kinetic.pidf(...) topics): number boxes that send a set command each.  The robot does
- * not save them; the starting value lives in the robot code.
+ * not save them, and sends no default: "Started at" is the first value seen on this connection (robot/gainStarts.ts),
+ * and Revert goes back to it.
  */
-const LiveGainsSection = memo(function LiveGainsSection({ topics }: { topics: TopicInfo[] }) {
+const LiveGainsSection = memo(function LiveGainsSection({ topics, modified }: { topics: TopicInfo[]; modified: ReadonlySet<string> }) {
   const [collapsed, setCollapsed] = useState(false);
+  const modifiedCount = topics.filter((t) => modified.has(t.name)).length;
   return (
     <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group="live-gains">
       <button className="tn-group-head" onClick={() => setCollapsed((c) => !c)} aria-expanded={!collapsed}>
@@ -451,6 +506,11 @@ const LiveGainsSection = memo(function LiveGainsSection({ topics }: { topics: To
           <strong>Live gains from robot code</strong>
         </span>
         <span className="tn-group-meta">
+          {modifiedCount > 0 && (
+            <span className="badge info">
+              <Icon d={IC.pencil} size={12} /> {modifiedCount} modified
+            </span>
+          )}
           <span className="tn-group-count">{plural(topics.length, 'gain')}</span>
         </span>
       </button>
@@ -458,12 +518,11 @@ const LiveGainsSection = memo(function LiveGainsSection({ topics }: { topics: To
         <div className="tn-group-body">
           <p className="tn-group-desc">Not saved on the robot: set the starting value in Kinetic.pidf(...).</p>
           {topics.map((t) => {
-            const group = (typeof t.meta?.group === 'string' && t.meta.group) || t.name.split('/')[0];
-            const label = `${group} ${gainName(t)}`;
+            const label = gainLabel(t);
             const m = t.meta ?? {};
             const range = rangeText({ name: t.name, type: 'double', declared: true, min: m.min, max: m.max, step: m.step, units: m.units });
             return (
-              <div className="tn-row" key={t.name} data-topic={t.name}>
+              <div className={`tn-row ${modified.has(t.name) ? 'modified' : ''}`} key={t.name} data-topic={t.name}>
                 <div className="tn-name-cell">
                   <div className="tn-name-line">
                     <span className="tn-name tn-label" title={t.name}>
@@ -485,8 +544,7 @@ const LiveGainsSection = memo(function LiveGainsSection({ topics }: { topics: To
                 <div className="tn-edit-cell">
                   <TopicNumberEditor topic={t} label={label} />
                 </div>
-                <div className="tn-status-cell" />
-                <div className="tn-actions" />
+                <GainStatus name={t.name} label={label} modified={modified.has(t.name)} />
               </div>
             );
           })}
@@ -668,6 +726,12 @@ export default function TunablesPage() {
   // The source badge only when the fields come from more than one source (a field not from Kinetic always shows it).
   const showSource = useMemo(() => new Set(allFields.map((f) => tunableSource(f))).size > 1, [allFields]);
   const gainTopics = useMemo(() => liveGainTopics(topics), [topics]);
+  const gainStarts = useGainStarts((s) => s.starts);
+  // Joined to one string, so the page re-renders when a gain's Modified state changes, not on every robot value.
+  const modifiedGainKey = useRobot((s) => modifiedGains(gainTopics, s.values, gainStarts).join('\n'));
+  const modifiedGainNames = useMemo(() => new Set(modifiedGainKey ? modifiedGainKey.split('\n') : []), [modifiedGainKey]);
+  const modifiedCount = modifiedFields.length + modifiedGainNames.size;
+  const totalCount = allFields.length + gainTopics.length;
   // The robot's snapshot text and overrides count (tunablesInfo) arrive only with a full tunables list, so after a
   // live change they are stale.  The same text in the same format is rebuilt from the current fields instead.
   // The count matches the snapshot's lines: every field that differs from the code, read-only ones included.
@@ -754,7 +818,28 @@ export default function TunablesPage() {
     }
     return out;
   }, [groups, selection, terms, filters, docs]);
-  const visibleCount = visible.reduce((n, v) => n + v.fields.length, 0);
+  const visibleGains = useMemo(
+    () =>
+      selection != null
+        ? []
+        : gainTopics.filter((t) => {
+            const m = t.meta ?? {};
+            const field = {
+              id: t.name,
+              type: t.type,
+              modified: modifiedGainNames.has(t.name),
+              saved: false,
+              readOnly: false,
+              label: gainLabel(t),
+              units: m.units,
+              role: m.role,
+              description: m.description,
+            } as SearchableField;
+            return fieldMatches(field, terms, filters);
+          }),
+    [gainTopics, modifiedGainNames, selection, terms, filters],
+  );
+  const visibleCount = visible.reduce((n, v) => n + v.fields.length, 0) + visibleGains.length;
   const filtering = terms.length > 0 || filters.modified || filters.saved || filters.readOnly;
 
   const toggleGroup = useCallback(
@@ -798,6 +883,10 @@ export default function TunablesPage() {
   const revertAll = () =>
     confirmRevertAll({
       count: revertableCount(allFields),
+      gains: () => {
+        const s = useRobot.getState();
+        return modifiedGains(liveGainTopics(s.topics), s.values, useGainStarts.getState().starts);
+      },
       filtered: filtering || selection != null,
       onBusy: (b) => setBusy(b ? 'revert' : null),
     });
@@ -861,9 +950,9 @@ export default function TunablesPage() {
       <div className="toolbar tn-header-actions">
         <button
           className={`btn ${busy === 'revert' ? 'busy' : ''}`}
-          disabled={!connected || busy != null || !allFields.some((f) => f.modified || f.saved)}
+          disabled={!connected || busy != null || !(modifiedGainNames.size > 0 || allFields.some((f) => f.modified || f.saved))}
           onClick={revertAll}
-          title="Every field back to its compiled default; forgets the values saved on the robot"
+          title="Every field back to its compiled default, and every live gain to its starting value; forgets the values saved on the robot"
         >
           {busy !== 'revert' && <Icon d={IC.revert} size={15} />} Revert all
         </button>
@@ -988,7 +1077,7 @@ export default function TunablesPage() {
             onClick={() => setFilters((f) => ({ ...f, modified: !f.modified }))}
             aria-pressed={filters.modified}
           >
-            <Icon d={IC.pencil} size={13} /> Modified <span className="tn-filter-n">{modifiedFields.length}</span>
+            <Icon d={IC.pencil} size={13} /> Modified <span className="tn-filter-n">{modifiedCount}</span>
           </button>
           <button
             className={`tn-filter ${filters.saved ? 'active' : ''}`}
@@ -1012,7 +1101,7 @@ export default function TunablesPage() {
         </div>
         <div className="spacer" />
         <span className="tn-count" aria-live="polite">
-          {filtering || selection ? `${visibleCount} of ${allFields.length} fields` : plural(allFields.length, 'field')}
+          {filtering || selection ? `${visibleCount} of ${totalCount} fields` : plural(totalCount, 'field')}
         </span>
         {isElectron && (
           <button
@@ -1027,9 +1116,9 @@ export default function TunablesPage() {
       </div>
 
       <div className="tn-body">
-        <TreeView tree={tree} selection={selection} onSelect={setSelection} total={allFields.length} modified={modifiedFields.length} />
+        <TreeView tree={tree} selection={selection} onSelect={setSelection} total={totalCount} modified={modifiedCount} />
         <div className="tn-list panel" ref={listRef}>
-          {visible.length === 0 ? (
+          {visibleCount === 0 ? (
             <div className="empty tn-empty tn-empty-inline">
               <div className="empty-icon">
                 <Icon d={IC.search} size={26} />
@@ -1055,7 +1144,7 @@ export default function TunablesPage() {
             </div>
           ) : (
             <>
-              {gainTopics.length > 0 && !filtering && selection == null && <LiveGainsSection topics={gainTopics} />}
+              {visibleGains.length > 0 && <LiveGainsSection topics={visibleGains} modified={modifiedGainNames} />}
               {visible.map(({ group, fields }) => (
                 <GroupSection
                   key={group.name}

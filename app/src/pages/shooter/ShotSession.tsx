@@ -10,18 +10,24 @@
 // rate (never auto-filled). Recording a shot writes a `shot` mark into a running recording. Storage stays
 // `kinetic.shotSession`; older stored shots load unchanged.
 //
+// Pieces and predictions (Queen Bee G6 and G20, item 11 S28): a launch row keeps the game piece its launch count names
+// (meta element, so a robot that counts POLLEN and NECTAR on two topics gets one piece per row; `nectar:red` and
+// `nectar:blue` stay apart), and every shot reads the optional `predictedPiece` and `predictedMiss` topics at its mark.
+// The Piece and Predicted columns show only when a shot has one; the exports carry both at the end. Result words are
+// the pack's, plus Short, Long, Left, and Right misses (the pack's own word where it names one).
+//
 // Every part works without a season pack, a pose, a battery topic, or a launch count: those columns then stay empty.
 // The pure helpers below are exported for app/tests/practice/shotSession.test.mjs.
 //
 // One person (SOLO-TESTING-SPEC §4.8): a "Distances" list set once (for example 36, 48, and 60 in); each new row
 // pre-fills the current distance as its taped distance, and "Next distance" moves on.  The launch-count rows are on by
-// default when the robot publishes a launch count (the switch still turns them off).  Large Made and Missed buttons rate
-// the oldest shot with no result, and the M and N keys do the same when the cursor is not in a field.  That shot's row is
-// highlighted.  The guide starts closed for someone who never opened or closed it.  At 1024 px and narrower, the Dip,
-// Battery, and Pose columns hide (shotSession.css), so the table never scrolls sideways.
+// default when the robot publishes a launch count (the switch still turns them off).  Large Made, Missed, Short, Long,
+// Left, and Right buttons rate the oldest shot with no result, and the M and N keys (Made and Missed) do the same when the
+// cursor is not in a field.  That shot's row is highlighted.  The guide starts closed for someone who never opened or
+// closed it.  At 1024 px and narrower, the Dip, Battery, and Pose columns hide (shotSession.css), so the table never scrolls sideways.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { resolveRoleTopic, type TopicInfo } from '@shared/protocol';
-import { resultsFor, type AllianceId, type ResultVocab, type SeasonPack } from '@shared/season';
+import { missWordsFor, resultsFor, type AllianceId, type ResultVocab, type SeasonPack } from '@shared/season';
 import { useRobot, onRobotMessage } from '../../robot/store';
 import { getSeries } from '../../robot/history';
 import { addMark } from '../../robot/recorder';
@@ -31,7 +37,7 @@ import { askConfirm } from '../../components/Modal';
 import { isTextTarget } from '../../lib/dom';
 import { scrollBehavior } from '../../lib/a11y';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { sortRows, useShotTable, type ShotTableConfig } from '../../tuning/shotTable';
+import { fillOutputs, rowsToJava, sortRows, tapeRow, useShotTable, type ShotRow, type ShotTableConfig } from '../../tuning/shotTable';
 import { computeStepStats } from '../../tuning/stepResponse';
 import { NumberInput } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
@@ -43,7 +49,7 @@ import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { asFieldFrame, type FieldFrame } from '../../field/routePlan';
 import { publishedRobotSize, topicFrameOf } from '../../widgets/special/fieldConfig';
 import { resultAchievement, robotForLegality, shotLegality, shotStatus, type LegalityInput, type LegalityRobot, type ShotLegality, type ShotStatus } from '../../practice/legality';
-import { makeRates, rateText, resolveResult } from '../../practice/shotStats';
+import { makeRates, pieceLabel, rateText, ratesByPiece, resolveResult } from '../../practice/shotStats';
 import { diffRobotCounts, discoverRobotCounts, newRobotCountState, resetRobotCounts, type RobotCountTopic } from '../../practice/robotEvents';
 import { Empty, Icon } from '../../components/panelKit';
 import '../../components/panelKit.css';
@@ -90,6 +96,10 @@ export interface SessionShot {
   pending?: boolean;
   /** "+1 <achievement>" was applied on the scorer for this shot. */
   credited?: boolean;
+  /** The game piece: the element its launch count names (`pollen`, `nectar:red`), else the robot's predictedPiece topic. */
+  piece?: string;
+  /** The robot's predictedMiss topic when the shot was recorded, as text ("short", "true"). */
+  predictedMiss?: string;
 }
 
 /** The link to a running practice match (the Practice page's clock), passed in by the page that shows the session. */
@@ -105,6 +115,14 @@ export interface ShotMatchLink {
 /** The localStorage key of the session (unchanged since before season packs). */
 export const SHOT_SESSION_KEY = 'kinetic.shotSession';
 const AUTO_ROWS_KEY = 'kinetic.shotSession.autoRows';
+/**
+ * App-side roles for two optional robot topics read at each shot mark (Queen Bee G20). The shared role list and
+ * KineticRoles gain them with the CF-2 contracts; until then a topic with this meta role is found all the same.
+ */
+export const PREDICTED_MISS_ROLE = 'predictedMiss';
+export const PREDICTED_PIECE_ROLE = 'predictedPiece';
+/** The longest piece or prediction text a shot keeps. */
+export const MAX_TOPIC_TEXT = 40;
 /** A single launch count jump never adds more rows than this. */
 export const MAX_ROWS_PER_LAUNCH = 6;
 /** The Distances list as typed ("36, 48, 60") and the one in use now (its index). */
@@ -121,6 +139,12 @@ export const SHOT_GUIDE_DEFAULT_OPEN = false;
 
 const finiteOr = (v: unknown, fallback: number | null): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const optFinite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+/** A topic value or stored field as short text: a string (trimmed), a finite number, or a boolean; '' for anything else. */
+export function shortText(v: unknown): string {
+  const t = typeof v === 'string' ? v.trim() : typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) ? String(v) : '';
+  return t.length > MAX_TOPIC_TEXT ? t.slice(0, MAX_TOPIC_TEXT) : t;
+}
 
 function normalizeRobot(v: unknown): LegalityRobot | null {
   if (!v || typeof v !== 'object') return null;
@@ -181,6 +205,10 @@ export function normalizeShot(raw: unknown, index = 0): SessionShot | null {
   }
   if (r.pending === true) shot.pending = true;
   if (r.credited === true) shot.credited = true;
+  const piece = shortText(r.piece);
+  if (piece) shot.piece = piece;
+  const predicted = shortText(r.predictedMiss);
+  if (predicted) shot.predictedMiss = predicted;
   return shot;
 }
 
@@ -284,6 +312,25 @@ export function poseText(shot: Pick<SessionShot, 'pose'>): string {
   return `${x.toFixed(1)}, ${y.toFixed(1)} · ${Math.round(h)}°`;
 }
 
+/** The piece as the pack names it ("red NECTAR"), else the stored text; '' without a piece. */
+export function pieceText(shot: Pick<SessionShot, 'piece'>, pack: SeasonPack | null): string {
+  return shot.piece ? pieceLabel(shot.piece, pack) : '';
+}
+
+/**
+ * The robot's predicted miss in words: a result word's label when the text is one of its ids ("short" in a pack that
+ * names it), "Miss" and "No miss" for a true or false topic, else the text as the robot sent it; '' without one.
+ */
+export function predictedText(shot: Pick<SessionShot, 'predictedMiss'>, pack: SeasonPack | null): string {
+  const p = shot.predictedMiss;
+  if (!p) return '';
+  const res = resolveResult(p, resultsFor(pack));
+  if (res) return res.vocab.label;
+  if (p === 'true') return 'Miss';
+  if (p === 'false') return 'No miss';
+  return p;
+}
+
 /**
  * The achievement a "+1 <achievement>" button offers for a shot, or null: only for a shot of a practice match that
  * scored (penalized included, never one that did not count), was not credited yet, and whose word is the pack's own and
@@ -295,21 +342,39 @@ export function achievementOffer(shot: Pick<SessionShot, 'matchId' | 'credited'>
   return ev.vocab?.achievement ?? null;
 }
 
+/** The shots as statistics rows (`makeRates` and the analytics view): legality from the active pack, and the piece. */
+export function statShots(shots: readonly SessionShot[], pack: SeasonPack | null, zones?: ShotZoneOptions) {
+  return shots.map((s) => ({
+    result: s.result,
+    tapedIn: s.tapedIn,
+    rangeIn: s.rangeIn,
+    batteryV: s.batteryV ?? null,
+    legal: evaluateShot(s, pack, zones).legality?.legal ?? null,
+    piece: s.piece ?? null,
+  }));
+}
+
 /** The overall make rate of the session (the shot log shows only this; the analytics view is PRACTICE T25). */
 export function sessionRate(shots: readonly SessionShot[], pack: SeasonPack | null, zones?: ShotZoneOptions) {
-  const stat = shots.map((s) => ({ result: s.result, tapedIn: s.tapedIn, rangeIn: s.rangeIn, batteryV: s.batteryV ?? null, legal: evaluateShot(s, pack, zones).legality?.legal ?? null }));
-  return makeRates(stat, { pack }).overall;
+  return makeRates(statShots(shots, pack, zones), { pack }).overall;
 }
 
 const legalWord = (v: boolean | null | undefined, yes: string, no: string) => (v === true ? yes : v === false ? no : '');
 const mdCell = (s: string) => s.replace(/\|/g, '/').replace(/\r?\n/g, ' ');
 
-export function toMarkdown(shots: readonly SessionShot[], tableId: string, pack: SeasonPack | null = null, zones?: ShotZoneOptions): string {
+export function toMarkdown(
+  shots: readonly SessionShot[],
+  tableId: string,
+  pack: SeasonPack | null = null,
+  zones?: ShotZoneOptions,
+  /** The shot table's rows: the scoring rows take its other columns from them. */
+  table: ShotRow[] = [],
+): string {
   const lines = [
     `# Shot session ${new Date().toLocaleString()}`,
     '',
-    '| # | Time | Robot range (in) | Taped (in) | Diff (in) | Target (ticks/s) | Actual | Dip | Result | Note | X (in) | Y (in) | Heading (°) | Frame | Battery (V) | Legal | Status | Match | Match time | Period |',
-    '|---|------|------------------|------------|-----------|------------------|--------|-----|--------|------|--------|--------|-------------|-------|-------------|-------|--------|-------|------------|--------|',
+    '| # | Time | Robot range (in) | Taped (in) | Diff (in) | Target (ticks/s) | Actual | Dip | Result | Note | X (in) | Y (in) | Heading (°) | Frame | Battery (V) | Legal | Status | Match | Match time | Period | Piece | Predicted |',
+    '|---|------|------------------|------------|-----------|------------------|--------|-----|--------|------|--------|--------|-------------|-------|-------------|-------|--------|-------|------------|--------|-------|-----------|',
     ...shots.map((s, i) => {
       const ev = evaluateShot(s, pack, zones);
       const diff = s.tapedIn != null && s.rangeIn != null ? (s.tapedIn - s.rangeIn).toFixed(1) : '';
@@ -335,6 +400,8 @@ export function toMarkdown(shots: readonly SessionShot[], tableId: string, pack:
         s.matchId ? mdCell(s.matchId) : '',
         s.matchId && s.matchS != null ? clockText(s.matchS) : '',
         s.matchId ? periodLabel(pack, s.period) : '',
+        mdCell(pieceText(s, pack)),
+        mdCell(predictedText(s, pack)),
       ];
       return `| ${cells.join(' | ')} |`;
     }),
@@ -342,18 +409,26 @@ export function toMarkdown(shots: readonly SessionShot[], tableId: string, pack:
   ];
   const overall = sessionRate(shots, pack, zones);
   if (overall.n) lines.push(`Make rate: ${rateText(overall)}.`, '');
+  // per piece (Queen Bee G6) once the session has rated shots of more than one piece, or a piece and shots without one
+  const byPiece = ratesByPiece(statShots(shots, pack, zones), { pack });
+  if (byPiece.pieces.length > 1 || (byPiece.pieces.length === 1 && byPiece.noPiece > 0)) {
+    lines.push('Make rate by piece:', '');
+    for (const p of byPiece.pieces) lines.push(`- ${mdCell(p.label)}: ${rateText(p.overall)}`);
+    if (byPiece.noPiece) lines.push(`- No piece: ${plural(byPiece.noPiece, 'shot')}`);
+    lines.push('');
+  }
   const scoring = shots.filter((s) => evaluateShot(s, pack, zones).vocab?.hit && s.targetTps != null && (s.tapedIn ?? s.rangeIn) != null);
   if (scoring.length) {
-    const rows = sortRows(scoring.map((s) => ({ d: (s.tapedIn ?? s.rangeIn) as number, v: s.targetTps as number })));
+    const rows = fillOutputs(sortRows(scoring.map((s) => ({ d: (s.tapedIn ?? s.rangeIn) as number, v: s.targetTps as number }))), table);
     lines.push(`Scoring rows for ${tableId || 'the shot table'} (taped distance when written down):`, '', '```java');
-    for (const r of rows) lines.push(`{${r.d.toFixed(1)}, ${r.v.toFixed(1)}},`);
+    for (const r of rows) lines.push(`${rowsToJava([r])},`);
     lines.push('```', '');
   }
   return lines.join('\n');
 }
 
-/** CSV columns: the original ones in their original order, then the PRACTICE-MATCH-SPEC §4.10 ones. */
-export const CSV_HEADER = 'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period';
+/** CSV columns: the original ones in their original order, then the PRACTICE-MATCH-SPEC §4.10 ones, then piece and prediction. */
+export const CSV_HEADER = 'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss';
 
 export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = null, zones?: ShotZoneOptions): string {
   const esc = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
@@ -382,6 +457,8 @@ export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = n
         esc(s.matchId ?? ''),
         s.matchId && s.matchS != null ? s.matchS.toFixed(1) : '',
         s.matchId ? esc(s.period ?? '') : '',
+        esc(s.piece ?? ''),
+        esc(s.predictedMiss ?? ''),
       ].join(',');
     }),
   ].join('\n');
@@ -395,12 +472,16 @@ export interface ShotContext {
   batteryV: number | null;
   robot: LegalityRobot | null;
   alliance: AllianceId | null;
+  /** The robot's predictedPiece topic (an element id or ref), or null. */
+  piece: string | null;
+  /** The robot's predictedMiss topic as text, or null. */
+  predictedMiss: string | null;
 }
 
 /**
  * The pose (the Field widget's main pose topic, its heading in degrees), its frame (meta.frame, else the app's Field
  * frame setting), the battery volts (role batteryVolts, else Robot/Battery), and the robot outline (the robot code's
- * size, else the Auto Builder project's, else the app settings').
+ * size, else the Auto Builder project's, else the app settings'), and the optional predictedPiece and predictedMiss topics.
  */
 export function shotContext(
   topics: Readonly<Record<string, TopicInfo>>,
@@ -430,7 +511,19 @@ export function shotContext(
   const project = opts.project && opts.project.w > 0 && opts.project.l > 0 ? { widthIn: opts.project.w, lengthIn: opts.project.l, bumperIn: 0, trackingOffset: { xIn: 0, yIn: 0 } } : null;
   const app = opts.app?.w && opts.app?.l ? { widthIn: opts.app.w, lengthIn: opts.app.l } : null;
   const robot = robotForLegality(poseTopic ? map[poseTopic]?.meta : null, project, app, publishedRobotSize({ topics: map, values }));
-  return { pose, ...(pose && frame ? { frame, poseTopic } : {}), batteryV, robot, alliance: opts.alliance ?? null };
+  const roleText = (role: string) => {
+    const t = resolveRoleTopic(map, role);
+    return (t && shortText(values[t])) || null;
+  };
+  return {
+    pose,
+    ...(pose && frame ? { frame, poseTopic } : {}),
+    batteryV,
+    robot,
+    alliance: opts.alliance ?? null,
+    piece: roleText(PREDICTED_PIECE_ROLE),
+    predictedMiss: roleText(PREDICTED_MISS_ROLE),
+  };
 }
 
 /** The shot fields a context and a running match give. */
@@ -438,6 +531,8 @@ export function contextFields(ctx: ShotContext, match: ShotMatch | null): Partia
   const out: Partial<SessionShot> = { pose: ctx.pose, batteryV: ctx.batteryV, robot: ctx.robot, alliance: ctx.alliance };
   if (ctx.frame) out.frame = ctx.frame;
   if (ctx.poseTopic) out.poseTopic = ctx.poseTopic;
+  if (ctx.piece) out.piece = ctx.piece;
+  if (ctx.predictedMiss) out.predictedMiss = ctx.predictedMiss;
   if (match && match.matchId) {
     out.matchId = match.matchId;
     if (Number.isFinite(match.matchS)) out.matchS = Math.round(match.matchS * 10) / 10;
@@ -450,7 +545,7 @@ export function contextFields(ctx: ShotContext, match: ShotMatch | null): Partia
 export function shotMark(shot: SessionShot, n: number): { kind: 'shot'; label: string; data: Record<string, unknown> } {
   const label = shot.pending ? `Launch ${n} detected` : `Shot ${n}${shot.rangeIn != null ? `: ${shot.rangeIn.toFixed(1)} in` : ''}`;
   const data: Record<string, unknown> = { id: shot.id };
-  for (const k of ['rangeIn', 'targetTps', 'pose', 'frame', 'batteryV', 'matchId', 'matchS', 'period'] as const) {
+  for (const k of ['rangeIn', 'targetTps', 'pose', 'frame', 'batteryV', 'matchId', 'matchS', 'period', 'piece', 'predictedMiss'] as const) {
     const v = shot[k];
     if (v !== undefined && v !== null) data[k] = v;
   }
@@ -461,6 +556,20 @@ export function shotMark(shot: SessionShot, n: number): { kind: 'shot'; label: s
 export function launchRows(delta: number, base: Omit<SessionShot, 'id' | 'pending'>, firstId: number): SessionShot[] {
   const n = Math.max(0, Math.min(MAX_ROWS_PER_LAUNCH, Math.floor(delta)));
   return Array.from({ length: n }, (_, i) => ({ ...base, id: firstId + i, pending: true }));
+}
+
+/**
+ * The pending rows for one batch of launch count rises (Queen Bee G6): one row per launch, in the order of the
+ * launch topics, each with the piece its topic names (meta element, kept as sent: `nectar:red` and `nectar:blue` stay
+ * apart; a topic with no element keeps the base's piece). At most MAX_ROWS_PER_LAUNCH rows in all.
+ */
+export function pieceLaunchRows(launches: readonly { delta: number; element?: string }[], base: Omit<SessionShot, 'id' | 'pending'>, firstId: number): SessionShot[] {
+  const out: SessionShot[] = [];
+  for (const l of launches) {
+    const rows = launchRows(Math.min(l.delta, MAX_ROWS_PER_LAUNCH - out.length), l.element ? { ...base, piece: l.element } : base, firstId + out.length);
+    out.push(...rows);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ one person
@@ -601,6 +710,8 @@ export function ShotSession({
   const distAt = distanceIndex(dists.values.length, distAtRaw);
   const nowDist = currentDistance(dists.values, distAt);
   const madeMissed = useMemo(() => madeMissedWords(results), [results]);
+  const missWords = useMemo(() => missWordsFor(results), [results]);
+  const offered = useMemo(() => [...results, ...missWords.filter((r) => !results.includes(r))], [results, missWords]);
   const distId = useId();
 
   useEffect(() => {
@@ -682,8 +793,8 @@ export function ShotSession({
       const d = diffRobotCounts(state, launch, msg.v, msg.ts);
       state = d.state;
       for (const line of d.logs) console.info(`[Kinetic] ${line}`);
-      const delta = d.events.reduce((n, e) => n + e.delta, 0);
-      if (!delta) return;
+      const launches = d.events.flatMap((e) => (e.kind === 'launch' ? [{ delta: e.delta, element: e.element }] : []));
+      if (!launches.some((l) => l.delta > 0)) return;
       const { config, match: link, count, dist } = live.current;
       const values = useRobot.getState().values;
       const m = link?.current() ?? null;
@@ -691,8 +802,8 @@ export function ShotSession({
       const actual = optFinite(values[config.actualTopic]);
       const range = finiteOr(values[config.rangeTopic], null);
       const target = finiteOr(values[config.targetTopic], null);
-      const rows = launchRows(
-        delta,
+      const rows = pieceLaunchRows(
+        launches,
         {
           time: now,
           rangeIn: range === null ? null : Math.round(range * 10) / 10,
@@ -721,10 +832,9 @@ export function ShotSession({
     if (next.matchId) match?.onShot?.(next);
   }
 
-  /** Made or Missed: the oldest shot with no result gets the word; returns whether a shot was rated. */
-  function rate(kind: 'made' | 'missed'): boolean {
+  /** A rate button or key: the oldest shot with no result gets the word; returns whether a shot was rated. */
+  function rate(word: ResultVocab | null): boolean {
     const target = rateTarget(shots);
-    const word = kind === 'made' ? madeMissed.made : madeMissed.missed;
     if (!target || !word) return false;
     const next = applyResult(target, word.id, pack);
     update(target.id, { result: next.result, legal: next.legal, pending: next.pending });
@@ -732,8 +842,8 @@ export function ShotSession({
     if (next.matchId) match?.onShot?.(next);
     return true;
   }
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
+  const rateRef = useRef((kind: 'made' | 'missed') => rate(madeMissed[kind]));
+  rateRef.current = (kind) => rate(madeMissed[kind]);
 
   // M and N rate the next shot, unless the cursor is in a field, a dialog is open, or a test's run view shows.
   useEffect(() => {
@@ -755,18 +865,14 @@ export function ShotSession({
   function applyTape(s: SessionShot) {
     const { tapedIn, rangeIn, targetTps } = s;
     if (tapedIn == null || rangeIn == null || targetTps == null) return;
-    const rows = table.rows;
-    let idx = rows.findIndex((r) => Math.abs(r.d - rangeIn) < 0.06 && Math.abs(r.v - targetTps) < 0.6);
-    if (idx < 0) idx = rows.findIndex((r) => Math.abs(r.d - rangeIn) < 0.06);
-    const next = idx >= 0 ? rows.map((r, i) => (i === idx ? { d: tapedIn, v: r.v } : r)) : [...rows, { d: tapedIn, v: targetTps }];
-    const sorted = sortRows(next);
-    table.setRows(sorted, sorted.findIndex((r) => r.d === tapedIn));
+    const next = tapeRow(table.rows, { tapedIn, rangeIn, targetTps });
+    table.setRows(next.rows, next.index);
     notify(`Table row now uses the taped ${tapedIn} in (speed kept). Press Try (live) when ready.`, 'ok');
   }
 
   async function exportAs(kind: 'md' | 'csv') {
     if (!shots.length) return;
-    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack) : toCsv(shots, pack);
+    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows) : toCsv(shots, pack);
     const name = `shot-session_${fileStamp()}.${kind}`;
     const path = await saveTextFile(name, text, [{ name: kind === 'md' ? 'Markdown' : 'CSV', extensions: [kind] }], kind === 'md' ? 'text/markdown' : 'text/csv');
     if (path) notify(path === 'download' ? `Saved ${name} to Downloads.` : `Saved ${path}`, 'ok');
@@ -775,6 +881,8 @@ export function ShotSession({
   const evals = useMemo(() => new Map(shots.map((s) => [s.id, evaluateShot(s, pack)])), [shots, pack]);
   const overall = useMemo(() => sessionRate(shots, pack), [shots, pack]);
   const anyMatch = shots.some((s) => s.matchId);
+  const anyPiece = shots.some((s) => s.piece);
+  const anyPredicted = shots.some((s) => s.predictedMiss);
   const achievementLabel = (id: string) => pack?.achievements?.find((a) => a.id === id)?.label ?? id;
   const target = rateTarget(shots);
   const targetN = target ? shots.indexOf(target) + 1 : 0;
@@ -829,7 +937,7 @@ export function ShotSession({
           className="btn small ghost"
           disabled={!shots.length}
           onClick={() =>
-            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack)).then(
+            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows)).then(
               () => notify('Session copied as Markdown.', 'ok'),
               () => notify('Could not copy.', 'err'),
             )
@@ -890,7 +998,7 @@ export function ShotSession({
             type="button"
             className="btn ss-rate-btn"
             aria-disabled={!target || undefined}
-            onClick={() => rate('made')}
+            onClick={() => rate(made)}
             aria-keyshortcuts="M"
             title={target ? `Mark shot ${targetN} as ${made.label}` : 'Every shot has a result'}
           >
@@ -904,7 +1012,7 @@ export function ShotSession({
               type="button"
               className="btn ss-rate-btn"
               aria-disabled={!target || undefined}
-              onClick={() => rate('missed')}
+              onClick={() => rate(missed)}
               aria-keyshortcuts="N"
               title={target ? `Mark shot ${targetN} as ${missed.label}` : 'Every shot has a result'}
             >
@@ -914,6 +1022,23 @@ export function ShotSession({
               Missed (N)
             </button>
           )}
+          <div className="ss-rate">
+            {missWords.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className="btn ss-rate-btn ss-rate-miss"
+                aria-disabled={!target || undefined}
+                onClick={() => rate(r)}
+                title={target ? `Mark shot ${targetN} as ${r.label}` : 'Every shot has a result'}
+              >
+                <span className="ss-rate-sym text-warn" aria-hidden>
+                  {r.symbol}
+                </span>
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <details className="sp-details" open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
@@ -922,7 +1047,7 @@ export function ShotSession({
           <li>Robot on the start place, 1 ball loaded, nobody behind the robot.</li>
           <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>
           <li>Find the lowest speed that scores, then press Record shot. The row starts with the current distance as Taped.</li>
-          <li>Press Made or Missed (M or N).</li>
+          <li>Press Made or Missed (M or N), or Short, Long, Left, or Right.</li>
           <li>Press Next distance and repeat, then Try (live), Keep on robot, and Write to code.</li>
         </ol>
       </details>
@@ -951,6 +1076,12 @@ export function ShotSession({
                   Pose
                 </th>
                 {anyMatch && <th title="Practice match period and match time">Match</th>}
+                {anyPiece && <th title="The game piece: from the robot's launch count for that piece, or its predicted piece topic">Piece</th>}
+                {anyPredicted && (
+                  <th className="ss-col-wide" title="What the robot's predicted miss topic said when the shot was recorded">
+                    Predicted
+                  </th>
+                )}
                 <th>Result</th>
                 <th title="Scored, scored but penalized (launched from outside the launch area), or the result">Status</th>
                 <th>Note</th>
@@ -964,7 +1095,7 @@ export function ShotSession({
                 const ev = evals.get(s.id)!;
                 const diff = s.tapedIn != null && s.rangeIn != null ? s.tapedIn - s.rangeIn : undefined;
                 // An older shot's generic word while a pack is active stays shown (pressed) so it can be cleared.
-                const words: readonly ResultVocab[] = ev.vocab && !results.some((r) => r.id === ev.vocab!.id) ? [...results, ev.vocab] : results;
+                const words: readonly ResultVocab[] = ev.vocab && !offered.some((r) => r.id === ev.vocab!.id) ? [...offered, ev.vocab] : offered;
                 const offerId = match?.addAchievement ? achievementOffer(s, ev) : null;
                 const statusCls = ev.status.kind === 'scored' ? 'badge ok' : ev.status.kind === 'penalized' ? 'badge warn' : ev.status.kind === 'notScored' ? 'badge err' : undefined;
                 return (
@@ -1003,6 +1134,12 @@ export function ShotSession({
                         {matchText(s, pack) || '—'}
                       </td>
                     )}
+                    {anyPiece && (
+                      <td style={{ whiteSpace: 'nowrap' }} title={s.piece && pieceText(s, pack) !== s.piece ? s.piece : undefined}>
+                        {pieceText(s, pack) || '—'}
+                      </td>
+                    )}
+                    {anyPredicted && <td className="ss-col-wide">{predictedText(s, pack) || '—'}</td>}
                     <td>
                       {/* A compact menu (symbol and word, never color alone): "No result" clears it, so a long session fits the card. */}
                       <select className="select small" value={s.result} onChange={(e) => chooseResult(s, e.target.value as ShotResult)} aria-label={`Result of shot ${i + 1}`}>

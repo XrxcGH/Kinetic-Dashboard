@@ -34,6 +34,7 @@ const {
   ghostState,
   ghostValidTopic,
   fieldSizeOf,
+  fieldStatusLine,
   fieldToolsMode,
   fieldToolsShown,
   inchesText,
@@ -48,6 +49,7 @@ const {
   tilesOf,
   topicFrameOf,
 } = await import('../src/widgets/special/fieldConfig.ts');
+const { splitTools } = await import('../src/widgets/special/fieldToolbar.ts');
 const { rankPoseTopics } = await import('../src/robot/poseRank.ts');
 const { DEFAULT_FIELD_PRESET, FIELD_PRESETS } = await import('../src/field/presets/index.ts');
 
@@ -374,24 +376,46 @@ test('B1: tools, text readout, and pose box default to today (always, on, on), a
   // A saved choice is kept.
   const off = resolveFieldConfig({ tools: 'off', showReadout: false, showPoseBox: false }, {});
   assert.deepEqual([off.tools, off.showReadout, off.showPoseBox], ['off', false, false]);
-  // New cards from the gallery or the Topics panel show their tools only while the layout is unlocked.
-  assert.equal(NEW_FIELD_TOOLS, 'unlocked');
+  // New cards and the default tabs keep their tools behind one Edit chip.
+  assert.equal(NEW_FIELD_TOOLS, 'edit');
+  // Details start closed.
+  assert.ok(!r.showDetails);
 });
 
 test('B1: fieldToolsMode cleans a stored value; anything unknown is always', () => {
-  for (const v of ['always', 'unlocked', 'off']) assert.equal(fieldToolsMode(v), v);
+  for (const v of ['edit', 'always', 'unlocked', 'off']) assert.equal(fieldToolsMode(v), v);
   for (const v of [undefined, null, '', 'Off', 'never', 1, true, {}]) assert.equal(fieldToolsMode(v), 'always');
 });
 
 test('B1: fieldToolsShown across the three modes, locked and unlocked', () => {
-  const rows = ['always', 'unlocked', 'off', undefined, 'bad'].map((m) => [m, fieldToolsShown(m, false), fieldToolsShown(m, true)]);
+  const rows = ['edit', 'always', 'unlocked', 'off', undefined, 'bad'].map((m) => [m, fieldToolsShown(m, false), fieldToolsShown(m, true)]);
   assert.deepEqual(rows, [
+    ['edit', true, true],
     ['always', true, true],
     ['unlocked', true, false],
     ['off', false, false],
     [undefined, true, true],
     ['bad', true, true],
   ]);
+});
+
+test('the status line: the pose, its source (or its topic), and its error when there is one', () => {
+  const at = { x: 12.34, y: -5, heading: 90 };
+  assert.equal(fieldStatusLine(at, 'Pose: tag fix (4 tags)', 'Field/Robot', 'Error 0.8 in'), 'x 12.3, y -5.0, 90.0° · Tag fix (4 tags) · Error 0.8 in');
+  assert.equal(fieldStatusLine(at, '', 'Field/Robot', ''), 'x 12.3, y -5.0, 90.0° · Field/Robot');
+});
+
+test('the tools: icons only below 700 px, Edit always in view, and Zero here among the first to move to More tools', () => {
+  const tool = (key) => ({ key, icon: 'x', label: key, title: key, onClick() {} });
+  const more = tool('more');
+  const all = ['edit', 'measure', 'marker', 'trail', 'zero', 'rotate'].map(tool);
+  assert.equal(splitTools(690, 500, all, more).plan.iconOnly, true);
+  assert.equal(splitTools(1200, 500, all, more).plan.iconOnly, false);
+  // one chip (Edit, closed) keeps its word
+  assert.equal(splitTools(690, 500, [tool('edit')], more).plan.iconOnly, false);
+  const tight = splitTools(150, 150, all, more);
+  assert.ok(tight.direct.some((t) => t.key === 'edit'));
+  assert.ok(tight.overflow.some((t) => t.key === 'zero'));
 });
 
 test('B1: the settings list every announced overlay layer, plus hidden ones the robot does not announce now', () => {
