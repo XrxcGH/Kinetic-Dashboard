@@ -216,8 +216,8 @@
 }
 
 /* Narrow toolbars: icon-only buttons (the words stay as accessible names and tooltips).  The location, the chips, and
-   View give up their words first; Save and Send to robot keep theirs (126 px) down to 1,200 px, which is a 1280 px
-   window beside the closed side menu.  Below that they would squeeze the open file's name. */
+   View give up their words first; Save and Send to robot keep theirs (126 px) down to 1,040 px, about a 1366 px
+   window beside the open side menu or a 1280 px window beside the closed one.  Below that they would squeeze the open file's name. */
 @container abtb (max-width: 1279px) {
   /* Narrow enough that the whole toolbar stays on one row in a 1024 px window (960 px toolbar). */
   .ab-tb-file {
@@ -252,7 +252,7 @@
     padding: 0 6px;
   }
 }
-@container abtb (max-width: 1199px) {
+@container abtb (max-width: 1039px) {
   .ab-tb-actions .ab-btn-label {
     position: absolute;
     width: 1px;
