@@ -27,6 +27,8 @@ The library also forwards TCP ports **5800** and **5801** to the Limelight (`172
 
 Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read. A CORS preflight (`OPTIONS`) allows `PUT`, `DELETE`, and `POST` only for the Kinetic app's own origins: the installed app (`null` or `file://`) and a page on this laptop (`http://` or `https://` `localhost`, `127.0.0.1`, or `[::1]`, any port, such as the development server). Every other origin, and a request with no `Origin`, gets `GET` and `HEAD` only, so a web page open on a laptop on the robot's network cannot write or delete the robot's files.
 
+The WebSocket can start and drive the robot, so it is stricter. An upgrade request with an `Origin` is answered `403` unless it is `file://` (the installed app) or a page on this laptop, as above. `null` is refused, because any website can send it from a sandboxed frame. A request with no `Origin` connects: tools that are not browsers send none.
+
 ## Time
 
 `ts` fields are the robot's clock in milliseconds since the Kinetic server started. The app estimates the offset to its own clock, so graphs and the match timer use robot time.
@@ -251,7 +253,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 |---|---|
 | `set` | Sets a writable topic (number, toggle, text, chooser, button). |
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
-| `opmode` | `init` (with a name), `start`, or `stop`. |
+| `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
 | `hwMonitor`, `hwSet` | Live device readings; commands for the Device Tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
@@ -396,7 +398,7 @@ With `--physics-flywheel` the demo robot also has a hood servo named `hood` (a d
 
 With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware](hardware.md#robot-health)):
 
-- `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower.
+- `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower. Each client has its own request, which ends when it disconnects; the robot runs them merged (`all` beats `hubs`, and the highest `hz` wins).
 - `hwSet` (Device Tester only) takes `prop` `currentLimit`, `clearFault`, and `watch` too (see [Device Tester commands](#device-tester-commands) and [Sensor watch](#sensor-watch)).
 - The robot sends these topics (`DIAG_TOPICS` and `hubTopic` in `protocol.ts`). None is sent in competition mode.
 
