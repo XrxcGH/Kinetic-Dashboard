@@ -705,7 +705,7 @@
   --panel-pad: var(--space-5);
 }
 /* The six setup steps, in order, under the empty state's sentence. */
-.mx-steps {
+.mx-steps-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -950,12 +950,14 @@
   font-size: 13px;
   color: var(--text-2);
 }
+/* The steps of a test done by hand: a numbered list. */
 .mx-steps {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-  padding-left: 1.4em;
+  padding-left: 1.6em;
+  list-style: decimal;
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;

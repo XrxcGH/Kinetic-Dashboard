@@ -943,7 +943,7 @@ export default function MechanismsPage() {
               : 'Start with the mechanism you want to tune first. Kinetic walks you through its devices, a hand calibration, a direction check, and tuning, then writes the code.'}
           </p>
           {!mech.entries.length && (
-            <ol className="mx-steps" aria-label="The setup steps">
+            <ol className="mx-steps-row" aria-label="The setup steps">
               {STEP_ORDER.map((id, i) => (
                 <li key={id} className="mx-steps-item">
                   <span className="mx-steps-num" aria-hidden>

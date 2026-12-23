@@ -15,6 +15,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
 - **Gauges**: the needle no longer covers the numbers of its scale, such as the **0** of a stopped wheel.
 - **Drive Tuning** and **Mechanisms**: the line under **STOP** says **No test running** while nothing runs. It said **Ready**, even with no robot.
+- **Mechanisms**: the steps of a hand calibration have their numbers again.
 
 ## 1.9.16
 
