@@ -1,4 +1,4 @@
-// The UI audit's canvas-label-on-line check (scripts/ui-audit/checks.js) on a real canvas in headless Edge or Chrome,
+// The UI audit's canvas-label-on-line check (scripts/ui-audit/checks/canvas-labels.js) on a real canvas in headless Edge or Chrome,
 // with prelude.js recording the drawing and the checks' clip layer (__kineticAuditClips, installed after the prelude as
 // the audit does) noting each line's clip region: a line the canvas clips at the plot's edge (a chart's sample before
 // its window, under the y labels) is not reported, while a line that really crosses a label is, inside the clip, after
@@ -11,11 +11,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { CHECKS } from '../scripts/ui-audit/checks/index.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const AUDIT = path.join(HERE, '..', 'scripts', 'ui-audit');
 const PRELUDE = fs.readFileSync(path.join(AUDIT, 'prelude.js'), 'utf8');
-const CHECKS = fs.readFileSync(path.join(AUDIT, 'checks.js'), 'utf8');
 const EXE = [
   process.env.UI_AUDIT_BROWSER,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',

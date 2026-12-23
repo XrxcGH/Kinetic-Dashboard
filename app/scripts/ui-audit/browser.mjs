@@ -2,12 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { CHECKS } from './checks/index.mjs';
 import { BASE_PORT, BROWSERS, HEADFUL, HERE, SIM_HOST, SIM_PORT } from './options.mjs';
 import { errors } from './run.mjs';
 import { sleep } from './util.mjs';
 
 const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
-export const CHECKS = fs.readFileSync(path.join(HERE, 'checks.js'), 'utf8');
+export { CHECKS };
 
 export async function launch() {
   const exe = BROWSERS.find((p) => fs.existsSync(p));

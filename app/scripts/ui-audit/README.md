@@ -248,7 +248,8 @@ simulators per page, and every run would need two simulators started.
 | `visits/*.mjs` | The visits, one file per page or page group, with that page's states |
 | `report.mjs` | Merges the findings and writes `report.md` and `report.json` |
 | `util.mjs` | Small helpers: waiting, timeouts, names, and the worker pool |
-| `prelude.js`, `checks.js` | The scripts that run inside the page |
+| `prelude.js` | Runs inside the page before the app loads: the seeded settings and the canvas recording |
+| `checks/` | The checks that run inside the page, one file per check family. `index.mjs` puts each file in place of its `@part` line in `frame.js` and stops with an error when one is missing or not named there; the parts share one scope, so their order matters |
 
 A new visit goes in the file of its page under `visits/`, and `visit-page.mjs` calls it.
 
@@ -381,7 +382,7 @@ named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `fie
 audited automatically; to give its labels names in the report, call `auditText` / `auditDot` / `auditPath` from
 `src/lib/canvasAudit.ts` next to its own drawing calls.
 
-Lines are checked as the canvas really draws them. `checks.js` also installs a clip layer before the app loads
+Lines are checked as the canvas really draws them. `checks/canvas-clips.js` adds a clip layer before the app loads
 (`__kineticAuditClips()`, right after the prelude, in `browser.mjs`): it follows `clip()`, `save()`, `restore()`,
 `reset()`, and width or height assignments, and notes on each recorded line the box its clip draws inside (the
 bounding box of the clip path, so a rounded plot well counts as its rectangle; nested clips cut each other). The

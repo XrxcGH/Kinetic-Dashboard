@@ -1,4 +1,4 @@
-// The UI audit's padding-small check (scripts/ui-audit/checks.js) on clamped text, in a real headless browser (layout
+// The UI audit's padding-small check (scripts/ui-audit/checks/spacing.js) on clamped text, in a real headless browser (layout
 // needs one).  A line that -webkit-line-clamp with overflow: hidden (or a plain overflow: hidden box) hides still has a
 // line box, but nothing of it is painted, so it is not ink: a card whose last row is a two-line clamp of a longer step
 // (the Robot status next step at 4x3 and 5x3) is measured to the lines it shows.  Real small padding is still reported:
@@ -11,12 +11,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { CHECKS } from '../scripts/ui-audit/checks/index.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CHECKS = fs.readFileSync(path.join(HERE, '..', 'scripts', 'ui-audit', 'checks.js'), 'utf8');
 const EXE = [
   process.env.UI_AUDIT_BROWSER,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',

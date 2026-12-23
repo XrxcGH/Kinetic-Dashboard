@@ -1,4 +1,4 @@
-// The UI audit's align-inconsistent check (scripts/ui-audit/checks.js) on small fixtures, in a real headless browser
+// The UI audit's align-inconsistent check (scripts/ui-audit/checks/spacing.js) on small fixtures, in a real headless browser
 // (layout needs one): a full-width button whose label is centered by the button convention (the Device tester's "Hold
 // to run" bar) is not a centered row among left-aligned rows, while a painted status box or a plain row that is
 // centered among left-aligned rows is still reported.  Also padding-asym: a scroll box's own scrollbar is not padding.
@@ -8,12 +8,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { CHECKS } from '../scripts/ui-audit/checks/index.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CHECKS = fs.readFileSync(path.join(HERE, '..', 'scripts', 'ui-audit', 'checks.js'), 'utf8');
 const EXE = [
   process.env.UI_AUDIT_BROWSER,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
