@@ -72,7 +72,7 @@ export function usingSim(s: LinkLike): boolean {
 /** The address the Robot chip connects to: the app's address when it is a robot's, else the last robot one, else the hub's. */
 export function robotAddress(current: string, recent: readonly unknown[], fallback: string): string {
   if (current.trim() && !isLocalHost(current)) return current.trim();
-  for (const r of recent) if (typeof r === 'string' && r.trim() && !isLocalHost(r)) return r.trim();
+  for (const r of recent) if (typeof r === 'string' && r.trim() && !isLocalHost(r.trim().replace(/:\d+$/, ''))) return r.trim();
   return fallback;
 }
 
