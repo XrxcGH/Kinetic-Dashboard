@@ -16,7 +16,8 @@ let tmp;
 let out;
 
 before(async () => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-layout-case-'));
+  // The real path: require.cache keys are real paths, and macOS's temp folder is a symlink.
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-layout-case-')));
   out = path.join(tmp, 'bundle.cjs');
   await build({
     entryPoints: [path.join(APP, 'src/dashboard/layoutStore.ts')],
