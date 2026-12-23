@@ -23,6 +23,7 @@ import { useTopicValues } from '../../dashboard/widgetEnv';
 import { isLocalHost } from '../../robot/competitionStatus';
 import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
+import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { notify } from '../../components/toast';
 import { formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
@@ -101,7 +102,7 @@ export function connectionLine(f: ConnFacts): Line {
   return { text: 'Not connected', tone: 'off', tip: `Kinetic connects to ${addr}.` };
 }
 
-/** The OpMode row: the name and a state chip, or "No OpMode running". */
+/** The OpMode row: the name and a state chip; no name when none runs, or when the state is unknown (lastOpMode.ts). */
 export function opModeLine(st: { name?: string | null; state?: string | null } | null | undefined): { name: string | null; chip: { icon: string; word: string; tone: string } | null } {
   const name = visibleOpModeName(st ? { name: st.name ?? '' } : null);
   if (!name) return { name: null, chip: null };
@@ -311,6 +312,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
   const compact = width < LABELS_PX;
   const conn = connectionLine(facts);
   const op = opModeLine(opState);
+  const unknownOp = useUnknownOpMode();
   const opActive = !!activeOpModeName(opState);
   const loop = loopLine(loopMs, loopHz, { live, topic: loopTopic, listed, opModeActive: opActive });
   const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host });
@@ -359,7 +361,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
                       )}
                     </span>
                   ) : (
-                    <Value line={{ text: 'No OpMode running', tone: 'off' }} />
+                    <Value line={unknownOp ? { text: unknownOp, tone: 'off', tip: UNKNOWN_OPMODE_TIP } : { text: 'No OpMode running', tone: 'off' }} wrap="two" />
                   )}
                 </Row>
               );

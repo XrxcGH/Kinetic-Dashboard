@@ -13,6 +13,7 @@ import {
   useCompetitionOff,
   visibleOpModeName,
 } from '../robot/selectors';
+import { UNKNOWN_OPMODE_TIP } from '../robot/lastOpMode';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
@@ -155,7 +156,7 @@ export function ConnectionBar() {
     // The reading has a fixed slot for up to "999 ms" (.connbar-latency), so only a longer one needs a new fit.
     latencyMs != null && Math.round(latencyMs) >= 1000,
     opName ?? '',
-    opModeState?.state ?? '',
+    opModeState?.state ?? 'unknown',
     opActive && !replay,
     typeof battery === 'number',
     underLoad,
@@ -239,7 +240,7 @@ export function ConnectionBar() {
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, usbTip].filter(Boolean).join('\n');
   const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
-  const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
+  const opTip = opName ? `${opWord}: ${opName}` : opModeState ? 'No OpMode is running' : UNKNOWN_OPMODE_TIP;
 
   const detailRows: { k: string; v: string; title?: string }[] = hasRobot
     ? [
@@ -247,7 +248,7 @@ export function ConnectionBar() {
         ...(connected && !replay ? [{ k: 'Address', v: usbLink ? `USB (serial ${usbLink.serial})` : `${host}:${port}` }] : []),
         ...(portReason ? [{ k: 'Port', v: portReason.short }] : []),
         ...(connected && !replay ? [{ k: 'Round trip', v: latencyText }] : []),
-        { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : 'None running' },
+        { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : opModeState ? 'None running' : 'Unknown' },
         ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${formatVolts(battery)} (${batteryWord})` }] : []),
         ...(build ? [{ k: 'Code on the robot', v: `${build}${buildTime ? `, built ${formatWhen(buildTime)}` : ''}`, title: buildTime }] : []),
       ]
@@ -351,7 +352,7 @@ export function ConnectionBar() {
                     </span>
                   </>
                 ) : (
-                  <span>No OpMode</span>
+                  <span>{opModeState ? 'No OpMode' : 'OpMode unknown'}</span>
                 )}
               </span>
             )}

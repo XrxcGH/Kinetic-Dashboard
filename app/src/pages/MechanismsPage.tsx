@@ -580,7 +580,9 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
                 ? `${op.other} is running. Stop it, then INIT ${MECHANISM_TUNING_OPMODE}.`
                 : connected && !op.listed
                   ? `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
-                  : `${MECHANISM_TUNING_OPMODE} is not in INIT.`}
+                  : connected
+                    ? `${MECHANISM_TUNING_OPMODE} is not in INIT.`
+                    : `Tests need ${MECHANISM_TUNING_OPMODE} in INIT.`}
           </SafetyCheck>
           {connected && <SafetyCheck level={battery.level}>{battery.text}</SafetyCheck>}
           {remote.chip && <SafetyCheck level={remote.ready ? 'ok' : 'unknown'}>{remote.chip}</SafetyCheck>}

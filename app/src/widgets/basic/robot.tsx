@@ -164,7 +164,8 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   useTimerCues(!stopwatch && live && !!config.cues, running ? `${state!.name}:${state!.ts}` : null, elapsed, cueSchedule, practiceBusy);
 
   let phase: string;
-  if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
+  if (!state) phase = 'OpMode unknown';
+  else if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
   else if (!running && !inInit) phase = 'No OpMode';
   else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ` · ${endgameLabel}` : ''}`;
   const glyph = over ? '■' : running ? '●' : inInit ? '◐' : '○';
@@ -433,7 +434,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const compact = height < 104 || height - 36 - 8 - hintRoom < 28;
   const numbered = !compact && stepHint && width >= 330;
   const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - hintRoom, 28, 60);
-  const stateWord = !connected ? 'Offline' : isRunning ? 'Running' : isInit ? 'INIT' : 'Stopped';
+  const stateWord = !connected ? 'Offline' : isRunning ? 'Running' : isInit ? 'INIT' : state ? 'Stopped' : 'Unknown';
   const step = (n: number) =>
     numbered ? (
       <span className="bw-op-step" aria-hidden>
