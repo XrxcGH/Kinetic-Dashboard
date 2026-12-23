@@ -1,5 +1,5 @@
 // seasons.* channels: season packs the user imported, in <userData>/seasons/<name>.season.json (PRACTICE-MATCH-SPEC 4.4;
-// item 7b plan S3).  Packs shipped with Kinetic are bundled with the renderer and never written here, so an edited
+// Packs shipped with Kinetic are bundled with the renderer and never written here, so an edited
 // pack is always a copy.  Safety: a name must be a pack id (SEASON_NAME_RE: lowercase letters, digits, and dashes), so
 // a file can never leave the folder; writes must be a JSON object of at most SEASON_FILE_MAX_BYTES and are atomic
 // (temp file + rename); deletes go to the OS trash.  The renderer validates the pack itself (shared/season.ts).

@@ -12,7 +12,7 @@
 //     button); stats.cacheClear empties the folder.  No credentials are ever written to the cache.
 // Nothing here throws to the renderer: a failure is a result with ok false and one sentence (the stats.fetch contract).
 //
-// The FTC Events API needs the user's own key, which item 11 S24 stores (stats.eventsKey*, still in pending.ts).  Until
+// The FTC Events API needs the user's own key, which stats.eventsKey* will store (still in pending.ts).  Until
 // then createStatsClient's `auth` option returns null and an ftcEvents request answers EVENTS_KEY_MISSING without a call.
 import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
@@ -57,7 +57,7 @@ export const STATS_ERRORS = {
   down: (s: string) => `${first(s)} is not answering right now. Try again later.`,
   unreadable: (s: string) => `${first(s)} sent an answer Kinetic cannot read.`,
 } as const;
-/** An ftcEvents request with no stored key (item 11 S24 adds the key). */
+/** An ftcEvents request with no stored key (the key is not stored yet). */
 export const EVENTS_KEY_MISSING = 'The FTC Events API is off until you add your own key.';
 
 const isSource = (v: unknown): v is StatsSource => v === 'ftcscout' || v === 'ftcEvents';
@@ -352,7 +352,7 @@ export type StatsClient = ReturnType<typeof createStatsClient>;
 let client: StatsClient | null = null;
 const theClient = (): StatsClient => (client ??= createStatsClient());
 
-// stats.eventsKeyStatus, stats.eventsKeySet, and stats.eventsKeyRemove stay in pending.ts until item 11 S24.
+// stats.eventsKeyStatus, stats.eventsKeySet, and stats.eventsKeyRemove are still in pending.ts.
 export const statsHandlers = {
   'stats.fetch': (req) => theClient().fetch(req),
   'stats.cacheClear': () => theClient().cacheClear(),

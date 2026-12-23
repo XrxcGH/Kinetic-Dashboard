@@ -3,7 +3,7 @@
 // window down and cancel kills the process at any stage.  The worker reads the file, keeps the raw mesh in
 // <userData>/cad-cache/<key>/ (electron/cad/cadCache.ts), and writes exports itself: bytes never cross IPC, only paths,
 // summaries, and progress.  Progress goes to every window as 'cad.progress' events (events.ts broadcast) with the
-// caller's jobId.  The import dialog that calls these is item 8 S15.
+// caller's jobId.  The import dialog that calls these is separate.
 //
 // The official field CAD: cad.importOfficialField runs electron/cad/officialField.ts,
 // which takes the STEP file out of FIRST's zip and sends it through the same worker (an import, then an export) into

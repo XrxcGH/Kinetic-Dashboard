@@ -7,8 +7,8 @@
 // block in shared/ipc.ts (the one marked "// --- <namespace> ---").  Never leave a channel both here and in a real
 // handler file (the test fails), and never call a channel from app/src while it is still listed here.
 //
-// Built by:  stats.eventsKey* -> item 11 S24 (stats.ts)
-//            cad.* -> item 8 S9 (cad.ts)
+// Built by:  stats.eventsKey* -> stats.ts
+//            cad.* -> cad.ts
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */
