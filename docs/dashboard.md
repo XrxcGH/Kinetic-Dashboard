@@ -43,13 +43,13 @@ The first time, Kinetic makes five tabs for you. Their cards work with any robot
 |---|---|
 | **Setup** | **Robot status**, the battery, the loop time, and alerts; OpMode control, **Auto choices**, and **Robot buttons**; the camera, **Readouts**, and the robot log. Opens while no OpMode runs. |
 | **Autonomous** | The field and the match time; **Game piece**, **Target in view**, the heading, the speed, the camera, and telemetry. |
-| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, **Drive mode** (field-centric or robot-centric, and **Reset heading**), the drive (mecanum), and **Mechanisms**. |
+| **TeleOp** | The field and the match time; **Game piece**, **Target in view**, the heading, the battery, **Drive mode** (field-centric or robot-centric, and **Reset heading**), the drive (mecanum, or the left and right sides of a tank drive), and **Mechanisms**. |
 | **Testing** | A **Target vs. actual** graph, telemetry, and the robot log; OpMode control, **Commands**, and **Setpoints**; **Tunables**. |
 | **Tuning** | The PID tuner, a graph, and telemetry, plus cards for what your robot sends (below). |
 
 Every tab is drawn on one grid for a 1920 × 1080 screen, and [Fit to window](#fit-to-window) scales it to your window, so every card shows without scrolling. The tabs share their column lines, and a card on two tabs keeps its place: the field, the match time, **Game piece**, **Target in view**, and the heading sit in the same spots on **Autonomous** and **TeleOp**, and OpMode control on **Setup** and **Testing**. The connection bar shows the OpMode and **Stop** on every tab. The **Battery** card shows the volts over a bar with a scale, plus a trend when the card is tall enough. The **Field** cards on the default tabs keep their tools while the layout is locked (**Tools: Always**; see [Field settings](widgets.md#field-settings)).
 
-When the robot has a second mechanism, **Testing** splits its graph area: **Target vs. actual** on top and the second mechanism's graph under it. The **Mechanisms** page shows every mechanism. The graph and the PID tuner on **Tuning** start empty: open their settings (⚙), or drag topics onto them from the **Topics** panel, to choose what they show. The PID tuner fits any setpoint and measurement, such as an arm, a lift, a drive, or a flywheel.
+When the robot has a second mechanism, **Testing** splits its graph area: **Target vs. actual** on top and the second mechanism's graph under it. The **Mechanisms** page shows every mechanism. The graph on **Tuning** starts empty: open its settings (⚙), or drag topics onto it from the **Topics** panel, to choose what it shows. The PID tuner shows your robot's mechanism when it has only one with a setpoint and a measurement; otherwise choose one in its settings. The PID tuner fits any setpoint and measurement, such as an arm, a lift, a drive, or a flywheel.
 
 #### How cards find their data
 
@@ -69,7 +69,7 @@ Only the **Tuning** tab changes with your robot. When the robot sends one of the
 
 | The robot sends | Cards added on Tuning |
 |---|---|
-| A flywheel: `Shooter/VelocityTps`, or flywheel PIDF tunables (names with FLYWHEEL, SHOOTER, or LAUNCH) | The **Flywheel tuner**, in place of the PID tuner. |
+| A flywheel: a mechanism your code describes as `"flywheel"` (any name) or names like a shooter, `Shooter/VelocityTps`, or flywheel PIDF tunables (names with FLYWHEEL, SHOOTER, or LAUNCH) | The **Flywheel tuner**, in place of the PID tuner. |
 | A mechanism's at-target topic (the `atTarget` role, such as a shooter's at-speed flag) | **At speed**. |
 | A camera group or any `Limelight/` topic | The **Limelight** (vision target) card. |
 | A shot table tunable (a `double[][]` such as `SHOT_TABLE`) | The **Shot table**. |
@@ -159,7 +159,7 @@ A **List layout** (in the **Layout** category of the Widgets tab) is a card that
 
 ## The side panel
 
-The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width. While [Fit to window](#fit-to-window) is on, the panel lies over the right side of the grid; when it is off, the panel sits beside the grid. In a very narrow window it sits under the grid.
+The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width. While [Fit to window](#fit-to-window) is on, the panel starts closed, and it lies over the right side of the grid when you open it; when it is off, the panel sits beside the grid. In a very narrow window it sits under the grid.
 
 ### Topics
 

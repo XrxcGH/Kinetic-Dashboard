@@ -25,7 +25,7 @@ export const VISION_ROLES = ['visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCoun
 export const VISION_POSE_ROLES: readonly string[] = ['visionPose', 'visionPoseAlt', 'fusedPose'];
 /** Roles of a mechanism's closed loop. */
 export const MECHANISM_ROLES = ['setpoint', 'measured', 'atTarget'] as const;
-/** A mechanism group named like a shooter. */
+/** A mechanism group named like a shooter (for groups whose robot code does not say what they are). */
 export const SHOOTER_GROUP_HINT = /(shoot|flywheel|launch|outtake|cannon|catapult)/i;
 
 /** Mechanism groups (meta.group of 'measured' or 'setpoint' topics), sorted. */
@@ -38,9 +38,32 @@ export function visionGroups(topics: TopicMap): string[] {
   return roleGroups(topics, VISION_ROLES);
 }
 
-/** The first mechanism group (sorted) named like a shooter, else undefined.  A lone "Arm" group is not a shooter. */
+/** The mechanism type each group declares (meta.mech.type from describe(), lowercase), by lowercase group name. */
+function declaredTypes(topics: TopicMap): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name in topics) {
+    const { group, mech } = roleMetaOf(topics[name]);
+    if (typeof group === 'string' && typeof mech?.type === 'string' && mech.type.trim()) out.set(group.toLowerCase(), mech.type.trim().toLowerCase());
+  }
+  return out;
+}
+
+/** Declared types that move to a position: never a flywheel, whatever the group is called ("ShooterHood"). */
+const POSITION_TYPES: readonly string[] = ['lift', 'arm', 'turret', 'servo'];
+
+/**
+ * The shooter's mechanism group, else undefined.  What the robot code declares comes first, so a flywheel is found
+ * under any name in any language: a group declared a flywheel (one named like a shooter wins among several), else the
+ * first group (sorted) named like a shooter that is not declared something else.  A lone "Arm" group is not a shooter.
+ */
 export function shooterGroup(topics: TopicMap): string | undefined {
-  return mechanismGroups(topics).find((g) => SHOOTER_GROUP_HINT.test(g));
+  const groups = mechanismGroups(topics);
+  if (!groups.length) return undefined;
+  const types = declaredTypes(topics);
+  const typeOf = (g: string) => types.get(g.toLowerCase()) ?? '';
+  const named = (g: string) => SHOOTER_GROUP_HINT.test(g);
+  const flywheels = groups.filter((g) => typeOf(g) === 'flywheel');
+  return flywheels.find(named) ?? flywheels[0] ?? groups.find((g) => named(g) && !POSITION_TYPES.includes(typeOf(g)));
 }
 
 /** A topic-name prefix as a group: "Limelight/" becomes "Limelight"; "" (or only slashes) becomes undefined. */

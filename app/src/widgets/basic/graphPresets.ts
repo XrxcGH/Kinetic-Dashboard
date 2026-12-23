@@ -112,6 +112,16 @@ export function responseGroups(topics: TopicMap): string[] {
 }
 
 /**
+ * The mechanism a PID tuner with nothing chosen (no mechanism and no topics) reads: the robot's only response group.
+ * '' with a choice, with none, or with several, where picking one would be a guess.
+ */
+export function pidAutoGroup(topics: TopicMap, config: { group?: string; setpointTopic?: string; measTopic?: string; outputTopic?: string }): string {
+  if ([config.group, config.setpointTopic, config.measTopic, config.outputTopic].some((v) => (v ?? '').trim())) return '';
+  const groups = responseGroups(topics);
+  return groups.length === 1 ? groups[0] : '';
+}
+
+/**
  * The group a preset reads when none is given: the first mechanism group with a setpoint and a measured topic, else the
  * first group with a measured topic, else the folder of a published older measured name ("Shooter"), else undefined.
  */

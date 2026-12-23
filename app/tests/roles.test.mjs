@@ -752,7 +752,7 @@ test('any team: the Robot status card on the Pedro + launcher robot (no status o
   assert.match(html, new RegExp(`${sum.missingCards} cards are waiting for data\\.`));
 });
 
-test('any team: the real PID tuner finds the roles-only Arm by role once Mechanism Arm is chosen', async () => {
+test('any team: the real PID tuner finds the roles-only Arm by role, chosen or as the only mechanism', async () => {
   const M = await loadAnyTeamBundle();
   // The robot's topic list as it was last seen, now disconnected: the graph box shows its offline state, so server
   // rendering never reaches the graph's canvas hooks.  What the card finds does not depend on the link.
@@ -766,9 +766,12 @@ test('any team: the real PID tuner finds the roles-only Arm by role once Mechani
   const tuner = render(M.createElement(M.ControlTuner, { mode: 'pid', config: { group: 'Arm' }, setConfig() {} }));
   assert.match(tuner, /title="Found by role in group Arm\. Change them in the widget settings\."/);
   assert.match(tuner, /Found automatically: (<!-- -->)?Arm\/Goal(<!-- -->)? and (<!-- -->)?Arm\/Pos/);
-  // With no mechanism chosen, nothing is found: the PID tuner never guesses.
-  const none = render(M.createElement(M.ControlTuner, { mode: 'pid', config: {}, setConfig() {} }));
-  assert.doesNotMatch(none, /Found automatically/);
+  // With nothing chosen, it reads Arm too: the robot's only mechanism, so there is nothing to guess.
+  const only = render(M.createElement(M.ControlTuner, { mode: 'pid', config: {}, setConfig() {} }));
+  assert.match(only, /title="Found by role in group Arm\. Change them in the widget settings\."/);
+  // A topic chosen by hand turns that off: the PID tuner never pairs it with a mechanism's.
+  const byHand = render(M.createElement(M.ControlTuner, { mode: 'pid', config: { measTopic: 'Arm/Pos' }, setConfig() {} }));
+  assert.doesNotMatch(byHand, /Found automatically/);
 });
 
 // ------------------------------------------------------------------------------------------------ API-DESIGN §7

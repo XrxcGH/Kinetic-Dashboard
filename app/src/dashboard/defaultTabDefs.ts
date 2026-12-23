@@ -253,7 +253,8 @@ export const TELEOP_TAB: TabDef = {
         batteryBar('teleop.battery', at(17, 2, 7, 5)),
         // Field-centric or robot-centric, and Reset heading (Kinetic.driveMode, found by role driveMode), over the drive.
         { slot: 'teleop.driveMode', type: 'driveMode', title: 'Drive mode', ...at(10, 7, 7, 2) },
-        // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9).
+        // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9), and draws a
+        // two-sided drive too, so one card fits every robot.
         { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', ...at(10, 9, 7, 4) },
         // Every mechanism group the robot sends.
         { slot: 'teleop.mechanisms', type: 'mechanisms', title: 'Mechanisms', config: { groups: null, scale: 'nice' }, ...at(17, 7, 7, 6) },

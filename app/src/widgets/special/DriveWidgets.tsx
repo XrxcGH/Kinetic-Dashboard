@@ -1,5 +1,6 @@
 // Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
-// wheel that disagrees; its wheels are found by role first, mecanumTopics.ts), the odometry widget (pose readout,
+// wheel that disagrees; its wheels are found by role first, mecanumTopics.ts; a two-sided drive is drawn like the Wheel
+// vectors card), the odometry widget (pose readout,
 // distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial
 // (DEFAULT-TABS-SPEC §6.6).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -24,6 +25,7 @@ import { askConfirm } from '../../components/Modal';
 import { ZERO_HERE_CONFIRM } from './fieldToolbar';
 import { builtInWheelTopics, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
+import { WheelVectorsView } from './WheelVectorsWidget';
 import '../../components/panelKit.css';
 import './mecanum.css';
 
@@ -54,7 +56,7 @@ interface WheelTopics {
   present: Record<Wheel, boolean>;
   motors: string[];
   hwCount: number;
-  /** The robot sends a two-sided (left and right) drive by role, which this card cannot draw. */
+  /** The robot sends a two-sided (left and right) drive by role: the card draws it as Wheel vectors. */
   twoSided: boolean;
 }
 
@@ -138,6 +140,8 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
 
 /** Content width (px) the three Forward, Strafe, and Turn tiles need side by side: each fits its caption and "-0.00". */
 const MECANUM_TILES_MIN_W = 224;
+/** Content size (px) a two-sided drive's picture needs with its legend (about the Wheel vectors card's 4 x 4 minimum). */
+const TWO_SIDED_MIN = { w: 200, h: 168 };
 
 export function MecanumView({
   config: raw,
@@ -166,6 +170,9 @@ export function MecanumView({
     br: num(wheelRaw[3]),
   };
   const known = WHEELS.every((w) => vals[w] != null);
+  // The default TeleOp tab has this card for every robot, so a tank drive gets its own picture here.
+  const roomForSides = (width == null || width >= TWO_SIDED_MIN.w) && (height == null || height >= TWO_SIDED_MIN.h);
+  if (wheels.twoSided && !known && roomForSides) return <WheelVectorsView width={width} height={height} />;
   const scaleTo = config.source === 'velocity' ? Math.max(1, ...WHEELS.map((w) => Math.abs(vals[w] ?? 0))) : 1;
   const p = Object.fromEntries(WHEELS.map((w) => [w, (vals[w] ?? 0) / scaleTo])) as Record<Wheel, number>;
   const a = analyzeMecanum(p);
@@ -213,7 +220,7 @@ export function MecanumView({
           overlay
           icon="robot"
           title="This robot has a two-sided drive"
-          hint="The Drive card needs four mecanum wheels. Replace it with a Graph of the two wheel powers, or remove it."
+          hint="Make this card larger to see the left and right sides."
           action={null}
         />
       );

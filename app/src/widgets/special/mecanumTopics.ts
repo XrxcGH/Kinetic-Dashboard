@@ -66,7 +66,7 @@ function sameGroup(a: unknown, b: string): boolean {
 /**
  * The drive wheels found by role.  Each drive group (meta.group of the role's topics, A-Z), then the topics with the
  * role and no group, is read by meta.wheel.  The first group with all four of fl, fr, bl, and br is a mecanum drive.
- * Otherwise the first group with l and r is a two-sided drive (the card cannot draw it and says so).  Otherwise null,
+ * Otherwise the first group with l and r is a two-sided drive (the card draws it as Wheel vectors).  Otherwise null,
  * and the card falls back to the hardware monitor's names.  Within a wheel, read-only topics, then shorter names, then
  * A-Z win (topicsByRole order).
  */
