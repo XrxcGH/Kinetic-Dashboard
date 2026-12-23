@@ -122,15 +122,15 @@ public class KineticRoadRunnerKeysTest {
         // independent check: target = pose * error, so pose.inverse() * target gives the error back
         double x = -30, y = 12, h = Math.toRadians(-135), ex = 4.5, ey = -7, eh = Math.toRadians(170);
         double[] t = new double[3];
-        KineticAdapters.rrTarget(x, y, h, ex, ey, eh, t);
+        RoadRunnerAdapter.rrTarget(x, y, h, ex, ey, eh, t);
         double dx = t[0] - x, dy = t[1] - y;
         assertEquals(ex, Math.cos(h) * dx + Math.sin(h) * dy, EPS);
         assertEquals(ey, -Math.sin(h) * dx + Math.cos(h) * dy, EPS);
         // heading -135 + 170 = 35 deg; a sum past 180 wraps into (-180, 180]
         assertEquals(Math.toRadians(35), t[2], EPS);
-        KineticAdapters.rrTarget(0, 0, Math.toRadians(170), 0, 0, Math.toRadians(20), t);
+        RoadRunnerAdapter.rrTarget(0, 0, Math.toRadians(170), 0, 0, Math.toRadians(20), t);
         assertEquals(Math.toRadians(-170), t[2], EPS);
-        KineticAdapters.rrTarget(0, 0, Math.PI, 0, 0, 0, t);
+        RoadRunnerAdapter.rrTarget(0, 0, Math.PI, 0, 0, 0, t);
         assertEquals(Math.PI, t[2], EPS);
     }
 
@@ -214,7 +214,7 @@ public class KineticRoadRunnerKeysTest {
         data.put("xError", 2.0f);
         data.put("yError", 0L);
         data.put("headingError (deg)", 0.0);
-        KineticAdapters.roadRunnerKeys(data, "RrE");
+        RoadRunnerAdapter.roadRunnerKeys(data, "RrE");
         assertArrayEquals(new double[]{7, 8, 0}, arr("Field/RrE/Pose"), EPS);
         assertArrayEquals(new double[]{9, 8, 0}, arr("Field/RrE/Target"), EPS);
     }
@@ -245,13 +245,13 @@ public class KineticRoadRunnerKeysTest {
         data.put("yError", 1.0);
         data.put("headingError (deg)", 5.0);
         long id = Thread.currentThread().getId();
-        for (int i = 0; i < 20000; i++) KineticAdapters.roadRunnerKeys(data, "RrAlloc");
+        for (int i = 0; i < 20000; i++) RoadRunnerAdapter.roadRunnerKeys(data, "RrAlloc");
         long b0 = bean.getThreadAllocatedBytes(id);
         long overhead = bean.getThreadAllocatedBytes(id) - b0;
         long used = Long.MAX_VALUE;
         for (int run = 0; run < 3 && used >= 1024; run++) {
             long before = bean.getThreadAllocatedBytes(id);
-            for (int i = 0; i < 100000; i++) KineticAdapters.roadRunnerKeys(data, "RrAlloc");
+            for (int i = 0; i < 100000; i++) RoadRunnerAdapter.roadRunnerKeys(data, "RrAlloc");
             used = Math.min(used, bean.getThreadAllocatedBytes(id) - before - overhead);
         }
         assertTrue("100 000 unchanged calls allocated " + used + " bytes", used < 1024);
