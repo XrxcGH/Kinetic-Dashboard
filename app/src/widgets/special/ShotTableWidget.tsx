@@ -30,6 +30,7 @@ import { listText } from '../../lib/text';
 import { useActiveSeason } from '../../lib/season';
 import { Icon, InlineState } from '../../components/panelKit';
 import { useShooterTopic } from '../../tuning/shooterTopics';
+import { DEFAULT_SPEED_UNITS, roundSpeed, speedScale, unitsSent, type SpeedScale } from '../../tuning/speedUnits';
 import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
 
@@ -92,7 +93,7 @@ export interface ShotBin {
   rate: number | null;
   /** Rated shots from before the current setup (they never count toward promoting). */
   older: number;
-  /** The row a promotion writes: the median distance (0.5 in) and target speed (ticks/s) of the scoring shots. */
+  /** The row a promotion writes: the median distance (0.5 in) and target speed (the robot's units) of the scoring shots. */
   d: number | null;
   v: number | null;
   /** Median battery volts of the scoring shots (null without readings). */
@@ -121,12 +122,14 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export function shotBins(
   shots: readonly LogShot[],
   rows: readonly ShotRow[],
-  opts: { pack?: SeasonPack | null; setupAt?: number | null; replaceWithin?: number; binIn?: number } = {},
+  opts: { pack?: SeasonPack | null; setupAt?: number | null; replaceWithin?: number; binIn?: number; units?: string } = {},
 ): ShotBin[] {
   const binIn = opts.binIn && opts.binIn > 0 ? opts.binIn : DEFAULT_BIN_IN;
   const pack = opts.pack ?? null;
   const since = opts.setupAt ?? null;
   const within = opts.replaceWithin ?? SHOT_TABLE_DEFAULTS.replaceWithin;
+  const units = opts.units ?? DEFAULT_SPEED_UNITS;
+  const digits = speedScale(units).digits;
   const results = resultsFor(pack);
   const fresh = since === null ? [...shots] : shots.filter((s) => s.time >= since);
   const old = since === null ? [] : shots.filter((s) => s.time < since);
@@ -151,7 +154,7 @@ export function shotBins(
       const vMid = median(scoring.map((s) => s.targetTps).filter((v): v is number => v !== null && v > 0));
       const bMid = median(scoring.map((s) => s.batteryV).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)));
       const d = dMid === null ? null : Math.round(dMid * 2) / 2;
-      const v = vMid === null ? null : Math.round(vMid);
+      const v = vMid === null ? null : roundSpeed(vMid, digits);
       let row = -1;
       if (d !== null) {
         let gap = Infinity;
@@ -178,12 +181,12 @@ export function shotBins(
       } else if (d === null || v === null) {
         status = 'noSpeed';
         why = 'The scoring shots have no target speed recorded.';
-      } else if (row >= 0 && Math.abs(rows[row].v - v) < 0.5) {
+      } else if (row >= 0 && Math.abs(rows[row].v - v) < 0.5 / 10 ** digits) {
         status = 'inTable';
-        why = `Row ${row + 1} already has ${v} ticks/s near ${d} in.`;
+        why = `Row ${row + 1} already has ${v} ${units} near ${d} in.`;
       } else {
         status = 'ready';
-        why = row >= 0 ? `Replaces row ${row + 1} (${rows[row].d} in, ${rows[row].v} ticks/s) with ${d} in, ${v} ticks/s.` : `Adds a row: ${d} in, ${v} ticks/s.`;
+        why = row >= 0 ? `Replaces row ${row + 1} (${rows[row].d} in, ${rows[row].v} ${units}) with ${d} in, ${v} ${units}.` : `Adds a row: ${d} in, ${v} ${units}.`;
       }
       return { fromIn: ref.fromIn, toIn: ref.toIn, label: ref.label, n, hits, rate, older, d, v, batteryV: bMid, status, row, why };
     });
@@ -437,7 +440,7 @@ export function ShotTableEditor({
   page?: boolean;
 }) {
   const st = useShotTable(useGroupTopics(raw));
-  const { config, field, rows, sorted, problems, draft } = st;
+  const { config, field, rows, sorted, problems, draft, units, scale } = st;
   const wc = useWriteToCode();
   const [boxRef, box] = useElementSize<HTMLDivElement>();
   const [busy, setBusy] = useState<'' | 'send' | 'save' | 'restore'>('');
@@ -473,8 +476,11 @@ export function ShotTableEditor({
     return bd <= Math.max(config.replaceWithin, 0.5) ? best : -1;
   });
   // side by side (rows at the left, chart at the right) when there is room; otherwise stacked, and the card scrolls
-  // (the rows with their Shots column need about 312 px, and the chart about 200 px beside them)
-  const narrow = box.width < 530;
+  // (the rows with their Shots column need about 312 px, and the chart about 200 px beside them); the table's other
+  // columns, such as a hood angle, take 64 px each (more than two scroll sideways)
+  const outputs = outputCount(rows);
+  const more = 64 * Math.min(outputs, 2);
+  const narrow = box.width < 530 + more;
 
   if (!field) return <NoShotTable tunableId={config.tunableId} onSettings={onSettings} page={page} />;
 
@@ -509,11 +515,10 @@ export function ShotTableEditor({
   const addRow = () => {
     const last = sorted[sorted.length - 1];
     const d = last ? last.d + 5 : 36;
-    const v = last ? Math.round(velocityAt(sorted, d)) : 1200;
+    const v = last ? roundSpeed(velocityAt(sorted, d), scale.digits) : scale.start;
     st.setRows([...rows, ...fillOutputs([{ d, v }], rows)], rows.length);
   };
   const sortedNow = isSorted(rows);
-  const outputs = outputCount(rows);
   const rowErr = new Set(problems.filter((p) => p.row >= 0 && p.level === 'err').map((p) => p.row));
   const allProblems = extras.spread.text ? [...problems, { row: -1, level: 'warn' as const, text: extras.spread.text }] : problems;
 
@@ -551,7 +556,7 @@ export function ShotTableEditor({
               if (!r) return;
               // the row's battery volts and the current setup stay in the app (the robot's table is distance and speed)
               useShotMeta.getState().tagRows(st.id, [{ d: r.d, batteryV: batteryNow() }]);
-              notify(`${r.replaced ? 'Replaced' : 'Added'} row {${r.d.toFixed(1)}, ${r.v.toFixed(0)}}. Press Try (live) to use it.`, 'ok');
+              notify(`${r.replaced ? 'Replaced' : 'Added'} row {${r.d.toFixed(1)}, ${r.v.toFixed(scale.digits)}}. Press Try (live) to use it.`, 'ok');
             }}
             title={`Take the current goal distance (${config.rangeTopic}) and target speed (${config.targetTopic}) as a row`}
           >
@@ -580,11 +585,11 @@ export function ShotTableEditor({
           </button>
         </div>
 
-        <ShotLive config={config} rows={sorted} narrow={narrow} />
+        <ShotLive config={config} rows={sorted} narrow={narrow} units={units} />
         <ShotTopicsNote rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} />
 
         <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: 12, flex: narrow ? 'none' : 1, minHeight: 0, minWidth: 0 }}>
-          <div className="sp-col" style={narrow ? { flex: 'none' } : { flex: '0 0 auto', width: 'clamp(312px, 44%, 400px)', overflow: 'auto', padding: 4, margin: -4 }}>
+          <div className="sp-col" style={narrow ? { flex: 'none' } : { flex: '0 0 auto', width: `clamp(${312 + more}px, 44%, ${400 + more}px)`, overflow: 'auto', padding: 4, margin: -4 }}>
             {/* Beside the chart the box hugs its rows (and scrolls when the card is shorter): stretched to the chart's
                 height it left a few pixels under the last row (the audit's padding check, 3 px at 1920x1080). */}
             <div className="table-box" style={narrow ? { maxHeight: 264 } : { flex: '0 1 auto', minHeight: 96 }}>
@@ -597,8 +602,13 @@ export function ShotTableEditor({
                       Distance <span className="th-unit">in</span>
                     </th>
                     <th>
-                      Speed <span className="th-unit">ticks/s</span>
+                      Speed <span className="th-unit">{units}</span>
                     </th>
+                    {Array.from({ length: outputs }, (_, k) => (
+                      <th key={k} style={{ width: 64 }} title={`Column ${k + 3} of the table in your robot code`}>
+                        Column <span className="th-unit">{k + 3}</span>
+                      </th>
+                    ))}
                     <th style={{ width: 64 }} title="Shots near the row in the shot log that scored, of those with a result">
                       Shots
                     </th>
@@ -619,8 +629,13 @@ export function ShotTableEditor({
                         <NumberInput className={`sp-cell-input ${rowErr.has(i) ? 'bad' : ''}`} value={r.d} onChange={(v) => update(i, { d: v })} step={0.5} width="100%" title="Distance (in)" ariaLabel={`Row ${i + 1} distance (in)`} />
                       </td>
                       <td>
-                        <NumberInput className={`sp-cell-input ${rowErr.has(i) ? 'bad' : ''}`} value={r.v} onChange={(v) => update(i, { v })} step={10} width="100%" title="Speed (ticks/s)" ariaLabel={`Row ${i + 1} speed (ticks/s)`} />
+                        <NumberInput className={`sp-cell-input ${rowErr.has(i) ? 'bad' : ''}`} value={r.v} onChange={(v) => update(i, { v })} step={scale.nudge} width="100%" title={`Speed (${units})`} ariaLabel={`Row ${i + 1} speed (${units})`} />
                       </td>
+                      {Array.from({ length: outputs }, (_, k) => (
+                        <td key={k} className="mono" title={r.out?.[k] == null ? undefined : String(r.out[k])}>
+                          {outputText(r.out?.[k])}
+                        </td>
+                      ))}
                       <EvidenceCell evidence={extras.evidence[i]} row={extras.tableRows[i]} stale={staleText(extras.status[i])} />
                       <td>
                         <button className="btn ghost small icon" aria-label={`Delete row ${i + 1}`} title="Delete row" onClick={() => st.setRows(rows.filter((_, k) => k !== i))}>
@@ -631,7 +646,7 @@ export function ShotTableEditor({
                   ))}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: '14px 8px' }}>
+                      <td colSpan={5 + outputs} className="muted" style={{ textAlign: 'center', padding: '14px 8px' }}>
                         No rows yet. Add one, or record one from the live values.
                       </td>
                     </tr>
@@ -641,7 +656,7 @@ export function ShotTableEditor({
             </div>
             {outputs > 0 && (
               <p className="hint" style={{ flex: 'none', margin: 0 }}>
-                {outputs === 1 ? 'Your table has 1 more column' : `Your table has ${outputs} more columns`}, kept unchanged. A new row gets values between its neighbors.
+                {outputs === 1 ? 'Column 3 is' : 'The columns from 3 on are'} from your robot code and cannot be edited here. A new row gets values between its neighbors.
               </p>
             )}
             <div className="row" style={{ flex: 'none', gap: 6 }}>
@@ -692,9 +707,9 @@ export function ShotTableEditor({
           </div>
           {config.showChart && (
             <div className="sp-col" style={narrow ? { flex: 'none', minWidth: 0, gap: 6 } : { flex: 1, minWidth: 0, minHeight: 0, gap: 6 }}>
-              <ShotFitBar mode={fitMode} onMode={setFitMode} fit={fit} better={fits.better} />
+              <ShotFitBar mode={fitMode} onMode={setFitMode} fit={fit} better={fits.better} units={units} />
               <div style={narrow ? { flex: 'none', height: 220, minWidth: 0 } : { flex: 1, minWidth: 0, minHeight: 0 }}>
-                <ShotChart rows={sorted} rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} actualTopic={config.actualTopic} fit={fit} />
+                <ShotChart rows={sorted} rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} actualTopic={config.actualTopic} fit={fit} scale={scale} />
               </div>
             </div>
           )}
@@ -748,14 +763,15 @@ function EvidenceCell({ evidence, row, stale }: { evidence?: RowEvidence; row?: 
 }
 
 /** The fit overlay switch and what the chosen fit says (advisory: the robot follows the rows, not the curve). */
-function ShotFitBar({ mode, onMode, fit, better }: { mode: FitMode; onMode(m: FitMode): void; fit: ShotFit | null; better: 1 | 2 | null }) {
+function ShotFitBar({ mode, onMode, fit, better, units }: { mode: FitMode; onMode(m: FitMode): void; fit: ShotFit | null; better: 1 | 2 | null; units: string }) {
   useStyleVersion(); // the legend swatch follows the theme
   const P = palette();
+  const { digits } = speedScale(units);
   let text = '';
   if (fit && !fit.ok) text = fit.reason ?? 'This fit could not be made from these rows.';
   else if (fit) {
-    text = `RMS error ${fx(fit.rmse, 0)} ticks/s`;
-    text += fit.loo ? `, leave-one-out ${fx(fit.loo.rmse, 0)} ticks/s` : '; leave-one-out needs one more row';
+    text = `RMS error ${fx(fit.rmse, digits)} ${units}`;
+    text += fit.loo ? `, leave-one-out ${fx(fit.loo.rmse, digits)} ${units}` : '; leave-one-out needs one more row';
     if (fit.loo && better === fit.degree) text += ` (the ${fit.degree === 1 ? 'line' : 'curve'} predicts unseen rows better)`;
     text += '.';
   }
@@ -866,8 +882,8 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   const shots = useLogShots();
   const pack = useActiveSeason().pack;
   const bins = useMemo(
-    () => shotBins(shots, st.sorted, { pack, setupAt: meta?.setupAt ?? null, replaceWithin: st.config.replaceWithin }),
-    [shots, st.sorted, pack, meta?.setupAt, st.config.replaceWithin],
+    () => shotBins(shots, st.sorted, { pack, setupAt: meta?.setupAt ?? null, replaceWithin: st.config.replaceWithin, units: st.units }),
+    [shots, st.sorted, pack, meta?.setupAt, st.config.replaceWithin, st.units],
   );
   const rule = `A distance is ready at ${PROMOTE_MIN_SHOTS} or more shots that score ${pct(PROMOTE_MIN_RATE)} or better since the setup last changed.`;
   // Promoting writes into the robot's table: without one, say why instead of leaving the panel empty.
@@ -897,10 +913,10 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   }
   const promote = (b: ShotBin) => {
     if (b.status !== 'ready' || b.d === null || b.v === null) return;
-    const res = recordRow(st.sorted, b.d, b.v, st.config.replaceWithin);
+    const res = recordRow(st.sorted, b.d, b.v, st.config.replaceWithin, st.scale.digits);
     st.setRows(res.rows, res.index);
     useShotMeta.getState().tagRows(st.id, [{ d: res.rows[res.index].d, batteryV: b.batteryV }]);
-    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${b.d.toFixed(1)}, ${b.v.toFixed(0)}} from ${b.label}. Press Try (live) to use it.`, 'ok');
+    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${b.d.toFixed(1)}, ${b.v.toFixed(st.scale.digits)}} from ${b.label}. Press Try (live) to use it.`, 'ok');
   };
   return (
     <div className="col" style={{ gap: 10, minWidth: 0 }} data-shot-bins>
@@ -918,7 +934,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
               <th>
                 Speed
                 <br />
-                (ticks/s)
+                ({st.units})
               </th>
               <th>Battery</th>
               <th>Status</th>
@@ -971,13 +987,19 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   );
 }
 
+/** A value of the table's other columns: up to four digits after the point, and a dash for one that is missing. */
+function outputText(v: number | undefined): string {
+  return v != null && Number.isFinite(v) ? String(Math.round(v * 1e4) / 1e4) : '—';
+}
+
 /** ' <unit>' after a shown number; nothing after the dash placeholder. */
 function unitAfter(v: number | null | undefined, unit: string): string {
   return v != null && Number.isFinite(v) ? ` ${unit}` : '';
 }
 
 /** Live range and speeds (its own component so only this line re-renders at the data rate). */
-function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: ShotRow[]; narrow?: boolean }) {
+function ShotLive({ config, rows, narrow, units }: { config: ShotTableConfig; rows: ShotRow[]; narrow?: boolean; units: string }) {
+  const { digits } = speedScale(units);
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [rangeRaw, targetRaw, actualRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic]);
   const range = num(rangeRaw);
@@ -995,16 +1017,16 @@ function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: Sho
         {unitAfter(range, 'in')}
       </span>
       <span className="kv1" title="Speed the table gives for this distance (same math as the robot)">
-        Table <b>{fx(tableV, 0)}</b>
-        {unitAfter(tableV, 'ticks/s')}
+        Table <b>{fx(tableV, digits)}</b>
+        {unitAfter(tableV, units)}
       </span>
       <span className="kv1">
-        Target <b>{fx(target, 0)}</b>
-        {unitAfter(target, 'ticks/s')}
+        Target <b>{fx(target, digits)}</b>
+        {unitAfter(target, units)}
       </span>
       <span className="kv1">
-        Actual <b>{fx(actual, 0)}</b>
-        {unitAfter(actual, 'ticks/s')}
+        Actual <b>{fx(actual, digits)}</b>
+        {unitAfter(actual, units)}
       </span>
       {/* At the right edge, like the tuner's at-speed badge, so a one-line strip has even inner space on both sides. */}
       {inside != null && (
@@ -1023,6 +1045,7 @@ export function ShotChart({
   targetTopic,
   actualTopic,
   fit = null,
+  scale = speedScale(DEFAULT_SPEED_UNITS),
 }: {
   rows: ShotRow[];
   rangeTopic: string;
@@ -1030,6 +1053,8 @@ export function ShotChart({
   actualTopic: string;
   /** The advisory fit drawn between the first and last rows, with each row's residual as a thin line (null = none). */
   fit?: ShotFit | null;
+  /** The sizes that go with the speeds' unit. */
+  scale?: SpeedScale;
 }) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1043,6 +1068,8 @@ export function ShotChart({
   topicsRef.current = { rangeTopic, targetTopic, actualTopic };
   const fitRef = useRef(fit);
   fitRef.current = fit;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
 
   const markDirty = useCanvasLoop(() => {
     const c = canvasRef.current;
@@ -1083,7 +1110,7 @@ export function ShotChart({
     let v0 = Math.min(...vs);
     let v1 = Math.max(...vs);
     const dp = Math.max(4, (d1 - d0) * 0.12);
-    const vp = Math.max(50, (v1 - v0) * 0.15);
+    const vp = Math.max(scaleRef.current.minStep, (v1 - v0) * 0.15);
     d0 -= dp;
     d1 += dp;
     v0 -= vp;
@@ -1135,7 +1162,7 @@ export function ShotChart({
       ctx.lineTo(w - R, Y(v));
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillText(String(Math.round(v)), L - 7, Y(v));
+      ctx.fillText(String(roundSpeed(v, scaleRef.current.digits)), L - 7, Y(v));
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -1250,7 +1277,7 @@ export function ShotChart({
       }),
     [markDirty],
   );
-  useEffect(markDirty, [rows, fit, size.width, size.height, fitK, markDirty]);
+  useEffect(markDirty, [rows, fit, scale, size.width, size.height, fitK, markDirty]);
 
   useStyleVersion(); // re-render the legend after a theme or team-color change
   const P = palette();
@@ -1293,6 +1320,12 @@ function ShotTableWidget({ config, setConfig }: WidgetProps<ShotTableWidgetConfi
 export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProps<ShotTableWidgetConfig>) {
   const config: ShotTableWidgetConfig = { ...SHOT_TABLE_DEFAULTS, ...raw };
   const byRole = 'Empty or the built-in name: found by role in the mechanism.';
+  const d = SHOT_TABLE_DEFAULTS;
+  const group = (config.group ?? '').trim();
+  const range = useShooterTopic(config.rangeTopic, d.rangeTopic, 'range', group).name;
+  const target = useShooterTopic(config.targetTopic, d.targetTopic, 'target', group).name;
+  const actual = useShooterTopic(config.actualTopic, d.actualTopic, 'actual', group).name;
+  const units = useRobot((s) => unitsSent(s.topics, [target, actual]));
   return (
     <div className="form-grid">
       <Row label="Table tunable" hint="A double[][] of {distance_in, speed_tps} rows.">
@@ -1300,24 +1333,24 @@ export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProp
       </Row>
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} />
       <Row label="Range topic" hint={byRole}>
-        <TopicInput value={config.rangeTopic} onChange={(v) => setConfig({ rangeTopic: v })} />
+        <TopicInput value={config.rangeTopic} onChange={(v) => setConfig({ rangeTopic: v })} reads={range} />
       </Row>
       <Row label="Target speed topic" hint={byRole}>
-        <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} />
+        <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} reads={target} />
       </Row>
       <Row label="Actual speed topic" hint={byRole}>
-        <TopicInput value={config.actualTopic} onChange={(v) => setConfig({ actualTopic: v })} />
+        <TopicInput value={config.actualTopic} onChange={(v) => setConfig({ actualTopic: v })} reads={actual} />
       </Row>
       <Row label="Robot record button" hint="When on, Record row also presses this robot button so the robot logs the row.">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
           <input type="checkbox" checked={config.pressRobotButton} onChange={(e) => setConfig({ pressRobotButton: e.target.checked })} aria-label="Also press the robot button" />
-          <TopicInput value={config.recordButtonTopic} onChange={(v) => setConfig({ recordButtonTopic: v })} />
+          <TopicInput value={config.recordButtonTopic} onChange={(v) => setConfig({ recordButtonTopic: v })} reads={config.pressRobotButton ? undefined : ''} />
         </div>
       </Row>
-      <Row label="Speed limits (ticks/s)" hint="Rows outside get a warning.">
+      <Row label={`Speed limits (${units})`} hint={units === DEFAULT_SPEED_UNITS ? 'Rows outside get a warning.' : `Rows outside get a warning. The built-in limits are for ${DEFAULT_SPEED_UNITS} and do not count here: type your own.`}>
         <div className="row">
-          <NumberInput value={config.minSpeed} onChange={(v) => setConfig({ minSpeed: v })} ariaLabel="Lowest speed (ticks/s)" /> to{' '}
-          <NumberInput value={config.maxSpeed} onChange={(v) => setConfig({ maxSpeed: v })} ariaLabel="Highest speed (ticks/s)" />
+          <NumberInput value={config.minSpeed} onChange={(v) => setConfig({ minSpeed: v })} ariaLabel={`Lowest speed (${units})`} /> to{' '}
+          <NumberInput value={config.maxSpeed} onChange={(v) => setConfig({ maxSpeed: v })} ariaLabel={`Highest speed (${units})`} />
         </div>
       </Row>
       <Row label="Replace within (in)" hint="Record row replaces the nearest row closer than this; otherwise it adds a row.">

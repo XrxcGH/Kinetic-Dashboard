@@ -3,11 +3,15 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './solo/dom.mjs';
+import { bandFloorFor, speedScale } from '../src/tuning/speedUnits.ts';
 
 let D;
 before(async () => {
   globalThis.devicePixelRatio ??= 1; // uPlot reads it at load
-  D = await setupDom('tuner-units', [`export { ControlTuner, TunerSettings, FLYWHEEL_DEFAULTS, PID_DEFAULTS } from './src/widgets/special/TunerWidgets.tsx';`]);
+  D = await setupDom('tuner-units', [`export { ControlTuner, TunerSettings, FLYWHEEL_DEFAULTS, PID_DEFAULTS } from './src/widgets/special/TunerWidgets.tsx';`,
+    `export { ShotTableEditor } from './src/widgets/special/ShotTableWidget.tsx';`,
+    `export { SHOT_TABLE_DEFAULTS } from './src/tuning/shotTable.ts';`,
+  ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
   D.win.HTMLCanvasElement.prototype.getContext = () => ctx;
@@ -87,4 +91,47 @@ test('every number the tuner sends is the same, whatever the unit', async () => 
   }
   assert.deepEqual(runs[1], runs[0], 'rpm sends what ticks/s sends');
   assert.deepEqual(runs[2], runs[0]);
+});
+
+test('the at-speed band and the smallest step fit the units, and a floor you typed stays', () => {
+  for (const [units, floor, step] of [['ticks/s', 25, 50], ['', 25, 50], ['rpm', 50, 100], ['RPM', 50, 100], ['rev/s', 1, 2], ['rotations per second', 1, 2], ['rad/s', 5, 10], ['deg/s', 300, 600], ['furlongs/s', 0, 1e-6]]) {
+    assert.equal(bandFloorFor(25, units), floor, units);
+    assert.equal(speedScale(units).minStep, step, units);
+    assert.equal(bandFloorFor(3, units), 3, units);
+  }
+});
+
+test('a flywheel in rev/s: the settings name the floor the card uses', async () => {
+  await D.M.act(async () => D.M.useRobot.setState(robot('rev/s')));
+  const text = async (config) => {
+    const h = await D.mount(D.M.createElement(D.M.TunerSettings, { mode: 'flywheel', config, setConfig() {} }));
+    const t = h.host.textContent;
+    await h.unmount();
+    return t;
+  };
+  assert.match(await text(D.M.FLYWHEEL_DEFAULTS), /The card uses a floor of 1 rev\/s\./);
+  assert.doesNotMatch(await text({ ...D.M.FLYWHEEL_DEFAULTS, bandFloor: 2 }), /The card uses a floor/);
+});
+
+test('the shot table writes the unit the robot sends and shows its other columns', async () => {
+  const { M } = D;
+  const id = 'Constants.Shooter.SHOT_TABLE';
+  const table = (value) => ({ [id]: { id, group: 'Constants.Shooter', name: 'SHOT_TABLE', className: 'Constants.Shooter', type: 'double[][]', value, defaultValue: value, saved: false, modified: false } });
+  const mount = async (units, value) => {
+    await M.act(async () => M.useRobot.setState({ ...robot(units), tunableById: table(value) }));
+    return D.mount(M.createElement(M.ShotTableEditor, { config: { ...M.SHOT_TABLE_DEFAULTS, tunableId: id }, setConfig() {} }));
+  };
+  let h = await mount('rev/s', [[24, 40.5, 0.21, 5], [36, 48.2, 0.34567, 7]]);
+  assert.doesNotMatch(h.host.innerHTML, /ticks\/s/);
+  assert.match(h.host.innerHTML, /Row 1 speed \(rev\/s\)/);
+  assert.doesNotMatch(h.host.textContent, /outside 200/);
+  const heads = [...h.host.querySelectorAll('.sp-edit-table th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim());
+  assert.equal(heads.includes('Column 3') && heads.includes('Column 4'), true, heads.join('|'));
+  const cells = [...h.host.querySelectorAll('.sp-edit-table tbody td.mono')].map((x) => x.textContent);
+  assert.deepEqual(cells.filter((c) => ['0.21', '5', '0.3457', '7'].includes(c)), ['0.21', '5', '0.3457', '7']);
+  await h.unmount();
+  h = await mount(undefined, [[24, 1000], [36, 1150]]);
+  assert.match(h.host.innerHTML, /Row 1 speed \(ticks\/s\)/);
+  assert.doesNotMatch(h.host.textContent, /Column 3/);
+  await h.unmount();
 });

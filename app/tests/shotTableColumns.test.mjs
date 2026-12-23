@@ -85,3 +85,12 @@ test('Write to code puts every column of added, changed, and removed rows in the
   assert.equal(nums.length, 3);
   nums.flat().forEach((x, i) => assert.ok(Math.abs(x - [36, 1150, 0.34, 7, 42, 1230, 0.405, 8, 48, 1310, 0.47, 9][i]) < 1e-9, `${nums}`));
 });
+
+test('speeds in rev/s keep a decimal, and the ticks/s limits do not count for them', () => {
+  const rows = T.parseRows([[24, 40.5], [36, 48.2]]);
+  assert.deepEqual(T.rowsToValue(T.recordRow(rows, 30, 44.37, 1, 1).rows)[1], [30, 44.4]);
+  assert.deepEqual(T.rowsToValue(T.recordRow(rows, 30, 1080.4, 1).rows)[1], [30, 1080]);
+  assert.match(T.checkRows(rows, 50, 90, 'rev/s')[0].text, /50 to 90 rev\/s/);
+  const shot = { id: 1, time: 1, rangeIn: 36, tapedIn: null, targetTps: 48.25, actualTps: null, dipPct: null, result: 'score', note: '' };
+  assert.match(T.toMarkdown([shot], 'SHOT_TABLE', null, undefined, [], 'rpm'), /Target \(rpm\)/);
+});

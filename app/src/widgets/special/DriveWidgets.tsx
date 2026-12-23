@@ -388,6 +388,7 @@ function MecanumWidget({ config, width, height }: WidgetProps<MecanumConfig>) {
 
 function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<MecanumConfig>) {
   const config = { ...MECANUM_DEFAULTS, ...raw };
+  const automatic = isAutomaticWheels(config, config.source);
   return (
     <div className="form-grid">
       <Row label="Show" hint="Power = what the code asks for. Velocity = what the wheels really do (finds a reversed motor).">
@@ -418,7 +419,7 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
               : undefined
           }
         >
-          <TopicInput value={config[w]} onChange={(v) => setConfig({ [w]: v } as Partial<MecanumConfig>)} />
+          <TopicInput value={config[w]} onChange={(v) => setConfig({ [w]: v } as Partial<MecanumConfig>)} reads={automatic ? '' : undefined} />
         </Row>
       ))}
     </div>

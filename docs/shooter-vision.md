@@ -29,7 +29,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | You can | How |
 |---|---|
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current goal distance and speed. |
-| Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
+| Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. Other columns of your table, such as a hood angle, show as **Column 3** and so on; change them in your code. |
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. |
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
@@ -47,7 +47,7 @@ The table warns when its rows were captured at very different battery voltages (
 
 ### Fit
 
-**Fit** is off by default. **Line** and **Curve** (a quadratic) draw the fit over the chart as a dashed line, and the bar says **Guide only** with the RMS error in ticks per second and a leave-one-out error (how well the fit predicts a row it did not see, shown once there are enough rows). When one predicts unseen rows better, the bar says so. Use it to spot a row that does not fit the trend, then check that row on the field.
+**Fit** is off by default. **Line** and **Curve** (a quadratic) draw the fit over the chart as a dashed line, and the bar says **Guide only** with the RMS error in the unit of the speeds and a leave-one-out error (how well the fit predicts a row it did not see, shown once there are enough rows). When one predicts unseen rows better, the bar says so. Use it to spot a row that does not fit the trend, then check that row on the field.
 
 ### Promote a distance
 
@@ -104,10 +104,10 @@ The **Shot analytics** panel reads the shot session: the make rate, cycle time, 
 
 ## Flywheel tuning
 
-The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect. It also shows the RMS speed error over its window, and **Suggest kV and kA** fits the feedforward from the speed and applied volts it graphs.
+The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. The band is a share of the target, but at least a floor that fits the unit your robot sends (25 ticks/s, 50 rpm, or 1 rev/s); you can type another floor in the settings. Gains applied at INIT need an INIT to take effect. It also shows the RMS speed error over its window, and **Suggest kV and kA** fits the feedforward from the speed and applied volts it graphs.
 
 To measure a flywheel with guided robot tests (a first-order speed-up and spin-down, a burst of game pieces with the dip and recovery of each, a suggested at-speed band, a shot counter check, and the hub's PIDF starting point), use the [flywheel tools](mechanisms.md#flywheel-tools) on the Mechanisms page.
 
 ## Trajectory estimate
 
-Enter the wheel size, encoder ticks per turn, a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. **Needed** says **Not reachable** when no speed works at that launch angle: a **Basket** opening needs a ball that comes down into it, so it also shows when the robot is too close. Use it to pick starting speeds; the shot table measured on the field is the truth.
+Enter the wheel size, encoder ticks per turn (not needed when your robot sends the speed in rpm, rev/s, rad/s, or deg/s), a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. **Needed** says **Not reachable** when no speed works at that launch angle: a **Basket** opening needs a ball that comes down into it, so it also shows when the robot is too close. Use it to pick starting speeds; the shot table measured on the field is the truth.

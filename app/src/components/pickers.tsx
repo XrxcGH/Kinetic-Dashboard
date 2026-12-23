@@ -6,33 +6,42 @@ import { useTopicNames } from '../robot/discover';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { parseDecimal } from '../lib/num';
 import { NumberBox } from './NumberBox';
+import { TopicNote, useTopicNote } from './TopicNote';
 import './panelKit.css';
 
-/** Text input with suggestions from the robot's topic list (any name may be typed, even one the robot has not sent yet). */
+/**
+ * Text input with suggestions from the robot's topic list (any name may be typed, even one the robot has not sent yet).
+ * A name the robot does not send gets a note under it.  `reads`: the topic the card reads for this value, when that can
+ * be another one (a built-in name found by role) or none ('': the setting is off or automatic).
+ */
 export function TopicInput({
   value,
   onChange,
   placeholder,
   filter,
   width,
+  reads,
 }: {
   value: string;
   onChange(v: string): void;
   placeholder?: string;
   filter?: (t: TopicInfo) => boolean;
   width?: number | string;
+  reads?: string;
 }) {
   const id = useId();
   const names = useTopicNames(filter);
+  const note = useTopicNote(reads ?? value, names);
   return (
-    <>
+    <div className="col" style={{ gap: 4, minWidth: 0, width: width ?? '100%' }}>
       <input
         className="input mono"
         list={id}
+        aria-describedby={note ? `${id}-note` : undefined}
         value={value}
         placeholder={placeholder ?? 'Topic name'}
         onChange={(e) => onChange(e.target.value)}
-        style={{ width: width ?? '100%' }}
+        style={{ width: '100%' }}
         spellCheck={false}
       />
       <datalist id={id}>
@@ -40,8 +49,15 @@ export function TopicInput({
           <option key={n} value={n} />
         ))}
       </datalist>
-    </>
+      {note && <TopicNote id={`${id}-note`} text={note} />}
+    </div>
   );
+}
+
+/** The note for one name of a list. */
+function ListedTopicNote({ name, filter }: { name: string; filter?: (t: TopicInfo) => boolean }) {
+  const note = useTopicNote(name, useTopicNames(filter));
+  return note ? <TopicNote text={note} /> : null;
 }
 
 /** Several topic names; empty = automatic (described by `autoText`). */
@@ -82,7 +98,10 @@ export function TopicListInput({
           </span>
         ))}
       </div>
-      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+      {list.map((n) => (
+        <ListedTopicNote key={n} name={n} filter={filter} />
+      ))}
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <TopicInput value={draft} onChange={setDraft} filter={filter} placeholder="Add a topic…" />
         <button
           className="btn small"
