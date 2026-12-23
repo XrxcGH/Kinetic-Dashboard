@@ -20,6 +20,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Trajectory**: a **Basket** opening with **Air drag** no longer recommends about 45 ticks/s. **Needed** says **Not reachable** when no speed works, also when the robot is too close for the ball to come down into the basket. **Calibrate from table** uses the same fix.
 - **Esc**: when it stops the robot from any page but **Drive Station**, a notice names the OpMode, such as **Esc stopped Drive.** While an OpMode may be running, the hint under a number or text card says **Esc stops the robot**, not **Esc cancels**.
 - **Address box**: it keeps what you type while Kinetic goes on trying the old address, and a click selects the old address, so typing or pasting replaces it. Kinetic refuses an address that cannot be one, such as **192.168.43.l**, and says what to type.
+- **Competition mode**: turning it on in the app now lets go of the laptop gamepads first, with an older robot library too. With a library older than 1.9.14, the robot could keep driving on the last stick position. If the robot does not confirm, Kinetic says to press **STOP** on the Driver Station.
 
 ## 1.9.15
 

@@ -432,6 +432,11 @@ const silence = createSilence();
 /** Automatic port mode: closes a socket that opened but sent no Kinetic hello in time, so the next port is tried. */
 let helloTimer: number | null = null;
 let reqCounter = 1;
+let gamepadsHeldOff = false;
+/** Refuses every laptop gamepad value, from any page, until the next connection (robot/competition.ts).  Turning a gamepad off still goes out. */
+export function holdOffGamepads(): void {
+  gamepadsHeldOff = true;
+}
 const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: Error) => void; timer: number }>();
 const pingSent = new Map<number, number>();
 
@@ -675,6 +680,10 @@ export const useRobot = create<RobotStore>((set, get) => {
           reconnectTimer = null;
         }
         set({ competitionRobot: msg, autoReconnect: false });
+        // Its server closes in a moment, and a library before 1.9.14 then keeps the last gamepad values.
+        holdOffGamepads();
+        get().send({ t: 'gamepad', slot: 1, enabled: false });
+        get().send({ t: 'gamepad', slot: 2, enabled: false });
         // Once per announcement, and not when this app turned it on (Settings already said so).
         if (s.competitionRobot == null && !s.competitionLocal) notify((msg.message || COMPETITION_ROBOT_DEFAULT).trim(), 'info');
         break;
@@ -917,6 +926,7 @@ export const useRobot = create<RobotStore>((set, get) => {
   /** The socket opened on a Kinetic server: connected. */
   function markConnected(h: string) {
     connectedHosts.add(h);
+    gamepadsHeldOff = false;
     rcUpSince = null;
     // Kinetic answers again: the robot left competition mode.
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
@@ -1321,6 +1331,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
       if (get().notResponding && refusedWhileSilent(msg)) return false;
+      if (gamepadsHeldOff && msg.t === 'gamepad' && msg.enabled) return false;
       ws.send(JSON.stringify(msg));
       return true;
     },

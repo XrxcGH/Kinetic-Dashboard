@@ -21,7 +21,7 @@ Drive or press buttons without the Xbox controller in your hands, or with a seco
 | **Keyboard** | The page shows the key map (for example WASD for the left stick and the arrow keys for the right stick). |
 | **A controller plugged into the laptop** | Pick it in the list (Xbox and most USB or Bluetooth controllers work). |
 
-Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The robot uses the laptop gamepad while Kinetic keeps sending it; it lets go 0.5 s after Kinetic stops (when you disable it, leave the page, or the laptop loses the connection). It turns off when the robot stops responding; turn it on again yourself.
+Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The robot uses the laptop gamepad while Kinetic keeps sending it; it lets go 0.5 s after Kinetic stops (when you disable it, leave the page, or the laptop loses the connection). If the robot library is older than 1.9.14 and its Kinetic server stops while the laptop gamepad is on, the robot can keep the last stick position: press **STOP** on the Driver Station. It turns off when the robot stops responding; turn it on again yourself.
 
 > A real Driver Station gamepad that moves overrides the laptop gamepad. Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
 
