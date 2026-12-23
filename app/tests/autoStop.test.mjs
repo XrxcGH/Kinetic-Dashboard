@@ -470,6 +470,22 @@ test('run time: the old OpMode state sent again (a new hello) does not count as 
   }
 });
 
+test('Esc: pressed while an input method composes text (the key reads "Process") counts, another key does not', () => {
+  assert.equal(A.isEscPress({ key: 'Escape', code: 'Escape' }), true);
+  assert.equal(A.isEscPress({ key: 'Process', code: 'Escape', isComposing: true }), true);
+  assert.equal(A.isEscPress({ key: 'Escape', code: 'CapsLock' }), true, 'a remapped key');
+  assert.equal(A.isEscPress({ key: 'CapsLock', code: 'Escape' }), false, 'the Esc key remapped to another');
+  assert.equal(A.isEscPress({ key: 'Process', code: 'KeyA', isComposing: true }), false);
+  const r = liveRobot({ opModeState: running('Drive', 5) });
+  try {
+    A.onEscStop({ key: 'Process', code: 'Escape', isComposing: true, repeat: false });
+    assert.deepEqual(r.calls, ['stop']);
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ the setting
 
 test('setting: off in either old local copy means off, and nothing saved means the default (on)', () => {
