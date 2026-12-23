@@ -1,4 +1,4 @@
-/* Empty, no data, skeleton, and spinner states. */
+/* Empty, no data, and spinner states. */
 
 .empty {
   padding: var(--space-8) var(--space-5);
@@ -49,23 +49,6 @@
   color: var(--muted);
   font-size: 13px;
   text-align: center;
-}
-.skeleton {
-  position: relative;
-  overflow: hidden;
-  min-height: 1em;
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: transparent;
-  user-select: none;
-}
-.skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, var(--accent-soft), transparent);
-  transform: translateX(-100%);
-  animation: kf-shimmer 1.4s var(--ease-in-out) infinite;
 }
 /* The small Kinetic loader (14 to 20 px; buttons and inline "working" spots): the mark's trace draws in from its
    start dot, holds, dims, and draws in again; the dot always shows.  The mask is the Kinetic mark

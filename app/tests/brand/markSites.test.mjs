@@ -45,7 +45,7 @@ test('the small loader (.spinner, busy buttons) is the mark drawing in; reduced 
   }
   // The wipe starts past the dot and its joins (x 75 of 14..251 is 26% from the left), and the mark dims rather than
   // vanishing: the dot always shows.
-  const kf = css.slice(css.indexOf('@keyframes kf-mark-draw {'), css.indexOf('@keyframes kf-shimmer'));
+  const kf = css.slice(css.indexOf('@keyframes kf-mark-draw {'), css.indexOf('\n.fade-in {'));
   assert.match(kf, /^@keyframes kf-mark-draw \{\s*0% \{\s*clip-path: inset\(0 74% 0 0\);\s*opacity: 0\.35;/);
   assert.doesNotMatch(kf, /opacity: 0;/);
   assert.doesNotMatch(css, /@keyframes kf-spin \{/, 'the ring spinner keyframes are gone');
