@@ -17,7 +17,7 @@ Every panel reads topics your code sends, and finds them by role first, so your 
 The panel is titled **Limelight** when the robot has one, and **Vision** otherwise.
 
 - **Camera**: the live image through the robot, with a crosshair. The camera's **Automatic** choice shows a camera your code registers first and the Limelight after it; pick another in the camera settings, or use a **Robot port** or **Custom URL** source. The robot library serves the Limelight while a Limelight 3A is in the active hardware configuration. If it stays black, check that the configuration lists the Limelight, its green light, and the blue USB 3 port, then **Reconnect**. A USB webcam has no stream Kinetic can show yet (no webcam image yet): see [Streams and bandwidth](vision.md#streams-and-bandwidth) and [Cameras](robot-api.md#cameras).
-- **Readout**: target found (✓ / ✕), **tx** with an aim bar that turns green when the target is centered, **ty**, **ta**, the tag IDs it sees, the range, the frame rate, and the latency. These come from your code, not from the camera stream: `KineticAdapters.limelight(limelight, "Limelight")`, `Kinetic.vision("Front")...send()`, or the AprilTag adapter send them with their roles, under any camera name. Older code that sends `Kinetic.put("Limelight/tx", result.getTx())` and the other `Limelight/` names works too. When the robot sends two or more cameras, a **Source** switch above the readout picks the one to show. A robot with a camera but no readout topics shows **No aim readout** in its place.
+- **Readout**: target found (✓ / ✕), **tx** with an aim bar that turns green when the target is centered, **ty**, **ta**, the tag IDs it sees, the tag distance (camera to tag), the frame rate, and the latency. These come from your code, not from the camera stream: `KineticAdapters.limelight(limelight, "Limelight")`, `Kinetic.vision("Front")...send()`, or the AprilTag adapter send them with their roles, under any camera name. Older code that sends `Kinetic.put("Limelight/tx", result.getTx())` and the other `Limelight/` names works too. When the robot sends two or more cameras, a **Source** switch above the readout picks the one to show. A robot with a camera but no readout topics shows **No aim readout** in its place.
 - **Limelight UI**: the full Limelight web page (pipelines, exposure, tag filters) opens on **Robot Web Apps**, forwarded through the robot. Download the pipeline afterward and keep it with your code. The **Vision** page also lists the pipelines and switches them for practice, and compares the MegaTag poses with odometry: see [Vision](vision.md#the-vision-page).
 
 ## Shot table
@@ -26,9 +26,9 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 
 | You can | How |
 |---|---|
-| See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current range and speed. |
+| See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current goal distance and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
-| Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live range and target speed. |
+| Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. |
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |

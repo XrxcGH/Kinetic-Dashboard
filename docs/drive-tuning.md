@@ -1,6 +1,6 @@
 # Drive Tuning
 
-The **Drive Tuning** page (in the **Tune** part of the side menu) measures your drivetrain and tunes its constants step by step, for the drive library your code uses: which way each motor and encoder turns, inches per encoder tick, the track width, feedforward, top speed, braking, and the follower's gains. It applies each value on the running robot, writes it into your code with a backup, and checks the result with short validation runs.
+The **Drive Tuning** page (under **Robot** in the side menu) measures your drivetrain and tunes its constants step by step, for the drive library your code uses: which way each motor and encoder turns, inches per encoder tick, the track width, feedforward, top speed, braking, and the follower's gains. It applies each value on the running robot, writes it into your code with a backup, and checks the result with short validation runs.
 
 Drive Tuning is a practice and pit tool. It sends nothing in competition mode, and the robot refuses every test command then (see [Match rules](controllers.md#match-rules)). The Driver Station stays the emergency stop.
 

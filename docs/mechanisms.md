@@ -1,6 +1,6 @@
 # Mechanisms
 
-The **Mechanisms** page (in the **Tune** part of the side menu) sets up, checks, and tunes one mechanism at a time, step by step: a lift or slide, an arm, a turret, a flywheel, a roller (an intake, a conveyor, or a feeder), or a servo that moves between named positions (a claw, a wrist, or a gate). It measures where the mechanism's ends are, confirms that every motor and encoder turns the right way, finds starting gains with short robot tests, lets you tune them live, and writes one Java class for your code.
+The **Mechanisms** page (under **Robot** in the side menu) sets up, checks, and tunes one mechanism at a time, step by step: a lift or slide, an arm, a turret, a flywheel, a roller (an intake, a conveyor, or a feeder), or a servo that moves between named positions (a claw, a wrist, or a gate). It measures where the mechanism's ends are, confirms that every motor and encoder turns the right way, finds starting gains with short robot tests, lets you tune them live, and writes one Java class for your code.
 
 Kinetic is a practice and pit tool. Mechanism tests run only from a laptop on the robot's Wi-Fi, never in a match: in competition mode Kinetic sends no robot requests and the robot refuses every test (see [Match rules](controllers.md#match-rules)). The Driver Station stays the emergency stop.
 
@@ -31,7 +31,7 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 
 | Part | What it shows |
 |---|---|
-| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. With nothing open yet, **Open project folder** (desktop app only) and **Open from the robot** (while a robot is connected) open the project with the mechanisms set up before. |
+| Project bar | Where the mechanisms are kept (`kinetic.project.json` in your project folder or on the robot), **Unsaved changes**, and **Save**. With nothing open yet, **Open project folder** (desktop app only) and **Open from the robot** (while a robot is connected) open the project with the mechanisms set up before. With nothing open and no mechanism yet, it reads **No project open** and **Save** is off. **Auto Builder** goes to the autos in the same project. |
 | Mechanism cards | One card per mechanism with its type and status (calibrated, checked, tuned, saved), plus **New mechanism**. With no mechanisms yet, the page shows the six steps and a **New mechanism** button instead. |
 | Steps (left) | **Type**, **Devices**, **Calibrate**, **Check**, **Tune**, and **Save**, each with an icon and words: done, needs attention, blocked, to do, not needed for this type, or locked. |
 | Step body (middle) | The step's cards. A robot test is a card: what will move and how far, the power cap, the inputs with their limits, its **Start** (and its own **STOP** while its countdown or run is going), then the result with the values it found, or the reason it stopped and a fix. |

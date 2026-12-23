@@ -68,13 +68,13 @@ Each verdict is an icon and words, never color alone. The first one that applies
 | **✓ Good** | 12.6 V or more while no OpMode runs. |
 | **– No reading** | No input voltage yet. |
 
-The hubs share one battery, so their inputs should be close. When two hubs are more than 0.5 V apart while no OpMode runs, the card says **Check the XT30 plug and cable on** the lower hub. The 0.5 V is Kinetic's own rule of thumb, not a REV number.
+The words are the same ones the status bar and the **Battery** card use. The hubs share one battery, so their inputs should be close. When two hubs are more than 0.5 V apart while no OpMode runs, the card says **Check the XT30 plug and cable on** the lower hub. The 0.5 V is Kinetic's own rule of thumb, not a REV number.
 
 #### Motor current
 
 One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Warn above** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
 
-Motor current comes from [Live readings](#live-readings) at 5 Hz or slower. Without them the card says so: turn on **Live readings** (top right of the page) and choose 5 Hz or slower in its rate menu.
+Motor current comes from [Live readings](#live-readings) at 5 Hz or slower. Without them the card says so and offers **Turn on live readings (5 Hz)** (or **Slow live readings to 5 Hz** when they run faster), which works while an OpMode runs too and adds to the robot's loop time. You can also turn on **Live readings** at the top right of the page and choose 5 Hz or slower in its rate menu.
 
 ### Link and power card
 
@@ -82,6 +82,8 @@ Two plots on one time axis, over the last 2, 5, or 10 minutes:
 
 - **Round trip (ms)**: the laptop link, Kinetic's own connection to the robot. Missed pongs (no answer within 2 seconds) are ticks, and lost links are shaded **Link lost**. Dashed guides at 5, 50, and 250 ms follow ftc-docs' advice for the Driver Station's ping: 5 ms or less is very good, under 50 ms is responsive, and 250 ms or more for a while is poor. They are a yardstick only.
 - **Battery and hub input (V)**: the battery and each hub's input voltage, with a dashed line at 9 V, the brownout sign. Hub inputs show while a Hubs card or Hub health widget reads the hubs.
+
+A short **Link and power** widget shows one of the two plots (the round trip, or the power in a replay).
 
 Under the plots: the round trip's median and worst, missed pongs, lost links, and robot value messages per second. While a camera sends its frame rate, latency, or capture age (by role), a **Vision link** row shows them.
 
@@ -190,7 +192,7 @@ The card says **Not yet hub-tested**: the rules come from REV's documentation an
 
 ## Live readings
 
-**Live readings** (the switch at the top right of the page, also on the **Hardware monitor** widget) turns on Kinetic's hardware monitor for every device. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second.
+**Live readings** (the switch at the top right of the page, also on the **Hardware monitor** widget) turns on Kinetic's hardware monitor for every device. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second. When a card stops asking for readings, Kinetic keeps them on for 5 seconds more, so moving between pages does not switch the monitor off and on.
 
 The Hubs card's and the **Hub health** widget's once-a-second hub readings do not need it: their own **Live hub readings** switch turns on the hubs only (see [Hubs card](#hubs-card)).
 

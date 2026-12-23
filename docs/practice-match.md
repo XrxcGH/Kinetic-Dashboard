@@ -8,7 +8,7 @@ Kinetic is a practice and pit tool. Do not run it during matches: see [Practice 
 
 ## Open the page
 
-- **Practice Match** in the left menu, under **Robot**, right after **Test Day**.
+- **Practice Match** in the left menu, under **Drive**, right after **Controllers**.
 - **Practice Match** in the [Test Day](test-day.md#practice-match) toolbar. When the open checklist has a step that names a practice match, saving the match attaches its summary to that step.
 
 ## Season rules come first

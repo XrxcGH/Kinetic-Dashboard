@@ -1,6 +1,6 @@
 # Robot Web Apps
 
-The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in tabs, with back, reload, and close) or in your browser. Each card shows whether the page answers right now.
+The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in tabs, with back, reload, and close) or in your browser. Each card shows whether the page answers right now. Kinetic checks again every 20 seconds, keeping each card's last answer until the new one arrives.
 
 | Page | Address | Use it for |
 |---|---|---|

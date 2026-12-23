@@ -9,7 +9,7 @@ It edits the project folder chosen on **Code & Deploy** (or choose one on the pa
 | Part | What it does |
 |---|---|
 | **Activity bar** (left edge) | Switches the side panel: **Explorer**, **Search**, **Outline**, and **Problems** (with a count of errors and warnings). Click the open one again to hide the panel. |
-| **Explorer** | The project's files. Folders open as you click them; the first visit opens the TeamCode package. Right-click (or Shift+F10) for **New file**, **New folder**, **Rename**, **Delete** (to the Recycle Bin, or the Trash on a Mac), **Copy path**, and **Show in folder** (**Show in Finder** on a Mac). The Delete key deletes too (Command+Delete on a Mac). Build and tool folders (`build`, `.git`, `.gradle`, `.idea`) are hidden until you press the eye button. |
+| **Explorer** | The project's files. Folders open as you click them; the first visit opens the TeamCode package. Right-click (or Shift+F10) for **New file**, **New folder**, **Rename**, **Delete** (to the Recycle Bin, or the Trash on a Mac), **Copy path**, and **Show in folder** (**Show in Finder** on a Mac). The Delete key deletes too (Command+Delete on a Mac). Build and tool folders (`build`, `.git`, `.gradle`, `.idea`) and Java crash logs (`hs_err_pid*.log` and `replay_pid*.log`) are hidden until you press the eye button. |
 | **Tabs** | One per open file. A dot means unsaved changes. Middle-click or Ctrl+W (⌘W on a Mac) closes a tab; right-click for **Close others** and **Close all**. |
 | **Editor** | The file, with line numbers, folding, and the breadcrumb path above it. |
 | **Output** | The console of Check and Build (Ctrl+\`, or Control+\` on a Mac). |
