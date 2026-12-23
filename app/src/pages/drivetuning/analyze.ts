@@ -306,13 +306,26 @@ const meanAbs = (p: number[]) => {
   return f.length ? f.reduce((s, x) => s + Math.abs(x), 0) / f.length : NaN;
 };
 
-/** Rows to keep for a ramp fit: RR drops the first sample and the last two. */
-function trimMask(n: number): boolean[] {
-  const m = new Array<boolean>(n).fill(false);
-  if (n > 0) m[0] = true;
-  if (n > 1) m[n - 1] = true;
-  if (n > 2) m[n - 2] = true;
-  return m;
+/**
+ * How many rows there are up to the last one with power. The robot keeps recording at zero power while it coasts and
+ * the review prompt waits (up to 20 s); those rows are not part of the test.
+ */
+function poweredEnd(run: TestRun): number {
+  const ps = (run.columns ?? []).flatMap((c, i) => (/^p\d$/.test(c) ? [i] : []));
+  if (!ps.length) return run.rows.length;
+  let end = run.rows.length;
+  while (end > 0 && !ps.some((i) => Math.abs(run.rows[end - 1][i]) > 0)) end--;
+  return end;
+}
+
+/** Rows to leave out of a ramp fit: RR drops the first sample and the last two of the ramp, which stops at row `end`. */
+function trimMask(n: number, end: number): boolean[] {
+  return Array.from({ length: n }, (_, i) => i === 0 || i >= end - 2);
+}
+
+/** Scatter x values without the rows a fit always leaves out, so the plot's own fit uses the same samples. */
+function plotted(x: readonly number[], left: readonly boolean[]): number[] {
+  return x.map((v, i) => (left[i] ? NaN : v));
 }
 
 /** Combines a trim mask and the student's exclusion (either may be shorter: missing = kept). */
@@ -682,9 +695,10 @@ function analyzeOtos(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
 /** The power, velocity, and volts series of a ramp, with the trim and the student's exclusion applied. */
 function rampSeries(run: TestRun, axis: 'forward' | 'lateral' | 'angular') {
   const n = run.rows.length;
-  const v = column(run, axis === 'forward' ? 'vx' : axis === 'lateral' ? 'vy' : 'w');
+  const end = poweredEnd(run);
+  const v = column(run, axis === 'forward' ? 'vx' : axis === 'lateral' ? 'vy' : 'w')?.map((x, i) => (i < end ? x : NaN));
   const volts = appliedVolts(run, n, axis === 'angular' ? meanAbs : axis === 'lateral' ? meanAbs : maxPower);
-  return { n, v, volts };
+  return { n, end, v, volts };
 }
 
 /** A ramp point slower than this (in/s) counts as not moving: STANDSTILL_MIN_IN_S or this fraction of the top speed. */
@@ -710,9 +724,9 @@ export function standstillLimit(v: ArrayLike<number>): number {
 }
 
 function analyzeRampForward(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
-  const { n, v, volts } = rampSeries(run, 'forward');
-  if (!v || !volts || n < 5) return refused('RAMP_FORWARD', 'Too few samples were recorded. Run the ramp again on a longer lane.');
-  const trim = trimMask(n);
+  const { n, end, v, volts } = rampSeries(run, 'forward');
+  if (!v || !volts || end < 5) return refused('RAMP_FORWARD', 'Too few samples were recorded. Run the ramp again on a longer lane.');
+  const trim = trimMask(n, end);
   const still = standstillMask(v);
   const stillKept = still.filter((s, i) => s && !trim[i] && !(exclude && exclude[i])).length;
   // Road Runner's page fits every point unless the student excludes some (parity); the others leave out the points
@@ -721,9 +735,9 @@ function analyzeRampForward(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   const kept = mergeMask(trim, exclude);
   const mask = rr ? kept : kept.map((m, i) => m || still[i]);
   const fit = fitLine(v, volts, { exclude: mask });
-  const scatter: ScatterSpec = { x: v, y: volts, xLabel: 'Velocity (in/s)', yLabel: 'Applied voltage (V)', model: 'line', slopeLabel: 'kV', interceptLabel: 'kS' };
+  const scatter: ScatterSpec = { x: plotted(v, rr ? trim : trim.map((m, i) => m || still[i])), y: volts, xLabel: 'Velocity (in/s)', yLabel: 'Applied voltage (V)', model: 'line', slopeLabel: 'kV', interceptLabel: 'kS' };
   // Every kept point standing still (or driving backward): say so, not that the fit had too few points.
-  if (!rr && !still.some((s, i) => !s && !kept[i])) return refused('RAMP_FORWARD', 'The robot did not drive forward. Check the directions and run the ramp again.', { scatter });
+  if (!rr && !still.some((s, i) => !s && !kept[i])) return refused('RAMP_FORWARD', 'The robot did not drive forward. Check the directions and run the ramp again.', { scatter: { ...scatter, x: v } });
   if (!fit.ok) return refused('RAMP_FORWARD', fit.reason ?? 'The fit failed.', { scatter });
   if (!(fit.slope > 0)) return refused('RAMP_FORWARD', 'The velocity did not rise with power (kV is not positive). Check the directions and run the ramp again.', { scatter });
   const a = rampValues('RAMP_FORWARD', fit, ctx, scatter, ['kS', 'kV']);
@@ -773,13 +787,13 @@ function analyzeRampLateral(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   const kS = num(ctx.known?.['kS.V']);
   const kV = num(ctx.known?.['kV.Vin']);
   if (!(kV > 0) || !finite(kS)) return refused('RAMP_LATERAL', 'Needs kS and kV from the forward ramp first.');
-  const { n, v, volts } = rampSeries(run, 'lateral');
-  if (!v || !volts || n < 5) return refused('RAMP_LATERAL', 'Too few samples were recorded. Run the ramp again.');
+  const { n, end, v, volts } = rampSeries(run, 'lateral');
+  if (!v || !volts || end < 5) return refused('RAMP_LATERAL', 'Too few samples were recorded. Run the ramp again.');
   // x: the forward speed the same voltage would give; y: the measured lateral speed.  Slope = lateral efficiency.
   const x = volts.map((V) => Math.max(0, (V - kS) / kV));
-  const mask = mergeMask(trimMask(n), exclude).map((m, i) => m || !(x[i] > 0));
-  const fit = fitThroughOrigin(x, v, { exclude: mask });
-  const scatter: ScatterSpec = { x, y: v, xLabel: 'Forward-equivalent speed (in/s)', yLabel: 'Lateral speed (in/s)', model: 'origin', slopeLabel: 'Efficiency' };
+  const left = trimMask(n, end).map((m, i) => m || !(x[i] > 0));
+  const fit = fitThroughOrigin(x, v, { exclude: mergeMask(left, exclude) });
+  const scatter: ScatterSpec = { x: plotted(x, left), y: v, xLabel: 'Forward-equivalent speed (in/s)', yLabel: 'Lateral speed (in/s)', model: 'origin', slopeLabel: 'Efficiency' };
   if (!fit.ok || !(fit.slope > 0)) return refused('RAMP_LATERAL', fit.reason ?? 'The robot did not strafe left. Check the directions.', { scatter });
   const eff = fit.slope;
   const values: MeasuredValue[] = [];
@@ -800,9 +814,10 @@ function analyzeRampLateral(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
 
 function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
   const n = run.rows.length;
+  const end = poweredEnd(run);
   const w = column(run, 'gz') ?? column(run, 'w');
   const volts = appliedVolts(run, n, meanAbs);
-  if (!w || !volts || n < 5) return refused('RAMP_ANGULAR', 'Too few samples were recorded. Run the ramp again.');
+  if (!w || !volts || end < 5) return refused('RAMP_ANGULAR', 'Too few samples were recorded. Run the ramp again.');
   const values: MeasuredValue[] = [];
   const canon: Record<string, number> = {};
   const notes: string[] = [];
@@ -820,7 +835,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   // own drive turns with: tank wheels at ω × trackWidth / 2 (KineticDrivetrains.tank), so 2r; mecanum wheels at
   // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so 2r − wheelbase.
   const factor = rr ? deadWheelTrackFactor(holonomicDrive(ctx.drive) ? 'mecanum' : 'tank') : 1;
-  const base = trimMask(n);
+  const base = trimMask(n, end);
   // Road Runner with drive encoders: kS and kV come from this ramp (wheel speed against volts).
   const vels = [0, 1, 2, 3].map((i) => column(run, `vel${i}`));
   if (ctx.profile === 'rr1' && (ctx.localizer ?? 'driveEncoders') === 'driveEncoders' && vels.every(Boolean)) {
@@ -842,10 +857,10 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   // Track width: the wheel surface speed the voltage gives, × factor, against the turn rate.
   const y = volts.map((V) => (Math.max(0, V - kS) / kV) * factor);
   const x = w.map((v) => Math.abs(v));
-  const mask = mergeMask(base, exclude).map((m, i) => m || !(x[i] > 0.05));
-  const fit = fitThroughOrigin(x, y, { exclude: mask });
+  const left = base.map((m, i) => m || !(x[i] > 0.05));
+  const fit = fitThroughOrigin(x, y, { exclude: mergeMask(left, exclude) });
   const scatter: ScatterSpec = {
-    x,
+    x: plotted(x, left),
     y,
     xLabel: 'Turn rate (rad/s)',
     yLabel: factor === 1 ? 'Wheel speed (in/s)' : `Wheel speed × ${factor} (in/s)`,
@@ -979,9 +994,11 @@ function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<b
   if (!(kV > 0) || !finite(kS)) return refused('FF_CHECK', 'Needs kS and kV from a ramp first.', { notes });
   // kA: residual voltage (V − kS·sgn(v) − kV·v) against the reference acceleration, through the origin.
   const resid = run.rows.map((_, r) => volts[r] - kS * Math.sign(rv[r]) - kV * mv[r]);
-  const mask = run.rows.map((_, r) => !(Math.abs(ra[r]) > 1) || !!(exclude && exclude[r]));
-  const fit = fitThroughOrigin(ra, resid, { exclude: mask });
-  const scatter: ScatterSpec = { x: ra, y: resid, xLabel: 'Reference acceleration (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'kA' };
+  // A check that ends at its time cap keeps recording its last reference acceleration at zero power.
+  const end = poweredEnd(run);
+  const left = ra.map((a, r) => r >= end || !(Math.abs(a) > 1));
+  const fit = fitThroughOrigin(ra, resid, { exclude: mergeMask(left, exclude) });
+  const scatter: ScatterSpec = { x: plotted(ra, left), y: resid, xLabel: 'Reference acceleration (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'kA' };
   if (!fit.ok) return refused('FF_CHECK', fit.reason ?? 'The kA fit failed.', { notes, scatter });
   const kA = Math.max(0, fit.slope);
   const values: MeasuredValue[] = [];
@@ -1068,15 +1085,16 @@ function analyzeFfTurn(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<bo
   const volts = tp.map((p, r) => p * (vb && finite(vb[r]) && vb[r] > 0 ? vb[r] : NOMINAL_VOLTS));
   const resid = run.rows.map((_, r) => volts[r] - kS * Math.sign(rw[r]) - kV * mw[r] * lever);
   const x = rwa.map((a) => a * lever);
-  const mask = run.rows.map((_, r) => !(Math.abs(x[r]) > 1) || !finite(resid[r]) || !!(exclude && exclude[r]));
-  const fit = fitThroughOrigin(x, resid, { exclude: mask });
-  const scatter: ScatterSpec = { x, y: resid, xLabel: 'Reference wheel-surface acceleration in the turn (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'Angular kA' };
+  const end = poweredEnd(run);
+  const left = x.map((a, r) => r >= end || !(Math.abs(a) > 1) || !finite(resid[r]));
+  const fit = fitThroughOrigin(x, resid, { exclude: mergeMask(left, exclude) });
+  const scatter: ScatterSpec = { x: plotted(x, left), y: resid, xLabel: 'Reference wheel-surface acceleration in the turn (in/s²)', yLabel: 'Residual voltage (V)', model: 'origin', slopeLabel: 'Angular kA' };
   if (!fit.ok) return refused('FF_CHECK', fit.reason ?? 'The angular kA fit failed.', { notes, scatter });
   const kAAngular = Math.max(0, fit.slope);
   // Before: as run.  After: the error the fitted kA would have removed, (kA fit − kA applied)·α / kV, taken off.
   const appliedRaw = num(run.values.kA);
   const kAApplied = finite(appliedRaw) ? (run.values.units === 'power' ? appliedRaw * NOMINAL_VOLTS : appliedRaw) : 0;
-  const moving = run.rows.map((_, r) => rw[r] !== 0 || rwa[r] !== 0);
+  const moving = run.rows.map((_, r) => r < end && (rw[r] !== 0 || rwa[r] !== 0));
   const before = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] : NaN)));
   const after = rms(run.rows.map((_, r) => (moving[r] ? rw[r] - mw[r] - ((kAAngular - kAApplied) * rwa[r]) / kV : NaN)));
   notes.unshift(

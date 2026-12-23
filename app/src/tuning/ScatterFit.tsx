@@ -349,7 +349,7 @@ export function ScatterFit(p: ScatterFitProps) {
     applyBox(a);
   }
 
-  const total = cur.x.length;
+  const total = cols.index.length; // points without a value are not plotted or fitted
   const excludedCount = cur.exclude.reduce((n, v) => n + (v ? 1 : 0), 0);
   const premarked = cur.flags.reduce((n, v) => n + (v ? 1 : 0), 0);
   const atPremarks = cur.exclude.every((v, i) => v === cur.flags[i]);
