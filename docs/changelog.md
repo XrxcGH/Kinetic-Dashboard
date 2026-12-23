@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.13
 
 - **STOP**: **Esc** now sends STOP on every page, not only on **Drive Station**, whenever an OpMode may be running: in INIT, running, just after you pressed **INIT** or **START**, or while Kinetic does not know yet. It works while you type in a text field, a dialog, or the Code Editor. If the connection dropped while an OpMode ran, **Esc** says Kinetic is not connected: use the Driver Station. It also works inside a robot web page (the page still gets the key), with a list or a color picker open, and while an input method composes text. STOP also stays usable after a reconnect, a STOP that did not get through, or a slow INIT.
 - **STOP**: the 30 s Autonomous auto-stop now runs on every page, also for an Autonomous OpMode started from the Driver Station, and sends STOP again if the OpMode still runs. It waits while a practice match runs. It is one setting: **Stop Autonomous OpModes after 30 seconds** on **Drive Station** and **Send STOP when the time reaches 0** on **Autos & Field** are the same switch, and it stays off if you had turned either one off.
