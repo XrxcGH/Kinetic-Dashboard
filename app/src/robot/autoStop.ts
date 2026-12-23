@@ -14,9 +14,12 @@
 //              waits HANDOVER_MS, so the STOP its owner just sent can take effect.
 //   Owed STOP  A timed run that lost the link, or whose page went away before the run ended, hands its STOP over with
 //              oweStop(): it goes out while that same run (its opModeState.ts) still runs, again when it did not end the
-//              run, also after a reconnect and with `autoStopAuto` off.  Any other run or state drops it.
+//              run, also after a reconnect and with `autoStopAuto` off.  Any other run or state drops it.  A START that
+//              left just before the link went silent can reach the robot after the reconnect: when the link was lost
+//              before the run was reported, a run of that name that starts soon after counts as the same one.
 //   Esc        onEscStop, a capture-phase keydown listener App.tsx registers: Esc sends STOP unless the robot is known
-//              to be idle.  An unknown OpMode state (also one kept from before a reconnect), an INIT or START
+//              to be idle.  An unknown OpMode state (also one kept from before a reconnect, and any state while the
+//              robot is not responding: the Driver Station may have started one since), an INIT or START
 //              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
 //              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
@@ -133,8 +136,13 @@ export function claimAutoStop(): () => void {
 
 /** A run began by the time a timed run ended, give or take this (its START's ts was not seen before the link dropped). */
 const OWED_START_MS = 1000;
-/** `ts`: the run's opModeState.ts, or null when it never reported RUNNING.  `again`: not before then.  `lost`: sent after a lost link. */
-let owed: { name: string; ts: number | null; at: number; again: number; lost: boolean } | null = null;
+/** A START sent into a link that died is still sent again by the laptop for about 20 s, and runs when it arrives. */
+const OWED_LATE_MS = 30_000;
+/**
+ * `ts`: the run's opModeState.ts, or null when it never reported RUNNING.  `again`: not before then.  `lost`: sent after a
+ * lost link.  `until`: a run that began later is a newer one.  `starts`: so is one Kinetic sent INIT or START for since.
+ */
+let owed: { name: string; ts: number | null; until: number; starts: number; again: number; lost: boolean } | null = null;
 
 /**
  * Takes over the STOP of a timed run that ended without the robot reporting its end: `sentNow` when a STOP just went
@@ -142,16 +150,17 @@ let owed: { name: string; ts: number | null; at: number; again: number; lost: bo
  */
 export function oweStop(name: string, ts: number | null, sentNow: boolean): void {
   const now = performance.now();
-  owed = { name, ts, at: now, again: sentNow ? now + AUTO_STOP_RESEND_MS : 0, lost: !sentNow };
+  owed = { name, ts, until: now + (sentNow ? OWED_START_MS : OWED_LATE_MS), starts, again: sentNow ? now + AUTO_STOP_RESEND_MS : 0, lost: !sentNow };
   tickAutoStop();
 }
 
-/** Whether `st` is the run `o` owes a STOP.  Its START was sent before `o.at`, so a run that began later is a newer one. */
+/** Whether `st` is the run `o` owes a STOP. */
 function owes(o: NonNullable<typeof owed>, st: OpModeStateMsg, now: number): boolean {
   if (st.state !== 'RUNNING' || st.name !== o.name) return false;
   if (o.ts != null) return st.ts === o.ts;
+  if (o.starts !== starts) return false;
   const robotNow = robotNowMs();
-  return !(robotNow > 0) || now - (robotNow - st.ts) <= o.at + OWED_START_MS;
+  return !(robotNow > 0) || now - (robotNow - st.ts) <= o.until;
 }
 
 // ------------------------------------------------------------------------------------------------ run time
@@ -253,7 +262,7 @@ export function onEscStop(e: EscKey): void {
   const action = escStopAction({
     source: r.source,
     connected: r.status === 'connected',
-    state: currentState(r),
+    state: r.notResponding ? null : currentState(r),
     sentAgoMs: sentAgo(),
     startPending: unreported > 0,
     lostWhileActive,

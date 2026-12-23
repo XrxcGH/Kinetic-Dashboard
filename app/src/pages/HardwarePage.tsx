@@ -1672,7 +1672,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot. Run, identify, and move devices once it runs.`}
           </span>
           {active ? (
-            <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={!!busy}>
+            <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={busy === 'stop'}>
               <Icon name="stop" size={15} /> Stop the tester OpMode
             </button>
           ) : (

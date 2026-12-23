@@ -42,7 +42,8 @@ import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
 import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
-import { watchStop } from './stopNotice';
+import { clearStopNotice, watchStop } from './stopNotice';
+import { isIdleState } from './opMode';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -1028,6 +1029,8 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       if (kinetic) contact.message(h, now);
       handle(msg);
+      // Nothing runs any more: a STOP that was never answered needs no one at the Driver Station.
+      if (msg.t === 'opmodeState' && isIdleState(msg)) clearStopNotice();
       for (const l of listeners) {
         try {
           l(msg, now);

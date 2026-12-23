@@ -792,7 +792,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
       reason: `Stop ${running} first`,
       text: `${running} is running. Stop it, then INIT "${DEVICE_TESTER_OPMODE}" to move the servo.`,
       action: (
-        <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')}>
+        <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => void act('stop')}>
           <Icon name="stop" size={14} /> Stop {running}
         </button>
       ),
@@ -813,7 +813,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     reason: null,
     text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
     action: (
-      <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')} data-mech-tester-stop>
+      <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => void act('stop')} data-mech-tester-stop>
         <Icon name="stop" size={14} /> Stop the Device Tester
       </button>
     ),

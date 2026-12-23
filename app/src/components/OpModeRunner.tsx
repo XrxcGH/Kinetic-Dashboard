@@ -123,10 +123,10 @@ export const TIMED_STOP_RETRIES = 5;
 export const OPMODE_STOP_BUTTON = 'Stopped with STOP.';
 export const OPMODE_STOP_ESC = 'Stopped with Esc.';
 export const OPMODE_STOP_CONNECTION = 'Stopped: the connection to the robot changed.';
-export const OPMODE_NOT_STARTED = 'The OpMode did not start, so STOP was sent.';
+export const OPMODE_NOT_STARTED = 'The robot did not report that the OpMode started, so STOP was sent.';
 export const OPMODE_ENDED = 'The OpMode ended.';
 export const OPMODE_STOPPING = 'Stopping.';
-export const OPMODE_STOP_FAILED = 'STOP did not reach the robot. Use STOP on the Driver Hub.';
+export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Hub.';
 export const OPMODE_START_FAILED = 'START failed, so STOP was sent. Check the robot, then try again.';
 export const OPMODE_CONNECTION_LOST =
   'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Hub. Kinetic sends STOP again if it reconnects while the OpMode runs.';

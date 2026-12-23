@@ -26,6 +26,7 @@ before(async () => {
   D = await setupDom('stop-timed', [
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
     `export { TimedAutoHost, StartIn5 } from './src/pages/testday/AutoCountdown.tsx';`,
+    `export { OpModeButtons, LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export * as auto from './src/robot/autoStop.ts';`,
     `export { markPracticed } from './src/tuning/runSettings.ts';`,
     `export * as settings from './src/lib/appSettings.ts';`,
@@ -231,3 +232,22 @@ for (const host of Object.keys(HOSTS)) {
     assert.equal(stops(a.sock).length, 1, 'only the first run got its STOP');
   });
 }
+
+// ------------------------------------------------------------------------------------------------ a robot that is not responding
+
+const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
+
+test('Test Day: STOP can be pressed while START waits for its answer', async () => {
+  for (const el of [M.createElement(M.OpModeButtons, { op: { name: NAME, group: '', flavor: 'AUTONOMOUS' } }), M.createElement(M.LivePanel)]) {
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(el);
+    pages.push(page);
+    await inAct(() => button(page, /^\s*START\s*$/).click());
+    assert.equal(starts(sock), 1);
+    // .btn.busy takes no clicks (styles/theme.css)
+    assert.equal(button(page, /^\s*STOP\s*$/).classList.contains('busy'), false);
+    pages.pop();
+    await page.unmount();
+    await inAct(() => M.useRobot.getState().disconnect());
+  }
+});
