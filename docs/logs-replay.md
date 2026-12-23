@@ -120,7 +120,7 @@ The Vision page's **Frame library** can also add several frames at once from a r
 
 ### Graph and export
 
-The recording viewer plots any numeric topics of a recording over time. Drag across the chart to zoom in; double-click to see the whole recording again. **Export CSV** saves the plotted topics (time plus one column per topic) for a spreadsheet. **Laptop link (ms)** is the round trip of Kinetic's own Wi-Fi link, as the [Link and power card](hardware.md#link-and-power-card) showed it.
+The recording viewer plots any numeric topics of a recording over time. The robot sends a value only when it changes, so the plot draws a value level until the next one, as the Dashboard graphs do. Drag across the chart to zoom in; double-click to see the whole recording again. **Export CSV** saves the plotted topics (time plus one column per topic) for a spreadsheet. **Laptop link (ms)** is the round trip of Kinetic's own Wi-Fi link, as the [Link and power card](hardware.md#link-and-power-card) showed it.
 
 **Show in robot log** opens the **Robot log** tab at the time the recording started. It needs a robot library that sends the robot's clock time (see [Device clocks](#device-clocks)).
 

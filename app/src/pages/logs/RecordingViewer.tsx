@@ -20,6 +20,7 @@ import {
   type RecordingEventKind,
 } from './recording';
 import { RecordingPlot } from './RecordingPlot';
+import { holdRules } from './holdLine';
 import { WpilogExport } from './WpilogExport';
 import { preferredSeries } from './preferredSeries';
 import { formatDuration } from '../../lib/format';
@@ -101,6 +102,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   const [query, setQuery] = useState('');
   const [onlyNumeric, setOnlyNumeric] = useState(true);
   const data = useMemo(() => extractSeries(rec, selected), [rec, selected]);
+  const hold = useMemo(() => holdRules(rec, selected), [rec, selected]);
   const events = useMemo(() => recordingEvents(rec), [rec]);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   // The legend's hidden kinds (and PHASES_KEY for the match phase bands), and the event picked in the list.
@@ -258,7 +260,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
         </div>
         <div className="rec-plot-col">
           <div className="rec-plot-wrap" ref={plotWrapRef}>
-            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} />
+            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} hold={hold} />
           </div>
           {events.length > 0 && (
             <EventList

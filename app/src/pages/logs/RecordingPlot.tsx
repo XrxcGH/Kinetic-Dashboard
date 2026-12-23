@@ -4,15 +4,52 @@
 // double-click shows the whole recording again.
 // `marks` draws the recording's marks and events (ticks with labels) and its match phase bands through the one marker
 // renderer, `marksPlugin` in robot/events.ts.  New marks (a legend toggle, another selected event) only redraw the plot.
+// `hold` draws topics the robot sends only when they change: level until the next value (holdLine.ts).
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import { marksPlugin, type MarkPlotData } from '../../robot/events';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
+import { heldAt, traceHeld, type HoldRule } from './holdLine';
 
 /** An x range that covers the data (to within a millisecond) is no zoom. */
 const FULL_EPS_S = 0.001;
+
+/** uPlot's path of a held line.  A pixel column with many corners draws only its lowest, highest, and last one. */
+function heldPath(rule: HoldRule): uPlot.Series.PathBuilder {
+  return (u, si, i0, i1) => {
+    const path = new Path2D();
+    const yScale = u.series[si].scale ?? 'y';
+    let x = NaN;
+    let lo = 0;
+    let hi = 0;
+    let y = 0;
+    const flush = () => {
+      if (Number.isNaN(x) || lo === hi) return;
+      path.lineTo(x, lo);
+      path.lineTo(x, hi);
+      path.lineTo(x, y);
+    };
+    traceHeld(u.data[0], u.data[si] as (number | null)[], i0, i1, rule, (t, v, start) => {
+      const px = Math.round(u.valToPos(t, 'x', true));
+      const py = Math.round(u.valToPos(v, yScale, true));
+      if (start || px !== x) {
+        flush();
+        if (start) path.moveTo(px, py);
+        else path.lineTo(px, py);
+        x = px;
+        lo = hi = y = py;
+      } else {
+        lo = Math.min(lo, py);
+        hi = Math.max(hi, py);
+        y = py;
+      }
+    });
+    flush();
+    return { stroke: path };
+  };
+}
 
 export function RecordingPlot({
   times,
@@ -21,6 +58,7 @@ export function RecordingPlot({
   labels,
   zoomTo,
   marks,
+  hold,
 }: {
   times: number[];
   columns: (number | null)[][];
@@ -31,6 +69,8 @@ export function RecordingPlot({
   zoomTo?: readonly [number, number] | null;
   /** Marks and phase bands to draw, in seconds from the start of the recording (the plot's x axis). */
   marks?: MarkPlotData | null;
+  /** How each column stands between its samples (null or left out: straight lines from sample to sample). */
+  hold?: readonly (HoldRule | null)[];
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
@@ -70,11 +110,36 @@ export function RecordingPlot({
       ...(fit ? { size: valueAxisSize } : {}),
     });
     const first = times.length ? times[0] : 0;
-    const last = times.length ? times[times.length - 1] : 0;
+    const lastSample = times.length ? times[times.length - 1] : 0;
+    const last = Math.max(lastSample, ...(hold ?? []).map((r) => r?.until ?? 0));
+    let from = first;
     const opts: uPlot.Options = {
       width: Math.max(200, el.clientWidth),
       height: Math.max(120, el.clientHeight - 40),
-      scales: { x: { time: false } },
+      scales: {
+        x: {
+          time: false,
+          range: (_u, min, max) => {
+            // all of the samples: also show the last values standing until the end
+            // (uPlot pads the range of one sample alone on both sides)
+            const all =
+              times.length === 1 ? last > first && min < first && max > first : Math.abs(min - first) <= FULL_EPS_S && Math.abs(max - lastSample) <= FULL_EPS_S;
+            from = all ? first : min;
+            return all ? [first, last] : [min, max];
+          },
+        },
+        y: {
+          range: (u, min, max) => {
+            // a level line that comes in from before the window counts too, or it would run outside the plot
+            const held = (hold ?? []).flatMap((r, i) => {
+              const v = r && u.series[i + 1].show !== false ? heldAt(times, columns[i], from, r) : null;
+              return v === null ? [] : [v];
+            });
+            const all = min == null ? held : [min, max, ...held];
+            return all.length ? uPlot.rangeNum(Math.min(...all), Math.max(...all), 0.1, true) : [null, null];
+          },
+        },
+      },
       cursor: { drag: { x: true, y: false, setScale: true } },
       legend: { show: true, live: true },
       series: [
@@ -85,6 +150,7 @@ export function RecordingPlot({
           width: 1.5,
           spanGaps: true,
           points: { show: false },
+          ...(hold?.[i] ? { paths: heldPath(hold[i]!) } : {}),
           value: (_u: uPlot, v: number | null) => (v == null ? '–' : formatNumber(v)),
         })),
       ],
@@ -117,7 +183,7 @@ export function RecordingPlot({
       if (plotRef.current === u) plotRef.current = null;
       u.destroy();
     };
-  }, [times, columns, names, legend, styleVersion]);
+  }, [times, columns, names, legend, hold, styleVersion]);
 
   useEffect(() => {
     plotRef.current?.redraw(false);

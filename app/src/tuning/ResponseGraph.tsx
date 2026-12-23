@@ -31,6 +31,7 @@ import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
 import { palette, useStyleVersion } from '../lib/canvas';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
+import { xTicks } from '../widgets/basic/TimeChart';
 import '../components/panelKit.css';
 
 export interface ResponseGraphProps {
@@ -130,7 +131,19 @@ export function ResponseGraph(p: ResponseGraphProps) {
     }
     if (showErr) series.push({ label: 'Error', stroke: P.stop, width: 1.25, scale: 'err' });
     if (hasOut) series.push({ label: 'Output', stroke: P.alt, width: 1.25, scale: 'out' });
-    const axes: uPlot.Axis[] = [{ ...axis('x'), values: (_u, vals) => vals.map((v) => `${v.toFixed(0)}s`) }, axis('y')];
+    const time = (u: uPlot) => xTicks(propsRef.current.windowSec, u.width);
+    const axes: uPlot.Axis[] = [
+      {
+        ...axis('x'),
+        splits: (u) => {
+          const { step } = time(u);
+          const n = Math.floor(propsRef.current.windowSec / step + 1e-9);
+          return Array.from({ length: n + 1 }, (_, i) => (i - n) * step);
+        },
+        values: (u, vals) => vals.map((v) => time(u).label(Math.abs(v))),
+      },
+      axis('y'),
+    ];
     if (showErr) axes.push({ ...axis('err', 1), grid: { show: false } });
     else if (hasOut) axes.push({ ...axis('out', 1), grid: { show: false } });
     const opts: uPlot.Options = {
