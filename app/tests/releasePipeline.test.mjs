@@ -32,6 +32,11 @@ const MAC_ASSETS = [
 /** The names as a pwsh step writes them ("Kinetic-$env:VERSION-mac.dmg"). */
 const pwshName = (n) => n.replace('${VERSION}', '$env:VERSION');
 
+test('CI and the release both compile the whole robot library against the FTC SDK', () => {
+  for (const [name, text] of [['ci.yml', ci], ['release.yml', release]]) assert.match(text, /\n +run: \.\/robot\/test\/compile-ftc\.ps1\n/, name);
+  assert.ok(fs.existsSync(path.join(ROOT, 'robot', 'test', 'compile-ftc.ps1')));
+});
+
 test('Windows build settings are unchanged', () => {
   assert.deepEqual(build.win, { target: ['nsis'], icon: 'build/icon.png' });
   assert.equal(build.nsis.artifactName, 'Kinetic-${version}-setup.exe');

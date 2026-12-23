@@ -1,0 +1,46 @@
+# Compiles the whole library, com.kinetic.ftc too, as Java 8 against the real FTC SDK (run-tests.ps1 leaves that package
+# out).  Nothing is run, and no Gradle is needed.
+# Usage: .\compile-ftc.ps1 [-Sdk 12.0.0]
+# The SDK's .aar files come from the Gradle cache, else from Maven Central.  android.jar comes from the Android SDK.
+param([string]$Sdk = '12.0.0')
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$robot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+$javac = 'javac'
+if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) { $javac = Join-Path $env:JAVA_HOME 'bin\javac.exe' }
+
+$android = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") | Where-Object { $_ } |
+    ForEach-Object { Get-ChildItem (Join-Path $_ 'platforms\android-*\android.jar') -ErrorAction SilentlyContinue } |
+    Sort-Object { [double]($_.Directory.Name -replace '^android-(\d+(\.\d+)?).*$', '$1') } | Select-Object -Last 1
+if (-not $android) { throw 'No android.jar found: install an Android SDK platform, or set ANDROID_HOME.' }
+
+$out = Join-Path ([IO.Path]::GetTempPath()) ('kinetic-compile-ftc-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force (Join-Path $out 'classes') | Out-Null
+$code = 1
+try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $jars = @($android.FullName)
+    foreach ($name in 'RobotCore', 'Hardware', 'FtcCommon') {
+        $file = "$name-$Sdk.aar"
+        $aar = Get-ChildItem (Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1\org.firstinspires.ftc\$name\$Sdk\*\$file") -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+        if (-not $aar) {
+            $aar = Join-Path $out $file
+            Invoke-WebRequest "https://repo1.maven.org/maven2/org/firstinspires/ftc/$name/$Sdk/$file" -OutFile $aar -UseBasicParsing
+        }
+        $zip = [IO.Compression.ZipFile]::OpenRead($aar)
+        try { [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('classes.jar'), (Join-Path $out "$name.jar")) } finally { $zip.Dispose() }
+        $jars += Join-Path $out "$name.jar"
+    }
+    $sources = @(Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File -Recurse)
+    $argFile = Join-Path $out 'sources.txt'
+    $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
+    & $javac -encoding UTF-8 --release 8 -proc:none -nowarn -Xlint:-options -cp ($jars -join ';') -d (Join-Path $out 'classes') "@$argFile"
+    $code = $LASTEXITCODE
+} finally {
+    Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+}
+if ($code -ne 0) { Write-Host 'compile-ftc: FAILED (see the javac errors above).'; exit 1 }
+Write-Host "compile-ftc: passed ($($sources.Count) files, FTC SDK $Sdk, $($android.Directory.Name))."
+exit 0
