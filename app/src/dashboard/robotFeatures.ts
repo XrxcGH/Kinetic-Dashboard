@@ -5,8 +5,8 @@
 //
 // Pure (no React, no store, no DOM), so tests/robotFeatures.test.mjs runs it in node: keep the runtime imports
 // relative, with the .ts suffix.
-import { resolveRoleTopic, type TopicInfo } from '../../shared/protocol.ts';
-import { shooterGroup, visionGroups } from '../robot/roles.ts';
+import { resolveRoleTopic, roleGroups, type TopicInfo } from '../../shared/protocol.ts';
+import { shooterGroup, topicGroup, visionGroups } from '../robot/roles.ts';
 
 /**
  * Things a robot can send that have their own cards in the default layout.  The names are saved in each layout's
@@ -47,11 +47,10 @@ export function knownFeatures(names: Iterable<unknown>): Set<RobotFeature> {
  *   widget reads by that prefix)
  * - camera: a camera in hello.cameras, a camera group, or a Limelight
  * - choosers: a topic of kind 'chooser'
- * - flywheel: a mechanism group named like a shooter (shooterGroup: a 'measured' or 'setpoint' topic whose meta.group
- *   matches SHOOTER_GROUP_HINT, like "Launcher" or "Flywheel"), or the older name Shooter/VelocityTps.  So any team's
- *   Kinetic.mechanism("Launcher") gets the Flywheel tuner card in the Tuning tab.  Not any 'measured' topic: an arm, a
- *   lift, or another group not named like a shooter is not a flywheel (it keeps the PID tuner).  Flywheel gains in
- *   the tunables count too (detectRobotFeatures).
+ * - flywheel: a mechanism group the robot code declares a flywheel (describe("flywheel", ...)), under any name, else
+ *   one named like a shooter ("Launcher"; shooterGroup), or the older name Shooter/VelocityTps.  Not any 'measured'
+ *   topic: an arm or a lift is not a flywheel (it keeps the PID tuner).  Flywheel gains in the tunables count too
+ *   (detectRobotFeatures).
  */
 export function topicFeatures(topics: Record<string, TopicInfo>, cameraCount = 0): Set<RobotFeature> {
   const out = new Set<RobotFeature>();
@@ -72,4 +71,20 @@ export function topicFeatures(topics: Record<string, TopicInfo>, cameraCount = 0
   if (cameraCount > 0 || cameraGroups || limelightNames) out.add('camera');
   if (Object.hasOwn(topics, 'Shooter/VelocityTps') || shooterGroup(topics) !== undefined) out.add('flywheel');
   return out;
+}
+
+/**
+ * What the notes call the mechanism behind an at-speed or flywheel card: its group as the team named it ("Arm"),
+ * 'shooter' for the older Shooter/ names and for flywheel gains with no group, or 'mechanism' for an at-target topic
+ * with no group.
+ */
+export function mechanismNoun(topics: Record<string, TopicInfo>, feature: 'atSpeed' | 'flywheel'): string {
+  let group: string | undefined;
+  if (feature === 'flywheel') group = shooterGroup(topics) ?? 'shooter';
+  else {
+    const name = resolveRoleTopic(topics, 'atTarget');
+    group = roleGroups(topics, ['atTarget'])[0] ?? (name ? topicGroup(topics, name) : undefined);
+  }
+  if (!group?.trim()) return 'mechanism';
+  return group.toLowerCase() === 'shooter' ? 'shooter' : group;
 }

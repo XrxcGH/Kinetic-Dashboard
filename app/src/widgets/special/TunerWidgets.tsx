@@ -1,7 +1,8 @@
 // Flywheel tuner and generic PID tuner: live graph (setpoint vs measurement), step-response stats from history,
 // inline gain editors, a history of tried gain sets (PID), and an optional automatic step test (PID).  Topics and gains
 // are found by ROLE in a mechanism group (Kinetic.mechanism / Kinetic.pidf): the flywheel tuner's automatic group is
-// the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand).
+// the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand, or the robot's only
+// mechanism while nothing is chosen).
 // Add to tried sets (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
 // so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
 // to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay (§4.6.3): the RMS speed error over
@@ -28,7 +29,7 @@ import { Icon, Stat } from '../../components/panelKit';
 import { isOffSpeed } from '../basic/speedIdle';
 import { MissingState, shortName, Unbound, useTopicState, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
-import { presetOverlay } from '../basic/graphPresets';
+import { pidAutoGroup, presetOverlay } from '../basic/graphPresets';
 import '../../components/panelKit.css';
 
 export interface GainSet {
@@ -97,7 +98,7 @@ export function rememberedLine(st: RememberedStats | undefined, units: string): 
 }
 
 export interface TunerConfig {
-  /** The mechanism group whose topics and gains are found by role ('' = automatic: the shooter's for a flywheel, none for PID). */
+  /** The mechanism group whose topics and gains are found by role ('' = automatic: the shooter's for a flywheel; for PID, the robot's only mechanism while no topic is chosen). */
   group: string;
   setpointTopic: string;
   measTopic: string;
@@ -171,16 +172,17 @@ function foundHow(topics: TopicMap, results: { name: string; via: string }[], gr
  * The tuner's topics.  Flywheel: the configured ones, except that one still on a built-in Shooter/ name (or empty)
  * reads the topic with the role in the mechanism group (automatic: the shooter's), then the built-in name, then a
  * guess (see shooterTopics.ts).  PID: with a mechanism group chosen, an empty setpoint, measurement, or output reads the
- * topic with that role in the group; with none, the topics chosen by hand.
+ * topic with that role in the group; with nothing chosen, the robot's only mechanism (pidAutoGroup); else the topics
+ * chosen by hand.
  */
 function useTunerTopics(mode: 'flywheel' | 'pid', config: TunerConfig) {
   const fly = mode === 'flywheel';
-  const group = (config.group ?? '').trim();
+  const topics = useRobot((s) => s.topics);
+  const group = (config.group ?? '').trim() || (fly ? '' : pidAutoGroup(topics, config));
   // hooks run in both modes; a PID tuner ignores the flywheel results
   const sp = useShooterTopic(config.setpointTopic, FLYWHEEL_DEFAULTS.setpointTopic, 'target', group);
   const meas = useShooterTopic(config.measTopic, FLYWHEEL_DEFAULTS.measTopic, 'actual', group);
   const at = useShooterTopic(config.atSpeedTopic, FLYWHEEL_DEFAULTS.atSpeedTopic, 'atSpeed', group);
-  const topics = useRobot((s) => s.topics);
   const pid = useMemo(() => {
     const one = (configured: string, role: string): RoleTopicResult =>
       group
@@ -678,19 +680,32 @@ const MECHANISM_GROUP_ROLES = ['measured', 'setpoint'] as const;
  * The "Mechanism" setting: Automatic (or None), then every mechanism group the robot publishes.  A chosen group the
  * robot does not publish right now stays listed, so the setting is never lost while the robot is off.
  */
-export function MechanismRow({ value, onChange, auto = 'shooter', hint }: { value: string | undefined; onChange(group: string): void; auto?: 'shooter' | 'none'; hint?: ReactNode }) {
+export function MechanismRow({
+  value,
+  onChange,
+  auto = 'shooter',
+  only = '',
+  hint,
+}: {
+  value: string | undefined;
+  onChange(group: string): void;
+  auto?: 'shooter' | 'none';
+  /** With auto 'none': the robot's only mechanism, which the card reads while nothing is chosen. */
+  only?: string;
+  hint?: ReactNode;
+}) {
   const groups = useRoleGroups(MECHANISM_GROUP_ROLES);
   const shooter = useRobot((s) => (auto === 'shooter' ? shooterGroup(s.topics) : undefined));
   const v = (value ?? '').trim();
   const known = !v || groups.some((g) => g.toLowerCase() === v.toLowerCase());
-  const autoLabel = auto === 'shooter' ? (shooter ? `Automatic (${shooter})` : 'Automatic') : 'None: choose the topics below';
+  const autoLabel = auto === 'shooter' ? (shooter ? `Automatic (${shooter})` : 'Automatic') : only ? `Automatic (${only})` : 'None: choose the topics below';
   return (
     <Row
       label="Mechanism"
       hint={
         hint ??
         (auto === 'shooter'
-          ? 'The mechanism group whose topics are found by role. Automatic: the one named like a shooter or flywheel.'
+          ? 'The mechanism group whose topics are found by role. Automatic: the one your robot code calls a flywheel, or one named like a shooter.'
           : 'The mechanism group whose setpoint, measurement, output, and gains are found by role.')
       }
     >
@@ -712,12 +727,13 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const [adding, setAdding] = useState<string | null>(null);
   const ids = config.gainIds ?? [];
   const fly = mode === 'flywheel';
-  const group = (config.group ?? '').trim();
+  const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
+  const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
   const byRoleHint = fly ? 'Empty or the built-in name: found by role in the mechanism.' : group ? `Empty: found by role in ${group}.` : undefined;
   return (
     <div className="form-grid">
-      <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} />
+      <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} only={only} />
       <Row label={fly ? 'Target topic' : 'Setpoint topic'} hint={byRoleHint}>
         <TopicInput value={config.setpointTopic} onChange={(v) => setConfig({ setpointTopic: v })} />
       </Row>

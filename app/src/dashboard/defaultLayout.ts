@@ -45,7 +45,7 @@ import { placeTab, type TabDef } from './layoutPack';
 import { CARD_MIN, DEFAULT_GRID, DEFAULT_TAB_DEFS, TESTING_GRAPH_AREA } from './defaultTabDefs';
 import { presetCard, presetKeyLine, responseGroups } from '../widgets/basic/graphPresets';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, type LayoutOrigin } from './layoutRev';
-import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
+import { ALL_FEATURES, knownFeatures, mechanismNoun, topicFeatures, type RobotFeature } from './robotFeatures';
 
 export { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
 export type { LayoutRevAction } from './layoutRev';
@@ -238,7 +238,10 @@ function tab(name: string, mode: TabMode, specs: Spec[], cv: Canvas): DashboardT
 
 type FeatureSet = ReadonlySet<LayoutFeature>;
 
-/** What the notes say a feature is ("this robot's shooter"); features with the same word are named once. */
+/**
+ * What the notes say a feature is ("this robot's camera"); features with the same word are named once.  At speed and
+ * the flywheel are named after their mechanism instead (mechanismNoun).
+ */
 const FEATURE_NOUN: Record<RobotFeature, string> = {
   choosers: 'auto choosers',
   camera: 'camera',
@@ -274,13 +277,17 @@ function chooserTopics(): string[] {
     .sort();
 }
 
-function featureNouns(features: Iterable<LayoutFeature>): string[] {
+export function featureNouns(features: Iterable<LayoutFeature>): string[] {
   const set = new Set(features);
+  const topics = useRobot.getState().topics;
   const out: string[] = [];
-  for (const f of ALL_FEATURES) if (set.has(f) && !out.includes(FEATURE_NOUN[f])) out.push(FEATURE_NOUN[f]);
-  // A mechanism group is named as the team named it ("this robot's shooter and Lift").
-  // A group named like a feature noun ("Shooter" beside "shooter") is named once.
-  for (const g of featureGroups(set)) if (!out.some((n) => n.toLowerCase() === g.toLowerCase())) out.push(g);
+  // Each name once, whatever its case ("Shooter" beside "shooter").
+  const add = (noun: string) => {
+    if (!out.some((n) => n.toLowerCase() === noun.toLowerCase())) out.push(noun);
+  };
+  for (const f of ALL_FEATURES) if (set.has(f)) add(f === 'atSpeed' || f === 'flywheel' ? mechanismNoun(topics, f) : FEATURE_NOUN[f]);
+  // A mechanism group is named as the team named it ("this robot's Launcher and Lift").
+  for (const g of featureGroups(set)) add(g);
   return out;
 }
 
@@ -371,7 +378,8 @@ function defaultTabs(f: FeatureSet): DefaultTab[] {
   const telemetry = card('telemetry', 'Telemetry');
   // No topic yet: the card asks for one ("Choose topic"), and topics dropped on it become lines.
   const graph = card('graph', 'Graph');
-  // Unbound: the tuner asks for a setpoint and a measurement topic (an arm, a lift, a drive, or a flywheel).
+  // Unbound: the tuner follows the robot's only mechanism, or asks for a setpoint and a measurement topic (an arm, a
+  // lift, a drive, or a flywheel) when there are more.
   const pidTuner = card('pidTuner', 'PID tuner');
 
   // ---- Tuning: one fixed arrangement on the design grid for every feature combination (a taller tab would shrink

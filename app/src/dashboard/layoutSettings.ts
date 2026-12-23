@@ -103,19 +103,23 @@ export function clampPanelWidth(w: number): number {
   return Math.round(Math.min(SIDE_PANEL_MAX, Math.max(SIDE_PANEL_MIN, Number.isFinite(w) ? w : SIDE_PANEL_DEFAULT)));
 }
 
-/** On the first start the side panel opens only in a window at least this wide (CSS px), so the grid has room. */
+/** With Fit to window off, the side panel opens on the first start only in a window at least this wide (CSS px). */
 const PANEL_FIRST_RUN_MIN_WIDTH = 1600;
 
 /**
- * Whether the side panel is open when the Dashboard opens.  The user's own choice is kept.  On the very first start
- * the panel opens only in a wide window, so the default layout (which is drawn for the grid beside the panel) fits
- * without sideways scrolling; the answer is saved, so the page and the default layout generator agree.  Someone who
- * used an earlier version (who never toggled the panel) keeps the old default: open.
+ * Whether the side panel is open when the Dashboard opens.  The user's own choice is kept.  With no choice yet, it
+ * starts closed while Fit to window is on, because the panel then lies over the right-hand cards.  With Fit to window
+ * off the panel sits beside the grid: it opens in a wide window, and for someone who used an earlier version (who
+ * never toggled the panel).  The first answer is saved, so later starts agree.
  */
 export function sidePanelStartsOpen(): boolean {
   const stored = readLS(SIDE_PANEL_VISIBLE_KEY);
   if (stored === '0') return false;
   if (stored != null) return true;
+  if (peekAppSetting(FIT_TO_WINDOW_KEY) !== false) {
+    writeLS(SIDE_PANEL_VISIBLE_KEY, '0');
+    return false;
+  }
   if (readLS(ACTIVE_TAB_KEY) != null || readLS(TOPIC_TREE_OPEN_KEY) != null) return true;
   let open = true;
   try {
