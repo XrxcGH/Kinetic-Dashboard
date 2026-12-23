@@ -14,10 +14,11 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
 import { isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp } from '../lib/files';
 import { formatBytes } from '../lib/format';
+import { baseName } from '../lib/paths';
 import { isMarkKind, type Mark } from './events';
 import {
   captureFps,
@@ -32,6 +33,9 @@ import {
 
 /** "1 message", "2,048 messages" (the count with thousands separators). */
 const messagesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'message' : 'messages'}`;
+
+/** "1 line", "2,048 lines". */
+const linesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'line' : 'lines'}`;
 
 /** A recording kept in memory (browser, or when the desktop app could not write the file). */
 export interface MemoryRecording {
@@ -88,6 +92,11 @@ let buffer: string[] = [];
 let memLines: string[] = [];
 let msgCount = 0;
 let byteCount = 0;
+/** Lines handed to flush, and the ones the desktop app wrote. */
+let lineCount = 0;
+let savedLines = 0;
+/** The start of a recording whose file could no longer be written (the rest is in memory). */
+let firstPart: { file: string; lines: number } | null = null;
 let chain: Promise<void> = Promise.resolve();
 let starting = false;
 /** The camera video of the running recording: its capture loop and the .jsonl it belongs to. */
@@ -213,12 +222,16 @@ function snapshotMessages(): ServerMsg[] {
   return out;
 }
 
-function switchToMemory(failedLines: string[], err: unknown) {
-  const st = useRecorder.getState();
-  if (st.mode === 'memory') return;
+/** Closes the file that could not be written and goes on in memory, from `failedLines` on. */
+async function switchToMemory(failedLines: string[], err: unknown) {
+  const { file } = useRecorder.getState();
   memLines = failedLines.slice();
   useRecorder.setState({ mode: 'memory', file: null });
-  notify(`The desktop app could not write the recording (${err instanceof Error ? err.message : String(err)}). Recording in memory instead; it downloads when you stop.`, 'warn');
+  const r = await native.recorder.stop().catch(() => null);
+  const lines = r?.lines ?? savedLines;
+  firstPart = file && lines > 0 ? { file, lines } : null;
+  const what = firstPart ? `The first part is in ${baseName(firstPart.file)}. The rest is recorded in memory; it downloads` : 'Recording in memory instead; it downloads';
+  notify(`The desktop app could not write the recording (${ipcErrorText(err)}). ${what} when you stop.`, 'warn');
 }
 
 function flush() {
@@ -226,14 +239,20 @@ function flush() {
   if (buffer.length) {
     const lines = buffer;
     buffer = [];
-    if (st.mode === 'native') {
-      chain = chain.then(
-        () => native.recorder.append(lines).catch((e) => switchToMemory(lines, e)),
-        () => undefined,
-      );
-    } else {
-      for (const l of lines) memLines.push(l);
-    }
+    lineCount += lines.length;
+    // The mode is read in turn: lines flushed while a write was failing follow it into memory, in order.
+    chain = chain.then(async () => {
+      if (useRecorder.getState().mode !== 'native') {
+        for (const l of lines) memLines.push(l);
+        return;
+      }
+      try {
+        await native.recorder.append(lines);
+        savedLines += lines.length;
+      } catch (e) {
+        await switchToMemory(lines, e);
+      }
+    });
   }
   if (st.messages !== msgCount || st.bytes !== byteCount) useRecorder.setState({ messages: msgCount, bytes: byteCount });
 }
@@ -269,6 +288,9 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
     memLines = [];
     msgCount = 0;
     byteCount = 0;
+    lineCount = 0;
+    savedLines = 0;
+    firstPart = null;
     chain = Promise.resolve();
     const t0 = performance.now();
     for (const m of snapshotMessages()) capture(t0, m);
@@ -313,8 +335,13 @@ export async function stopRecording(): Promise<void> {
     try {
       const r = await native.recorder.stop();
       const file = r?.file ?? st.file;
-      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).${videoText(videoStatus)}`, 'ok', {
-        title: 'Recording saved',
+      const lines = r?.lines ?? savedLines;
+      const all = lines >= lineCount;
+      const saved = all
+        ? `Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).`
+        : `Only ${lines.toLocaleString()} of ${linesText(lineCount)} were written${file ? ` to ${baseName(file)}` : ''}.`;
+      notify(`${saved}${videoText(videoStatus)}`, all ? 'ok' : 'warn', {
+        title: all ? 'Recording saved' : 'Recording incomplete',
         action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
       });
     } catch (e) {
@@ -322,17 +349,28 @@ export async function stopRecording(): Promise<void> {
     }
   } else {
     const text = memLines.join('\n') + (memLines.length ? '\n' : '');
-    const rec: MemoryRecording = { name, text, size: text.length, modified: Date.now(), messages: memLines.length };
+    const part = firstPart;
+    const memName = part ? `${name}-part2` : name;
+    const rec: MemoryRecording = { name: memName, text, size: text.length, modified: Date.now(), messages: memLines.length };
     useRecorder.setState((s) => ({ memory: [rec, ...s.memory].slice(0, 20) }));
     try {
-      browserDownload(`${name}.jsonl`, text, 'application/x-ndjson');
+      browserDownload(`${memName}.jsonl`, text, 'application/x-ndjson');
     } catch {
       /* the in-memory copy is still listed */
     }
-    notify(`${messagesText(msgCount)} (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
-      title: 'Recording finished',
-    });
+    if (part) {
+      notify(
+        `The first ${linesText(part.lines)} are in ${baseName(part.file)}. The rest (${linesText(memLines.length)}) was downloaded as ${memName}.jsonl and is listed under Recordings for this session.${videoText(videoStatus)}`,
+        'warn',
+        { title: 'Recording saved in two parts', action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(part.file) } },
+      );
+    } else {
+      notify(`${messagesText(msgCount)} (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
+        title: 'Recording finished',
+      });
+    }
     memLines = [];
+    firstPart = null;
   }
   buffer = [];
   useRecorder.setState((s) => ({

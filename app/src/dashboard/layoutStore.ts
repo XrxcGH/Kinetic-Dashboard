@@ -7,7 +7,7 @@ import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './t
 import { isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
-import { plural } from '../lib/text';
+import { errorText, plural } from '../lib/text';
 import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
@@ -17,9 +17,12 @@ import { pruneRoles } from './roleBind';
 import {
   clearPending,
   deleteLayout,
+  LayoutReadError,
   listLayouts,
+  loadLayoutFile,
   parseLayoutJson,
   patchLayoutAutoRecord,
+  readBrowserCopy,
   readLayout,
   readLayoutAutoRecord,
   uid,
@@ -144,6 +147,8 @@ const set = useLayout.setState;
 
 let saveTimer: number | null = null;
 let saveErrorShown = false;
+/** The layout whose file could not be read at the start, until a save has kept that file under another name. */
+let unreadName: string | null = null;
 
 export async function saveNow(silent = true): Promise<boolean> {
   if (saveTimer != null) {
@@ -156,6 +161,7 @@ export async function saveNow(silent = true): Promise<boolean> {
   try {
     await writeLayout(name, layout);
     if (isElectron) clearPending(name);
+    if (name === unreadName) unreadName = null;
     settle();
     saveErrorShown = false;
     if (!silent) notify(`Layout "${name}" saved.`, 'ok');
@@ -185,7 +191,8 @@ window.addEventListener('beforeunload', () => {
     const { name, layout } = get();
     writeBrowserCopy(name, layout);
     if (isElectron) {
-      writePending(name, layout);
+      // The next start writes the pending copy straight to disk: never over a file that could not be read.
+      if (name !== unreadName) writePending(name, layout);
       void native.layouts.save(name, layout).catch(() => {});
     }
   }
@@ -198,10 +205,15 @@ let loadPromise: Promise<void> | null = null;
 export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<void> {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
-    if (get().name === DEFAULT_LAYOUT_NAME) await fixDefaultFileCase();
-    const name = get().name;
-    const raw = await readLayout(name);
+    let raw: DashboardLayout | null = null;
+    try {
+      if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
+      if (get().name === DEFAULT_LAYOUT_NAME) await fixDefaultFileCase();
+      raw = await readLayout(get().name);
+    } catch (e) {
+      showWithoutFile(makeDefault, e);
+      return;
+    }
     if (!raw || !raw.tabs.length) {
       const layout = makeDefault();
       set({ layout, loaded: true, activeTabId: layout.tabs[0]?.id ?? '' });
@@ -222,12 +234,40 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   return loadPromise;
 }
 
+/**
+ * The layout file exists but could not be read: shows the copy in the app's storage or the default tabs, says so, and
+ * saves nothing until the layout changes (the main process then keeps the file under another name first).
+ */
+function showWithoutFile(makeDefault: () => DashboardLayout, e: unknown) {
+  const { name } = get();
+  unreadName = name;
+  const copy = readBrowserCopy(name);
+  const useCopy = !!copy?.tabs.length;
+  const rec = readLayoutAutoRecord(name);
+  const layout = useCopy ? fitLayout(copy).layout : makeDefault();
+  // The record still describes the file.  Without a signature, no card is added (and saved) by itself for the robot.
+  if (rec) writeLayoutAutoRecord(name, rec);
+  patchLayoutAutoRecord(name, { sig: null });
+  const active = layout.tabs.some((t) => t.id === get().activeTabId) ? get().activeTabId : layout.tabs[0]?.id ?? '';
+  set({ layout, loaded: true, activeTabId: active });
+  notify(`${errorText(e)} For now, the dashboard shows ${useCopy ? 'an earlier copy of the layout' : 'the default tabs'}.`, 'warn', {
+    title: 'Your layout could not be read',
+    keep: true,
+  });
+}
+
 /** Opens the layout `name` (saving the current one first), with a fresh undo history.  `note`: the toast it shows. */
 export async function switchLayout(name: string, note = `Loaded layout "${name}".`): Promise<boolean> {
   if (get().dirty) await saveNow(true);
-  const raw = await readLayout(name);
+  let raw: DashboardLayout | null = null;
+  let why = '';
+  try {
+    raw = await readLayout(name);
+  } catch (e) {
+    why = ` ${errorText(e)}`;
+  }
   if (!raw) {
-    notify(`Layout "${name}" could not be read.`, 'err');
+    notify(`Layout "${name}" could not be read.${why}`, 'err');
     return false;
   }
   const fit = fitLayout(raw);
@@ -298,7 +338,8 @@ async function renameOldDefault(): Promise<void> {
       writeLS(LS_CURRENT, DEFAULT_LAYOUT_NAME);
       set({ name: DEFAULT_LAYOUT_NAME });
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof LayoutReadError) throw e;
     /* keep the old name; the layout still loads */
   }
 }
@@ -314,14 +355,15 @@ async function fixDefaultFileCase(): Promise<void> {
   try {
     const names = (await listLayouts()).map((e) => e.name);
     if (names.includes(DEFAULT_LAYOUT_NAME) || !names.includes(OLD_DEFAULT_LAYOUT_NAME)) return;
-    if (!(await native.layouts.load(DEFAULT_LAYOUT_NAME))) return;
+    if (!(await loadLayoutFile(DEFAULT_LAYOUT_NAME))) return;
     const layout = await readLayout(DEFAULT_LAYOUT_NAME);
     if (!layout) return;
     // The browser copy is the fallback readLayout uses if the app closes between the delete and the write.
     writeBrowserCopy(DEFAULT_LAYOUT_NAME, layout);
     await native.layouts.remove(OLD_DEFAULT_LAYOUT_NAME);
     await writeLayout(DEFAULT_LAYOUT_NAME, layout);
-  } catch {
+  } catch (e) {
+    if (e instanceof LayoutReadError) throw e;
     /* keep the file as it is; the layout still loads */
   }
 }

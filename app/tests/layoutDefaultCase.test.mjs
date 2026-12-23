@@ -38,21 +38,29 @@ after(() => tmp && fs.rmSync(tmp, { recursive: true, force: true }));
 const layout = (tab) => ({ version: 1, tabs: [{ id: 't1', name: tab, widgets: [] }] });
 
 /** Starts a fresh copy of the store on a disk with these files (name to layout) and this remembered layout name. */
-async function start(files, current, { ignoresCase = true } = {}) {
+async function start(files, current, { ignoresCase = true, unreadable = [], stored = {}, close = false } = {}) {
   const disk = new Map(Object.entries(files));
   const find = (n) => (disk.has(n) ? n : ignoresCase ? [...disk.keys()].find((k) => k.toLowerCase() === n.toLowerCase()) : undefined);
-  const ls = new Map(current ? [['kinetic.layoutName', current]] : []);
+  const ls = new Map([...(current ? [['kinetic.layoutName', current]] : []), ...Object.entries(stored)]);
+  const saves = [];
+  const listeners = {};
   const g = globalThis;
   g.window = g;
   g.localStorage = { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => void ls.set(k, String(v)), removeItem: (k) => void ls.delete(k) };
   g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  g.addEventListener = () => {};
+  g.addEventListener = (type, fn) => void (listeners[type] = fn);
   g.removeEventListener = () => {};
   g.document ??= { addEventListener() {}, removeEventListener() {}, documentElement: { style: { setProperty() {} }, dataset: {} } };
   const layouts = {
     list: async () => [...disk.keys()].map((name) => ({ name, file: name, modified: 1 })),
-    load: async (n) => (find(n) ? structuredClone(disk.get(find(n))) : null),
-    save: async (n, d) => void disk.set(find(n) ?? n, d),
+    load: async (n) => {
+      if (unreadable.includes(find(n))) throw new Error(`Error invoking remote method 'layouts.load': Error: ${n}.json could not be read (EBUSY).`);
+      return find(n) ? structuredClone(disk.get(find(n))) : null;
+    },
+    save: async (n, d) => {
+      saves.push(n);
+      disk.set(find(n) ?? n, d);
+    },
     remove: async (n) => void disk.delete(find(n)),
   };
   g.kineticNative = {
@@ -62,8 +70,13 @@ async function start(files, current, { ignoresCase = true } = {}) {
   delete createRequire(import.meta.url).cache[out];
   const M = createRequire(import.meta.url)(out);
   await M.ensureLayoutLoaded(() => layout('Generated'));
+  await new Promise((r) => setTimeout(r, 20));
   const s = M.useLayout.getState();
-  return { names: [...disk.keys()].sort(), disk, name: s.name, tab: s.layout.tabs[0].name };
+  if (close) {
+    M.commit((l) => ({ ...l, tabs: [{ ...l.tabs[0], name: 'Edited' }] }));
+    listeners.beforeunload();
+  }
+  return { saves, ls, M, names: [...disk.keys()].sort(), disk, name: s.name, tab: s.layout.tabs[0].name };
 }
 
 test('default.json under the name "Default" is written again as Default, with its tabs', async () => {
@@ -84,4 +97,38 @@ test('two separate layouts, or another current layout, are left alone', async ()
   assert.deepEqual([two.names, two.tab], [['Default', 'default'], 'New']);
   const other = await start({ default: layout('Old'), Pit: layout('Pit tab') }, 'Pit');
   assert.deepEqual([other.names, other.tab], [['Pit', 'default'], 'Pit tab']);
+});
+
+// 1.9.14 (K12): a file that is there but cannot be read is not "no layout yet".
+test('an unreadable layout shows the defaults and saves nothing over the file', async () => {
+  for (const [files, current] of [[{ Default: layout('Mine') }, 'Default'], [{ default: layout('Mine') }, 'Default'], [{ default: layout('Mine') }, 'default'], [{ Pit: layout('Mine') }, 'Pit']]) {
+    const name = Object.keys(files)[0];
+    const r = await start(files, current, { unreadable: [name] });
+    assert.equal(r.tab, 'Generated');
+    assert.deepEqual(r.saves, []);
+    assert.equal(r.disk.get(name).tabs[0].name, 'Mine');
+    // No signature: no card is added, and saved, by itself when a robot connects.
+    assert.equal(JSON.parse(r.ls.get(`kinetic.layoutAuto.${r.name}`)).sig, null);
+  }
+});
+
+test('an unreadable layout shows the copy in the app storage when there is one', async () => {
+  const r = await start({ Pit: layout('Mine') }, 'Pit', { unreadable: ['Pit'], stored: { 'kinetic.layout.Pit': JSON.stringify(layout('Copy')) } });
+  assert.deepEqual([r.tab, r.saves], ['Copy', []]);
+});
+
+test('closing after a change to an unreadable layout leaves no pending copy for the next start to save over it', async () => {
+  const bad = await start({ Pit: layout('Mine') }, 'Pit', { unreadable: ['Pit'], close: true });
+  assert.equal(bad.ls.has('kinetic.layoutPending.Pit'), false);
+  const good = await start({ Pit: layout('Mine') }, 'Pit', { close: true });
+  assert.equal(good.ls.has('kinetic.layoutPending.Pit'), true);
+});
+
+test('a first start still saves the default tabs, and opening an unreadable layout changes nothing', async () => {
+  const r = await start({}, 'Default');
+  assert.deepEqual([r.tab, r.names], ['Generated', ['Default']]);
+  const two = await start({ Pit: layout('Pit tab'), Bad: layout('Bad tab') }, 'Pit', { unreadable: ['Bad'] });
+  assert.equal(await two.M.switchLayout('Bad'), false);
+  assert.equal(two.M.useLayout.getState().name, 'Pit');
+  assert.deepEqual(two.saves, []);
 });

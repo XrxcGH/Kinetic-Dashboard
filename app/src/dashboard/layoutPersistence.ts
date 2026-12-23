@@ -2,7 +2,7 @@
 // desktop app, localStorage in a plain browser), the copy written while the window closes, the index of named
 // layouts, and the record of what the default layout generator made.  layoutStore re-exports everything here.
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { readLS, removeLS, writeLS } from '../lib/storage';
 import { shortcutLabel } from '../lib/platform';
 import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } from './layoutRev';
@@ -150,7 +150,22 @@ function readPending(name: string): DashboardLayout | null {
   }
 }
 
-/** Reads a stored layout as it was saved (sanitized, not yet fitted to today's minimum sizes). */
+/** A layout file exists but could not be read.  The message names the file and says what happens to it. */
+export class LayoutReadError extends Error {}
+
+/** native.layouts.load: null only when there is no such file; a file that cannot be read throws LayoutReadError. */
+export async function loadLayoutFile(name: string): Promise<unknown | null> {
+  try {
+    return await native.layouts.load(name);
+  } catch (e) {
+    throw new LayoutReadError(ipcErrorText(e));
+  }
+}
+
+/**
+ * Reads a stored layout as it was saved (sanitized, not yet fitted to today's minimum sizes).  Null when there is none;
+ * throws LayoutReadError when its file cannot be read, so nobody takes that for "no layout yet" and saves over it.
+ */
 export async function readLayout(name: string): Promise<DashboardLayout | null> {
   if (isElectron) {
     const pending = readPending(name);
@@ -162,13 +177,14 @@ export async function readLayout(name: string): Promise<DashboardLayout | null> 
       );
       return pending;
     }
-    try {
-      const data = await native.layouts.load(name);
-      if (data) return validateLayout(data);
-    } catch {
-      /* fall back to localStorage */
-    }
+    const data = await loadLayoutFile(name);
+    if (data) return validateLayout(data);
   }
+  return readBrowserCopy(name);
+}
+
+/** The browser copy of a layout (writeBrowserCopy), or null. */
+export function readBrowserCopy(name: string): DashboardLayout | null {
   const raw = readLS(LS_PREFIX + name);
   if (!raw) return null;
   try {
