@@ -175,7 +175,8 @@ test('release.yml: a dry run builds the dispatched branch and skips the tag chec
 test('ci.yml: app tests and the type check run on macOS too', () => {
   const m = /\n  test-macos:\n([\s\S]*)$/.exec(ci);
   assert.ok(m, 'ci.yml has a test-macos job');
-  assert.match(m[1], /runs-on: macos-latest/);
+  assert.match(m[1], /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
+  assert.match(ci, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
   assert.match(m[1], /run: npm test/);
   assert.match(m[1], /run: npm run typecheck/);
 });
