@@ -4,7 +4,7 @@ package com.kinetic.sim.fakes;
 /**
  * Stand-in for the robot's wiring in the simulator (synthetic; not a library class): the fake HardwareMap has no
  * motors, so the path-following stand-ins ({@link PathFollower}, the rr1 team drive) read the pose and write the four
- * mecanum powers through {@link #io}. The simulator binds it to its drive after testRebuild (KineticSim.DriveRig,
+ * mecanum powers through {@link #io}. The simulator binds it to its drive after testRebuild (DriveRig,
  * through java.lang.reflect.Proxy); with no link they read no pose and send nothing.
  */
 public final class DriveLink {

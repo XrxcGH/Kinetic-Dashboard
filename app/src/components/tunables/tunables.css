@@ -588,6 +588,14 @@ input[type='range'].tn-range:disabled {
   min-height: 100%;
 }
 
+/* Old values (components/LastValues.tsx): what only the robot reports is gray; an editor keeps its colors. */
+.tn-old :is(.tn-ro-value, .tn-status-cell, .tn-group-meta) {
+  filter: grayscale(1);
+}
+.tn-old :is(.tn-ro-value, .tn-status-cell) .mono {
+  color: var(--muted);
+}
+
 /* filter bar */
 .tn-filterbar {
   flex: none;

@@ -8,7 +8,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
@@ -421,7 +421,7 @@ export const mecanumWidget: WidgetDefinition<MecanumConfig> = {
   description: 'A robot outline with four wheel arrows sized by power or velocity, a bold chassis arrow, and a flag on a wheel that disagrees.',
   defaultSize: { w: 4, h: 5 },
   minSize: { w: 3, h: 3 },
-  icon: '🛞',
+  icon: 'wheel',
   defaultConfig: () => ({ ...MECANUM_DEFAULTS }),
   component: MecanumWidget,
   settings: MecanumSettings,
@@ -498,7 +498,8 @@ export function OdometryView({
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
   const dh = ref && h != null ? wrapDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
-  const checking = !!ref && moved != null && config.expectedIn > 0;
+  const old = useOldSince([topic]) != null;
+  const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
   // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
   // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
@@ -521,7 +522,7 @@ export function OdometryView({
           <Icon name="crosshair" size={14} /> Zero here
         </button>
       </div>
-      <div className="sp-stats sp-pose">
+      <div className={`sp-stats sp-pose ${old ? 'is-old' : ''}`}>
         <Stat label="X (in)" big>
           {fx(x)}
         </Stat>
@@ -532,7 +533,7 @@ export function OdometryView({
           {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
         </Stat>
       </div>
-      {!short && <div className="sp-stats dense">
+      {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}
@@ -606,7 +607,7 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   description: 'X, Y, and heading with distance moved since Zero here, path length, and speed (push 48 in, read about 48).',
   defaultSize: { w: 5, h: 6 },
   minSize: { w: 3, h: 3 },
-  icon: '📍',
+  icon: 'pin',
   defaultConfig: (topic) => ({ ...ODOMETRY_DEFAULTS, poseTopic: topic?.kind === 'pose' ? topic.name : '' }),
   fit: (t) => (t.kind === 'pose' ? 6 : 0),
   component: OdometryWidget,
@@ -777,7 +778,7 @@ export const robotSpeedWidget: WidgetDefinition<RobotSpeedConfig> = {
   name: 'Robot speed',
   category: 'Robot',
   description: 'How fast the robot drives and turns, from its velocities or worked out from its pose, on a dial with round numbers.',
-  icon: '💨',
+  icon: 'gauge',
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 3, h: 3 },
   // A card added with no topic finds its topic by role, like the default tabs' Speed card.

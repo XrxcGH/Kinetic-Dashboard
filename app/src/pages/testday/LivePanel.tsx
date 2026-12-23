@@ -7,7 +7,8 @@ import { isConnecting, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { notifyOpModeFailed } from '../../robot/stopOpMode';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
-import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
+import { TELEMETRY } from '../../robot/contact';
+import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
@@ -72,7 +73,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
           {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
         </button>
       )}
-      {active && <span className={`badge ${state?.state === 'RUNNING' ? 'ok' : 'warn'}`}>{state?.state === 'RUNNING' ? '● Running' : '◐ INIT'}</span>}
+      {active && <span className={`badge ${state?.state === 'RUNNING' ? 'ok' : 'warn'} ${quiet ? 'is-old' : ''}`}>{state?.state === 'RUNNING' ? '● Running' : '◐ INIT'}</span>}
     </span>
   );
 }
@@ -80,10 +81,11 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
 /** Live telemetry values for the captions a step quotes (shown on the selected step only). */
 export function LiveValues({ phrases }: { phrases: string[] }) {
   const tel = useRobot((s) => s.telemetry);
+  const old = useOldSince([TELEMETRY]) != null;
   const matched = matchTelemetry(tel?.items, phrases);
   if (matched.length === 0) return null;
   return (
-    <span className="testday-live" aria-live="off">
+    <span className={`testday-live ${old ? 'is-old' : ''}`} aria-live="off">
       {matched.slice(0, 6).map((m, i) => (
         <span key={i} className="testday-live-chip" title={m.k ? `${m.k}: ${m.v}` : m.v}>
           {m.k && <b>{m.k}:</b>} <span className="mono">{m.v}</span>
@@ -100,6 +102,7 @@ export function LivePanel() {
   const quiet = useNotResponding();
   const state = useRobot((s) => s.opModeState);
   const tel = useRobot((s) => s.telemetry);
+  const oldTel = useOldSince([TELEMETRY]) != null;
   const battery = useBatteryStatus();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
@@ -147,7 +150,7 @@ export function LivePanel() {
           </div>
         ) : (
           <>
-            <div className="td-side-op">
+            <div className={`td-side-op ${quiet ? 'is-old' : ''}`}>
               <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
                 {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : unknownOp ? '? OpMode unknown' : '○ No OpMode'}
               </span>
@@ -178,7 +181,7 @@ export function LivePanel() {
             {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
           </>
         )}
-        <div className="td-tel">
+        <div className={`td-tel ${oldTel ? 'is-old' : ''}`}>
           <div className="label">Telemetry</div>
           <div className="testday-telemetry mono" aria-live="off">
             {tel?.items?.length ? (

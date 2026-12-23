@@ -41,6 +41,17 @@ test('the automatic pack: the one whose dates hold today, else the newest', () =
   assert.equal(S.defaultPackId([entry(broken, 'shipped')], '2026-12-02'), null, 'a pack with errors is never the default');
 });
 
+test("no season rules for today's date: said while the automatic pack is a fallback, and never about a chosen pack", () => {
+  assert.equal(S.seasonGapText(pick(), '2026-12-02'), null);
+  assert.equal(S.seasonGapText(pick({ today: '2027-08-31' }), '2027-08-31'), null, 'the last day');
+  assert.equal(
+    S.seasonGapText(pick({ today: '2028-10-01' }), '2028-10-01'),
+    "No season rules cover today's date, so Kinetic uses BIOBUZZ 2026-27. Update Kinetic, or import a pack and choose it.",
+  );
+  assert.equal(S.seasonGapText(pick({ choice: 'ftc-2025-decode' }), '2028-10-01'), null);
+  assert.equal(S.seasonGapText(pick({ choice: S.SEASON_NONE }), '2028-10-01'), null);
+});
+
 test('choice: automatic, a pack, None, and a choice that is gone', () => {
   const auto = pick();
   assert.equal(auto.source, 'automatic');

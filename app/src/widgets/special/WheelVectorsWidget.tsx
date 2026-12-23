@@ -456,7 +456,7 @@ export const wheelVectorsWidget: WidgetDefinition<Record<string, never>> = {
     'Commanded and measured wheel vectors on a robot outline (mecanum or tank) with the chassis resultant, and a hint when a wheel turns against its command; commanded power alone when the robot sends no wheel speed.',
   defaultSize: { w: 4, h: 7 },
   minSize: { w: 4, h: 4 },
-  icon: '🧭',
+  icon: 'compass',
   defaultConfig: () => ({}),
   fit: (t) => {
     const role = roleMetaOf(t).role;

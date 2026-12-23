@@ -173,7 +173,7 @@ export const driveModeWidget: WidgetDefinition<Record<string, never>> = {
   description: 'Switch between field-centric and robot-centric driving, and reset the heading. Shows the mode the robot uses.',
   defaultSize: { w: 5, h: 2 },
   minSize: { w: 3, h: 2 },
-  icon: '🧭',
+  icon: 'compass',
   defaultConfig: () => ({}),
   fit: (t) => (t.meta?.role === 'driveMode' ? 9 : 0),
   topicsOf: () => [],

@@ -67,6 +67,7 @@ import { WidgetFrame, type ChildDrop, type MenuAnchor } from './WidgetFrame';
 import { getDragPayload, onDragPayloadChange, setDragPayload } from './dragState';
 import { fittingWidgets, listLayoutSize, makeInstance, makeListLayout, sizeOf, topicInfoFor } from './widgetFactory';
 import { CARD_KEYS_HINT_ID, onGridAnnounce } from '../lib/a11y';
+import { Icon } from '../components/icons';
 import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
@@ -702,7 +703,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
           label: c.def.name,
           text: c.def.name,
           desc: i === 0 ? `Best fit · ${c.def.description}` : c.def.description,
-          icon: i === 0 ? <DashIcon name="star" /> : <span aria-hidden>{c.def.icon ?? ''}</span>,
+          icon: i === 0 ? <DashIcon name="star" /> : c.def.icon && <Icon name={c.def.icon} />,
           onSelect: () => createFromTopic(c.def, pick.topic, pick.target),
         })),
         { kind: 'sep' },
@@ -745,6 +746,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     width: gridWidth,
     '--cell': `${cell}px`,
     '--gap': `${GAP}px`,
+    '--fit-scale': scale,
     ...(scaled
       ? {
           minWidth: view.w / scale - offset.x,

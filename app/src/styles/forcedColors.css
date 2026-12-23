@@ -92,4 +92,32 @@
   .dot:is(.ok, .warn, .err, .info) {
     background: CanvasText;
   }
+
+  /* ---------------------------------------------------------------- bars, markers, and legends drawn by a fill alone */
+  .bw-bar-fill,
+  .pm-bar-fill,
+  .sp-aimbar .marker {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  /* These cross the fill, so an edge in the window color keeps them apart from it. */
+  .bw-bar-mark,
+  .pm-tick {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+    box-shadow: 0 0 0 1px Canvas !important;
+  }
+  .sp-aimbar .center {
+    background: CanvasText !important;
+  }
+  .connbar-alliance-mark {
+    forced-color-adjust: none;
+    background: ButtonText !important;
+  }
+  /* The chart beside a legend keeps its colors, so its dots do too. */
+  .sp-legend .swatch.dot,
+  .sp-legend .swatch.diamond {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText !important;
+  }
 }

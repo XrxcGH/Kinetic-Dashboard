@@ -1124,8 +1124,9 @@
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
+  /* At least 24 px on screen however small Fit to window draws the card (the title bar's height is the limit). */
+  width: max(26px, calc(24px / var(--fit-scale, 1)));
+  height: min(var(--card-head-h, 36px), max(26px, calc(24px / var(--fit-scale, 1))));
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs, 6px);
@@ -1178,8 +1179,8 @@
     padding-right: 6px;
   }
   .wf-btn {
-    width: 24px;
-    height: 24px;
+    width: max(24px, calc(24px / var(--fit-scale, 1)));
+    height: min(var(--card-head-h, 36px), max(24px, calc(24px / var(--fit-scale, 1))));
   }
   .wf-btn-more {
     display: none;
@@ -1941,8 +1942,6 @@
   border-radius: var(--radius-sm, 8px);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 19px;
-  line-height: 1;
 }
 .wg-text {
   flex: 1;

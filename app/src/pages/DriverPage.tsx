@@ -17,13 +17,15 @@ import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type CompetitionOff } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
-import { activeOpModeName } from '../robot/selectors';
+import { TELEMETRY } from '../robot/contact';
+import { activeOpModeName, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
+import { LastValues } from '../components/LastValues';
 import { AutoTransitionLine } from '../components/OpModeRunner';
 import { KineticLoader } from '../components/brand/KineticMark';
 import { groupLabel, opModeGroups } from '../lib/opModeOrder';
@@ -652,6 +654,7 @@ function TelemetryPanel() {
   }, [logs]);
 
   const connected = status === 'connected';
+  const oldAt = useOldSince([TELEMETRY]);
   const items = telemetry?.items ?? [];
 
   return (
@@ -671,7 +674,7 @@ function TelemetryPanel() {
             <span className="truncate">{telemetry.opMode}</span>
           </span>
         )}
-        <TelemetryAge ts={telemetry?.ts ?? null} connected={connected} />
+        <TelemetryAge ts={telemetry?.ts ?? null} connected={connected} oldAt={oldAt} />
         <span className="spacer" />
         <div className="ds-font" role="group" aria-label="Telemetry text size">
           <button className="btn small ghost" onClick={() => setFont(font - 2)} title="Smaller text" aria-label="Smaller text" disabled={font <= 11}>
@@ -685,7 +688,7 @@ function TelemetryPanel() {
           </button>
         </div>
       </div>
-      <div className="ds-tel-body" style={{ fontSize: font }}>
+      <div className={`ds-tel-body ${oldAt != null ? 'is-old' : ''}`} style={{ fontSize: font }}>
         {!connected && !telemetry ? (
           <NotConnected
             className="ds-empty"
@@ -740,14 +743,17 @@ function TelemetryPanel() {
 /** Telemetry this much (ms) ahead of the robot clock is from another clock, not a clock estimate that is a little off. */
 const AHEAD_MS = 2000;
 
-function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean }) {
+function TelemetryAge({ ts, connected, oldAt }: { ts: number | null; connected: boolean; oldAt: number | null }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 500);
     return () => window.clearInterval(id);
   }, []);
-  if (ts == null || !connected) return null;
+  if (ts == null) return null;
   const now = robotNowMs();
+  // The lines may have stopped before the robot did.
+  if (oldAt != null) return <LastValues since={now > 0 ? Math.min(oldAt, performance.now() - (now - ts)) : oldAt} className="badge off" />;
+  if (!connected) return null;
   if (now <= 0) return null;
   const age = now - ts;
   if (age < -AHEAD_MS) return <span className="badge off" title="From before the robot's clock started over">Old</span>;

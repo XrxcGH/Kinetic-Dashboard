@@ -12,6 +12,8 @@ Every panel reads topics your code sends, and finds them by role first, so your 
 
 **OpModes** in the page header opens a small menu with **INIT**, **START**, and **STOP** for two OpModes: a shooter tuner and a vision check. **START** runs at once, as on the Driver Station. While one of them is in INIT or running, its name, its state, and **STOP** stay in the header outside the menu. **Choose OpModes…** in the menu picks the two. When the robot has no OpMode with the stored name, the page picks the first one whose name fits, such as one with "tuner" and "flywheel" in it.
 
+While the robot is not responding, or after the connection is lost, the page header says how old the values are, such as **Last values, 0:20 ago**.
+
 ## Vision
 
 The panel is titled **Limelight** when the robot has one, and **Vision** otherwise.

@@ -69,10 +69,11 @@ const CHECK_ICON: Record<NameCheck['status'], string> = {
 };
 const CHECK_LEVEL: Record<NameCheck['status'], string> = { ok: 'ok', unknown: 'unknown', empty: 'warn', missing: 'block', wrongType: 'block', duplicate: 'block' };
 
-/** "Next: Run tests" stays at the bottom of the view while the step scrolls (SOLO §4.3). */
+/** "Next: Run tests" stays at the bottom of the view while the step scrolls (SOLO §4.3).  A sticky box stops at the page's
+ *  padding, so the offset takes it back: nothing shows under the bar. */
 const STICKY_NEXT: CSSProperties = {
   position: 'sticky',
-  bottom: 0,
+  bottom: 'calc(-1 * var(--page-pad))',
   zIndex: 2,
   padding: 'var(--space-2) 0',
   background: 'var(--panel)',

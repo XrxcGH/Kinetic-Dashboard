@@ -11,6 +11,8 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 
 Under an Autonomous OpMode that preselects a TeleOp for when it ends (the `preselectTeleOp` of its `@Autonomous` annotation), the page says `then TeleOp: <name>`, with the TeleOp's name, so you can see which TeleOp it queues. It shows for the OpMode you picked and, while another one is running, for the running one. The state (INIT or RUNNING) and the time since it began are shown next to the buttons. **Stop Autonomous OpModes after 30 seconds** (the number follows the season rules) sends STOP when the countdown reaches zero, on every page, also for an Autonomous OpMode started from the Driver Station. If that STOP does not get through and the OpMode still runs, Kinetic sends it again. In the desktop app it is on time with the window minimized too; in a browser, keep the tab in front. It waits while a [practice match](practice-match.md) runs, because the match sends its own STOPs. It is one setting: **Send STOP when the time reaches 0** on [Autos & Field](autos-field.md) shows the same switch. Turn it off to let an Autonomous OpMode run on. To time and score a whole match, with the transition and TELEOP, use the [Practice Match](practice-match.md) page.
 
+The **Telemetry** card says **Live** while lines arrive, else how old they are. While the robot is not responding, or after the connection is lost, it says **Last values, 0:20 ago** and shows the lines in gray.
+
 ## Laptop gamepad
 
 Drive or press buttons without the Xbox controller in your hands, or with a second controller plugged into the laptop.

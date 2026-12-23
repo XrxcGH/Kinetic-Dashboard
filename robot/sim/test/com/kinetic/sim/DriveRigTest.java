@@ -28,8 +28,8 @@ import static org.junit.Assert.assertTrue;
  * Road Runner 1.0 shaped).
  */
 public class DriveRigTest {
-    static KineticSim.DriveRig rig() {
-        return new KineticSim.DriveRig(new DrivePlant.Truth(), null, 1, null, null);
+    static DriveRig rig() {
+        return new DriveRig(new DrivePlant.Truth(), null, 1, null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -52,7 +52,7 @@ public class DriveRigTest {
 
     @Test
     public void theRigIsADriveTestHandlerForTheDriveTuningOpMode() {
-        KineticSim.DriveRig r = rig();
+        DriveRig r = rig();
         assertEquals(TestHandler.KIND_DRIVE, r.targetKind());
         assertEquals(KineticCore.DRIVE_TUNING_OPMODE, r.opModeName());
         assertNull(r.hubReader());
@@ -63,30 +63,30 @@ public class DriveRigTest {
 
     @Test
     public void handTestsAndTheirScriptedPushes() {
-        assertTrue(KineticSim.DriveRig.handTest("PUSH_FORWARD", null));
-        assertTrue(KineticSim.DriveRig.handTest("PUSH_LATERAL", Json.obj()));
-        assertFalse(KineticSim.DriveRig.handTest("SPIN_OFFSETS", Json.obj()));
-        assertTrue(KineticSim.DriveRig.handTest("SPIN_OFFSETS", Json.obj("hand", true)));
-        assertTrue(KineticSim.DriveRig.handTest("OTOS", Json.obj()));
-        assertFalse(KineticSim.DriveRig.handTest("OTOS", Json.obj("hand", false)));
-        assertTrue(KineticSim.DriveRig.handTest("OTOS", Json.obj("mode", "linear", "hand", false)));
-        assertFalse(KineticSim.DriveRig.handTest("VMAX", null));
+        assertTrue(DriveRig.handTest("PUSH_FORWARD", null));
+        assertTrue(DriveRig.handTest("PUSH_LATERAL", Json.obj()));
+        assertFalse(DriveRig.handTest("SPIN_OFFSETS", Json.obj()));
+        assertTrue(DriveRig.handTest("SPIN_OFFSETS", Json.obj("hand", true)));
+        assertTrue(DriveRig.handTest("OTOS", Json.obj()));
+        assertFalse(DriveRig.handTest("OTOS", Json.obj("hand", false)));
+        assertTrue(DriveRig.handTest("OTOS", Json.obj("mode", "linear", "hand", false)));
+        assertFalse(DriveRig.handTest("VMAX", null));
         // the scripted push integrates to its distance
         double[] out = new double[3];
         double sum = 0;
         for (double s = 0; s < 4; s += 0.001) {
-            KineticSim.DriveRig.script("PUSH_FORWARD", null, s, out);
+            DriveRig.script("PUSH_FORWARD", null, s, out);
             sum += out[0] * 0.001;
             assertEquals(0, out[1], 0);
         }
         assertEquals(48, sum, 0.05); // the lane the app asks for (soloPlan.ts PUSH_LANE_IN)
-        KineticSim.DriveRig.script("SPIN_OFFSETS", null, 1.8, out);
+        DriveRig.script("SPIN_OFFSETS", null, 1.8, out);
         assertTrue(out[2] > 0);
     }
 
     @Test
     public void simFaultSetsTheDriveFlagsAndRefusesUnknownOnes() throws Exception {
-        KineticSim.DriveRig r = rig();
+        DriveRig r = rig();
         Object reply = r.simHandler().simFault(SimFaults.DRIVE_SHORT_LANE, true, 20);
         assertTrue(String.valueOf(reply).contains(SimFaults.DRIVE_SHORT_LANE));
         assertEquals(20, r.faults.value(SimFaults.DRIVE_SHORT_LANE, 0), 0);
@@ -103,7 +103,7 @@ public class DriveRigTest {
 
     @Test
     public void aNewRunnerEachInitStopsTheOldOne() throws Exception {
-        KineticSim.DriveRig r = rig();
+        DriveRig r = rig();
         DriveHarness.Sink sink = new DriveHarness.Sink();
         r.attach(sink);
         r.handle("testStart", Json.obj("t", "testStart", "test", "IMU", "target", Json.obj("kind", "drive", "group", "sim"),
@@ -116,7 +116,7 @@ public class DriveRigTest {
 
     @Test
     public void rebuildBuildsThePedroFollowerAndApplyChecksTheConfigVar() throws Exception {
-        KineticSim.DriveRig r = rig();
+        DriveRig r = rig();
         int before = Follower.built;
         Map<String, Object> res = map(r.handle("testRebuild", Json.obj("t", "testRebuild",
                 "factory", Constants.class.getName() + "#createFollower")));
@@ -145,7 +145,7 @@ public class DriveRigTest {
 
     @Test
     public void rebuildBuildsTheRoadRunnerDriveAndReadsItsParams() throws Exception {
-        KineticSim.DriveRig r = rig();
+        DriveRig r = rig();
         int before = MecanumDrive.built;
         Map<String, Object> res = map(r.handle("testRebuild", Json.obj("t", "testRebuild",
                 "factory", "new " + MecanumDrive.class.getName())));

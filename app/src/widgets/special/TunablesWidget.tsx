@@ -450,7 +450,7 @@ export const tunableListWidget: WidgetDefinition<TunableListConfig> = {
   name: 'Tunables',
   category: 'Tuning',
   description: 'Every tunable constant on a tab: search, edit, and revert them without leaving the dashboard.',
-  icon: '🎛️',
+  icon: 'sliders',
   bodyPadding: 0,
   defaultSize: { w: 5, h: 6 },
   minSize: { w: 4, h: 3 },

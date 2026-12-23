@@ -2,6 +2,7 @@
 // distance, and the predicted arcs of the shot table rows.  An estimate to pick starting speeds; the table is the truth.
 import { useEffect, useMemo, useRef } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import { useOldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { findShotTable } from '../../robot/discover';
@@ -110,6 +111,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   ]);
   const liveD = num(liveDRaw);
   const liveTarget = num(liveTargetRaw);
+  const old = useOldSince([...(liveD != null ? [config.distanceTopic] : []), ...(liveTarget != null ? [config.targetTopic] : [])]) != null;
   const byId = useRobot((s) => s.tunableById);
   const table = config.tableId ? byId[config.tableId] : findShotTable(byId);
   const rows = useMemo(() => sortRows(parseRows(table?.value).filter((r) => r.d > 0 && r.v > 0)), [table?.value]);
@@ -327,7 +329,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
               </div>
             </details>
           </div>
-          <div className="sp-col" style={{ flex: 1, minWidth: 0, minHeight: 0, gap: 10 }}>
+          <div className={`sp-col ${old ? 'is-old' : ''}`} style={{ flex: 1, minWidth: 0, minHeight: 0, gap: 10 }}>
             <div className="sp-plot" style={{ flex: '1 1 auto', minHeight: wide ? 220 : 140 }}>
               <div ref={plotRef} className="sp-abs">
                 <canvas
@@ -461,7 +463,7 @@ export const trajectoryWidget: WidgetDefinition<TrajectoryConfig> = {
   description: 'Ball flight estimate for a flywheel shooter: speed needed for a distance and the shot table rows. An estimate, not the truth.',
   defaultSize: { w: 8, h: 7 },
   minSize: { w: 4, h: 4 },
-  icon: '🏹',
+  icon: 'arc',
   defaultConfig: () => ({ ...TRAJECTORY_DEFAULTS }),
   component: TrajectoryWidget,
   settings: TrajectorySettings,

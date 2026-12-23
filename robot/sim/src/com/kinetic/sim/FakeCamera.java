@@ -94,13 +94,13 @@ final class FakeCamera implements HttpHandler {
                 int y = 140 + (int) (i * 6 + shift * 0.3);
                 if (y > 140 && y < 240) g.drawLine(0, y, 320, y);
             }
-            double tx = sim.llTx, ty = sim.llTy, ta = sim.llTa;
-            int[] ids = sim.llTagIds;
-            FakeLimelightApi.Snapshot view = sim.llView;
+            double tx = sim.vision.llTx, ty = sim.vision.llTy, ta = sim.vision.llTa;
+            int[] ids = sim.vision.llTagIds;
+            FakeLimelightApi.Snapshot view = sim.vision.llView;
             if (view != null) { // every Limelight frame comes from the camera geometry
-                if (view.valid) drawTags(g, view, sim.limelightCamera());
+                if (view.valid) drawTags(g, view, sim.vision.limelightCamera());
             } else
-            if (sim.llValid && ids.length > 0) {
+            if (sim.vision.llValid && ids.length > 0) {
                 int cx = (int) (160 + tx / 29.8 * 160);
                 int cy = (int) (120 - ty / 24.85 * 120);
                 int size = (int) Math.max(8, Math.min(60, Math.sqrt(ta) * 24));
@@ -132,7 +132,8 @@ final class FakeCamera implements HttpHandler {
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
             g.setColor(new Color(220, 220, 220));
             g.drawString("LIMELIGHT (SIM) " + clock, 6, 14);
-            g.drawString(sim.llValid ? String.format("tags %d, tx %.2f, ty %.2f, ta %.2f", ids.length, tx, ty, ta)
+            g.drawString(sim.vision.llValid ? String.format("tags %d, tx %.2f, ty %.2f, ta %.2f", ids.length,
+                            tx, ty, ta)
                     : "no target", 6, 232);
         } finally {
             g.dispose();

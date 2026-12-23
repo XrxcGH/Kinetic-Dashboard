@@ -6,7 +6,7 @@ import type { OpModeStateMsg } from '@shared/protocol';
 import { isIdleState } from './opMode';
 import { useRobot, type RobotStore } from './store';
 
-export type LastOpMode = Pick<OpModeStateMsg, 'name' | 'state'> | null;
+export type LastOpMode = Pick<OpModeStateMsg, 'name' | 'state' | 'ts'> | null;
 type Facts = Pick<RobotStore, 'source' | 'host' | 'opModeState'>;
 
 /** The last reported state after the store went from `prev` to `s`: kept while unknown, forgotten for another robot or a replay. */

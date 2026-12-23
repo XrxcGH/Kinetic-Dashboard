@@ -180,8 +180,8 @@ test('the robot, the simulator, and protocol.ts agree on the topic and the prop'
   const tester = read('robot/src/com/kinetic/ftc/KineticDeviceTester.java');
   assert.match(tester, /TesterSnapshot\.PROP\.equals\(prop\)\) return snapshotCommand\(name\);/);
   assert.match(tester, /Kinetic\.put\(TesterSnapshot\.topic\(name\), s\.json\(\)\);/);
-  const sim = read('robot/sim/src/com/kinetic/sim/KineticSim.java');
-  assert.match(sim, /SimTesterSnapshot\.handles\(prop\)\) return SimTesterSnapshot\.command\(this, name\);/);
+  const sim = read('robot/sim/src/com/kinetic/sim/SimTester.java');
+  assert.match(sim, /SimTesterSnapshot\.handles\(prop\)\) return SimTesterSnapshot\.command\(sim, name\);/);
 });
 
 test('no team data in the snapshot sources', () => {

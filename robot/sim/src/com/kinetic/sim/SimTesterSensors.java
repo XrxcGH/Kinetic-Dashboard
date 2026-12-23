@@ -69,7 +69,7 @@ final class SimTesterSensors {
                 boolean on;
                 if (TOUCH.equals(device)) {
                     on = touch;
-                } else if (KineticSim.MechanismRig.LIFT_DOWN.equals(device) && SimTesterSensors.this.sim.mechRig != null) {
+                } else if (MechanismRig.LIFT_DOWN.equals(device) && SimTesterSensors.this.sim.mechRig != null) {
                     on = SimTesterSensors.this.sim.mechRig.liftDown();
                 } else {
                     return 1 << TesterWatch.STATE;
@@ -107,7 +107,7 @@ final class SimTesterSensors {
         if (value == 0) return watch.unwatch(name);
         if (watch.refresh(name, nowMs)) return "Watching " + name;
         DeviceInfo found = null;
-        for (DeviceInfo d : sim.devices()) {
+        for (DeviceInfo d : sim.devices.list()) {
             if (d.name.equals(name)) {
                 found = d;
                 break;
@@ -136,9 +136,9 @@ final class SimTesterSensors {
      * the IMU, and steps or ends the watches.
      */
     void stepWatches(boolean testerOn, double heading, long nowMs) {
-        double deg = Math.toDegrees(KineticSim.wrap(heading));
+        double deg = Math.toDegrees(SimMath.wrap(heading));
         if (!Double.isNaN(lastHeading) && nowMs > lastMs) {
-            rateDegPerSec = Math.toDegrees(KineticSim.wrap(heading - lastHeading)) * 1000.0 / (nowMs - lastMs);
+            rateDegPerSec = Math.toDegrees(SimMath.wrap(heading - lastHeading)) * 1000.0 / (nowMs - lastMs);
         }
         lastHeading = heading;
         lastMs = nowMs;
@@ -169,7 +169,7 @@ final class SimTesterSensors {
 
         @Override
         public void note(String name, String text) {
-            sim.testerLast = name + ": " + text;
+            sim.tester.last = name + ": " + text;
             sim.core.log("info", "tester", "Robot Check: " + name + ": " + text);
         }
     };

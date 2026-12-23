@@ -1339,7 +1339,7 @@ export const shotTableWidget: WidgetDefinition<ShotTableWidgetConfig> = {
   description: 'Edit the distance-to-speed shot table, record rows from live values, chart it, try it live, keep it on the robot, and write it to code.',
   defaultSize: { w: 9, h: 7 },
   minSize: { w: 4, h: 4 },
-  icon: '📋',
+  icon: 'clipboard',
   defaultConfig: () => ({ ...SHOT_TABLE_DEFAULTS }),
   fit: (t) => (/range/i.test(t.name) && /shoot/i.test(t.name) ? 3 : 0),
   component: ShotTableWidget,

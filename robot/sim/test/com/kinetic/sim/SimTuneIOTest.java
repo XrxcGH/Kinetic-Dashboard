@@ -202,44 +202,44 @@ public class SimTuneIOTest {
 
     // ------------------------------------------------------------------------------------------------ the rig's devices
 
-    static Map<String, Object> liftParams(KineticSim.MechanismRig rig, boolean rightReversed) {
+    static Map<String, Object> liftParams(MechanismRig rig, boolean rightReversed) {
         List<Object> motors = new ArrayList<Object>();
-        motors.add(Json.obj("name", KineticSim.MechanismRig.LIFT_LEFT, "direction", "FORWARD", "encoder", true));
-        motors.add(Json.obj("name", KineticSim.MechanismRig.LIFT_RIGHT, "direction", rightReversed ? "REVERSE" : "FORWARD",
+        motors.add(Json.obj("name", MechanismRig.LIFT_LEFT, "direction", "FORWARD", "encoder", true));
+        motors.add(Json.obj("name", MechanismRig.LIFT_RIGHT, "direction", rightReversed ? "REVERSE" : "FORWARD",
                 "follower", true));
         double tpi = rig.liftTicksPerIn();
-        double top = KineticSim.MechanismRig.LIFT_TRAVEL_M / KineticSim.MechanismRig.IN * tpi;
+        double top = MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN * tpi;
         return Json.obj("type", "lift", "name", "Lift", "motors", motors, "limitSwitch",
-                KineticSim.MechanismRig.LIFT_DOWN, "units", "in", "ticksPerUnit", tpi,
+                MechanismRig.LIFT_DOWN, "units", "in", "ticksPerUnit", tpi,
                 "calibration", Json.obj("zeroTicks", 0.0, "topTicks", Math.floor(top), "encoderSign", 1.0),
                 "limits", Json.obj("min", 1.0, "max", 25.0));
     }
 
-    static KineticSim.MechanismRig rig() {
-        return new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
+    static MechanismRig rig() {
+        return new MechanismRig(null, SimDevices.configuredDevices());
     }
 
-    static void advance(KineticSim.MechanismRig rig, double seconds) {
+    static void advance(MechanismRig rig, double seconds) {
         for (double t = 0; t < seconds - 1e-9; t += DT) rig.step(DT, null, false, true, Double.NaN, Double.NaN, 0.5);
     }
 
     @Test
     public void theLimitSwitchReadsPressedAtTheBottomOnly() throws Exception {
-        KineticSim.MechanismRig rig = rig();
+        MechanismRig rig = rig();
         TuneIO io = rig.devices.bind(MechanismTests.channels(liftParams(rig, true)));
         assertTrue("the lift starts at the bottom", io.digital(0));
         assertTrue(rig.liftDown());
         assertFalse("only channel 0", io.digital(1));
         rig.drag("Lift", 6, false); // a hand lifts it 6 in
         advance(rig, 2.0); // the braked motors slow the hand to about 6 in/s
-        assertEquals(6, rig.lift.heightM() / KineticSim.MechanismRig.IN, 0.1);
+        assertEquals(6, rig.lift.heightM() / MechanismRig.IN, 0.1);
         assertFalse(io.digital(0));
         rig.drag("Lift", 0, true);
         // let go: it holds in BRAKE (the friction beats gravity); driven down, the switch closes again
         io.prepareForTest(0);
         io.prepareForTest(1);
         advance(rig, 1.0);
-        assertEquals(6, rig.lift.heightM() / KineticSim.MechanismRig.IN, 0.2);
+        assertEquals(6, rig.lift.heightM() / MechanismRig.IN, 0.2);
         assertFalse(io.digital(0));
         io.setPower(0, -0.4);
         io.setPower(1, -0.4); // liftRight runs REVERSE: the same power pushes the same way
@@ -252,7 +252,7 @@ public class SimTuneIOTest {
     @Test
     public void aReversedFollowerPushesTheLiftDownAndItsEncoderDisagrees() throws Exception {
         for (boolean fault : new boolean[]{false, true}) {
-            KineticSim.MechanismRig rig = rig();
+            MechanismRig rig = rig();
             if (fault) rig.faults.set(SimFaults.FOLLOWER_REVERSED, true, Double.NaN);
             TuneIO io = rig.devices.bind(MechanismTests.channels(liftParams(rig, true)));
             rig.drag("Lift", 12, false);
@@ -279,7 +279,7 @@ public class SimTuneIOTest {
 
     @Test
     public void theDevicesAParamsNamesAreFoundOrRefusedPlainly() throws Exception {
-        KineticSim.MechanismRig rig = rig();
+        MechanismRig rig = rig();
         Map<String, Object> roller = Json.obj("type", "roller", "name", "Intake", "motors",
                 Arrays.asList(Json.obj("name", DemoConstants.Hardware.INTAKE_MOTOR, "direction", "FORWARD", "encoder", true)));
         SimTuneIO io = (SimTuneIO) rig.devices.bind(MechanismTests.channels(roller));
@@ -308,7 +308,7 @@ public class SimTuneIOTest {
     // ------------------------------------------------------------------------------------------------ end to end
 
     /** One CHECKS run on the lift through the runner (the app's commands), stepping the rig like the simulator. */
-    static Map<String, Object> runChecks(KineticSim.MechanismRig rig, Map<String, Object> params) throws Exception {
+    static Map<String, Object> runChecks(MechanismRig rig, Map<String, Object> params) throws Exception {
         final List<String> sent = new ArrayList<String>();
         rig.attach(new TestHandler.Sink() {
             @Override
@@ -345,7 +345,7 @@ public class SimTuneIOTest {
 
     @Test
     public void checksRunEndToEndOnTheSimulatedLift() throws Exception {
-        KineticSim.MechanismRig rig = rig();
+        MechanismRig rig = rig();
         rig.teamInit(); // the team's code ran first: liftRight REVERSE
         Map<String, Object> params = liftParams(rig, true);
         params.put("checks", Arrays.asList("runMode", "encoderAlive", "direction", "followerDirection"));
@@ -360,7 +360,7 @@ public class SimTuneIOTest {
         assertEquals(SimMotor.RunMode.RUN_WITHOUT_ENCODER, rig.liftLeft.mode());
 
         // the follower set FORWARD in the params pushes the wrong way: Follower direction fails
-        KineticSim.MechanismRig wrong = rig();
+        MechanismRig wrong = rig();
         wrong.teamInit();
         Map<String, Object> p2 = liftParams(wrong, false);
         p2.put("checks", Arrays.asList("followerDirection"));

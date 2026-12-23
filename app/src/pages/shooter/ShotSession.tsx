@@ -1053,7 +1053,7 @@ export function ShotSession({
       </details>
       {shots.length === 0 ? (
         // no top padding: the column's 14 px gap is the space above it, as it is above every other group
-        <Empty icon="🎯" title="No shots recorded yet" page style={{ paddingTop: 0 }}>
+        <Empty icon={<Icon name="crosshair" size={24} />} title="No shots recorded yet" page style={{ paddingTop: 0 }}>
           {connected ? 'Spin up, find the speed that scores, and press Record shot.' : 'Connect to the robot, then press Record shot after a scoring shot.'}
         </Empty>
       ) : (

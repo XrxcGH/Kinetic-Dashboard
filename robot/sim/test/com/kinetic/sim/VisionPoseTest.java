@@ -41,7 +41,7 @@ public class VisionPoseTest {
         double sx = 0, sy = 0, sxx = 0, syy = 0, shh = 0;
         int n = 0, dropped = 0;
         for (int i = 0; i < N; i++) {
-            if (!KineticSim.visionPose(50, 50, 0, dist, 0, tags, r, out)) {
+            if (!SimLimelight.visionPose(50, 50, 0, dist, 0, tags, r, out)) {
                 dropped++;
                 continue;
             }
@@ -64,9 +64,9 @@ public class VisionPoseTest {
         assertEquals(0, near[0], 0.05);
         assertEquals(0, near[1], 0.05);
         // bearing 0: range error along x, bearing error along y
-        assertEquals(KineticSim.VISION_RANGE_SIGMA * 60, near[2], 0.05);
-        assertEquals(Math.toRadians(KineticSim.VISION_BEARING_SIGMA_DEG) * 60, near[3], 0.05);
-        assertEquals(Math.toRadians(KineticSim.VISION_HEADING_SIGMA_DEG + 0.6), near[4], 0.002);
+        assertEquals(SimLimelight.VISION_RANGE_SIGMA * 60, near[2], 0.05);
+        assertEquals(Math.toRadians(SimLimelight.VISION_BEARING_SIGMA_DEG) * 60, near[3], 0.05);
+        assertEquals(Math.toRadians(SimLimelight.VISION_HEADING_SIGMA_DEG + 0.6), near[4], 0.002);
         // the range error grows with the square of the distance, the bearing error in proportion
         assertEquals(4 * near[2], far[2], 0.15);
         assertEquals(2 * near[3], far[3], 0.1);
@@ -83,8 +83,8 @@ public class VisionPoseTest {
 
     @Test
     public void framesDropMoreAtLongRange() {
-        assertEquals(KineticSim.VISION_DROPOUT, stats(40, 2)[5], 0.005);
-        assertEquals(KineticSim.VISION_DROPOUT + 0.08, stats(140, 2)[5], 0.01);
+        assertEquals(SimLimelight.VISION_DROPOUT, stats(40, 2)[5], 0.005);
+        assertEquals(SimLimelight.VISION_DROPOUT + 0.08, stats(140, 2)[5], 0.01);
     }
 
     @Test
@@ -95,13 +95,13 @@ public class VisionPoseTest {
         double sxx = 0, syy = 0;
         int n = 0;
         for (int i = 0; i < N; i++) {
-            if (!KineticSim.visionPose(0, 0, 0, 100, Math.PI / 2, 1, r, out)) continue;
+            if (!SimLimelight.visionPose(0, 0, 0, 100, Math.PI / 2, 1, r, out)) continue;
             sxx += out[0] * out[0];
             syy += out[1] * out[1];
             n++;
         }
-        assertEquals(KineticSim.VISION_RANGE_SIGMA * 100 / 60 * 100, Math.sqrt(syy / n), 0.06);
-        assertEquals(Math.toRadians(KineticSim.VISION_BEARING_SIGMA_DEG) * 100, Math.sqrt(sxx / n), 0.06);
+        assertEquals(SimLimelight.VISION_RANGE_SIGMA * 100 / 60 * 100, Math.sqrt(syy / n), 0.06);
+        assertEquals(Math.toRadians(SimLimelight.VISION_BEARING_SIGMA_DEG) * 100, Math.sqrt(sxx / n), 0.06);
     }
 
     @Test
@@ -111,7 +111,7 @@ public class VisionPoseTest {
         Random b = new Random(11);
         double[] out = new double[3];
         for (int i = 0; i < 500; i++) {
-            KineticSim.visionPose(10, 20, 1, 30 + i % 120, 0.3, 1 + i % 4, a, out);
+            SimLimelight.visionPose(10, 20, 1, 30 + i % 120, 0.3, 1 + i % 4, a, out);
             b.nextDouble();
             b.nextGaussian();
             b.nextGaussian();
@@ -133,8 +133,8 @@ public class VisionPoseTest {
         double sx = 0, sy = 0, sh = 0;
         int n = 0;
         for (int i = 0; i < 4000; i++) {
-            sim.sendVisionPose(50, 0, 4);
-            sim.limelight.send();
+            sim.vision.sendVisionPose(50, 0, 4);
+            sim.vision.limelight.send();
             Topic t = KineticCore.get().topics().get("Field/Limelight");
             if (t == null) continue; // the first frames dropped out
             double[] v = (double[]) t.value();
@@ -167,7 +167,7 @@ public class VisionPoseTest {
      */
     private static final Set<String> NEW_TOPICS = new HashSet<String>(Arrays.asList("Limelight/stdDevs",
             "Limelight/captureAgeMs", "Limelight/pipeline", "Limelight/imageW", "Limelight/imageH",
-            "Field/Limelight MT1", "Field/Truth", KineticSim.ODOMETRY_DRIFT));
+            "Field/Limelight MT1", "Field/Truth", SimOdometry.DRIFT));
 
     private static boolean isNewTopic(String name) {
         return name.startsWith("Limelight/det/") || NEW_TOPICS.contains(name);
@@ -183,7 +183,7 @@ public class VisionPoseTest {
     /** The same, optionally with the pose estimator, which KineticSim.run sets up after the camera. */
     private static KineticSim demo(boolean camera, boolean gate, boolean fusion) {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -193,10 +193,10 @@ public class VisionPoseTest {
         }
         s.setUpRoleTopics();
         if (camera) {
-            s.simCameraGate = gate;
-            s.setUpSimCamera();
+            s.vision.simCameraGate = gate;
+            s.vision.setUpSimCamera();
         }
-        if (fusion) s.setUpSimFusion();
+        if (fusion) s.odometry.setUpFusion();
         return s;
     }
 
@@ -211,7 +211,7 @@ public class VisionPoseTest {
         double tagY = blue ? KineticSim.BLUE_TAG_Y : KineticSim.RED_TAG_Y;
         s.poseX = x;
         s.poseY = y;
-        s.heading = KineticSim.wrap(Math.atan2(tagY - y, tagX - x) + Math.PI + 0.7 * Math.sin(k * 0.09));
+        s.heading = SimMath.wrap(Math.atan2(tagY - y, tagX - x) + Math.PI + 0.7 * Math.sin(k * 0.09));
     }
 
     /** Makes the sim's wall clock read tick * DT, so the battery trend (which reads it) repeats from run to run. */
@@ -222,7 +222,7 @@ public class VisionPoseTest {
     }
 
     private static void setAlliance(TopicStore store, String alliance) {
-        KineticSim.alliance(); // registers the chooser when missing
+        SimRoute.alliance(); // registers the chooser when missing
         store.setValue(store.get("Auto/Alliance"), alliance, KineticCore.now());
     }
 
@@ -275,7 +275,7 @@ public class VisionPoseTest {
             long cam = KineticSim.simCameraSeed(seed);
             assertTrue(cam != seed && cam != KineticSim.visionSeed(seed) && cam != KineticSim.diagSeed(seed));
         }
-        assertNull("nothing new until the camera is set up", a.simCamera);
+        assertNull("nothing new until the camera is set up", a.vision.simCamera);
     }
 
     @Test
@@ -284,7 +284,7 @@ public class VisionPoseTest {
         KineticSim plain = demo(false, false);
         List<Map<String, Object[]>> before = run(plain);
         KineticSim cam = demo(true, false);
-        assertEquals(0, KineticSim.odometryDrift(), 0);
+        assertEquals(0, SimOdometry.drift(), 0);
         List<Map<String, Object[]>> after = run(cam);
 
         int compared = 0, valid = 0;
@@ -336,7 +336,7 @@ public class VisionPoseTest {
         KineticSim cam = demo(true, false);
         List<Map<String, Object[]>> before = run(cam);
         KineticSim fused = demo(true, false, true);
-        assertEquals(0, KineticSim.odometryDrift(), 0);
+        assertEquals(0, SimOdometry.drift(), 0);
         List<Map<String, Object[]>> after = run(fused);
 
         int compared = 0, decided = 0;
@@ -377,7 +377,7 @@ public class VisionPoseTest {
         }
         double[] robot = (double[]) last.get("Field/Robot")[0], fusedPose = (double[]) last.get("Field/Fused")[0];
         assertTrue(Math.hypot(robot[0] - fusedPose[0], robot[1] - fusedPose[1]) < 6);
-        assertFalse(fused.simFusion.applied());
+        assertFalse(fused.odometry.fusion.applied());
     }
 
     @Test
@@ -406,7 +406,7 @@ public class VisionPoseTest {
             assertEquals(3, sd.length);
             for (double v : sd) assertTrue(v > 0);
             double age = (Double) snap.get("Limelight/captureAgeMs")[0];
-            assertTrue(age >= s.simCamera.exposureMs / 2 && age < 60);
+            assertTrue(age >= s.vision.simCamera.exposureMs / 2 && age < 60);
         }
         assertTrue("valid loops: " + validLoops, validLoops > 20 && validLoops < TICKS - 20);
 
@@ -430,7 +430,7 @@ public class VisionPoseTest {
         assertEquals(s.poseX, t[0], 0);
         assertEquals(s.poseY, t[1], 0);
         assertEquals(s.heading, t[2], 0);
-        Topic drift = store.get(KineticSim.ODOMETRY_DRIFT);
+        Topic drift = store.get(SimOdometry.DRIFT);
         assertTrue(drift.writable());
         assertEquals("in/min", drift.meta().get("units"));
     }
@@ -447,7 +447,7 @@ public class VisionPoseTest {
             pinClock(s, k);
             s.step(k);
             boolean valid = (Boolean) store.get("Limelight/valid").value();
-            assertEquals("tick " + k, s.simVisibleCount > 0, valid);
+            assertEquals("tick " + k, s.vision.simVisibleCount > 0, valid);
             String[] tags = (String[]) store.get("Limelight/tags").value();
             if (!valid) {
                 assertEquals(0, tags.length);
@@ -456,10 +456,10 @@ public class VisionPoseTest {
             }
             seen++;
             double[] ids = (double[]) store.get("Limelight/det/id").value();
-            assertEquals(s.simVisibleCount, tags.length);
-            assertEquals(s.simVisibleCount, ids.length);
+            assertEquals(s.vision.simVisibleCount, tags.length);
+            assertEquals(s.vision.simVisibleCount, ids.length);
             for (int i = 0; i < tags.length; i++) {
-                int id = s.simObs[s.simVisible[i]].id;
+                int id = s.vision.simObs[s.vision.simVisible[i]].id;
                 assertEquals(String.valueOf(id), tags[i]);
                 assertEquals(id, ids[i], 0);
             }
@@ -475,12 +475,12 @@ public class VisionPoseTest {
         double mt2x = 0, mt2h = 0, mt1x = 0, mt1h = 0;
         int n2 = 0, n1 = 0;
         for (int i = 0; i < N; i++) {
-            if (KineticSim.visionPose(50, 50, 0, 80, 0, 2, a, out)) {
+            if (SimLimelight.visionPose(50, 50, 0, 80, 0, 2, a, out)) {
                 mt2x += (out[0] - 50) * (out[0] - 50);
                 mt2h += out[2] * out[2];
                 n2++;
             }
-            if (KineticSim.megaTag1Pose(50, 50, 0, 80, 0, 2, b, out)) {
+            if (SimLimelight.megaTag1Pose(50, 50, 0, 80, 0, 2, b, out)) {
                 mt1x += (out[0] - 50) * (out[0] - 50);
                 mt1h += out[2] * out[2];
                 n1++;
@@ -488,14 +488,15 @@ public class VisionPoseTest {
         }
         double sx2 = Math.sqrt(mt2x / n2), sx1 = Math.sqrt(mt1x / n1);
         double sh2 = Math.sqrt(mt2h / n2), sh1 = Math.sqrt(mt1h / n1);
-        assertEquals(KineticSim.MT1_NOISE_SCALE * sx2, sx1, 0.05 * sx1);
-        double want = Math.hypot(KineticSim.MT1_NOISE_SCALE * sh2, Math.toRadians(KineticSim.MT1_HEADING_SIGMA_DEG));
+        assertEquals(SimLimelight.MT1_NOISE_SCALE * sx2, sx1, 0.05 * sx1);
+        double want = Math.hypot(SimLimelight.MT1_NOISE_SCALE * sh2,
+                Math.toRadians(SimLimelight.MT1_HEADING_SIGMA_DEG));
         assertEquals(want, sh1, 0.05 * want);
         assertTrue(sh1 > 2 * sh2);
         // 5 draws per call, a dropped frame included
         Random c = new Random(4), d = new Random(4);
         for (int i = 0; i < 300; i++) {
-            KineticSim.megaTag1Pose(1, 2, 0.5, 20 + i % 130, 0.2, 1 + i % 4, c, out);
+            SimLimelight.megaTag1Pose(1, 2, 0.5, 20 + i % 130, 0.2, 1 + i % 4, c, out);
             d.nextDouble();
             for (int k = 0; k < 4; k++) d.nextGaussian();
             assertEquals(d.nextLong(), c.nextLong());
@@ -506,15 +507,15 @@ public class VisionPoseTest {
     public void stdDevsFollowTheErrorModelInTheFtcFrame() {
         double[] sd = new double[3];
         // bearing 0 (along Pedro +x = FTC +y): the range error lands on FTC y, the bearing error on FTC x
-        KineticSim.visionStdDevs(60, 0, 1, sd);
-        assertEquals(KineticSim.VISION_RANGE_SIGMA * 60, sd[1], 1e-12);
-        assertEquals(Math.toRadians(KineticSim.VISION_BEARING_SIGMA_DEG) * 60, sd[0], 1e-12);
-        assertEquals(Math.toRadians(KineticSim.VISION_HEADING_SIGMA_DEG + 0.6), sd[2], 1e-12);
+        SimLimelight.visionStdDevs(60, 0, 1, sd);
+        assertEquals(SimLimelight.VISION_RANGE_SIGMA * 60, sd[1], 1e-12);
+        assertEquals(Math.toRadians(SimLimelight.VISION_BEARING_SIGMA_DEG) * 60, sd[0], 1e-12);
+        assertEquals(Math.toRadians(SimLimelight.VISION_HEADING_SIGMA_DEG + 0.6), sd[2], 1e-12);
         // four tags halve every std dev; at 90 degrees the two errors swap axes
         double[] four = new double[3], turned = new double[3];
-        KineticSim.visionStdDevs(60, 0, 4, four);
+        SimLimelight.visionStdDevs(60, 0, 4, four);
         for (int i = 0; i < 3; i++) assertEquals(sd[i] / 2, four[i], 1e-12);
-        KineticSim.visionStdDevs(60, Math.PI / 2, 1, turned);
+        SimLimelight.visionStdDevs(60, Math.PI / 2, 1, turned);
         assertEquals(sd[0], turned[1], 1e-9);
         assertEquals(sd[1], turned[0], 1e-9);
         // they match the spread of the published pose (Pedro x error at bearing 0 = FTC y)
@@ -525,7 +526,7 @@ public class VisionPoseTest {
     public void odometryDriftMovesOnlyThePublishedPosition() throws Exception {
         KineticSim s = demo(true, false);
         TopicStore store = KineticCore.get().topics();
-        Topic drift = store.get(KineticSim.ODOMETRY_DRIFT);
+        Topic drift = store.get(SimOdometry.DRIFT);
         try {
             store.setValue(drift, 60.0, KineticCore.now());
             for (int k = 0; k < 1500; k++) {
@@ -536,8 +537,8 @@ public class VisionPoseTest {
             double[] truth = (double[]) store.get("Field/Truth").value();
             assertEquals(s.poseX, truth[0], 0);
             assertEquals(s.poseY, truth[1], 0);
-            assertEquals(s.driftX, robot[0] - truth[0], 1e-9);
-            assertEquals(s.driftY, robot[1] - truth[1], 1e-9);
+            assertEquals(s.odometry.driftX, robot[0] - truth[0], 1e-9);
+            assertEquals(s.odometry.driftY, robot[1] - truth[1], 1e-9);
             double off = Math.hypot(robot[0] - truth[0], robot[1] - truth[1]);
             assertTrue("drift " + off, off > 1 && off <= 30 + 1e-9); // 60 in/min for 30 s: at most 30 in
             assertEquals("the heading does not drift", truth[2], robot[2], 0);
@@ -554,8 +555,8 @@ public class VisionPoseTest {
         // one draw per loop whatever the setting
         KineticSim a = new KineticSim();
         Random r = new Random(KineticSim.simCameraSeed(KineticSim.SIM_SEED));
-        a.stepOdometryDrift(0);
-        a.stepOdometryDrift(12);
+        a.odometry.stepDrift(0);
+        a.odometry.stepDrift(12);
         r.nextGaussian();
         r.nextGaussian();
         assertEquals(r.nextLong(), a.simCameraRnd.nextLong());

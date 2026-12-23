@@ -127,7 +127,7 @@ export function biobuzzPack() {
         autoLeavePoints: 'points:leave@auto',
         autoParkPoints: 'points:park@auto',
         autoHivePoints: 'points:hiveTip@auto',
-        dcHivePoints: 'points:hiveTip@teleop',
+        dcHivePoints: 'points:hiveTip+cellLeftover@teleop',
         dcFlowerPoints: 'points:flower@teleop',
         dcGardenPoints: 'points:garden@teleop',
         dcParkPoints: 'points:park@teleop',

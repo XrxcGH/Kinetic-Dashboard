@@ -40,7 +40,7 @@ const FIXTURE = readFileSync(new URL('../fixtures/logs/rc-synthetic.txt', import
 const lines = parseRobotLog(FIXTURE);
 const sev = (...s) => new Set(s);
 
-// The simulator's own log form (KineticSim's LogSink and its synthetic match log, installMatchLog).
+// The simulator's own log form (KineticSim's LogSink, and the synthetic match log of SimFiles).
 const SIM_LOG = [
   '11-30 23:59:58.000 I/opmode: Driver TeleOp: INIT',
   '11-30 23:59:58.350 I/telemetry: Simulated match log: made up by the Kinetic simulator, not from a robot',

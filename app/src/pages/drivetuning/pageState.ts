@@ -286,6 +286,7 @@ export function batteryNote(volts: number | undefined, status?: BatteryStatus): 
   if (volts < DRIVE_BATTERY_BLOCK_V) {
     return { level: 'block', text: `Battery ${v} V: charge or swap it. ${BATTERY_START_LIMIT}` };
   }
+  if (status === 'old') return { level: 'unknown', text: `Battery ${v} V: ${word('old')}.` };
   if (volts < DRIVE_BATTERY_WARN_V) {
     return { level: 'warn', text: `Battery ${v} V: ${word('warn')}. Results are more repeatable above ${DRIVE_BATTERY_WARN_V.toFixed(1)} V.` };
   }

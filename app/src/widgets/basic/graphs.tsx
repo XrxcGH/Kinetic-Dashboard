@@ -15,8 +15,10 @@ import {
   batteryStatus,
   batteryTopic,
   isDefaultBatteryLimits,
+  oldBatteryStatus,
   sharedBatteryLevel,
   useBatteryAtRest,
+  useOldSince,
   useOpRunning,
   type BatteryLevel,
   type BatteryStatus,
@@ -399,7 +401,7 @@ export const graph: WidgetDefinition<GraphCfg> = {
   name: 'Graph',
   category: 'Graphs',
   description: 'Numbers over time. Drop more topics on it to add lines; hover to read values; Freeze to hold the plot.',
-  icon: '📈',
+  icon: 'chart',
   bodyPadding: 10,
   defaultSize: { w: 6, h: 4 },
   minSize: { w: 3, h: 3 },
@@ -762,7 +764,7 @@ export const gauge: WidgetDefinition<GaugeCfg> = droppable<GaugeCfg>({
   name: 'Radial gauge',
   category: 'Values',
   description: 'A dial with a needle, for speeds and other values with a known range.',
-  icon: '⏲️',
+  icon: 'gauge',
   bodyPadding: 8,
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 2, h: 2 },
@@ -871,7 +873,7 @@ export const gyro: WidgetDefinition<GyroCfg> = droppable<GyroCfg>({
   name: 'Gyro (heading dial)',
   category: 'Robot',
   description: 'A compass dial for the robot heading (IMU or odometry). Works with degrees, radians, or a pose topic.',
-  icon: '🧭',
+  icon: 'compass',
   bodyPadding: 8,
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 2, h: 2 },
@@ -1001,6 +1003,7 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
   const running = useOpRunning();
   const atRest = useBatteryAtRest();
+  const old = useOldSince([topic]) != null;
   const ownLevel = useRef<BatteryLevel | null>(null);
   // The robot's battery with the app's limits says what the status bar and the Battery card say (also Under load); a
   // bar with its own limits or another topic keeps its own last level, and its limits also count while an OpMode runs.
@@ -1009,7 +1012,7 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
     if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, atRest));
     return (ownLevel.current = batteryLevel(n, ownLevel.current, limits));
   };
-  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={statusOf} />;
+  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={(n) => (old ? oldBatteryStatus(statusOf(n)) : statusOf(n))} />;
 }
 
 function BarView({ config, width, height, updatePeriodMs, niceDefault, statusOf }: WidgetProps<BarCfg> & { niceDefault: boolean; statusOf?: (n: number) => BatteryStatus }) {
@@ -1126,7 +1129,7 @@ export const numberBar: WidgetDefinition<BarCfg> = droppable<BarCfg>({
   name: 'Number bar',
   category: 'Values',
   description: 'A filled bar between a minimum and a maximum with a labeled scale, and optional amber and red thresholds.',
-  icon: '📏',
+  icon: 'ruler',
   bodyPadding: 10,
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },
@@ -1143,7 +1146,7 @@ export const voltage: WidgetDefinition<BarCfg> = {
   name: 'Voltage view',
   category: 'Robot',
   description: `A voltage bar (${BATTERY_MIN_V} to ${BATTERY_MAX_V} V by default) with a labeled scale that turns amber below ${BATTERY_WARN} V and red below ${BATTERY_LOW} V.`,
-  icon: '⚡',
+  icon: 'bolt',
   bodyPadding: 10,
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },
@@ -1264,6 +1267,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const st = useTopicState(topic, raw !== undefined);
   const running = useOpRunning();
   const atRest = useBatteryAtRest();
+  const old = useOldSince([topic]) != null;
   // This card's last level, for the hysteresis of a card with its own limits or another topic.
   const ownLevel = useRef<BatteryLevel | null>(null);
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
@@ -1278,7 +1282,8 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, atRest);
   else if (!atRest) level = ownLevel.current;
   else level = ownLevel.current = batteryLevel(n, ownLevel.current, limits);
-  const shown = batteryStatus(n, running, level, limits);
+  const rated = batteryStatus(n, running, level, limits);
+  const shown = old ? oldBatteryStatus(rated) : rated;
   const text = BATTERY_TEXT[shown];
   const status = text.tone;
   const word = text.word;
@@ -1360,7 +1365,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   name: 'Battery',
   category: 'Robot',
   description: 'Battery voltage on a bar with a scale and a word: Good, Getting low, or Low: charge it, and Under load while an OpMode runs on a battery that was good at rest. A taller card adds the last 5 minutes as a trend.',
-  icon: '🔋',
+  icon: 'battery',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
   // An empty topic (older layouts and older app versions) reads the batteryVolts role, else Robot/Battery.
@@ -1438,7 +1443,7 @@ export const encoder: WidgetDefinition<EncoderCfg> = {
   name: 'Encoder',
   category: 'Robot',
   description: 'Position and speed of an encoder (for example HW/armMotor/position and HW/armMotor/velocity).',
-  icon: '🔄',
+  icon: 'refresh',
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 3, h: 2 },
   defaultConfig: (t) => {

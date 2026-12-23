@@ -173,7 +173,7 @@ test('Field card: the card passes its Tools setting and the lock; the Autos page
   assert.match(form, /setConfig, card = false \}/);
   assert.match(form, /return <FieldSettings \{\.\.\.props\} card \/>;/);
   assert.doesNotMatch(autos, /<FieldSettings[^>]*\bcard\b/);
-  // New cards from the gallery or the Topics panel start with the tools behind the Edit chip.
+  // New cards from the gallery or the Topics panel start with the tools behind the Tools button.
   const def = tsx.slice(tsx.indexOf('  defaultConfig(topic) {'), tsx.indexOf('  fit(topic) {'));
   assert.match(def, /const base: FieldConfig = \{ \.\.\.FIELD_DEFAULTS, tools: NEW_FIELD_TOOLS \};/);
   assert.equal((def.match(/\.\.\.base,/g) ?? []).length, 4, 'every topic kind starts from the same base');
@@ -181,7 +181,7 @@ test('Field card: the card passes its Tools setting and the lock; the Autos page
 
 test('Field card: hidden tools reserve no room, and locking stops the active tool and closes the menus', () => {
   const tsx = read('src/widgets/special/FieldWidget.tsx');
-  assert.match(tsx, /const \{ direct, overflow, plan \} = hideTools \? NO_TOOLS : splitTools\(/, 'splitTools would plan a row for an empty list');
+  assert.match(tsx, /const \{ direct, overflow, plan \} = hideTools \? NO_TOOLS : toolsInMenu \? menuTools\([^\n]+\) : splitTools\(/, 'splitTools would plan a row for an empty list');
   assert.match(tsx, /\{!hideTools && \(\n\s+<FieldToolChips /, 'no tools element at all');
   assert.doesNotMatch(tsx, /sp-tools/, 'the tools element is only in FieldToolChips');
   assert.match(read('src/widgets/special/FieldToolChips.tsx'), /return \(\n\s+<div\n\s+className=\{`sp-tools /);
@@ -208,7 +208,7 @@ test('Field card: Text readout and Pose box settings; the readout keeps its scre
   const settings = read('src/widgets/special/FieldSettings.tsx');
   assert.match(settings, /\/> Text readout\n/);
   assert.match(settings, /\/> Pose box\n/);
-  assert.match(settings, /\{ value: 'edit', label: 'Edit button' \},\n\s+\{ value: 'always', label: 'Always' \},\n\s+\{ value: 'unlocked', label: 'While unlocked' \},\n\s+\{ value: 'off', label: 'Off' \},/);
+  assert.match(settings, /\{ value: 'edit', label: 'Tools button' \},\n\s+\{ value: 'always', label: 'Always' \},\n\s+\{ value: 'unlocked', label: 'While unlocked' \},\n\s+\{ value: 'off', label: 'Off' \},/);
   // The Overlays tool's layer toggles are in the settings too, so Off keeps them reachable.
   assert.match(settings, /overlayLayerChoices\(layerGroups, config\.hiddenOverlays\)/);
   assert.match(settings, /toggleOverlayLayer\(config\.hiddenOverlays, g\)/);

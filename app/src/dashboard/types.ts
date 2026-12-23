@@ -2,6 +2,7 @@
 // widgets/special/index.ts export arrays of them; dashboard/registry.ts merges the arrays.
 import type { ComponentType } from 'react';
 import type { TopicInfo } from '@shared/protocol';
+import type { IconName } from '../components/icons';
 
 export type WidgetCategory = 'Values' | 'Graphs' | 'Inputs' | 'Robot' | 'Field & Vision' | 'Tuning' | 'Testing';
 
@@ -57,8 +58,8 @@ export interface WidgetDefinition<C = any> {
   acceptTopic?(config: C, topic: TopicInfo): C | null;
   /** Padding (px) between the card edge and the widget content. Default 12. Use 0 for edge-to-edge content (camera, field). */
   bodyPadding?: number;
-  /** One emoji or symbol shown in the Add Widget gallery. */
-  icon?: string;
+  /** The line icon shown in the Add Widget gallery and the menus that offer the widget. */
+  icon?: IconName;
   /** Optional: topic names this widget shows (used by the topic tree to highlight and by auto-populate to skip). */
   topicsOf?(config: C): string[];
 }

@@ -180,8 +180,8 @@ public class LegacyTopicsTest {
         sim = newDemo();
         Kinetic.setFieldFrame("pedro");
         Kinetic.tunables(DemoConstants.class);
-        KineticSim.route();
-        KineticSim.alliance();
+        SimRoute.route();
+        SimRoute.alliance();
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
@@ -208,9 +208,9 @@ public class LegacyTopicsTest {
 
         // --profile mechanisms: the same setup plus the rig (KineticSim.main and run()), then its TeleOp for 3 s
         mech = new KineticSim();
-        mech.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
-        mech.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
-        mech.simHubs = new KineticSim.SimHubs(mech, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        mech.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_MECHANISMS));
+        mech.mechRig = new MechanismRig(null, SimDevices.configuredDevices());
+        mech.simHubs = new SimHubs(mech, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             mech.motors.put(m, new double[3]);
@@ -235,7 +235,7 @@ public class LegacyTopicsTest {
     /** A demo robot's motors and servos (what {@code KineticSim.run} maps before its setup). */
     private static KineticSim newDemo() {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -307,15 +307,15 @@ public class LegacyTopicsTest {
 
     @Test
     public void flagDefaultsKeepTheDemoAsItWas() {
-        assertEquals(KineticSim.SIM_SEED, KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
-        assertEquals(1L, KineticSim.defaultSeed(KineticSim.PROFILE_DRIVE));
-        assertEquals(1L, KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
+        assertEquals(KineticSim.SIM_SEED, SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
+        assertEquals(1L, SimOptions.defaultSeed(SimOptions.PROFILE_DRIVE));
+        assertEquals(1L, SimOptions.defaultSeed(SimOptions.PROFILE_MECHANISMS));
         assertEquals(5045L, KineticSim.visionSeed(KineticSim.SIM_SEED));
-        assertTrue(KineticSim.isProfile("demo"));
-        assertTrue(KineticSim.isProfile("drive"));
-        assertTrue(KineticSim.isProfile("mechanisms"));
-        assertFalse(KineticSim.isProfile("Demo"));
-        assertFalse(KineticSim.isProfile(null));
+        assertTrue(SimOptions.isProfile("demo"));
+        assertTrue(SimOptions.isProfile("drive"));
+        assertTrue(SimOptions.isProfile("mechanisms"));
+        assertFalse(SimOptions.isProfile("Demo"));
+        assertFalse(SimOptions.isProfile(null));
     }
 
     @Test
@@ -348,9 +348,9 @@ public class LegacyTopicsTest {
 
     @Test
     public void theMechanismsProfileDefaultsToThreeHubs() {
-        assertEquals(2, KineticSim.defaultHubs(KineticSim.PROFILE_DEMO));
-        assertEquals(2, KineticSim.defaultHubs(KineticSim.PROFILE_DRIVE));
-        assertEquals(3, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        assertEquals(2, SimOptions.defaultHubs(SimOptions.PROFILE_DEMO));
+        assertEquals(2, SimOptions.defaultHubs(SimOptions.PROFILE_DRIVE));
+        assertEquals(3, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
     }
 
     @Test
@@ -371,10 +371,10 @@ public class LegacyTopicsTest {
     public void theMechanismsTeleOpHoldsTheLiftAndArmAtTheirTargets() {
         // targets 0: the lift rests at the bottom (its switch pressed) and the arm on its rest stop
         assertTrue(mech.mechRig.liftDown());
-        assertEquals(KineticSim.MechanismRig.ARM_REST_DEG, mech.mechRig.armPlant.angleDeg(), 1.0);
+        assertEquals(MechanismRig.ARM_REST_DEG, mech.mechRig.armPlant.angleDeg(), 1.0);
         // the plant-backed motors report into the device maps (power, position, velocity, amps) and the wrist holds
-        assertEquals(4, mech.motors.get(KineticSim.MechanismRig.LIFT_LEFT).length);
-        assertEquals(0.5, mech.servos.get(KineticSim.MechanismRig.WRIST)[0], 0);
+        assertEquals(4, mech.motors.get(MechanismRig.LIFT_LEFT).length);
+        assertEquals(0.5, mech.servos.get(MechanismRig.WRIST)[0], 0);
         assertEquals(0, sim.servos.size());
     }
 }

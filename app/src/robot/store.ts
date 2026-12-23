@@ -40,7 +40,7 @@ import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, 
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
-import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
+import { ANY_VALUES, createContact, LOGS, OPMODE, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
 import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
@@ -636,6 +636,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         apply({ opModes: msg.list });
         break;
       case 'opmodeState':
+        if (!replayActive && !draft && isIdleState(msg)) contact.forget(OPMODE);
+        else stampLive(OPMODE);
         apply({ opModeState: msg });
         if (pausedStart?.relinkedAt != null) {
           if (performance.now() - pausedStart.relinkedAt > PAUSED_START_MS) pausedStart = null;

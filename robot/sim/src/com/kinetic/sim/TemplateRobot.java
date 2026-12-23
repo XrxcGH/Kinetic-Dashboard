@@ -38,7 +38,7 @@ import java.util.TreeSet;
 
 /**
  * {@code --profile template}: the Kinetic starter template's robot in the simulator. A
- * generic mecanum drive on the drive profile's plant ({@link KineticSim.DriveRig}: {@link DrivePlant} behind
+ * generic mecanum drive on the drive profile's plant ({@link DriveRig}: {@link DrivePlant} behind
  * {@link SimDriveIO}) with no game mechanisms, so the app sees what a freshly made template project sends:
  * <ul>
  *   <li>Topics under the template's own names: the drive's {@code Drive/*} ({@code Kinetic.drive("Drive")}: wheel
@@ -139,7 +139,7 @@ final class TemplateRobot {
     static final double LOW_POST_HALF_IN = 2;
 
     final KineticSim sim;
-    final KineticSim.DriveRig rig;
+    final DriveRig rig;
     /** The compiled RobotConstants, or null when the run-sim scripts did not compile it in. */
     final Class<?> constants;
     /** The motor catalog (--motor-catalog; the run-sim scripts pass app/shared/motorCatalog.json). */
@@ -290,7 +290,7 @@ final class TemplateRobot {
         drive = Kinetic.drive(DRIVE).velocityUnits("ticks/s");
         vision = Kinetic.vision(VISION).inInches().poseDegrees(false).frame(KineticFrames.FTC);
         Kinetic.driveMode(defaultMode());
-        if (sim.simLayoutTags != null) sim.useTagLayout(sim.simLayoutTags);
+        if (sim.vision.simLayoutTags != null) sim.vision.useTagLayout(sim.vision.simLayoutTags);
     }
 
     // ------------------------------------------------------------------------------------------------ OpMode hooks
@@ -310,11 +310,11 @@ final class TemplateRobot {
         }
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(name)) {
             // as the demo robot's tester: a new guard each INIT, and the app's device commands while INIT or running
-            sim.testerReset();
+            sim.tester.reset();
             sim.core.setHwSetHandler(new HwSetHandler() {
                 @Override
                 public String handle(String device, String prop, double value) {
-                    return sim.testerCommand(device, prop, value);
+                    return sim.tester.command(device, prop, value);
                 }
             });
             return;
@@ -379,7 +379,7 @@ final class TemplateRobot {
         boolean driveTuning = sim.driveTuningActive();
         boolean tester = KineticCore.DEVICE_TESTER_OPMODE.equals(active);
         sim.simHubs.readToggles();
-        if (driveTuning) rig.setAutoPush(Kinetic.toggle(KineticSim.DriveRig.AUTO_PUSH, true));
+        if (driveTuning) rig.setAutoPush(Kinetic.toggle(DriveRig.AUTO_PUSH, true));
 
         // ---- the OpMode's loop: what the robot code commands this step
         rig.io.pose(est);
@@ -398,9 +398,9 @@ final class TemplateRobot {
         sim.driveStep(driveTuning);
         DrivePlant p = rig.plant;
         if (!driveTuning) keepOnField(p); // Drive Tuning runs as in --profile drive, with no walls
-        sim.poseX = KineticSim.clamp(p.x(), 0, KineticSim.FIELD);
-        sim.poseY = KineticSim.clamp(p.y(), 0, KineticSim.FIELD);
-        sim.heading = KineticSim.wrap(p.heading());
+        sim.poseX = SimMath.clamp(p.x(), 0, KineticSim.FIELD);
+        sim.poseY = SimMath.clamp(p.y(), 0, KineticSim.FIELD);
+        sim.heading = SimMath.wrap(p.heading());
         rig.io.pose(est);
         rig.io.robotVelocity(vel);
         rig.io.wheelVelocities(wheelV);
@@ -425,8 +425,8 @@ final class TemplateRobot {
         stepVision();
         if (setupLive && live) updateSetup();
         // the Device Tester's sensor watches (the IMU follows the plant's heading); every watch ends outside the tester
-        sim.testerSensors.stepWatches(tester && live && !sim.core.off(), sim.heading, sim.clockMs());
-        if (tick % 50 == 0) Kinetic.battery(KineticSim.round2(sim.battery));
+        sim.tester.sensors.stepWatches(tester && live && !sim.core.off(), sim.heading, sim.clockMs());
+        if (tick % 50 == 0) Kinetic.battery(SimMath.round2(sim.battery));
         sim.publishStatus();
         if (live) publishTelemetry(active, "INIT".equals(sim.state));
 
@@ -446,7 +446,7 @@ final class TemplateRobot {
      * powers, and the plant moves with them, so a sign check or pair nudge reads the plant's encoders.
      */
     void testerLoop() {
-        sim.applyTesterCommands(sim.t());
+        sim.tester.step(sim.t());
         double[] pw = new double[DrivePlant.MOTORS];
         for (int i = 0; i < MOTORS.length && i < pw.length; i++) {
             double[] m = sim.motors.get(MOTORS[i]);
@@ -461,7 +461,7 @@ final class TemplateRobot {
      */
     void keepOnField(DrivePlant p) {
         double lo = HALF_SIZE_IN, hi = KineticSim.FIELD - HALF_SIZE_IN;
-        double x = KineticSim.clamp(p.x(), lo, hi), y = KineticSim.clamp(p.y(), lo, hi);
+        double x = SimMath.clamp(p.x(), lo, hi), y = SimMath.clamp(p.y(), lo, hi);
         if (x == p.x() && y == p.y()) return;
         p.place(x, y, p.heading());
         wallStops++;
@@ -674,7 +674,7 @@ final class TemplateRobot {
             String f = frame();
             double[] xy = KineticFrames.toPedro(f, size(), x, y);
             double h = Math.toRadians(KineticFrames.rotationToPedro(f, Math.toDegrees(headingRad)));
-            rig.plant.place(xy[0], xy[1], KineticSim.wrap(h));
+            rig.plant.place(xy[0], xy[1], SimMath.wrap(h));
         }
 
         @Override
@@ -722,8 +722,8 @@ final class TemplateRobot {
         tagsSeen = 0;
         visionPose = false;
         if (!flag("Vision.ENABLED", false)) {
-            sim.llValid = false;
-            sim.llTagIds = new int[0];
+            sim.vision.llValid = false;
+            sim.vision.llTagIds = new int[0];
             return;
         }
         String backend = visionBackend();
@@ -761,7 +761,7 @@ final class TemplateRobot {
         } else {
             double tx = limelight ? nearest.limelightTxDeg : nearest.txDeg;
             double ty = limelight ? nearest.limelightTyDeg : nearest.tyDeg;
-            double ta = KineticSim.clamp(100 * nearest.areaPx / ((double) camera.widthPx * camera.heightPx), 0.01, 100);
+            double ta = SimMath.clamp(100 * nearest.areaPx / ((double) camera.widthPx * camera.heightPx), 0.01, 100);
             double sd = 0.5 + 0.01 * rangeSum / n;
             double px = sim.poseX + visionRnd.nextGaussian() * sd, py = sim.poseY + visionRnd.nextGaussian() * sd;
             double ph = sim.heading + Math.toRadians(visionRnd.nextGaussian());
@@ -770,19 +770,19 @@ final class TemplateRobot {
             visionPose = true;
             vision.valid(true).target(tx, ty, ta).tags(tagIds, n).tagCount(tagsSeen)
                     .robotPose(visionFtc[0], visionFtc[1], visionFtc[2], tagsSeen).stdDevs(sd, sd, Math.toRadians(1));
-            sim.llTx = tx;
-            sim.llTy = ty;
-            sim.llTa = ta;
+            sim.vision.llTx = tx;
+            sim.vision.llTy = ty;
+            sim.vision.llTa = ta;
         }
         vision.send();
-        sim.llValid = nearest != null;
-        sim.llTagIds = Arrays.copyOf(tagIds, n);
+        sim.vision.llValid = nearest != null;
+        sim.vision.llTagIds = Arrays.copyOf(tagIds, n);
     }
 
     /** The simulator's tags: the --tag-layout tags, or both alliances' demo tags and the low tags. */
     SimCamera.Tag[] tags() {
-        SimCamera.Tag[] red = sim.simTagsRed, blue = sim.simTagsBlue;
-        if (sim.simLayoutTags != null || red == blue) return red;
+        SimCamera.Tag[] red = sim.vision.simTagsRed, blue = sim.vision.simTagsBlue;
+        if (sim.vision.simLayoutTags != null || red == blue) return red;
         if (tagsAll == null || red != tagsRed || blue != tagsBlue) {
             SimCamera.Tag[] low = lowTags();
             SimCamera.Tag[] all = Arrays.copyOf(red, red.length + blue.length + low.length);
@@ -819,43 +819,44 @@ final class TemplateRobot {
         List<Object[]> caps = new ArrayList<Object[]>();
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             // the simulator's tester lines (KineticDeviceTester.showTelemetry), published by the simulator
-            sim.publishTelemetry(sim.gamepad1 != null ? sim.gamepad1 : new GamepadState(), 0, "", "");
+            SimTelemetry.publish(sim, sim.gamepad1 != null ? sim.gamepad1 : new GamepadState(), 0, "", "");
             return;
         }
         if (KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, rig.telemetryLine(!init)});
-            sim.soloLines(items, rig.soloPrompt);
+            sim.solo.lines(items, rig.soloPrompt);
         } else if (AUTO.equals(active)) {
             String name = KineticAuto.loadedAuto();
-            KineticSim.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
-            KineticSim.add(items, caps, "Alliance", KineticAuto.alliance(), null);
-            KineticSim.add(items, caps, "Status", KineticAuto.status(), null);
+            SimTelemetry.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name,
+                    null);
+            SimTelemetry.add(items, caps, "Alliance", KineticAuto.alliance(), null);
+            SimTelemetry.add(items, caps, "Status", KineticAuto.status(), null);
             if (!init) {
-                KineticSim.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
+                SimTelemetry.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
                         KineticAuto.elapsedS());
                 String path = KineticAuto.currentPath();
-                if (!path.isEmpty()) KineticSim.add(items, caps, "Path", path, null);
-                KineticSim.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
+                if (!path.isEmpty()) SimTelemetry.add(items, caps, "Path", path, null);
+                SimTelemetry.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
             }
         } else if (VISION_CHECK.equals(active)) {
             if (!flag("Vision.ENABLED", false)) {
-                KineticSim.add(items, caps, "Camera", "off: set RobotConstants.Vision.ENABLED to true to check it",
+                SimTelemetry.add(items, caps, "Camera", "off: set RobotConstants.Vision.ENABLED to true to check it",
                         null);
             } else {
-                KineticSim.add(items, caps, "Camera", visionBackend() + ", OK", null);
-                KineticSim.add(items, caps, "Tags seen", tagsText(), tagsSeen);
-                KineticSim.add(items, caps, "Vision pose", visionPose ? String.format(Locale.US,
+                SimTelemetry.add(items, caps, "Camera", visionBackend() + ", OK", null);
+                SimTelemetry.add(items, caps, "Tags seen", tagsText(), tagsSeen);
+                SimTelemetry.add(items, caps, "Vision pose", visionPose ? String.format(Locale.US,
                         "x %.1f in, y %.1f in, heading %.1f deg (ftc frame, %d tags)", visionFtc[0], visionFtc[1],
                         Math.toDegrees(visionFtc[2]), tagsSeen) : "none", null);
-                KineticSim.add(items, caps, "Odometry pose", pose(est[0], est[1], est[2]), null);
+                SimTelemetry.add(items, caps, "Odometry pose", pose(est[0], est[1], est[2]), null);
             }
             items.add(new String[]{null, ROBOT_CHECK});
         } else {
-            KineticSim.add(items, caps, "Drive", Kinetic.driveMode() == Kinetic.DriveMode.FIELD ? "field-centric"
+            SimTelemetry.add(items, caps, "Drive", Kinetic.driveMode() == Kinetic.DriveMode.FIELD ? "field-centric"
                     : "robot-centric", null);
-            KineticSim.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
-            KineticSim.add(items, caps, "Battery", String.format(Locale.US, "%.2f V", sim.battery),
-                    KineticSim.round2(sim.battery));
+            SimTelemetry.add(items, caps, "Pose", pose(est[0], est[1], est[2]), null);
+            SimTelemetry.add(items, caps, "Battery", String.format(Locale.US, "%.2f V", sim.battery),
+                    SimMath.round2(sim.battery));
         }
         sim.core.publishTelemetry(active, items, caps);
     }

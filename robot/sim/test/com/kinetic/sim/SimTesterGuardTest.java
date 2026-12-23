@@ -28,7 +28,7 @@ import static org.junit.Assert.fail;
  * stops at once, as the robot's competitionStop does). Synthetic data only; no server.
  */
 public class SimTesterGuardTest {
-    private static final String CH = KineticSim.SimHubs.CONTROL_HUB, EH = KineticSim.SimHubs.EXPANSION_HUB;
+    private static final String CH = SimHubs.CONTROL_HUB, EH = SimHubs.EXPANSION_HUB;
 
     private KineticSim s;
     private double battery = 12.6;
@@ -36,7 +36,7 @@ public class SimTesterGuardTest {
     @Before
     public void setUp() {
         s = new KineticSim();
-        s.simHubs = new KineticSim.SimHubs(s, 2);
+        s.simHubs = new SimHubs(s, 2);
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -46,7 +46,7 @@ public class SimTesterGuardTest {
         }
         s.active = KineticCore.DEVICE_TESTER_OPMODE;
         s.state = "RUNNING";
-        s.testerReset();
+        s.tester.reset();
         step(1); // a first hub snapshot
     }
 
@@ -56,14 +56,14 @@ public class SimTesterGuardTest {
             s.simTime += KineticSim.DT;
             Runnable r;
             while ((r = s.commands.poll()) != null) r.run();
-            s.applyTesterCommands(s.t());
+            s.tester.step(s.t());
             s.simHubs.tick(s.simTime, battery);
         }
     }
 
     private String cmd(String name, String prop, double value) {
         try {
-            return s.testerCommand(name, prop, value);
+            return s.tester.command(name, prop, value);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -72,7 +72,7 @@ public class SimTesterGuardTest {
     /** The message the tester refuses with (fails when it accepts). */
     private String refusal(String name, String prop, double value) {
         try {
-            s.testerCommand(name, prop, value);
+            s.tester.command(name, prop, value);
         } catch (IllegalArgumentException e) {
             return e.getMessage();
         } catch (IllegalStateException e) {
@@ -88,7 +88,7 @@ public class SimTesterGuardTest {
     }
 
     private PowerGuard.Trip trip() {
-        return s.testerGuard.tripped();
+        return s.tester.guard.tripped();
     }
 
     @Test
@@ -107,11 +107,11 @@ public class SimTesterGuardTest {
         assertEquals("Current limit 2.5 A", cmd(null, "currentLimit", 2.5));
         assertEquals("No fault to clear", cmd(null, "clearFault", 0));
         step(1);
-        assertEquals(2.5, s.testerSettings.motorAmps, 0);
-        assertTrue(s.testerSettings.currentCheck);
+        assertEquals(2.5, s.tester.settings.motorAmps, 0);
+        assertTrue(s.tester.settings.currentCheck);
         assertEquals("Current checks off for this session", cmd(null, "currentLimit", 0));
         step(1);
-        assertFalse(s.testerSettings.currentCheck);
+        assertFalse(s.tester.settings.currentCheck);
         assertEquals("The current limit must be 0.1 to 15 A, or 0 to turn the current checks off (got 16 A)",
                 refusal(null, "currentLimit", 16));
         assertEquals("Unknown property 'brightness' (use power, position, velocity, stop, currentLimit, clearFault,"
@@ -134,7 +134,7 @@ public class SimTesterGuardTest {
         step(1);
         assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
         assertEquals(0, s.motors.get(Hardware.FLYWHEEL)[0], 0);
-        assertEquals("Stopped everything", s.testerLast);
+        assertEquals("Stopped everything", s.tester.last);
     }
 
     @Test
@@ -149,8 +149,8 @@ public class SimTesterGuardTest {
             step(1); // the next step, not the 1 s dead-man
             assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
             assertEquals(0, s.crServos.get(Hardware.FEEDER)[0], 0);
-            assertTrue("every hold is dropped", s.testerCmds.isEmpty());
-            assertEquals("Competition mode is on: the Device Tester sends no device commands (R704)", s.testerLast);
+            assertTrue("every hold is dropped", s.tester.held.isEmpty());
+            assertEquals("Competition mode is on: the Device Tester sends no device commands (R704)", s.tester.last);
             step(30);
             assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
         } finally {
@@ -177,7 +177,7 @@ public class SimTesterGuardTest {
         try {
             step(1);
             assertNotNull("the Clear was dropped: the latch stays", trip());
-            assertFalse(s.testerClearPending);
+            assertFalse(s.tester.clearPending);
         } finally {
             Kinetic.competitionMode(false);
         }
@@ -195,7 +195,7 @@ public class SimTesterGuardTest {
         assertEquals("the alert flag on two samples is a stall", PowerGuard.Trip.STALL, t.kind);
         assertEquals(Hardware.INTAKE_MOTOR, t.what);
         assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
-        assertTrue(s.testerDisabled.contains(Hardware.INTAKE_MOTOR));
+        assertTrue(s.tester.disabled.contains(Hardware.INTAKE_MOTOR));
         assertEquals("the other motor keeps its command", 0.4, s.motors.get(Hardware.FLYWHEEL)[0], 0);
         assertEquals(t.message, topic("Tester/Fault"));
         assertTrue(t.message, t.message.startsWith("Stopped " + Hardware.INTAKE_MOTOR + ": the hub flagged its current alert (8.0 A)."));
@@ -210,7 +210,7 @@ public class SimTesterGuardTest {
                 cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
         step(1);
         assertNull(trip());
-        assertTrue("Clear enables the motor again", s.testerDisabled.isEmpty());
+        assertTrue("Clear enables the motor again", s.tester.disabled.isEmpty());
         assertEquals("", topic("Tester/Fault"));
         assertEquals(0.5, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
         step(20);
@@ -226,7 +226,7 @@ public class SimTesterGuardTest {
         PowerGuard.Trip t = trip();
         assertNotNull(t);
         assertEquals(Hardware.FLYWHEEL, t.what);
-        assertTrue(s.testerDisabled.contains(Hardware.FLYWHEEL));
+        assertTrue(s.tester.disabled.contains(Hardware.FLYWHEEL));
         assertEquals(0, s.motors.get(Hardware.FLYWHEEL)[0], 0);
     }
 
@@ -237,7 +237,7 @@ public class SimTesterGuardTest {
         cmd(Hardware.INTAKE_MOTOR, "power", 0.5);
         step(30);
         assertNull(trip());
-        assertTrue(s.testerAlertArmed.isEmpty());
+        assertTrue(s.tester.alertArmed.isEmpty());
         assertEquals(12.0, ((Number) topic("Tester/" + Hardware.INTAKE_MOTOR + "/peakA")).doubleValue(), 0);
         assertEquals(12.0, ((Number) topic("Tester/" + Hardware.INTAKE_MOTOR + "/meanA")).doubleValue(), 0);
     }
@@ -273,8 +273,8 @@ public class SimTesterGuardTest {
         assertEquals(PowerGuard.Trip.BROWNOUT, t.kind);
         assertEquals(EH, t.what);
         assertEquals(8.5, t.value, 0.05);
-        assertTrue(s.testerCmds.isEmpty());
-        assertTrue("nothing disabled", s.testerDisabled.isEmpty());
+        assertTrue(s.tester.held.isEmpty());
+        assertTrue("nothing disabled", s.tester.disabled.isEmpty());
         for (double[] m : s.motors.values()) assertEquals(0, m[0], 0);
         assertEquals(t.message, refusal(Hardware.FRONT_LEFT_MOTOR, "power", 0.3));
     }
@@ -289,7 +289,7 @@ public class SimTesterGuardTest {
         assertNotNull(t);
         assertEquals(PowerGuard.Trip.HUB_UNRESPONSIVE, t.kind);
         assertEquals(EH, t.what);
-        assertTrue(s.testerCmds.isEmpty());
+        assertTrue(s.tester.held.isEmpty());
     }
 
     @Test
@@ -310,7 +310,7 @@ public class SimTesterGuardTest {
         assertNotNull(t);
         assertEquals(PowerGuard.Trip.NO_BATTERY, t.kind);
         assertEquals(0, s.motors.get(Hardware.FLYWHEEL)[0], 0);
-        assertTrue(s.testerCmds.isEmpty());
+        assertTrue(s.tester.held.isEmpty());
     }
 
     @Test
@@ -320,8 +320,8 @@ public class SimTesterGuardTest {
         cmd(Hardware.FLYWHEEL, "power", 0.5);
         step(3);
         assertNull(trip());
-        assertNotNull(s.testerBatteryNote);
-        assertTrue(s.testerBatteryNote, s.testerBatteryNote.startsWith("Battery at 11.7 V, below 12 V"));
+        assertNotNull(s.tester.batteryNote);
+        assertTrue(s.tester.batteryNote, s.tester.batteryNote.startsWith("Battery at 11.7 V, below 12 V"));
         assertEquals(0.5, s.motors.get(Hardware.FLYWHEEL)[0], 0);
     }
 
@@ -331,19 +331,19 @@ public class SimTesterGuardTest {
         cmd(Hardware.INTAKE_MOTOR, "power", 0.5);
         step(12);
         assertNotNull(trip());
-        assertFalse(s.testerDisabled.isEmpty());
-        assertFalse(s.testerAlertArmed.isEmpty());
+        assertFalse(s.tester.disabled.isEmpty());
+        assertFalse(s.tester.alertArmed.isEmpty());
         assertFalse(((String) topic("Tester/Fault")).isEmpty());
         s.stopOpMode(null);
         assertEquals("the latch ends with the run", "", topic("Tester/Fault"));
-        assertTrue(s.testerDisabled.isEmpty());
-        assertTrue(s.testerAlertArmed.isEmpty());
+        assertTrue(s.tester.disabled.isEmpty());
+        assertTrue(s.tester.alertArmed.isEmpty());
         assertNull(KineticCore.get().hwSetHandler());
         s.simHubs.overCurrent = false;
         // the next run starts with a new guard
         s.active = KineticCore.DEVICE_TESTER_OPMODE;
         s.state = "RUNNING";
-        s.testerReset();
+        s.tester.reset();
         assertNull(trip());
         assertEquals("", topic("Tester/Fault"));
     }

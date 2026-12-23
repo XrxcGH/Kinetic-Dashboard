@@ -102,7 +102,7 @@ function profileRef(d, vm, am, t) {
 
 // ------------------------------------------------------------------------------------------------ the fixtures
 
-// robot/sim/src/com/kinetic/sim/KineticSim.java MechanismRig: LIFT_MASS_KG, SPOOL_RADIUS_M, LIFT_DRY_N,
+// robot/sim/src/com/kinetic/sim/MechanismRig.java: LIFT_MASS_KG, SPOOL_RADIUS_M, LIFT_DRY_N,
 // LIFT_VISCOUS_NS_PER_M, LIFT_MOTOR (two of them on one spool), and liftCtl's profile(15, 50), maxPower(0.9),
 // tolerance(0.5), softLimits(0, LIFT_MAX_IN).  The plant is ElevatorPlant.java (constant gravity, J = m·r²).
 const LIFT = { massKg: 2.0, r: 0.019, dryN: 15, viscous: 4, motor: 'gobilda-5203-312', count: 2, profile: [15, 50], maxPower: 0.9, tol: 0.5, maxIn: 26 };

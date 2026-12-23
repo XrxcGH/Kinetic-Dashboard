@@ -66,7 +66,7 @@ Open it from **Auto Builder** in the left menu (under **Autos & Field**, after t
 
 | Area | What it holds |
 |---|---|
-| **Toolbar** (top) | Where the files come from (project folder, another folder, or the robot), the open file's name with an **Unsaved** chip and a robot-sync chip, undo and redo, the editing tools, the **Red** / **Blue** preview switch, **View**, **Project settings**, **Save**, and **Send to robot**. When the toolbar is narrow, the buttons show only their icons; hover for the name. |
+| **Toolbar** (top) | Where the files come from (project folder, another folder, or the robot), the open file's name with an **Unsaved** chip and a robot-sync chip, undo and redo, the editing tools, the **Red** / **Blue** preview switch, **View**, **Project settings**, **Save**, and **Send to robot**. In a narrow window, the buttons show only their icons; hover for the name. **Save** and **Send to robot** keep their words down to a window 1366 px wide, or 1280 px with the side menu closed. |
 | **File list** (left) | **Paths** and **Autos** tabs with counts, search, folders that fold, and a **Project settings** row. **+** makes a new file. Right-click a file (or use its menu) to rename (F2), duplicate, move to a folder, export, or delete it. A dot marks unsaved files. Below 1180 px wide the list becomes a drawer: open it with the **File list** button. |
 | **Field** (center) | The field drawing with the open path or auto. You edit directly on it. |
 | **Inspector** (right) | Numbers and settings for what you selected: a waypoint, a marker, a zone, the path, the auto's steps, or the no-go areas, plus an **Issues** list. |
