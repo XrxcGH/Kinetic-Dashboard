@@ -31,6 +31,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. |
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
+| Go back | **Restore the code's table** shows when the robot uses other rows than its code. It removes the rows you tried live or kept on the robot. **Revert** only throws away rows you have not sent. |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
 | Name the setup | **Hardware** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
 | See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
