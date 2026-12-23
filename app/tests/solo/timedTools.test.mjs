@@ -273,17 +273,16 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
   assert.equal(OPM.OPMODE_STOP_FAILED, 'STOP did not reach the robot. Use STOP on the Driver Hub.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
-  assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*pendingStop\.current = t\.name;\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
-  assert.match(src, /if \(state\.name === name && state\.state === 'RUNNING'\) \{\s*void act\('stop'\);/);
+  assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running
-  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
+  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
   // a backup to the robot clock
   assert.match(src, /\(countdownSec \+ TIMED_BACKUP_S\) \* 1000/);
   // a canceled countdown plays no second cue, and the reason stays under the runner after the view closes
   assert.match(src, /if \(end !== 'cancelled'\) playCue\(/);
   assert.match(src, /\{lastEnd && !timed && \(/);
   assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\)\)/, 'a stop pressed at 0 is not lost');
-  assert.match(src, /if \(t && \(t\.phase === 'starting' \|\| t\.phase === 'running'\)\) void useRobot\.getState\(\)\.opMode\('stop'\);/, 'unmount sends STOP');
+  assert.match(src, /if \(!stopInFlight\.current\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));

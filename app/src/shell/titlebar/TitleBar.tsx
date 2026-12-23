@@ -28,6 +28,7 @@ import { IS_MAC, isModOnly, shortcutLabel } from '../../lib/platform';
 import { syncTitleBarOverlay, useTheme } from '../../lib/theme';
 import { setUiScale, useUiScale } from '../../lib/uiScale';
 import { stepUiScale } from '../../lib/uiScaleMath';
+import { onEscStop } from '../../robot/autoStop';
 import { isKeyboardDriving } from '../../robot/drivingStore';
 import { useRecorder, useRecordToggle } from '../../robot/recorder';
 import { activeOpModeName } from '../../robot/selectors';
@@ -533,7 +534,8 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     // Keys pressed inside a robot web page (<webview>) arrive from main.
     const offKey = onNative('window.key', ({ action }: { action: WindowKeyAction }) => {
       const a = actions.current;
-      if (action === 'menus') a.toggleMenus();
+      if (action === 'esc') onEscStop({ key: 'Escape' });
+      else if (action === 'menus') a.toggleMenus();
       else if (action === 'zoom-in') a.zoom(1);
       else if (action === 'zoom-out') a.zoom(-1);
       else if (action === 'zoom-reset') a.zoom('reset');

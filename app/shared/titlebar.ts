@@ -140,8 +140,8 @@ export function frameMode(platform: string, setting: unknown, highContrast: bool
   return 'overlay';
 }
 
-/** What the renderer does for a 'window.key' event (keys pressed inside a robot web page). */
-export type WindowKeyAction = 'menus' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'settings' | 'help';
+/** What the renderer does for a 'window.key' event (keys pressed inside a robot web page; 'esc': shared/escKey.ts). */
+export type WindowKeyAction = 'esc' | 'menus' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'settings' | 'help';
 
 /** The fields of Electron's before-input-event Input that guestKeyAction reads. */
 export interface KeyInput {
