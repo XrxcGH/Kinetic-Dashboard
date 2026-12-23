@@ -168,7 +168,7 @@ public final class FieldDraw {
     public void send() {
         if (Kinetic.off()) return;
         try {
-            Kinetic.sendField(name, Json.write(Json.obj("frame", Kinetic.fieldFrame(), "ops", ops)));
+            FieldTopics.sendField(name, Json.write(Json.obj("frame", Kinetic.fieldFrame(), "ops", ops)));
         } catch (Throwable ignored) {
             // never throw into robot code
         }

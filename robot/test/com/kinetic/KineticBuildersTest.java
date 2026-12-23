@@ -371,11 +371,11 @@ public class KineticBuildersTest {
     static void resetFieldMeta() {
         try {
             for (String f : new String[]{"fieldFrame", "robotSize", "robotSizeSent", "frameMeta"}) {
-                java.lang.reflect.Field fld = Kinetic.class.getDeclaredField(f);
+                java.lang.reflect.Field fld = FieldMeta.class.getDeclaredField(f);
                 fld.setAccessible(true);
                 fld.set(null, null);
             }
-            java.lang.reflect.Field own = Kinetic.class.getDeclaredField("OWN_FRAMES");
+            java.lang.reflect.Field own = FieldMeta.class.getDeclaredField("OWN_FRAMES");
             own.setAccessible(true);
             ((Map<?, ?>) own.get(null)).clear();
         } catch (Exception e) {
@@ -504,12 +504,12 @@ public class KineticBuildersTest {
             assertEquals("ftc", plan.get("frame"));
             assertEquals(tricky, plan.get("name"));
             // no own frame: the JSON passes through as is
-            assertEquals("{\"frame\":null}", Kinetic.jsonWithOwnFrame("Nobody", "{\"frame\":null}"));
+            assertEquals("{\"frame\":null}", FieldMeta.jsonWithOwnFrame("Nobody", "{\"frame\":null}"));
             Kinetic.field("Odd", "ftc");
             assertEquals("{\"ops\":[{\"frame\":1}],\"frame\":\"ftc\"}",
-                    Kinetic.jsonWithOwnFrame("Odd", "{\"ops\":[{\"frame\":1}],\"frame\":\"pedro\"}"));
-            assertEquals("{\"frame\":\"ftc\",\"ops\":[]}", Kinetic.jsonWithOwnFrame("Odd", "{\"frame\":null,\"ops\":[]}"));
-            assertEquals("{\"frame\":3}", Kinetic.jsonWithOwnFrame("Odd", "{\"frame\":3}")); // not a frame value
+                    FieldMeta.jsonWithOwnFrame("Odd", "{\"ops\":[{\"frame\":1}],\"frame\":\"pedro\"}"));
+            assertEquals("{\"frame\":\"ftc\",\"ops\":[]}", FieldMeta.jsonWithOwnFrame("Odd", "{\"frame\":null,\"ops\":[]}"));
+            assertEquals("{\"frame\":3}", FieldMeta.jsonWithOwnFrame("Odd", "{\"frame\":3}")); // not a frame value
         } finally {
             resetFieldMeta();
         }

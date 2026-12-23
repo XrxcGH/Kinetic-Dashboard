@@ -185,18 +185,18 @@ public class TunablesOpenCvTest {
 
     @Test
     public void typeOfRecognizesScalarAndRectByClassName() {
-        assertEquals("double[]", Tunables.typeOf(scalarClass));
-        assertEquals("int[]", Tunables.typeOf(rectClass));
-        assertEquals(4, Tunables.fixedLength(scalarClass));
-        assertEquals(4, Tunables.fixedLength(rectClass));
-        assertEquals(0, Tunables.fixedLength(double[].class));
-        assertEquals(0, Tunables.fixedLength(null));
+        assertEquals("double[]", TunableTypes.typeOf(scalarClass));
+        assertEquals("int[]", TunableTypes.typeOf(rectClass));
+        assertEquals(4, TunableTypes.fixedLength(scalarClass));
+        assertEquals(4, TunableTypes.fixedLength(rectClass));
+        assertEquals(0, TunableTypes.fixedLength(double[].class));
+        assertEquals(0, TunableTypes.fixedLength(null));
         // the platform skip list is unchanged: OpenCV classes are never walked as nested objects
-        assertFalse(Tunables.isPlainClass(scalarClass));
-        assertFalse(Tunables.isPlainClass(rectClass));
+        assertFalse(TunableTypes.isPlainClass(scalarClass));
+        assertFalse(TunableTypes.isPlainClass(rectClass));
         // a class named Scalar in another package is a plain class, not OpenCV's
-        assertEquals("object", Tunables.typeOf(Scalar.class));
-        assertEquals(0, Tunables.fixedLength(Scalar.class));
+        assertEquals("object", TunableTypes.typeOf(Scalar.class));
+        assertEquals(0, TunableTypes.fixedLength(Scalar.class));
     }
 
     @Test
@@ -334,7 +334,7 @@ public class TunablesOpenCvTest {
         // saving writes the array form
         t.set(G + "ROI", Arrays.<Object>asList(0L, 0L, 64L, 48L));
         t.save(Collections.singletonList(G + "ROI"));
-        String text = Tunables.readFile(new File(dir, Tunables.FILE_NAME));
+        String text = Io.readFile(new File(dir, Tunables.FILE_NAME));
         assertTrue(text, text.contains("\"" + G + "ROI\": [0,0,64,48]"));
     }
 
@@ -393,6 +393,6 @@ public class TunablesOpenCvTest {
     private static int sink;
 
     private static void typeChecks() {
-        sink += Tunables.typeOf(scalarClass).length() + Tunables.fixedLength(rectClass);
+        sink += TunableTypes.typeOf(scalarClass).length() + TunableTypes.fixedLength(rectClass);
     }
 }

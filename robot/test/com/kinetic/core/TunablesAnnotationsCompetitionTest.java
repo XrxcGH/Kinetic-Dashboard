@@ -55,7 +55,7 @@ public class TunablesAnnotationsCompetitionTest {
         core.setCompetitionVote(KineticCore.VOTE_CODE, true);
         assertTrue(core.off());
         core.tunables().setStorageDir(dir);
-        core.tunables().useConfigAnnotation(Config.class.getName());
+        core.tunables().scan.useConfigAnnotation(Config.class.getName());
         core.tunables().setAppClasses(new Tunables.AppClasses() {
             @Override
             public Iterable<Class<?>> list() {
@@ -63,7 +63,7 @@ public class TunablesAnnotationsCompetitionTest {
             }
         });
         core.tunables().scanAnnotationsAsync();
-        Thread scan = core.tunables().scanThread();
+        Thread scan = core.tunables().scan.scanThread();
         assertNotNull(scan);
         scan.join(10000);
         assertFalse(scan.isAlive());
@@ -81,7 +81,7 @@ public class TunablesAnnotationsCompetitionTest {
 
         KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, true);
         Tunables t = KineticCore.get().tunables();
-        t.useConfigAnnotation(Config.class.getName());
+        t.scan.useConfigAnnotation(Config.class.getName());
         t.setAppClasses(new Tunables.AppClasses() {
             @Override
             public Iterable<Class<?>> list() {
@@ -89,7 +89,7 @@ public class TunablesAnnotationsCompetitionTest {
             }
         });
         Kinetic.tunablesFromAnnotations();
-        Thread scan = t.scanThread();
+        Thread scan = t.scan.scanThread();
         assertNotNull(scan);
         scan.join(10000);
         assertNotNull(t.entry("Comp lift.kG"));

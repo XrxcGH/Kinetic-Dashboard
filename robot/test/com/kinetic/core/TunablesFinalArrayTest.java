@@ -71,8 +71,8 @@ public class TunablesFinalArrayTest {
         assertNull(t.fieldJson(G + "PLAIN").get("fixedLength"));
         assertNull(t.fieldJson(G + "TABLE").get("fixedLength"));
         // the type rule is still the OpenCV one: a plain array type has no fixed length of its own
-        assertEquals(0, Tunables.fixedLength(double[].class));
-        assertEquals(0, Tunables.fixedLength(int[].class));
+        assertEquals(0, TunableTypes.fixedLength(double[].class));
+        assertEquals(0, TunableTypes.fixedLength(int[].class));
         assertTrue(Json.write(t.manifestJson()).contains("\"fixedLength\":3"));
     }
 

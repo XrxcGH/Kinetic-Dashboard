@@ -57,7 +57,7 @@ final class FieldPose {
     /** Writes [x, y, h] (tags &lt; 0) or [x, y, h, tags]; no allocation when unchanged. */
     void send(double x, double y, double h, int tags) {
         TopicStore s = Kinetic.store();
-        Map<String, Object> global = Kinetic.frameMeta();
+        Map<String, Object> global = FieldMeta.frameMeta();
         Topic t = topic;
         if (t == null || dirty || global != globalSeen || s.get(full) != t || !Topic.DOUBLE_ARR.equals(t.type())
                 || !"pose".equals(t.kind())) {
