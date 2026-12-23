@@ -238,18 +238,18 @@ test('inputGroupRows: pinned items replace the automatic list, with their labels
 });
 
 test('emptyCopy: the §5 titles for buttons and sliders, and an OpMode note before one has run', () => {
-  assert.equal(M.emptyCopy({ kinds: ['button'] }, true).title, 'No robot buttons yet');
+  assert.equal(M.emptyCopy({ kinds: ['button'] }, true).title, 'No buttons from the robot yet');
   // Setup's Robot buttons card (buttons and toggles) keeps the §5 title, and its hint names both calls.
   const setup = M.emptyCopy({ kinds: ['button', 'toggle'] }, true);
-  assert.equal(setup.title, 'No robot buttons yet');
+  assert.equal(setup.title, 'No buttons from the robot yet');
   assert.match(setup.hint, /Kinetic\.button.*Kinetic\.toggle/);
-  assert.equal(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).title, 'No sliders yet');
+  assert.equal(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).title, 'No sliders from the robot yet');
   assert.match(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).hint, /@KineticTunable/);
-  assert.equal(M.emptyCopy({ kinds: ['number'] }, true).title, 'No sliders yet');
+  assert.equal(M.emptyCopy({ kinds: ['number'] }, true).title, 'No sliders from the robot yet');
   // Without tunableRoles a tunable never shows here, so the hint does not suggest one.
   assert.doesNotMatch(M.emptyCopy({ kinds: ['number'] }, true).hint, /@KineticTunable/);
-  assert.equal(M.emptyCopy({ kinds: ['toggle'] }, true).title, 'No robot toggles yet');
-  assert.equal(M.emptyCopy({ kinds: ['button', 'toggle', 'number'] }, true).title, 'No robot inputs yet');
+  assert.equal(M.emptyCopy({ kinds: ['toggle'] }, true).title, 'No toggles from the robot yet');
+  assert.equal(M.emptyCopy({ kinds: ['button', 'toggle', 'number'] }, true).title, 'No inputs from the robot yet');
   assert.match(M.emptyCopy({ kinds: ['button'] }, false).hint, /INIT one first/);
   assert.doesNotMatch(M.emptyCopy({ kinds: ['button'] }, true).hint, /INIT/);
   // Only library calls that exist (Kinetic.button, toggle, number; @KineticTunable).
@@ -312,10 +312,10 @@ test('render: offline, waiting, competition mode, and the empty states', () => {
   assert.match(render(cfg, { ...connected(), topicsListed: false, topics: {} }), /ws-waiting/);
   assert.match(render(cfg, { ...connected(), competitionLocal: true }), /Competition mode is on/);
   const empty = render(cfg, connected({ topics: {} }));
-  assert.match(empty, /No robot buttons yet/);
+  assert.match(empty, /No buttons from the robot yet/);
   assert.match(empty, /ws-empty/);
-  assert.match(render({ kinds: ['number'], topics: null, tunableRoles: ['setpoint'] }, connected({ topics: {} })), /No sliders yet/);
-  assert.match(render({ kinds: ['button', 'toggle'], topics: null }, connected({ topics: {} })), /No robot buttons yet/);
+  assert.match(render({ kinds: ['number'], topics: null, tunableRoles: ['setpoint'] }, connected({ topics: {} })), /No sliders from the robot yet/);
+  assert.match(render({ kinds: ['button', 'toggle'], topics: null }, connected({ topics: {} })), /No buttons from the robot yet/);
 });
 
 test('render: buttons in a grid (40 px targets), a switch with its word, a slider, and a number input', () => {

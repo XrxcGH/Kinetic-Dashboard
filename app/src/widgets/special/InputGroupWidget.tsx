@@ -174,21 +174,21 @@ export function emptyCopy(config: Partial<InputGroupConfig>, opModeSeen: boolean
   // The Setup tab's "Robot buttons" card shows buttons and toggles; §5 names it after the buttons.
   if (buttons && !numbers)
     return {
-      title: 'No robot buttons yet',
+      title: 'No buttons from the robot yet',
       hint: toggles
         ? `Buttons and switches show here when the robot code makes them, like Kinetic.button("Reset heading") or Kinetic.toggle("Slow mode", false).${later}`
         : `Buttons show here when the robot code makes one, like Kinetic.button("Reset heading").${later}`,
     };
   if (toggles && !numbers)
-    return { title: 'No robot toggles yet', hint: `Switches show here when the robot code makes one, like Kinetic.toggle("Slow mode", false).${later}` };
+    return { title: 'No toggles from the robot yet', hint: `Switches show here when the robot code makes one, like Kinetic.toggle("Slow mode", false).${later}` };
   if (!buttons && !toggles)
     return {
-      title: 'No sliders yet',
+      title: 'No sliders from the robot yet',
       hint: sliders
         ? `Sliders show here for Kinetic.number("Arm/Target", 0, 0, 90, 1), or for a constant with @KineticTunable(min = 0, max = 90).${later}`
         : `Sliders show here for Kinetic.number("Arm/Target", 0, 0, 90, 1).${later}`,
     };
-  return { title: 'No robot inputs yet', hint: `Buttons, toggles, and numbers show here when the robot code makes them with Kinetic.button, Kinetic.toggle, or Kinetic.number.${later}` };
+  return { title: 'No inputs from the robot yet', hint: `Buttons, toggles, and numbers show here when the robot code makes them with Kinetic.button, Kinetic.toggle, or Kinetic.number.${later}` };
 }
 
 /**
@@ -471,7 +471,7 @@ function InputGroupWidget({ config }: WidgetProps<InputGroupConfig>) {
   if (!found.length && !listed) return <WidgetState kind="waiting" title="Looking for robot inputs" hint="Connected. Waiting for the robot's list of topics." />;
   if (!rows.length) {
     const copy = emptyCopy(config, opModeSeen);
-    return <WidgetState kind="empty" icon={copy.title === 'No sliders yet' ? 'sliders' : 'list'} title={copy.title} hint={copy.hint} action={null} />;
+    return <WidgetState kind="empty" icon={copy.title === 'No sliders from the robot yet' ? 'sliders' : 'list'} title={copy.title} hint={copy.hint} action={null} />;
   }
   return <InputList rows={rows} connected={connected} listed={listed} />;
 }

@@ -433,7 +433,7 @@ export function megaTagEmptyState(topics: TopicMap): MegaTagEmpty {
   const needs = "This card needs the camera's pose on the field (role visionPose), which the Limelight adapter sends while the camera sees AprilTags.";
   return {
     aimOnly,
-    title: 'No MegaTag pose from the robot',
+    title: 'No MegaTag pose from the robot yet',
     hint: aimOnly
       ? `The robot sends what the camera sees, such as tx and ty, but no camera pose. ${needs} Code that aims from tx and ty alone sends no pose.`
       : `${needs} Start an OpMode that sends it.`,

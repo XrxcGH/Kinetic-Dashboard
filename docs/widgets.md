@@ -172,7 +172,7 @@ The cards on the default **Setup**, **Autonomous**, **TeleOp**, and **Testing** 
 | Offline | **Waiting for the robot**, and "Connect to the robot to see" what the card shows | Connect to the robot. |
 | Looking | **No value yet**: connected, and still looking | Wait a moment. |
 | Not sent yet | For example **The loop time isn't sent yet**: "Many robots send this only while an OpMode runs." | INIT an OpMode, or click **Show me how**. |
-| Not found | What the card needs and why, after an OpMode has run | Click **Show me how**. |
+| Not found | For example **No loop time from the robot yet**, with what the card needs and why, after an OpMode has run | Click **Show me how**. |
 
 **Show me how** opens a dialog with the few lines of Java to add to your OpMode, **Copy**, and **Open the guide** (the part of the [robot API guide](robot-api.md#how-the-default-tabs-find-your-data) for that value). When your robot already sends the value under another name, **Choose topic** in the same dialog picks it. The **Robot status** card's **What's missing?** opens the same dialog as a list: every value the dashboard is still waiting for, each with **Show me how** and a button that goes to its card.
 
