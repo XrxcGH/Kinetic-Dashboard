@@ -368,7 +368,7 @@ The status line on the **Drive Tuning** page says what blocks the robot:
 | **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Update Kinetic in this project** in **Settings > About**), then build and deploy. |
 | **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
 | **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
-| **The simulator is not running its drive robot** | Restart the simulator with `--profile drive` (see **Simulator** in the Kinetic repository's `robot/README.md`). |
+| **This simulator cannot run Drive Tuning** | The simulator that **Start the simulator** runs is a demo robot with no drive tests. Stop it, then run the simulator from Kinetic's source code with `--profile drive` (see [Try it without a robot](getting-started.md#5-try-it-without-a-robot)). |
 
 When the robot is ready, a test still waits for:
 

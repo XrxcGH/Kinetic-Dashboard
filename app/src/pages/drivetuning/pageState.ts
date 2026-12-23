@@ -222,8 +222,8 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
     return gate(
       'simNoDrive',
       'info',
-      'The simulator is not running its drive robot',
-      'The simulator runs drive tests only with its drive robot. Restart the simulator with its drive robot: see Drive Tuning in Help.',
+      'This simulator cannot run Drive Tuning',
+      "The simulator that Kinetic starts is a demo robot with no drive tests. The one that has them needs Kinetic's source code and a JDK: see Drive Tuning in Help.",
     );
   }
   if (f.opModesKnown && !f.driveOpModeListed) {
