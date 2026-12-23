@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import type { TestTarget, TestValueTarget } from '@shared/protocol';
 import { useRobot } from '../robot/store';
-import { markGainChange, testSession, useTestSession } from '../robot/testSession';
+import { markGainChange, testGateReason, testSession, useTestSession } from '../robot/testSession';
 import { notify } from '../components/toast';
 import { NumberInput } from '../components/pickers';
 import { clamp, niceStep, roundSig } from '../lib/num';
@@ -78,6 +78,11 @@ export type GainValueSource =
       gain: string;
       /** The test target kind the robot must accept (default 'mechanism'). */
       testKind?: TestTarget['kind'];
+      /**
+       * The page holds the value and sends it again at each INIT, so a change that the end of the OpMode (Esc, STOP) or a
+       * lost link cuts off still counts as sent.
+       */
+      keep?: boolean;
     };
 
 /** The source of an `id` prop: "topic:<name>" is a topic, anything else a tunable id. */
@@ -109,6 +114,19 @@ function numberOf(v: unknown): number | undefined {
 
 type TestSource = Extract<GainValueSource, { kind: 'test' }>;
 
+/** How long the robot's report that the tuning OpMode ended may take after it refused a command. */
+const TESTS_ENDED_WAIT_MS = 500;
+
+/** Whether the robot stopped taking tests of this kind (its OpMode ended, or the link did). */
+async function testsEnded(kind: TestTarget['kind']): Promise<boolean> {
+  const until = performance.now() + TESTS_ENDED_WAIT_MS;
+  while (!testGateReason(useRobot.getState(), kind)) {
+    if (performance.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return true;
+}
+
 /** Sends a test-session gain: testApply, then testRead to confirm what the robot holds.  Toast and false on failure. */
 async function applyTestGain(src: TestSource, value: number): Promise<boolean> {
   const kind = src.testKind ?? 'mechanism';
@@ -119,6 +137,10 @@ async function applyTestGain(src: TestSource, value: number): Promise<boolean> {
     if (back.error) throw new Error(back.error);
     return true;
   } catch (e) {
+    if (src.keep && (await testsEnded(kind))) {
+      notify(`${src.gain} ${value} is kept. The robot gets it at the next INIT.`, 'info');
+      return true;
+    }
     notify(`Could not set ${src.gain}: ${errorText(e)}`, 'err');
     return false;
   }
