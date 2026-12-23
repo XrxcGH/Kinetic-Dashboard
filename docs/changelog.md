@@ -7,6 +7,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Robot library**: a website open in a laptop's browser can no longer change or delete the autos on the robot, or switch Limelight pipelines. It could while the laptop was on the robot's Wi-Fi. This needs the robot library from this version.
 - **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
 - **Dashboard**: a new install shows a short setup card: **I have robot code**, **I have no code yet**, or **I have no robot**. Its steps check themselves off as you do them.
+- **Auto Builder**: **Send to robot** asks before it changes other autos on the robot, and lists them. It could replace the robot's project file without a word, so autos you did not send drove somewhere else. Files you just sent are no longer marked **Robot copy differs**.
 - **Auto Builder**: **Issues** warns when a mecanum path needs more than the wheels' top speed, such as a fast diagonal.
 - **Update Kinetic in this project**: names the files in com/kinetic that are not part of the new version, and says first that your team's changes to the library are replaced.
 - **Field**: the legend picks a corner that does not hide a name on the field.

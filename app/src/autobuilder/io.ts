@@ -14,6 +14,7 @@
 //   "leave?" prompt without main-process support).
 import {
   AUTO_PROJECT_FILE,
+  autoFileHash,
   AUTO_TOPICS,
   HTTP_ENDPOINTS,
   type KAuto,
@@ -32,7 +33,7 @@ import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { baseName, joinPath } from '../lib/paths';
 import { osWord } from '../lib/platform';
-import { listText } from '../lib/text';
+import { listText, plural } from '../lib/text';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
@@ -51,6 +52,8 @@ import {
   type ImportPlan,
   type ImportSource,
 } from './interop/index';
+import { askSend } from './SendDialog';
+import { reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
 import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
@@ -136,7 +139,9 @@ async function robotFetch(rel: string | null, init?: RequestInit): Promise<Respo
   const timer = window.setTimeout(() => ctrl.abort(), ROBOT_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
+    const r = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
+    // The body is read here, so the time limit also covers a link that drops halfway.
+    res = new Response(await r.arrayBuffer(), r);
   } catch {
     throw new Error(`Could not reach the robot at ${robotAddress()}`);
   } finally {
@@ -165,12 +170,26 @@ export async function robotList(): Promise<RobotAutoList> {
   return v;
 }
 
+/**
+ * Versions of the files that were open here or sent from here this session.  When the robot still has one of them, a
+ * difference is the user's own edit, not someone else's work.
+ */
+const seenVersions = new Set<string>();
+const versionKey = (rel: string, hash: string) => `${hash} ${rel}`;
+useAutoBuilder.subscribe((s, prev) => {
+  if (s.savedHashes === prev.savedHashes) return;
+  for (const [k, hash] of Object.entries(s.savedHashes)) seenVersions.add(versionKey(relOf(k as HistoryKey), hash));
+});
+
 export async function robotRead(rel: string): Promise<string> {
-  return (await robotFetch(rel)).text();
+  const text = await (await robotFetch(rel)).text();
+  seenVersions.add(versionKey(rel, autoFileHash(text)));
+  return text;
 }
 
 export async function robotWrite(rel: string, text: string): Promise<RobotAutoPutResult> {
   const r = await robotFetch(rel, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
+  seenVersions.add(versionKey(rel, autoFileHash(text)));
   return (await r.json()) as RobotAutoPutResult;
 }
 
@@ -527,8 +546,16 @@ export async function refreshRobot(opts: { quiet?: boolean } = {}): Promise<Robo
     return list;
   }
   const keys: HistoryKey[] = ['project', ...(Object.keys(s.files) as FileKey[])];
+  const robotHash = new Map(list.files.map((f) => [f.path, f.hash]));
   const { sync } = compareWithRobot(
-    keys.map((k) => ({ rel: relOf(k), hash: s.savedHashes[k] ?? null })),
+    keys.map((k) => {
+      // Kinetic sends its own formatting, so the robot's copy may match that and not the bytes in the folder; a file that
+      // was never saved has only its current text.
+      const text = (k === 'project' ? s.projectEntry.savedJson : s.files[k]?.savedJson) ?? textOf(k);
+      const hash = text === null ? null : autoFileHash(text);
+      const rel = relOf(k);
+      return { rel, hash: hash !== null && robotHash.get(rel) === hash ? hash : (s.savedHashes[k] ?? null) };
+    }),
     list,
   );
   const map: Partial<Record<HistoryKey, RobotSync>> = {};
@@ -625,6 +652,62 @@ export async function getFromRobot(rel: string): Promise<boolean> {
 
 // ------------------------------------------------------------------------------------------------ send to robot
 
+/**
+ * What sending these files would change on the robot (null = nothing to ask).  `stamp` is the robot's file list; when it
+ * is still `answered`, the user already answered for exactly these files.
+ */
+async function checkRobot(name: string, sending: SendFile[], answered: string | null): Promise<{ review: SendReview | null; stamp: string }> {
+  const { files } = await robotList();
+  const stamp = JSON.stringify([robotAddress(), files.map((f) => [f.path, f.hash])]);
+  if (stamp === answered) return { review: null, stamp };
+  const hashes = new Map(files.map((f) => [f.path, f.hash]));
+  const robotTexts: Record<string, string> = {};
+  // A handful at a time, as in openLocation.
+  const read = async (rels: string[]) => {
+    for (let i = 0; i < rels.length; i += 6)
+      await Promise.all(rels.slice(i, i + 6).map(async (rel) => void (robotTexts[rel] = await (await robotFetch(rel)).text())));
+  };
+  await read(sending.filter((f) => hashes.has(f.rel) && hashes.get(f.rel) !== autoFileHash(f.text)).map((f) => f.rel));
+  if (Object.entries(robotTexts).every(([rel, text]) => sameMeaning(rel, text, sending.find((f) => f.rel === rel)!.text))) return { review: null, stamp };
+  // Something changes: which autos it reaches depends on the robot's other files.
+  const sent = new Set(sending.map((f) => f.rel));
+  await read([...hashes.keys()].filter((rel) => !sent.has(rel)));
+  const seen = (rel: string, text: string) => seenVersions.has(versionKey(rel, autoFileHash(text)));
+  return { review: reviewSend({ name, sending, robotRels: [...hashes.keys()], robotTexts, seen }), stamp };
+}
+
+/**
+ * Asks before a send changes anything the user did not choose to change.  Returns whether the robot keeps its own
+ * project file, or null when the user canceled.  The robot is checked again after an answer, in case it changed.
+ */
+async function confirmSend(name: string, sending: SendFile[]): Promise<{ keepProject: boolean } | null> {
+  let answered: string | null = null;
+  let keepProject = false;
+  for (;;) {
+    let check: Awaited<ReturnType<typeof checkRobot>>;
+    st().setBusy('Checking the robot…');
+    try {
+      check = await checkRobot(name, sending, answered);
+    } catch (e) {
+      st().setBusy(null);
+      const retry = await askConfirm({
+        title: 'Could not check the robot',
+        message: `${errText(e)}. Kinetic reads the robot's files first, so a send does not change other autos without asking. Nothing was sent.`,
+        okLabel: 'Try again',
+      });
+      if (!retry) return null;
+      continue;
+    } finally {
+      st().setBusy(null);
+    }
+    if (!check.review) return { keepProject: keepProject && check.stamp === answered };
+    const pick = await askSend(check.review);
+    if (pick === null) return null;
+    keepProject = pick === 'keep';
+    answered = check.stamp;
+  }
+}
+
 /** Sends the open file and everything it needs (project file, the auto's paths), warning first about problems. */
 export async function sendActiveToRobot(): Promise<boolean> {
   const s = st();
@@ -658,8 +741,20 @@ export async function sendActiveToRobot(): Promise<boolean> {
     });
     if (!ok) return false;
   }
+  // The paths first, then the auto, and the project file last: if the link drops partway, the robot's other autos still
+  // have the project file they were made with.
+  let files = rels
+    .map((rel) => ({ rel, key: relToKey(rel) }))
+    .flatMap(({ rel, key: k }) => {
+      const text = k && textOf(k);
+      return k && text ? [{ rel, key: k, text }] : [];
+    })
+    .reverse();
+  const answer = await confirmSend(e.name, files);
+  if (!answer) return false;
+  if (answer.keepProject) files = files.filter((f) => f.key !== 'project');
   // Save the files being sent first when the location is a folder (folder and robot stay the same).
-  const keys: HistoryKey[] = rels.map((rel) => relToKey(rel)).filter((k): k is HistoryKey => k !== null);
+  const keys = files.map((f) => f.key);
   if (s.location.kind === 'project') {
     const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
     if (unsaved.length) {
@@ -667,17 +762,23 @@ export async function sendActiveToRobot(): Promise<boolean> {
       if (n === null) return false;
     }
   }
-  const sent = await withBusy('Sending to the robot…', 'Could not send to the robot', async () => {
-    for (const k of keys) {
-      const text = textOf(k);
-      if (text === null) continue;
-      const r = await robotWrite(relOf(k), text);
-      if (st().location.kind === 'robot') st().markSaved(k, text, r.hash);
+  let sent = 0;
+  st().setBusy('Sending to the robot…');
+  try {
+    for (const f of files) {
+      const r = await robotWrite(f.rel, f.text);
+      sent++;
+      if (st().location.kind === 'robot') st().markSaved(f.key, f.text, r.hash);
     }
-    return keys.length;
-  });
-  if (sent === null) return false;
-  notify(`Sent ${e.name} to the robot (${sent} files). It loads the next time the auto starts.`, 'ok');
+  } catch (err) {
+    const all = files.map((f) => f.rel);
+    notify(sendStoppedText(errText(err), all.slice(0, sent), all.slice(sent)), 'err', { title: `Could not finish sending ${e.name}`, keep: true });
+    void refreshRobot({ quiet: true });
+    return false;
+  } finally {
+    st().setBusy(null);
+  }
+  notify(`Sent ${e.name} to the robot (${plural(sent, 'file')}).${answer.keepProject ? ' The robot kept its own project file.' : ''} It loads the next time the auto starts.`, 'ok');
   await refreshRobot({ quiet: true });
   return true;
 }
