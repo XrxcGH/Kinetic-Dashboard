@@ -119,7 +119,7 @@ export function oneViewerLine(tools: readonly string[]): string {
 // ------------------------------------------------------------------------------------------------ detections
 
 /**
- * The det/id KineticAdapters writes for a cluster (a group of tags measured as one), not a tag: its NO_DETECTION_ID.
+ * The det/id AprilTagAdapter writes for a cluster (a group of tags measured as one), not a tag: its NO_DETECTION_ID.
  * Undocumented in the library (reported); the Detections card labels it "Cluster".
  */
 export const CLUSTER_DET_ID = -1;

@@ -40,12 +40,12 @@ public class KineticOverlayCompetitionTest {
     @Test
     public void competitionModePublishesAndConvertsNothing() {
         TelemetryPacket p = packet();
-        int conv = KineticAdapters.overlayConversions;
+        int conv = DashboardOverlay.overlayConversions;
         KineticCore.get().setCompetitionVote(KineticCore.VOTE_CODE, true);
         KineticAdapters.ftcDashboardPacket(p);
         KineticAdapters.ftcDashboardPacket(p, "OvComp");
         KineticAdapters.ftcDashboardPacket(p, "OvComp", "pedro");
-        assertEquals(conv, KineticAdapters.overlayConversions);
+        assertEquals(conv, DashboardOverlay.overlayConversions);
         assertNull(KineticCore.get().topics().get("Field/OvComp/Overlay"));
         assertNull(KineticCore.get().topics().get("OvComp/speed"));
     }

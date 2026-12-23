@@ -12,7 +12,7 @@
 // origin), at the tag size of the matching field/tagLayouts.ts entry.  Without a known size, or without the three
 // angles, a center mark and the id are drawn instead.
 //
-// Detection pose frame (the det/ arrays; read from KineticVision.java, KineticAdapters.java, and the sim's SimCamera):
+// Detection pose frame (the det/ arrays; read from KineticVision.java, AprilTagAdapter.java, and the sim's SimCamera):
 // - position in inches.  The simulator (SimCamera) publishes the FTC SDK `ftcPose` axes: x right, y forward (out of the
 //   lens), z up.  KineticAdapters.aprilTags publishes the SDK `rawPose` translation instead: x right, y down, z forward.
 //   KineticVision itself only says "the camera frame you chose".  Both have x to the right; `detectionFrame` tells them
