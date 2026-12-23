@@ -44,6 +44,8 @@ const topic = (name, type = 'double', meta) => ({ name, type, writable: false, .
 const HUB = { name: 'Hub A', type: 'LynxModule', className: 'LynxModule', connection: '' };
 const VALUES = { 'Robot/Battery': 12.9, 'HW/Hub A/inputV': 12.9, 'Field/Robot': [10, 20, 0] };
 
+/** The connection of the last start(). */
+let robot;
 async function start(op) {
   let sock;
   await M.act(async () => {
@@ -57,10 +59,12 @@ async function start(op) {
     sock.deliver({ t: 'values', ts: 1000, v: VALUES });
   });
   await wait(60);
+  robot = sock;
   return sock;
 }
 const goSilent = () =>
   M.act(async () => {
+    robot.send = () => {}; // an answer to a ping would make the robot respond again
     M.contact.silent();
     M.useRobot.setState({ notResponding: true });
   });
