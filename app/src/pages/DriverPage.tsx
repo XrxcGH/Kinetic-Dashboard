@@ -7,11 +7,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
-import { notifyError } from '../components/toast';
 import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
-import { sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { ESC_STOP_EVENT } from '../robot/autoStop';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
@@ -164,10 +163,10 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     setBusy('init');
     try {
       const r = await useRobot.getState().opMode('init', name);
-      if (!r.ok) notifyError(`INIT ${name} failed`, r.error ?? 'the robot refused');
+      if (!r.ok) notifyOpModeFailed('init', r.error ?? '');
       else pushRecent(name);
     } catch (e) {
-      notifyError(`INIT ${name} failed`, e);
+      notifyOpModeFailed('init', e);
     } finally {
       setBusy(null);
     }
@@ -178,9 +177,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     setBusy('start');
     try {
       const r = await useRobot.getState().opMode('start', active ?? selected ?? undefined);
-      if (!r.ok) notifyError('START failed', r.error ?? 'the robot refused');
+      if (!r.ok) notifyOpModeFailed('start', r.error ?? '');
     } catch (e) {
-      notifyError('START failed', e);
+      notifyOpModeFailed('start', e);
     } finally {
       setBusy(null);
     }

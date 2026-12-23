@@ -14,7 +14,7 @@ import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles }
 import { useNotResponding } from '../../robot/reach';
 import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
-import { notify, notifyError } from '../../components/toast';
+import { notifyOpModeFailed } from '../../robot/stopOpMode';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
 import { armPracticeClock, practiceCaption, practiceClockNow, useFollowActive, usePracticeClock, usePracticeClockView } from '../../practice/clockStore';
@@ -391,9 +391,9 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action, action === 'init' ? choice : undefined);
-      if (!r.ok) notify(r.error || `Could not ${action} the OpMode`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action} the OpMode`, e);
+      notifyOpModeFailed(action, e);
     } finally {
       setBusy(null);
     }

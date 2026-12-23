@@ -145,11 +145,13 @@ const OWED_LATE_MS = 30_000;
 let owed: { name: string; ts: number | null; until: number; starts: number; again: number; lost: boolean } | null = null;
 
 /**
- * Takes over the STOP of a timed run that ended without the robot reporting its end: `sentNow` when a STOP just went
- * out (it is sent again only if the run still runs), false when the link is lost (it is sent on the reconnect).
+ * Takes over the STOP of a timed run that ended without the robot reporting its end: `stopSent` when a STOP just went
+ * out (it is sent again only if the run still runs), false when the link is lost (it is sent on the reconnect).  A START
+ * that fails because the link just dropped gets here first, before its page knows: that STOP did not go out.
  */
-export function oweStop(name: string, ts: number | null, sentNow: boolean): void {
+export function oweStop(name: string, ts: number | null, stopSent: boolean): void {
   const now = performance.now();
+  const sentNow = stopSent && linkUp(useRobot.getState());
   owed = { name, ts, until: now + (sentNow ? OWED_START_MS : OWED_LATE_MS), starts, again: sentNow ? now + AUTO_STOP_RESEND_MS : 0, lost: !sentNow };
   tickAutoStop();
 }
@@ -347,6 +349,7 @@ useRobot.subscribe((s, p) => {
       if (owed) owed = { ...owed, again: 0, lost: true };
     } else {
       lostWhileActive = mayBeActive(currentState(p), sentAgo(), unreported > 0);
+      if (owed) owed = { ...owed, until: performance.now() + OWED_LATE_MS }; // its START may still be in the dead link
     }
   }
   if (s.opModeState !== p.opModeState && s.opModeState && !isIdleState(s.opModeState) && s.opModeState.ts !== unreportedAt) unreported = 0;

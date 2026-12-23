@@ -23,11 +23,10 @@ import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
-import { sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { useCompetitionOffKind } from './notConnected';
-import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
 import { LINE_ICONS, LineIcon } from './LineIcon';
@@ -85,10 +84,10 @@ export function useOpModeActions() {
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action, name);
-      if (!r.ok) throw new Error(r.error || 'refused');
-      return true;
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
+      return r.ok;
     } catch (e) {
-      notify(`${action.toUpperCase()} failed: ${errorText(e)}`, 'err');
+      notifyOpModeFailed(action, e);
       return false;
     } finally {
       setBusy('');
@@ -128,7 +127,7 @@ export const OPMODE_NOT_STARTED = 'The robot did not report that the OpMode star
 export const OPMODE_ENDED = 'The OpMode ended.';
 export const OPMODE_STOPPING = 'Stopping.';
 export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Hub.';
-export const OPMODE_START_FAILED = 'START failed, so STOP was sent. Check the robot, then try again.';
+export const OPMODE_START_FAILED = 'The robot did not confirm START. Check the robot, then try again.';
 export const OPMODE_CONNECTION_LOST =
   'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Hub. Kinetic sends STOP again if it reconnects while the OpMode runs.';
 export const TIMED_HOLD_OFF = 'Start in 5 s is off while "Require holding the button" is on.';

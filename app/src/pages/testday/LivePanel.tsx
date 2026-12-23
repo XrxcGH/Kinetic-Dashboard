@@ -5,11 +5,11 @@ import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { notifyOpModeFailed } from '../../robot/stopOpMode';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
-import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { StartIn5, StartIn5Note, TimedAutoHost } from './AutoCountdown';
 
@@ -42,11 +42,10 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
-      const verb = action === 'init' ? 'INIT' : action;
       const r = await useRobot.getState().opMode(action, action === 'init' ? op.name : undefined);
-      if (!r.ok) notify(r.error || `Could not ${verb} ${op.name}`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action === 'init' ? 'INIT' : action} ${op.name}`, e);
+      notifyOpModeFailed(action, e);
     } finally {
       setBusy('');
     }
@@ -108,9 +107,9 @@ export function LivePanel() {
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action);
-      if (!r.ok) notify(r.error || `Could not ${action} the OpMode`, 'err');
+      if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
-      notifyError(`Could not ${action} the OpMode`, e);
+      notifyOpModeFailed(action, e);
     } finally {
       setBusy('');
     }

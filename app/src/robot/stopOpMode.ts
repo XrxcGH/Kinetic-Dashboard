@@ -22,6 +22,16 @@ export function notifyStopFailed(e: unknown): void {
   });
 }
 
+/**
+ * Tells the student that an OpMode command was refused (`e`: the ResultMsg error string) or not answered (a thrown
+ * exception).  Without an answer nobody knows whether it arrived, so that is what the toast says.
+ */
+export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown): void {
+  if (action === 'stop') notifyStopFailed(e);
+  else if (typeof e === 'string') notify(`${action.toUpperCase()} failed: ${e || 'the robot refused'}`, 'err');
+  else notify(`The robot did not confirm ${action.toUpperCase()}: ${e instanceof Error && e.message ? e.message : 'no answer'}`, 'err');
+}
+
 /** Sends STOP.  Never throws: a failure or a missing connection is reported with a toast. */
 export async function sendStop(): Promise<void> {
   const st = useRobot.getState();

@@ -582,6 +582,28 @@ test('a START that left just before the silence and lands after the reconnect: t
   assert.equal(sentOn(last(), 'stop'), 1, 'started from Kinetic after the loss');
 });
 
+test('a START whose STOP went out just before the loss: a late run gets a STOP, one begun late in a long loss does not', async () => {
+  for (const [away, began, want] of [[8000, 100, 1], [120_000, 10_000, 0]]) {
+    connect();
+    last().say(LIST);
+    last().say(op('INIT', clock));
+    await run(3000);
+    M.auto.oweStop(AUTO, null, true); // START got no answer in time: its page sent STOP
+    await run(500);
+    robot.freeze();
+    await run(7000);
+    assert.equal(st().status, 'reconnecting');
+    await run(away);
+    await back(op('RUNNING', clock - began));
+    await run(1000);
+    assert.equal(sentOn(last(), 'stop'), want, `away ${away} ms`);
+    last().say(op('STOPPED', clock));
+    await run(500);
+    st().disconnect();
+    await run(500);
+  }
+});
+
 test('a run of the same name that starts long after the link was lost is not the lost one', async () => {
   connect();
   last().say(LIST);

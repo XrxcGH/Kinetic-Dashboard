@@ -30,6 +30,7 @@ before(async () => {
     `export * as auto from './src/robot/autoStop.ts';`,
     `export { markPracticed } from './src/tuning/runSettings.ts';`,
     `export * as settings from './src/lib/appSettings.ts';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
   ]);
   M = D.M;
   performance.now = () => realNow() * SPEED;
@@ -305,6 +306,53 @@ test('Test Day: STOP can be pressed while START waits for its answer', async () 
     assert.equal(button(page, /^\s*STOP\s*$/).classList.contains('busy'), false);
     pages.pop();
     await page.unmount();
+    await inAct(() => M.useRobot.getState().disconnect());
+  }
+});
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: the link is lost while START is on its way, and START lands after the reconnect: that run gets its STOP`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    for (let i = 0; i < 100 && !starts(sock); i++) await inAct(() => wait(200));
+    assert.equal(starts(sock), 1);
+    sock.silent = true;
+    await inAct(() => wait(1000));
+    await drop(sock);
+    const s2 = await connect(state('INIT', robotNow()));
+    await inAct(() => wait(4000));
+    await deliver(s2, state('RUNNING', robotNow()));
+    await inAct(() => wait(1000));
+    assert.equal(stops(s2).length, 1);
+    await deliver(s2, state('STOPPED', robotNow()));
+  });
+}
+
+async function clearToasts() {
+  for (let i = 0; i < 20 && D.win.document.querySelector('.toast'); i++) {
+    await inAct(() => D.win.document.querySelectorAll('.toast button').forEach((x) => x.click()));
+    await inAct(() => wait(500));
+  }
+}
+
+test('no STOP button says that STOP failed when the link was lost: it may have arrived', async () => {
+  const op = { name: NAME, group: '', flavor: 'AUTONOMOUS' };
+  for (const el of [M.createElement(M.OpModeQuick, { name: NAME }), M.createElement(M.OpModeButtons, { op }), M.createElement(M.LivePanel)]) {
+    const sock = await connect(state('RUNNING', robotNow()));
+    const toasts = await D.mount(M.createElement(M.ToastHost));
+    await clearToasts(); // those of the tests before
+    const page = await D.mount(el);
+    pages.push(toasts, page);
+    await inAct(() => button(page, /^\s*STOP\s*$/).click());
+    await drop(sock);
+    await inAct(() => wait(300));
+    const said = D.win.document.body.textContent;
+    assert.match(said, /The robot did not confirm STOP/);
+    assert.doesNotMatch(said, /STOP failed|Could not stop|could not stop/);
+    for (const x of pages.splice(0)) await x.unmount();
     await inAct(() => M.useRobot.getState().disconnect());
   }
 });
