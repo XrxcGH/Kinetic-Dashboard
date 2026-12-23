@@ -186,7 +186,7 @@ export async function saveNow(silent = true): Promise<boolean> {
     }
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
-      notify(`Could not save the layout to disk (${ipcErrorText(e)}). Kinetic keeps your changes on this laptop and tries again.`, 'warn');
+      notify(`Could not save the layout to disk: ${ipcErrorText(e).replace(/\.$/, '')}. Kinetic keeps your changes on this laptop and tries again.`, 'warn');
     }
     return false;
   }
