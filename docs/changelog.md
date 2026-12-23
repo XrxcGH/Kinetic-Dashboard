@@ -2,6 +2,23 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Layouts**: renaming a dashboard layout, saving it under a new name, or adding one from a file no longer replaces another layout of that name without asking. When Kinetic cannot save your changes, the warning stays and says how to keep them. Deleting a layout whose file is in use says that it could not be deleted.
+- **Number boxes**: card settings no longer store 1,000 as 1 or 2,800 as 2.8. A number Kinetic cannot read keeps the old value and says why, and **Save** waits for it. Update periods, current limits, servo ranges, motor counts, the 3D Field, and the tag map are fixed the same way.
+- **Auto Builder**: **On robot** no longer stays green after the connection ends or after **Send to robot** finds a different copy. Kinetic compares the files again when the page opens and after each connection.
+- **Send to robot**: Kinetic asks first when the robot has autos but no project file, because your project file changes the settings those autos run with. The question can show every auto and every change.
+- **Simulator**: it starts when your user name or the install folder has letters from another language, such as 李明. **Connect to the simulator** brings you back when it runs and Kinetic is not connected to it, and competition mode stops it.
+- **Simulator**: stopping it while an OpMode runs no longer shows the message about a lost robot, and the example paths no longer show the warning that the robot will fall behind.
+- **Drive Tuning** and **Mechanisms** say that the simulator Kinetic starts cannot run their tests, and how to run the one that can.
+- **Setup card**: it no longer comes back after **All set**.
+- **Address box**: after Enter, a click selects the whole address again, and an address such as "http//192.168.43.1" is refused.
+- **Update Kinetic in this project**: the message that names your own files in `com/kinetic` stays until you close it, and a long project path wraps.
+- **3D Field**: typing a scale such as 0.5 for a reversed component keeps its direction.
+- **Keyboard**: the focus returns to the button after a question about sending or saving an auto closes.
+- **Dashboard**: **Not saved** keeps its words in a small window.
+- **Late STOP**: the notice after a reconnect no longer says that the OpMode was "still running", because it can be a new run.
+- **Guides**: the FTC Dashboard and Panels guide builds before joining the robot's Wi-Fi, and the README says where **Start the simulator** is.
 ## 1.9.23
 
 - **Tunables**: a save that the robot refuses or cannot write changes nothing. A later save could write its values too.
