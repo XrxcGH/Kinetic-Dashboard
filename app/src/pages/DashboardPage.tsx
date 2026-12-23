@@ -55,7 +55,7 @@ import {
   widgetTopics,
 } from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
-import { autoTabMode } from '../dashboard/robotEvents';
+import { autoTabMode, waitsForStart } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
@@ -566,11 +566,14 @@ export default function DashboardPage() {
 
   // ---------------------------------------------------------------------------------------- auto switch status
   const wantMode = useRobot(autoTabMode);
+  const inInit = useRobot(waitsForStart);
   const autoTarget = tabs.find((t) => t.mode === wantMode);
   const autoTitle = !autoSwitch
     ? 'Off: tabs change only when you pick one.'
     : pausedKey
       ? 'Paused: you picked a tab by hand. Tabs follow the robot again with Resume, or when the next OpMode starts or stops.'
+      : inInit
+        ? 'On: this tab stays open until the OpMode starts.'
       : wantMode == null
         ? 'On: this tab stays open until the robot reports its OpMode again.'
       : autoTarget

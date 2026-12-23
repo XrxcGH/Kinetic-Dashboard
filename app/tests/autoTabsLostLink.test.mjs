@@ -63,6 +63,8 @@ const report = (opModeState) => M.useRobot.setState({ opModeState });
 const drop = () => M.useRobot.setState({ status: 'connecting', opModeState: null });
 const active = () => M.useLayout.getState().activeTabId;
 
+const init = (o) => ({ ...o, state: 'INIT' });
+
 beforeEach(() => {
   const tabs = [['setup', 'disabled'], ['auto', 'auto'], ['teleop', 'teleop'], ['mine', undefined]];
   M.useRobot.setState({ source: 'live', status: 'connected', opModes: opModes() });
@@ -111,4 +113,35 @@ test('a real stop still opens Setup, and with nothing running a lost link change
   drop();
   assert.equal(active(), 'mine');
   assert.equal(M.autoTabMode(M.useRobot.getState()), 'disabled');
+});
+
+// ------------------------------------------------------------------------------------------------ INIT
+
+test('INIT keeps the tab with START and the auto choices open; START opens the tab of that OpMode', () => {
+  report(IDLE);
+  assert.equal(active(), 'setup');
+  report(init(AUTO));
+  assert.equal(active(), 'setup');
+  assert.equal(M.autoTabMode(M.useRobot.getState()), null);
+  M.useRobot.setState({ opModes: opModes() });
+  assert.equal(active(), 'setup', 'a new OpMode list during INIT');
+  report({ ...AUTO, ts: 5 });
+  assert.equal(active(), 'auto');
+  report(IDLE);
+  assert.equal(active(), 'setup', 'STOP');
+});
+
+test('START leaves a tab picked by hand during INIT, and one that came while the link was lost still counts', () => {
+  report(IDLE);
+  report(init(AUTO));
+  M.selectTab('mine', true, M.currentOpModeKey());
+  report({ ...AUTO, ts: 5 });
+  assert.equal(active(), 'mine');
+  report(IDLE);
+  report(init(DRIVE));
+  drop();
+  assert.equal(active(), 'setup');
+  M.useRobot.setState({ status: 'connected' });
+  report({ ...DRIVE, ts: 9 });
+  assert.equal(active(), 'teleop');
 });
