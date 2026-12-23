@@ -1284,16 +1284,17 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   // The trend keeps the range where a battery lives (11 to 14 V with the default limits), so a sag reads clearly.
   const trendMin = errBelow - 1;
   const trendMax = Math.max(14, warnBelow + 1.4);
-  // The trend draws once it has a history (two samples in its 5 minutes).  The low band shows only when the voltage
+  // The trend draws once it has a sample (it holds the last one before its 5 minutes too).  The low band shows only when the voltage
   // came within 1 V of Low; otherwise a dashed line marks the Low level.
   let trendSamples = 0;
   let trendLow = Infinity;
   const hist = L.trendH > 0 ? getSeries(topic) : undefined;
   if (hist) {
     const from = latestTime() - 300;
-    for (let i = hist.t.length - 1; i >= 0 && hist.t[i] >= from; i--) {
+    for (let i = hist.t.length - 1; i >= 0; i--) {
       trendSamples++;
       if (hist.v[i] < trendLow) trendLow = hist.v[i];
+      if (hist.t[i] < from) break;
     }
   }
   const nearLow = trendLow <= errBelow + 1;
@@ -1325,7 +1326,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
         </div>
         {L.ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={L.labels} inset={1} />}
       </div>
-      {L.trendH > 0 && trendSamples >= 2 && (
+      {L.trendH > 0 && trendSamples > 0 && (
         <TimeChart
           series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
           width={Math.max(10, width)}

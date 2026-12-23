@@ -105,7 +105,7 @@ before(async () => {
     stdin: {
       contents: `
         export { useRobot, contact, linkStats } from ${src('src/robot/store.ts')};
-        export { getSeries, latestTime } from ${src('src/robot/history.ts')};
+        export { endAfter, getSeries, latestTime } from ${src('src/robot/history.ts')};
         export { LINK_LATENCY_KEY } from ${src('src/robot/linkStats.ts')};
         export { useLastOpMode } from ${src('src/robot/lastOpMode.ts')};
         export { sendStop } from ${src('src/robot/stopOpMode.ts')};
@@ -319,6 +319,33 @@ test('a robot that is gone: not responding, then a lost link, then the normal re
   mark();
   await run(8000);
   assert.deepEqual(seen, [], 'the new link starts fresh');
+});
+
+test('graphs know when the link was lost and when a topic went away, live and in a replay', async () => {
+  connect();
+  last().say({ t: 'values', ts: 2000, v: { B: 1 } });
+  robot.freeze();
+  await run(10_000);
+  robot = newRobot();
+  last().open();
+  last().say({ t: 'values', ts: 12_000, v: { A: 1, B: 1 } });
+  assert.deepEqual(M.getSeries('B').t, [2, 12]);
+  assert.equal(M.endAfter(M.getSeries('A'), 0), 2, 'A stood until the last message before the loss');
+  assert.equal(M.endAfter(M.getSeries('A'), 1), null);
+  last().say({ t: 'unannounce', names: ['B'] });
+  assert.equal(M.endAfter(M.getSeries('B'), 1), 12);
+
+  const hello = (ts) => ({ ...HELLO, ts });
+  st().startReplay('Test', [
+    { lt: 0, m: hello(1000) },
+    { lt: 1, m: { t: 'values', ts: 1000, v: { A: 5 } } },
+    { lt: 1000, m: { t: 'values', ts: 2000, v: { B: 5 } } },
+    { lt: 5000, m: hello(6000) },
+    { lt: 5001, m: { t: 'values', ts: 6000, v: { A: 5, B: 5 } } },
+    { lt: 9000, m: { t: 'values', ts: 10_000, v: { B: 6 } } },
+  ]);
+  await run(8000);
+  assert.equal(M.endAfter(M.getSeries('A'), 0), 2);
 });
 
 test('no reconnect when it is turned off: a silent robot ends as disconnected', async () => {

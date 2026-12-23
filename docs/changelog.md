@@ -9,6 +9,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
 - **Updates**: quitting Kinetic no longer installs a downloaded update, so none starts between matches. An update installs only when you choose **Restart and update**; after **Later**, Kinetic asks again the next time it starts.
 - **Drive Tuning**: a sideways push without a measured forward push no longer records a strafe multiplier of 1. It says nothing until both are measured.
+- **Graphs**: a value that stands still is a level line up to now, and a sudden change is a step. A steady battery gave an empty graph, and a new target was drawn as a long ramp. A line stops where the connection was lost.
 
 ## 1.9.16
 

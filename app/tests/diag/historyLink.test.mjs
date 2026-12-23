@@ -5,7 +5,7 @@
 // Run: npm test
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearHistory, getSeries, latestTime, pushSample, shiftSeries } from '../../src/robot/history.ts';
+import { clearHistory, endAfter, endValues, getSeries, latestTime, pushSample, shiftSeries } from '../../src/robot/history.ts';
 import { createLinkStats } from '../../src/robot/linkStats.ts';
 
 beforeEach(() => clearHistory());
@@ -28,6 +28,30 @@ test('a 1 Hz series keeps 10 minutes and is trimmed, never wiped', () => {
   }
   const s = getSeries('slow');
   assert.ok(s.t[0] >= 1500 - 660 && s.t[0] <= 1500 - 600);
+});
+
+test('a value held for longer than the history is kept survives the trim', () => {
+  pushSample('target', 0, 20);
+  pushSample('target', 5, 30);
+  pushSample('target', 900, 80);
+  assert.deepEqual(getSeries('target'), { t: [5, 900], v: [30, 80] }, 'the value held into the kept time stays');
+});
+
+test('endValues: the last value is known up to the newest robot time, once; no sample is added', () => {
+  pushSample('a', 10, 1);
+  pushSample('b', 12, 1);
+  pushSample('$link/latencyMs', 11, 5, false);
+  endValues();
+  endValues();
+  const a = getSeries('a');
+  assert.deepEqual([a.t, a.v, a.ends], [[10], [1], [12]]);
+  assert.equal(endAfter(a, 0), 12);
+  assert.equal(getSeries('$link/latencyMs').ends, undefined);
+  pushSample('a', 20, 2);
+  assert.equal(endAfter(a, 0), 12);
+  assert.equal(endAfter(a, 1), null, 'the new value stands');
+  pushSample('a', 1, 3);
+  assert.equal(getSeries('a').ends, undefined, 'a restarted clock starts over');
 });
 
 test('a robot clock restart moves the right edge back and drops the old clock’s samples', () => {

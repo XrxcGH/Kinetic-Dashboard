@@ -141,13 +141,12 @@ test('render at 3x2: the volts, the word, and the bar with its scale; no trend',
   assert.match(html, /bw-bar-mark err" style="left:[\d.]+%"/);
 });
 
-test('render at 3x3 and 3x4: the trend joins the bar once it has a history (two samples)', () => {
+test('render at 3x3 and 3x4: the trend joins the bar once it has a sample', () => {
   M.clearHistory();
   // No history yet: no trend (an empty chart would show only the low band, a solid red block).
   for (const size of [SIZE_3x3, SIZE_3x4]) assert.doesNotMatch(render(OLD, 12.8, size), /<canvas/);
+  // A steady battery sends one sample, and its line is held from there.
   M.pushSample('Robot/Battery', 1, 12.9);
-  assert.doesNotMatch(render(OLD, 12.8, SIZE_3x3), /<canvas/, 'one sample is not a trend');
-  M.pushSample('Robot/Battery', 2, 12.8);
   for (const size of [SIZE_3x3, SIZE_3x4]) {
     const html = render(OLD, 12.8, size);
     assert.match(html, /class="bw-battery-bar"/);
@@ -161,7 +160,7 @@ test('the trend draws the low band only near Replace; otherwise a dashed line ma
   assert.match(src, /const nearLow = trendLow <= errBelow \+ 1;/);
   assert.match(src, /bands=\{nearLow \? \[\{ from: trendMin, to: errBelow, color: 'var\(--stop-soft\)' \}\] : undefined\}/);
   assert.match(src, /guides=\{nearLow \? undefined : \[\{ value: errBelow, color: 'var\(--stop\)' \}\]\}/);
-  assert.match(src, /\{L\.trendH > 0 && trendSamples >= 2 && \(/);
+  assert.match(src, /\{L\.trendH > 0 && trendSamples > 0 && \(/);
 });
 
 test('Getting low and Low come from BATTERY_WARN and BATTERY_LOW, or the card limits; never color alone', () => {

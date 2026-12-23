@@ -10,7 +10,10 @@ import {
   findSteps,
   stepCycles,
   stepMetrics,
+  knownAt,
+  plotTimes,
 } from '../../src/tuning/stepResponse.ts';
+import { clearHistory, endValues, getSeries, pushSample } from '../../src/robot/history.ts';
 
 const DT = 0.001;
 
@@ -176,4 +179,24 @@ test('a flywheel running in reverse: a dip is a loss of speed, for a negative ta
   assert.equal(back.dips, 1);
   assert.equal(Math.round(back.dipPct), 25);
   assert.deepEqual([back.dipPct, back.dipRecovery], [forward.dipPct, forward.dipRecovery]);
+});
+
+// ------------------------------------------------------------------------------------------------ the response graph
+
+test('the response graph draws a held value level, its change as a step, and nothing across a lost link', () => {
+  clearHistory();
+  for (const [t, v] of [[10, 0], [15, 100], [15.02, 200]]) pushSample('m', t, v);
+  pushSample('other', 16, 1);
+  endValues();
+  pushSample('m', 20, 200);
+  const s = getSeries('m');
+  const drawn = plotTimes(s, 8, 21).map((t) => [t, knownAt(s, t)]);
+  assert.deepEqual(drawn, [[10, 0], [15 - 0.001, 0], [15, 100], [15.02, 200], [16, 200], [16 + 0.001, NaN], [20, 200], [21, 200]]);
+  assert.deepEqual(s.v, [0, 100, 200, 200], 'no sample was added for the statistics');
+});
+
+test('the response graph thins a fast signal and adds nothing to it', () => {
+  clearHistory();
+  for (let i = 0; i < 6000; i++) pushSample('m', i * 0.02, i);
+  assert.equal(plotTimes(getSeries('m'), 0, 119.98).length, 1501);
 });

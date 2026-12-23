@@ -135,7 +135,10 @@ function powerYMax(series: readonly ChartSeries[], windowSec: number): number {
   for (const s of series) {
     const d = getSeries(s.topic);
     if (!d) continue;
-    for (let i = d.t.length - 1; i >= 0 && d.t[i] >= t0; i--) if (d.v[i] > hi) hi = d.v[i];
+    for (let i = d.t.length - 1; i >= 0; i--) {
+      if (d.v[i] > hi) hi = d.v[i];
+      if (d.t[i] < t0) break; // the value held into the window
+    }
   }
   return Math.max(15, hi + 0.5);
 }

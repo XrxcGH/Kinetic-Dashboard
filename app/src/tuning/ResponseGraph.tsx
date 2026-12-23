@@ -25,11 +25,10 @@ import {
 } from '../robot/events';
 import { useInterval, useNow } from '../lib/hooks';
 import { cssVar } from '../lib/theme';
-import { heldAt } from './stepResponse';
+import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
 import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
-import { lowerBound } from '../lib/num';
 import { palette, useStyleVersion } from '../lib/canvas';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import '../components/panelKit.css';
@@ -59,7 +58,13 @@ export interface FeedforwardOverlayProps {
   current?: () => Partial<FeedforwardGains>;
 }
 
-const MAX_POINTS = 1500;
+/** The graph's right edge (robot seconds).  It stops with the robot's data, so no value is drawn past a lost link. */
+function graphNow(): number {
+  const { source, status, notResponding } = useRobot.getState();
+  const heard = source === 'replay' || (status === 'connected' && !notResponding);
+  return heard && robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
+}
+
 
 export function ResponseGraph(p: ResponseGraphProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -186,7 +191,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
       const sp = getSeries(q.setpointTopic);
       const ms = getSeries(q.measTopic);
       const out = q.outputTopic ? getSeries(q.outputTopic) : undefined;
-      const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
+      const now = graphNow();
       const tail = (s: typeof sp) => (s && s.t.length ? `${s.t.length}:${s.t[s.t.length - 1]}` : '0');
       const marks = liveRef.current;
       const key = `${now}|${q.setpointTopic}|${q.measTopic}|${q.outputTopic ?? ''}|${tail(sp)}|${tail(ms)}|${tail(out)}|${q.windowSec}|${q.bandFrac}|${q.bandFloor}|${marks.length}:${marks.length ? marks[marks.length - 1].lt : 0}`;
@@ -195,21 +200,14 @@ export function ResponseGraph(p: ResponseGraphProps) {
       lastKey = key;
       const t0 = now - q.windowSec;
       const base = ms && ms.t.length ? ms : sp;
-      const xs: number[] = [];
-      if (base && base.t.length) {
-        const i0 = Math.max(0, lowerBound(base.t, t0) - 1);
-        const n = base.t.length - i0;
-        const stride = Math.max(1, Math.ceil(n / MAX_POINTS));
-        for (let i = i0; i < base.t.length; i += stride) xs.push(base.t[i]);
-        xs.push(Math.max(now, base.t[base.t.length - 1]));
-      }
+      const xs = base && base.t.length ? plotTimes(base, t0, now) : [];
       const nn = (x: number) => (Number.isFinite(x) ? x : null);
       const cols: (number | null)[][] = [[], [], []];
       const extra = (hasBand ? 2 : 0) + (showErr ? 1 : 0) + (hasOut ? 1 : 0);
       for (let k = 0; k < extra; k++) cols.push([]);
       for (const t of xs) {
-        const s = heldAt(sp, t);
-        const m = heldAt(ms, t);
+        const s = knownAt(sp, t);
+        const m = knownAt(ms, t);
         cols[0].push(t - now);
         cols[1].push(nn(s));
         cols[2].push(nn(m));
@@ -220,11 +218,11 @@ export function ResponseGraph(p: ResponseGraphProps) {
           cols[c++].push(nn(s + b));
         }
         if (showErr) cols[c++].push(nn(m - s));
-        if (hasOut) cols[c++].push(nn(heldAt(out, t)));
+        if (hasOut) cols[c++].push(nn(knownAt(out, t)));
       }
       // marks on the x axis: seconds before now (local and robot clocks advance together)
       if (marks.length) {
-        const localNow = performance.now();
+        const localNow = performance.now() - (robotNowMs() > 0 ? robotNowMs() - now * 1000 : 0);
         const toX = (m: TimedMark) => (m.lt - localNow) / 1000;
         marksRef.current = { marks: marksToPlotMarks(marks, toX), bands: marksToPlotBands(marks, toX, 0) };
       } else marksRef.current = null;
@@ -298,7 +296,7 @@ function fitPlot(u: uPlot, el: HTMLElement) {
 
 /** The window the graph shows now, in robot seconds. */
 function visibleWindow(windowSec: number): { from: number; to: number } {
-  const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
+  const now = graphNow();
   return { from: now - windowSec, to: now };
 }
 

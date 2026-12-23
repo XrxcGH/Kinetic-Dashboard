@@ -281,7 +281,7 @@ function strokePoints(log, color) {
 /** Charts as saved layouts and other widgets draw them (no line options). */
 const LEGACY = [
   {},
-  { series: [{ topic: 'X/value' }, { topic: 'X/target', label: 'Target' }, { topic: 'X/once', color: '#ff0000' }] },
+  { series: [{ topic: 'X/value' }, { topic: 'X/target', label: 'Target' }, { topic: 'X/value', color: '#ff0000' }] },
   { yMin: -5, yMax: 30 },
   { axes: false, grid: false, fill: true, lineWidth: 2 },
   { ghost: true },

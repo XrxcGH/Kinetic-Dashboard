@@ -21,7 +21,7 @@ import type {
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
 import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
-import { clearHistory, getSeries, pushSample, shiftSeries, toNumber } from './history';
+import { clearHistory, endValues, getSeries, pushSample, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
@@ -549,6 +549,8 @@ export const useRobot = create<RobotStore>((set, get) => {
           dataFrom = { port, ts: msg.ts, offset };
         }
         clockOffset = offset;
+        // A new connection, live or in a recording: nothing is known about the values between the last message and now.
+        endValues();
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
         stampLive(LOGS);
@@ -568,6 +570,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'unannounce':
+        endValues(msg.names);
         apply((s) => {
           const topics = { ...s.topics };
           const values = { ...s.values };
