@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.24
 
 - **Layouts**: renaming a dashboard layout, saving it under a new name, or adding one from a file no longer replaces another layout of that name without asking. When Kinetic cannot save your changes, the warning stays and says how to keep them. Changes it does keep now survive a crash. Deleting a layout whose file is in use says that it could not be deleted.
 - **Number boxes**: card settings no longer store 1,000 as 1 or 2,800 as 2.8. A number Kinetic cannot read keeps the old value and says why, and **Save** waits for it. Update periods, current limits, servo ranges, motor counts, the 3D Field, and the tag map are fixed the same way.
