@@ -47,6 +47,7 @@ module.exports = new Proxy({ app }, { get: (t, k) => (k in t ? t[k] : k === '__e
     ],
   });
   M = createRequire(import.meta.url)(bundle);
+  process.env.KINETIC_ROBOT_LIB_DIR = path.join(APP, '..', 'robot');
   server = http.createServer((req, res) => res.end(req.url === '/api/source.zip' ? zip : JSON.stringify(BUILD)));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
 });
@@ -55,6 +56,7 @@ beforeEach(() => {
   fs.mkdirSync(dir);
 });
 after(() => {
+  delete process.env.KINETIC_ROBOT_LIB_DIR;
   server?.close();
   server?.closeAllConnections();
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
@@ -113,4 +115,51 @@ test('no Gradle files to add: no folder with only the sources stays', async () =
   zip = snapshot();
   await assert.rejects(M.downloadSourceAsProject('127.0.0.1', server.address().port, dir, path.join(tmp, 'none'), 0), /is not an FTC project/);
   assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+/** A project whose TeamCode folder holds `files`. */
+function project(files) {
+  fs.mkdirSync(path.join(dir, 'TeamCode'));
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'TeamCode', f), text, 'latin1');
+}
+const inTeamCode = (f) => fs.readFileSync(path.join(dir, 'TeamCode', f), 'latin1');
+
+test('install: a Kotlin build file gets the Kotlin line, once', async () => {
+  project({ 'build.gradle.kts': 'android {\n}\n' });
+  const r = await M.installLib(dir);
+  assert.equal(r.ok, true, r.stderr);
+  assert.match(r.stdout, /Added "apply\(from = "kinetic\.gradle"\)" to TeamCode\/build\.gradle\.kts/);
+  const text = inTeamCode('build.gradle.kts');
+  assert.match(text, /^android \{\n\}\n\n\/\/ Kinetic: .*\napply\(from = "kinetic\.gradle"\)\n$/);
+  assert.equal((await M.projectInfo(dir)).hasKineticGradle, true);
+  assert.match((await M.installLib(dir)).stdout, /TeamCode\/build\.gradle\.kts already applies kinetic\.gradle/);
+  assert.equal(inTeamCode('build.gradle.kts'), text);
+});
+
+test('install: build.gradle keeps its bytes and line ends, also when it is not UTF-8', async () => {
+  const old = '// \xe9quipe\r\nandroid {\r\n}';
+  project({ 'build.gradle': old });
+  const r = await M.installLib(dir);
+  assert.equal(r.ok, true, r.stderr);
+  const text = inTeamCode('build.gradle');
+  assert.ok(text.startsWith(`${old}\r\n\r\n// Kinetic: `), text);
+  assert.ok(text.endsWith("\r\napply from: 'kinetic.gradle'\r\n"));
+});
+
+test('install: a missing or read-only build file is reported before anything is copied', async () => {
+  project({});
+  const none = await M.installLib(dir);
+  assert.equal(none.ok, false);
+  assert.match(none.stderr, /TeamCode has no build\.gradle or build\.gradle\.kts, so nothing was copied\./);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'TeamCode')), []);
+  if (process.getuid?.() === 0) return; // root may write anything
+  const file = path.join(dir, 'TeamCode', 'build.gradle');
+  fs.writeFileSync(file, 'android {}\n');
+  fs.chmodSync(file, 0o444);
+  try {
+    assert.match((await M.installLib(dir)).stderr, /^TeamCode\/build\.gradle is read-only, so nothing was copied\./);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'TeamCode')), ['build.gradle']);
+  } finally {
+    fs.chmodSync(file, 0o644);
+  }
 });

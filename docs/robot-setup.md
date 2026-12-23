@@ -9,7 +9,7 @@ Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-an
 ## The quick way
 
 1. Open Kinetic, go to **Code & Deploy**, and choose your project folder (the one with `TeamCode` and `gradlew`).
-2. Click **Install Kinetic into this project**. It copies the library to `TeamCode/src/main/java/com/kinetic/`, copies `kinetic.gradle` next to `TeamCode/build.gradle`, and adds one line to that file.
+2. Click **Install Kinetic into this project**. It copies the library to `TeamCode/src/main/java/com/kinetic/`, copies `kinetic.gradle` next to `TeamCode/build.gradle`, and adds one line to that file. A project with `TeamCode/build.gradle.kts` (Kotlin) gets the line there. If the build file is missing or cannot be changed, Kinetic says so and copies nothing.
 3. Click **Build & Deploy** (or build and run from Android Studio as usual).
 
 ## By hand
@@ -21,6 +21,8 @@ Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-an
    ```groovy
    apply from: 'kinetic.gradle'
    ```
+
+   In a `TeamCode/build.gradle.kts`, the line is `apply(from = "kinetic.gradle")`.
 
 4. Build and deploy.
 

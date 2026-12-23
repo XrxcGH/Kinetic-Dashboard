@@ -6,6 +6,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
 - **Code & Deploy**: a download of the robot's code that fails leaves no half-filled folder, and a damaged copy is refused with the name of the damaged file.
+- **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
 
 ## 1.9.16
 
