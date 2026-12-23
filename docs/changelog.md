@@ -2,6 +2,20 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Code & Deploy**: **Overview** shows the Kinetic library version in your project, and **Update Kinetic in this project** when it is older than the one this app ships.
+- **Side menu**: every page fits at 1920x1080 and down to 1000x640. The last items were cut off.
+- **Drive card**: a tank drive shows its left and right sides. The card asked for four mecanum wheels.
+- **Flywheels**: a mechanism your code describes as a flywheel is found under any name, in any language.
+- **Dashboard**: the side panel starts closed while **Fit to window** is on, so it no longer covers cards on the first start. Notes about new cards name your mechanism, not always a shooter.
+- **PID tuner**: with nothing chosen, the card reads your robot's mechanism when there is only one.
+- **Auto Builder**: a refused number goes back to the old value. Part of it was kept, such as **50** from a refused **500**.
+- **Number boxes**: a decimal comma works in every box, and an unclear number such as **1,000** is refused, not read as 1.
+- **Help**: search finds pages with all your words, in any order, with the best matches first.
+- **Season rules**: a season pack that names no field warns that the current field stays.
+- **Browser version**: **Settings** shows the Kinetic version, and pages say what needs the desktop app.
+
 ## 1.9.14
 
 - **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
