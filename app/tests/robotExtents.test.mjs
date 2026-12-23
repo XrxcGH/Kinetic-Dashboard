@@ -248,7 +248,7 @@ test('legality: app settings with extents, and a centered meta size as before', 
 
 // ------------------------------------------------------------------------------------------------ drawing call sites
 
-// fieldView.ts and FieldWidget.tsx draw on a DOM canvas and cannot be loaded under node --test (see fieldScene.test.mjs),
+// fieldView.ts and the Field widget's files draw on a DOM canvas and cannot be loaded under node --test (see fieldScene.test.mjs),
 // so their source is read: drawRobot takes its marks from robotMarksAt, and every robot box of the live Field passes
 // the footprint's center with the pose point (not a precomputed box center).
 const { readFileSync } = await import('node:fs');
@@ -264,9 +264,9 @@ test('drawRobot draws the box from robotMarksAt and the dot and arrow from the p
 });
 
 test('the Field widget passes the center with the pose point for every robot box it draws live', () => {
-  const widget = srcText('widgets/special/FieldWidget.tsx');
+  const widget = ['FieldWidget.tsx', 'fieldFrame.ts', 'fieldRobots.ts', 'fieldMarks.ts'].map((f) => srcText(`widgets/special/${f}`)).join('\n');
   const calls = [...widget.matchAll(/draw(?:Robot|TargetPose)\(ctx, v, [^{]*\{([\s\S]*?)\}\);/g)];
-  // the main robot, the other robots, the actual pose (f-pose), the start ghost, the vision ghost, and the target outline
+  // the main robot, the other robots, the actual pose, the start ghost, the vision ghost, and the target outline
   assert.equal(calls.length, 6);
   for (const [, opts] of calls) assert.match(opts, /(^|[\s,])center,/, 'passes center');
   assert.doesNotMatch(widget, /boxAt\(/, 'no precomputed box centers on the live path');

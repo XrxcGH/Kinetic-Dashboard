@@ -282,10 +282,11 @@ test('envelopeDraw.ts stays pure: only type imports and the pure frame helpers',
 // ------------------------------------------------------------------------------------------------ the Field widget
 
 test('the Field widget draws the outline through one drawEnvelopeOutline call, only for a risk, at the live robot', () => {
-  const w = read('widgets/special/FieldWidget.tsx');
+  const w = ['FieldWidget.tsx', 'fieldFrame.ts', 'fieldRobots.ts', 'fieldMarks.ts', 'fieldReadout.ts', 'fieldTopics.ts', 'fieldExport.ts', 'fieldToolList.ts', 'FieldToolChips.tsx', 'FieldFoot.tsx'].map((f) => read(`widgets/special/${f}`)).join('\n');
   assert.equal((w.match(/drawEnvelopeOutline\(/g) ?? []).length, 1);
   assert.match(w, /import \{ drawEnvelopeOutline \} from '\.\.\/\.\.\/field\/envelopeDraw';/);
-  assert.match(w, /const env = projectRef\.current\?\.envelope;\n\s+if \(env\?\.status === 'risk'\)\n\s+drawEnvelopeOutline\(/);
+  assert.match(w, /const env = project\?\.envelope;\n\s+if \(env\?\.status === 'risk'\)\n\s+drawEnvelopeOutline\(/);
+  assert.match(w, /project: projectRef\.current,/, 'the open project');
   const call = w.slice(w.indexOf('drawEnvelopeOutline(\n'));
   assert.match(call, /\{ x: sh\.x, y: sh\.y, headingRad: sh\.h, frame: 'pedro', fieldSizeIn: S, robot: \{ w: rs\.w, l: rs\.l \}, center, sides: env\.sides/);
   assert.match(call, /colors: \{ line: P\.warn, fill: P\.panel, glyph: P\.text \}/, 'theme colors: --text on --panel for the words');

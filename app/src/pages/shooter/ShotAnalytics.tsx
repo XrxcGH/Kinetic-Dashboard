@@ -25,7 +25,7 @@ import { heatBins, heatOps, type HeatShot } from '../../practice/shotHeat';
 import { combineCycles, cycleLaunches, detectCycles, fmt, teleopWindow, DEFAULT_BURST_GAP_S, DRILL_BREAK_S, type Cycles, type RobotLaunchStep, type Spread } from '../../practice/value';
 import { possessionLimit } from '../../practice/robotEvents';
 import { useRobotReports } from '../../practice/RobotEventChips';
-import type { FieldLayer } from '../../widgets/special/FieldWidget';
+import type { FieldLayer } from '../../widgets/special/fieldFrame';
 import { normalizeShots, SHOT_SESSION_KEY, statShots, type SessionShot } from './ShotSession';
 import '../../components/panelKit.css';
 import './shooter.css';

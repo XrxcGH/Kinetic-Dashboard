@@ -15,7 +15,7 @@ const src = (rel) => readFileSync(join(here, '..', 'src', rel), 'utf8').replace(
 const VIEW = src('field/fieldView.ts');
 const ROUTE = src('field/routeDraw.ts');
 const SCENE = src('field/fieldScene.ts');
-const WIDGET = src('widgets/special/FieldWidget.tsx');
+const WIDGET = ['FieldWidget.tsx', 'fieldFrame.ts', 'fieldRobots.ts', 'fieldMarks.ts', 'fieldReadout.ts', 'fieldTopics.ts'].map((f) => src(`widgets/special/${f}`)).join('\n');
 const EDITOR = ['editorController', 'editLayers', 'keepOutLayer', 'pathLayer', 'autoLayer', 'draftLayer', 'hudLayer'].map((f) => src(`autobuilder/canvas/${f}.ts`)).join('\n');
 const count = (text, s) => text.split(s).length - 1;
 
@@ -92,7 +92,7 @@ test('FieldView draws its static layers through drawFieldScene, with the documen
   assert.equal(count(WIDGET.replace(/^import .*$/gm, '').replace(/^\s*\/\/.*$/gm, ''), 'SERIES_COLORS'), 1);
   // every robot gets the palette
   const robots = [...WIDGET.matchAll(/drawRobot\(ctx, v, [^{]*\{([^}]*)\}/g)].map((m) => m[1]);
-  // the start ghost, the actual pose (f-pose), the other robots, the main robot, and the vision ghost
+  // the start ghost, the actual pose, the other robots, the main robot, and the vision ghost
   assert.equal(robots.length, 5, 'five drawRobot calls');
   for (const r of robots) assert.match(r, /(^|[\s,])P,/);
   // the stretched-drawing fix stays: measure and redraw in a layout effect and from a ResizeObserver

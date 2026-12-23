@@ -45,10 +45,12 @@ test('C2: the Field card asks only before it replaces its reference, then reads 
   assert.equal((fn.match(/askConfirm\(/g) ?? []).length, 1, 'no other dialog: the first Zero here sets it at once');
   assert.ok(fn.indexOf('const pose = posed();') > ask, 'the pose is read after OK');
   assert.ok(fn.indexOf('setConfig({ reference:') > ask);
-  assert.match(tsx, /label: 'Zero here',/);
-  assert.match(tsx, /onClick: \(\) => void zeroHere\(\),/);
+  assert.match(tsx, /fieldToolList\(\{\n[\s\S]*?\n {4}zeroHere,\n[\s\S]*?\n {2}\}\);/);
+  const tools = read('src/widgets/special/fieldToolList.ts');
+  assert.match(tools, /label: 'Zero here',/);
+  assert.match(tools, /onClick: \(\) => void zeroHere\(\),/);
   // Clear ref forgets it at once (nothing to undo is lost: the robot is not touched).
-  assert.match(tsx, /key: 'clearRef'/);
+  assert.match(tools, /key: 'clearRef'/);
 });
 
 test('C2, C3: the Odometry card says Zero here, asks the same question, and keeps its saved config', () => {

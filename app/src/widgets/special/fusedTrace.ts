@@ -1,6 +1,6 @@
 // The fused pose trace of the Field widget: a pose estimator's output (role fusedPose,
 // fallback "Field/Fused") drawn as its own labeled trace and marker beside the robots, never as the main pose while an
-// odometry pose exists.  Pure (relative .ts imports only), so node --test loads it; FieldWidget.tsx draws what it returns.
+// odometry pose exists.  Pure (relative .ts imports only), so node --test loads it; fieldRobots.ts draws what it returns.
 import type { TopicInfo } from '@shared/protocol';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, resolveFusedPoseTopics, type FieldFrame } from '../../field/routePlan.ts';
 import { deg, fx, numArray, wrapDeg } from '../../lib/num.ts';

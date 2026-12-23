@@ -142,13 +142,13 @@ test('the 2D field: the estimate drawn see-through and dashed, the actual pose s
   assert.match(view, /estimate\?: boolean;/);
   assert.match(view, /if \(st\.estimate\) ctx\.globalAlpha = base \* ESTIMATE_OPACITY;/);
   assert.match(view, /ctx\.setLineDash\(st\.dash \?\? \(ESTIMATE_DASH as number\[\]\)\)/);
-  const w = read('src/widgets/special/FieldWidget.tsx');
+  const w = ['FieldWidget.tsx', 'fieldRobots.ts', 'fieldReadout.ts', 'FieldFoot.tsx'].map((f) => read(`src/widgets/special/${f}`)).join('\n');
   assert.match(w, /const posePair = fieldPosePair\(poseTopics, truthTopic\);/);
   assert.match(w, /if \(pair\?\.truth === name\) \{/);
   assert.equal((w.match(/\bestimate,\n/g) || []).length + (w.match(/center, estimate, label/g) || []).length, 2, 'the main robot and any other pose take the estimate look');
   assert.match(w, /info\.push\(\{ text: estimateErrorText\(err\), color: P\.text \}\)/, 'the info box');
   assert.match(w, /if \(pairError\) full\.push\(pairError\);/, 'the accessible name');
-  assert.match(w, /<PoseLegend items=\{actualEstimateLegend\(posePair\.truth, posePair\.estimate, pairLegend\.measured \|\| undefined\)\} error=\{pairLegend\.error\} \/>/, 'under the field');
+  assert.match(w, /<PoseLegend items=\{actualEstimateLegend\(posePair\.truth, posePair\.estimate, readout\.pair\.measured \|\| undefined\)\} error=\{readout\.pair\.error\} \/>/, 'under the field');
 });
 
 // ------------------------------------------------------------------------------------------------ 3D
