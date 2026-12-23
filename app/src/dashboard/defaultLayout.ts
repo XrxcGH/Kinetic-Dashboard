@@ -665,6 +665,7 @@ export function adaptLayoutToRobot() {
     notify(shortcutLabel(`The dashboard now has cards for this robot's ${nouns}${where}. Ctrl+Z undoes it.`), 'ok', {
       title: 'Cards added',
       timeoutMs: 8000,
+      page: useNav.getState().page === 'dashboard' ? 'dashboard' : undefined,
       action: elsewhere
         ? {
             label: 'Show',
@@ -699,6 +700,7 @@ function offerCards(layout: DashboardLayout, fresh: FeatureSet, all: FeatureSet)
   if (!count) return false;
   notify(`This robot sends data for its ${nouns}. Add ${count === 1 ? 'a card' : `${count} cards`} for ${count === 1 ? 'it' : 'them'} to free space on your tabs?`, 'info', {
     title: 'Cards for this robot',
+    page: useNav.getState().page === 'dashboard' ? 'dashboard' : undefined,
     action: {
       label: count === 1 ? 'Add card' : 'Add cards',
       // An explicit yes: it adds the cards even when the layout is locked (the lock only stops accidental changes).

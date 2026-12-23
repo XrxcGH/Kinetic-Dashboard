@@ -13,7 +13,7 @@
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
-Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it.
+Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first. It keeps trying until you press **Stop trying**.
 
 ## Kinetic does not connect over USB
 

@@ -168,7 +168,8 @@ function CellInput({ letter, label, min, disabled, value, onChange }: CellInputP
   );
 }
 
-export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: string; widgetId: string; onClose(): void }) {
+/** `onCancel` (default onClose) runs when the dialog closes without Save: Cancel, Escape, the X, or a click outside. */
+export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClose }: { tabId: string; widgetId: string; onClose(): void; onCancel?(): void }) {
   const inst = useLayout((s) => findWidget(s.layout.tabs.find((t) => t.id === tabId), widgetId));
   const parentId = useLayout((s) => s.layout.tabs.find((t) => t.id === tabId)?.widgets.find((w) => w.children?.some((c) => c.id === widgetId))?.id);
   // The saved config and binds when the dialog opened, and what each automatic key resolved to (kept current by Show
@@ -294,11 +295,11 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
           </span>
         </>
       }
-      onClose={onClose}
+      onClose={onCancel}
       width={620}
       actions={
         <>
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={onCancel}>
             Cancel
           </button>
           <button className="btn primary" onClick={save}>

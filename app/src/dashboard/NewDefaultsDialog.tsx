@@ -92,7 +92,7 @@ export function NewDefaultsOffer({ onReset }: { onReset(): Promise<void> }) {
           ? "Kinetic's default tabs have a new arrangement: fewer, larger cards on one grid that scales to fit the window. Your tabs stay as they are."
           : "Kinetic has new Setup, Autonomous, TeleOp, and Testing tabs that find your robot's data by themselves. Your tabs stay as they are.",
         'info',
-        { title: 'New default tabs', action: { label: 'See them…', onClick: () => showDialog(gen) } },
+        { title: 'New default tabs', page: 'dashboard', action: { label: 'See them…', onClick: () => showDialog(gen) } },
       );
     }, OFFER_DELAY_MS);
     return () => window.clearTimeout(timer);

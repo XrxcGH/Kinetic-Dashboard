@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
+import { useUnreachable } from '../../robot/reach';
 import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
@@ -92,6 +93,7 @@ export function LiveValues({ phrases }: { phrases: string[] }) {
 /** Right side: robot status, the active OpMode with START / STOP, and the telemetry screen. */
 export function LivePanel() {
   const status = useRobot((s) => s.status);
+  const unreachable = useUnreachable();
   const state = useRobot((s) => s.opModeState);
   const tel = useRobot((s) => s.telemetry);
   const battery = useBatteryStatus();
@@ -117,7 +119,7 @@ export function LivePanel() {
         <span className="spacer" />
         <span className={`badge ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'off'}`} role="status">
           <span className={`dot ${status === 'connected' ? 'ok' : isConnecting(status) ? 'warn' : 'err'}`} />
-          {status === 'connected' ? 'Connected' : isConnecting(status) ? 'Connecting…' : 'Not connected'}
+          {status === 'connected' ? 'Connected' : isConnecting(status) ? (unreachable ? "Can't reach the robot" : 'Connecting…') : 'Not connected'}
         </span>
         {battery && (
           // The app's one battery level (the status bar and the Battery card agree); while an OpMode runs, a neutral
