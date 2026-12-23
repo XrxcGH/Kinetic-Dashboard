@@ -130,18 +130,10 @@ export function TemplateSummary({ info, onNew }: { info: TemplateInfo | null; on
     <>
       <p className="np-lead">A ready-to-build FTC project with your team number and robot name set, and the {PRODUCT} robot library in it.</p>
       {info && !available && <Callout kind="info">{TEMPLATE_MISSING_TEXT}</Callout>}
-      {available && (info.version || info.kineticVersion) && (
+      {available && info.version && (
         <dl className="cd-kv">
           <dt>Template</dt>
           <dd>{[info.name || 'Starter template', info.version].filter(Boolean).join(' ')}</dd>
-          {info.kineticVersion && (
-            <>
-              <dt>Made for</dt>
-              <dd>
-                {PRODUCT} {info.kineticVersion}
-              </dd>
-            </>
-          )}
         </dl>
       )}
       <div className="cd-actions">

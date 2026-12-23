@@ -2,6 +2,7 @@
 // then the steps of the one picked.  Each step reads the app's real state, so it is done whether it was done from here or
 // not.  lib/firstRun.ts decides who sees it.  Desktop app only: every step needs the laptop's files or programs.
 import { useEffect, useRef, useState } from 'react';
+import type { ProjectInfo } from '@shared/ipc';
 import { DashIcon } from './icons';
 import { dashTabId } from './TabBar';
 import { useLayout } from './layoutStore';
@@ -26,30 +27,31 @@ const DONE_TEXT: Record<FirstRunChoice, string> = {
   simulator: 'On Drive Station, pick an OpMode, then press INIT and START.',
 };
 
-/** Whether the chosen project has the Kinetic library (read when the Dashboard opens and when the folder changes). */
-function useHasLibrary(dir: string): boolean {
-  const [found, setFound] = useState<string | null>(null);
+/** What the chosen folder is (read when the Dashboard opens and when the folder changes); null until it is read. */
+function useProjectInfo(dir: string): ProjectInfo | null {
+  const [found, setFound] = useState<{ dir: string; info: ProjectInfo } | null>(null);
   useEffect(() => {
     if (!dir) return;
     let live = true;
     native.project.info(dir).then(
-      (i) => live && setFound(i.hasKinetic ? dir : null),
+      (info) => live && setFound({ dir, info }),
       () => live && setFound(null),
     );
     return () => {
       live = false;
     };
   }, [dir]);
-  return !!dir && found === dir;
+  return dir && found?.dir === dir ? found.info : null;
 }
 
 function useSetupFacts(): SetupFacts {
   const [dir] = useProjectDir();
-  const library = useHasLibrary(dir);
+  const info = useProjectInfo(dir);
   const connected = useRobot((s) => s.status === 'connected' && s.source !== 'replay' && !!s.hello);
   const isSim = useRobot((s) => !!s.hello?.robot.sim);
   const simRunning = useSimulator((s) => s.state === 'running');
-  return { project: !!dir, library, robot: connected && !isSim, simRunning, sim: connected && isSim };
+  const project = !!info?.isFtcProject;
+  return { project, wrongFolder: !!info && !project, library: project && !!info?.hasKinetic, robot: connected && !isSim, simRunning, sim: connected && isSim };
 }
 
 /** Code & Deploy, on the Project card's tab for the step. */

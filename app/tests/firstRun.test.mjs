@@ -30,6 +30,15 @@ test('steps: robot code', () => {
   assert.deepEqual(done('code', { robot: true }), [true, true, true]);
 });
 
+test('a folder that is not an FTC project does not count, and the step says what to look for', () => {
+  const [step] = setupSteps('code', { ...none, wrongFolder: true });
+  assert.equal(step.done, false);
+  assert.match(step.label, /not an FTC project/);
+  assert.doesNotMatch(setupSteps('code', none)[0].label, /not an FTC project/);
+  const card = fs.readFileSync(path.join(import.meta.dirname, '../src/dashboard/FirstRunCard.tsx'), 'utf8');
+  assert.match(card, /isFtcProject/, 'the card asks whether the folder is an FTC project');
+});
+
 test('steps: template and simulator', () => {
   // A folder without the library is not a project made from the template.
   assert.deepEqual(done('template', { project: true }), [false, false]);
