@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.20
 
 - **Dashboard**: text on the cards stays readable in a small window and at 125% or 150% display scaling. **Fit to window** shrank it to as little as 5 px. Now values and labels stay at 12 px or more and small notes at 11 px or more. When the cards do not fit, those past the right edge show below the others, and the page scrolls down. Your saved layout does not change.
 - **UI scale**: a larger one now makes the Dashboard's cards larger. It made them smaller.
