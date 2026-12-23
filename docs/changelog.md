@@ -4,6 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Laptop gamepad**: when the robot has a library older than 1.9.14, Kinetic says that it can keep driving after the connection ends, what to do, and how to update. The message stays until you close it. Updating only the app does not fix this: update the robot library too.
 - **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
 - **Code & Deploy**: a download of the robot's code that fails leaves no half-filled folder, and a damaged copy is refused with the name of the damaged file.
 - **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
@@ -30,6 +31,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Logs**: the plot of a recording draws a value level until it changes, as the **Dashboard** graphs do, up to the end of the recording. It drew a slanted line between two values. Exported files are the same as before.
 - **Tuning graphs**: each time under the graph shows once, as **-2 s** and **Now**. A short graph showed the same second twice.
 - **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
+- **Opening files**: Kinetic never starts a program from a file it opens for you, also when the name ends in a dot or a space, or when a link points to one.
+- **Messages**: an error or a warning with a button stays until you close it or use its button. Some closed after 5 to 15 s. A new message no longer pushes one out for good, and the same one shows once.
 
 ## 1.9.16
 

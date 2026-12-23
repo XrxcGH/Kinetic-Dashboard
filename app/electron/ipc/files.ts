@@ -282,14 +282,18 @@ export const fileHandlers = {
     await shell.openExternal(u);
   },
   'shell.openPath': async (p) => {
-    const file = absPath(p, 'path');
+    const windows = process.platform === 'win32';
+    // Windows drops dots and spaces at the end of a name: "a.exe." opens a.exe.
+    const file = windows ? absPath(p, 'path').replace(/[. ]+[\\/]*$/, '') : absPath(p, 'path');
     // openPath launches a program or script with its Windows handler; the renderer never asks for one, so a request
     // for one (a doc link from a cloned repo) is refused here as a backstop.  Its error string is the return value.  A
     // folder only opens in the file manager, so one named like a script (a cloned repo called ftc-scout.js) is fine.
-    // Only a name like a script is looked at, and only on a local drive: a stat of \\host\share connects to that host
-    // and sends the user's NTLM credentials.
-    if (RUNNABLE_EXT.test(file)) {
-      const st = isLocalDrivePath(file) ? await fsp.stat(file).catch(() => null) : null;
+    // A link is followed only on a local drive: a stat of \\host\share connects to that host and sends the user's NTLM
+    // credentials.
+    const real = isLocalDrivePath(file) ? ((await resolveLocalPath(file)) ?? (await fsp.readlink(file).catch(() => null))) : null;
+    const stream = windows && path.basename(file).includes(':'); // "a.txt:b.exe" is a second file inside a.txt
+    if (stream || [file, real ?? ''].some((f) => RUNNABLE_EXT.test(path.basename(f)))) {
+      const st = real && isLocalDrivePath(real) ? await fsp.stat(real).catch(() => null) : null;
       if (!st?.isDirectory()) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
     }
     return shell.openPath(file);

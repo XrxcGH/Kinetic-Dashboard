@@ -39,6 +39,8 @@ After you update Kinetic, update the copy of the library in your robot code too:
 2. When the project's copy is older, click **Update Kinetic in this project**. It asks first, then copies the new library in. The same button is on **Code & Deploy**, in the **Overview** tab of the **Project** card.
 3. Click **Build & Deploy** on **Code & Deploy**. The robot keeps the old library until you deploy.
 
+When a connected robot has a library older than 1.9.14, Kinetic says why to update: the robot can keep driving after the [laptop gamepad](drive-station.md#laptop-gamepad) loses its connection. The message comes back each time that robot connects, until you close it with **×**.
+
 If you added the library by hand, you can also replace `TeamCode/src/main/java/com/kinetic` with the new `robot/src/com/kinetic`, then build and deploy.
 
 ## What the laptop needs to build and deploy

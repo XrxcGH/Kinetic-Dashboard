@@ -132,7 +132,7 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 
 The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic of the same mechanism clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). When part of a card scrolls and has more below, that part fades at its bottom edge while the layout is locked, and the card says **More below: make the card taller** while it is unlocked. A long list, such as the log or **Tunables**, just scrolls. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
-Messages close by themselves: most after a few seconds, and one with a button after 15 s. Errors, warnings with a button, and **Undo** stay until you close them. Dashboard tips close when you leave the Dashboard.
+Messages close by themselves: most within 5 s, an error after 12 s, and one with a button after 15 s. An error or a warning with a button, **Undo**, and a message about **STOP** or unsaved work stay until you close them or use the button. At most four messages show at once (two in a short window). An error or a warning that stays and has no room comes back when another message closes. Dashboard tips close when you leave the Dashboard.
 
 ### Locked layout
 

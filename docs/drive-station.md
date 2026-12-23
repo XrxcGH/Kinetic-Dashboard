@@ -23,6 +23,8 @@ Drive or press buttons without the Xbox controller in your hands, or with a seco
 
 Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The robot uses the laptop gamepad while Kinetic keeps sending it; it lets go 0.5 s after Kinetic stops (when you disable it, leave the page, or the laptop loses the connection). If the robot library is older than 1.9.14 and its Kinetic server stops while the laptop gamepad is on, the robot can keep the last stick position: press **STOP** on the Driver Station. It turns off when the robot stops responding; turn it on again yourself.
 
+With a robot library older than 1.9.14, the robot can keep driving on the last stick position when Kinetic stops on the robot while you drive, for example because someone turns on competition mode. On the laptop you only see that the connection ended. A message says so when such a robot connects, and so does a note beside the gamepad and on **Controllers**. [Update the library](robot-setup.md#update-the-library), and until then press **STOP** on the Driver Station if the connection drops while you drive with the laptop gamepad.
+
 > A real Driver Station gamepad that moves overrides the laptop gamepad. Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
 
 Use it for menus at INIT (for example, an autonomous menu that picks the alliance with the D-pad) and for slow, careful tests. Keep a person at the Driver Station.

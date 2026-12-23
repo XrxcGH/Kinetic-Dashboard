@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { useRobot } from '../../../robot/store';
+import { holdsLastValues, lastValuesText } from '../../../robot/competition';
 import { OFF_NOT_RESPONDING } from '../../../robot/opMode';
 import { useNotResponding } from '../../../robot/reach';
 import { setKeyboardDriving } from '../../../robot/drivingStore';
@@ -33,6 +34,7 @@ export function GamepadPanel() {
   const quiet = useNotResponding();
   const featureOn = useRobot((s) => s.hello?.features.gamepad);
   const gpStatus = useRobot((s) => s.gamepadStatus);
+  const oldLibrary = useRobot((s) => holdsLastValues(s.hello));
 
   const [source, setSourceState] = useState<GamepadSource>(() => {
     const v = readLS('kinetic.driver.gpSource');
@@ -390,6 +392,12 @@ export function GamepadPanel() {
             <div className={`ds-pad-note ${featureOn === false && connected ? 'err' : ''}`}>
               <PadIcon d={IC_INFO} />
               <span>{enableWhy}</span>
+            </div>
+          )}
+          {connected && oldLibrary && (
+            <div className="ds-pad-note">
+              <PadIcon d={IC_INFO} />
+              <span>{lastValuesText(oldLibrary)} Update the robot library.</span>
             </div>
           )}
 

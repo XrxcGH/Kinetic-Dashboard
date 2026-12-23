@@ -4,7 +4,7 @@
 // (pages/settings/CompetitionCard.tsx) and the banner (shell/CompetitionBanner.tsx) call these.  turnOnCompetitionMode
 // is the whole "turn it on" step with its question and its answer, shared by Settings, the Robot menu, and the
 // Controllers page.
-import { COMPETITION_OPMODE, COMPETITION_SETTING_KEY } from '@shared/protocol';
+import { COMPETITION_OPMODE, COMPETITION_SETTING_KEY, type HelloMsg } from '@shared/protocol';
 import { compareVersions, extractVersion } from '@shared/semver';
 import { askConfirm } from '../components/Modal';
 import { notify } from '../components/toast';
@@ -16,6 +16,16 @@ import { holdOffGamepads, rememberCompetitionHost, useRobot } from './store';
 const RELEASES_ITSELF = '1.9.14';
 /** How long the robot has to confirm that it let go of the laptop gamepads. */
 const RELEASE_WAIT_MS = 1000;
+
+/** The robot's library version when it is one that can keep the laptop gamepad's last values; null for a newer one or a simulator. */
+export function holdsLastValues(hello: HelloMsg | null): string | null {
+  const library = extractVersion(hello?.server);
+  if (!library || hello?.robot?.sim || hello?.features?.gamepad === false) return null;
+  return compareVersions(library, RELEASES_ITSELF) < 0 ? library : null;
+}
+
+export const lastValuesText = (library: string) =>
+  `This robot has Kinetic library ${library}. If the connection ends while you drive with the laptop gamepad, the robot can keep driving: press STOP on the Driver Station.`;
 
 /** Reads the saved setting (waits for the settings file) and mirrors it in the store.  Call before the first connect(). */
 export async function loadCompetitionSetting(): Promise<boolean> {
