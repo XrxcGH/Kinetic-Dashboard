@@ -342,6 +342,23 @@
 .sp-note.go {
   color: var(--go, #7cc69a);
 }
+/* Old values: the line that says so (LastValues.tsx), and the values, gray and muted. */
+.last-values {
+  align-items: center;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.is-old {
+  filter: grayscale(1);
+}
+.is-old .mono,
+.is-old .num-big,
+.is-old .kv1 b,
+.is-old .sp-stat .v,
+.is-old.sp-stats .sp-stat .v {
+  color: var(--muted);
+}
 
 /* banner */
 .sp-banner {
@@ -431,15 +448,15 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  min-width: 30px;
+  height: var(--chip, 30px);
+  min-width: var(--chip, 30px);
   padding: 0 11px 0 9px;
   border-radius: var(--radius-sm, 8px);
   border: 1px solid var(--border, #3b2f58);
   background: var(--panel-2, #281f40);
   color: var(--text, #f5f1fb);
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: calc(var(--chip, 30px) * 5 / 12);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -451,6 +468,8 @@
     transform var(--dur-fast, 120ms) var(--ease, ease-out);
 }
 .sp-tool .sp-icon {
+  width: calc(var(--chip, 30px) / 2);
+  height: calc(var(--chip, 30px) / 2);
   color: var(--accent, #b79ce0);
 }
 .sp-tool-note {
@@ -478,7 +497,7 @@
 }
 .sp-tool.icon-only {
   padding: 0;
-  width: 30px;
+  width: var(--chip, 30px);
 }
 .sp-tools.rail .sp-tool:not(.icon-only) {
   justify-content: flex-start;

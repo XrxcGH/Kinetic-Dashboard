@@ -144,7 +144,7 @@ A locked layout is for driving: it shows values and the buttons that act on the 
 - Setup helpers on the cards, such as **Choose topic**, **Show me how**, and **What's missing?**.
 - Explanatory hints: an empty card, or one with no topic yet, shows its icon and a short title. A card that is offline, waiting, or missing data keeps its hint, since it says what to do.
 
-**Unlock**, **Fit to window**, and the **Field** card's tools (when its **Tools** setting is **Edit button** or **Always**) still work.
+**Unlock**, **Fit to window**, and the **Field** card's tools (when its **Tools** setting is **Tools button** or **Always**) still work.
 
 ### Fit to window
 
