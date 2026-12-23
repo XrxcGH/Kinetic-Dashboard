@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.20
 
 - **App**: Kinetic runs on Electron 45 (Chromium 156), which gets security fixes. The version before was out of support.
 - **Mac**: Kinetic now needs macOS 13 Ventura or later; it was macOS 11. On macOS 11 or 12, Kinetic stays on the version it has and offers no update. Windows still needs Windows 10 or later.
