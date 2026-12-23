@@ -6,6 +6,9 @@ import org.junit.Test;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -92,18 +95,46 @@ public class ConnectionLogTest {
 
     @Test
     public void shortConnectionsAreSummedUpAtMostOncePerMinute() {
-        long start = System.currentTimeMillis();
+        long start = KineticCore.monoMs();
         for (int i = 1; i <= 3; i++) connect(i).close();
         core.connections.connectionLogTick(start + 1000);
         assertEquals("a short connection writes no line of its own", Collections.<String>emptyList(), dashboardLines());
-        core.connections.connectionLogTick(System.currentTimeMillis() + ClientConnections.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(KineticCore.monoMs() + ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals(Collections.singletonList("info Dashboard: 3 short connections (under 2 s) in the last minute"),
                 dashboardLines());
-        core.connections.connectionLogTick(System.currentTimeMillis() + 2 * ClientConnections.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(KineticCore.monoMs() + 2 * ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals("nothing new to sum up", 1, dashboardLines().size());
         connect(4).close();
-        core.connections.connectionLogTick(System.currentTimeMillis() + ClientConnections.CONNECT_SUMMARY_MS);
+        core.connections.connectionLogTick(KineticCore.monoMs() + ClientConnections.CONNECT_SUMMARY_MS);
         assertEquals("info Dashboard: 1 short connection (under 2 s) in the last minute", dashboardLines().get(1));
+    }
+
+    /** The Driver Station can set the hub's wall clock while a dashboard is connected: its times must not use it. */
+    @Test
+    public void connectionTimesUseTheSteadyClock() {
+        long before = KineticCore.monoMs();
+        WsClient c = connect(1);
+        long after = KineticCore.monoMs();
+        assertTrue(before <= c.connectedMs && c.connectedMs <= after);
+        assertTrue(before <= c.lastReceiveMs && c.lastReceiveMs <= after);
+    }
+
+    @Test
+    public void anAcceptErrorThatLastsIsLoggedOnceAndDoesNotSpin() throws Exception {
+        final int[] calls = {0};
+        ServerSocket failing = new ServerSocket() {
+            @Override
+            public Socket accept() throws java.io.IOException {
+                if (++calls[0] == 4) close(); // ends the loop
+                throw new SocketException("Too many open files");
+            }
+        };
+        setRunning(true);
+        long start = KineticCore.monoMs();
+        core.connections.acceptLoop(failing, core.generation);
+        assertEquals(4, calls[0]);
+        assertTrue("waits after each failure", KineticCore.monoMs() - start >= 3 * ClientConnections.ACCEPT_RETRY_MS - 20);
+        assertEquals(Collections.singletonList("warn Accept failed: Too many open files"), new ArrayList<String>(logs));
     }
 
     @Test

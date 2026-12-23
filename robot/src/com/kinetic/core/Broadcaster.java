@@ -91,10 +91,10 @@ final class Broadcaster {
     }
 
     void broadcastLoop(int gen) {
-        long lastTunablePoll = 0, lastPing = 0;
+        long lastTunablePoll = -1000, lastPing = -5000; // both are due in the first cycle
         boolean errorLogged = false;
         while (core.running && gen == core.generation) {
-            long t0 = System.currentTimeMillis();
+            long t0 = KineticCore.monoMs();
             for (Runnable h : cycleHooks) {
                 try {
                     h.run();
@@ -132,7 +132,7 @@ final class Broadcaster {
                     core.logInternal("error", "Broadcaster error: " + t);
                 }
             }
-            long sleep = 20 - (System.currentTimeMillis() - t0);
+            long sleep = 20 - (KineticCore.monoMs() - t0);
             if (sleep > 0) {
                 try {
                     Thread.sleep(sleep);

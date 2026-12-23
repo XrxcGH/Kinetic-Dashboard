@@ -85,8 +85,9 @@ public final class KineticCore {
     }
 
     /**
-     * Whole ms since Kinetic was loaded (monotonic) for the gamepad watchdog, lease, and keepalive: the Control Hub has no
-     * battery-backed clock and the Driver Station can set it on connect, so the wall clock can jump.
+     * Whole ms since Kinetic was loaded (monotonic) for the gamepad watchdog, lease, and keepalive, the send loop,
+     * and the connections: the Control Hub has no battery-backed clock and the Driver Station can set it on connect, so
+     * the wall clock can jump.
      */
     static long monoMs() {
         return (System.nanoTime() - START_NANOS) / 1000000L;

@@ -19,6 +19,8 @@ final class ClientConnections {
     static final long CONNECT_LOG_MIN_MS = 2000;
     /** At most one line per this long sums up the short connections (a browser or capture tool reconnecting). */
     static final long CONNECT_SUMMARY_MS = 60000;
+    /** The wait after a failed accept. */
+    static final long ACCEPT_RETRY_MS = 100;
 
     private final KineticCore core;
     final CopyOnWriteArrayList<WsClient> clients = new CopyOnWriteArrayList<WsClient>();
@@ -35,14 +37,23 @@ final class ClientConnections {
     }
 
     void acceptLoop(ServerSocket ss, int gen) {
+        boolean failing = false;
         while (core.running && gen == core.generation) {
             if (ss.isClosed()) return;
             final Socket s;
             try {
                 s = ss.accept();
+                failing = false;
             } catch (IOException e) {
                 if (core.running && gen == core.generation && !ss.isClosed()) {
-                    core.logInternal("warn", "Accept failed: " + e.getMessage());
+                    // an error that lasts, such as too many open files: one log line, and no busy loop
+                    if (!failing) core.logInternal("warn", "Accept failed: " + e.getMessage());
+                    failing = true;
+                    try {
+                        Thread.sleep(ACCEPT_RETRY_MS);
+                    } catch (InterruptedException stop) {
+                        return;
+                    }
                 }
                 continue;
             }
@@ -143,10 +154,10 @@ final class ClientConnections {
         // logged under the lock, so a connect line written by connectionLogTick always comes before this one
         synchronized (connLogLock) {
             boolean logged = c.connLog == 1;
-            boolean lasted = logged || System.currentTimeMillis() - c.connectedMs >= CONNECT_LOG_MIN_MS;
+            boolean lasted = logged || KineticCore.monoMs() - c.connectedMs >= CONNECT_LOG_MIN_MS;
             c.connLog = 2;
             if (!lasted) {
-                if (shortConnections == 0) shortSinceMs = System.currentTimeMillis();
+                if (shortConnections == 0) shortSinceMs = KineticCore.monoMs();
                 shortConnections++;
                 return;
             }
