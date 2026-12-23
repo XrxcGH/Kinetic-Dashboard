@@ -12,6 +12,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Field**: the legend picks a corner that does not hide a name on the field.
 - **Help**: a new guide for teams that use another dashboard, [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
 - **Device Tester**: **Start Device Tester** starts only the tester. It could start another OpMode that somebody put in INIT within 5 s. Every **START** button now names its OpMode, so the robot refuses START for a different one.
+- **Autos & Field**: if the connection drops during **Start in 5 s**, the late STOP reaches only that run. It could stop a TeleOp or a new run started from the Driver Station meanwhile.
 
 ## 1.9.15
 
