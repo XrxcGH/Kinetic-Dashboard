@@ -307,6 +307,7 @@ robot/sim/run-sim.sh                        # macOS / Linux
 robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 robot\sim\run-sim.ps1 --demo-gamepad          # moving demo input for the Controllers page
 robot\sim\run-sim.ps1 --port-busy             # 5810 answers 404, so the simulator starts on 5812
+robot\sim\run-sim.ps1 --local-only            # only this computer can connect (the desktop app's button uses it)
 robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these tools in hello.coexist
 robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
 robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on
