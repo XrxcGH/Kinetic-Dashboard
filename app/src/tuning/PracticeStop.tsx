@@ -7,6 +7,7 @@
 // auditCheckbox, because the audit script ticks [data-safety-check] (SOLO-TESTING-SPEC §2.11, removed in Phase B).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
+import { withEscNote } from './escStop';
 import { isEscKey } from './runModel';
 import { RunOverlay } from './RunOverlay';
 import { markPracticed, getRunSettings, useRunSession } from './runSettings';
@@ -79,9 +80,10 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
   useCancelInputs(counting, (i) => {
     const how = practiceHow(i);
     if (how) {
-      cd.cancel(practicePassText(how));
+      const text = how === 'Esc' ? withEscNote(practicePassText(how)) : practicePassText(how);
+      cd.cancel(text);
       markPracticed();
-      setOutcome({ ok: true, text: practicePassText(how) });
+      setOutcome({ ok: true, text });
       playCue('stopped', getRunSettings());
       passRef.current?.(how);
     } else if (i.via !== 'gamepad') {

@@ -189,8 +189,11 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
   const id = useId();
   const ready = useGainsReady();
   const { loaded, mark } = useLoadedGains(name, k, ready);
+  const readyNow = useRef(ready);
+  readyNow.current = ready;
   const sent = (gain: GainKey, v: number) => {
-    mark(gain, v);
+    // cut off by the end of the OpMode: the next INIT loads it
+    if (readyNow.current) mark(gain, v);
     dispatch({ type: 'appliedOnRobot', name, gain, value: v });
     dispatch({ type: 'setGains', name, at: nowIso(), gains: { [gain]: v } });
   };
@@ -207,7 +210,7 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
           {gains.map((g) => (
             <GainEditor
               key={g}
-              source={{ kind: 'test', target: mechanismGainTarget(name, g, { min: 0 }), gain: gainLabel(g, k.type) }}
+              source={{ kind: 'test', target: mechanismGainTarget(name, g, { min: 0 }), gain: gainLabel(g, k.type), keep: true }}
               quick="pid"
               label={plainGainLabel(g, k.type)}
               units={gainUnits(g, k.units, k.type)}

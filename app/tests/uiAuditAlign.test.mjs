@@ -1,7 +1,8 @@
 // The UI audit's align-inconsistent check (scripts/ui-audit/checks.js) on small fixtures, in a real headless browser
 // (layout needs one): a full-width button whose label is centered by the button convention (the Device tester's "Hold
 // to run" bar) is not a centered row among left-aligned rows, while a painted status box or a plain row that is
-// centered among left-aligned rows is still reported.  Skipped when no Edge or Chrome is installed (UI_AUDIT_BROWSER
+// centered among left-aligned rows is still reported.  Also padding-asym: a scroll box's own scrollbar is not padding.
+// Skipped when no Edge or Chrome is installed (UI_AUDIT_BROWSER
 // names one).  Nothing is written to disk.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -104,4 +105,31 @@ test('a shrink-wrapped button centered by margins is judged as before (no new ex
     narrow.map((f) => f.data.kind),
     status.map((f) => f.data.kind),
   );
+});
+
+test("padding-asym leaves a scroll box's own scrollbar out, and still reports uneven padding beside one", { skip }, async (t) => {
+  // puppeteer hides scrollbars in a headless browser: this test needs one that shows them
+  const shown = await puppeteer.launch({ executablePath: EXE, headless: true, args: ['--no-first-run'], ignoreDefaultArgs: ['--hide-scrollbars'] });
+  t.after(() => shown.close());
+  const page = await shown.newPage();
+  const run = async (padding, overflow = 'auto') => {
+    await page.setContent(
+      `<!doctype html><html><head><style>
+        body { margin: 0; padding: 24px; font: 14px/1.4 Arial, sans-serif; color: #111; background: #fff; }
+        ::-webkit-scrollbar { width: 12px; }
+        .list { width: 300px; height: 160px; overflow-y: ${overflow}; border: 1px solid #777; border-radius: 12px; background: #f3f0f8; padding: ${padding}; }
+      </style></head><body><div class="list">${'<div>Autonomous</div><div>TeleOp</div>'.repeat(12)}</div></body></html>`,
+      { waitUntil: 'load' },
+    );
+    const bar = await page.evaluate(() => {
+      const b = document.querySelector('.list');
+      return b.offsetWidth - b.clientWidth - 2;
+    });
+    await page.evaluate(CHECKS);
+    const res = await page.evaluate(() => window.__uiAudit.run({}));
+    return { bar, found: res.findings.filter((f) => f.check === 'padding-asym').length };
+  };
+  assert.deepEqual(await run('8px'), { bar: 12, found: 0 });
+  assert.deepEqual(await run('8px 20px 8px 8px'), { bar: 12, found: 1 });
+  assert.deepEqual(await run('8px 20px 8px 8px', 'hidden'), { bar: 0, found: 1 });
 });

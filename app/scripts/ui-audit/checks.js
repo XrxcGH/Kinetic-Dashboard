@@ -1035,7 +1035,9 @@ function __kineticAuditClips() {
           else if (align !== 'center') UH.right = Math.max(U.right, inner.right - px(s.paddingRight) * Z);
         }
         const L = (UH.left - inner.left) / Z;
-        const Rt = (inner.right - UH.right) / Z;
+        // The box's own scrollbar (or its stable gutter) takes room at the right that is not padding.
+        const bar = scrolls(s.overflowY) ? Math.max(0, b.offsetWidth - b.clientWidth - px(s.borderLeftWidth) - px(s.borderRightWidth)) : 0;
+        const Rt = (inner.right - UH.right) / Z - bar;
         const T = (UV.top - inner.top) / Z;
         const Bt = (inner.bottom - UV.bottom) / Z;
         const scrollY = scrolls(s.overflowY) && b.scrollHeight > b.clientHeight + 1;
