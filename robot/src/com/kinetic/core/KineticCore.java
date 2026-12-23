@@ -1633,7 +1633,7 @@ public final class KineticCore {
         }
         // a web page open on a laptop can reach the robot too; tools that are not browsers send no Origin
         String origin = req.header("origin");
-        if (origin != null && !HttpUtil.isAppSocketOrigin(origin)) {
+        if (origin != null && !HttpUtil.isAppOrigin(origin)) {
             HttpUtil.sendText(out, 403, "Only the Kinetic app can connect: this page's address is not the app's");
             s.close();
             return;
@@ -1715,6 +1715,12 @@ public final class KineticCore {
         boolean autoWrite = p.equals("/api/autos/file") && ("PUT".equals(req.method) || "DELETE".equals(req.method));
         if (!read && !autoWrite) {
             HttpUtil.sendText(out, 405, "Only GET is supported");
+            return;
+        }
+        String origin = req.header("origin");
+        if (autoWrite && origin != null && !HttpUtil.isAppOrigin(origin)) {
+            // the preflight already refuses other pages; this holds when a page gets around it
+            HttpUtil.sendText(out, 403, "Only the Kinetic app can change the robot's autos");
             return;
         }
         if (AutoFiles.handles(p)) {
