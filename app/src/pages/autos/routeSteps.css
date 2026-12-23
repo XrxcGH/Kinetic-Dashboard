@@ -343,7 +343,7 @@
     flex: 1 1 60%;
   }
   .sp-panel-actions {
-    margin-left: -6px;
+    margin-left: 0;
     flex: 0 1 auto;
     flex-wrap: wrap;
   }
