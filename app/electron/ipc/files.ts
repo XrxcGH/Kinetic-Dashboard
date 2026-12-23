@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FileFilter } from '../../shared/ipc';
-import { pngData, writeBinaryFile } from '../lib/atomicWrite';
+import { binaryData, pngData, writeAtomic, writeBinaryFile } from '../lib/atomicWrite';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
+import { tempFilePath } from '../lib/tempFiles';
 import { absPath, optStr, str, type Handler } from './util';
 
 const SKIP_DIRS = new Set(['build', '.git', 'node_modules', '.gradle', '.idea', 'release', 'dist', 'dist-electron', 'out']);
@@ -253,6 +254,12 @@ export const fileHandlers = {
   'fs.trash': (p) => shell.trashItem(absPath(p, 'path')),
   'fs.mkdir': async (p) => {
     await fsp.mkdir(absPath(p, 'path'), { recursive: true });
+  },
+  // A plain file name under os.tmpdir()/kinetic (lib/tempFiles.ts), removed when Kinetic quits (main.ts will-quit).
+  'fs.writeTemp': async (name, bytes) => {
+    const file = tempFilePath(name);
+    await writeAtomic(file, binaryData(bytes, 'bytes'));
+    return file;
   },
 
   'doc.htmlToPdf': (html, outPath, baseDir) => htmlToPdf(str(html, 'html'), absPath(outPath, 'outPath'), baseDir == null ? undefined : absPath(baseDir, 'baseDir')),

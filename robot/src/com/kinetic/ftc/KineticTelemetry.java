@@ -42,6 +42,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     private volatile boolean initPhase = true;
     private boolean noticeChecked;
     private Item noticeItem;
+    private Item buildNoticeItem; // i3-prov (R35): a build with uncommitted changes, INIT only like the notice above
 
     // --- i2-tun3 --- bare "name: number" lines become Telemetry/<name> (INTEROP-SPEC §4.6, Q4)
     private static volatile boolean numberLinesOn = true;
@@ -283,6 +284,22 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     private void maybeAddNoticeLocked() {
         if (!initPhase || noticeChecked) return;
         noticeChecked = true;
+        // --- i3-prov (R35, QB-F16) --- text only; a dirty build never stops the OpMode
+        String build;
+        try {
+            build = core.dirtyBuildNotice();
+        } catch (Throwable t) {
+            build = null;
+        }
+        if (build != null) {
+            try {
+                buildNoticeItem = delegate.addData("Kinetic", build);
+                if (buildNoticeItem != null) buildNoticeItem.setRetained(true);
+            } catch (Throwable ignored) {
+                buildNoticeItem = null;
+            }
+        }
+        // --- end i3-prov ---
         int n;
         try {
             n = core.tunables().savedActiveCount();
@@ -310,6 +327,13 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
                 } catch (Throwable ignored) {
                 }
                 noticeItem = null;
+            }
+            if (buildNoticeItem != null) {
+                try {
+                    delegate.removeItem(buildNoticeItem);
+                } catch (Throwable ignored) {
+                }
+                buildNoticeItem = null;
             }
         }
     }
@@ -388,6 +412,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
             top.clear();
             clearOnAdd = false;
             noticeItem = null;
+            buildNoticeItem = null;
             noticeChecked = false;
         }
     }
@@ -588,6 +613,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
             top.clear();
             clearOnAdd = false;
             noticeItem = null;
+            buildNoticeItem = null;
             noticeChecked = false;
             numberLines.reset(); // i2-tun3
         }

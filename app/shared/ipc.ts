@@ -507,7 +507,7 @@ export interface KineticNativeApi {
     trash(path: string): Promise<void>;
     /** Creates a folder and its parents. */
     mkdir(path: string): Promise<void>;
-    // --- fs.writeTemp --- (item 11 S1 contract, INTEROP T27; item 11 S11 builds it in electron/ipc/files.ts; pending until then)
+    // --- fs.writeTemp --- (item 11 S1 contract, INTEROP T27; built by item 11 S11 in electron/ipc/files.ts)
     /**
      * Writes bytes to a temporary file named `name` (a plain file name: no folders and no path characters) under
      * os.tmpdir()/kinetic and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
@@ -537,7 +537,7 @@ export interface KineticNativeApi {
     openInVSCode(dir: string): Promise<CommandResult>;
     /** Starts the installed REV Hardware Client (RHC2 preferred); fails when none is found. */
     openRevHardwareClient(): Promise<CommandResult>;
-    // --- tools.findAdvantageScope --- (item 11 S1 contract; item 11 S11 builds it in electron/ipc/tools.ts; pending until then)
+    // --- tools.findAdvantageScope --- (item 11 S1 contract; built by item 11 S11 in electron/ipc/tools.ts)
     /** The installed AdvantageScope program (absolute path), or null when none is found. */
     findAdvantageScope(): Promise<string | null>;
   };

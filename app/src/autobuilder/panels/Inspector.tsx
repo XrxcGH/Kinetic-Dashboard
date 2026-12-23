@@ -1,10 +1,15 @@
 // Right column of the Auto Builder: switches on the active file and the selection.
-//   path: selection editor (waypoint, list item, no-go area), path settings, the four lists, no-go areas, issues
+//   path: selection editor (waypoint, list item, no-go area), path settings, the four lists, no-go areas, issues; a
+//         read-only sampled path (item 11 plan C2) shows why it is read-only and "Make editable (re-fit)" instead of the
+//         selection editor, and its settings and lists cannot be changed
 //   auto: selection editor (starting pose, no-go area), auto settings, command tree, no-go areas, issues
 //   none: project summary with Project settings and the no-go areas
 import { useMemo, type ReactNode } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
+import { notify } from '../../components/toast';
 import { useAutoTimeline } from '../derived';
+import { refitPath } from '../interop/refit';
+import { isSampledPath, pathSource } from '../model';
 import { LIST_KEY } from '../pathEdit';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { CommandTree } from './CommandTree';
@@ -16,6 +21,7 @@ import { ITEM_NAME, ItemEditor, ItemList, LIST_TITLE, type ListKind } from './Li
 import { formatNumber, formatSeconds, shapeSummary, SCOPE_LABEL } from './logic';
 import { PathPanel } from './PathPanel';
 import { secondsLabel, useSeasonTiming } from '../../lib/season';
+import { listText } from '../../lib/text';
 import { WaypointPanel } from './WaypointPanel';
 import './panels.css';
 
@@ -94,25 +100,75 @@ function PathInspector({ name }: { name: string }) {
   const selection = useAutoBuilder((s) => s.selection);
   const dirty = useAutoBuilder((s) => s.files[fileKey('path', name)]?.dirty ?? false);
   if (!path) return null;
-  const sel = pathSelection(path, selection);
+  const sampled = isSampledPath(path);
+  // No-go areas belong to the project, so one selected on the field stays editable next to a sampled path.
+  const sel = sampled ? (
+    <>
+      <SampledCard path={path} />
+      {selection.kind === 'keepOut' && <KeepOutSelection id={selection.id} />}
+    </>
+  ) : (
+    pathSelection(path, selection)
+  );
+  // A sampled path refuses edits (store.ts refusedSampledEdit), so its settings and lists show without controls.
+  const ro = (node: ReactNode) =>
+    sampled ? (
+      <fieldset className="ab-readonly" disabled>
+        {node}
+      </fieldset>
+    ) : (
+      node
+    );
   return (
     <>
       <FileHeader kind="Path" name={name} dirty={dirty} />
       {sel}
       <Section id="path" title="Path settings">
-        <PathPanel pathName={name} />
+        {ro(<PathPanel pathName={name} />)}
       </Section>
       {LIST_KINDS.map((k) => {
         const n = path[LIST_KEY[k]].length;
         return (
           <Section key={k} id={`list-${k}`} title={LIST_TITLE[k]} defaultOpen={n > 0} badge={<span className="ab-sec-count mono">{n}</span>}>
-            <ItemList pathName={name} kind={k} />
+            {ro(<ItemList pathName={name} kind={k} />)}
           </Section>
         );
       })}
       <KeepOutSection />
       <IssuesSection fileKey={fileKey('path', name)} />
     </>
+  );
+}
+
+/** Why a sampled path is read-only, and "Make editable (re-fit)" (one undoable edit). */
+function SampledCard({ path }: { path: KPath }) {
+  const src = pathSource(path);
+  const tool = src?.tool === 'choreo' ? 'Choreo' : (src?.tool ?? 'another tool');
+  const makeEditable = () => {
+    try {
+      const r = refitPath(path);
+      useAutoBuilder.getState().editPath(path.name, () => r.kpath as KPath, { select: { kind: 'none' } });
+      const n = r.kpath.waypoints.length;
+      const lost = r.droppedLinks;
+      const links = lost.length ? ` ${listText(lost.map((l) => `“${l}”`))} ${lost.length === 1 ? 'is' : 'are'} no longer linked on this path.` : '';
+      notify(
+        `${path.name} is editable now: ${n} ${n === 1 ? 'waypoint' : 'waypoints'}, within ${formatNumber(r.maxDeviationIn, 3)} in of the sampled path.${links} Undo brings the sampled path back.`,
+        'ok',
+      );
+    } catch (e) {
+      notify(`Could not re-fit ${path.name}: ${e instanceof Error ? e.message : String(e)}`, 'err');
+    }
+  };
+  return (
+    <section className="ab-sampled" aria-label="Read-only path">
+      <h3>Read-only, sampled from {tool}</h3>
+      <p>
+        {`The waypoints are the samples of ${src?.file ? `“${src.file}”` : `the ${tool} file`}, locked so the robot follows ${tool}'s trajectory as solved. Re-fit the path to editable waypoints to change it.`}
+      </p>
+      <button type="button" className="btn small primary" onClick={makeEditable}>
+        Make editable (re-fit)
+      </button>
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@ import { registerIpc } from './ipc';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
+import { removeTempRoot } from './lib/tempFiles';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
@@ -389,6 +390,7 @@ app.whenReady().then(() => {
 let quitCleanupDone = false;
 app.on('will-quit', (e) => {
   killAll(); // builds, installs, clones
+  removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   if (quitCleanupDone) return;
   quitCleanupDone = true;
   e.preventDefault();

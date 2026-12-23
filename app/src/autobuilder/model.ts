@@ -399,7 +399,38 @@ function parsePathObj(o: Obj, fileName: string | undefined, warnings: string[]):
   };
   if (typeof o.folder === 'string' && o.folder) path.folder = o.folder;
   if (typeof o.holonomic === 'boolean') path.holonomic = o.holonomic;
+  const source = readPathSource(o.source);
+  if (source) (path as KPathWithSource).source = source;
   return path;
+}
+
+// ------------------------------------------------------------------------------------------------ imported paths
+
+/**
+ * Where an imported path came from (item 11 plan C2), kept as `source` in the .kpath (the robot's reader skips it).
+ * `sampled: true` marks a read-only sampled path (a Choreo trajectory's samples as locked waypoints): the editor
+ * refuses edits to it and offers "Make editable (re-fit)".
+ */
+export interface KPathSource {
+  tool: string;
+  file: string;
+  sampled: boolean;
+}
+export type KPathWithSource = KPath & { source?: KPathSource };
+
+function readPathSource(v: unknown): KPathSource | null {
+  if (!isObj(v) || typeof v.tool !== 'string' || !v.tool || typeof v.file !== 'string') return null;
+  return { tool: v.tool, file: v.file, sampled: v.sampled === true };
+}
+
+/** The path's `source`, or null when it has none. */
+export function pathSource(p: KPath): KPathSource | null {
+  return readPathSource((p as KPathWithSource).source);
+}
+
+/** True for a read-only sampled path (`source.sampled`). */
+export function isSampledPath(p: KPath | null | undefined): boolean {
+  return !!p && pathSource(p)?.sampled === true;
 }
 
 function parseAutoObj(o: Obj, fileName: string | undefined, warnings: string[]): KAuto {
@@ -897,6 +928,8 @@ export function canonicalPath(p: KPath): KPath {
     reversed: p.reversed,
   };
   if (typeof p.holonomic === 'boolean') out.holonomic = p.holonomic;
+  const source = pathSource(p);
+  if (source) (out as KPathWithSource).source = source;
   return out;
 }
 
