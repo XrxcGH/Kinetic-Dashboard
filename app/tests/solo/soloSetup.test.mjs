@@ -225,10 +225,11 @@ test('Calibrate reads A and stillness only while its own sweep runs, and keeps t
   const effect = cal.slice(cal.indexOf('if (!sweepLive) return;'), cal.indexOf('}, [sweepLive, name, arm]);'));
   assert.match(effect, /onPadEvent\(/);
   assert.match(effect, /padMarks\(e, \{ sweepLive: true, page: useNav\.getState\(\)\.page, padReal: padReal\(e\.slot\) \}\)/);
-  assert.match(effect, /stillStep\(still, t, performance\.now\(\), taken\)/);
+  assert.match(effect, /stillStep\(still, t, contact\.at\(\), taken\)/);
   // stillness reads only the sweep's own readings, never a value left from the last test or the monitor
   assert.match(effect, /const t = liveTicks\.current;/);
-  assert.match(cal, /liveTicks\.current = current\.from === 'the running test' \? current\.ticks : null;/);
+  assert.match(cal, /liveTicks\.current = current\.from === 'the running test' \? ticks : null;/);
+  assert.match(cal, /const ticks = current\.old \? null : current\.ticks;/, 'never a reading that is no longer live');
   assert.equal((cal.match(/onPadEvent\(/g) ?? []).length, 1, 'A is read in one place');
   assert.match(cal, /playCue\('done', getRunSettings\(\)\)/, 'a chime');
   assert.match(cal, /data-mech-auto-undo/, 'and Undo');
