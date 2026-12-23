@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.16
 
 - **Robot library**: a website open in a laptop's browser can no longer change or delete the autos on the robot, or switch Limelight pipelines. It could while the laptop was on the robot's Wi-Fi. This needs the robot library from this version.
 - **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
