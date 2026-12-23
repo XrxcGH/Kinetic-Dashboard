@@ -273,6 +273,9 @@ function FirstRun() {
           <button type="button" className="btn small ghost" onClick={() => void openDoc('auto-builder.md', 'run-it-on-the-robot')}>
             How the robot runs autos
           </button>
+          <button type="button" className="btn small ghost" onClick={() => void openDoc('autos-field.md', 'how-autos-fit-together')}>
+            How autos fit together
+          </button>
         </div>
       </div>
     </div>
