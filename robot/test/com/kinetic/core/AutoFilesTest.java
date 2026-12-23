@@ -328,13 +328,13 @@ public class AutoFilesTest {
             assertEquals(200, del.statusCode());
 
             // preflight: the app's origins may write and delete; any other origin (or none) may only read
-            String[] app = {"null", "file://", "http://localhost:5180", "http://127.0.0.1:5173", "http://localhost",
+            String[] app = {"file://", "http://localhost:5180", "http://127.0.0.1:5173", "http://localhost",
                     "https://LOCALHOST:8443", "http://[::1]:5180"};
             for (String origin : app) {
                 String m = preflight(http, base + "/api/autos/file?path=" + rel, origin);
                 assertTrue(origin + ": " + m, m.contains("PUT") && m.contains("DELETE") && m.contains("GET"));
             }
-            String[] foreign = {null, "http://example.com", "http://192.168.43.1:8080", "http://localhost.evil.com",
+            String[] foreign = {null, "null", "http://example.com", "http://192.168.43.1:8080", "http://localhost.evil.com",
                     "http://evil.com:5180", "http://localhost:51a0", "http://127.0.0.1.nip.io", "chrome-extension://abc",
                     ""};
             for (String origin : foreign) {
@@ -342,6 +342,18 @@ public class AutoFilesTest {
                 assertTrue(origin + ": " + m, m.contains("GET"));
                 assertFalse(origin + ": " + m, m.contains("PUT") || m.contains("DELETE") || m.contains("POST"));
             }
+            // the write itself is refused too, and the file stays; the app's page and tools without an Origin pass
+            String keep = "/api/autos/file?path=paths/Keep.kpath";
+            String body = kpath("Keep");
+            String putHead = " HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: "
+                    + body.getBytes("UTF-8").length + "\r\n";
+            assertEquals(200, raw(port, "PUT " + keep + putHead + "\r\n" + body));
+            for (String origin : new String[]{"null", "http://example.com"}) {
+                assertEquals(403, raw(port, "PUT " + keep + putHead + "Origin: " + origin + "\r\n\r\n" + body));
+                assertEquals(403, raw(port, "DELETE " + keep + " HTTP/1.1\r\nHost: x\r\nOrigin: " + origin + "\r\n\r\n"));
+            }
+            assertEquals(200, raw(port, "GET " + keep + " HTTP/1.1\r\nHost: x\r\nOrigin: null\r\n\r\n"));
+            assertEquals(200, raw(port, "DELETE " + keep + " HTTP/1.1\r\nHost: x\r\nOrigin: file://\r\n\r\n"));
 
             assertEquals(413, raw(port, "PUT /api/autos/file?path=paths/big.kpath HTTP/1.1\r\nHost: x\r\n"
                     + "Content-Type: application/json\r\nContent-Length: " + (AutoFiles.MAX_BYTES + 1) + "\r\n\r\n"));
@@ -368,7 +380,7 @@ public class AutoFilesTest {
 
     @Test
     public void appOriginRule() {
-        assertTrue(HttpUtil.isAppOrigin("null"));
+        assertFalse(HttpUtil.isAppOrigin("null"));
         assertTrue(HttpUtil.isAppOrigin(" file:// "));
         assertTrue(HttpUtil.isAppOrigin("http://localhost:5180"));
         assertTrue(HttpUtil.isAppOrigin("http://127.0.0.1"));
