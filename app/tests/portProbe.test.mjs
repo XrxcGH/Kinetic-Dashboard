@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import {
   HELLO_WAIT_MS,
   isKineticHello,
+  addressProblem,
   parseAddress,
   portCandidates,
   portFieldValue,
@@ -100,6 +101,20 @@ test('parseAddress: IPv4, host:port, host only, junk ports, and IPv6', () => {
   assert.deepEqual(parseAddress('[::1]', 5810), { host: '[::1]', port: null });
   assert.deepEqual(parseAddress('fe80::1', 5810), { host: 'fe80::1', port: null });
   assert.deepEqual(parseAddress('', 5810), { host: '', port: null });
+});
+
+test('parseAddress: a pasted web address gives its host and port', () => {
+  assert.deepEqual(parseAddress('http://192.168.43.1', 5810), { host: '192.168.43.1', port: null });
+  assert.deepEqual(parseAddress('ws://192.168.43.1:5812/ws', 5810), { host: '192.168.43.1', port: 5812 });
+  assert.deepEqual(parseAddress('https://robot.local/', 5810), { host: 'robot.local', port: null });
+});
+
+test('addressProblem: IP addresses, host names, and a port pass; anything else gets a message', () => {
+  for (const ok of ['', '192.168.43.1', ' 192.168.43.1:5812 ', 'localhost', 'localhost:', 'robot.local', 'robot.local.', 'my-robot_2:5810', '10.0.0.5.example.org', '[::1]:5812', 'fe80::1', 'http://192.168.43.1:5810/ws'])
+    assert.equal(addressProblem(ok), null, ok);
+  for (const bad of ['my robot', '192.168.43.l', '192.168.4localhost3.1', '192.168.43.1localhost', 'localhost192.168.43.1', '192.168.43', '192.168.43.256', '5', 'robot..local', '-robot', 'a:b:c', '[::1', 'http://', '192.168.43.1,'])
+    assert.match(addressProblem(bad) ?? '', /is not a robot address\. Type an IP address/, bad);
+  for (const bad of ['localhost:abc', 'localhost:0', '192.168.43.1:99999', '[::1]:x']) assert.equal(addressProblem(bad), 'The port must be a number from 1 to 65535.', bad);
 });
 
 test('typedAddress: the host alone in automatic mode, host:port for a typed port', () => {
@@ -257,4 +272,10 @@ test('the shell and Settings use the port words', () => {
   assert.match(card, /Save on robot/);
   assert.match(card, /state === 'RUNNING'/);
   assert.equal(SERVER_PORT_SAVED, 'Saved. Restart the robot app to use it.');
+});
+
+test('a pasted Robot Controller console address does not pin its port', () => {
+  assert.deepEqual(parseAddress('http://192.168.43.1:8080/?page=connection.html', 5810), { host: '192.168.43.1', port: null });
+  assert.deepEqual(parseAddress('192.168.43.1:8080', 5810), { host: '192.168.43.1', port: 8080 });
+  assert.deepEqual(parseAddress('http://robot.local:5900', 5810), { host: 'robot.local', port: 5900 });
 });

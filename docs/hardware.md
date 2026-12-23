@@ -202,7 +202,7 @@ The Hubs card's and the **Hub health** widget's once-a-second hub readings do no
 
 > **Put the robot on blocks.** Wheels and mechanisms move.
 
-1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
+1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START). START goes out only when the robot reports the tester in INIT within 5 s. STOP, another OpMode, or a lost connection cancels it.
 2. Motors: set a power or a velocity and press **Run 3 s**. After a 3 s countdown the motor runs for its run time, then stops (see [Running a motor by yourself](#running-a-motor-by-yourself)). It also stops if the laptop loses the connection for 1 s.
 3. Servos: set a position. Continuous-rotation servos run like motors, at a power.
 4. **STOP ALL** (red) stops every device at once, and the tester OpMode keeps running. **Esc** stops every device and ends the tester OpMode too: press **Start Device Tester** to go on.

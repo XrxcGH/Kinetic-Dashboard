@@ -107,4 +107,4 @@ To measure a flywheel with guided robot tests (a first-order speed-up and spin-d
 
 ## Trajectory estimate
 
-Enter the wheel size, encoder ticks per turn, a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. Use it to pick starting speeds; the shot table measured on the field is the truth.
+Enter the wheel size, encoder ticks per turn, a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. **Needed** says **Not reachable** when no speed works at that launch angle: a **Basket** opening needs a ball that comes down into it, so it also shows when the robot is too close. Use it to pick starting speeds; the shot table measured on the field is the truth.

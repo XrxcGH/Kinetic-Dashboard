@@ -554,7 +554,7 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
 
   // the module itself: one STOP per run through the one STOP path, and Esc never prevents the key
   const mod = read('src/robot/autoStop.ts');
-  assert.match(mod, /void sendStop\(\);/);
+  assert.match(mod, /void sendEscStop\(\);/);
   assert.match(mod, /onRobotMessage\(\(\) => \{/, 'a minimized window still checks (its timers slow down)');
   assert.doesNotMatch(mod, /\.preventDefault\(|\.stopPropagation\(/);
   assert.match(mod, /sentAt = performance\.now\(\);\s+const id = \+\+starts;/, "Kinetic's INIT and START are noted for the fail-safe");

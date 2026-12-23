@@ -33,7 +33,7 @@ function MenuRow({ name }: { name: string }) {
         <button type="button" className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={quiet ? OFF_NOT_RESPONDING : `Initialize ${name}`}>
           INIT
         </button>
-        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
           <Icon name="play" size={13} /> START
         </button>
         <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || !mine} onClick={() => act('stop')} title="Stop the OpMode now">

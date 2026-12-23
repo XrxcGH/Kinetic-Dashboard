@@ -123,7 +123,8 @@ export function crossingX(m: ShooterModel, v: number): number {
 
 /**
  * Exit speed (in/s) that puts the ball through the aim point at distance x (vertical opening: height at x = target height;
- * horizontal: comes down through the target height at x).  NaN when impossible at this launch angle.
+ * horizontal: comes down through the target height at x).  NaN when impossible at this launch angle, also when the ball
+ * could only pass a basket's height on its way up.
  */
 export function solveSpeed(m: ShooterModel, x: number): number {
   const a = (m.launchAngleDeg * Math.PI) / 180;
@@ -131,13 +132,14 @@ export function solveSpeed(m: ShooterModel, x: number): number {
   if (!m.drag) {
     const den = 2 * Math.cos(a) ** 2 * (x * Math.tan(a) - dh);
     if (den <= 0) return NaN;
-    return Math.sqrt((G_IN_S2 * x * x) / den);
+    const v = Math.sqrt((G_IN_S2 * x * x) / den);
+    return m.opening === 'horizontal' && G_IN_S2 * x <= v * v * Math.sin(a) * Math.cos(a) ? NaN : v;
   }
   // bisection on the height at x (drag): height grows with speed for a fixed x below the apex region
   let lo = 10;
   let hi = 2000;
+  // A ball that never gets there is too slow.
   const f = (v: number) => {
-    if (m.opening === 'horizontal') return crossingX(m, v) - x;
     const arc = simulate(m, v, x, x + 1);
     return (Number.isNaN(arc.heightAtTarget) ? -1e6 : arc.heightAtTarget) - m.targetHeightIn;
   };
@@ -147,6 +149,7 @@ export function solveSpeed(m: ShooterModel, x: number): number {
     if (f(mid) < 0) lo = mid;
     else hi = mid;
   }
+  if (m.opening === 'horizontal' && !simulate(m, hi, x, x + 1).descending) return NaN;
   return (lo + hi) / 2;
 }
 

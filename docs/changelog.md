@@ -13,6 +13,13 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Field**: the legend picks a corner that does not hide a name on the field.
 - **Setup guides**: the first build now comes before joining the robot's Wi-Fi, because it needs internet.
 - **Help**: a new guide for teams that use another dashboard, [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
+- **Device Tester**: **Start Device Tester** starts only the tester. It could start another OpMode that somebody put in INIT within 5 s. Every **START** button now names its OpMode, so the robot refuses START for a different one.
+- **Autos & Field**: if the connection drops during **Start in 5 s**, the late STOP reaches only that run. It could stop a TeleOp or a new run started from the Driver Station meanwhile.
+- **Flywheels and rollers**: one that runs in reverse (a negative target) shows its error and **At speed** again, not **Off**. The **Flywheel tuner** counts its dips too.
+- **Missing data**: a card no longer offers **Use** with another mechanism's topic, such as the arm's target for a flywheel slider. The button always shows the topic's name, and the card takes its title, units, and range from the new topic.
+- **Trajectory**: a **Basket** opening with **Air drag** no longer recommends about 45 ticks/s. **Needed** says **Not reachable** when no speed works, also when the robot is too close for the ball to come down into the basket. **Calibrate from table** uses the same fix.
+- **Esc**: when it stops the robot from any page but **Drive Station**, a notice names the OpMode, such as **Esc stopped Drive.** While an OpMode may be running, the hint under a number or text card says **Esc stops the robot**, not **Esc cancels**.
+- **Address box**: it keeps what you type while Kinetic goes on trying the old address, and a click selects the old address, so typing or pasting replaces it. Kinetic refuses an address that cannot be one, such as **192.168.43.l**, and says what to type.
 
 ## 1.9.15
 

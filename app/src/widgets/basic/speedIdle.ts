@@ -31,7 +31,10 @@ export function speedTargetFor(topics: Record<string, TopicInfo>, name: string |
   return target && isSpeedTarget(topics[target], group) ? target : undefined;
 }
 
-/** true when a target speed says the mechanism is off (no value yet is not off). */
+/** A target speed under this is a stop, in any unit (0.01 rps is 0.6 rpm). */
+const OFF_BELOW = 0.01;
+
+/** true when a target speed says the mechanism is off (a negative speed runs it in reverse; no value yet is not off). */
 export function isOffSpeed(target: unknown): boolean {
-  return typeof target === 'number' && target <= 0;
+  return typeof target === 'number' && Math.abs(target) < OFF_BELOW;
 }

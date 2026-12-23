@@ -43,7 +43,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'init' ? op.name : undefined);
+      const r = await useRobot.getState().opMode(action, action === 'stop' ? undefined : op.name);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
@@ -108,7 +108,7 @@ export function LivePanel() {
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action);
+      const r = await useRobot.getState().opMode(action, action === 'start' ? active?.name ?? undefined : undefined);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
