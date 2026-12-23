@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.15
 
 - **Code & Deploy**: **Overview** shows the Kinetic library version in your project, and **Update Kinetic in this project** when it is older than the one this app ships.
 - **Side menu**: every page fits at 1920x1080 and down to 1000x640. The last items were cut off.
@@ -12,7 +12,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **PID tuner**: with nothing chosen, the card reads your robot's mechanism when there is only one.
 - **Auto Builder**: a refused number goes back to the old value. Part of it was kept, such as **50** from a refused **500**.
 - **Number boxes**: a decimal comma works in every box, and an unclear number such as **1,000** is refused, not read as 1.
-- **Help**: search finds pages with all your words, in any order, with the best matches first, and **wifi** finds Wi-Fi.
+- **Help**: search finds pages with all your words, in any order, with the best matches first. Hyphens do not matter.
 - **Season rules**: a season pack that names no field warns that the current field stays.
 - **Browser version**: **Settings** shows the Kinetic version, and pages say what needs the desktop app.
 
