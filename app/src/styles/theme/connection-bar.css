@@ -1,0 +1,222 @@
+/* The connection bar at the top of every page, and its "Robot details" popover. */
+
+/* ConnectionBar fits itself to the width by levels (useFitLevel): shorter status text, the build chip and other
+   details into the "Robot details" popover, a compact address field, the idle "No OpMode" badge, and only then a
+   shortened OpMode name (.connbar-tight).  Below the tight level nothing on the bar shrinks below its content, so the
+   fit can measure the overflow; no @media breakpoints here, since they cannot see the UI scale in a browser. */
+.connbar {
+  height: var(--bar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+.connbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+.connbar .sep {
+  width: 1px;
+  height: 24px;
+  flex: none;
+  background: var(--border);
+}
+/* The address field: one rounded well holding the link dot, the address, and the recent-addresses button. */
+.connbar-addr {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  height: var(--control-h);
+  padding: 0 3px 0 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.connbar-addr:where(:hover) {
+  border-color: var(--accent);
+}
+/* The well shows the ring while the address input has the focus (the recent button shows its own). */
+.connbar-addr:where(:has(.input:focus)) {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.connbar-addr .input {
+  width: 138px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+.connbar-addr .input:focus {
+  box-shadow: none;
+}
+.connbar-recent {
+  flex: none;
+}
+.connbar-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+/* No answer for a while: what is wrong on the first line, what to check on the second. */
+.connbar-reach {
+  margin-left: 6px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.connbar-reach strong {
+  color: var(--text);
+}
+.connbar-reach-checks {
+  font-size: 12px;
+}
+/* A robot that is not responding: the OpMode and the battery are the last ones known, gray with a dashed edge like an old
+   Dashboard card.  STOP keeps its color. */
+.connbar-robot.old .badge {
+  border: 1px dashed var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text-2);
+}
+/* "No Kinetic library on the robot": the same look as the status text, as a link to the setup guide. */
+.connbar-status-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.connbar-status-icon {
+  display: inline-block;
+  width: 16px;
+  flex: none;
+  font-weight: 700;
+}
+.connbar-status.icon-only .connbar-status-icon {
+  width: auto;
+}
+/* The round trip keeps one width from "0 ms" to "999 ms" (left-aligned, so the spare room sits after it): the bar
+   does not jump as it changes, and the fit only measures again for a reading over a second. */
+.connbar-latency {
+  display: inline-block;
+  min-width: 6ch;
+  font-variant-numeric: tabular-nums;
+}
+.connbar-op {
+  flex: none;
+}
+.connbar-op-name {
+  min-width: 0;
+}
+.connbar-battery {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.connbar-stop {
+  flex: none;
+  animation: kf-pop-in var(--dur) var(--ease-spring) both;
+}
+.connbar-build,
+.connbar-more {
+  flex: none;
+}
+/* Last level: the robot group may shrink, and the OpMode name inside the badge shortens (its tooltip and the
+   details popover have the full name).  The padding keeps focus rings inside the clip box. */
+.connbar-tight .connbar-robot {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+}
+.connbar-tight .connbar-op {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* the name shortens first (.truncate); past that the badge clips its own words, never painting over the battery */
+  overflow: hidden;
+}
+.connbar-rec {
+  flex: none;
+  color: var(--stop);
+  border-color: var(--stop);
+  font-variant-numeric: tabular-nums;
+}
+/* The elapsed time keeps one width up to "99:59", so the bar does not grow past its fit as minutes go by. */
+.connbar-rec-time {
+  display: inline-block;
+  min-width: 5ch;
+  text-align: left;
+}
+.rec-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--stop);
+  flex: none;
+}
+.connbar-theme-icon {
+  display: inline-grid;
+  place-items: center;
+  animation: kf-spin-in var(--dur-slow) var(--ease-spring) both;
+}
+.connbar-theme-svg {
+  display: block;
+}
+/* The "Robot details" popover (looks like a menu; it is a small dialog of facts). */
+.connbar-details {
+  min-width: 240px;
+  padding: 4px 6px 8px;
+}
+.connbar-details-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 10px 0;
+}
+.connbar-details-row {
+  display: grid;
+  grid-template-columns: minmax(max-content, 9em) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  font-size: 13px;
+}
+.connbar-details-row dt {
+  color: var(--muted);
+}
+.connbar-details-row dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1040px) {
+  .connbar {
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+  .connbar .sep {
+    display: none;
+  }
+}

@@ -1,0 +1,15 @@
+/* Narrow and short windows. Stays last: it overrides the rules above. */
+
+@media (max-width: 900px) {
+  .split {
+    flex-direction: column;
+  }
+}
+@media (max-height: 700px) {
+  .modal-backdrop {
+    --modal-pad: var(--space-2);
+  }
+  .modal {
+    max-height: calc(100vh - var(--titlebar-offset, 0px) - 16px);
+  }
+}

@@ -1,0 +1,46 @@
+/* Narrow and short windows, and small rules that must follow the card and panel rules. */
+
+/* ---------------------------------------------------------------- responsive (1024 x 640 up to 4K) */
+@media (max-width: 860px) {
+  .dash-body {
+    flex-direction: column;
+  }
+  .side-panel {
+    width: auto !important;
+    max-width: none;
+    max-height: 44%;
+  }
+  .sd-resize {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  .dash-strip {
+    min-height: 40px;
+  }
+  .dash-tabs {
+    padding: 5px 6px;
+  }
+  .dash-body {
+    padding: 6px 8px 8px;
+  }
+}
+
+/* ---------------------------------------------------------------- small pieces */
+.wf-title-start {
+  justify-content: flex-start;
+}
+/* Buttons and the rename box in a title bar never start a card drag (react-grid-layout skips .wf-nodrag). */
+.wf-title .wf-nodrag {
+  touch-action: manipulation;
+}
+.wg-group + .wg-group {
+  margin-top: 2px;
+}
+.sd-close {
+  flex: none;
+}
+/* A locked canvas: cards keep the default cursor on their title bars. */
+.dash-canvas.locked .wf-title {
+  cursor: default;
+}

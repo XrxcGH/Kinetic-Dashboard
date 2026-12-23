@@ -1,0 +1,36 @@
+/* The row that holds the canvas and the side panel. */
+
+.dash-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px 10px;
+}
+.dash-canvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-1);
+}
+.dash-grid-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: kf-fade-in var(--dur-slow, 260ms) var(--ease) both;
+}
+.dash-no-tabs {
+  margin: auto;
+  max-width: 480px;
+}

@@ -5,11 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { readCss } from './helpers/css.mjs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const defaultLayout = read('src/dashboard/defaultLayout.ts');
 const brand = read('src/styles/brand.css');
-const dashCss = read('src/dashboard/dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const dashCss = readCss('dashboard/dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The DASH_CHROME object literal as numbers. */
 function dashChrome() {
@@ -55,7 +56,7 @@ test('DASH_CHROME: the title bar, connection bar, and status bar match their bra
   assert.equal(c.titlebar, token('--titlebar-h'));
   assert.equal(c.connbar, token('--bar-h'));
   assert.equal(c.statusbar, token('--status-h'));
-  const theme = read('src/styles/theme.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const theme = readCss('styles/theme.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const divider = rule('.app-body', theme).match(/border-top:\s*([\d.]+)px/);
   assert.ok(divider, '.app-body has the px rule under the title bar');
   assert.equal(c.divider, Number(divider[1]));

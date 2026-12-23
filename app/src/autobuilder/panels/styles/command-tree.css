@@ -1,0 +1,243 @@
+/* The command tree. */
+
+.ab-cmdtree {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ab-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-cmd {
+  --indent: 14px;
+  position: relative;
+  margin-left: calc(var(--d, 0) * var(--indent));
+  padding: 4px 4px 6px 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  outline: none;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+.ab-cmd::before {
+  /* nesting guide */
+  content: '';
+  position: absolute;
+  top: -5px;
+  bottom: -1px;
+  left: calc(-1 * var(--indent) + 6px);
+  border-left: 1px dashed var(--border-strong);
+  display: var(--guide, none);
+}
+.ab-cmd[aria-level='2'],
+.ab-cmd[aria-level='3'],
+.ab-cmd[aria-level='4'],
+.ab-cmd[aria-level='5'],
+.ab-cmd[aria-level='6'] {
+  --guide: block;
+}
+.ab-cmd.group {
+  background: var(--panel-2);
+}
+.ab-cmd:hover {
+  border-color: var(--border-strong);
+}
+.ab-cmd.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.ab-cmd:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.ab-cmd.selected:focus-visible {
+  box-shadow: inset 3px 0 0 var(--accent), var(--focus-ring);
+}
+.ab-cmd.dragging {
+  opacity: 0.45;
+}
+.ab-cmd.drop-before::after,
+.ab-cmd.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.ab-cmd.drop-before::after {
+  top: -4px;
+}
+.ab-cmd.drop-after::after {
+  bottom: -4px;
+}
+.ab-cmd.drop-inside {
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+}
+.ab-cmd-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  min-width: 0;
+}
+.ab-cmd-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 24px;
+  color: var(--muted);
+  cursor: grab;
+  border-radius: var(--radius-xs);
+}
+.ab-cmd-grip:hover {
+  color: var(--text);
+  background: var(--panel-hover);
+}
+.ab-cmd-grip:active {
+  cursor: grabbing;
+}
+.ab-cmd-grip svg {
+  width: 8px;
+  height: 14px;
+  fill: currentColor;
+}
+.ab-cmd-chev {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+button.ab-cmd-chev:hover {
+  background: var(--panel-hover);
+}
+.ab-cmd-icon {
+  flex: none;
+  width: 18px;
+  color: var(--accent);
+  font-size: 13px;
+  text-align: center;
+}
+.ab-cmd-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Narrow columns: tighter nesting, the step count moves into the row's accessible name only. */
+@container (max-width: 272px) {
+  .ab-cmd {
+    --indent: 10px;
+  }
+  .ab-cmd-count {
+    display: none;
+  }
+}
+.ab-cmd-count {
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ab-cmd-spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ab-cmd-time {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ab-cmd-issue {
+  flex: none;
+  font-weight: 700;
+}
+.ab-cmd-issue.error {
+  color: var(--stop);
+}
+.ab-cmd-issue.warn {
+  color: var(--warn);
+}
+.ab-cmd-more {
+  flex: none;
+  min-width: 26px !important;
+  min-height: 24px !important;
+}
+.ab-cmd-edit {
+  margin: 4px 0 0 40px;
+  min-width: 0;
+}
+.ab-cmd-edit .select {
+  width: 100%;
+}
+.ab-cmd-edit .ab-cmd-facing {
+  margin-top: 6px;
+}
+.ab-cmd-hint {
+  margin: 2px 0 0 40px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.ab-cmd-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 4px 0 0 40px;
+  padding: 0;
+}
+/* Narrow columns: the editors, hints, and messages under a step indent less (after their base rules, so it applies). */
+@container (max-width: 272px) {
+  .ab-cmd-edit,
+  .ab-cmd-hint,
+  .ab-cmd-msgs {
+    margin-left: 22px;
+  }
+}
+.ab-cmd-enddrop,
+.ab-cmd-empty {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+}
+.ab-cmd-enddrop.drop,
+.ab-cmd-empty.drop {
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+}
+.ab-keys {
+  margin: 0;
+  font-size: 11.5px;
+}
+.ab-keys .kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+}

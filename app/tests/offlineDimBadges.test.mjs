@@ -8,13 +8,13 @@
 // Run: npm test   (Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { contrast, mix, over, parseHex, toHex } from '../shared/colorMath.ts';
 import { deriveTheme } from '../src/lib/themeEngine.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
 import { FIXED_TOKENS } from '../src/lib/themeTokens.ts';
+import { readCss } from './helpers/css.mjs';
 
-const css = readFileSync(new URL('../src/dashboard/dashboard.css', import.meta.url), 'utf8');
+const css = readCss('dashboard/dashboard.css');
 const DIMMED = '.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host)';
 /** The declarations of the rule whose selector is exactly `selector`. */
 function rule(selector) {

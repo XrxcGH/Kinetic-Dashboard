@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARK_JOINS_PATH, MARK_PATH, MARK_TIGHT_VIEWBOX } from '../../src/components/brand/markGeometry.ts';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.join(APP, '..');
@@ -23,7 +24,7 @@ function walk(dir, out = []) {
 }
 
 test('the small loader (.spinner, busy buttons) is the mark drawing in; reduced motion holds it still at 45%', () => {
-  const css = read('src/styles/theme.css');
+  const css = readCss('styles/theme.css');
   const m = /--kinetic-mark-mask:\s*url\("data:image\/svg\+xml,([^"]+)"\)/.exec(css);
   assert.ok(m, 'the mask token');
   const svg = decodeURIComponent(m[1]);

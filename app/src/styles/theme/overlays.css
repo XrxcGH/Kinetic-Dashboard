@@ -1,0 +1,214 @@
+/* Dialogs and menus. */
+
+/* Popovers, dialogs, and toasts take clicks even where they cover the title bar's drag region.
+   Always set explicitly; never rely on inheritance. */
+:is(.menu, .modal, .modal-backdrop, .toast, .toast-lane, [role='dialog']) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+/* The dialog is centered in the window, and keeps clear of the toast lane (z 120, above the backdrop) while toasts
+   show: --toast-clear (set by <ToastHost/>, components/toast.tsx) is the height from the lane's top to the window's
+   bottom.  The spacer under the dialog is at least that tall less the backdrop's padding, so a short dialog stays
+   centered and a tall one moves up and gets shorter (its body scrolls) instead of having its buttons under a toast. */
+.modal-backdrop {
+  --modal-pad: var(--space-4);
+  position: fixed;
+  /* Below the title bar: it stays visible, draggable, and usable for the window buttons (its HTML controls are inert
+     while a modal is open). */
+  inset: var(--titlebar-offset, 0px) 0 0 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--modal-pad);
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: kf-fade-in var(--dur) var(--ease) both;
+}
+.modal-backdrop::before,
+.modal-backdrop::after {
+  content: '';
+  flex: 1 1 0;
+}
+.modal-backdrop::after {
+  min-height: max(0px, calc(var(--toast-clear, 0px) - var(--modal-pad)));
+}
+.modal {
+  width: min(720px, 92vw);
+  max-width: calc(100vw - 32px);
+  max-height: min(86vh, calc(100vh - var(--titlebar-offset, 0px) - 32px));
+  overflow: auto;
+  padding: var(--space-6);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  animation: kf-modal-in var(--dur-slow) var(--ease) both;
+}
+.modal:focus-visible {
+  box-shadow: var(--shadow-3);
+}
+.modal h2 {
+  margin-bottom: var(--space-3);
+}
+.modal .modal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.modal .modal-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal .modal-head .modal-x {
+  margin-left: auto;
+  flex: none;
+  font-size: 18px;
+}
+.modal .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+/* <Modal/> layout: the title row and the action row stay in place; only .modal-body scrolls. */
+.modal.modal-sticky {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.modal-sticky > .modal-head {
+  flex: none;
+  margin: 0;
+  padding: var(--space-5) var(--space-5) var(--space-3) var(--space-6);
+}
+.modal-sticky > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-1) var(--space-6) var(--space-6);
+}
+.modal-sticky > .modal-actions {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.menu {
+  position: absolute;
+  z-index: 150;
+  min-width: 200px;
+  max-width: min(440px, calc(100vw - 12px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+  transform-origin: top left;
+  animation: kf-menu-in var(--dur-fast) var(--ease) both;
+}
+.menu.menu-up {
+  transform-origin: bottom left;
+}
+.menu:focus-visible {
+  box-shadow: var(--shadow-3);
+}
+.menu-title {
+  padding: 8px 10px 4px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--track-label, 0.12em);
+  text-transform: uppercase;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+/* Pointer hover and the active item share the soft fill; keyboard focus (.menu-kbd on the menu, set by PopupMenu
+   while arrow keys are in use) adds a 3:1 ring, so the item under the keyboard is never shown by a faint fill alone. */
+.menu-item:where(:hover),
+.menu-item.focus {
+  background: var(--accent-soft);
+}
+.menu-kbd .menu-item.focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.menu-item:where(:active:not(:disabled)) {
+  transform: scale(0.99);
+}
+.menu-item:focus-visible {
+  outline: none;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.menu-item .menu-icon {
+  width: 16px;
+  flex: none;
+  color: var(--accent);
+  text-align: center;
+}
+.menu-item .menu-label {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.menu-item .menu-desc {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: normal;
+}
+/* The ✓ of an item that has both an icon and a checked state (the icon keeps .menu-icon).  A fixed column, so the
+   label does not shift when the item is toggled.  --accent on --panel is AA in both themes, also on the soft fill. */
+.menu-item .menu-check {
+  width: 14px;
+  flex: none;
+  color: var(--accent);
+  text-align: center;
+}
+.menu-item .menu-shortcut {
+  flex: none;
+  margin-left: var(--space-3);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.menu-item.danger {
+  color: var(--stop);
+}
+.menu-item.danger .menu-icon {
+  color: inherit;
+}
+.menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}

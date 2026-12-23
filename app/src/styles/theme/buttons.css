@@ -1,0 +1,131 @@
+/* Buttons (.btn and its variants). */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+.btn:where(:hover:not(:disabled)) {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+.btn:where(:hover:not(:disabled):not(.ghost)) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1);
+}
+.btn:where(:active:not(:disabled)) {
+  transform: scale(0.98);
+  box-shadow: none;
+  transition-duration: 60ms;
+}
+.btn:where(:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn.primary {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
+  color: var(--btn-primary-text);
+}
+.btn.primary:where(:hover:not(:disabled)) {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-border-hover);
+}
+.btn.go {
+  background: var(--go-btn);
+  border-color: var(--go-btn);
+  color: var(--on-go);
+}
+.btn.go:where(:hover:not(:disabled)) {
+  background: var(--go-btn-hover);
+  border-color: var(--go-btn-hover);
+}
+.btn.stop {
+  background: var(--stop-btn);
+  border-color: var(--stop-btn);
+  color: var(--on-stop);
+}
+.btn.stop:where(:hover:not(:disabled)) {
+  background: var(--stop-btn-hover);
+  border-color: var(--stop-btn-hover);
+}
+.btn.warn {
+  background: var(--warn-btn);
+  border-color: var(--warn-btn);
+  color: var(--on-warn);
+}
+.btn.warn:where(:hover:not(:disabled)) {
+  background: var(--warn-btn-hover);
+  border-color: var(--warn-btn-hover);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn.ghost:where(:hover:not(:disabled)) {
+  background: var(--panel-hover);
+  border-color: transparent;
+}
+.btn.small {
+  min-height: var(--control-h-sm);
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.btn.icon {
+  min-width: var(--control-h);
+  padding: 0 8px;
+  font-size: 15px;
+}
+.btn.icon.small {
+  min-width: var(--control-h-sm);
+  padding: 0 6px;
+  font-size: 13px;
+}
+.btn.block {
+  display: flex;
+  width: 100%;
+}
+.btn.busy {
+  pointer-events: none;
+  opacity: 0.85;
+}
+/* An OpMode's STOP takes every click, also while the last one waits for its answer. */
+.btn.busy.op-stop {
+  pointer-events: auto;
+}
+.btn.busy::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  /* The small Kinetic loader (.spinner in states.css). */
+  background-color: currentColor;
+  -webkit-mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  mask: var(--kinetic-mark-mask) center / contain no-repeat;
+  animation: kf-mark-draw 1.8s var(--ease, ease-out) infinite;
+}
+.btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

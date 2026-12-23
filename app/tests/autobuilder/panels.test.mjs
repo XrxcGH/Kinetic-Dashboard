@@ -3,7 +3,6 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   capWarnings, changeProjectFrame, changeShapeType, formatNumber, insertionPoint, keyboardMove, matchingPreset, mirrorKeepOut,
   nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepperRoom, STEPPER_ROOMS, stepValue,
@@ -15,6 +14,7 @@ import { flipShape } from '../../src/autobuilder/canvas/geometry.ts';
 import { constraintPreset, defaultProject, motorWheelSpeedIn, physicalLimits } from '../../src/autobuilder/model.ts';
 import { moveCommand } from '../../src/autobuilder/pathEdit.ts';
 import { keepOutsForProject } from '../../src/autobuilder/presets.ts';
+import { readCss } from '../helpers/css.mjs';
 
 test('number fields: parse, ranges, messages, formatting, steppers', () => {
   assert.deepEqual(parseNumberText(' 12.5 ', {}), { ok: true, value: 12.5 });
@@ -61,7 +61,7 @@ test('number fields: the step buttons show only where the longest value, the uni
     assert.ok(r === null || STEPPER_ROOMS.includes(r), JSON.stringify(o));
   }
   assert.equal(stepperRoom({ unit: 'a very long unit', decimals: 9 }), null);
-  const css = readFileSync(new URL('../../src/autobuilder/panels/panels.css', import.meta.url), 'utf8');
+  const css = readCss('autobuilder/panels/panels.css');
   for (const r of STEPPER_ROOMS.slice(1)) assert.match(css, new RegExp(String.raw`@container \(width < ${r}px\) \{\s*\.ab-num-steps\.room-${r} \{\s*display: none;`));
   assert.match(css, /@container \(width < 120px\) \{\s*\.ab-num-steps \{\s*display: none;/);
   assert.match(css, /\.ab-num-steps\.room-none \{\s*display: none;/);

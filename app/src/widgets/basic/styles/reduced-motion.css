@@ -1,0 +1,20 @@
+/* Reduced motion for the basic widgets. Stays last: it overrides the rules above. */
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-needle.smooth,
+  .bw-bar-fill.smooth,
+  .bw-timer-bar > span,
+  .bw-bool,
+  .bw-cell,
+  .bw-timer,
+  input[type='range'].bw-range::-webkit-slider-thumb {
+    transition: none;
+  }
+  .bw-fill-done,
+  .bw-alert,
+  .btn.bw-log-latest,
+  .btn.bw-send.bw-send-in,
+  .ws-in {
+    animation: none;
+  }
+}

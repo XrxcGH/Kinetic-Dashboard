@@ -31,6 +31,7 @@ import {
 import { EXPORT_THEMES, exportAccent, exportInput, exportMode, exportThemeTokens } from '../src/lib/accent.ts';
 import { EXPORT_TOKENS, PRINT_SURFACES } from '../src/lib/exportTokens.ts';
 import { resolveThemeColors, DEFAULT_THEME_COLORS } from '../src/lib/themeModel.ts';
+import { readCss } from './helpers/css.mjs';
 
 const IRIS = { primary: '#6b4a94', accent: '#6b4a94' };
 const MODES = ['dark', 'light'];
@@ -319,7 +320,7 @@ test('Graphite: brand.css as it is, every pair AA in both modes, no glow, flat c
 
 test('text on stacked tints holds 4.5:1 in Iris and Graphite, both modes: Test Day steps and headings, Robot log lines', () => {
   const td = readFileSync(new URL('../src/pages/testday/testday.css', import.meta.url), 'utf8');
-  const log = readFileSync(new URL('../src/widgets/basic/basic.css', import.meta.url), 'utf8');
+  const log = readCss('widgets/basic/basic.css');
   assert.match(td, /\.testday-num \{[^}]*color: var\(--accent-strong\);/, 'the step number uses --accent-strong');
   assert.match(td, /\.badge\.info\.testday-next-badge \{[^}]*color: var\(--accent-strong\);/, 'Next step uses --accent-strong');
   assert.match(td, /\.testday-captures summary \{[^}]*color: var\(--accent-strong\);/, 'the captures toggle uses --accent-strong');

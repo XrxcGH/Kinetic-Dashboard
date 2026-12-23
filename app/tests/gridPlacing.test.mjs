@@ -2,8 +2,8 @@
 // with left and top, then with transforms, and that change made every card glide in from the top left.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { setupDom } from './solo/dom.mjs';
+import { readCss } from './helpers/css.mjs';
 
 let D;
 before(async () => {
@@ -33,7 +33,7 @@ test('nothing glides until the cards are painted at their places; then they glid
   } finally {
     globalThis.requestAnimationFrame = real;
   }
-  const css = fs.readFileSync(new URL('../src/dashboard/dashboard.css', import.meta.url), 'utf8');
+  const css = readCss('dashboard/dashboard.css');
   assert.match(css, /\.grid-wrap\.is-placing \.grid-rgl > \.react-grid-item \{\s*transition: none;/);
   assert.match(css, /\.grid-rgl > \.react-grid-item \{\s*transition-duration: var\(--dur-move/);
 });

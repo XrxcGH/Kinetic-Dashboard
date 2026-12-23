@@ -1,0 +1,255 @@
+/* The Setup step and the space card. */
+
+/* ------------------------------------------------------------------------------------------------ setup */
+.dt-profiles {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dt-profile-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+}
+.dt-profile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel);
+  cursor: pointer;
+}
+.dt-profile-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dt-profile > input {
+  flex: none;
+  margin-top: 3px;
+}
+.dt-profile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* Measure only: one full-width line under the library cards (title, then the hint beside it when it fits). */
+.dt-profile-row .dt-profile-text {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.dt-profile-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.dt-profile-hint {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.dt-evidence,
+.dt-notes {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dt-evidence ul,
+.dt-notes {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.dt-evidence-title {
+  font-weight: 650;
+}
+.dt-hw {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .dt-hw {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dt-diagram {
+    max-width: 220px;
+  }
+}
+.dt-hw-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-motor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(auto-fit, minmax(110px, 140px));
+  gap: var(--space-2);
+  align-items: end;
+  min-width: 0;
+}
+/* The four drive motors: two to a row when there is room (front pair, then back pair), names no wider than they need. */
+.dt-motor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dt-motor-grid .dt-motor-row {
+  grid-template-columns: minmax(0, 320px) repeat(auto-fit, minmax(110px, 140px));
+  justify-content: start;
+}
+.dt-diagram {
+  width: 100%;
+  height: auto;
+}
+.dt-dg-frame {
+  fill: var(--panel);
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.dt-dg-front {
+  fill: var(--accent);
+}
+.dt-dg-wheel rect {
+  fill: var(--panel-2);
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+.dt-dg-wheel rect.dt-dg-label-bg {
+  stroke: none;
+}
+.dt-dg-roller,
+.dt-dg-usb {
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  fill: none;
+}
+.dt-dg-usb {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.dt-dg-loc rect,
+rect.dt-dg-loc {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.dt-dg-hub rect {
+  fill: var(--bg-2);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.dt-dg-text {
+  fill: var(--text);
+  font-family: var(--font-ui);
+}
+.dt-dg-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+.dt-dg-small {
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------------------------------------------ space card */
+.dt-space {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+}
+.dt-space-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-space-head > svg {
+  flex: none;
+  color: var(--warn);
+}
+.dt-space-ok .dt-space-head > svg {
+  color: var(--go);
+}
+.dt-space-title {
+  margin: 0;
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dt-show-all {
+  align-self: flex-start;
+}
+/* The drawing stays beside the lines, its top on the first line's (never wrapped above them, at any width or zoom). */
+.dt-space-body {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-space-drawing {
+  flex: none;
+}
+.dt-sd-tiles {
+  fill: var(--panel);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.dt-sd-grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.dt-sd-area {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
+}
+.dt-sd-robot {
+  fill: var(--panel-2);
+  stroke: var(--text);
+  stroke-width: 1.25;
+}
+.dt-sd-front,
+.dt-sd-arrow {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dt-space-lines {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dt-space-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

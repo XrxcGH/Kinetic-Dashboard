@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setupDom, APP } from './dom.mjs';
 import { autoAccepts } from '../../src/pages/drivetuning/soloPlan.ts';
+import { readCss } from '../helpers/css.mjs';
 
 const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8');
 
@@ -205,7 +206,7 @@ test('item 7: Drive Tuning and Mechanisms cards pass hideIdleStop; the rails kee
 test('item 9: the ready banner is one line with no box; other states keep the banner', () => {
   const page = read('src/pages/DriveTuningPage.tsx');
   assert.match(page, /className=\{`dt-gate dt-tone-\$\{gate\.tone\}\$\{gate\.ready \? ' dt-gate-line' : ''\}`\}/);
-  const css = read('src/pages/drivetuning/drivetuning.css');
+  const css = readCss('pages/drivetuning/drivetuning.css');
   const rule = css.slice(css.indexOf('.dt-gate.dt-gate-line {'), css.indexOf('}', css.indexOf('.dt-gate.dt-gate-line {')));
   assert.match(rule, /padding: 0;/);
   assert.match(rule, /background: none;/);

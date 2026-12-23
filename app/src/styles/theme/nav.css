@@ -1,0 +1,267 @@
+/* The left navigation menu, its rail form, and the collapse toggle. */
+
+.nav {
+  width: var(--nav-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* No bottom padding: the sticky .nav-foot carries it, so nothing scrolls into view below the toggle. */
+  padding: var(--space-3) 10px 0;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* An item scrolled into view clears the sticky foot (56 px) and its 20 px fade. */
+  scroll-padding-bottom: 76px;
+  transition: width var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
+}
+.nav::-webkit-scrollbar {
+  width: 0;
+}
+.nav-collapsed .nav {
+  width: var(--nav-w-collapsed);
+}
+.nav-label {
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-collapsed .nav-label {
+  opacity: 0;
+}
+/* Every title and item is a flex item of the menu itself, so the items share the height that is left. */
+.nav-section {
+  display: contents;
+}
+.nav-section-title {
+  position: relative;
+  flex: none;
+  height: 26px;
+  margin-top: 10px;
+  padding: 7px 12px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: var(--track-label, 0.14em);
+  text-transform: uppercase;
+  transition: color var(--dur) var(--ease);
+}
+.nav-section:first-child .nav-section-title {
+  margin-top: 0;
+}
+.nav-section-title::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 1px;
+  background: var(--border);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-collapsed .nav-section-title {
+  color: transparent;
+}
+.nav-collapsed .nav-section-title::after {
+  opacity: 1;
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* 40 px tall, or less when the listed pages need it to fit, down to a 24 px target; then the menu scrolls.  The
+     short-window rules below make the section names smaller first. */
+  flex: 0 1 40px;
+  min-height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  margin-top: -10px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform var(--dur) var(--ease-spring);
+}
+.nav-item:where(:hover) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.nav-item:where(:active) {
+  transform: scale(0.98);
+}
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 650;
+}
+.nav-item.active::before {
+  transform: scaleY(1);
+}
+/* Line icons (App.tsx NavIcon, 18 px, drawn in currentColor), centered in a 20 px box that stays put in the rail. */
+.nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  font-size: 15px; /* text fallback for a page without an icon */
+  line-height: 1;
+  transition: color var(--dur-fast) var(--ease), transform var(--dur) var(--ease-spring);
+}
+.nav-icon svg {
+  display: block;
+}
+.nav-item:where(:hover) .nav-icon {
+  transform: scale(1.12);
+}
+.nav-item.active .nav-icon {
+  color: var(--accent);
+}
+.nav-label {
+  min-width: 0;
+}
+/* Below 1200 px the menu is a rail; the toggle at its foot opens it over the page, below the title bar. */
+.nav-overlay .nav {
+  position: fixed;
+  left: 0;
+  top: var(--titlebar-offset, 0px);
+  bottom: 0;
+  z-index: 90;
+  width: var(--nav-w);
+  box-shadow: var(--shadow-3);
+}
+.nav-overlay .main {
+  margin-left: var(--nav-w-collapsed);
+}
+.nav-scrim {
+  position: fixed;
+  inset: var(--titlebar-offset, 0px) 0 0 0;
+  z-index: 89;
+  background: var(--overlay);
+}
+@media (max-height: 860px) {
+  .nav {
+    padding-top: var(--space-2);
+  }
+  .nav-foot {
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-2);
+  }
+  .nav-section-title {
+    height: 22px;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+}
+/* Short windows: section names become the thin dividers the rail shows, and items keep a 24 px target. */
+@media (max-height: 764px) {
+  .nav-section-title {
+    height: 9px;
+    padding-top: 0;
+    color: transparent;
+  }
+  .nav-section-title::after {
+    opacity: 1;
+  }
+}
+@media (max-height: 700px) {
+  .nav {
+    gap: 1px;
+  }
+  .nav-section-title {
+    height: 5px;
+    margin-top: 0;
+  }
+}
+
+/* The collapse toggle, pinned to the foot of the nav (it stays in view when the nav scrolls): « and "Collapse" while
+   expanded, » alone in the rail (it expands).  32 px tall, its icon in the nav icons' 20 px column. */
+.nav-foot {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin-top: auto;
+  padding: var(--space-2) 0 var(--space-4);
+  background: var(--bg-2);
+}
+/* More items below (the menu scrolls, with no scrollbar): the items fade out above the foot. */
+.nav-foot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to top, var(--bg-2), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-foot.has-more::before {
+  opacity: 1;
+}
+.nav-collapse-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-collapse-btn:where(:hover) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.nav-collapse-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+}
+.nav-collapse-text {
+  min-width: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-collapsed .nav-collapse-text {
+  opacity: 0;
+}

@@ -1,0 +1,298 @@
+/* Units and tick scales, and the text, number, boolean, indicator, list, and color cards. */
+
+/* ---------------------------------------------------------------------------------- shared bits */
+.bw-units {
+  margin-left: 0.3em;
+  color: var(--muted);
+  font-family: var(--font-ui, sans-serif);
+  font-size: max(var(--t-label, 11px), 0.5em);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.bw-sending {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--accent);
+}
+.bw-input-hint {
+  display: block;
+  line-height: 18px;
+  text-align: center;
+}
+.bw-chart {
+  flex: none;
+}
+
+/* Tick scale (SVG): five labeled major ticks and minor ticks between them. */
+.bw-ticks {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.bw-ticks line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.bw-ticks line.major {
+  stroke: var(--border-input);
+  stroke-width: 1.5;
+}
+.bw-ticks text {
+  fill: var(--muted);
+}
+
+/* ---------------------------------------------------------------------------------- text, large text, number */
+.bw-text {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw-text-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.bw-text-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bw-rule {
+  flex: none;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.bw-text-long {
+  height: 100%;
+  overflow: auto;
+  font-size: var(--t-body, 13px);
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-xs, 6px);
+}
+.bw-large {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.bw-large-text {
+  font-family: var(--font-head, sans-serif);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.bw-number {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.bw-number-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22em;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.bw-number-icon {
+  font-size: 0.72em;
+  font-weight: 800;
+}
+.bw-number.ok .bw-number-value,
+.bw-number.ok .bw-number-icon {
+  color: var(--go);
+}
+.bw-number.warn .bw-number-value,
+.bw-number.warn .bw-number-icon {
+  color: var(--warn);
+}
+.bw-number.err .bw-number-value,
+.bw-number.err .bw-number-icon {
+  color: var(--stop);
+}
+
+/* ---------------------------------------------------------------------------------- boolean box, indicator grid */
+.bw-bool {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: var(--bw-radius);
+  font-family: var(--font-head, sans-serif);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-bool.on {
+  background: var(--go-btn);
+  color: var(--on-go);
+}
+.bw-bool.off {
+  background: var(--stop-btn);
+  color: var(--on-stop);
+}
+/* A mechanism whose target speed is 0: neutral, with its word. */
+.bw-bool.idle {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-2);
+}
+.bw-bool.tall {
+  flex-direction: column;
+  gap: 0;
+}
+.bw-bool-icon {
+  flex: none;
+  line-height: 1;
+}
+.bw-bool.tall .bw-bool-icon {
+  font-size: 1.6em;
+}
+/* The state word is the primary value: it is sized to fit (values.tsx) and wraps at spaces, never an ellipsis. */
+.bw-bool-label {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.bw-bool.noicon .bw-bool-icon {
+  display: none;
+}
+.bw-grid {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-auto-rows: minmax(34px, 1fr);
+  gap: 6px;
+  overflow: auto;
+}
+.bw-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: var(--bw-radius);
+  font-size: var(--t-body, 13px);
+  font-weight: 600;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-cell-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  transition: inherit;
+}
+.bw-cell.on {
+  background: var(--go-soft);
+  color: var(--go);
+}
+.bw-cell.on .bw-cell-icon {
+  background: var(--go-btn);
+  color: var(--on-go);
+}
+.bw-cell.off {
+  background: var(--stop-soft);
+  color: var(--stop);
+}
+.bw-cell.off .bw-cell-icon {
+  background: var(--stop-btn);
+  color: var(--on-stop);
+}
+.bw-cell.unknown {
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.bw-cell.unknown .bw-cell-icon {
+  box-shadow: inset 0 0 0 1.5px var(--border-input);
+}
+
+/* ---------------------------------------------------------------------------------- list, color views */
+.bw-list {
+  height: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  list-style: none;
+  font-size: var(--t-body, 13px);
+}
+.bw-list > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 8px);
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.bw-list > li + li {
+  box-shadow: 0 -1px 0 var(--border);
+}
+.bw-list > li:hover {
+  background: var(--panel-hover);
+  box-shadow: none;
+}
+.bw-list > li:hover + li {
+  box-shadow: none;
+}
+.bw-list-index {
+  flex: none;
+  min-width: 22px;
+  color: var(--muted);
+  font-size: var(--t-label, 11px);
+  text-align: right;
+}
+.bw-color {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 6px;
+  border-radius: var(--bw-radius);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-color-chip {
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: var(--radius-xs, 6px);
+  background: var(--panel);
+  box-shadow: var(--shadow-1, none);
+  color: var(--text);
+  font-size: var(--t-body, 13px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

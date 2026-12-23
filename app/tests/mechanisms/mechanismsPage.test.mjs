@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = path.join(APP, 'src');
@@ -135,7 +136,7 @@ test('GainEditor: tunable, topic, and test sources; existing callers keep id and
 });
 
 test('mechanisms.css uses theme tokens only (both themes), no fixed colors', () => {
-  const css = read('pages/mechanisms/mechanisms.css');
+  const css = readCss('pages/mechanisms/mechanisms.css');
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i, 'no hex colors');
   assert.doesNotMatch(css, /\brgba?\(/i, 'no rgb colors');
   assert.doesNotMatch(css, /line-clamp|text-overflow:\s*ellipsis/, 'text wraps instead of being cut');
@@ -175,7 +176,7 @@ test('1.9.13: the project bar offers no Save while there is nothing to save, and
 });
 
 test('the hand calibration steps are a numbered list, with a rule of their own', () => {
-  const css = read('pages/mechanisms/mechanisms.css');
+  const css = readCss('pages/mechanisms/mechanisms.css');
   const rules = [...css.matchAll(/^\.mx-steps \{([^}]*)\}/gm)].map((m) => m[1]);
   assert.equal(rules.length, 1, 'one rule for the class');
   assert.match(rules[0], /list-style: decimal;/);
