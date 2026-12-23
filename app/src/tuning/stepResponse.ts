@@ -133,6 +133,7 @@ export function computeStepStats(
     let inDip = false;
     let dipStart = 0;
     let dipMin = Infinity;
+    const sign = to < 0 ? -1 : 1; // running in reverse, a dip is a rise toward 0
     for (let i = s0; i < meas.t.length; i++) {
       const a = meas.v[i];
       const e = a - to;
@@ -140,23 +141,23 @@ export function computeStepStats(
         sum += e;
         n++;
       }
-      if (!inDip && e < -band) {
+      if (!inDip && e * sign < -band) {
         inDip = true;
         dipStart = meas.t[i];
-        dipMin = a;
+        dipMin = a * sign;
       } else if (inDip) {
-        if (a < dipMin) dipMin = a;
-        if (e >= -band) {
+        if (a * sign < dipMin) dipMin = a * sign;
+        if (e * sign >= -band) {
           inDip = false;
           stats.dips++;
-          stats.dipPct = to !== 0 ? ((to - dipMin) / Math.abs(to)) * 100 : null;
+          stats.dipPct = to !== 0 ? ((to * sign - dipMin) / Math.abs(to)) * 100 : null;
           stats.dipRecovery = meas.t[i] - dipStart;
         }
       }
     }
     if (inDip) {
       stats.dips++;
-      stats.dipPct = to !== 0 ? ((to - dipMin) / Math.abs(to)) * 100 : null;
+      stats.dipPct = to !== 0 ? ((to * sign - dipMin) / Math.abs(to)) * 100 : null;
       stats.dipRecovery = null;
     }
     if (n) {

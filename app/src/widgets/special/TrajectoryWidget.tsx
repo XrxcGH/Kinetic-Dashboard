@@ -372,14 +372,14 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
               <Stat label="Prediction" tone={arc ? (ok ? 'go' : 'stop') : undefined} valueClass={arc ? (ok ? 'text-go' : 'text-stop') : 'muted'}>
                 {arc ? (ok ? '✓ In' : arc.heightAtTarget > model.targetHeightIn ? '✕ High' : '✕ Low') : '—'}
               </Stat>
-              <Stat label="Needed" title="Flywheel speed the model says puts the ball through the middle of the opening" valueClass="text-go">
+              <Stat label="Needed" title={Number.isFinite(tpsNeed) ? 'Flywheel speed the model says puts the ball through the middle of the opening' : 'No speed puts the ball in from here at this launch angle'} valueClass={Number.isFinite(tpsNeed) ? 'text-go' : 'muted'}>
                 {Number.isFinite(tpsNeed) ? (
                   <>
                     {tpsNeed.toFixed(0)}
                     <span className="u">t/s</span>
                   </>
                 ) : (
-                  'Too far'
+                  <span style={{ whiteSpace: 'normal' }}>Not reachable</span>
                 )}
               </Stat>
               <Stat label="At target" title="Ball height at the target distance">

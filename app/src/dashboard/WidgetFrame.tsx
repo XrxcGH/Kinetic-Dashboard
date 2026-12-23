@@ -32,7 +32,7 @@ import { contact, useRobot } from '../robot/store';
 import { useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
-import { replaceTopicIn } from './topicAlias';
+import { pointCardAt } from './topicAlias';
 import { cardOldSince, colorIsData } from './staleCard';
 import { widgetTopics } from './widgetFactory';
 import { notify } from '../components/toast';
@@ -368,9 +368,11 @@ function WidgetFrameImpl({
   const period = inst.updatePeriodMs ?? defaultPeriod;
   // "Use Drive/HeadingDeg" on a card whose topic the robot does not send: one undoable change, only while unlocked.
   const replaceTopic = useStableCallback((from: string, to: string) => {
-    const config = replaceTopicIn(inst.config ?? {}, from, to);
-    if (config === inst.config) return;
-    updateWidget(tabId, inst.id, { config });
+    const topic = useRobot.getState().topics[to];
+    if (!topic) return;
+    const next = pointCardAt({ title: inst.title, config: inst.config ?? {} }, from, topic, def?.defaultConfig(topic) ?? {});
+    if (!next) return;
+    updateWidget(tabId, inst.id, next);
     notify(`${inst.title || def?.name || 'The card'} now shows ${to}.`, 'ok', { action: { label: 'Undo', onClick: () => undo() } });
   });
   const env = useMemo<WidgetEnv>(

@@ -36,10 +36,10 @@ function validPort(n: number): boolean {
 /**
  * Splits "host", "host:port", "[v6]", or "[v6]:port".  A port that is not a whole number from 1 to 65535 ("abc",
  * "0", "99999") gives `defaultPort`, as the connection bar always did; no port, or an empty one ("host:"), gives null.
- * A bare IPv6 address (more than one colon, no brackets) is all host.
+ * A bare IPv6 address (more than one colon, no brackets) is all host.  A pasted web address loses its http:// and path.
  */
 export function parseAddress(text: string, defaultPort: number): ParsedAddress {
-  const t = (text ?? '').trim();
+  const t = bareAddress(text);
   if (t.startsWith('[')) {
     const end = t.indexOf(']');
     if (end > 0) {
@@ -52,6 +52,41 @@ export function parseAddress(text: string, defaultPort: number): ParsedAddress {
   const first = t.indexOf(':');
   if (first < 0 || first !== t.lastIndexOf(':')) return { host: t, port: null };
   return { host: t.slice(0, first).trim(), port: portPart(t.slice(first + 1), defaultPort) };
+}
+
+/** `text` without the scheme and the path of a web address, and without 8080, the Robot Controller console's port. */
+function bareAddress(text: string): string {
+  const t = (text ?? '').trim();
+  const bare = t.replace(/^(https?|wss?):\/\//i, '').replace(/\/.*$/, '').trim();
+  return bare === t ? bare : bare.replace(/:8080$/, '');
+}
+
+const HOST_LABEL = /^[\p{L}\p{N}_]([\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?$/u;
+
+function validHost(host: string): boolean {
+  if (host.startsWith('[') || host.includes(':')) {
+    try {
+      return !!new URL(`http://${host.startsWith('[') ? host : `[${host}]`}/`).hostname;
+    } catch {
+      return false;
+    }
+  }
+  const labels = host.replace(/\.$/, '').split('.');
+  const isNumber = (s: string | undefined) => !!s && /^\d+$/.test(s);
+  // It ends in a number, or starts like an IP address: then it is one, or a typing slip (192.168.43.l).
+  if (isNumber(labels.at(-1)) || (labels.length <= 4 && isNumber(labels[0]) && isNumber(labels[1]))) {
+    return labels.length === 4 && labels.every((l) => /^\d{1,3}$/.test(l) && Number(l) <= 255);
+  }
+  return labels.every((l) => HOST_LABEL.test(l));
+}
+
+/** What is wrong with a typed robot address, for the person who typed it; null when it can be tried (empty: the default). */
+export function addressProblem(text: string): string | null {
+  const typed = (text ?? '').trim();
+  if (!typed) return null;
+  const { host, port } = parseAddress(typed, NaN);
+  if (!validHost(host)) return `"${typed}" is not a robot address. Type an IP address, such as 192.168.43.1, or a host name, such as localhost.`;
+  return Number.isNaN(port) ? 'The port must be a number from 1 to 65535.' : null;
 }
 
 function portPart(s: string, defaultPort: number): number | null {

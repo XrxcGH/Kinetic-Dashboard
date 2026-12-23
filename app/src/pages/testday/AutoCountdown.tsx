@@ -301,7 +301,7 @@ export function TimedAutoHost() {
       onFire: () => {
         if (timedRef.current?.phase !== 'counting') return;
         patch({ phase: 'starting' });
-        void act('start').then((ok) => {
+        void act('start', name).then((ok) => {
           // a START that timed out may still have reached the robot: STOP, unless the run already counts as running
           if (ok || timedRef.current?.phase !== 'starting') return;
           void act('stop');

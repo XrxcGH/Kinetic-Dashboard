@@ -396,7 +396,7 @@ export default function PracticePage() {
       <h1>Practice Match</h1>
       <span className="page-sub">{pack ? `${pack.name} ${pack.years}: the clock, scoring, and ranking points from your season rules.` : 'A match clock for practice.'}</span>
       <div className="toolbar">
-        <button className="btn" onClick={() => setFullWindow(true)} title="Show only the clock and the total (for a pit display). Escape returns.">
+        <button className="btn" onClick={() => setFullWindow(true)} title="Show only the clock and the total (for a pit display). Escape returns, and stops a running OpMode.">
           <Icon name="desktop" /> Full window
         </button>
       </div>

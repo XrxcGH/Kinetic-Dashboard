@@ -271,9 +271,9 @@ test('"Start in 5 s" is offered only for an Autonomous with a season period, and
 
 test('"Start in 5 s" sends nothing before 0, stops on every input and at the period, and START stays instant', () => {
   const host = read('src/pages/testday/AutoCountdown.tsx');
-  assert.equal((host.match(/act\('start'\)/g) ?? []).length, 1, 'START is sent in one place');
+  assert.equal((host.match(/act\('start', name\)/g) ?? []).length, 1, 'START is sent in one place');
   const fire = host.slice(host.indexOf('onFire: () => {'), host.indexOf('onInputAfterFire'));
-  assert.match(fire, /act\('start'\)/, 'only when the countdown fires at 0');
+  assert.match(fire, /act\('start', name\)/, 'only when the countdown fires at 0');
   assert.match(host, /seconds: TIMED_START_S,/);
   assert.match(host, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\)\)\);/);
   assert.match(host, /legend="opmode"/);

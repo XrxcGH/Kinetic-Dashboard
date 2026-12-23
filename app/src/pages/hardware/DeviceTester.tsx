@@ -1,12 +1,14 @@
 // Device Tester card: runs one motor or servo at a time through the built-in "Kinetic Device Tester" OpMode.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot, useTopicValue } from '../../robot/store';
 import { useCompetitionOff } from '../../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
+import { initThenStart } from '../../robot/initThenStart';
 import { useNotResponding } from '../../robot/reach';
 import { useHwMonitor } from '../../robot/hw';
 import { useOpModeActions } from '../../components/OpModeRunner';
+import { notify } from '../../components/toast';
 import { useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { PracticeStop } from '../../tuning/PracticeStop';
 import { Empty, Icon, PanelCard } from '../../components/panelKit';
@@ -67,16 +69,20 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
     };
   }, [active]);
 
+  const [starting, setStarting] = useState(false);
+  /** STOP ALL was pressed, or the page went away, since Start Device Tester. */
+  const cancelStart = useRef(false);
+  useEffect(() => () => void (cancelStart.current = true), []);
+
   async function startTester() {
-    if (!(await act('init', DEVICE_TESTER_OPMODE))) return;
-    // wait for INIT, then press START
-    const t0 = performance.now();
-    while (performance.now() - t0 < 5000) {
-      const st = useRobot.getState().opModeState;
-      if (st?.name === DEVICE_TESTER_OPMODE && st.state === 'INIT') break;
-      await new Promise((r) => setTimeout(r, 100));
+    cancelStart.current = false;
+    setStarting(true);
+    try {
+      const why = await initThenStart(DEVICE_TESTER_OPMODE, 'the Device Tester', act, () => cancelStart.current);
+      if (why) notify(why, 'err');
+    } finally {
+      setStarting(false);
     }
-    await act('start');
   }
 
   return (
@@ -99,9 +105,9 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             </button>
           ) : (
             <button
-              className={`btn primary ${busy ? 'busy' : ''}`}
+              className={`btn primary ${busy || starting ? 'busy' : ''}`}
               onClick={startTester}
-              disabled={!canSend || quiet || !has || !!busy || otherRunning}
+              disabled={!canSend || quiet || !has || !!busy || starting || otherRunning}
               title={quiet ? OFF_NOT_RESPONDING : `INIT and START "${DEVICE_TESTER_OPMODE}"`}
             >
               <Icon name="play" size={15} /> Start Device Tester
@@ -128,7 +134,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         )}
         <LimitControl active={active} canSend={canSend} supported={!connected || diag} />
         <div className="sp-stop-row">
-          <button className="btn stop sp-stop-all" onClick={stopAll} disabled={!connected} aria-label="Stop all devices">
+          <button className="btn stop sp-stop-all" onClick={() => { cancelStart.current = true; stopAll(); }} disabled={!connected} aria-label="Stop all devices">
             <Icon name="stop" size={22} /> STOP ALL
           </button>
           <span className="hint">

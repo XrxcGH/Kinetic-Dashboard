@@ -233,9 +233,14 @@ export function OpModeRunner({
   // "Start in 5 s" (one person): the countdown, then a run view whose stop inputs send OpMode STOP.
   const offered = timedStartOffered(countdownSec);
   const countdown = useCountdown();
-  const [timed, setTimed] = useState<TimedRun | null>(null);
+  const [timed, setTimedState] = useState<TimedRun | null>(null);
   const timedRef = useRef<TimedRun | null>(null);
-  timedRef.current = timed;
+  /** Never assigned while rendering: a render can still hold the state from before an update, such as a live run after
+   *  it ended with the link. */
+  const setTimed = (t: TimedRun | null) => {
+    timedRef.current = t;
+    setTimedState(t);
+  };
   const timedLive = !!timed && (timed.phase === 'starting' || timed.phase === 'running');
   const stopNow = effectiveStopAtZero(timedLive);
   // While a timed run is live, it owns its STOP: the app-wide auto-stop holds off.
@@ -256,7 +261,6 @@ export function OpModeRunner({
     const t = timedRef.current;
     if (!t || (t.phase !== 'starting' && t.phase !== 'running') || !!t.stopFailed === failed) return;
     const next: TimedRun = { ...t, stopFailed: failed };
-    timedRef.current = next;
     setTimed(next);
   };
 
@@ -265,7 +269,6 @@ export function OpModeRunner({
     const t = timedRef.current;
     if (!t || (t.phase !== 'starting' && t.phase !== 'running') || t.periodStop) return;
     const next: TimedRun = { ...t, periodStop: true };
-    timedRef.current = next;
     setTimed(next);
   };
 
@@ -313,7 +316,6 @@ export function OpModeRunner({
     const t = timedRef.current;
     if (!t || t.phase === 'ended') return;
     const next: TimedRun = { ...t, phase: 'ended', end, reason };
-    timedRef.current = next;
     setTimed(next);
     // only a fault, or a stop nobody pressed (focus, hidden, left, connection), stays under the runner
     setLastEnd(reason && (end === 'fault' || UNPRESSED_STOPS.includes(reason)) ? { end, text: reason } : null);
@@ -329,7 +331,6 @@ export function OpModeRunner({
     if (t.stopReason && !t.stopFailed && UNPRESSED_STOPS.includes(reason)) return;
     if (!t.stopReason) {
       const next: TimedRun = { ...t, stopReason: reason };
-      timedRef.current = next;
       setTimed(next);
     }
     sendTimedStop();
@@ -351,7 +352,6 @@ export function OpModeRunner({
       endTimed('fault', OPMODE_CONNECTION_LOST);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
       const next: TimedRun = { ...t, phase: 'running', ts: active.ts };
-      timedRef.current = next;
       setTimed(next);
     } else if (t.phase === 'starting' && !active) {
       // it ended before RUNNING was seen: a STOP during the start, or a very short OpMode
@@ -428,7 +428,6 @@ export function OpModeRunner({
     const t = timedRef.current;
     if (t && (t.phase === 'starting' || t.phase === 'running')) return;
     if (t?.phase === 'counting') countdown.cancel();
-    timedRef.current = null;
     setTimed(null);
     countdown.reset();
   }
@@ -450,7 +449,6 @@ export function OpModeRunner({
     stopInFlight.current = false;
     stopRetries.current = 0;
     const first: TimedRun = { id: ++runIds.current, name, phase: 'counting' };
-    timedRef.current = first;
     setTimed(first);
     countdown.start({
       seconds: TIMED_START_S,
@@ -462,9 +460,8 @@ export function OpModeRunner({
         const t = timedRef.current;
         if (!t || t.phase !== 'counting') return;
         const next: TimedRun = { ...t, phase: 'starting' };
-        timedRef.current = next;
         setTimed(next);
-        void act('start').then((ok) => {
+        void act('start', name).then((ok) => {
           // a START that timed out may still have reached the robot: STOP, unless the run already counts as running
           if (ok || timedRef.current?.phase !== 'starting') return;
           void act('stop');
@@ -551,7 +548,7 @@ export function OpModeRunner({
           <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || quiet || !!busy} onClick={() => act('start')} title={titles.start}>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || quiet || !!busy} onClick={() => act('start', sel)} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
           <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
@@ -666,7 +663,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
         <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
         </button>
-        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
         <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">

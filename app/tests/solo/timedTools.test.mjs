@@ -286,9 +286,9 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));
-  assert.equal((runner.match(/act\('start'\)/g) ?? []).length, 2);
+  assert.equal((runner.match(/act\('start', (sel|name)\)/g) ?? []).length, 2);
   const fire = src.slice(src.indexOf('onFire: () => {', src.indexOf('seconds: TIMED_START_S')));
-  assert.ok(fire.indexOf("act('start')") > 0 && fire.indexOf("act('start')") < 400, 'START is sent in onFire, at 0');
+  assert.ok(fire.indexOf("act('start', name)") > 0 && fire.indexOf("act('start', name)") < 400, 'START is sent in onFire, at 0');
 });
 
 // ------------------------------------------------------------------------------------------------ Shooter: shot session

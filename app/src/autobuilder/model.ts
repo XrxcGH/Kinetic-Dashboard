@@ -73,6 +73,13 @@ export function defaultProject(): KProject {
   };
 }
 
+export const ALLIANCE_FLIP_LABELS: Record<AllianceFlip, string> = {
+  none: 'No flip (one alliance only)',
+  mirrorX: 'Mirror left to right',
+  mirrorY: 'Mirror front to back',
+  rotate180: 'Rotate 180°',
+};
+
 /** Physical caps: vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
 export function physicalLimits(project: KProject): { velIn: number; angVelDeg: number; radiusIn: number } {
   const r = project.robot;

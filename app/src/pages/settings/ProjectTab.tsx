@@ -27,10 +27,9 @@ import { PublicStatsCard } from './PublicStatsCard';
 import { useTemplateProject } from '../../lib/useTemplateProject';
 import type { TemplateMeta } from '../../lib/templateProject';
 
-/** "Kinetic starter template 1.0.0, built for Kinetic 1.9.8." (the parts the map's template block names). */
+/** "Kinetic starter template 1.0.0."  Not the Kinetic version it was made with: a new project gets this app's library. */
 function templateLine(t: TemplateMeta): string {
-  const name = `Kinetic starter template${t.version ? ` ${t.version}` : ''}`;
-  return `${name}${t.kineticVersion ? `, built for Kinetic ${t.kineticVersion}` : ''}.`;
+  return `Kinetic starter template${t.version ? ` ${t.version}` : ''}.`;
 }
 
 export function ProjectTab() {

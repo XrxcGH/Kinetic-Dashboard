@@ -50,8 +50,10 @@ export function setFirstRun(state: FirstRunState) {
 // ------------------------------------------------------------------------------------------------ steps
 
 export interface SetupFacts {
-  /** A project folder is chosen. */
+  /** The chosen folder is an FTC project. */
   project: boolean;
+  /** A folder is chosen, and it is not an FTC project. */
+  wrongFolder?: boolean;
   /** That project has the Kinetic library. */
   library: boolean;
   /** Connected to a robot (not the simulator, not a recording). */
@@ -82,7 +84,11 @@ export function setupSteps(choice: FirstRunChoice, f: SetupFacts): SetupStep[] {
   const connect: SetupStep = { id: 'connect', label: 'Deploy, then connect to the robot', done: f.robot };
   if (choice === 'template') return [{ id: 'template', label: 'Make a project from the template', done: library }, connect];
   return [
-    { id: 'project', label: 'Choose your project folder', done: f.project || library },
+    {
+      id: 'project',
+      label: f.wrongFolder ? 'Choose another folder: this one is not an FTC project' : 'Choose your project folder',
+      done: f.project || library,
+    },
     { id: 'library', label: 'Install the Kinetic library', done: library },
     connect,
   ];

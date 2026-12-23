@@ -10,7 +10,8 @@ Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-an
 
 1. Open Kinetic, go to **Code & Deploy**, and choose your project folder (the one with `TeamCode` and `gradlew`).
 2. Click **Install Kinetic into this project**. It copies the library to `TeamCode/src/main/java/com/kinetic/`, copies `kinetic.gradle` next to `TeamCode/build.gradle`, and adds one line to that file.
-3. Click **Build & Deploy** (or build and run from Android Studio as usual).
+3. While the laptop has internet, build once on the **Build** tab. The first build downloads parts, and the robot's Wi-Fi has no internet.
+4. Join the robot's Wi-Fi, or plug the Control Hub in with a USB cable. On the **Deploy** tab, click **Install last build**. After this first time, **Build & Deploy** does both (or build and run from Android Studio as usual).
 
 ## By hand
 

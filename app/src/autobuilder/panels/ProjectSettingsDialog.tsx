@@ -22,7 +22,7 @@ import { redoKeys, shortcutLabel } from '../../lib/platform';
 import { FIELD_PRESETS } from '../../field/presets';
 import type { SeasonPack } from '@shared/season';
 import { useActiveSeason } from '../../lib/season';
-import { motorWheelSpeedIn, patchNamedPieces, patchNamedScores, robotEnvelope } from '../model';
+import { ALLIANCE_FLIP_LABELS, motorWheelSpeedIn, patchNamedPieces, patchNamedScores, robotEnvelope } from '../model';
 import { envelopeBoxFor, envelopeCheck, extensionReach, type EnvelopeBox, type EnvelopeResult } from '../../practice/legality';
 import { useNav } from '../../lib/nav';
 import { canRedo, canUndo, useAutoBuilder, type ProjectTab } from '../store';
@@ -421,13 +421,6 @@ function ConstraintsTab() {
 
 // ------------------------------------------------------------------------------------------------ field
 
-const FLIP_LABEL: Record<AllianceFlip, string> = {
-  none: 'No flip (one alliance only)',
-  mirrorX: 'Mirror left to right',
-  mirrorY: 'Mirror front to back',
-  rotate180: 'Rotate 180°',
-};
-
 function FieldTab() {
   const project = useAutoBuilder((s) => s.project);
   const { edit, done } = useProjectEditor();
@@ -524,7 +517,7 @@ function FieldTab() {
         <SelectField
           label="The other alliance's version"
           value={project.allianceFlip}
-          options={(Object.keys(FLIP_LABEL) as AllianceFlip[]).map((f) => ({ value: f, label: FLIP_LABEL[f] }))}
+          options={(Object.keys(ALLIANCE_FLIP_LABELS) as AllianceFlip[]).map((f) => ({ value: f, label: ALLIANCE_FLIP_LABELS[f] }))}
           hint="How paths are flipped for the other alliance; it depends on the season's field"
           onChange={(v) => {
             edit((p) => ({ ...p, allianceFlip: v }), newGesture('flip'));
