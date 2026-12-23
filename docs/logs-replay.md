@@ -139,6 +139,8 @@ In the export dialog, **Pose units** is **Meters** (the default, what WPILib too
 
 **Opening a WPILOG file.** **Open file…** on the **Recordings** tab takes a `.jsonl` recording or a `.wpilog` file. A file that Kinetic exported comes back as it was: poses in inches again, and the marks as marks. A file from another tool is read as well as it can be: each entry becomes a topic, with one leading `/` taken off its name. WPILib geometry structs (`Pose2d`, `Pose3d`, `Translation2d`, `Translation3d`, `Rotation2d`, `Rotation3d`, `Quaternion`, and their arrays) become poses, paths, and number lists in inches (see [Units and frames](field-3d.md#units-and-frames)). Entries of a type Kinetic does not read (raw data and other structs, for example) are skipped. The viewer then shows a button such as **12 entries kept, 2 skipped**, which opens the full list with the reason for each skipped entry. A file that ends partway through a record opens up to its last complete record, and the import details say so.
 
+**Open in AdvantageScope.** In the desktop app, each recording in the list has an **Open in AdvantageScope** button. It writes the recording as a temporary `.wpilog` file (poses in meters) and opens it, or shows the file in its folder when AdvantageScope is not found. A WPILOG file also records the robot code's commit, branch, and build time when the robot sent them.
+
 ### Events
 
 Under the plot, the **Events** list shows what happened during the recording, in time order, each with its time, an icon, and words:
@@ -193,6 +195,12 @@ Each row shows the mechanism, **R²** (a number from 0 to 1; "below 0" means the
 | **Something changed: re-run "Measure automatically"** | R² fell by 0.1 or more from the median of the newest three earlier sessions with the same gains. Check for a loose belt, encoder, or gear, then measure again. **Open Mechanisms** goes to that page. |
 
 The model is the entry of the same name in your [Mechanisms](mechanisms.md#measure-automatically) project when it has kV and kA, and otherwise the gains the robot published in the recording. With neither, the row says to run Measure automatically for the mechanism. Under the verdict, the row lists the samples compared, the model's gains and where they came from, and the R² of earlier sessions with the same gains (kept on this laptop, one per recording), or says it is the first session checked. **Show the replay** plots the measured speed and the model's speed.
+
+**Show why** names the gain that looks off and by about how much, when the recording can tell. When it cannot, it says so, and lists the gains it could not check with what to record to check each one.
+
+## Statistics
+
+The **Statistics** view compares one topic (**Measured**) with another (**Reference**), sample by sample, leaving out Wi-Fi gaps. It shows the number of samples, the mean, RMS, standard deviation, peak, median, and 95th percentile of the error, and a histogram. Choose **Error** (with its sign) or **|Error|**, and wrap angle differences so 179° against -179° is 2°.
 
 ## Step response and compare runs
 

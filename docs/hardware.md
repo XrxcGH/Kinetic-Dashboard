@@ -37,6 +37,8 @@ The hub table:
 
 A dash (**—**) means no reading has arrived yet. **Not reported by this SDK** means no hub sent that reading for several seconds: the FTC SDK on the robot does not offer it.
 
+When the season pack limits actuators, the Hubs card header counts the configured motors and servos, such as "Motors 6 of 8, servos 9 of 8", with a warning mark over a limit. It counts the configuration only, so unconfigured hardware is not seen.
+
 #### Version warnings
 
 Kinetic reads the versions the robot reports and compares them. It never changes a version, and it never installs anything.

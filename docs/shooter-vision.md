@@ -95,6 +95,10 @@ Export the session as **Markdown** or **CSV**, or copy it as Markdown. The CSV h
 
 For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Example: team 38063's robot](examples/team-38063.md) shows one such wiring.
 
+### Shot analytics
+
+The **Shot analytics** panel reads the shot session: the make rate, cycle time, and pieces per burst, then make rates by distance, battery, game piece, and result, and by distance and battery together. To see where on the field the shots came from, turn on **Shot map** on the [Autos & Field](autos-field.md) page: each square shows made of taken, such as 3/5, with a circle for makes and a cross for misses.
+
 ## Flywheel tuning
 
 The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect. It also shows the RMS speed error over its window, and **Suggest kV and kA** fits the feedforward from the speed and applied volts it graphs.

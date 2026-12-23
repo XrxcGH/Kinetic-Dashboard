@@ -207,9 +207,12 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 | Team values | Values your team measures, such as **POLLEN for the first tip** and **POLLEN per tip after the first** for BIOBUZZ. Empty means not set: the estimates that need them say so. They are kept per pack on this laptop. |
 | **Import pack…** | Opens a `.season.json` file, checks it, and lists each problem with its place in the file and a fix. A valid pack is saved and chosen. |
 | **Export pack…** | Saves the active pack as a file, to share or to edit a copy. |
+| **Edit a copy…** or **Edit pack…** | Changes the match timing, achievement points, ranking point thresholds, fouls, name, id, and rules date, and checks them as you type. A shipped pack is not changed: your copy is saved with your imported packs. |
 | **Remove imported pack** | Removes the active imported pack (to the trash in the desktop app). |
 
 When the project's `kinetic.project.json` has a `season` key (a pack id, or `"none"`), it wins: the card says **Set by kinetic.project.json** and the list is locked until you remove the key. Scores and estimates in Kinetic are for practice; the referees and the official Score Calculator decide match scores.
+
+**Public stats** sets the team number the Practice page's [Season stats](practice-match.md#season-stats) looks up, and **Clear saved stats** removes the saved answers.
 
 ## Developer
 

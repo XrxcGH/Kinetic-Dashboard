@@ -237,6 +237,12 @@ The Markdown names the season rules and the manual version they were checked aga
 
 The starter checklist that Test Day writes has a **Practice match** step. In an older checklist, add a step that names a practice match, for example "Run a full practice match". **Practice Match** in the Test Day toolbar opens this page for that step; the page shows **Back to Test Day**, and **Save to log** attaches the match summary to the step as a capture. See [Test Day](test-day.md#practice-match).
 
+## Season stats
+
+The **Season stats** panel loads one team's public season numbers from FTCScout: season OPR, OPR by part at each event beside your practice average, and match details. Nothing is fetched until you press **Load**. Each answer is saved on this computer, and **Refresh** asks again. It needs the desktop app, season rules that name an FTCScout season, and competition mode off.
+
+The team number follows **Settings > Network**; change it on the panel, or in **Settings > Project > Public stats**, to look up another team. **Clear saved stats** there removes the saved copies. FTCScout updates after events, and OPR is an estimate, noisy when a team has played few matches.
+
 ## Keyboard
 
 Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the countdown. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
