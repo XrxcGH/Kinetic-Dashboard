@@ -952,7 +952,8 @@ public final class FollowerBridge {
     /**
      * Road Runner 1.0's path gains on the drive's static {@code PARAMS} object, read and written
      * live through cached fields (the quickstart's drive reads them on every loop: {@code applies} immediate). Mecanum:
-     * the six {@link #MECANUM} gains; tank: the four {@link #TANK} ones. The names are the quickstart's (team code, not a library jar); not yet tested on a robot. Never throws.
+     * the six {@link #MECANUM} gains; tank: the four {@link #TANK} ones. The names are the quickstart's
+     * (team code, not a library jar); not yet tested on a robot. Never throws.
      */
     public static final class RrGains {
         public static final String[] MECANUM = {"axialGain", "lateralGain", "headingGain", "axialVelGain",

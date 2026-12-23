@@ -50,8 +50,8 @@ import java.util.Map;
  *       unit; {@code kCos} is accepted for kG), {@code profile: {maxVelocity, maxAcceleration}}, {@code homing}
  *       (limitSwitch, stall, zeroHere), {@code servo} and {@code servoRange: {min, max}}, and {@code applies}
  *       ({@code "immediate"} default, or {@code "nextInit"}) for the apply answers.</li>
- *   <li>Flywheel and roller: {@code bangBang} (the team's flywheel runs bang-bang control, for CHECKS), {@code onBlocks} (the
- *       student confirmed "on blocks or into a net", for MAX_SPEED and BURST), and BURST's {@code feeder} (a motor,
+ *   <li>Flywheel and roller: {@code bangBang} (the team's flywheel runs bang-bang control, for CHECKS),
+ *       {@code onBlocks} (the student confirmed "on blocks or into a net", for MAX_SPEED and BURST), and BURST's {@code feeder} (a motor,
  *       bound as the last channel, or a servo) and {@code shotCounter}.</li>
  *   <li>Per kind: see each class (for example {@code direction}, {@code power}, {@code voltsPerS}, {@code volts},
  *       {@code setpoints}, {@code checks}).</li>
@@ -1804,7 +1804,7 @@ public final class MechanismTests {
     // ================================================================================================ shared moves
 
     /**
-     * The nudge sequence : each motor alone (the others FLOAT), then all together; each run ramps
+     * The nudge sequence: each motor alone (the others FLOAT), then all together; each run ramps
      * power from 0 at {@link #NUDGE_RAMP_PER_S} until the encoder moves past the threshold, at most the cap
      * ({@link #NUDGE_POWER_CAP}) and {@link #NUDGE_MAX_TRAVEL_FRAC} of travel. Gravity types first record
      * {@link #DRIFT_S} of drift at zero power and only nudge upward. The paired run stops when the encoders diverge past
@@ -4226,7 +4226,7 @@ public final class MechanismTests {
      * (one nudge sequence), Soft limits (a slow move toward each limit stops inside it), Stall (velocity rule, plus the
      * hub's current alert as a second signal when {@code limits.currentCheck} is on; no stall during the powered moves,
      * or a 1 s move for a flywheel or roller), Homing (the limit switch trips at the expected end, or stall homing with
-     * the contract constants stops within 2% of Zero), Servo (the range finder's endpoints in params), and the flywheel
+     * the contract constants stops within 2% of Zero), Servo (the range finder's endpoints in params), and the flywheel checks:
      * Zero-power FLOAT (a bang-bang flywheel, {@code bangBang}: the team's code left every motor in FLOAT) and Counted
      * versus fed (a flywheel after a BURST this session: the team's shot counter matches the pieces fed; without a
      * counter that moved, Kinetic's dip count stands in and a match only warns). {@code checks} (a list of ids, default all) picks some. A failed motion check skips

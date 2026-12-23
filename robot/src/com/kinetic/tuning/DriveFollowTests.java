@@ -19,7 +19,7 @@ import java.util.Map;
  * Feedforward and follower tests: FF_CHECK (feedforward only, linear), FEEDBACK (the
  * Kinetic follower, or with {@code params.follower} "rr1" the team's Road Runner 1.0 drive), and VALIDATE (Line,
  * Strafe, Square, and Turn through the Kinetic follower over the team's localizer, or with {@code params.follower}
- * "pedro3", "pedro2", or "rr1" the runs through the team's own follower; {@link ByFollower} picks). Profiles are
+ * "pedro3", "pedro2", or "rr1" through the team's own follower; {@link ByFollower} picks). Profiles are
  * trapezoids built here from {@code params.constraints} or the project's default constraints, in the frame of the
  * robot's start pose. The Kinetic FEEDBACK and VALIDATE use {@link KineticHolonomicController}
  * (gains from {@code params.project}, live through {@code Auto/Controller/...}) and {@link KineticMecanum}; FF_CHECK

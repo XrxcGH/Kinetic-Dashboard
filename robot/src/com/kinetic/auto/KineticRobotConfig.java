@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. Lossless
- * Keys this version does not know are kept in {@link #extras} (and in
+ * The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. Lossless:
+ * keys this version does not know are kept in {@link #extras} (and in
  * {@link Mechanism#extras}) and written back after the known keys.
  */
 public final class KineticRobotConfig {

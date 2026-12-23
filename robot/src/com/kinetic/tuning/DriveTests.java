@@ -27,7 +27,7 @@ import java.util.Map;
  * OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL,
  * RAMP_ANGULAR), {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
  * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE), and {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and
- * CENTRIPETAL: Pedro Pathing 2.x).
+ * CENTRIPETAL, for Pedro Pathing 2.x).
  *
  * <p><b>Motor order.</b> Mecanum: {@code fl, fr, bl, br} (the {@code KineticMecanum} order). Tank: the left side's
  * motors (or groups) first, then the right side's, half and half. A positive power drives that wheel forward.
@@ -71,7 +71,8 @@ import java.util.Map;
  */
 public final class DriveTests {
     /**
-     * Test kinds this robot runs (protocol.ts {@code DriveTestKind}): the shared kinds, then the Pedro 2.x kinds, then the OctoQuad calibration.
+     * Test kinds this robot runs (protocol.ts {@code DriveTestKind}): the shared kinds, then the Pedro 2.x
+     * kinds, then the OctoQuad calibration.
      */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
             "IMU", "DIRECTIONS", "PUSH_FORWARD", "PUSH_LATERAL", "SPIN_OFFSETS", "OTOS",
