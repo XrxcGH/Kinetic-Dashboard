@@ -491,7 +491,8 @@ export interface KineticNativeApi {
   };
   fs: {
     readText(path: string): Promise<string>;
-    writeText(path: string, text: string): Promise<void>;
+    /** keepEncoding: 	ext is an edit of the file there now; one that is not UTF-8 keeps its bytes, or the save is refused. */
+    writeText(path: string, text: string, keepEncoding?: boolean): Promise<void>;
     exists(path: string): Promise<boolean>;
     listDir(path: string): Promise<{ name: string; dir: boolean }[]>;
     findFiles(dir: string, pattern: string): Promise<string[]>; // glob-ish: '*.md' searched recursively, skips build/.git/node_modules

@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
+
 ## 1.9.16
 
 - **Robot library**: a website open in a laptop's browser can no longer change or delete the autos on the robot, or switch Limelight pipelines. It could while the laptop was on the robot's Wi-Fi. This needs the robot library from this version.

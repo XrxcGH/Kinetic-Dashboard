@@ -72,7 +72,7 @@ With **USB** chosen, the list is read again every 3 seconds. If it has no USB de
 
 ## Write tuned values into the code
 
-On the **Tunables** (and **Shooter & Vision**) pages, **Write to code** changes only the value of each tuned field in its `.java` file and shows you every change first. Comments, formatting, and everything else stay the same. Then build and deploy, and commit.
+On the **Tunables** (and **Shooter & Vision**) pages, **Write to code** changes only the value of each tuned field in its `.java` file and shows you every change first. Comments, formatting, line endings, and everything else stay the same, also in a file that is not saved as UTF-8. Then build and deploy, and commit.
 
 ## Commit
 

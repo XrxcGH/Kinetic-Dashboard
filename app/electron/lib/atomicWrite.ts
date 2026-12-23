@@ -32,7 +32,7 @@ export async function writeAtomic(file: string, data: string | Uint8Array, mode?
  * writeAtomic over a file the user may have set up themselves: its permissions stay, and a read-only file is refused
  * (a rename would replace it).  `file` must not be a symbolic link, which a rename would turn into a plain file.
  */
-export async function replaceFile(file: string, data: string): Promise<void> {
+export async function replaceFile(file: string, data: string | Uint8Array): Promise<void> {
   const st = await fsp.stat(file).catch(() => null);
   if (st) {
     await fsp.access(file, fsp.constants.W_OK).catch(() => {
