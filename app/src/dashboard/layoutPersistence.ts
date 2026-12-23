@@ -107,6 +107,7 @@ const LS_AUTO = 'kinetic.layoutAuto.';
 export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
   if (isElectron) {
     await native.layouts.save(name, layout);
+    clearPending(name);
     return;
   }
   writeLS(LS_PREFIX + name, JSON.stringify(layout));
@@ -136,6 +137,23 @@ export function writePending(name: string, layout: DashboardLayout) {
 
 export function clearPending(name: string) {
   removeLS(LS_PENDING + name);
+}
+
+/** A copy of 
+ame waits that is not on disk yet. */
+export function hasPending(name: string): boolean {
+  return isElectron && readPending(name) != null;
+}
+
+/** The layouts with a waiting copy. */
+function pendingNames(): string[] {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(LS_PENDING))
+      .map((k) => k.slice(LS_PENDING.length));
+  } catch {
+    return [];
+  }
 }
 
 function readPending(name: string): DashboardLayout | null {
@@ -198,7 +216,11 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
   if (isElectron) {
     try {
       const list = await native.layouts.list();
-      return list.map((l) => ({ name: l.name, modified: l.modified }));
+      const out = list.map((l) => ({ name: l.name, modified: l.modified }));
+      // A layout whose first save failed is not on disk yet, and must still be found.
+      const onDisk = new Set(out.map((l) => l.name.toLowerCase()));
+      for (const name of pendingNames()) if (!onDisk.has(name.toLowerCase())) out.push({ name, modified: Date.now() });
+      return out;
     } catch {
       /* fall back */
     }

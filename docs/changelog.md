@@ -21,6 +21,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Esc**: when it stops the robot from any page but **Drive Station**, a notice names the OpMode, such as **Esc stopped Drive.** While an OpMode may be running, the hint under a number or text card says **Esc stops the robot**, not **Esc cancels**.
 - **Address box**: it keeps what you type while Kinetic goes on trying the old address, and a click selects the old address, so typing or pasting replaces it. Kinetic refuses an address that cannot be one, such as **192.168.43.l**, and says what to type.
 - **Competition mode**: turning it on in the app now lets go of the laptop gamepads first, with an older robot library too. With a library older than 1.9.14, the robot could keep driving on the last stick position. If the robot does not confirm, Kinetic says to press **STOP** on the Driver Station.
+- **Dashboard**: when a layout cannot be written to disk, the header says **Not saved**, and Kinetic tries again. It said **Saved**, and the changes were gone at the next start. They now come back.
 
 ## 1.9.15
 
