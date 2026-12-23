@@ -247,15 +247,16 @@ test('the Safety card: no dev-only audit checkbox path and no firmware row of it
 });
 
 test('the UI audit does the real Practice stop and a timed run, and checks each run view', () => {
-  const src = read('scripts/ui-audit/audit.mjs');
-  const drive = src.slice(src.indexOf('async function visitDriveTuning('), src.indexOf('async function visitDriveBridge('));
+  const tuning = read('scripts/ui-audit/visits/drive-tuning.mjs');
+  const drive = tuning.slice(tuning.indexOf('async function visitDriveTuning('), tuning.indexOf('async function visitDriveBridge('));
   assert.match(drive, /practiceStopIn\(page, combo, p, '\[data-safety-card\]', 'Setup: Practice stop'\)/);
-  const tester = src.slice(src.indexOf('async function visitDeviceTester('), src.indexOf('async function visitHardwareQuickWins('));
+  const tester = read('scripts/ui-audit/visits/device-tester.mjs');
   assert.match(tester, /practiceStopIn\(page, combo, p, TESTER_CARD, 'Device Tester: Practice stop'\)/);
   assert.match(tester, /await page\.mouse\.click\(box\.x, box\.y\);/);
   assert.doesNotMatch(tester, /page\.mouse\.down\(\)/, 'no hold');
   for (const state of ['Device Tester: run view, counting', 'Device Tester: run view, fault']) assert.ok(tester.includes(`'${state}'`), state);
-  assert.match(src, /\nasync function practiceStopIn\(/);
+  const src = read('scripts/ui-audit/visits/run-view.mjs');
+  assert.match(src, /\nexport async function practiceStopIn\(/);
   assert.match(src, /Emulation\.setFocusEmulationEnabled/);
 });
 

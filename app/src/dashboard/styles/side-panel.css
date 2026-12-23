@@ -1,0 +1,256 @@
+/* The side panel: its frame, resize edge, tabs, and search. */
+
+.side-panel {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-width: 48%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-1);
+  animation: kf-side-panel-in var(--dur-slow, 260ms) var(--ease) both;
+}
+.side-panel.closing {
+  animation: kf-side-panel-out 170ms var(--ease) both;
+  pointer-events: none;
+}
+/* Fit to window on: the panel lies over the grid area, under the tab strip, instead of narrowing it,
+   so opening it never makes the cards smaller.  The insets are the body padding, the canvas border, the tab strip,
+   and 8 px; Grid keeps new cards in the columns left of it.  Fit to window off keeps it beside the grid. */
+@media (min-width: 861px) {
+  .dash-body:has(.grid-scroll.fit-window) .side-panel {
+    position: absolute;
+    z-index: 10;
+    top: 61px;
+    right: 19px;
+    bottom: 19px;
+    box-shadow: var(--shadow-3);
+  }
+  /* The project layout card keeps its buttons left of the panel. */
+  .dash-body:has(.grid-scroll.fit-window):has(.side-panel) .dash-project-offer {
+    margin-right: calc(min(var(--dash-panel-w, 0px), 48%) + 24px);
+  }
+  .dash-body:has(.grid-scroll.fit-window) .sd-resize {
+    left: -14px;
+  }
+  .dash-body:has(.grid-scroll.fit-window) .sd-resize::after {
+    left: 12px;
+  }
+}
+@media (min-width: 861px) and (max-height: 700px) {
+  .dash-body:has(.grid-scroll.fit-window) .side-panel {
+    top: 55px;
+    right: 17px;
+    bottom: 17px;
+  }
+}
+@keyframes kf-side-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-side-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+/* Left edge: drag to resize. */
+/* The resize edge: a 24 px hit zone (WCAG 2.5.8) over the 10 px gap between the grid and the panel.  It reaches 4 px
+   into the grid (its border and the scrollbar's transparent edge, not the thumb) and 10 px into the panel (its border
+   and padding, short of the tab buttons); the visible grip is the 4 px bar centered in the gap. */
+.sd-resize {
+  position: absolute;
+  left: -15px;
+  top: 14px;
+  bottom: 14px;
+  z-index: 3;
+  width: 24px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.sd-resize::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 4px;
+  height: 48px;
+  margin-top: -24px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.sd-resize:hover::after,
+.sd-resize:focus-visible::after,
+.side-panel.resizing .sd-resize::after {
+  opacity: 1;
+}
+.sd-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 8px 0;
+}
+.sd-tabs {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  background: var(--bg-2);
+  border-radius: var(--radius-md, 10px);
+}
+.sd-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--text-2);
+  font: 600 13px/1 var(--font-ui);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.sd-tab:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.sd-tab:active {
+  transform: scale(0.98);
+}
+.sd-tab.active {
+  background: var(--card-head-bg, #6b4a94);
+  color: var(--card-head-text, #fbf8ff);
+  box-shadow: var(--shadow-1);
+}
+.sd-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Graphite: Iris Deep is 1.6:1 on its dark panels, so the selected tab also draws the primary button edge, as .tab.active
+   does (Iris and the derived themes keep their look). */
+:root[data-theme-colors='graphite'] .sd-tab.active:not(:focus-visible) {
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
+}
+.sd-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius, 12px) var(--radius, 12px);
+  animation: kf-fade-in var(--dur, 180ms) var(--ease) both;
+}
+.tt,
+.wg {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sd-search {
+  position: relative;
+  flex: none;
+  margin: 10px 10px 0;
+}
+.sd-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.sd-search .sd-search-input {
+  width: 100%;
+  padding-left: 34px;
+  padding-right: 32px;
+}
+.sd-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -13px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.sd-search-clear:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.sd-search-clear:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sd-hint {
+  flex: none;
+  padding: 8px 12px 6px;
+}
+.sd-hint strong {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.sd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+  animation: kf-fade-in var(--dur-slow, 260ms) var(--ease) both;
+}
+.sd-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: var(--radius, 12px);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sd-empty-title {
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+}
+.sd-empty-hint {
+  max-width: 30ch;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}

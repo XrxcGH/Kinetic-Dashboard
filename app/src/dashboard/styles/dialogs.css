@@ -1,0 +1,79 @@
+/* Dialogs that the Dashboard opens. */
+
+.ws-kind {
+  margin-left: 4px;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ws-common {
+  margin-bottom: var(--space-4, 16px);
+}
+.ws-own {
+  margin-top: var(--space-1, 4px);
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--border);
+}
+.ws-children {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+}
+.ws-data-source {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ws-modes legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+.ws-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--panel-2);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.ws-mode:hover {
+  border-color: var(--border-strong);
+}
+.ws-mode.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ws-mode input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}

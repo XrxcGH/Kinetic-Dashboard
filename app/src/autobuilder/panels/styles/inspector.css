@@ -1,0 +1,198 @@
+/* The inspector column, the selection card, and collapsible sections. */
+
+/* ---------------------------------------------------------------- inspector column */
+.ab-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  scrollbar-gutter: stable;
+}
+.ab-inspector > * {
+  flex: none;
+}
+
+.ab-file-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.ab-file-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.ab-file-title .label {
+  flex-basis: 100%;
+}
+.ab-file-title h2 {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 17px;
+}
+.ab-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex-basis: 100%;
+  order: 3;
+}
+.ab-stat-k {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ab-hint-card {
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------- selection card */
+.ab-sel {
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+  animation: ab-in var(--dur) var(--ease) both;
+}
+.ab-sel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.ab-sel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ab-sel-title h3 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.ab-sel-sub {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+@keyframes ab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------------------------------------------------------------- sections */
+.ab-sec {
+  border-bottom: 1px solid var(--border);
+}
+.ab-sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 0;
+}
+.ab-sec-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ab-sec-title button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ab-sec-title button:hover {
+  background: var(--panel-hover);
+}
+.ab-sec-title button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.ab-sec-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ab-chev {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur) var(--ease);
+}
+.ab-sec.open > .ab-sec-head .ab-chev,
+.ab-chev.open {
+  transform: rotate(90deg);
+}
+.ab-sec-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+  text-align: center;
+}
+.ab-sec-badge {
+  min-height: 20px;
+  padding: 0 8px;
+}
+.ab-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-4);
+  min-width: 0;
+}
+.ab-sec-body[hidden] {
+  display: none;
+}
+
+.ab-sub {
+  margin: var(--space-2) 0 calc(-1 * var(--space-1));
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--track-label, 0.12em);
+  text-transform: uppercase;
+}

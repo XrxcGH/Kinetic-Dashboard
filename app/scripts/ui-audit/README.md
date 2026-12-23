@@ -206,17 +206,17 @@ the middle of its steps (`No element found for selector [data-widget-id="audit-t
 3 Text inputs show Send`), a Logs screen was checked with the tester's toast open, and the Dashboard's "Target vs.
 actual" title was once reported cut on the Testing tab it had switched to.
 
-So `audit.mjs` runs every visit that starts an OpMode under one reader-writer lock (`createOpModeLock`):
+So every visit that starts an OpMode runs under one reader-writer lock (`createOpModeLock` in `opmode-lock.mjs`):
 
 - **Shared hold**: each connected, idle combination holds it for one whole page visit (the page, its tabs, dialogs,
   and extras), so the robot state never changes between two steps of a page. Disconnected, competition, and OpMode
   pass combinations do not take it (they do not see the simulator's OpMode, or run in their own phase).
-- **Exclusive hold** (`withOpModeLock(fn)`; `withTesterLock` is its older name): a visit that starts an OpMode
+- **Exclusive hold** (`withOpModeLock(fn)`): a visit that starts an OpMode
   (`simOp('init' | 'start')`) waits for the page visits in flight to finish and runs alone; no page visit starts until
   it is done (requests are served in order, so a waiting exclusive request goes first). The page visit that asks (the
   Device tester inside Hardware) gives its own shared hold up while it waits and gets it back afterwards; a nested
   request just runs. A new visit that starts an OpMode must use it (a unit test looks for `simOp('init'` and
-  `simOp('start'` outside `main()`).
+  `simOp('start'` in the visits).
 - **A fresh app afterwards**: each exclusive section ends a generation, and every other connected combination reloads
   the app before its next page (the reload is not a finding; a failed one is an error), also one whose app was still
   opening and connecting when the section ended. So nothing from the OpMode run
@@ -231,6 +231,27 @@ runs) and a reload in the other combinations: on a quiet laptop a full run took 
 for five pages, 15 for every page, with 12 tester runs), on a busy one up to 3 minutes more. A second simulator for
 OpMode visits was not chosen: a combination visits several pages on one connection, so it would have to switch
 simulators per page, and every run would need two simulators started.
+
+### The files
+
+| File | What it does |
+|---|---|
+| `audit.mjs` | The entry: checks that the app answers, runs the idle combinations and then the OpMode passes, and writes the report |
+| `options.mjs` | The command line options |
+| `run.mjs` | The run's id, output folder, log, results, errors, and notes |
+| `combos.mjs` | The pages, every combination of the run, and `--list` |
+| `sim.mjs` | Messages to the simulator (OpModes, values, and faults) |
+| `opmode-lock.mjs` | The OpMode lock and its self-test |
+| `browser.mjs` | Launches the browser, opens the app, and connects it |
+| `screen.mjs` | One step, one capture, and the helpers that move around the app |
+| `visit-page.mjs` | One combination: its pages, and which visits each page gets, in order |
+| `visits/*.mjs` | The visits, one file per page or page group, with that page's states |
+| `report.mjs` | Merges the findings and writes `report.md` and `report.json` |
+| `util.mjs` | Small helpers: waiting, timeouts, names, and the worker pool |
+| `prelude.js` | Runs inside the page before the app loads: the seeded settings and the canvas recording |
+| `checks/` | The checks that run inside the page, one file per check family. `index.mjs` puts each file in place of its `@part` line in `frame.js` and stops with an error when one is missing or not named there; the parts share one scope, so their order matters |
+
+A new visit goes in the file of its page under `visits/`, and `visit-page.mjs` calls it.
 
 ### Visit functions and what they need
 
@@ -254,7 +275,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | `visitEditor` | Code Editor | every combo | the desktop bridge and a project folder (skipped, with a note, otherwise); a .java file, a README.md, and an .svg file for those steps | shared |
 | `visitDriveTuning` | Drive Tuning | every combo | result card, Apply, Confirm: a dev build (`window.__kineticDriveTuningSeed`); starts no test | shared |
 | `visitHardware` (Hubs card, Hub LED codes, Loop time, Robot health) | Hardware, Settings | deep | Hubs card: faults: `--hubs 4 --faults all` | shared |
-| `visitDeviceTester` (inside `visitHardware`) | Hardware | deep, connected, idle | "Kinetic Device Tester" on the simulator, no other OpMode active | **exclusive** (`withTesterLock`) |
+| `visitDeviceTester` (inside `visitHardware`) | Hardware | deep, connected, idle | "Kinetic Device Tester" on the simulator, no other OpMode active | **exclusive** (`withOpModeLock`) |
 | `visitFaultChip` (inside `visitHardware`, after the tester) | Hardware | `faultChip` (1000x640, 1024x640, 100 %) | a latched fault: the tester's trip, or `--faults` | shared |
 | `visitWindowCard` | Settings | deep | the browser build | shared |
 | `visitCompetitionCard` | Settings | competition | | none (not connected) |
@@ -280,11 +301,11 @@ the app never connects with that setting on (API-DESIGN 8.6).
 
 **App settings seed** (`cfg.appSettings`): `prelude.js` merges an object of app settings into `kinetic.appSettings`
 the same way as the theme colors, on every load (a key set to `null` is removed, so the app uses its default). Every
-combo gets `APP_SETTINGS` from `audit.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
+combo gets `APP_SETTINGS` from `combos.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
 number, `teamIdentity: { number: "888888" }` (the longest the app takes), so the status bar's "Team 888888" label is
 checked at every size; the plain-browser run sets `teamIdentity: null` (no team, the app's default), and the deep
 dark combos add `textInputSendButton: false`. The competition combos seed `competitionMode: true`
-(`COMPETITION` in `audit.mjs`; `--app-settings` cannot turn it off there). A later run seeds another setting by
+(`COMPETITION` in `combos.mjs`; `--app-settings` cannot turn it off there). A later run seeds another setting by
 adding it to a combo's `appSettings` in `combos()`, or to every combo with `--app-settings`. The
 report's notes list the seed. The OpMode passes start the OpMode through the simulator's WebSocket and stop it
 afterwards (an OpMode that was already running is left alone).
@@ -361,8 +382,8 @@ named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `fie
 audited automatically; to give its labels names in the report, call `auditText` / `auditDot` / `auditPath` from
 `src/lib/canvasAudit.ts` next to its own drawing calls.
 
-Lines are checked as the canvas really draws them. `checks.js` also installs a clip layer before the app loads
-(`__kineticAuditClips()`, right after the prelude, in `audit.mjs`): it follows `clip()`, `save()`, `restore()`,
+Lines are checked as the canvas really draws them. `checks/canvas-clips.js` adds a clip layer before the app loads
+(`__kineticAuditClips()`, right after the prelude, in `browser.mjs`): it follows `clip()`, `save()`, `restore()`,
 `reset()`, and width or height assignments, and notes on each recorded line the box its clip draws inside (the
 bounding box of the clip path, so a rounded plot well counts as its rectangle; nested clips cut each other). The
 `canvas-label-on-line` check then tests only the part of a line inside that box. So a chart line that the plot clips at

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isRobotPageUrl, mayAttachWebview, OWN_PAGE_PERMISSIONS, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
+import { isRobotPageUrl, mayAttachWebview, OWN_PAGE_PERMISSIONS, popupGate, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const APP = 'file:///C:/Kinetic/index.html';
@@ -70,6 +70,18 @@ test('robot web pages load web addresses only, in their own session', () => {
   assert.equal(mayAttachWebview({ src: 'file:///C:/x.html', partition: ROBOT_PAGES_PARTITION }), false);
   assert.equal(mayAttachWebview({ partition: ROBOT_PAGES_PARTITION }), false);
   assert.ok(read('src/pages/IntegrationsPage.tsx').includes(`partition="${ROBOT_PAGES_PARTITION}"`));
+});
+
+test('a link that opens a new window goes to the system browser: web pages only, at most one per second', () => {
+  let now = 5000;
+  const mayOpen = popupGate(() => now);
+  for (const url of ['file:///C:/Windows/win.ini', 'mailto:a@b.c', 'ms-settings:', 'javascript:alert(1)', '']) assert.equal(mayOpen(url), false, url);
+  assert.equal(mayOpen(ROBOT), true, 'a refused address does not use up the second');
+  assert.equal(mayOpen('https://example.com/'), false);
+  now += 1000;
+  assert.equal(mayOpen('https://example.com/'), true);
+  assert.match(read('src/pages/IntegrationsPage.tsx'), /<webview [^>]*\{\.\.\.ALLOW_POPUPS\}/, 'or the link never reaches main.ts');
+  assert.match(read('electron/main.ts'), /setWindowOpenHandler\(\(\{ url \}\) => \{\s*if \(mayOpen\(url\)\) openExternalSafe\(url\);\s*return \{ action: 'deny' \};/);
 });
 
 test('main.ts restricts every session: the default one and each one made later', () => {

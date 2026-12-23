@@ -18,6 +18,7 @@ import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
 import { resumeSimulator } from './robot/simulator';
 import { finishLeftRecording } from './robot/recorder';
+import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
@@ -29,6 +30,8 @@ import { onEscKeyUp, onEscStop, resetEscKey } from './robot/autoStop';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
+
+guardRecordings();
 
 export default function App() {
   const pageId = useNav((s) => s.page);

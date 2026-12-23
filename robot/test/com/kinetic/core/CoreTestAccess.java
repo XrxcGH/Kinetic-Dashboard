@@ -27,12 +27,12 @@ public final class CoreTestAccess {
         s.drainValues();
     }
 
-    /** Runs the app's "set" command (KineticCore.handleSet); its IllegalArgumentException or IllegalStateException is rethrown. */
+    /** Runs the app's "set" command (ClientCommands.handleSet); its IllegalArgumentException or IllegalStateException is rethrown. */
     public static void set(KineticCore core, String name, Object value) {
         try {
-            Method m = KineticCore.class.getDeclaredMethod("handleSet", Map.class);
+            Method m = ClientCommands.class.getDeclaredMethod("handleSet", Map.class);
             m.setAccessible(true);
-            m.invoke(core, Json.obj("t", "set", "name", name, "value", value));
+            m.invoke(core.commands, Json.obj("t", "set", "name", name, "value", value));
         } catch (InvocationTargetException e) {
             Throwable c = e.getCause();
             if (c instanceof RuntimeException) throw (RuntimeException) c;
@@ -43,15 +43,15 @@ public final class CoreTestAccess {
     }
 
     /**
-     * Runs the app's "hwSet" command (KineticCore.handleHwSet) with the fields in {@code m} (name, prop, value) and
+     * Runs the app's "hwSet" command (ClientCommands.handleHwSet) with the fields in {@code m} (name, prop, value) and
      * returns the handler's message. The core's IllegalArgumentException or IllegalStateException (or the handler's
      * runtime exception) is rethrown; a checked exception from the handler is wrapped in a RuntimeException.
      */
     public static String hwSet(KineticCore core, Map<String, Object> m) {
         try {
-            Method h = KineticCore.class.getDeclaredMethod("handleHwSet", Map.class);
+            Method h = ClientCommands.class.getDeclaredMethod("handleHwSet", Map.class);
             h.setAccessible(true);
-            return (String) h.invoke(core, m);
+            return (String) h.invoke(core.commands, m);
         } catch (InvocationTargetException e) {
             Throwable c = e.getCause();
             if (c instanceof RuntimeException) throw (RuntimeException) c;

@@ -10,7 +10,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const AUDIT = fileURLToPath(new URL('../scripts/ui-audit/audit.mjs', import.meta.url));
@@ -70,22 +71,23 @@ test('OpMode lock: the owner keeps its app, and a combo that saw another comboâ€
 });
 
 test('every visit that starts an OpMode on the simulator holds the OpMode lock', () => {
-  const src = readFileSync(AUDIT, 'utf8');
-  // the functions that call simOp('init' | 'start') (the teleop and auto passes in main() run in their own phase)
-  const fns = [...src.matchAll(/\nasync function (\w+)\(/g)].map((m) => ({ name: m[1], at: m.index }));
+  const dir = join(dirname(AUDIT), 'visits');
+  // every visit module, then the module that runs a combo's pages (each file starts on a new line)
+  const src = [...readdirSync(dir).map((f) => join(dir, f)), join(dirname(AUDIT), 'visit-page.mjs')].map((f) => `\n${readFileSync(f, 'utf8')}`).join('');
+  // the functions that call simOp('init' | 'start') (the teleop and auto passes of audit.mjs run in their own phase)
+  const fns = [...src.matchAll(/\n(?:export )?async function (\w+)\(/g)].map((m) => ({ name: m[1], at: m.index }));
   const owners = new Set();
   for (const m of src.matchAll(/simOp\('(?:init|start)'/g)) {
     const fn = fns.filter((f) => f.at < m.index).pop();
     owners.add(fn.name);
   }
-  owners.delete('main');
   assert.ok(owners.size >= 1, 'the Device tester starts an OpMode');
   for (const name of owners) {
-    const called = new RegExp(`with(?:Tester|OpMode)Lock\\(\\(\\) => ${name}\\(`).test(src);
+    const called = new RegExp(`withOpModeLock\\(\\(\\) => ${name}\\(`).test(src);
     const body = src.slice(src.indexOf(`async function ${name}(`));
     const inside = /^[\s\S]*?\n}\n/.exec(body)[0];
-    const wraps = /with(?:Tester|OpMode)Lock\(async/.test(inside) && inside.indexOf('with') < inside.indexOf("simOp('init'");
-    assert.ok(called || wraps, `${name} runs under withOpModeLock (or withTesterLock)`);
+    const wraps = /withOpModeLock\(async/.test(inside) && inside.indexOf('with') < inside.indexOf("simOp('init'");
+    assert.ok(called || wraps, `${name} runs under withOpModeLock`);
   }
   // each page visit of a connected, idle combo holds the shared lock
   assert.match(src, /if \(live\) await opModeLock\.shared\(holder, \(\) => visitPage\(page, combo, p, holder\)\)/);

@@ -17,6 +17,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { readCss } from './helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -148,7 +149,7 @@ test('outside a dashboard card (special pages) nothing changes', () => {
 });
 
 test('the quiet hint is visually hidden, not display: none, so it is still read out', () => {
-  const css = read('src/widgets/basic/basic.css');
+  const css = readCss('widgets/basic/basic.css');
   const i = css.indexOf('\n.ws.ws-quiet .ws-hint {');
   assert.ok(i >= 0, 'a .ws.ws-quiet .ws-hint rule');
   const block = css.slice(i, css.indexOf('}', i));
@@ -264,5 +265,5 @@ test('locked: the Edit menu entries that change the arrangement are disabled; Lo
   assert.match(tabBar, /export async function promptNewTab\(\) \{\s*if \(!ensureUnlocked\('add a tab'\)\) return;/);
   // The tab's menu button is named for what it is.
   assert.match(tabBar, /className="dash-tab-menu"/);
-  assert.doesNotMatch(tabBar + read('src/dashboard/dashboard.css'), /dash-tab-close/);
+  assert.doesNotMatch(tabBar + readCss('dashboard/dashboard.css'), /dash-tab-close/);
 });

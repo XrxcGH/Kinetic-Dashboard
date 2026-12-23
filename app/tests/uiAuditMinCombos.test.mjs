@@ -1,4 +1,4 @@
-// Unit tests for the UI audit's 1000x640 combos (scripts/ui-audit/audit.mjs combos()): Kinetic's smallest window
+// Unit tests for the UI audit's 1000x640 combos (scripts/ui-audit/combos.mjs combos()): Kinetic's smallest window
 // checks the Hardware page (the Device tester) and Settings (Robot health, every tab) deep, in both themes, in the
 // quick and the full run.  Uses --list, which prints the combos and exits without the app, the simulator, or a browser.
 // Run: npm test

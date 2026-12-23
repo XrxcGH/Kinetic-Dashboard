@@ -139,12 +139,13 @@ test('pages/field3d/panels.ts keeps its append-only shape: one panel per line, u
 });
 
 test('the UI audit: SwiftShader for WebGL and one visitField3d, called for the field3d page', () => {
-  const src = read('scripts/ui-audit/audit.mjs');
-  const launch = src.slice(src.indexOf('async function launch()'), src.indexOf('async function openCombo('));
+  const browser = read('scripts/ui-audit/browser.mjs');
+  const src = read('scripts/ui-audit/visits/field3d.mjs');
+  const launch = browser.slice(browser.indexOf('async function launch()'), browser.indexOf('async function openCombo('));
   assert.match(launch, /'--enable-unsafe-swiftshader'/);
   assert.match(launch, /'--use-angle=swiftshader'/);
   assert.equal((src.match(/async function visitField3d\(page, combo, p\)/g) || []).length, 1);
-  assert.match(src, /\n {2}if \(p\.id === 'field3d'\) await visitField3d\(page, combo, p\);\n/);
+  assert.match(read('scripts/ui-audit/visit-page.mjs'), /\n {2}if \(p\.id === 'field3d'\) await visitField3d\(page, combo, p\);\n/);
   const fn = src.slice(src.indexOf('async function visitField3d('));
   const body = fn.slice(0, fn.indexOf('\n}\n'));
   assert.match(body, /window\.__kinetic3d\.listStates\(\)/);

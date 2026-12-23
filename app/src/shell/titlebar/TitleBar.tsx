@@ -709,7 +709,6 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
         <div className="tb-menus">
           <MenuBar
             menus={folded ? foldedMenus : fullMenus}
-            variant="titlebar"
             label="Application menu"
             labelFor={(id) =>
               id === 'menu' ? (

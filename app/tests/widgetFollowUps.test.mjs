@@ -24,6 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { readCss } from './helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -375,7 +376,7 @@ test('Graph: the setpoint is dashed and stepped on the Testing tab, and a dashed
   const legend = tsx.slice(tsx.indexOf('function LegendValue'), tsx.indexOf('const LEGEND_ROW_H'));
   assert.match(legend, /className=\{s\.dashed \? 'bw-swatch dashed' : 'bw-swatch'\}/);
   assert.match(legend, /linear-gradient\(90deg, \$\{color\} 0 4px, transparent 4px 7px, \$\{color\} 7px\)/);
-  const css = read('src/widgets/basic/basic.css');
+  const css = readCss('widgets/basic/basic.css');
   const i = css.indexOf('\n.bw-swatch.dashed {');
   assert.ok(i >= 0);
   assert.match(css.slice(i, css.indexOf('}', i)), /height: 3px;/);
@@ -392,7 +393,7 @@ test('SlotState takes WidgetState from widgets/basic/common (the one that fits i
 });
 
 test('the short one-row state shows its action as an icon button with the label as its name and tooltip', () => {
-  const css = read('src/widgets/basic/basic.css');
+  const css = readCss('widgets/basic/basic.css');
   const at = css.indexOf('@container ws (min-width: 160px) and (max-height: 95.98px) {');
   assert.ok(at >= 0, 'a row-tier rule from 160 wide');
   const block = css.slice(at, css.indexOf('\n}', at));
@@ -551,7 +552,7 @@ test('Grid: the reflow is for a scaled layout too wide for the window, and besid
 
 test('Shot table: the speed header keeps its unit whole, and the live strip spreads its lines in a narrow card', () => {
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(tsx, /Speed <span className="th-unit">ticks\/s<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
-  assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} \/>/);
+  assert.match(tsx, /Speed <span className="th-unit">\{units\}<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
+  assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} units=\{units\} \/>/);
   assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

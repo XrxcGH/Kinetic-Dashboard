@@ -1,0 +1,251 @@
+/* Parts that several steps share. */
+
+.dt-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.dt-card-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dt-sub-title {
+  margin: var(--space-1) 0 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.dt-legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.dt-small-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.dt-inline-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dt-inline-note > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.dt-note-warn > svg {
+  color: var(--warn);
+}
+.dt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-actions-end {
+  justify-content: flex-end;
+}
+.dt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+}
+.dt-row-label {
+  color: var(--text-2);
+}
+.dt-row > .pg-path {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.dt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+  min-width: 0;
+}
+/* The Drive and localizer selects: wide enough that no option label is cut by the arrow. */
+.dt-form-grid.dt-form-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.dt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.dt-field > span {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.dt-field > .input,
+.dt-field > .select {
+  width: 100%;
+  min-width: 0;
+}
+.dt-checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  /* At least 24 px tall: the whole line is the click target. */
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.dt-checkline > input {
+  flex: none;
+  margin-top: 3px;
+}
+.dt-checkline > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-units,
+.dt-estimator {
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.dt-estimator {
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dt-value-label {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dt-where {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.dt-err-text {
+  color: var(--text);
+}
+.dt-table-box {
+  max-height: 340px;
+  container-type: inline-size;
+}
+.dt-table td {
+  vertical-align: top;
+  /* Break between words only: a number or a word never splits across lines (the box scrolls sideways if it must). */
+  overflow-wrap: break-word;
+}
+.dt-table .dt-value-label,
+.dt-table .dt-estimator {
+  overflow-wrap: break-word;
+}
+.dt-table th,
+.dt-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+/* Narrow boxes (small windows, large UI scale): tighter cells, so the table fits without scrolling sideways. */
+@container (max-width: 440px) {
+  .dt-table th,
+  .dt-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .dt-table {
+    font-size: 12.5px;
+  }
+}
+/*
+ * Five-column tables (Apply's accepted values) stack in narrow boxes: the value's name across the top, the three middle
+ * cells side by side with their column names over them, and the last cell across the bottom.  Four-column tables (the
+ * result values, .dt-table-4) put their three cells after the name on one row.  The header row stays for screen readers
+ * (visually hidden), so each cell keeps its column header.
+ */
+@container (max-width: 520px) {
+  .dt-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dt-table-stack,
+  .dt-table-stack tbody {
+    display: block;
+    width: 100%;
+  }
+  /* The hidden header's containing block: without it the header is placed against the window, outside the page's
+     scroll box, and lets the whole window scroll (the title bar slides away when a result card scrolls into view). */
+  .dt-table-stack {
+    position: relative;
+  }
+  .dt-table-stack tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .dt-table-stack tr:last-child {
+    border-bottom: 0;
+  }
+  .dt-table-stack td {
+    display: block;
+    min-width: 0;
+    padding: 4px 10px;
+    border-bottom: 0;
+  }
+  .dt-table-stack td:first-child,
+  .dt-table-stack td:last-child {
+    grid-column: 1 / -1;
+  }
+  .dt-table-stack.dt-table-4 td:last-child {
+    grid-column: auto;
+  }
+  .dt-table-stack .badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .dt-table-stack td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+}
+.dt-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.dt-badge {
+  margin-left: var(--space-2);
+}

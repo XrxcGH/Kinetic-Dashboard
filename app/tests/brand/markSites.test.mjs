@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARK_JOINS_PATH, MARK_PATH, MARK_TIGHT_VIEWBOX } from '../../src/components/brand/markGeometry.ts';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.join(APP, '..');
@@ -23,7 +24,7 @@ function walk(dir, out = []) {
 }
 
 test('the small loader (.spinner, busy buttons) is the mark drawing in; reduced motion holds it still at 45%', () => {
-  const css = read('src/styles/theme.css');
+  const css = readCss('styles/theme.css');
   const m = /--kinetic-mark-mask:\s*url\("data:image\/svg\+xml,([^"]+)"\)/.exec(css);
   assert.ok(m, 'the mask token');
   const svg = decodeURIComponent(m[1]);
@@ -44,7 +45,7 @@ test('the small loader (.spinner, busy buttons) is the mark drawing in; reduced 
   }
   // The wipe starts past the dot and its joins (x 75 of 14..251 is 26% from the left), and the mark dims rather than
   // vanishing: the dot always shows.
-  const kf = css.slice(css.indexOf('@keyframes kf-mark-draw {'), css.indexOf('@keyframes kf-shimmer'));
+  const kf = css.slice(css.indexOf('@keyframes kf-mark-draw {'), css.indexOf('\n.fade-in {'));
   assert.match(kf, /^@keyframes kf-mark-draw \{\s*0% \{\s*clip-path: inset\(0 74% 0 0\);\s*opacity: 0\.35;/);
   assert.doesNotMatch(kf, /opacity: 0;/);
   assert.doesNotMatch(css, /@keyframes kf-spin \{/, 'the ring spinner keyframes are gone');

@@ -104,16 +104,18 @@ const LS_PENDING = 'kinetic.layoutPending.';
 /** Per layout name: what the default layout generator made (LayoutAutoRecord; see defaultLayout.adaptLayoutToRobot). */
 const LS_AUTO = 'kinetic.layoutAuto.';
 
+const STORAGE_FULL = "this browser's storage is full or blocked";
+
 export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
   if (isElectron) {
     await native.layouts.save(name, layout);
     clearPending(name);
     return;
   }
-  writeLS(LS_PREFIX + name, JSON.stringify(layout));
+  if (!writeLS(LS_PREFIX + name, JSON.stringify(layout))) throw new Error(STORAGE_FULL);
   const index = readIndex().filter((e) => e.name !== name);
   index.push({ name, modified: Date.now() });
-  writeLS(LS_INDEX, JSON.stringify(index));
+  if (!writeLS(LS_INDEX, JSON.stringify(index))) throw new Error(STORAGE_FULL);
 }
 
 /** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails). */
@@ -131,8 +133,8 @@ function readIndex(): { name: string; modified: number }[] {
 }
 
 /** Writes the copy that the next start prefers (see LS_PENDING). */
-export function writePending(name: string, layout: DashboardLayout) {
-  writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }));
+export function writePending(name: string, layout: DashboardLayout): boolean {
+  return writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }));
 }
 
 export function clearPending(name: string) {

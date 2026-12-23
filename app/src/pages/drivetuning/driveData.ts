@@ -124,6 +124,18 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
   return withoutUnusedBackMotors(fillNames(withTemplateNames(s, template), devices), devices);
 }
 
+/**
+ * Whether the tuning uses the hub IMU with a localizer picked by hand: as the project's code says for the one it uses,
+ * else as that localizer needs it.  `current` stays for a team's own localizer, which Kinetic does not know.
+ */
+export function localizerUsesImu(profile: ProfileId | null, localizer: DriveLocalizerKind, read: Pick<ProjectRead, 'detect' | 'template'> | null, current: boolean): boolean {
+  if (profile === 'template' && read?.template) return templateUsesImu(read.template.targets, localizer);
+  if (profile === 'rr1') return true; // its angular ramp uses the hub IMU with every localizer (detect.ts)
+  if (localizer === read?.detect.localizer) return read.detect.usesImu;
+  if (localizer === 'teamFactory' || localizer === 'auto') return current;
+  return localizer === 'deadWheels2';
+}
+
 // ------------------------------------------------------------------------------------------------ targets
 
 /**

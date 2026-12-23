@@ -268,7 +268,7 @@ public class MechanismFlywheelTestsTest {
         assertEquals(Arrays.asList(900.0, 1200.0, 1500.0), r.get("speeds"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> steps = (List<Map<String, Object>>) r.get("steps");
-        assertEquals(MechanismTests.Exercise.ORDER.length, steps.size());
+        assertEquals(MechanismExercise.ORDER.length, steps.size());
         double[] expected = {900, 1200, 1500, 900, 1500, 1200, 900};
         for (int i = 0; i < steps.size(); i++) {
             Map<String, Object> s = steps.get(i);
@@ -496,14 +496,14 @@ public class MechanismFlywheelTestsTest {
         runs.put("BURST", with(burst("Shooter", null), "balls", 20.0, "intervalS", 5.0, "spinUpS", 10.0));
         for (Map.Entry<String, Map<String, Object>> e : runs.entrySet()) {
             setUp();
-            MechanismTests.Proc p = (MechanismTests.Proc) start(e.getKey(), e.getValue());
+            MechanismProc p = (MechanismProc) start(e.getKey(), e.getValue());
             assertTrue(e.getKey() + " " + p.timeoutS, p.timeoutS > 0
                     && p.timeoutS <= MechanismTests.LONGEST_DEFAULT_TIMEOUT_S);
             p.stopOutputs();
         }
         // BURST: its spin-up and settle, the feeds, plus 3 s, plus the spin-down
         setUp();
-        MechanismTests.Proc b = (MechanismTests.Proc) start("BURST", burst("Shooter", null));
+        MechanismProc b = (MechanismProc) start("BURST", burst("Shooter", null));
         assertEquals(5 + MechanismTests.BURST_SETTLE_S + 3 * 0.8 + MechanismTests.BURST_TAIL_S
                 + MechanismTests.SPIN_DOWN_S, b.timeoutS, 1e-9);
         b.stopOutputs();

@@ -59,6 +59,7 @@ export function RecordingPlot({
   zoomTo,
   marks,
   hold,
+  breakAtNulls = false,
 }: {
   times: number[];
   columns: (number | null)[][];
@@ -71,6 +72,8 @@ export function RecordingPlot({
   marks?: MarkPlotData | null;
   /** How each column stands between its samples (null or left out: straight lines from sample to sample). */
   hold?: readonly (HoldRule | null)[];
+  /** A null is missing data: the line stops there.  Default: it only means that another series has a sample there. */
+  breakAtNulls?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
@@ -148,7 +151,7 @@ export function RecordingPlot({
           label: shown[i] ?? n,
           stroke: seriesColor(i),
           width: 1.5,
-          spanGaps: true,
+          spanGaps: !breakAtNulls,
           points: { show: false },
           ...(hold?.[i] ? { paths: heldPath(hold[i]!) } : {}),
           value: (_u: uPlot, v: number | null) => (v == null ? '–' : formatNumber(v)),

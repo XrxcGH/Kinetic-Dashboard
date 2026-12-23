@@ -1,13 +1,11 @@
-// A row of menu buttons (role="menubar"), each opening a rounded popover of items (icon, label, shortcut).  Used by the
-// title bar (File, Edit, View, Robot, and Help; variant "titlebar") and, until its menus move there, by the Dashboard
-// (variant "dashboard", with a caret on each button).
+// The title bar's row of menu buttons (role="menubar": File, Edit, View, Robot, and Help), each opening a rounded popover of
+// items (icon, label, shortcut).
 // Keyboard: one menu button is in the Tab order; Left / Right (Home / End) move between the menus (also while one is
 // open), Down / Enter / Space open one, Escape closes it and returns to its button.  While a menu is open, pointing
 // at another menu button switches to it.  The title bar can open a menu by id (Alt+letter) with `openId`, and hears
 // every open and close through `onOpenChange`.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
-import { DashIcon } from '../dashboard/icons';
 
 export interface MenuDef {
   id: string;
@@ -20,8 +18,6 @@ export interface MenuBarProps {
   menus: MenuDef[];
   /** Accessible name of the menubar. */
   label?: string;
-  /** "titlebar": no caret, the title bar's button style.  Default "dashboard". */
-  variant?: 'dashboard' | 'titlebar';
   className?: string;
   /** What a menu button shows (the title bar underlines the access letter); defaults to the menu's label. */
   labelFor?(id: string): ReactNode;
@@ -45,7 +41,6 @@ export interface MenuBarProps {
 export function MenuBar({
   menus,
   label = 'Dashboard menu',
-  variant = 'dashboard',
   className,
   labelFor,
   keyShortcutFor,
@@ -60,7 +55,6 @@ export function MenuBar({
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   // A click on the button of the open menu first closes it (pointer down outside the popover); do not reopen it.
   const justClosed = useRef<{ id: string; at: number } | null>(null);
-  const titlebar = variant === 'titlebar';
 
   const show = (id: string) => {
     const def = menus.find((m) => m.id === id);
@@ -130,7 +124,7 @@ export function MenuBar({
   return (
     <div
       ref={rootRef}
-      className={`${titlebar ? 'tb-menubar' : 'dash-menus'}${className ? ' ' + className : ''}`}
+      className={`tb-menubar${className ? ' ' + className : ''}`}
       role="menubar"
       aria-label={label}
       onFocus={(e) => {
@@ -160,7 +154,7 @@ export function MenuBar({
           data-menu-id={m.id}
           tabIndex={m.id === tabStop ? 0 : -1}
           onFocus={() => setActive(m.id)}
-          className={`${titlebar ? 'tb-menu-btn' : 'dash-menu-btn'}${open?.id === m.id ? ' open' : ''}`}
+          className={`tb-menu-btn${open?.id === m.id ? ' open' : ''}`}
           onClick={() => {
             const jc = justClosed.current;
             if (jc && jc.id === m.id && performance.now() - jc.at < 300) return;
@@ -185,7 +179,6 @@ export function MenuBar({
           }}
         >
           {labelFor ? labelFor(m.id) : m.label}
-          {!titlebar && <DashIcon name="caret" size={12} className="dash-menu-caret" />}
         </button>
       ))}
       {open && (

@@ -1,4 +1,4 @@
-// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitDriveBridge).  Loaded only in dev
+// Dev-only layout hook for the UI audit (scripts/ui-audit/visits/drive-tuning.mjs visitDriveBridge).  Loaded only in dev
 // builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit), like auditSeed.dev.ts.  The browser audit has no IPC, so
 // window.__kineticDriveBridgeSeed(state) lays out one state of the Pedro AutoTune bridge panel from made-up server

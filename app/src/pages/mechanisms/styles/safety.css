@@ -1,0 +1,147 @@
+/* The safety column and the empty state. */
+
+/* ------------------------------------------------------------------------------------------------ safety column */
+.mx-safety,
+.mx-readout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  --panel-pad: var(--space-3);
+}
+.mx-side-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.mx-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-check-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mx-check-line > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.mx-check-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-check-ok > svg {
+  color: var(--go);
+}
+.mx-check-warn > svg {
+  color: var(--warn);
+}
+.mx-check-block > svg {
+  color: var(--stop);
+}
+.mx-check-unknown > svg {
+  color: var(--text-2);
+}
+.mx-init {
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.mx-limits,
+.mx-readout-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+.mx-limits > div,
+.mx-readout-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-2);
+  min-width: 0;
+}
+.mx-checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.mx-checkline > input {
+  flex: none;
+  margin-top: 3px;
+}
+.mx-checkline > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-side-note {
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------------------------------------ empty state */
+.mx-empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  --panel-pad: var(--space-5);
+}
+/* The six setup steps, in order, under the empty state's sentence. */
+.mx-steps-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.mx-steps-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.mx-steps-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An icon plus a sentence: the sentence takes the rest of the row, so a short one does not read as uneven padding. */
+.mx-callout > span,
+.mx-note > span,
+.mx-issue > span:last-child,
+.mx-check-line > span {
+  flex: 1 1 auto;
+}

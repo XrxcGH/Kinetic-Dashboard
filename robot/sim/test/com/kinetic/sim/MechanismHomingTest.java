@@ -32,7 +32,7 @@ import static org.junit.Assert.assertTrue;
  * of its 27.6 in travel.
  */
 public class MechanismHomingTest {
-    /** The Homing phase of CHECKS in the samples' aux1 column (MechanismTests.Checks.HOMING). */
+    /** The Homing phase of CHECKS in the samples' aux1 column (MechanismChecks.HOMING). */
     static final double HOMING_PHASE = 6;
 
     /** Start heights (in above the bottom): the short ones 3 s at 1.5 V can bring down, then tall ones it cannot. */

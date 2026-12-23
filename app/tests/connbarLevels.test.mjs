@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCss } from './helpers/css.mjs';
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
@@ -31,7 +32,7 @@ test('the details popover still names the OpMode when the badge is gone', () => 
 });
 
 test('on the tight level the OpMode badge clips inside itself instead of drawing over the battery', () => {
-  const css = read('styles/theme.css');
+  const css = readCss('styles/theme.css');
   const rule = /\.connbar-tight \.connbar-op \{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.match(rule, /flex: 0 1 auto;/);
   assert.match(rule, /min-width: 0;/);

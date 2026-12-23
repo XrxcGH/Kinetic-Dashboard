@@ -105,7 +105,7 @@ test('robot event chips: confirm or dismiss, auto-applied only for the simulator
 });
 
 test('the UI audit captures the robot events card and the practice log with a sample that is never saved', () => {
-  const audit = read('scripts/ui-audit/audit.mjs');
+  const audit = read('scripts/ui-audit/visits/practice.mjs');
   const fn = audit.slice(audit.indexOf('async function visitPractice('), audit.indexOf('\n}\n', audit.indexOf('async function visitPractice(')));
   assert.match(fn, /window\.__kineticPractice\.sample\(true\)/);
   assert.match(fn, /\['Robot events', '\[data-practice-robot\]'\]/);

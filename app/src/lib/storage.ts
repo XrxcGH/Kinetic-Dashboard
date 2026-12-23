@@ -31,11 +31,13 @@ export function readLS(key: string, fallback: string | null = null): string | nu
     return fallback;
   }
 }
-export function writeLS(key: string, value: string) {
+/** False when it was not stored (private mode, or the storage is full). */
+export function writeLS(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* ignore (private mode, quota) */
+    return false;
   }
 }
 export function removeLS(key: string) {

@@ -1,0 +1,44 @@
+/* The Groundwork endorsement line. */
+
+/* ====================================================================================================
+   GROUNDWORK ENDORSEMENT (brand brief 4.6): the Groundwork mark with "A GROUNDWORK ROBOTICS PROJECT" in Spline Sans
+   Mono caps.  The mark is one color (--text: Graphite-like on Paper, Paper-like on Ink), never in a container, 20 px
+   (its 90 unit top bar is 18 px; the minimum is 16 px), with more than one bar thickness of clear space; the line is
+   --muted (AA on every surface).  Geometry: components/brand/groundworkGeometry.ts.  The startup screen and the
+   installer art carry the name only (no mark); --groundwork-mark-mask draws the docs picture (docs.css).
+   ==================================================================================================== */
+:root {
+  --groundwork-mark-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg stroke='%23000' stroke-width='10' stroke-linecap='butt' fill='none'%3E%3Cpath d='M50,18 V46'/%3E%3Cpath d='M5,46 H95'/%3E%3Cpath d='M20,64 H80'/%3E%3Cpath d='M35,82 H65'/%3E%3C/g%3E%3C/svg%3E");
+}
+.gw-endorse {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+.gw-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text);
+}
+.gw-endorse-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+a.gw-endorse:hover {
+  color: var(--text-2);
+}
+a.gw-endorse:hover .gw-endorse-line {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

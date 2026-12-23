@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = path.join(APP, 'src');
@@ -76,10 +77,12 @@ test('Test Day links to Mechanisms next to each Drive Tuning link', () => {
 });
 
 test('the UI audit walks the Mechanisms page in its own function', () => {
-  const src = fs.readFileSync(path.join(APP, 'scripts', 'ui-audit', 'audit.mjs'), 'utf8');
+  const audit = path.join(APP, 'scripts', 'ui-audit');
+  const visits = fs.readFileSync(path.join(audit, 'visit-page.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(audit, 'visits', 'mechanisms.mjs'), 'utf8');
   assert.match(src, /async function visitMechanisms\(page, combo, p\)/);
-  assert.match(src, /if \(p\.id === 'mechanisms'\) await visitMechanisms\(page, combo, p\);/);
-  const fn = src.slice(src.indexOf('async function visitMechanisms'), src.indexOf('async function auditCombo'));
+  assert.match(visits, /if \(p\.id === 'mechanisms'\) await visitMechanisms\(page, combo, p\);/);
+  const fn = src.slice(src.indexOf('async function visitMechanisms'), src.indexOf('async function visitHubGuard'));
   for (const sel of ['data-mech-new', 'data-mech-type="lift"', 'data-mech-create', 'data-mech-add-motor', 'data-mech-step', 'data-mech-remove']) {
     assert.ok(fn.includes(sel), `the scenario uses ${sel}`);
   }
@@ -133,7 +136,7 @@ test('GainEditor: tunable, topic, and test sources; existing callers keep id and
 });
 
 test('mechanisms.css uses theme tokens only (both themes), no fixed colors', () => {
-  const css = read('pages/mechanisms/mechanisms.css');
+  const css = readCss('pages/mechanisms/mechanisms.css');
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i, 'no hex colors');
   assert.doesNotMatch(css, /\brgba?\(/i, 'no rgb colors');
   assert.doesNotMatch(css, /line-clamp|text-overflow:\s*ellipsis/, 'text wraps instead of being cut');
@@ -173,7 +176,7 @@ test('1.9.13: the project bar offers no Save while there is nothing to save, and
 });
 
 test('the hand calibration steps are a numbered list, with a rule of their own', () => {
-  const css = read('pages/mechanisms/mechanisms.css');
+  const css = readCss('pages/mechanisms/mechanisms.css');
   const rules = [...css.matchAll(/^\.mx-steps \{([^}]*)\}/gm)].map((m) => m[1]);
   assert.equal(rules.length, 1, 'one rule for the class');
   assert.match(rules[0], /list-style: decimal;/);

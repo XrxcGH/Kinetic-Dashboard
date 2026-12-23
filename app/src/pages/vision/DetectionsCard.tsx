@@ -2,7 +2,7 @@
 // "<name>/det/*" arrays (KineticVision.detection): the tag id, its position and angles, the decision margin, and the
 // range (the length of the position, the same in every axis convention), with a "Tag has no field pose" badge (text and
 // icon) when the current season's tag layout (field/tagLayouts.ts, as the Camera widget overlays read it) has no pose
-// for the id.  det/id -1 is a cluster (KineticAdapters.NO_DETECTION_ID), labeled "Cluster".
+// for the id.  det/id -1 is a cluster (AprilTagAdapter.NO_DETECTION_ID), labeled "Cluster".
 //
 // Axes: the publishers differ (the simulator sends the SDK ftcPose axes, x right, y forward, z up; KineticAdapters
 // .aprilTags the SDK rawPose axes, x right, y down, z forward), so the values are shown as sent, with their units and

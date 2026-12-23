@@ -11,11 +11,12 @@ import { num } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
 import { errorText } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
+import { DEFAULT_SPEED_UNITS, roundSpeed, speedScale, unitsSent } from './speedUnits.ts';
 import { outputCount, outputsAt, parseTableValue } from './shotFit.ts';
 
 export interface ShotRow {
   d: number; // distance (in)
-  v: number; // flywheel speed (ticks/s)
+  v: number; // flywheel speed (the robot's units, ticks/s by default)
   /** The table's other columns (such as a hood angle), kept as they are. */
   out?: number[];
   /** A new row, not on the robot yet: its other columns follow its distance. */
@@ -79,7 +80,7 @@ export interface RowProblem {
 }
 
 /** Problems the robot would refuse at INIT (errors) and suspicious values (warnings). */
-export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProblem[] {
+export function checkRows(rows: ShotRow[], minV: number, maxV: number, units = DEFAULT_SPEED_UNITS): RowProblem[] {
   const out: RowProblem[] = [];
   const outputs = outputCount(rows);
   if (!rows.length) out.push({ row: -1, level: 'err', text: 'The table needs at least one row.' });
@@ -88,7 +89,7 @@ export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProbl
     else if ((r.out?.length ?? 0) < outputs) out.push({ row: i, level: 'err', text: `Row ${i + 1}: has fewer columns than the other rows. Fix it in your code.` });
     else {
       if (!(r.d > 0) || !(r.v > 0)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: distance and speed must be positive.` });
-      if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ticks/s.` });
+      if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ${units}.` });
     }
   });
   for (let i = 1; i < rows.length; i++) {
@@ -110,9 +111,9 @@ export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProbl
 
 /**
  * Inserts {d, v}: replaces the nearest row when it is within `replaceWithin` inches, otherwise adds a row.
- * Returns the sorted rows and the index of the new/replaced row.
+ * `digits`: the decimals of the speed (speedUnits.ts).  Returns the sorted rows and the index of the new/replaced row.
  */
-export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: number): { rows: ShotRow[]; index: number; replaced: boolean } {
+export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: number, digits = 0): { rows: ShotRow[]; index: number; replaced: boolean } {
   let near = -1;
   let best = Infinity;
   rows.forEach((r, i) => {
@@ -122,7 +123,7 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
       near = i;
     }
   });
-  const row: ShotRow = { d: Math.round(d * 10) / 10, v: Math.round(v) };
+  const row: ShotRow = { d: Math.round(d * 10) / 10, v: roundSpeed(v, digits) };
   let next: ShotRow[];
   let replaced = false;
   if (near >= 0 && best <= replaceWithin) {
@@ -272,6 +273,13 @@ export function useShotTable(raw: ShotTableConfig) {
   const target = useShooterTopic(merged.targetTopic, SHOT_TABLE_DEFAULTS.targetTopic, 'target');
   const actual = useShooterTopic(merged.actualTopic, SHOT_TABLE_DEFAULTS.actualTopic, 'actual');
   const config = { ...merged, rangeTopic: range.name, targetTopic: target.name, actualTopic: actual.name };
+  // The table's speeds are in the unit of the target speed, which Record row copies.
+  const units = useRobot((s) => unitsSent(s.topics, [target.name, actual.name]));
+  const scale = speedScale(units);
+  // The built-in limits are in ticks/s; in another unit only limits the user typed count.
+  const own = units === DEFAULT_SPEED_UNITS;
+  const minSpeed = own || config.minSpeed !== SHOT_TABLE_DEFAULTS.minSpeed ? config.minSpeed : -Infinity;
+  const maxSpeed = own || config.maxSpeed !== SHOT_TABLE_DEFAULTS.maxSpeed ? config.maxSpeed : Infinity;
   const byId = useRobot((s) => s.tunableById);
   const field: TunableField | undefined = config.tunableId ? byId[config.tunableId] : findShotTable(byId);
   const id = field?.id ?? config.tunableId ?? '';
@@ -282,7 +290,7 @@ export function useShotTable(raw: ShotTableConfig) {
   }, [id, field, robotValue]);
   const rows = useMemo(() => draftRows(draft?.rows ?? [], robotValue), [draft?.rows, robotValue]);
   const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
-  const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
+  const problems = useMemo(() => checkRows(rows, minSpeed, maxSpeed, units), [rows, minSpeed, maxSpeed, units]);
   const hasErrors = problems.some((p) => p.level === 'err');
 
   function setRows(next: ShotRow[], flash = -1) {
@@ -341,7 +349,7 @@ export function useShotTable(raw: ShotTableConfig) {
       notify('The target speed is 0. Spin the flywheel up to the speed that scores, then record.', 'warn');
       return null;
     }
-    const res = recordRow(rows, d, v, config.replaceWithin);
+    const res = recordRow(rows, d, v, config.replaceWithin, scale.digits);
     setRows(res.rows, res.index);
     if (config.pressRobotButton && config.recordButtonTopic && st.topics[config.recordButtonTopic]?.writable) {
       st.setTopic(config.recordButtonTopic, true).catch(() => undefined);
@@ -349,5 +357,5 @@ export function useShotTable(raw: ShotTableConfig) {
     return { d: res.rows[res.index].d, v: res.rows[res.index].v, actual: num(st.values[config.actualTopic]), index: res.index, replaced: res.replaced };
   }
 
-  return { config, field, id, draft, rows, sorted, problems, hasErrors, setRows, send, save, record };
+  return { config, units, scale, field, id, draft, rows, sorted, problems, hasErrors, setRows, send, save, record };
 }

@@ -123,7 +123,7 @@ test('the report goes to the checks step that names the mechanism, else the firs
   assert.ok(!MECH_CHECKS_STEP_RE.test('Check each mechanism'));
 });
 
-/** A CHECKS result as the robot sends it (MechanismTests.Checks). */
+/** A CHECKS result as the robot sends it (MechanismChecks). */
 const VALUES = {
   checks: [
     { id: 'runMode', result: 'pass', message: 'Every motor is in RUN_WITHOUT_ENCODER.', modes: { liftLeft: 'RUN_WITHOUT_ENCODER', liftRight: null } },

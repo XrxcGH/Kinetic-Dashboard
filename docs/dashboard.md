@@ -188,7 +188,7 @@ The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, I
 
 ## Layouts
 
-Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start.
+Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start. In a browser whose storage is full it cannot keep them: export the layout in **Settings > Layouts** before you close the page.
 
 | Action | Where |
 |---|---|

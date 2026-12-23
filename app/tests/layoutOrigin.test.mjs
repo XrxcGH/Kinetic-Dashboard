@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, markOffered, mergeLayoutAutoRecord, parseLayoutAutoRecord } from '../src/dashboard/layoutRev.ts';
+import { readCss } from './helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -116,10 +117,10 @@ test('Fit to window (user 2026-12-18): the grid scales every layout, centered, a
   assert.match(grid, /transform: `translate\(\$\{offset\.x \* scale\}px, \$\{offset\.y \* scale\}px\) scale\(\$\{scale\}\)`,\s*transformOrigin: '0 0'/);
   // a layout too large for the area at its smallest scale, or an open message: the grid scrolls down
   assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{scaled && \(tooWide \|\| tooTall \|\| area\.h > view\.h\) \? ' can-scroll' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
-  assert.match(read('src/dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
+  assert.match(readCss('dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
   // the side panel lies over the grid while Fit to window is on (user 2026-12-18), so opening it never changes the
   // scale; new cards go in the columns left of it
-  assert.match(read('src/dashboard/dashboard.css'), /\.dash-body:has\(\.grid-scroll\.fit-window\) \.side-panel \{\s*position: absolute;/);
+  assert.match(readCss('dashboard/dashboard.css'), /\.dash-body:has\(\.grid-scroll\.fit-window\) \.side-panel \{\s*position: absolute;/);
   assert.match(grid, /const fitCols = Math\.max\(4, Math\.floor\(\(\(view\.w - cover\) \/ scale - offset\.x - GAP\) \/ cell\)\);/);
   assert.match(grid, /const off = onSidePanelChange\(measure\);/);
   assert.match(read('src/dashboard/useSidePanelState.ts'), /useEffect\(\(\) => notifySidePanelChange\(\), \[panelShown, panelWidth\]\);/);
@@ -160,7 +161,7 @@ test('Fit to window: canvases keep a backing pixel for every screen pixel at any
   assert.match(traj, /useEffect\(markDirty, \[[^\]]*plotSize\.width, plotSize\.height, plotFit, markDirty\]\);/);
   const shot = read('src/widgets/special/ShotTableWidget.tsx');
   assert.match(shot, /const fitK = useFitScale\(ref\);/);
-  assert.match(shot, /useEffect\(markDirty, \[rows, fit, size\.width, size\.height, fitK, markDirty\]\);/);
+  assert.match(shot, /useEffect\(markDirty, \[rows, fit, scale, size\.width, size\.height, fitK, markDirty\]\);/);
   // The Field folds the scale into its own zoom, so its backing store takes the device pixel ratio alone
   assert.match(read('src/widgets/special/FieldWidget.tsx'), /const ctx = prepCanvas\(canvas, w \* z, h \* z, window\.devicePixelRatio \|\| 1\);/);
   // The Graph reads the scale every frame (a new backing size redraws it)

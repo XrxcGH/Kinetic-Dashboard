@@ -248,7 +248,7 @@ export function withTemplateNames(setup: DriveSetup, template: TemplateProject |
 }
 
 /** A tank drive with one motor on each side: neither back motor has a name. */
-function oneMotorSides(setup: DriveSetup): boolean {
+export function oneMotorSides(setup: DriveSetup): boolean {
   return setup.drive === 'tank' && !setup.motors.bl.name.trim() && !setup.motors.br.name.trim();
 }
 

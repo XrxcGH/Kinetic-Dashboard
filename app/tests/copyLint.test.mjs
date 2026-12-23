@@ -147,8 +147,8 @@ test('the twin constants of item 6 C8 still exist, and their strings belong to t
   }
   const tester = byFile.get('robot/src/com/kinetic/ftc/KineticDeviceTester.java');
   assert.ok(tester.find((it) => it.text === 'no encoder change' && twinOf(areaData, it)));
-  const core = extractFile('robot/src/com/kinetic/core/KineticCore.java', readFileSync(join(REPO, 'robot/src/com/kinetic/core/KineticCore.java'), 'utf8'));
-  const hw = core.filter((it) => it.symbol === 'KineticCore.handleHwSet');
+  const commands = extractFile('robot/src/com/kinetic/core/ClientCommands.java', readFileSync(join(REPO, 'robot/src/com/kinetic/core/ClientCommands.java'), 'utf8'));
+  const hw = commands.filter((it) => it.symbol === 'ClientCommands.handleHwSet');
   assert.ok(hw.some((it) => twinOf(areaData, it)), 'the hwSet prop list is a twin');
   assert.ok(hw.some((it) => !twinOf(areaData, it)), 'the other hwSet texts stay in lib');
 });

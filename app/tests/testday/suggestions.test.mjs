@@ -317,8 +317,6 @@ test('the page wiring: a chip with Accept per step, Accept all in a toast, and n
   // accept() runs only from the two click handlers (no effect marks a step)
   assert.equal((page.match(/\baccept\(/g) || []).length, 2);
   assert.doesNotMatch(page, /useEffect\(\(\) => \{[^}]*acceptSuggestion/);
-  const audit = read('scripts/ui-audit/audit.mjs');
-  const block = audit.slice(audit.lastIndexOf('// --- dg-chips ---'), audit.lastIndexOf('// --- end dg-chips ---'));
-  assert.match(block, /async function visitTestDaySuggestions/);
-  assert.match(audit, /\/\/ --- dg-chips ---\n\s*if \(p\.id === 'testday'\) await visitTestDaySuggestions\(page, combo, p\);\n\s*\/\/ --- end dg-chips ---/);
+  assert.match(read('scripts/ui-audit/visits/test-day.mjs'), /async function visitTestDaySuggestions/);
+  assert.match(read('scripts/ui-audit/visit-page.mjs'), /\n {2}if \(p\.id === 'testday'\) await visitTestDaySuggestions\(page, combo, p\);\n/);
 });

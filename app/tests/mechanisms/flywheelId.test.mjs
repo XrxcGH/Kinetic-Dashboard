@@ -481,8 +481,9 @@ test('the panel mounts the card once, for a flywheel; the UI audit visits it wit
   const panel = read('src/pages/mechanisms/CharacterizePanel.tsx');
   assert.equal((panel.match(/<FlywheelIdCard /g) ?? []).length, 1);
   assert.match(panel, /\{spinning && <FlywheelIdCard /);
-  const audit = read('scripts/ui-audit/audit.mjs');
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/mechanism-tests.mjs');
   assert.match(audit, /async function visitFlywheelId\(page, combo, p\)/);
-  assert.match(audit, /if \(p\.id === 'mechanisms'\) await visitFlywheelId\(page, combo, p\);/);
+  assert.match(visits, /if \(p\.id === 'mechanisms'\) await visitFlywheelId\(page, combo, p\);/);
   for (const f of ['flywheel-step-first-order-dt20.json', 'flywheel-coast-dt20.json']) assert.ok(audit.includes(f), f);
 });

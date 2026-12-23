@@ -135,9 +135,9 @@ public class TestDispatchTest {
     private List<Object[]> drain() {
         List<Object[]> out = new ArrayList<Object[]>();
         try {
-            Field f = KineticCore.class.getDeclaredField("outbox");
+            Field f = Broadcaster.class.getDeclaredField("outbox");
             f.setAccessible(true);
-            Queue<Object> q = (Queue<Object>) f.get(core);
+            Queue<Object> q = (Queue<Object>) f.get(core.broadcaster);
             Object o;
             while ((o = q.poll()) != null) {
                 Field tf = o.getClass().getDeclaredField("target");
@@ -155,7 +155,7 @@ public class TestDispatchTest {
     /** Sends {@code json} as the client and returns the {@code result} reply. */
     private Map<String, Object> send(String json) {
         drain();
-        core.onClientMessage(client, json);
+        core.commands.onClientMessage(client, json);
         for (Object[] o : drain()) {
             String j = (String) o[1];
             if (j != null && j.startsWith("{\"t\":\"result\"")) return Json.parseObject(j);
@@ -207,9 +207,9 @@ public class TestDispatchTest {
         Map<String, Object> r = send(start("drive"));
         assertEquals(Boolean.FALSE, r.get("ok"));
         assertTrue(String.valueOf(r.get("error")).contains("INIT or running"));
-        assertEquals(Collections.<String>emptyList(), core.tuningKinds());
+        assertEquals(Collections.<String>emptyList(), core.tests.tuningKinds());
         core.setOpModeState(KineticCore.DRIVE_TUNING_OPMODE, "INIT");
-        assertEquals(Arrays.asList("drive"), core.tuningKinds());
+        assertEquals(Arrays.asList("drive"), core.tests.tuningKinds());
         r = send(start("drive"));
         assertEquals(Boolean.TRUE, r.get("ok"));
         assertEquals("drive", ((Map<?, ?>) r.get("data")).get("by"));
@@ -229,7 +229,7 @@ public class TestDispatchTest {
         Recorder m = new Recorder("mechanism", null);
         core.setTestHandler(d);
         core.setTestHandler(m);
-        assertEquals(Arrays.asList("drive", "mechanism"), core.tuningKinds());
+        assertEquals(Arrays.asList("drive", "mechanism"), core.tests.tuningKinds());
         assertEquals(Boolean.TRUE, send(start("mechanism")).get("ok"));
         assertEquals(Arrays.asList("testStart"), m.calls);
         // another kind is refused while one runs
@@ -279,7 +279,7 @@ public class TestDispatchTest {
         assertEquals(1, out.size());
         assertEquals(client, out.get(0)[0]);
         // the laptop goes away: the test stops
-        core.onClientClosed(client);
+        core.connections.onClientClosed(client);
         assertEquals(1, d.stops.size());
         assertTrue(d.stops.get(0).startsWith("Connection lost"));
     }
@@ -292,7 +292,7 @@ public class TestDispatchTest {
         WsClient other = GamepadTestSupport.fakeClient(core, 2);
         GamepadTestSupport.connect(core, other);
         drain();
-        core.onClientMessage(other, start("drive"));
+        core.commands.onClientMessage(other, start("drive"));
         boolean refused = false;
         for (Object[] o : drain()) {
             String j = (String) o[1];
@@ -304,9 +304,9 @@ public class TestDispatchTest {
         List<Object[]> out = drain();
         assertEquals(1, out.size());
         assertEquals(client, out.get(0)[0]);
-        core.onClientClosed(other);
+        core.connections.onClientClosed(other);
         assertTrue(d.stops.isEmpty());
-        core.onClientClosed(client);
+        core.connections.onClientClosed(client);
         assertEquals(1, d.stops.size());
     }
 

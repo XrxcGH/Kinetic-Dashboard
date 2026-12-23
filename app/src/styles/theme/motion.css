@@ -1,0 +1,238 @@
+/* Keyframes, motion classes, the theme fade, and reduced motion. */
+
+@keyframes kf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes kf-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes kf-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes kf-dot-live {
+  0% {
+    box-shadow: 0 0 0 0 var(--go-soft);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@keyframes kf-flash {
+  from {
+    background-color: var(--accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes kf-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+/* The small loader: draw the trace in from the dot (left to right, as the trace runs), hold, dim, again.  The wipe
+   starts at 74% from the right, just past the dot and its joins (x 75 of the mask's 14..251), so the dot never
+   wipes, and the mark dims to 35% rather than vanishing, so the dot never blinks out. */
+@keyframes kf-mark-draw {
+  0% {
+    clip-path: inset(0 74% 0 0);
+    opacity: 0.35;
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    clip-path: inset(0 0 0 0);
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 0.35;
+  }
+}
+
+.fade-in {
+  animation: kf-fade-in var(--dur) var(--ease) both;
+}
+.slide-up {
+  animation: kf-slide-up var(--dur-slow) var(--ease) both;
+}
+.slide-down {
+  animation: kf-slide-down var(--dur-slow) var(--ease) both;
+}
+.pop-in {
+  animation: kf-pop-in var(--dur) var(--ease-spring) both;
+}
+.pulse {
+  animation: kf-pulse 1.6s var(--ease-in-out) infinite;
+}
+.flash {
+  animation: kf-flash 600ms var(--ease) both;
+  border-radius: var(--radius-sm);
+}
+.shake {
+  animation: kf-shake 0.28s var(--ease-in-out);
+}
+/* Pages fade and rise in.  "backwards" (not "both") so a finished entrance leaves no transform behind: a
+   lingering animated transform would make the page the containing block of fixed-position children. */
+.page-anim {
+  animation: kf-slide-up var(--dur-slow) var(--ease) backwards;
+}
+.page-anim .page-anim {
+  animation: none;
+}
+.stagger > * {
+  animation: kf-slide-up var(--dur-slow) var(--ease) backwards;
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 25ms;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 50ms;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 75ms;
+}
+.stagger > *:nth-child(5) {
+  animation-delay: 100ms;
+}
+.stagger > *:nth-child(6) {
+  animation-delay: 125ms;
+}
+.stagger > *:nth-child(7) {
+  animation-delay: 150ms;
+}
+.stagger > *:nth-child(8) {
+  animation-delay: 175ms;
+}
+.stagger > *:nth-child(9) {
+  animation-delay: 200ms;
+}
+.stagger > *:nth-child(10) {
+  animation-delay: 225ms;
+}
+.stagger > *:nth-child(11) {
+  animation-delay: 250ms;
+}
+.stagger > *:nth-child(12) {
+  animation-delay: 275ms;
+}
+
+/* A theme change (a preset click, a custom color committed, Revert) fades the window between the old and the new colors
+   (lib/themeColors.ts applyThemeWithFade, a view transition).  Skipped under reduced motion, during a picker drag, and
+   in the UI audit; --dur-slow collapses under reduced motion too. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
+}
+
+/* Reduced motion.  The duration tokens already collapse (brand.css); this also stops animations and transitions
+   that use fixed times in any stylesheet.  It is the one place that needs !important: an accessibility override
+   must win over every later rule.  The small loader stops drawing: the still mark at 45% says "working". */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spinner,
+  .btn.busy::before {
+    animation: none !important;
+    clip-path: none;
+    opacity: 0.45;
+  }
+}

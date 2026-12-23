@@ -44,6 +44,8 @@ export interface MemoryRecording {
   size: number;
   modified: number;
   messages: number;
+  /** Exported to a file since. */
+  exported?: boolean;
 }
 
 export interface RecorderState {
@@ -80,6 +82,17 @@ export const useRecorder = create<RecorderState>(() => ({
   videoOption: false,
   video: null,
 }));
+
+/** A recording is only in memory, so closing Kinetic loses it. */
+export function recordingUnsaved(s: RecorderState): boolean {
+  return (s.recording && s.mode === 'memory') || s.memory.some((m) => !m.exported);
+}
+
+/** The recording `name` was exported to a file: when it was only in memory, closing Kinetic no longer asks about it. */
+export function markExported(name: string): void {
+  if (useRecorder.getState().memory.some((m) => m.name === name && !m.exported))
+    useRecorder.setState((s) => ({ memory: s.memory.map((m) => (m.name === name ? { ...m, exported: true } : m)) }));
+}
 
 /** Sets the "Record camera video" switch for the next recording. */
 export function setRecordVideo(on: boolean): void {
@@ -426,8 +439,8 @@ export async function finishLeftRecording(): Promise<void> {
   });
 }
 
-// In a browser the recording is only in memory: leaving or reloading the page asks first.  Not in the desktop app, whose
-// question before closing (electron/main.ts) is about the Code Editor.
+// In a browser the recording is only in memory: leaving or reloading the page asks first.  The desktop app
+// asks when it could not write the file (recordingGuard.ts).
 if (!isElectron && typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => {
     if (!useRecorder.getState().recording) return;

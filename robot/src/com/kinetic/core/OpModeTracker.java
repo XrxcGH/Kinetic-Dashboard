@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.kinetic.core;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** The OpMode list, the current OpMode and its state, and the app's INIT, START, and STOP. */
+final class OpModeTracker {
+    /**
+     * An INIT or START this old is refused. A packet lost twice in a row is sent again within about 0.9 s, and the app's
+     * guess of this clock is behind by the link's delay, so a slow link that works stays below it.
+     */
+    private static final double LATE_MS = 1500;
+
+    private final KineticCore core;
+    volatile List<OpModeInfo> opModes = Collections.emptyList();
+    volatile String opName;
+    volatile String opState = "STOPPED";
+    private volatile double opTs;
+    /** When the current run began: its INIT, kept when it goes on to RUNNING. */
+    private volatile double opRunTs;
+    /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
+    private volatile String requestedInit;
+
+    OpModeTracker(KineticCore core) {
+        this.core = core;
+    }
+
+    void setOpModes(List<OpModeInfo> list) {
+        this.opModes = Collections.unmodifiableList(new ArrayList<OpModeInfo>(list));
+        core.broadcaster.broadcast(opModesJson(), false);
+    }
+
+    /** See {@link KineticCore#setOpModeState}. */
+    void setOpModeState(String name, String state) {
+        if (name != null && (name.isEmpty() || KineticCore.STOP_OPMODE.equals(name))) {
+            name = null;
+            state = "STOPPED";
+        }
+        String prevName = opName;
+        String prevState = opState;
+        if ("INIT".equals(state) && name != null && !name.equals(prevName)) {
+            // a different OpMode starts: drop the previous OpMode's telemetry captions
+            for (Topic t : core.store.all()) {
+                if (t.name.startsWith("Telemetry/")) core.store.remove(t.name);
+            }
+        }
+        if ("STOPPED".equals(state) && name == null && prevName != null) name = prevName;
+        if (state.equals(prevState) && (name == null ? prevName == null : name.equals(prevName)) && !"INIT".equals(state)) {
+            return; // e.g. postStop followed by the SDK's idle OpMode: nothing changed
+        }
+        boolean goesOn = "RUNNING".equals(state) && "INIT".equals(prevState) && name != null && name.equals(prevName);
+        double ts = KineticCore.now();
+        if (!goesOn) opRunTs = ts;
+        opName = name;
+        opState = state;
+        opTs = ts;
+        if ("INIT".equals(state)) requestedInit = null; // last: until here otherRun must still count it
+        core.readings.resetLoopTimer();
+        if (!"RUNNING".equals(state) && !"INIT".equals(state) && core.hwSetHandler != null && name != null
+                && KineticCore.DEVICE_TESTER_OPMODE.equals(name)) {
+            core.hwSetHandler = null;
+        }
+        if (!"RUNNING".equals(state) && !"INIT".equals(state) && name != null) {
+            for (TestHandler h : core.tests.testHandlers) {
+                if (name.equals(TuningTests.safeOpMode(h))) {
+                    core.tests.dropTestHandler(h, "The " + name + " OpMode stopped.");
+                }
+            }
+        }
+        core.tests.refreshTuningFeatures();
+        core.broadcaster.broadcast(opModeStateJson(), false);
+        publishOpModeTopics();
+        if (prevState == null || !prevState.equals(state) || prevName == null || !prevName.equals(name)) {
+            if (name != null) core.robotLog.log("info", "opmode", name + ": " + state);
+        }
+    }
+
+    void publishOpModeTopics() {
+        String n = opName;
+        core.store.put("Robot/OpMode", Topic.STRING, n == null ? "" : n);
+        core.store.put("Robot/OpModeState", Topic.STRING, opState);
+    }
+
+    String opModesJson() {
+        return Json.write(Json.obj("t", "opmodes", "list", opModes));
+    }
+
+    String opModeStateJson() {
+        return Json.write(Json.obj("t", "opmodeState", "name", opName, "state", opState, "ts", KineticCore.round3(opTs)));
+    }
+
+    /** The answer's data: null, or {@code otherRun} for an automatic STOP that was ignored. */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> handleOpMode(Map<String, Object> m) throws Exception {
+        OpModeControl ctl = core.opModeControl;
+        if (ctl == null) throw new IllegalStateException("OpMode control is not available on this robot");
+        String action = Json.str(m, "action");
+        if ("init".equals(action)) {
+            String name = Json.str(m, "name");
+            if (name == null || name.isEmpty()) throw new IllegalArgumentException("init needs an OpMode name");
+            List<OpModeInfo> list = opModes;
+            if (!list.isEmpty()) {
+                boolean found = false;
+                for (OpModeInfo i : list) if (i.name.equals(name)) found = true;
+                if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
+            }
+            refuseLate("INIT", m);
+            core.logInternal("info", "Dashboard: INIT " + name);
+            requestedInit = name;
+            try {
+                ctl.init(name);
+            } catch (Exception e) {
+                requestedInit = null;
+                throw e;
+            }
+        } else if ("start".equals(action)) {
+            if (!"INIT".equals(opState)) throw new IllegalStateException("No OpMode is in INIT; press INIT first");
+            String name = Json.str(m, "name"); // the app's Drive Station sends it; no name starts what is in INIT
+            String inInit = opName;
+            if (name != null && !name.isEmpty() && !name.equals(inInit)) {
+                throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
+            }
+            refuseLate("START", m);
+            core.logInternal("info", "Dashboard: START " + inInit);
+            ctl.start();
+        } else if ("stop".equals(action)) {
+            Object run = m.get("run");
+            String other = run instanceof Map ? otherRun((Map<String, Object>) run) : null;
+            if (other != null) {
+                core.logInternal("info", "Dashboard: automatic STOP ignored: it was for another run, and "
+                        + other + " is active");
+                return Json.obj("otherRun", other);
+            }
+            core.logInternal("info", "Dashboard: STOP " + (opName == null ? "" : opName));
+            ctl.stop();
+            requestedInit = null;
+        } else {
+            throw new IllegalArgumentException("Unknown OpMode action '" + action + "'");
+        }
+        return null;
+    }
+
+    /**
+     * Refuses an INIT or START that waited in a paused connection: nobody expects the robot to move any more. {@code
+     * sentTs} is this clock ({@link KineticCore#now()}) as the app knew it when it sent the command. The app's guess can
+     * only be behind by the network's delay, so a clock that restarted, or no time at all, never makes a command late.
+     */
+    private static void refuseLate(String what, Map<String, Object> m) {
+        Double sentTs = Json.num(m, "sentTs");
+        double late = sentTs == null ? 0 : KineticCore.now() - sentTs;
+        if (!(late > LATE_MS)) return;
+        throw new IllegalStateException(String.format(Locale.US,
+                "%s arrived %.1f s late, so the robot ignored it. Press INIT again.", what, late / 1000));
+    }
+
+    /**
+     * The OpMode in INIT or running when it is certainly not the run that an automatic STOP is for ({@code name}, and
+     * {@code ts}, the opmodeState.ts the app last saw, when it knows one), else null: in doubt, STOP stops.
+     */
+    private String otherRun(Map<String, Object> run) {
+        String name = Json.str(run, "name");
+        String current = opName;
+        if (name == null || name.isEmpty() || current == null || "STOPPED".equals(opState)) return null;
+        if (name.equals(requestedInit)) return null; // its INIT is about to take the place of the current one
+        if (!name.equals(current)) return current;
+        Double ts = Json.num(run, "ts");
+        return ts != null && ts < KineticCore.round3(opRunTs) ? current : null;
+    }
+}

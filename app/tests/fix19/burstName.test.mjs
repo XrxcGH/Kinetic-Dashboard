@@ -1,11 +1,15 @@
-// 1.9.0 fix (b1): MechanismTests.java names the flywheel tests in its messages the way the app's cards do (Burst, Max
-// speed, Exercise, Spin-down), never by their protocol ids, which stay unchanged in KINDS.  Checked as text.
+// 1.9.0 fix (b1): the library's mechanism tests (Mechanism*.java) name the flywheel tests in their messages the way the
+// app's cards do (Burst, Max speed, Exercise, Spin-down), never by their protocol ids, which stay unchanged in KINDS.
+// Checked as text.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { readRepo } from './bundle.mjs';
 
-const SRC = readRepo('robot/src/com/kinetic/tuning/MechanismTests.java');
+const TUNING = 'robot/src/com/kinetic/tuning/';
+const SRC = readdirSync(new URL(`../../../${TUNING}`, import.meta.url))
+  .filter((f) => /^Mechanism\w+\.java$/.test(f)).map((f) => readRepo(TUNING + f)).join('\n');
 const strings = (src) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
 
 test('no message string says BURST', () => {

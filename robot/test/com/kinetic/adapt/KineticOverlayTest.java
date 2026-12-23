@@ -38,7 +38,7 @@ public class KineticOverlayTest {
     @Before
     public void setUp() {
         KineticAdapters.resetForTests();
-        KineticAdapters.overlayTestNowNs = 1000 * MS;
+        DashboardOverlay.overlayTestNowNs = 1000 * MS;
         KineticCore.get().setLogSink(new LogSink() {
             @Override
             public void log(String level, String src, String msg) {
@@ -49,7 +49,7 @@ public class KineticOverlayTest {
 
     @After
     public void tearDown() {
-        KineticAdapters.overlayTestNowNs = Long.MIN_VALUE;
+        DashboardOverlay.overlayTestNowNs = Long.MIN_VALUE;
         KineticCore.get().setLogSink(null);
     }
 
@@ -60,7 +60,7 @@ public class KineticOverlayTest {
     }
 
     private static void advanceMs(long ms) {
-        KineticAdapters.overlayTestNowNs += ms * MS;
+        DashboardOverlay.overlayTestNowNs += ms * MS;
     }
 
     private int logsContaining(String text) {
@@ -281,8 +281,8 @@ public class KineticOverlayTest {
         TelemetryPacket p = circlePacket(7);
         p.fieldOverlay().setStroke("#123456").strokeText("t", 1.25, 2.5, "x", 0, false);
         KineticAdapters.ftcDashboardPacket(p, "OvCost");
-        int conv = KineticAdapters.overlayConversions;
-        int pub = KineticAdapters.overlayPublishes;
+        int conv = DashboardOverlay.overlayConversions;
+        int pub = DashboardOverlay.overlayPublishes;
         Object value = store().get("Field/OvCost/Overlay").value();
         for (int i = 0; i < 1000; i++) {
             if (i % 100 == 0) advanceMs(9); // 90 ms in all
@@ -290,19 +290,19 @@ public class KineticOverlayTest {
         }
         advanceMs(9); // 99 ms: still inside the window
         KineticAdapters.ftcDashboardPacket(p, "OvCost");
-        assertEquals("nothing converted within the window", conv, KineticAdapters.overlayConversions);
-        assertEquals("nothing published within the window", pub, KineticAdapters.overlayPublishes);
+        assertEquals("nothing converted within the window", conv, DashboardOverlay.overlayConversions);
+        assertEquals("nothing published within the window", pub, DashboardOverlay.overlayPublishes);
 
         advanceMs(1);
         KineticAdapters.ftcDashboardPacket(p, "OvCost");
-        assertEquals("converted once after the window", conv + 1, KineticAdapters.overlayConversions);
-        assertEquals("an unchanged drawing is not published again", pub, KineticAdapters.overlayPublishes);
+        assertEquals("converted once after the window", conv + 1, DashboardOverlay.overlayConversions);
+        assertEquals("an unchanged drawing is not published again", pub, DashboardOverlay.overlayPublishes);
         assertSame(value, store().get("Field/OvCost/Overlay").value());
 
         advanceMs(100);
         p.fieldOverlay().fillCircle(0, 0, 1);
         KineticAdapters.ftcDashboardPacket(p, "OvCost");
-        assertEquals(pub + 1, KineticAdapters.overlayPublishes);
+        assertEquals(pub + 1, DashboardOverlay.overlayPublishes);
         assertEquals(4, canvas("OvCost").size());
     }
 
@@ -312,7 +312,7 @@ public class KineticOverlayTest {
         for (int i = 0; i < 2100; i++) p.fieldOverlay().strokeCircle(i, 0, 1);
         KineticAdapters.ftcDashboardPacket(p, "OvCap");
         List<Map<String, Object>> c = canvas("OvCap");
-        assertEquals(KineticAdapters.OVERLAY_MAX_OPS, c.size());
+        assertEquals(DashboardOverlay.OVERLAY_MAX_OPS, c.size());
         assertEquals(1999, num(c.get(1999), "x"), EPS);
         assertEquals(1, logsContaining("has more than 2,000 operations"));
         advanceMs(150);

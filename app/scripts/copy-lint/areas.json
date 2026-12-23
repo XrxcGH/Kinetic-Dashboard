@@ -174,8 +174,8 @@
           "source": "app/tests/deviceTesterChecks.test.mjs (result texts and props) and robot/sim/test/com/kinetic/sim/DeviceTesterSimTest.java (the simulator repeats every tester text, refusal, and telemetry line)"
         },
         {
-          "file": "robot/src/com/kinetic/core/KineticCore.java",
-          "symbol": "KineticCore.handleHwSet",
+          "file": "robot/src/com/kinetic/core/ClientCommands.java",
+          "symbol": "ClientCommands.handleHwSet",
           "startsWith": "hwSet needs prop: ",
           "source": "app/tests/deviceTesterChecks.test.mjs"
         },

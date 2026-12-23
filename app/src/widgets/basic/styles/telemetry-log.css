@@ -1,0 +1,107 @@
+/* The telemetry and log cards. */
+
+/* ---------------------------------------------------------------------------------- telemetry */
+.bw-telemetry {
+  height: 100%;
+  display: grid;
+  grid-template-columns: fit-content(46%) minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 14px;
+  padding: 10px 12px;
+  overflow: auto;
+  line-height: 1.5;
+}
+.bw-tel-line {
+  display: contents;
+}
+.bw-tel-key {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bw-tel-value {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bw-tel-line.plain > .bw-tel-value {
+  grid-column: 1 / -1;
+}
+
+/* ---------------------------------------------------------------------------------- log */
+.bw-log-wrap {
+  position: relative;
+  height: 100%;
+}
+.bw-log {
+  height: 100%;
+  padding: 8px;
+  overflow: auto;
+  font-size: var(--t-body, 13px);
+  line-height: 1.6;
+  /* The line cut by the top edge fades out instead of showing as a bare fragment. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+}
+/* The mask would hide the focus ring (drawn outside the box), so keyboard focus drops the fade. */
+.bw-log:focus-visible {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A hanging indent: the wrapped lines of a long message start 2 characters in, so each entry's time stands out. */
+.bw-log-line {
+  padding: 1px 8px 1px calc(8px + 2ch);
+  text-indent: -2ch;
+  border-radius: var(--radius-xs, 6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bw-log-line + .bw-log-line {
+  margin-top: 1px;
+}
+.bw-log-time,
+.bw-log-src {
+  color: var(--muted);
+}
+.bw-log-level {
+  color: var(--muted);
+}
+/* A tinted row keeps its text 8 px inside the tint on every side (the 19 px line box adds about 2 px above and below). */
+.bw-log-line.warn,
+.bw-log-line.error {
+  padding-block: 6px;
+}
+.bw-log-line.warn {
+  background: var(--warn-soft);
+}
+/* On a tinted line the time and source step up to --text-2: --muted drops under 4.5:1 there in a dimmed offline card. */
+.bw-log-line:is(.warn, .error) :is(.bw-log-time, .bw-log-src) {
+  color: var(--text-2);
+}
+.bw-log-line.warn .bw-log-level {
+  color: var(--warn);
+}
+.bw-log-line.error {
+  background: var(--stop-soft);
+  color: var(--stop);
+}
+.bw-log-line.error .bw-log-level {
+  color: var(--stop);
+}
+/* Under the offline dim (dashboard.css, 0.92) an error line's --stop text moves 15% toward --text, as the status badges
+   do there: Graphite dark is 4.48:1 dimmed, 5.01:1 with the mix. */
+.wf.offline:not(.wf-list) .bw-log-line.error,
+.wf.offline:not(.wf-list) .bw-log-line.error .bw-log-level {
+  color: color-mix(in srgb, var(--stop) 85%, var(--text));
+}
+.bw-log-line.debug {
+  color: var(--text-2);
+}
+.btn.bw-log-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  border-radius: var(--radius-pill, 999px);
+  box-shadow: var(--shadow-2, none);
+  animation: bw-rise var(--dur, 180ms) var(--ease, ease-out) both;
+}

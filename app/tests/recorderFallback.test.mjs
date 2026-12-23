@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { unloadQuestion } from '../electron/lib/unloadQuestion.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const toasts = (globalThis.__toasts = []);
@@ -176,6 +177,33 @@ test('a recording that a page left open is closed and reported when the page sta
   assert.match(toasts[0].text, /restarted.*run\.jsonl/);
   assert.deepEqual(closed, ['/data/recordings/run.jsonl']);
   assert.equal(M.useRecorder.getState().savedCount, saves + 1, 'the list of recordings refreshes');
+});
+
+test('desktop app: a recording that is only in memory counts as unsaved until it is exported', async () => {
+  const unsaved = () => M.recordingUnsaved(M.useRecorder.getState());
+  for (const m of M.useRecorder.getState().memory) M.markExported(m.name);
+  assert.equal(unsaved(), false);
+  globalThis.__saveTo = null;
+  rec.start = async (name) => ({ file: `/data/recordings/${name}.jsonl` });
+  rec.append = async () => {};
+  rec.stop = async () => ({ file: '/data/recordings/late.jsonl', bytes: 0, lines: 0 });
+  await M.startRecording('late');
+  await wait(50);
+  assert.equal(unsaved(), false, 'its file has it');
+  rec.append = async () => { throw new Error('ENOSPC'); };
+  M.addMark({ kind: 'note', label: 'a' });
+  await wait(600);
+  assert.equal(unsaved(), true, 'it still runs, in memory');
+  await M.stopRecording();
+  assert.equal(unsaved(), true, 'no file has it');
+  M.markExported(M.useRecorder.getState().memory[0].name);
+  assert.equal(unsaved(), false);
+});
+
+test('the question before closing says what is lost', () => {
+  assert.match(unloadQuestion(true, false).message, /recording/);
+  assert.match(unloadQuestion(false, false).detail, /Ctrl\+S/);
+  assert.match(unloadQuestion(false, true).detail, /⌘S/);
 });
 
 test('in a browser, leaving the page asks first only while a recording runs', async () => {

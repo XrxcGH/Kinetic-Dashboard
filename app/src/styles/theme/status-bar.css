@@ -1,0 +1,78 @@
+/* The status bar at the bottom of the window. */
+
+/* StatusBar fits itself to the width by levels (useFitLevel), like the connection bar: every column is at least
+   as wide as its content, so a bar that does not fit overflows (and the next level drops a detail) instead of
+   cutting text.  The middle stays centered while the sides have room.  The very last
+   level shortens the fault chip to "Fault". */
+.statusbar {
+  height: var(--status-h);
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-3);
+  background: var(--bg-2);
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  z-index: 21;
+}
+.statusbar-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.statusbar-conn {
+  font-weight: 600;
+  transition: color var(--dur) var(--ease);
+}
+.statusbar-conn.ok {
+  color: var(--go);
+}
+.statusbar-conn.err {
+  color: var(--stop);
+}
+.statusbar-conn.warn {
+  color: var(--warn);
+}
+.statusbar-icon {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-weight: 700;
+}
+.statusbar-center {
+  justify-content: center;
+  color: var(--text);
+  font-weight: 500;
+}
+.statusbar-right {
+  justify-content: flex-end;
+  gap: 0;
+}
+.statusbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 0 10px;
+}
+.statusbar-item + .statusbar-item {
+  border-left: 1px solid var(--border);
+}
+.statusbar-item:last-child {
+  padding-right: 0;
+}
+.statusbar-key {
+  color: var(--muted);
+}
+/* "Team 12345" in the middle: the middle's text color, digits of one width, never shortened (a fit level drops it). */
+.statusbar-team {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -151,7 +151,7 @@ public class KineticAdaptersTest {
         double[] path = arr("Field/PedroAPath");
         assertEquals("path", topic("Field/PedroAPath").kind());
         assertEquals("pedro", meta("Field/PedroAPath", "frame"));
-        assertEquals(KineticAdapters.PATH_SAMPLES * 2, path.length);
+        assertEquals(PedroAdapter.PATH_SAMPLES * 2, path.length);
         assertEquals(10, path[0], EPS);
         assertEquals(20, path[1], EPS);
         assertEquals(110, path[path.length - 2], EPS);
@@ -546,18 +546,18 @@ public class KineticAdaptersTest {
 
     @Test
     public void fieldPoseRuleForMetadata() {
-        assertFalse(KineticAdapters.hasFieldPose(null));
-        assertFalse(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, IN)));
-        assertFalse(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0), IN,
+        assertFalse(AprilTagAdapter.hasFieldPose(null));
+        assertFalse(AprilTagAdapter.hasFieldPose(new AprilTagMetadata(5, "a", 4, IN)));
+        assertFalse(AprilTagAdapter.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0), IN,
                 new Quaternion(-1, 0, 0, 0, 0))));
-        assertFalse("an all-zero quaternion is unset", KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4,
+        assertFalse("an all-zero quaternion is unset", AprilTagAdapter.hasFieldPose(new AprilTagMetadata(5, "a", 4,
                 new VectorF(0, 0, 0), IN, new Quaternion(0, 0, 0, 0, 0))));
-        assertTrue("a turned tag at the origin is placed", KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4,
+        assertTrue("a turned tag at the origin is placed", AprilTagAdapter.hasFieldPose(new AprilTagMetadata(5, "a", 4,
                 new VectorF(0, 0, 0), IN, new Quaternion(0.7071f, 0, 0, 0.7071f, 0))));
-        assertTrue(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0.5f), IN, null)));
-        assertTrue(KineticAdapters.hasFieldPose(placed(5)));
-        assertTrue("metadata of an unknown shape is not dropped", KineticAdapters.hasFieldPose("not metadata"));
-        assertTrue(KineticAdapters.hasFieldPose(AprilTagClusterMetadata.of("Hive", 3, 10, 20)));
+        assertTrue(AprilTagAdapter.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0.5f), IN, null)));
+        assertTrue(AprilTagAdapter.hasFieldPose(placed(5)));
+        assertTrue("metadata of an unknown shape is not dropped", AprilTagAdapter.hasFieldPose("not metadata"));
+        assertTrue(AprilTagAdapter.hasFieldPose(AprilTagClusterMetadata.of("Hive", 3, 10, 20)));
     }
 
     @Test
@@ -586,15 +586,15 @@ public class KineticAdaptersTest {
 
         // the order itself
         double nan = Double.NaN;
-        assertTrue("a cluster beats a single tag", KineticAdapters.betterPose(true, 1, 99, nan, false, 1, 1, 100));
-        assertFalse(KineticAdapters.betterPose(false, 1, 1, 100, true, 1, 99, nan));
-        assertTrue("more tags found", KineticAdapters.betterPose(true, 3, 50, nan, true, 2, 10, nan));
-        assertTrue("a tie on tags found: the closer", KineticAdapters.betterPose(true, 2, 10, nan, true, 2, 50, nan));
-        assertTrue("a missing range is farthest", KineticAdapters.betterPose(false, 1, 10, 5, false, 1, nan, 99));
-        assertTrue("same range: larger margin", KineticAdapters.betterPose(false, 1, 10, 50, false, 1, 10, 20));
-        assertTrue(KineticAdapters.betterPose(false, 1, 10, 1, false, 1, 10, nan));
-        assertFalse("a full tie keeps the earlier", KineticAdapters.betterPose(false, 1, 10, 20, false, 1, 10, 20));
-        assertFalse(KineticAdapters.betterPose(true, 2, 10, nan, true, 2, 10, nan));
+        assertTrue("a cluster beats a single tag", AprilTagAdapter.betterPose(true, 1, 99, nan, false, 1, 1, 100));
+        assertFalse(AprilTagAdapter.betterPose(false, 1, 1, 100, true, 1, 99, nan));
+        assertTrue("more tags found", AprilTagAdapter.betterPose(true, 3, 50, nan, true, 2, 10, nan));
+        assertTrue("a tie on tags found: the closer", AprilTagAdapter.betterPose(true, 2, 10, nan, true, 2, 50, nan));
+        assertTrue("a missing range is farthest", AprilTagAdapter.betterPose(false, 1, 10, 5, false, 1, nan, 99));
+        assertTrue("same range: larger margin", AprilTagAdapter.betterPose(false, 1, 10, 50, false, 1, 10, 20));
+        assertTrue(AprilTagAdapter.betterPose(false, 1, 10, 1, false, 1, 10, nan));
+        assertFalse("a full tie keeps the earlier", AprilTagAdapter.betterPose(false, 1, 10, 20, false, 1, 10, 20));
+        assertFalse(AprilTagAdapter.betterPose(true, 2, 10, nan, true, 2, 10, nan));
     }
 
     @Test
@@ -622,15 +622,15 @@ public class KineticAdaptersTest {
         assertArrayEquals(new double[]{7, 0, 0, 1}, arr("Field/AtOpaque"), 1e-9);
         assertEquals(1, logsContaining("has no readable member list"));
 
-        assertEquals(1, KineticAdapters.clusterTagsFound(-1, 100));
-        assertEquals(1, KineticAdapters.clusterTagsFound(0, 50));
-        assertEquals(4, KineticAdapters.clusterTagsFound(4, Double.NaN));
-        assertEquals(1, KineticAdapters.clusterTagsFound(4, 0));
-        assertEquals(4, KineticAdapters.clusterTagsFound(4, 150));
-        assertEquals(2, KineticAdapters.clusterTagsFound(5, 40));
-        assertEquals(3, KineticAdapters.clusterTagsFound(3, 100));
-        assertEquals(-1, KineticAdapters.clusterMembers(null));
-        assertEquals(3, KineticAdapters.clusterMembers(three));
+        assertEquals(1, AprilTagAdapter.clusterTagsFound(-1, 100));
+        assertEquals(1, AprilTagAdapter.clusterTagsFound(0, 50));
+        assertEquals(4, AprilTagAdapter.clusterTagsFound(4, Double.NaN));
+        assertEquals(1, AprilTagAdapter.clusterTagsFound(4, 0));
+        assertEquals(4, AprilTagAdapter.clusterTagsFound(4, 150));
+        assertEquals(2, AprilTagAdapter.clusterTagsFound(5, 40));
+        assertEquals(3, AprilTagAdapter.clusterTagsFound(3, 100));
+        assertEquals(-1, AprilTagAdapter.clusterMembers(null));
+        assertEquals(3, AprilTagAdapter.clusterMembers(three));
     }
 
     @Test
@@ -692,15 +692,15 @@ public class KineticAdaptersTest {
 
     @Test
     public void parseNumberAcceptsJavaNumbersOnly() {
-        assertEquals(0.001, KineticAdapters.parseNumber("1e-3"), EPS);
-        assertEquals(-2.5, KineticAdapters.parseNumber("-2.5"), EPS);
-        assertEquals(Double.POSITIVE_INFINITY, KineticAdapters.parseNumber("Infinity"), 0);
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("abc")));
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("-")));
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("1-2")));
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("1.2.3")));
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("")));
-        assertTrue(Double.isNaN(KineticAdapters.parseNumber("0x10")));
+        assertEquals(0.001, DashboardAdapter.parseNumber("1e-3"), EPS);
+        assertEquals(-2.5, DashboardAdapter.parseNumber("-2.5"), EPS);
+        assertEquals(Double.POSITIVE_INFINITY, DashboardAdapter.parseNumber("Infinity"), 0);
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("abc")));
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("-")));
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("1-2")));
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("1.2.3")));
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("")));
+        assertTrue(Double.isNaN(DashboardAdapter.parseNumber("0x10")));
     }
 
     // ------------------------------------------------------------------------------------------------ motors

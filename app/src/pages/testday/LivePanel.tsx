@@ -69,7 +69,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
       )}
       {active && state?.state === 'INIT' && <StartIn5 op={op} small />}
       {active && (
-        <button className={`btn small stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
+        <button className={`btn small stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
           {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
         </button>
       )}
@@ -168,7 +168,7 @@ export function LivePanel() {
               )}
               {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} />}
               {active && (
-                <button className={`btn stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
+                <button className={`btn stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
                   {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
                 </button>
               )}

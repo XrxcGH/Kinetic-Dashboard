@@ -264,7 +264,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.equal(legendText('opmode', false), 'Any key, a click, or STOP stops the OpMode. STOP on the Driver Hub always works.');
 
   const src = read('src/components/OpModeRunner.tsx');
-  assert.match(src, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\)\)\);/, 'every input stops the run');
+  assert.match(src, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\), i\.via === 'key' && i\.repeat\)\);/, 'every input stops the run');
   const stop = src.slice(src.indexOf('const stopTimed = '), src.indexOf('// Every stop input'));
   assert.match(stop, /sendTimedStop\(\);/, 'a stop sends OpMode STOP');
   assert.doesNotMatch(stop, /t\.stopReason\) return;/, 'every later stop input sends it again (only the first reason is kept)');
@@ -281,8 +281,8 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   // a canceled countdown plays no second cue, and the reason stays under the runner after the view closes
   assert.match(src, /if \(end !== 'cancelled'\) playCue\(/);
   assert.match(src, /\{lastEnd && !timed && \(/);
-  assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\)\)/, 'a stop pressed at 0 is not lost');
-  assert.match(src, /if \(stopInFlight\.current !== 'any'\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
+  assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\), /, 'a stop pressed at 0 is not lost');
+  assert.match(src, /if \(!stopInFlight\.current\?\.pressed\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));

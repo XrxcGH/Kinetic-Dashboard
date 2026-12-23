@@ -166,7 +166,7 @@ export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSe
               { value: 'off', label: 'Off' },
             ]}
           />
-          <TopicInput value={config.tagsTopic} onChange={(v) => setConfig({ tagsTopic: v })} placeholder="Tags topic: automatic" />
+          <TopicInput value={config.tagsTopic} onChange={(v) => setConfig({ tagsTopic: v })} placeholder="Tags topic: automatic" reads={config.poseSource === 'off' ? '' : undefined} />
         </div>
       </Row>
       <Row label="Vision ghost" hint={ghostHint(ghostMode, ghostTopic)}>

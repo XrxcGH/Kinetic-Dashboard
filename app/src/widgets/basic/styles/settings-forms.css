@@ -1,0 +1,114 @@
+/* The shared corner radius, and the forms in widget settings. */
+
+:root {
+  /* Corner radius of shapes inside a card: a little tighter than the card itself, and it follows the setting. */
+  --bw-radius: max(0px, calc(var(--radius, 12px) - 2px));
+}
+
+/* ---------------------------------------------------------------------------------- settings forms */
+.bw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.bw-field-label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.bw-field > .input,
+.bw-field > .select {
+  width: 100%;
+}
+.bw-field-hint {
+  margin-top: -1px;
+}
+/* Under a topic field: the robot does not send the name in it. */
+.bw-topic-note {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bw-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 var(--space-4, 16px);
+  align-items: start;
+  min-width: 0;
+}
+.bw-field .bw-form-grid .bw-field {
+  margin-bottom: 10px;
+}
+.bw-field .bw-form-grid .bw-field-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+/* At least 24 px tall (WCAG 2.5.8 target size): the 2 px above and below take the place of 4 px of the margin. */
+.bw-check {
+  display: flex;
+  align-items: flex-start;
+  min-height: 24px;
+  margin-bottom: 8px;
+  padding: 2px 0;
+  line-height: 1.4;
+}
+.bw-check > input {
+  margin-top: 1px;
+}
+.bw-seg {
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.bw-settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bw-settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--bw-radius);
+  background: var(--panel-2);
+}
+.bw-grow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 2 1 180px;
+  min-width: 0;
+}
+.bw-grow > .input {
+  width: 100%;
+}
+.bw-row-label {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.bw-settings-actions {
+  margin: -4px 0 12px;
+}
+.bw-color-input {
+  width: 72px;
+  padding: 3px;
+  cursor: pointer;
+}
+.bw-settings-row .bw-color-input {
+  flex: none;
+  width: 44px;
+}
+.bw-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.bw-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: max(0px, calc(var(--radius-sm, 8px) - 3px));
+}

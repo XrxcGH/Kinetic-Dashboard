@@ -1,0 +1,184 @@
+/* The radial gauge, gyro, number bar, and voltage view cards. */
+
+/* ---------------------------------------------------------------------------------- radial gauge, gyro */
+.bw-dial {
+  display: block;
+}
+.bw-dial-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-linecap: round;
+}
+.bw-dial-face {
+  fill: var(--bg-2);
+  stroke: var(--border-strong);
+}
+.bw-dial-value {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+/* The target notch outside the arc: text color with a face-colored edge so it reads over the track and ticks. */
+.bw-dial-target {
+  fill: var(--text);
+  stroke: var(--bg-2);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.bw-dial-tick {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.bw-dial-tick.major {
+  stroke: var(--border-input);
+  stroke-width: 1.75;
+}
+.bw-dial-label {
+  fill: var(--muted);
+}
+.bw-dial-number {
+  fill: var(--text);
+  font-weight: 700;
+}
+.bw-dial-units {
+  fill: var(--muted);
+  font-family: var(--font-ui, sans-serif);
+  font-weight: 500;
+}
+/* A halo in the card color around the scale's labels, the value, and its units (stroke-width is set per size in
+   graphs.tsx GaugeDial): the needle passes under them, and the digits stay whole and readable over it. */
+.bw-dial-halo {
+  paint-order: stroke fill;
+  stroke: var(--panel);
+  stroke-linejoin: round;
+}
+/* A card inside a group widget is filled with --panel-2 (dashboard.css .wf.wf-nested). */
+.wf-nested .bw-dial-halo {
+  stroke: var(--panel-2);
+}
+.bw-needle > line {
+  stroke: var(--text);
+  stroke-linecap: round;
+}
+.bw-needle.smooth {
+  transition: transform 100ms linear;
+}
+.bw-needle.idle {
+  opacity: 0.35;
+}
+.bw-dial-hub {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.bw-dial-pointer {
+  fill: var(--accent);
+  stroke: var(--bg-2);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* Keyboard focus on a gauge, gyro, robot speed dial, number bar, or voltage view (DEFAULT-TABS §11).  They fill the
+   widget box to its edges, so the inset ring other focusable content gets (dashboard.css .wf-content [tabindex]) would
+   cover their end labels and the track's ends.  The same 2 px accent band is drawn just outside the widget box
+   instead, in the body's padding (8 px or more on these widgets), where it never touches the content.  Only the
+   innermost widget box gets it: a group widget's own box, around a nested card with the focused dial, does not. */
+.wf .wf-content :is(.bw-dial, .bw-bar)[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.wf-content:has(:is(.bw-dial, .bw-bar)[tabindex]:focus-visible):not(:has(.wf-content :is(.bw-dial, .bw-bar)[tabindex]:focus-visible)) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------------------- number bar, voltage view */
+.bw-bar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.bw-bar-value {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.bw-bar.warn .bw-bar-value {
+  color: var(--warn);
+}
+.bw-bar.err .bw-bar-value {
+  color: var(--stop);
+}
+.bw-bar-track {
+  position: relative;
+  flex: none;
+  margin-top: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2);
+}
+.bw-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.bw-bar-fill.smooth {
+  transition: clip-path 100ms linear, background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-bar.warn .bw-bar-fill {
+  background: var(--warn);
+}
+.bw-bar.err .bw-bar-fill {
+  background: var(--stop);
+}
+/* Threshold notches (amber-below and red-below limits) on the track. */
+.bw-bar-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warn);
+  box-shadow: 0 0 0 1px var(--bg-2);
+}
+.bw-bar-mark.err {
+  background: var(--stop);
+}
+.bw-bar > .bw-ticks {
+  margin-top: 4px;
+}
+.bw-bar.vertical {
+  align-items: center;
+}
+.bw-bar.vertical .bw-bar-value {
+  max-width: 100%;
+  margin-bottom: 6px;
+}
+.bw-bar-body {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.bw-bar.vertical .bw-bar-track {
+  margin-top: 0;
+}
+.bw-bar.vertical .bw-bar-mark {
+  top: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 2px;
+  margin: 0 0 -1px;
+}

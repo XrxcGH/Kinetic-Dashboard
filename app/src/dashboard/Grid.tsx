@@ -220,6 +220,18 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     };
   }, []);
 
+  // react-grid-layout places the cards with left and top at first, then with transforms: that change would glide every
+  // card in from the top left.  So nothing glides until the cards have been painted at their places.
+  const measured = view.w > 0;
+  const [placed, setPlaced] = useState(false);
+  useEffect(() => {
+    if (!measured) return;
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => setPlaced(true));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [measured]);
+
   // A grid size change moves and resizes every card at once: let the cards glide to their places, but skip the size
   // animation (each frame of it would re-render every widget).
   const firstCell = useRef(true);
@@ -728,6 +740,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     active?.blocked ? 'is-blocked' : '',
     active ? `is-${active.mode}` : '',
     relayout ? 'is-relayout' : '',
+    placed ? '' : 'is-placing',
   ]
     .filter(Boolean)
     .join(' ');

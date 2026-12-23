@@ -1,0 +1,212 @@
+/* Layout helpers, field labels, and field messages. */
+
+/* ---------------------------------------------------------------- layout helpers */
+.ab-grid2,
+.ab-grid3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+  align-items: start;
+}
+.ab-grid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ab-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ab-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ab-count {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ab-empty {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ab-link {
+  /* a 24 px tall target (WCAG 2.5.8) that still sits in a line of text */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  vertical-align: middle;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+.ab-link:hover {
+  color: var(--accent-strong);
+}
+.ab-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ab-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  min-height: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ab-tag.muted {
+  color: var(--muted);
+  border-style: dashed;
+}
+.btn.ab-danger {
+  color: var(--stop);
+}
+.btn.ab-danger:where(:hover:not(:disabled)) {
+  border-color: var(--stop);
+}
+.ab-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ab-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.ab-computed {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.ab-dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--space-3);
+  margin: 0;
+  font-size: 12.5px;
+}
+.ab-dl dt {
+  color: var(--muted);
+}
+.ab-dl dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-defaults-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.ab-defaults-card .ab-link {
+  align-self: flex-start;
+}
+.ab-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- field labels and messages */
+.ab-field-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.ab-field-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.ab-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  min-width: 0;
+}
+.ab-msg > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-msg > span[aria-hidden] {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-weight: 700;
+}
+.ab-msg.error {
+  color: var(--stop);
+}
+.ab-msg.warn {
+  color: var(--warn);
+}
+.ab-msg.ok {
+  color: var(--go);
+}
+.ab-msg.info {
+  color: var(--text-2);
+}
+.ab-msg.hint {
+  color: var(--muted);
+}
+.ab-msg-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+}
+.ab-msg.info .ab-msg-i {
+  color: var(--accent);
+}

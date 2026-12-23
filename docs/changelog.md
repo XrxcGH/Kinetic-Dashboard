@@ -2,6 +2,24 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.22
+
+- **Robot Web Apps**: a link that opens a new window opens in your web browser. It did nothing. A page that sets no background is white, so its black text is readable in dark mode.
+- **Robot library**: the dashboard stays connected when the Driver Station sets the Control Hub's clock. A jump forward of more than 30 s disconnected every dashboard, and a jump back could stop the data for a while.
+- **STOP**: every press sends STOP again, also while Kinetic waits for the robot's answer. A second click on the button in the connection bar, on the OpMode cards, on **Autos & Field**, or on **Test Day**, or a second key during a timed run, did nothing until then. When Kinetic itself sends STOP again after a timed run, it stops only that run, never a later one.
+- **Recordings**: when a recording could not be written to a file and is only in memory, closing Kinetic, **Restart now**, and **Restart and update** ask first. It was lost without a word.
+- **Dashboard** in a browser: when the browser's storage is full, the layout says **Not saved**, and Kinetic keeps it open instead of opening another one. It said **Saved**, and the changes were lost.
+- **Dashboard**: the cards of a tab appear at their places. They slid in from the top left each time you changed tabs.
+- **Flywheel tuner**: the at-speed band and the smallest step fit the unit your robot sends, for example at least 1 rev/s instead of 25. A floor you typed stays.
+- **Shot table**, **Shot session**, and **Trajectory**: they show the unit your robot sends, such as rpm or rev/s, and keep a decimal where the unit needs one. They always said ticks/s.
+- **Shot table**: a table with more columns, such as a hood angle, shows them. They cannot be edited there.
+- **Card settings**: the settings of the tuners and the **Shot table**, **Trajectory**, **Drive**, **Camera**, and **Field** cards say when the robot does not send a topic you typed, as other cards do.
+- **Field** card: with a screen reader, a pose that is no longer live gives no distance to **Fused**.
+- **Model check**: the plot leaves a gap where the recording has no data. It drew a line across, as if it had been measured.
+- **Drive Tuning > Setup**: the diagram shows two wheels for a tank drive with one motor on each side. It showed four.
+- **Drive Tuning > Setup**: **The localizer uses the hub IMU for heading** follows when you pick another localizer. Check it if your code differs.
+- **Practice Match**: the competition mode note takes its rule numbers from your season rules, and names none without them.
+
 ## 1.9.21
 
 - **App**: Kinetic runs on Electron 45 (Chromium 156), which gets security fixes. The version before was out of support.

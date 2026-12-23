@@ -112,7 +112,8 @@ test('generated home() waits the sized timeout, with the comment that explains i
 });
 
 test('the robot HOLD PROBE result carries every HoldProbeResult field', () => {
+  const probe = readFileSync(new URL('../../../robot/src/com/kinetic/tuning/MechanismHoldProbe.java', import.meta.url), 'utf8');
   for (const key of ['kG', 'kS', 'upVolts', 'downVolts', 'neverFalls', 'springOrTubing', 'checks', 'atFraction']) {
-    assert.ok(java.includes(`"${key}"`), `MechanismTests writes ${key}`);
+    assert.ok(probe.includes(`"${key}"`), `MechanismHoldProbe writes ${key}`);
   }
 });

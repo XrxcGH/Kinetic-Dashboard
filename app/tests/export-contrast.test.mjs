@@ -17,6 +17,7 @@ import { deriveTheme } from '../src/lib/themeEngine.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
 import { GRAPHITE_INKS, GRAPHITE_TOKENS, THEME_INKS } from '../src/lib/themeTokens.ts';
 import { resolveThemeColors } from '../src/lib/themeModel.ts';
+import { readCss } from './helpers/css.mjs';
 
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
@@ -39,7 +40,7 @@ function stylesheetTokens(files) {
   const paperOnly = {};
   const base = {};
   for (const file of files) {
-    let css = src(file).replace(/\/\*[\s\S]*?\*\//g, '');
+    let css = readCss(file).replace(/\/\*[\s\S]*?\*\//g, '');
     css = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const sels = m[1].split(',').map((s) => s.trim().replace(/"/g, "'"));
@@ -309,7 +310,7 @@ test('tab strip focus ring: --tabstrip-tool-ring (the tab text) is 3:1 on the th
   // the ring is the tab text, which the strip is derived around (lib/themeEngine.ts); never the title-bar text
   assert.equal(sheet.ink['--tabstrip-tool-ring'], 'var(--tab-text)');
   assert.equal(sheet.paper['--tabstrip-tool-ring'], 'var(--tab-text)');
-  const dash = src('dashboard/dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const dash = readCss('dashboard/dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const sel of ['.dash-stool:focus-visible', '.dash-auto .switch input:focus-visible + .switch-track', '.dash-tab:focus-visible', '.dash-tab-add:focus-visible']) {
     const at = dash.indexOf(`${sel} {`);
     assert.ok(at >= 0, `${sel} has its own rule`);

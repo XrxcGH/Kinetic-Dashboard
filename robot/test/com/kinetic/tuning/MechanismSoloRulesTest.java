@@ -151,7 +151,7 @@ public class MechanismSoloRulesTest {
      * A mechanism procedure the test shapes: it sends {@code power} with {@code holdVolts} of gravity hold, marks
      * commanded motion while {@code moving}, and ends DONE after {@code endS}.
      */
-    static final class Custom extends MechanismTests.Proc {
+    static final class Custom extends MechanismProc {
         double out, hold, endS = 1;
         boolean moving = true;
 
@@ -301,7 +301,7 @@ public class MechanismSoloRulesTest {
         assertTrue(io.maxWheelPower > 0.9);
         assertEquals(DONE, steps(p, io, 10));
         assertNull(p.result().get("review"));
-        assertEquals(0, ((MechanismTests.Proc) p).guardPower(), 0);
+        assertEquals(0, ((MechanismProc) p).guardPower(), 0);
         assertTrue(pads.cues.isEmpty());
     }
 
@@ -474,11 +474,11 @@ public class MechanismSoloRulesTest {
             assertNull(p.result().get("review"));
         }
         MechanismTests tests = new MechanismTests(new FakeTuneIO(1));
-        assertFalse(((MechanismTests.Proc) tests.create("JOG")).reviewed());
+        assertFalse(((MechanismProc) tests.create("JOG")).reviewed());
         tests = new MechanismTests(new FakeTuneIO(1));
-        assertFalse(((MechanismTests.Proc) tests.create("SETPOINT_RUN")).reviewed());
+        assertFalse(((MechanismProc) tests.create("SETPOINT_RUN")).reviewed());
         tests = new MechanismTests(new FakeTuneIO(1));
-        assertTrue(((MechanismTests.Proc) tests.create("STEP")).reviewed());
+        assertTrue(((MechanismProc) tests.create("STEP")).reviewed());
     }
 
     @Test
@@ -584,20 +584,20 @@ public class MechanismSoloRulesTest {
                 return "m0".equals(motor) ? 1500 : Double.NaN;
             }
         });
-        assertEquals(2500, MechanismTests.topTps(MechanismTests.Config.parse(p)), 1e-9);
+        assertEquals(2500, MechanismTests.topTps(MechanismConfig.parse(p)), 1e-9);
         p.put("limits", Json.obj());
-        assertEquals(2800, MechanismTests.topTps(MechanismTests.Config.parse(p)), 1e-9);
+        assertEquals(2800, MechanismTests.topTps(MechanismConfig.parse(p)), 1e-9);
         p.remove("physics");
-        assertEquals(1500, MechanismTests.topTps(MechanismTests.Config.parse(p)), 1e-9);
+        assertEquals(1500, MechanismTests.topTps(MechanismConfig.parse(p)), 1e-9);
         MechanismTests.ratedSpeeds(new MechanismTests.RatedSpeeds() {
             @Override
             public double ratedTicksPerSecond(String motor) {
                 throw new IllegalStateException("no motor type");
             }
         });
-        assertTrue(Double.isNaN(MechanismTests.topTps(MechanismTests.Config.parse(p))));
+        assertTrue(Double.isNaN(MechanismTests.topTps(MechanismConfig.parse(p))));
         MechanismTests.ratedSpeeds(null);
-        assertTrue(Double.isNaN(MechanismTests.topTps(MechanismTests.Config.parse(p))));
+        assertTrue(Double.isNaN(MechanismTests.topTps(MechanismConfig.parse(p))));
     }
 
     @Test
@@ -628,7 +628,7 @@ public class MechanismSoloRulesTest {
         List<Object> ids = new ArrayList<Object>();
         ids.add("runMode");
         p.start(flywheel(new Object[0], "checks", ids, "run", run("read")), io.now);
-        assertEquals(1, ((MechanismTests.Proc) p).guardTopSpeed(), 0);
+        assertEquals(1, ((MechanismProc) p).guardTopSpeed(), 0);
         assertEquals(DONE, steps(p, io, 5));
         // a moving check needs it
         io = new FakeFlywheelIO(1);
@@ -651,7 +651,7 @@ public class MechanismSoloRulesTest {
         Map<String, Object> params = Json.obj("type", "lift", "name", "Lift", "motors", oneMotor(), "units", "ticks",
                 "run", run("hand"));
         p.start(params, io.now);
-        assertEquals(1, ((MechanismTests.Proc) p).guardTopSpeed(), 0); // no top speed needed: nothing is powered
+        assertEquals(1, ((MechanismProc) p).guardTopSpeed(), 0); // no top speed needed: nothing is powered
         for (int i = 0; i < 5; i++) {
             pads.g1.a = true; // the app's Calibrate marks with gamepad A
             assertEquals(RUNNING, step(p, io));
@@ -661,7 +661,7 @@ public class MechanismSoloRulesTest {
         assertEquals("move it by hand from stop to stop", message(p));
         assertTrue(pads.cues.isEmpty());
         p.stopOutputs(); // the app ends a sweep
-        assertEquals(DONE, ((MechanismTests.Proc) p).state);
+        assertEquals(DONE, ((MechanismProc) p).state);
         assertNull(p.result().get("review"));
     }
 

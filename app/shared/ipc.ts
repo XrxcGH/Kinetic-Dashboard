@@ -706,6 +706,8 @@ export interface KineticNativeApi {
     append(lines: string[]): Promise<void>; // JSONL lines; rejects when they could not be written
     /** `lines`: the lines really written. */
     stop(): Promise<{ file: string; bytes: number; lines: number } | null>;
+    /** A recording is only in memory (or no longer): what the question before closing is about. */
+    setUnsaved(on: boolean): Promise<void>;
     list(): Promise<RecordingInfo[]>;
     read(file: string): Promise<string>;
   };

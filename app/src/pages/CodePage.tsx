@@ -17,7 +17,7 @@ import { OutputCard } from './code/OutputCard';
 import { NewProjectPreviewHost } from './code/NewProjectDialog';
 import './code/code.css';
 
-// Dev builds: window.__kineticNewProjectSeed for scripts/ui-audit/audit.mjs (only while the audit runs; left out of
+// Dev builds: window.__kineticNewProjectSeed for scripts/ui-audit/visits/code.mjs (only while the audit runs; left out of
 // production builds), which lays out the Template tab and the New project dialog in the plain browser.
 if (import.meta.env.DEV) void import('./code/newProjectAuditSeed.dev');
 

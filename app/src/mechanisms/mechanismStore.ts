@@ -451,7 +451,7 @@ export function calibrationFromMarks(
 export const sweepValue = (units: AnyKineticMechanism['units'], ticksPerUnit: number, travelTicks: number): number =>
   units === 'ticks' ? travelTicks : ticksPerUnit;
 
-/** One NUDGE run (MechanismTests.Nudger.addResult). */
+/** One NUDGE run (MechanismNudger.addResult). */
 export interface NudgeRun {
   motors: string[];
   breakawayPower: number | null;
@@ -529,7 +529,7 @@ export function reverseMotors(motors: readonly MechMotor[], names?: readonly str
     !names || names.includes(m.name) ? { ...m, direction: m.direction === 'FORWARD' ? 'REVERSE' : 'FORWARD' } : m);
 }
 
-/** One CHECKS result line (MechanismTests.Checks). */
+/** One CHECKS result line (MechanismChecks). */
 export interface CheckLine {
   id: string;
   result: 'pass' | 'warn' | 'fail' | 'skip';
@@ -753,7 +753,7 @@ export function rampKa(
   return Number.isFinite(kA) && kA > 0 ? kA : null;
 }
 
-/** One SETPOINT_RUN step (MechanismTests.SetpointRun). */
+/** One SETPOINT_RUN step (MechanismSetpointRun). */
 export interface SetpointStep {
   setpoint: number;
   timeToTarget: number | null;
