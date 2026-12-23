@@ -1,0 +1,95 @@
+/* Windows high contrast (forced colors), for the whole app.  Forced colors drop every box-shadow and every background
+   that is not a system color, so a focus ring drawn as a shadow and a selected item shown by its fill both vanish.
+   These rules draw them again in system colors, keyed on the ARIA state (which every page sets) instead of on page
+   class names, so a new page gets them for free.  main.tsx imports this file last; !important is for the page
+   stylesheets' own, more specific, rules.  Nothing here applies outside forced colors. */
+@media (forced-colors: active) {
+  /* ---------------------------------------------------------------- keyboard focus */
+  /* Not the page content and dialog boxes: they take the focus from the app, not from Tab, and show no ring in the
+     normal themes either. */
+  :focus-visible:not(main, .modal),
+  .switch input:focus-visible + .switch-track {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  /* ---------------------------------------------------------------- selected, pressed, checked, current */
+  /* Menu items keep their check mark, and native inputs are below.  forced-color-adjust: none, or the browser paints a
+     plate in the window color behind the text and hides it on the Highlight fill; everything inside then takes the
+     selected text color.  Color samples (an inline background) keep their color: it is their content. */
+  :is(
+      [aria-selected='true'],
+      [aria-pressed='true'],
+      [aria-checked='true'],
+      [aria-current]:not([aria-current='false']),
+      .nav-item.active,
+      .tab.active,
+      .seg button.active
+    ):not(input, [role^='menuitem']) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    border-color: Highlight !important;
+    box-shadow: none !important;
+    color: HighlightText !important;
+  }
+  :is(
+      [aria-selected='true'],
+      [aria-pressed='true'],
+      [aria-checked='true'],
+      [aria-current]:not([aria-current='false']),
+      .nav-item.active,
+      .tab.active,
+      .seg button.active
+    ):not(input, [role^='menuitem'])
+    :not([style*='background'], [style*='background'] *, .switch-track) {
+    background-color: transparent !important;
+    border-color: HighlightText !important;
+    color: HighlightText !important;
+  }
+
+  /* ---------------------------------------------------------------- switches, checkboxes, radio buttons */
+  /* !important: the dashboard's Auto tabs switch has its own colors. */
+  .switch .switch-track {
+    forced-color-adjust: auto;
+    background: Canvas !important;
+    border-color: CanvasText !important;
+  }
+  .switch .switch-track::after {
+    background: CanvasText !important;
+  }
+  .switch input:checked + .switch-track {
+    background: Highlight !important;
+    border-color: CanvasText !important;
+  }
+  .switch input:checked + .switch-track::after {
+    background: HighlightText !important;
+  }
+  .switch input:disabled + .switch-track {
+    border-color: GrayText !important;
+    opacity: 1;
+  }
+  .switch input:disabled:not(:checked) + .switch-track::after {
+    background: GrayText !important;
+  }
+  .switch input:disabled:checked + .switch-track {
+    background: GrayText !important;
+  }
+  .switch input:disabled:checked + .switch-track::after {
+    background: Canvas !important;
+  }
+  /* The system's own boxes: the app's are drawn with background colors and images. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none;
+  }
+
+  /* ---------------------------------------------------------------- status dots: hollow = off, filled = a state */
+  .dot {
+    border: 1px solid CanvasText;
+  }
+  .dot:is(.ok, .warn, .err, .info) {
+    background: CanvasText;
+  }
+}

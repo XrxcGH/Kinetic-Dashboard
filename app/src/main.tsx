@@ -9,6 +9,8 @@ import './styles/fonts.css';
 import './styles/theme.css';
 import './styles/brand.css';
 import App from './App';
+// After App, so it follows every page and widget stylesheet App loads.  It only applies in Windows high contrast.
+import './styles/forcedColors.css';
 import { dismissBoot, holdBoot } from './lib/boot';
 
 /** Fades out the startup screen (index.html #boot) once the shell has mounted. */
