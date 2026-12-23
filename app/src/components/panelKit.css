@@ -679,13 +679,6 @@
   font-variant-numeric: tabular-nums;
   font-size: 13px;
   padding: 0 4px;
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-.sp-stepper input::-webkit-outer-spin-button,
-.sp-stepper input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
 }
 .sp-stepper input:focus,
 .sp-stepper input:focus-visible {

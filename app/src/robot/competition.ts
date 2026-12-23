@@ -5,11 +5,17 @@
 // is the whole "turn it on" step with its question and its answer, shared by Settings, the Robot menu, and the
 // Controllers page.
 import { COMPETITION_OPMODE, COMPETITION_SETTING_KEY } from '@shared/protocol';
+import { compareVersions, extractVersion } from '@shared/semver';
 import { askConfirm } from '../components/Modal';
 import { notify } from '../components/toast';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from './competitionStatus';
-import { rememberCompetitionHost, useRobot } from './store';
+import { holdOffGamepads, rememberCompetitionHost, useRobot } from './store';
+
+/** The first library that lets go of the laptop gamepads itself when its server stops.  An older one keeps the last values. */
+const RELEASES_ITSELF = '1.9.14';
+/** How long the robot has to confirm that it let go of the laptop gamepads. */
+const RELEASE_WAIT_MS = 1000;
 
 /** Reads the saved setting (waits for the settings file) and mirrors it in the store.  Call before the first connect(). */
 export async function loadCompetitionSetting(): Promise<boolean> {
@@ -30,17 +36,41 @@ export function setCompetitionSetting(on: boolean): Promise<void> {
   return setAppSetting(COMPETITION_SETTING_KEY, !!on);
 }
 
-export type AskCompetitionResult = 'sent' | 'notConnected' | 'unsupported' | 'refused';
+export interface AskCompetitionResult {
+  answer: 'sent' | 'notConnected' | 'unsupported' | 'refused';
+  /** false: the robot may still hold the last laptop gamepad values. */
+  released: boolean;
+}
+
+/** Stops sending both laptop gamepads and tells the robot; true once it confirmed both. */
+async function releaseGamepads(): Promise<boolean> {
+  holdOffGamepads();
+  const s = useRobot.getState();
+  if (s.hello?.features?.gamepad === false) return true;
+  const off = (slot: 1 | 2) =>
+    s.request({ t: 'gamepad', slot, enabled: false }, RELEASE_WAIT_MS).then(
+      (r) => r.ok,
+      () => false,
+    );
+  return (await Promise.all([off(1), off(2)])).every(Boolean);
+}
 
 /**
- * Asks the connected robot to turn its Kinetic server off (CompetitionCmd, sent once).  'notConnected' without a live
- * connection (a replay does not count), 'unsupported' when the robot's library does not accept the command, 'refused'
- * when it answered no or not at all, 'sent' when it accepted.
+ * Releases the laptop gamepads, then asks the connected robot to turn its Kinetic server off (CompetitionCmd, sent
+ * once), also when the release was not confirmed.  'notConnected' without a live connection (a replay does not count),
+ * 'unsupported' when the robot's library does not accept the command, 'refused' when it answered no or not at all,
+ * 'sent' when it accepted.
  */
 export async function askRobotForCompetition(): Promise<AskCompetitionResult> {
   const s = useRobot.getState();
-  if (s.status !== 'connected' || s.source !== 'live') return 'notConnected';
-  if (!s.hello?.features?.competitionMode) return 'unsupported';
+  if (s.status !== 'connected' || s.source !== 'live') return { answer: 'notConnected', released: false };
+  const confirmed = await releaseGamepads();
+  // Read after the last answer: another laptop may have turned a gamepad on again.
+  const released = () => {
+    const g = useRobot.getState().gamepadStatus;
+    return confirmed && !g?.slot1.injecting && !g?.slot2.injecting;
+  };
+  if (!s.hello?.features?.competitionMode) return { answer: 'unsupported', released: released() };
   let sent: boolean;
   try {
     sent = (await s.request({ t: 'competition', enabled: true })).ok;
@@ -51,25 +81,38 @@ export async function askRobotForCompetition(): Promise<AskCompetitionResult> {
   // The app may drop the connection before the robot's announcement arrives: remember the host here too, so a later
   // failed connect says "competition mode" instead of "unreachable" or "no library".
   if (sent) rememberCompetitionHost(s.host);
-  return sent ? 'sent' : 'refused';
+  const library = extractVersion(s.hello.server);
+  const itself = sent && !!library && compareVersions(library, RELEASES_ITSELF) >= 0;
+  return { answer: sent ? 'sent' : 'refused', released: itself || released() };
 }
 
 /** Turns competition mode on.  While connected it asks first, then tells the robot once; it says what happened. */
 export async function turnOnCompetitionMode(): Promise<void> {
   const s = useRobot.getState();
   if (s.status === 'connected' && s.source === 'live') {
+    const library = extractVersion(s.hello?.server);
+    const old =
+      library && compareVersions(library, RELEASES_ITSELF) < 0
+        ? `Press STOP on the Driver Station first: this robot has Kinetic library ${library}, which can keep driving on the laptop gamepad's last values. Update the robot library when you can. `
+        : '';
     const ok = await askConfirm({
       title: 'Turn on competition mode?',
-      message: 'Kinetic tells the robot to turn its Kinetic server off, then disconnects. Only the Driver Station can turn it back on.',
+      message: `${old}Kinetic tells the robot to turn its Kinetic server off, then disconnects. Only the Driver Station can turn it back on.`,
       okLabel: 'Turn on',
     });
     if (!ok) return;
-    const r = await askRobotForCompetition();
+    const { answer: r, released } = await askRobotForCompetition();
     await setCompetitionSetting(true);
     if (r === 'sent') notify(`The robot turned its Kinetic server off. The Driver Station OpMode "${COMPETITION_OPMODE}" turns it back on.`, 'ok');
     else if (r === 'unsupported') notify(COMPETITION_UNSUPPORTED, 'warn');
     else if (r === 'refused') notify(`The robot did not confirm. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}".`, 'warn');
     else notify(COMPETITION_NOT_TOLD, 'info');
+    if (!released) {
+      notify('The robot may still hold the last gamepad values and keep driving: it did not confirm that it let go of them.', 'warn', {
+        title: 'Press STOP on the Driver Station',
+        keep: true,
+      });
+    }
     return;
   }
   await setCompetitionSetting(true);
