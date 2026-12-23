@@ -9,6 +9,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Tunables**: when some fields cannot be reverted, Kinetic reverts the others, updates the saved file, and names the ones it could not. It stopped partway, and the app showed old values.
 - **Robot library**: a power loss while the robot saves tuned values, the dashboard layout, or the port settings no longer loses them. Kinetic restores the last complete copy at the next start.
 - **Field** card: a target pose sent without a frame follows `Kinetic.setFieldFrame` again, also after `Kinetic.pose` named another frame for the same topic.
+- **Kinetic is open but not responding**: this message appears after about 5 seconds instead of 20 when you start Kinetic while an open Kinetic is frozen.
 - **Robot log**: a warning meant to appear once no longer repeats after many different errors.
 
 ## 1.9.22
