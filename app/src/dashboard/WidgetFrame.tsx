@@ -7,6 +7,7 @@
 import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
+import { IMPORTED_WIDGET_TYPE, type ImportedWidgetConfig } from './elastic';
 import {
   GAP,
   LIST_LAYOUT_TYPE,
@@ -344,6 +345,19 @@ function WidgetFrameImpl({
   let body: ReactNode;
   if (isList) {
     body = <ListLayoutBody tabId={tabId} inst={inst} editing={editing} onSettings={onSettings} onContextMenu={onContextMenu} childDrop={childDrop} />;
+  } else if (inst.type === IMPORTED_WIDGET_TYPE) {
+    // A widget from another dashboard's layout that Kinetic has no widget for yet (dashboard/elastic.ts).
+    const src = inst.config as Partial<ImportedWidgetConfig>;
+    const topic = typeof src.topic === 'string' && src.topic ? src.topic : '';
+    body = (
+      <WidgetState
+        kind="missing"
+        icon="help"
+        title={`No Kinetic widget for ${src.sourceApp ?? 'the'} "${src.sourceType ?? 'unknown'}" widget yet`}
+        hint={`${topic ? `Its topic is ${topic}. ` : ''}Its settings are kept. Delete this card, or put another widget in its place.`}
+        action={null}
+      />
+    );
   } else if (!def || !Comp) {
     body = (
       <WidgetState

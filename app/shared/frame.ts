@@ -112,8 +112,15 @@ export function convertLength(value: number, from: LengthUnit, to: LengthUnit): 
  */
 export const FIELD_FRAME_TOPIC = '/Kinetic/FieldFrame';
 
-/** The values a robot may publish on `FIELD_FRAME_TOPIC`, and the frame each one names. */
-export const FIELD_FRAME_MARKERS: Readonly<Record<string, FrameId>> = Object.freeze({ 'wpilib-blue-corner': 'wpilib-blue' });
+/**
+ * The values a robot may publish on `FIELD_FRAME_TOPIC`, and the frame each one names: `wpilib-blue-corner` for the
+ * blue-corner frame, and `wpilib-center` for the WPILib 2027 center frame (Z9-20; a robot without a marker still gets
+ * its WPILib year's default).
+ */
+export const FIELD_FRAME_MARKERS: Readonly<Record<string, FrameId>> = Object.freeze({
+  'wpilib-blue-corner': 'wpilib-blue',
+  'wpilib-center': 'wpilib-center',
+});
 
 /** The first WPILib year whose fields load with the origin at field center (FRC-S0A-RESEARCH F-2). */
 export const WPILIB_CENTER_ORIGIN_YEAR = 2027;

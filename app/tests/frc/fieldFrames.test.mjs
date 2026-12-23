@@ -61,6 +61,9 @@ test('Q-S0a-1: a WPILib robot names its frame on /Kinetic/FieldFrame, else the W
   assert.deepEqual(robotFieldFrame('wpilib-blue-corner', 2027), { frame: 'wpilib-blue', from: 'marker' });
   assert.deepEqual(robotFieldFrame(' wpilib-blue-corner ', 2027), { frame: 'wpilib-blue', from: 'marker' });
   assert.deepEqual(robotFieldFrame('wpilib-blue-corner', 2026), { frame: 'wpilib-blue', from: 'marker' });
+  // Z9-20: the center frame has a marker too, and it wins over the year like the blue-corner one
+  assert.deepEqual(robotFieldFrame('wpilib-center', 2027), { frame: 'wpilib-center', from: 'marker' });
+  assert.deepEqual(robotFieldFrame('wpilib-center', 2026), { frame: 'wpilib-center', from: 'marker' });
   // no marker: 2027 data is in the center frame, 2026 and earlier in the blue corner
   assert.deepEqual(robotFieldFrame(undefined, 2027), { frame: 'wpilib-center', from: 'year' });
   assert.deepEqual(robotFieldFrame('', 2028), { frame: 'wpilib-center', from: 'year' });

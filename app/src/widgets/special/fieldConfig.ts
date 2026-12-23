@@ -12,6 +12,7 @@ import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts'
 import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, robotSizeFromValue, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
 import { DEFAULT_ROBOT_SIZE_IN, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/fieldDefaults.ts';
 import type { FieldProject, FieldProjectState } from '../../field/projectInfo.ts';
+import type { FrameId } from '../../../shared/frame.ts';
 
 export interface FieldMarker {
   x: number; // pedro inches
@@ -94,6 +95,13 @@ export interface FieldConfig {
   showReadout?: boolean;
   /** The info box in a field corner (pose source, vision ghost, reference).  Absent = on. */
   showPoseBox?: boolean;
+  /**
+   * A card imported from an Elastic layout (dashboard/elastic.ts): the frame its Elastic `coordinate_system` names, for
+   * the FRC field views (plan S10).  Absent: the robot's /Kinetic/FieldFrame marker, else its WPILib year.
+   */
+  fieldFrame?: FrameId;
+  /** A card imported from an Elastic layout: its Field2d table, whose Robot entry is the first pose topic. */
+  topic?: string;
 }
 
 // ------------------------------------------------------------------------------------------------ alliance view

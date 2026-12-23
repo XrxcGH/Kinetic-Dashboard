@@ -184,7 +184,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 | Start a blank layout (one empty tab, unlocked; your layout stays in **Settings > Layouts**) | **File > New layout…** (Ctrl+N) |
 | Save now | **File > Save now** (Ctrl+S) |
 | Save a copy as a JSON file (to share or commit) | **File > Save a copy as a file…** (Ctrl+Shift+S) |
-| Open a layout JSON file from this laptop (replaces your tabs; Ctrl+Z undoes it) | **File > Open from a file…** (Ctrl+O) |
+| Open a Kinetic or [Elastic](#elastic-layouts) layout JSON file from this laptop (replaces your tabs; Ctrl+Z undoes it) | **File > Open from a file…** (Ctrl+O) |
 | Add the tabs from a file to your own | **File > Import tabs from a file…** |
 | Export one tab | Right-click the tab, then choose **Export tab as JSON…** |
 | Store the layout on the robot | **File > Upload to robot** |
@@ -201,6 +201,22 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 **Ctrl+Z** undoes a download. A layout can also ship in the APK as the asset `kinetic/layout.json`; the robot serves it when no uploaded layout exists.
 
 Opening a layout from a file or the robot closes the side panel, so every card is in view, and [Fit to window](#fit-to-window) scales it to the window.
+
+### Elastic layouts
+
+**File > Open from a file…** also opens an Elastic layout, such as the `elastic-layout.json` an FRC robot project deploys, and **File > Import tabs from a file…** and **Settings > Layouts** read one too. Each Elastic widget becomes the Kinetic widget that shows the same thing, on the same topic, at the same place and size (an Elastic grid square is two Kinetic squares). A tab named for a robot mode (Setup, Autonomous, TeleOp, or Test, in any letter case) follows that mode.
+
+| Elastic widget | Kinetic widget |
+|---|---|
+| Text Display, Large Text Display | Text display, Large text |
+| Boolean Box, Toggle Switch, Toggle Button | Boolean box, Toggle switch, Toggle button |
+| Number Bar, Voltage View, Radial Gauge, Number Slider, Graph | Number bar, Voltage view, Radial gauge, Number slider, Graph |
+| Match Time, Alerts | Match timer, Alerts |
+| Dropdown Chooser, Split Button Chooser | Chooser (dropdown), Chooser (buttons) |
+| Single Color View, Multi Color View | Single color view, Multicolor view |
+| Field, Gyro | Field, Gyro (heading dial) |
+
+Kinetic has no widget yet for some Elastic widgets, such as DSInfo, Scheduler, SwerveDrive, PowerDistribution, PIDController, and Camera Stream. Each one becomes a placeholder card that names the Elastic widget and its topic and keeps its settings; delete it or put another widget in its place. For a Field widget, Kinetic saves the frame its **coordinate_system** names: **wall_blue** is the WPILib blue-corner frame, **center** the WPILib 2027 center frame, and **default** leaves it to the robot's own frame. The Field card does not draw FRC fields yet, so this frame does not change the picture. A file that is damaged is refused with the reason, and your tabs stay as they are. The layout opens unlocked, and **Ctrl+Z** undoes it.
 
 **Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
 

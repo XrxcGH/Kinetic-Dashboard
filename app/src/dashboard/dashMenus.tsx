@@ -60,7 +60,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
       label: 'File',
       items: () => [
         { label: 'New layout…', icon: <DashIcon name="plus" />, shortcut: 'Ctrl+N', desc: 'One empty tab; this layout stays saved', onSelect: () => void promptNewLayout() },
-        { label: 'Open from a file…', icon: <DashIcon name="folder" />, shortcut: 'Ctrl+O', desc: 'A layout JSON file on this laptop', onSelect: () => void openLayoutFile() },
+        { label: 'Open from a file…', icon: <DashIcon name="folder" />, shortcut: 'Ctrl+O', desc: 'A Kinetic or Elastic layout JSON file', onSelect: () => void openLayoutFile() },
         { label: 'Save now', icon: <DashIcon name="save" />, shortcut: 'Ctrl+S', desc: 'Layouts also save by themselves', onSelect: () => void saveNow(false) },
         { label: 'Save a copy as a file…', icon: <DashIcon name="export" />, shortcut: 'Ctrl+Shift+S', onSelect: () => void exportLayoutFile() },
         { kind: 'sep' },
