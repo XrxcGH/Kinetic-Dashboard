@@ -7,6 +7,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **App**: Kinetic runs on Electron 45 (Chromium 156), which gets security fixes. The version before was out of support.
 - **Mac**: Kinetic now needs macOS 13 Ventura or later; it was macOS 11. On macOS 11 or 12, Kinetic stays on the version it has and offers no update. Windows still needs Windows 10 or later.
 - **App**: the Kinetic window runs in the Chromium sandbox, which limits what a harmful page or file could do.
+- **Robot Web Apps**: a robot's web page can no longer use the camera, microphone, location, notifications, or full screen, read the clipboard, or open another program with a link. Kinetic never asked before. For full screen, press **Browser** above the page.
+- **Updates**: the part of Kinetic that downloads updates is newer, which fixes a known security problem. Updates work as before.
 - **Open dialogs**: the first one after Kinetic starts opens in **Downloads** when Kinetic has no folder to suggest. Later ones open in the folder used last.
 - **App size**: the Windows installer grows from about 92 MB to 125 MB.
 - **Dashboard**: an open message, such as **Lost the robot**, no longer makes every card smaller. The cards keep their size, and the page scrolls while the message is open.
