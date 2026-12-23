@@ -48,7 +48,7 @@ const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
  * On Windows a rename over a file fails while another program briefly holds it (an IDE indexing, antivirus, or a
  * OneDrive or Dropbox sync): try again 3 times, 100 ms apart, then say so in plain words.
  */
-async function renameRetrying(tmp: string, file: string): Promise<void> {
+export async function renameRetrying(tmp: string, file: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await fsp.rename(tmp, file);

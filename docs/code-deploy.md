@@ -32,7 +32,7 @@ The **History** tab is for trying changes and going back. Nothing on it rewrites
 |---|---|---|
 | **GitHub** | Internet (normal Wi-Fi, not the robot's) | Fetch and pull, or clone a repository into a new folder. Do this **before** you join the robot's Wi-Fi. Switch branches on **History**. |
 | **Folder** | Nothing | Use any project folder on this laptop: a USB stick copy, a teammate's zip, a second clone. |
-| **Robot** | The robot's Wi-Fi | Downloads the exact source code that is deployed on the robot (packed in by `kinetic.gradle`), with its branch, commit, build time, and who built it. Use it when you do not know what is on the robot, or to get the code onto a laptop that does not have it. |
+| **Robot** | The robot's Wi-Fi | Downloads the exact source code that is deployed on the robot (packed in by `kinetic.gradle`), with its branch, commit, build time, and who built it. Use it when you do not know what is on the robot, or to get the code onto a laptop that does not have it. A download that fails leaves no folder behind. |
 
 The **Robot** tab also compares the robot's commit with your folder: "The robot runs your current commit" or which commit, branch, and build time it runs instead, and whether that build had uncommitted changes.
 
