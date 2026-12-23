@@ -6,6 +6,10 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
 - **Laptop gamepad**: turning on competition mode while a stick is held now releases it at once. The robot kept driving on the last stick position until the OpMode stopped. This needs the robot library from this version.
+- **Robot library**: the robot now refuses live connections from websites, so a page open in a laptop's browser can no longer send it commands. The hardware monitor also stops when the laptop that asked for it disconnects.
+- **Drive Station**: **START** is refused, with the reason, when a different OpMode is in INIT than the one shown.
+- **Tunables**: clicking into a box and leaving it without a change no longer overwrites a newer value from another laptop.
+- **Drive Tuning**: ramp and feedforward results ignore the samples recorded after the power stops. Those samples could make **kS** and **kV** wrong, so run the forward ramp again if you tuned with an earlier version. The plotted line now matches the saved result.
 - **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
 - **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
 - **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
