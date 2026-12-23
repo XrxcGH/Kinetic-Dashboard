@@ -16,7 +16,7 @@ import type { ServerMsg } from '@shared/protocol';
 import { isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
 import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
-import { browserDownload, fileStamp } from '../lib/files';
+import { browserDownload, fileStamp, saveTextFile } from '../lib/files';
 import { formatBytes } from '../lib/format';
 import { baseName } from '../lib/paths';
 import { isMarkKind, type Mark } from './events';
@@ -230,7 +230,7 @@ async function switchToMemory(failedLines: string[], err: unknown) {
   const r = await native.recorder.stop().catch(() => null);
   const lines = r?.lines ?? savedLines;
   firstPart = file && lines > 0 ? { file, lines } : null;
-  const what = firstPart ? `The first part is in ${baseName(firstPart.file)}. The rest is recorded in memory; it downloads` : 'Recording in memory instead; it downloads';
+  const what = firstPart ? `The first part is in ${baseName(firstPart.file)}. The rest is recorded in memory; it is saved` : 'Recording in memory instead; it is saved';
   notify(`The desktop app could not write the recording (${ipcErrorText(err)}). ${what} when you stop.`, 'warn');
 }
 
@@ -320,6 +320,22 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
   flush();
 }
 
+/**
+ * Desktop app: writes the lines kept in memory as a new file beside the other recordings, or, when that fails too, where
+ * the person picks.  Returns the file, or null when there is none.
+ */
+async function saveMemory(name: string, lines: string[], text: string): Promise<string | null> {
+  try {
+    await native.recorder.start(name);
+    const failed = await native.recorder.append(lines).then(() => null, (e) => e);
+    const r = await native.recorder.stop();
+    if (!failed && r && r.lines >= lines.length) return r.file;
+  } catch {
+    /* ask below */
+  }
+  return saveTextFile(`${name}.jsonl`, text, [{ name: 'Recording', extensions: ['jsonl'] }]).catch(() => null);
+}
+
 export async function stopRecording(): Promise<void> {
   const st = useRecorder.getState();
   if (!st.recording) return;
@@ -352,19 +368,26 @@ export async function stopRecording(): Promise<void> {
     const part = firstPart;
     const memName = part ? `${name}-part2` : name;
     const rec: MemoryRecording = { name: memName, text, size: text.length, modified: Date.now(), messages: memLines.length };
-    useRecorder.setState((s) => ({ memory: [rec, ...s.memory].slice(0, 20) }));
-    try {
-      browserDownload(`${memName}.jsonl`, text, 'application/x-ndjson');
-    } catch {
-      /* the in-memory copy is still listed */
-    }
-    if (part) {
+    const saved = isElectron ? await saveMemory(memName, memLines, text) : null;
+    if (!saved) useRecorder.setState((s) => ({ memory: [rec, ...s.memory].slice(0, 20) }));
+    if (isElectron) {
+      const file = saved ?? part?.file;
+      const rest = `${part ? `The first ${linesText(part.lines)} are in ${baseName(part.file)}. The rest` : 'The recording'} (${linesText(memLines.length)})`;
       notify(
-        `The first ${linesText(part.lines)} are in ${baseName(part.file)}. The rest (${linesText(memLines.length)}) was downloaded as ${memName}.jsonl and is listed under Recordings for this session.${videoText(videoStatus)}`,
-        'warn',
-        { title: 'Recording saved in two parts', action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(part.file) } },
+        `${rest} ${saved ? `is in ${baseName(saved)}` : 'is only in memory: export it under Recordings before you close Kinetic'}.${videoText(videoStatus)}`,
+        saved ? 'warn' : 'err',
+        {
+          title: saved ? (part ? 'Recording saved in two parts' : 'Recording saved') : 'Recording not saved',
+          timeoutMs: saved ? undefined : 0,
+          action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
+        },
       );
     } else {
+      try {
+        browserDownload(`${memName}.jsonl`, text, 'application/x-ndjson');
+      } catch {
+        /* the in-memory copy is still listed */
+      }
       notify(`${messagesText(msgCount)} (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
         title: 'Recording finished',
       });

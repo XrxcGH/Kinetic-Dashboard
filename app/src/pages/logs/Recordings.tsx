@@ -260,7 +260,7 @@ function RecorderPanel() {
                 <span style={{ flex: 'none' }}>Saving to</span> <PathText path={rec.file} />
               </>
             ) : (
-              'Kept in memory; it downloads when you stop.'
+              'Kept in memory; it is saved when you stop.'
             )}
           </div>
           <VideoLive />
