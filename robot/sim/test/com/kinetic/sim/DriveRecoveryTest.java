@@ -43,7 +43,7 @@ public class DriveRecoveryTest {
         DriveHarness.Run r = h.run("PUSH_FORWARD", Json.obj(), 30);
         assertTrue(r.toString(), r.ok());
         double moved = Math.hypot(p.x() - x0, p.y() - y0); // the tape measure
-        assertEquals(24, moved, 0.5);
+        assertEquals(48, moved, 0.5);
         double[] wheels = doubles(r.values().get("wheels"));
         double mean = 0;
         for (double w : wheels) mean += Math.abs(w) / wheels.length;

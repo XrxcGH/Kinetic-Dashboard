@@ -74,12 +74,12 @@ public class DriveRigTest {
         // the scripted push integrates to its distance
         double[] out = new double[3];
         double sum = 0;
-        for (double s = 0; s < 3; s += 0.001) {
+        for (double s = 0; s < 4; s += 0.001) {
             KineticSim.DriveRig.script("PUSH_FORWARD", null, s, out);
             sum += out[0] * 0.001;
             assertEquals(0, out[1], 0);
         }
-        assertEquals(24, sum, 0.05);
+        assertEquals(48, sum, 0.05); // the lane the app asks for (soloPlan.ts PUSH_LANE_IN)
         KineticSim.DriveRig.script("SPIN_OFFSETS", null, 1.8, out);
         assertTrue(out[2] > 0);
     }

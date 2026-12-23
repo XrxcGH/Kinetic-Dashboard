@@ -474,6 +474,19 @@ test('done keeps the result and values; reset goes back to idle', async () => {
   assert.equal(s.getState().result, null);
 });
 
+test('a finished test leaves no question of the robot on screen: the last prompt goes with the run', async () => {
+  const prompt = 'press A to keep the result, X to run again, or B to discard it';
+  for (const end of [progress('done'), result(true, { values: {} })]) {
+    const { s } = setup();
+    await s.start(SPEC);
+    s.handleMessage(progress('running', { message: prompt }));
+    assert.equal(testStatusText(s.getState()).detail, prompt);
+    s.handleMessage(end);
+    assert.equal(testStatusText(s.getState()).word, 'Finished');
+    assert.equal(testStatusText(s.getState()).detail, '');
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ apply, read, rebuild
 
 test('apply: resolves with the robot\'s testResult apply answer and records it', async () => {

@@ -24,6 +24,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Mechanisms**: the steps of a hand calibration have their numbers again.
 - **Shot table**: **Restore rows** puts the robot back on the rows in its code after **Try (live)** or **Keep on robot**.
 - **Topic names**: a **Topic** field in a card's settings says when the robot does not send that name, and suggests names that look like it. The card names the topic too: **"battery" isn't sent yet**.
+- **Drive Tuning**: a push that stops short says only **Short push**, no longer **Good** above it, and the question to keep the result goes away when the test is over. In the simulator, the practice push now covers all 48 in, so it can pass.
 
 ## 1.9.16
 

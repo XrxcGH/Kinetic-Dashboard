@@ -4337,21 +4337,21 @@ public final class KineticSim {
 
         /**
          * The scripted push for a hand test {@code s} seconds after it started: robot-frame {forward, left, omega}.
-         * PUSH_FORWARD 24 in ahead and PUSH_LATERAL 24 in left over 2 s; SPIN_OFFSETS half a turn counter-clockwise
-         * over 3 s; OTOS angular {@code turns} turns (default 10) at 1.2 s each, the other OTOS modes 48 in ahead over
-         * 3 s. Each starts after 0.3 s and is a smooth bump (zero speed at both ends); then the robot is held still.
+         * PUSH_FORWARD 48 in ahead and PUSH_LATERAL 48 in left over 3 s (the lane the app asks for); SPIN_OFFSETS half
+         * a turn counter-clockwise over 3 s; OTOS angular {@code turns} turns (default 10) at 1.2 s each, the other
+         * OTOS modes 48 in ahead over 3 s. Each starts after 0.3 s and is a smooth bump (zero speed at both ends); then
+         * the robot is held still.
          */
         static void script(String test, Map<String, Object> params, double s, double[] out) {
             out[0] = out[1] = out[2] = 0;
             double t = s - 0.3;
             int axis = 0;
-            double dist = 24, dur = 2;
+            double dist = 48, dur = 3;
             if ("PUSH_LATERAL".equals(test)) {
                 axis = 1;
             } else if ("SPIN_OFFSETS".equals(test)) {
                 axis = 2;
                 dist = Math.PI;
-                dur = 3;
             } else if ("OTOS".equals(test)) {
                 Object mode = params == null ? null : params.get("mode");
                 if (mode == null || "angular".equals(mode)) {
@@ -4360,9 +4360,6 @@ public final class KineticSim {
                     axis = 2;
                     dist = turns * 2 * Math.PI;
                     dur = turns * 1.2;
-                } else {
-                    dist = 48;
-                    dur = 3;
                 }
             }
             if (t <= 0 || t >= dur) return;

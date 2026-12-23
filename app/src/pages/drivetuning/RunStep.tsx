@@ -798,12 +798,12 @@ function ResultCard({
   // A test whose normal end is the person's stop (Localization, Feedback, the hold loops) counts that stop as finished.
   const finished = runFinished(record.test, record.variant, record.run.ok, record.stopReason);
   const personEnd = finished && !!record.stopReason;
-  const verdict = verdictFor(a, finished);
-  // The verdict line already says the first warning when it is the reason for "Check it".
-  const listedWarnings = a.warnings.filter((w) => verdict.text !== `Check it: ${w}`);
   const lane = pushLaneIn(record.test);
   const moved = lane != null ? pushMovedIn(record.run.values, record.run.columns, record.run.rows) : null;
   const shortPush = lane != null && moved != null && isShortPush(moved, lane);
+  const verdict = verdictFor(a, finished, shortPush ? shortPushText(moved, lane) : null);
+  // The verdict line already says the first warning when it is the reason for "Check it".
+  const listedWarnings = a.warnings.filter((w) => verdict.text !== `Check it: ${w}`);
   const cap = (record.params.limits as { powerCap?: unknown } | undefined)?.powerCap;
   const capped = hasWalkUpCap(record.test, record.variant) && typeof cap === 'number' && cap < 1;
   const handled = state.autoHandled.includes(record.id);
@@ -886,7 +886,8 @@ function ResultCard({
         )
       )}
       {!a.ok && a.reason && <p className="dt-small-note">{a.reason}</p>}
-      {shortPush && moved != null && lane != null && (
+      {/* with a result, the verdict line above says it */}
+      {!a.ok && shortPush && (
         <p className="dt-inline-note dt-note-warn" data-short-push>
           <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
           {shortPushText(moved, lane)}
