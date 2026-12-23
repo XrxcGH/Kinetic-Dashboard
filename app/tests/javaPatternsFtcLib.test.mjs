@@ -1,5 +1,5 @@
 // The FTCLib and SolversLib writer patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8) as
-// entries of the one pattern module, electron/lib/javaPatterns.ts: setVeloCoefficients, setFeedforwardCoefficients,
+// entries of electron/lib/ftclibPatterns.ts: setVeloCoefficients, setFeedforwardCoefficients,
 // setPositionCoefficient, new PIDFController, and lut.add, in Java (FTCLib) and Kotlin (SolversLib).  The entries build
 // ordinary TargetEdits, so they pass checkTargetEdits and source.writeTargets unchanged.  Synthetic fixtures only
 // (tests/fixtures/ftclib, neutral names).
@@ -9,7 +9,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyTargetEdits, checkTargetEdits, FTCLIB_PATTERNS, ftclibPattern, ftclibTarget } from '../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../electron/lib/javaPatternShapes.ts';
+import { applyTargetEdits } from '../electron/lib/javaPatterns.ts';
+import { FTCLIB_PATTERNS, ftclibPattern, ftclibTarget } from '../electron/lib/ftclibPatterns.ts';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'ftclib');
 const read = (name) => fs.readFileSync(path.join(FIX, name), 'utf8').replace(/\r\n/g, '\n');

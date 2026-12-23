@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyTargetEdits, checkTargetEdits, KINETIC_COMMENT } from '../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../electron/lib/javaPatternShapes.ts';
+import { KINETIC_COMMENT } from '../electron/lib/javaPatternPlan.ts';
+import { applyTargetEdits } from '../electron/lib/javaPatterns.ts';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'java');
 const read = (name) => fs.readFileSync(path.join(FIX, name), 'utf8').replace(/\r\n/g, '\n');

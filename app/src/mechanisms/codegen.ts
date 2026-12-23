@@ -3,11 +3,11 @@
 // the directions from Check, homing, goTo, an auto command, and a one-call update); path C's core form is the same values
 // as TunableChange rows for the team's own @KineticTunable fields (the existing Write to code), and its library forms
 // (SolversLib and FTCLib feedforward, PIDF, and Motor coefficients) are built by pathC.ts and turned into writer
-// TargetEdits here (pathCTargetEdits, through INTEROP T25's patterns in electron/lib/javaPatterns.ts).  Pure and
+// TargetEdits here (pathCTargetEdits, through the patterns in electron/lib/ftclibPatterns.ts).  Pure and
 // test-importable (node --test): no React, no IPC.  app/tests/codegen.golden.test.mjs compares the output with the
 // checked-in robot/examples/mechanisms/*Mechanism.java.
 import type { TargetEdit, TargetShape, TunableChange } from '../../shared/ipc.ts';
-import { ftclibTarget } from '../../electron/lib/javaPatterns.ts';
+import { ftclibTarget } from '../../electron/lib/ftclibPatterns.ts';
 import type { PathCForm } from './pathC.ts';
 import {
   MECHANISM_TYPE_LABELS, encoderMotor, hasServoFeedback, isPositionType, parentArm, ticksToUnits, travelUnits,
