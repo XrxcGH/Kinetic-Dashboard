@@ -52,7 +52,7 @@ Over USB, Kinetic uses adb (from the Android SDK platform-tools, the same adb th
 - **Several devices**: Automatic uses USB only when exactly one Control Hub is listed. With **USB cable**, pick the robot under **USB devices** (each shows its model and serial number).
 - **Where it shows**: the connection bar shows a **USB** chip in the address box, and the status bar reads **Robot: connected (USB)**. Their tooltips name the device and its serial number. **Robot details** shows **Address: USB (serial ...)**.
 - **adb not found**: Kinetic looks for adb in the Android SDK's `platform-tools` folder (from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or the usual Android Studio location), then on `PATH`. Install Android Studio and open it once, or install Google's SDK Platform-Tools (on a Mac, `brew install --cask android-platform-tools`), then press **Refresh**.
-- **In a web browser**: the plain-browser version of Kinetic cannot run adb, so it connects over Wi-Fi only, and **USB cable** says so.
+- **In a web browser**: the [browser version of Kinetic](getting-started.md#in-a-web-browser) cannot run adb, so it connects over Wi-Fi only, and **USB cable** says so.
 
 Competition mode is the same over USB: Kinetic makes no robot connection and runs no adb command, and a laptop cabled to the robot during a match is not allowed either (see [Match rules](controllers.md#match-rules)).
 

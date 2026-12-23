@@ -32,6 +32,10 @@ npm install
 npm run dev
 ```
 
+### In a web browser
+
+Teams use the desktop app. Kinetic also has a browser version for people who work on its source code: run `npm run web` in the `app` folder, and open the address it prints. There is no website for it. A browser cannot read your project folder, use a USB cable, or build code, so **Code & Deploy**, **Code Editor**, and **Help** need the desktop app. Where these guides say "in a browser", they mean this version.
+
 ## 2. Put the Kinetic library in your robot code (once)
 
 Kinetic talks to a small server that runs inside the Robot Controller app. If your code does not have it yet, follow [Put Kinetic in your robot code](robot-setup.md) or click **Install Kinetic into this project** on the **Code & Deploy** page. Then build once while the laptop still has internet, because the first build downloads parts and the robot's Wi-Fi has no internet. You install that build on the robot in the next step.
