@@ -23,6 +23,11 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Season rules**: a season pack that names no field warns that the current field stays.
 - **Browser version**: **Settings** shows the Kinetic version, and pages say what needs the desktop app.
 
+### For 1.9.16
+
+- **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
+- **Dashboard**: a new install shows a short setup card: **I have robot code**, **I have no code yet**, or **I have no robot**. Its steps check themselves off as you do them.
+
 ## 1.9.14
 
 - **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.

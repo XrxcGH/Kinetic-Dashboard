@@ -415,7 +415,7 @@ test('every robot HTTP site checks the one gate (F21); start-up loads the settin
   const integrations = read('src/pages/IntegrationsPage.tsx');
   assert.match(integrations, /const showViewer = [^;\n]*&& !blocked;/);
   assert.match(integrations, /if \(blocked\) useTabs\.setState\(\{ tabs: \[\]/);
-  assert.match(read('src/App.tsx'), /loadCompetitionSetting\(\)\.then\(\(\) => useRobot\.getState\(\)\.connect\(\)\)/);
+  assert.match(read('src/App.tsx'), /loadCompetitionSetting\(\)\s*\.then\(resumeSimulator\)\s*\.then\(\(connecting\) => \{\s*if \(!connecting\) useRobot\.getState\(\)\.connect\(\);/);
   const banner = read('src/shell/CompetitionBanner.tsx');
   assert.match(banner, /role="region" aria-label="Competition mode"/);
   assert.doesNotMatch(banner, /<header[ >]/, 'the title bar is the one banner landmark');

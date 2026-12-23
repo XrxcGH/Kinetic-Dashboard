@@ -100,7 +100,10 @@ import java.util.zip.ZipOutputStream;
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms|template]
  * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout FILE]
  * [--no-fake-limelight] [--headless] [--speed max|N] [--physics-flywheel]
- * [--odometry-error off|calibrated|typical|rough]
+ * [--odometry-error off|calibrated|typical|rough] [--local-only] [--exit-with-parent]
+ *
+ * <p>{@code --local-only} listens on 127.0.0.1 only, and {@code --exit-with-parent} ends the simulator when its
+ * standard input closes ({@link LocalOnly}): the Kinetic app passes both when it runs the simulator itself.
  *
  * <p>Simulated camera ({@link SimCamera}, the "Limelight 3A (estimate)" preset): through the Limelight handle it adds
  * {@code Limelight/det/*}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline}, {@code imageW}, {@code imageH}, and
@@ -436,6 +439,8 @@ public final class KineticSim {
     int fallbackPort = KineticCore.FALLBACK_PORT;
     /** --port-busy: hold the primary port with a stand-in server that answers 404, so the server starts on the fallback. */
     boolean portBusy;
+    /** --local-only: listen on 127.0.0.1 only ({@link LocalOnly}). */
+    boolean localOnly;
     /** --coexist: tool ids reported in hello.coexist (null = not reported). */
     List<String> coexistIds;
     // --- i2-sim ---
@@ -579,6 +584,7 @@ public final class KineticSim {
         int port = KineticCore.DEFAULT_PORT;
         int fallbackPort = KineticCore.FALLBACK_PORT;
         boolean portBusy = false;
+        boolean localOnly = false;
         List<String> coexist = new ArrayList<String>(); // hello.coexist: none found, unless --coexist names some
         File source = null;
         File storage = new File("kinetic-sim-data");
@@ -620,6 +626,8 @@ public final class KineticSim {
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
             else if (a.equals("--fallback-port") && i + 1 < args.length) fallbackPort = Integer.parseInt(args[++i]);
             else if (a.equals("--port-busy")) portBusy = true;
+            else if (a.equals("--local-only")) localOnly = true;
+            else if (a.equals("--exit-with-parent")) LocalOnly.exitWithParent(System.in);
             else if (a.equals("--coexist") && i + 1 < args.length) coexist = coexistIds(args[++i]);
             else if (a.equals("--source") && i + 1 < args.length) source = new File(args[++i]);
             else if (a.equals("--storage") && i + 1 < args.length) storage = new File(args[++i]);
@@ -714,7 +722,7 @@ public final class KineticSim {
                         // --- end v1-simll ---
                 );
                 System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
-                System.out.println("       [--low-battery]");
+                System.out.println("       [--low-battery] [--local-only] [--exit-with-parent]");
                 System.out.println("       [--season FILE|none] [--season-param NAME=VALUE]"); // --- p2-sim ---
                 System.out.println("       [--odometry-error off|calibrated|typical|rough]"); // --- v3-simodo ---
                 // --- p2-envsim ---
@@ -725,6 +733,8 @@ public final class KineticSim {
                         + KineticCore.FALLBACK_PORT + ")");
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
                         + " starts on the fallback port");
+                usage("--local-only", "listen on 127.0.0.1 only, so no other computer can connect");
+                usage("--exit-with-parent", "stop when standard input closes (for a program that runs the simulator)");
                 usage("--coexist IDS", "report these tool ids (comma-separated, for example"
                         + " ftcDashboard,panels,nextFtc) in hello.coexist (default: none)");
                 usage("--demo-gamepad", "start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad monitor"
@@ -894,6 +904,7 @@ public final class KineticSim {
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
         sim.portBusy = portBusy;
+        sim.localOnly = localOnly;
         sim.coexistIds = coexist;
         // --- v1-simcam ---
         sim.simCameraGate = simCameraArg;
@@ -1147,7 +1158,9 @@ public final class KineticSim {
             System.out.println("--port-busy: a stand-in server that answers 404 holds port " + port);
         }
         core.setServerConfigInfo(new ServerConfig(port, fallbackPort, ServerConfig.NEXTFTC_YIELD));
-        int bound = core.startOnFirstFree(new int[]{port, fallbackPort}, KineticCore.REASON_CONFIGURED, storage);
+        int[] ports = {port, fallbackPort};
+        int bound = localOnly ? LocalOnly.start(core, ports, storage)
+                : core.startOnFirstFree(ports, KineticCore.REASON_CONFIGURED, storage);
         if (bound < 0) {
             throw new IOException("Cannot start the simulator: " + (port == fallbackPort ? "port " + port + " is"
                     : "ports " + port + " and " + fallbackPort + " are") + " not free");

@@ -126,7 +126,14 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that reports the goal's AprilTags that its camera would see from where the robot is, the `DemoConstants` tunables, and a hardware list.
 
-The simulator is not part of the installed app. It comes with Kinetic's source code: on the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest), download **Source code (zip)** and unzip it (or clone the repository). Open PowerShell in its `robot/sim` folder and run:
+In the desktop app, press **Start the simulator**: on the setup card that a new install shows on the **Dashboard** (**I have no robot**), on the **Robot status** card while no robot is connected, or in **Settings > Network**. Kinetic starts it, connects to it, and shows its values. Then pick an OpMode on **Drive Station** and press **INIT** and **START**.
+
+- It runs on this laptop only: other computers on the network cannot reach it.
+- **Stop the simulator**, in **Settings > Network** or on the setup card, ends it and brings your robot address back. Quitting Kinetic ends it too.
+- It needs Java 8 or newer, preferably 17 (what FTC builds with). Android Studio includes one, and Kinetic finds it. With no Java, Kinetic says so and links to the download.
+- It uses port 5810, or 5812 when 5810 is taken.
+
+To run it with other options, use Kinetic's source code: on the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest), download **Source code (zip)** and unzip it (or clone the repository). Open PowerShell in its `robot/sim` folder and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File run-sim.ps1
@@ -134,7 +141,7 @@ powershell -ExecutionPolicy Bypass -File run-sim.ps1
 
 `-ExecutionPolicy Bypass` applies to this one command only. Without it, Windows may refuse to run a downloaded script.
 
-Then type `localhost` in the address box and press **Enter**. The simulator needs a JDK, preferably 17 (what FTC builds with). It looks in `JAVA_HOME`, your `PATH`, and the usual install folders (Eclipse Temurin, Microsoft, Azul Zulu, Amazon Corretto, Oracle, and the JDK inside Android Studio), prefers 17 and then 21, and prints the one it uses. With no JDK it stops and says what to install.
+Then type `localhost` in the address box and press **Enter**. This way needs a JDK, because it builds the simulator first. It prints the one it uses, and with no JDK it stops and says what to install.
 
 Your robot does not need any of the demo's parts. Kinetic does not expect a particular constants class, a shooter, a Limelight, Pedro Pathing, or the demo's topic names. For one real team's integration, see [Example: team 38063's robot](examples/team-38063.md).
 

@@ -16,6 +16,7 @@ import { useUiScale } from './lib/uiScale';
 import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
+import { resumeSimulator } from './robot/simulator';
 import { navigate, useNav } from './lib/nav';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
@@ -42,7 +43,11 @@ export default function App() {
   useEffect(() => {
     // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
     // known: while it is on, connect() makes no robot connection.
-    void loadCompetitionSetting().then(() => useRobot.getState().connect());
+    void loadCompetitionSetting()
+      .then(resumeSimulator)
+      .then((connecting) => {
+        if (!connecting) useRobot.getState().connect();
+      });
     startRobotEvents();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);

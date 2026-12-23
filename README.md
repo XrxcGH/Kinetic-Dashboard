@@ -26,7 +26,7 @@ Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the Device 
 
 Without the library, the robot web apps, builds and deploys, Test Day, and recordings still work: see [Without the Kinetic library](docs/getting-started.md#without-the-kinetic-library).
 
-No robot? Run the simulator and connect to `localhost`. It is not part of the installed app: it needs this repository's source code and a JDK (see [Try it without a robot](docs/getting-started.md#5-try-it-without-a-robot)). It plays a demo robot for the 2026-27 season, with a shooter, a Limelight, and Pedro Pathing autos; your robot needs none of those.
+No robot? Press **Start the simulator** on the **Dashboard** or in **Settings > Network**. It is part of the desktop app and needs Java on the laptop (see [Try it without a robot](docs/getting-started.md#5-try-it-without-a-robot)). It plays a demo robot for the 2026-27 season, with a shooter, a Limelight, and Pedro Pathing autos; your robot needs none of those.
 
 ## Build the app
 

@@ -59,6 +59,7 @@ import { autoTabMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
+import { FirstRunCard } from '../dashboard/FirstRunCard';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -67,6 +68,7 @@ import { askConfirm } from '../components/Modal';
 import { closePageToasts, dismissToast, notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
+import { useFirstRunCard } from '../lib/firstRun';
 import { useNav } from '../lib/nav';
 import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
@@ -299,9 +301,11 @@ export default function DashboardPage() {
   // exactly as it came from the robot or a file gets no tip until the user edits it, and a tip still on screen when such
   // a layout arrives goes away (and comes back after the first edit).  Checked after every layout change: the
   // origin is recorded right after the layout is applied.
+  // It waits while the setup card shows: one first-run hint at a time.
   const layoutNow = useLayout((s) => s.layout);
+  const settingUp = useFirstRunCard();
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || settingUp) return;
     const onScreen = !!tipShown && Date.now() - tipShown.at < DASH_TIP_MS;
     const unseen = readLS(DASH_TIP_KEY) !== '1';
     if (!onScreen && !(unseen && !locked)) return;
@@ -314,7 +318,7 @@ export default function DashboardPage() {
       return;
     }
     if (unseen && !locked) showGettingStartedTip();
-  }, [loaded, locked, layoutNow]);
+  }, [loaded, locked, layoutNow, settingUp]);
 
   // The Dashboard's tips stay on the Dashboard.  (Checked, because React's development mode also runs this cleanup once
   // while the page stays open.)
@@ -631,6 +635,7 @@ export default function DashboardPage() {
               />
             }
           />
+          <FirstRunCard />
           <ProjectLayoutOffer />
           {tab ? (
             <div className="dash-grid-area" key={tab.id} id={DASH_GRID_PANEL_ID} role="tabpanel" aria-labelledby={dashTabId(tab.id)}>

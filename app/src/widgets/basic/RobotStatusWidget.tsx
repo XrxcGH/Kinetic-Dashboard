@@ -26,6 +26,8 @@ import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { notify } from '../../components/toast';
+import { SimulatorButton } from '../../components/SimulatorButton';
+import { useFirstRunCard } from '../../lib/firstRun';
 import { formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
 import { StateIcon, STATUS_GLYPH, useOpModeSeen, type StateIconName } from './common';
@@ -417,15 +419,16 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
           })}
         </dl>
       </div>
-      <NextStepView step={step} mode={tier.footer} onMissing={editing ? showMissing : undefined} />
+      <NextStepView step={step} mode={tier.footer} live={live} onMissing={editing ? showMissing : undefined} />
       {missingOpen && <SlotHelpDialog list onClose={() => setMissingOpen(false)} />}
     </div>
   );
 }
 
 /** `onMissing` opens What's missing?; without it (the layout is locked) the step shows no button for it. */
-function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; onMissing?: () => void }) {
+function NextStepView({ step, mode, live, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; live: boolean; onMissing?: () => void }) {
   const ready = step.kind === 'ready';
+  const settingUp = useFirstRunCard();
   const tone = ready ? 'ok' : step.kind === 'library' ? 'warn' : 'info';
   if (mode === 'icon')
     return (
@@ -450,6 +453,8 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
           What's missing?
         </button>
       )}
+      {/* The first-run card has the same button. */}
+      {mode === 'full' && step.kind === 'connect' && !live && !settingUp && <SimulatorButton className="small ghost rstat-link" />}
     </div>
   );
 }
