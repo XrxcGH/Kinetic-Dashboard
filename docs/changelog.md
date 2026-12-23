@@ -13,6 +13,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Layouts**: a layout file that is damaged or in use is no longer replaced by the default tabs. Kinetic says so and keeps the file under another name.
 - **Recordings**: when a recording can no longer be written to disk, Kinetic records the rest in memory and tells you which file holds each part. The rest was lost before.
 - **Kinetic**: opening Kinetic a second time shows the window that is already open. Two copies could overwrite each other's layouts and settings. A crash or power loss during a save no longer leaves half a file.
+- **Kinetic**: **Restart now**, an update, or Command+Q on a Mac always ends the running copy. It could stay in the background with no window.
 - **Tunables**: clicking into a box and leaving it without a change no longer overwrites a newer value from another laptop.
 - **Drive Tuning**: ramp and feedforward results ignore the samples recorded after the power stops. Those samples could make **kS** and **kV** wrong, so run the forward ramp again if you tuned with an earlier version. The plotted line now matches the saved result.
 - **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.

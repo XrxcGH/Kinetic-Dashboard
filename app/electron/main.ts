@@ -7,6 +7,7 @@ import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
 import { logLine, recoverPage } from './lib/pageRecovery';
+import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
 import { removeTempRoot } from './lib/tempFiles';
 import { getSettings, setSettings } from './ipc/settings';
@@ -418,17 +419,14 @@ app.whenReady().then(() => {
 // question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
 // killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
 // recording file to be closed, then goes on.
-let quitCleanupDone = false;
-app.on('will-quit', (e) => {
-  killAll(); // builds, installs, clones
-  removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
-  if (quitCleanupDone) return;
-  quitCleanupDone = true;
-  e.preventDefault();
-  void shutdownRecorder()
-    .catch(() => {})
-    .finally(() => app.quit());
-});
+holdQuitFor(
+  app,
+  () => {
+    killAll(); // builds, installs, clones
+    removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
+  },
+  shutdownRecorder,
+);
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):
 // builds, installs, and the recorder stop with it (before-quit) instead of running on with no window to show them.
