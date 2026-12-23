@@ -162,7 +162,9 @@ async function timedRun(host, agoMs = 0) {
   await inAct(() => b.click());
   for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
   await inAct(() => undefined);
-  assert.deepEqual(sock.of('opmode').map((m) => m.action), ['start'], 'START at 0');
+  // A slow computer can reach the end of a nearly finished period before this line: then its STOP is right.
+  const sent = sock.of('opmode').map((m) => m.action);
+  assert.deepEqual(robotNow() - ts >= 30_000 ? sent.slice(0, 1) : sent, ['start'], 'START at 0');
   return { sock, page, ts };
 }
 afterEach(async () => {
