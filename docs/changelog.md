@@ -11,6 +11,34 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Updates**: the part of Kinetic that downloads updates is newer, which fixes a known security problem. Updates work as before.
 - **Open dialogs**: the first one after Kinetic starts opens in **Downloads** when Kinetic has no folder to suggest. Later ones open in the folder used last.
 - **App size**: the Windows installer grows from about 92 MB to 125 MB.
+
+## 1.9.20
+
+- **Dashboard**: text on the cards stays readable in a small window and at 125% or 150% display scaling. **Fit to window** shrank it to as little as 5 px. Now values and labels stay at 12 px or more and small notes at 11 px or more. When the cards do not fit, those past the right edge show below the others, and the page scrolls down. Your saved layout does not change.
+- **UI scale**: a larger one now makes the Dashboard's cards larger. It made them smaller.
+- **Dashboard**: moving a card with the arrow keys keeps it in view, and stops at the right edge of the grid.
+- **Drive type**: your robot code can declare what its drive is, for example `Kinetic.drive("Drive").type(KineticDrive.Type.SWERVE)`: mecanum, X-drive, tank, or swerve. The **Drive** card on **Automatic** and the **Wheel vectors** card then draw that drive. They drew any four wheels as a mecanum drive. A type you choose in the card's settings still wins, and nothing changes without the call. See [Drivetrain](robot-api.md#drivetrain).
+
+## 1.9.19
+
+- **Auto Builder**: **Save** and **Send to robot** keep their words on a 1366 px wide screen, and on a 1280 px wide one with the side menu closed. They were icons up to 1440 px.
+- **Field** card: its tools are in a menu named **Tools**, each with its name and what it does. They were icons without words behind a button named **Edit**. The tool in use shows beside the button. The tools and the card's buttons stay large enough to click when **Fit to window** makes the cards small.
+- **Windows contrast themes**: the **Battery** bar, the Limelight aim marker, the marks on the **Practice Match** time bar, the alliance mark, and the **Shot table** legend show again.
+- **Season stats**: the HIVE row says that it includes the pieces left in the CELL, as FTCScout counts them, and your practice average adds them too. Practice looked slightly worse than it was.
+- **Add widget** and the empty **Shot session** show line icons, as the rest of Kinetic does.
+- **Drive Tuning**: the bar with **Next: Run tests** sits at the bottom of the page. Cut-off text showed under it.
+- **Old values**: while the robot is not responding, or after the connection is lost, **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **Drive Station** telemetry say **Last values, 0:20 ago** and gray them. They looked live.
+- **Mechanisms > Calibrate**: a mark never takes a reading that is no longer live. When the robot stopped responding during a sweep by hand, the frozen reading looked like a mechanism held still, and Kinetic could mark it.
+- **Test Day**: Kinetic suggests nothing from a reading that is no longer live, and **Capture values** notes when the values are old.
+- **Battery** and hub voltages: a reading that is no longer live reads **Not live**, never **Good**. A warning stays.
+- **Match timer**: it holds the time of the last contact when the robot stops responding or the connection drops. It counted on, then jumped to the full period.
+- **Field** card and **Autos & Field**: a robot whose pose is no longer live is a gray outline, without its tag fix or its error.
+- **3D Field**: the **Robot** and **Sim** chips say **Not responding** when the robot goes silent. They stayed on **Connected**.
+- **Season rules**: when no pack covers today's date, **Settings** and **Practice Match** say so and name the rules Kinetic uses.
+- **Browser version**: opened from another computer or a tablet, it says that the robot accepts it only at `http://localhost`. It told you to check the simulator.
+
+## 1.9.18
+
 - **Dashboard**: an open message, such as **Lost the robot**, no longer makes every card smaller. The cards keep their size, and the page scrolls while the message is open.
 - **Robot library**: `Kinetic.laptopGamepadActive(1)` (or `2`) tells your code that the laptop gamepad is on, for code that ignores a gamepad when the Driver Station has none. See [Built in, no code needed](robot-api.md#built-in-no-code-needed).
 - **Recordings** in a browser: closing or reloading the page while a recording runs asks first. The recording was lost without a word.
@@ -56,6 +84,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. **More below** also appears on cards where only a part scrolls, such as the **Flywheel tuner**.
 - **Battery**: a battery that is low before INIT keeps its warning while an OpMode runs, and losing the connection during a run no longer turns a good battery red. **Drive Tuning** and **Mechanisms** say **under load** when the status bar does.
 - **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
+- **Dashboard**: **More below: make the card taller** has a strip of its own under the card, and no longer covers words such as the **Shot table** legend.
 - **Gauges**: the needle no longer covers the numbers of its scale, such as the **0** of a stopped wheel.
 - **Drive Tuning** and **Mechanisms**: the line under **STOP** says **No test running** while nothing runs. It said **Ready**, even with no robot.
 - **Mechanisms**: the steps of a hand calibration have their numbers again.

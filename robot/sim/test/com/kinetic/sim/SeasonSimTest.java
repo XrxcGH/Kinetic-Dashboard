@@ -47,8 +47,8 @@ public class SeasonSimTest {
         s.cellModel = new SimCellModel(pack, seed);
         Kinetic.setFieldFrame("pedro");
         Kinetic.tunables(DemoConstants.class);
-        KineticSim.route();
-        KineticSim.alliance();
+        SimRoute.route();
+        SimRoute.alliance();
         KineticSim.declareControls();
         s.setUpRoleTopics();
         s.simHubs.readToggles();

@@ -201,7 +201,8 @@ before(async () => {
   globalThis.devicePixelRatio = 1;
   APPM = await bundleApp(
     [
-      `export { reflowIntoCols, settleOver } from ${src('src/dashboard/Grid.tsx')};`,
+      `export { settleOver } from ${src('src/dashboard/Grid.tsx')};`,
+      `export { reflowIntoCols } from ${src('src/dashboard/layoutGeometry.ts')};`,
       `export { footSqueezesRows, MIN_ROWS_PX, FOOT_IN_LIST_PX } from ${src('src/widgets/basic/ReadoutsWidget.tsx')};`,
       `export { WidgetState } from ${src('src/widgets/basic/common.tsx')};`,
       `export { createElement } from 'react';`,
@@ -450,6 +451,12 @@ test('Grid reflowIntoCols: only the cards past the columns move, inside them, cl
   assert.ok(out.get('e').y >= 4, 'a card goes at or below its own row');
   // The input is not changed (the saved layout is untouched).
   assert.deepEqual(ws[2], W('c', 10, 0, 7, 4));
+  // From the left (a small window): c takes the first free spot of the lowest row it can, at the left edge.
+  assert.deepEqual(APPM.reflowIntoCols([W('a', 0, 0, 10, 13), W('b', 10, 0, 7, 2), W('c', 17, 0, 7, 2), W('d', 17, 2, 7, 5)], 14, true), new Map([
+    ['b', { x: 0, y: 13, w: 7, h: 2 }],
+    ['c', { x: 7, y: 13, w: 7, h: 2 }],
+    ['d', { x: 0, y: 15, w: 7, h: 5 }],
+  ]));
   // Everything fits: nothing moves.
   assert.equal(APPM.reflowIntoCols([W('a', 0, 0, 5, 3)], 14).size, 0);
 });
@@ -516,9 +523,10 @@ test('Grid reflow and settle: any drop or move on free shown cells leaves a save
   }
 });
 
-test('Grid: the reflow is for the side panel with Fit to window off only, and an edit saves only the card that moved', () => {
+test('Grid: the reflow is for a scaled layout too wide for the window, and beside the side panel with Fit to window off; an edit saves only the card that moved', () => {
   const tsx = read('src/dashboard/Grid.tsx');
-  assert.match(tsx, /!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null/);
+  assert.match(tsx, /const intoCols = tooWide \? [^:]+ : !scaled && view\.panel && view\.w > 0 \? fitCols : Infinity;/);
+  assert.match(tsx, /savedCols > intoCols \? reflowIntoCols\(tab\.widgets, intoCols, scaled\) : null/);
   assert.match(tsx, /const panel = readLS\(SIDE_PANEL_VISIBLE_KEY\) === '1';/);
   assert.match(tsx, /else if \(!sameRect\(item, o\)\) applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
   assert.match(tsx, /if \(!reflowed\?\.size\) applyPositions\(tab\.id, l\);/, 'without a reflow, the grid saves as before');

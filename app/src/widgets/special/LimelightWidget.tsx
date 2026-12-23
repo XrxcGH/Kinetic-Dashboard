@@ -426,7 +426,7 @@ export const limelightWidget: WidgetDefinition<LimelightConfig> = {
   description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, tag distance, AprilTag IDs, and the MegaTag poses and std devs, from the vision topics of any camera (Limelight/ by default).',
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 3 },
-  icon: '🎯',
+  icon: 'target',
   defaultConfig(topic) {
     if (topic) {
       const i = topic.name.lastIndexOf('/');

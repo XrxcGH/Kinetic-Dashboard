@@ -4,6 +4,7 @@ import { estimateErrorShort, estimateErrorText, POSE_KIND_WORD, posePairError } 
 import { parseRoutePlan, planSummary, progressTopicName } from '../../field/routePlan';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
+import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { fieldSizeOf, fieldStatusLine, topicFrameOf, type ResolvedFieldConfig } from './fieldConfig';
 import type { FrameState } from './fieldFrame';
@@ -27,6 +28,8 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
   const sourceText = frame.poseSource.text;
   const S = fieldSizeOf(c);
   const st = useRobot.getState();
+  // An old pose keeps its place, but not its source or its errors: they would read as true now.
+  const old = oldSince(topics.poseTopics) != null;
   const rows: string[] = [];
   const full: string[] = [];
   const disp = displayFrame(c, topics, st);
@@ -56,7 +59,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
     said.add(sourceText);
   }
   // pose errors (role poseError): how far the robot is from its follower's target, in the topic's units
-  for (const name of topics.errorTopics.slice(0, 2)) {
+  for (const name of old ? [] : topics.errorTopics.slice(0, 2)) {
     const e = numArray(st.values[name]);
     if (!e || e.length < 2) continue;
     const t = st.topics[name];
@@ -71,7 +74,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
   // the actual pose and its estimate: the legend under the field while both have a pose, and the error in the accessible
   // name after the rows
   const pair = topics.posePair;
-  const err = pair ? posePairError(st.topics, st.values, pair.truth, pair.estimate, S, c.frame === 'auto' ? 'pedro' : c.frame) : null;
+  const err = pair && !old ? posePairError(st.topics, st.values, pair.truth, pair.estimate, S, c.frame === 'auto' ? 'pedro' : c.frame) : null;
   const legend = pair && err ? { measured: frame.ghostShown && cmp ? cmp : '', error: estimateErrorShort(err) } : null;
   let pairError = '';
   if (err) {

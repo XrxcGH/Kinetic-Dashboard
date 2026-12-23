@@ -81,6 +81,8 @@ A camera picture goes from the camera, through the robot, to the laptop over the
 | **Detections** | One row per tag the camera detects, with its position, angles, decision margin, and range | The robot sends `<name>/det/` arrays |
 | **Fusion** | What a `KineticPoseEstimator` decided about each vision frame: its mode, the latest decision, the frames per reason, a 30 second timeline, and the std devs (see [The fusion card](#the-fusion-card)) | The robot runs a `KineticPoseEstimator` (a `fusedPose` topic) |
 
+While the robot is not responding, the page says how old its values are, such as **Last values, 0:20 ago**, and shows the cards in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)).
+
 The Limelight card reads the Limelight through the robot, one request at a time: the status every 2 seconds and the results twice a second, only while the card is on screen. The requests go through the robot's [Limelight proxy](robot-api.md#limelight-rest-proxy), which allows only a short list of them.
 
 - The **Pipelines** list shows the active pipeline and the ones with a name. The rest (no name, or the Limelight's default `Pipeline_Name`) fold into one button (for example **Show 9 unnamed pipelines**), and **Hide unnamed pipelines** folds them again. An unnamed pipeline is listed by its number, such as **Pipeline 3**.

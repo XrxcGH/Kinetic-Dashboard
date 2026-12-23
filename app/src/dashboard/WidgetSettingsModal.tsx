@@ -12,6 +12,7 @@ import { widgetDef } from './registry';
 import { LIST_LAYOUT_TYPE, findWidget, minCellsOf, resizeWidget, updateWidget, useGridSize, useLayout, useLayoutLocked } from './layoutStore';
 import { useDefaultUpdatePeriod } from './widgetEnv';
 import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widgetFactory';
+import { Icon } from '../components/icons';
 import { DashIcon } from './icons';
 import { Modal } from '../components/Modal';
 import { NumberBox } from '../components/NumberBox';
@@ -297,7 +298,8 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClo
         <>
           Widget settings{' '}
           <span className="ws-kind">
-            {!isList && def?.icon && <span aria-hidden>{def.icon} </span>}
+            {!isList && def?.icon && <Icon name={def.icon} size={14} />}
+            {' '}
             {isList ? 'List layout' : def?.name ?? draft.type}
           </span>
         </>

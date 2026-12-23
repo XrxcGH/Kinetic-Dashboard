@@ -262,7 +262,7 @@ test('data: the match timers show their own period while nothing runs', () => {
   assert.equal(slotDef('teleop.timer').config?.period, 'teleop');
 });
 
-test("data: the default tabs' Field cards keep their tools behind the Edit chip", () => {
+test("data: the default tabs' Field cards keep their tools behind the Tools button", () => {
   // The slot config is applied over the widget's defaultConfig when the default layout builds the card.
   for (const id of ['auto.field', 'teleop.field']) {
     assert.equal(slotDef(id).type, 'field', id);

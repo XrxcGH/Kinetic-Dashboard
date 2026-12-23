@@ -96,10 +96,10 @@ public class TemplateProfileTest {
         examples = TemplateRobot.findExamples();
         assertNotNull("robot/sim/assets/template/kinetic not found", examples);
         sim = new KineticSim();
-        sim.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_TEMPLATE));
+        sim.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_TEMPLATE));
         sim.simClock = true; // as --headless: every timer reads simulated time
-        sim.simHubs = new KineticSim.SimHubs(sim, KineticSim.defaultHubs(KineticSim.PROFILE_TEMPLATE));
-        sim.driveRig = new KineticSim.DriveRig(new DrivePlant.Truth(), null, 1, sim.simHubs, sim.simGamepads);
+        sim.simHubs = new SimHubs(sim, SimOptions.defaultHubs(SimOptions.PROFILE_TEMPLATE));
+        sim.driveRig = new DriveRig(new DrivePlant.Truth(), null, 1, sim.simHubs, sim.simGamepads);
         File cat = MechanismProfileArmChecksTest.appCatalog();
         robot = new TemplateRobot(sim, 1, cat != null ? MotorModel.Catalog.load(cat) : null);
         sim.templateRobot = robot;
@@ -190,15 +190,15 @@ public class TemplateProfileTest {
 
     @Test
     public void theProfileIsTheTemplatesRobot() {
-        assertTrue(KineticSim.isProfile(KineticSim.PROFILE_TEMPLATE));
-        assertEquals(1L, KineticSim.defaultSeed(KineticSim.PROFILE_TEMPLATE));
+        assertTrue(SimOptions.isProfile(SimOptions.PROFILE_TEMPLATE));
+        assertEquals(1L, SimOptions.defaultSeed(SimOptions.PROFILE_TEMPLATE));
         List<String> names = new ArrayList<String>();
         for (OpModeInfo o : sim.opModeList()) names.add(o.name);
         assertEquals(Arrays.asList("TeleOp", "Vision check", "Auto", KineticCore.DRIVE_TUNING_OPMODE,
                 KineticCore.DEVICE_TESTER_OPMODE), names);
         // no game mechanisms: the drive motors, the localizer, the IMU, and the camera only
         Set<String> devices = new TreeSet<String>();
-        for (DeviceInfo d : sim.profileDevices()) devices.add(d.name);
+        for (DeviceInfo d : sim.devices.profile()) devices.add(d.name);
         assertEquals(new TreeSet<String>(Arrays.asList("backLeft", "backRight", "frontLeft", "frontRight", "imu",
                 "limelight", "pinpoint")), devices);
         assertEquals(new TreeSet<String>(Arrays.asList(TemplateRobot.MOTORS)), new TreeSet<String>(sim.motors.keySet()));
@@ -214,7 +214,7 @@ public class TemplateProfileTest {
         ops.start();
         steps(100); // 2 s
         // the app's hardware monitor samples the devices (HW/<motor>/power and the rest)
-        sim.sampleHardware(KineticCore.get(), false);
+        sim.devices.sample(KineticCore.get(), false);
         Map<String, Topic> topics = published();
         List<String> missing = new ArrayList<String>();
         for (Map<String, Object> w : widgets()) {
@@ -238,6 +238,7 @@ public class TemplateProfileTest {
         }
         assertEquals(Boolean.TRUE, topics.get("Vision/valid").value());
         assertEquals("ftc", topics.get("Field/Vision").meta().get("frame"));
+        assertEquals("mecanum", topics.get("Drive/frontLeft/power").meta().get("driveType"));
         assertEquals("heading", topics.get("Robot/HeadingDeg").meta().get("role"));
     }
 
@@ -654,9 +655,9 @@ public class TemplateProfileTest {
             steps(1);
             sim.driveRig.plant.place(TemplateRobot.START_X, TemplateRobot.START_Y, TemplateRobot.START_H);
             steps(3);
-            assertTrue("a tag in view", sim.llValid);
+            assertTrue("a tag in view", sim.vision.llValid);
             List<Integer> ids = new ArrayList<Integer>();
-            for (int i : sim.llTagIds) ids.add(i);
+            for (int i : sim.vision.llTagIds) ids.add(i);
             assertTrue("the low tag toward the audience wall: " + ids, ids.contains(TemplateRobot.LOW_FIRST_TAG));
             assertTrue(((Number) topic("Vision/tagCount")).intValue() >= 1);
             assertEquals(Boolean.TRUE, topic("Vision/valid"));
@@ -668,17 +669,18 @@ public class TemplateProfileTest {
                 assertTrue(t.center()[2] < 12);
             }
             // --tag-layout's tags replace the demo and low tags
-            SimCamera.Tag[] saved = sim.simLayoutTags, red = sim.simTagsRed, blue = sim.simTagsBlue;
+            SimCamera.Tag[] saved = sim.vision.simLayoutTags, red = sim.vision.simTagsRed,
+                blue = sim.vision.simTagsBlue;
             SimCamera.Tag[] layout = {new SimCamera.Tag(7, 10, 10, 6, 0, 1, 0, 4)};
             try {
-                sim.simLayoutTags = layout;
-                sim.simTagsRed = layout;
-                sim.simTagsBlue = layout;
+                sim.vision.simLayoutTags = layout;
+                sim.vision.simTagsRed = layout;
+                sim.vision.simTagsBlue = layout;
                 assertTrue(Arrays.equals(layout, robot.tags()));
             } finally {
-                sim.simLayoutTags = saved;
-                sim.simTagsRed = red;
-                sim.simTagsBlue = blue;
+                sim.vision.simLayoutTags = saved;
+                sim.vision.simTagsRed = red;
+                sim.vision.simTagsBlue = blue;
             }
             assertEquals(red.length + blue.length + 4, robot.tags().length);
         } finally {
@@ -700,26 +702,26 @@ public class TemplateProfileTest {
             ops.start();
             steps(1);
             double before = sim.motors.get("frontLeft")[1];
-            sim.testerCommand("frontLeft", "power", 0.3);
+            sim.tester.command("frontLeft", "power", 0.3);
             steps(10);
             assertTrue("frontLeft runs: " + p.power(0), p.power(0) > 0.1);
             assertEquals(0, p.power(1), 1e-9);
-            assertTrue("the encoder counted", sim.motors.get("frontLeft")[1] - before > KineticSim.MIN_TICKS);
-            sim.testerCommand("frontLeft", "power", 0);
+            assertTrue("the encoder counted", sim.motors.get("frontLeft")[1] - before > SimTester.MIN_TICKS);
+            sim.tester.command("frontLeft", "power", 0);
             steps(5);
             // a sign check on the plant's encoder
-            sim.testerCommand("backRight", "signCheck", 0.2);
-            steps(1 + (int) (KineticSim.SIGN_MS / 20) + 2);
-            assertEquals(KineticSim.SIGN_OK, topic(KineticSim.signTopic("backRight")));
+            sim.tester.command("backRight", "signCheck", 0.2);
+            steps(1 + (int) (SimTester.SIGN_MS / 20) + 2);
+            assertEquals(SimTester.SIGN_OK, topic(SimTester.signTopic("backRight")));
             // a watched IMU publishes its yaw (the Robot Check's IMU test), from the plant's heading
-            assertTrue(sim.testerCommand("imu", "watch", 1).contains("imu"));
+            assertTrue(sim.tester.command("imu", "watch", 1).contains("imu"));
             steps(10);
             Object yaw = topic(com.kinetic.core.TesterWatch.topic("imu", com.kinetic.core.TesterWatch.YAW));
             assertNotNull("the watched IMU's yaw", yaw);
-            assertEquals(Math.toDegrees(KineticSim.wrap(sim.heading)), ((Number) yaw).doubleValue(), 1.0);
+            assertEquals(Math.toDegrees(SimMath.wrap(sim.heading)), ((Number) yaw).doubleValue(), 1.0);
             // the tester refuses a device the template robot does not have
             try {
-                sim.testerCommand("flywheel", "power", 0.5);
+                sim.tester.command("flywheel", "power", 0.5);
                 assertTrue("refused", false);
             } catch (IllegalArgumentException expected) {
                 assertTrue(expected.getMessage().contains("flywheel"));

@@ -32,7 +32,7 @@
 // Full window, and the practice log; `simSample` shows a sample Sim match snapshot and Review prefill (never applied).
 import { useEffect, useMemo } from 'react';
 import type { AllianceId } from '@shared/season';
-import { activeSeason, useActiveSeason, useSeasonParams, useSeasonTiming, getSeasonTiming } from '../lib/season';
+import { activeSeason, seasonGapText, todayIso, useActiveSeason, useSeasonParams, useSeasonTiming, getSeasonTiming } from '../lib/season';
 import { canvasAuditOn } from '../lib/canvasAudit';
 import { isTextTarget } from '../lib/dom';
 import { navigate, useNav } from '../lib/nav';
@@ -429,6 +429,7 @@ export default function PracticePage() {
     );
   }
 
+  const gap = seasonGapText(season, todayIso());
   const modeOptions: { id: MatchMode; label: string }[] = [
     { id: 'solo', label: 'Solo: our robot' },
     { id: 'two', label: pack.robotsPerAlliance === 2 ? 'Two robots' : `${pack.robotsPerAlliance} robots` },
@@ -439,6 +440,14 @@ export default function PracticePage() {
     <div className="pm-page fade-in">
       {header}
       {compNote}
+      {gap && (
+        <Callout kind="warn" className="pm-callout">
+          <p>{gap}</p>
+          <button className="btn small" onClick={() => navigate('settings', { section: 'season' })}>
+            Open Season rules
+          </button>
+        </Callout>
+      )}
       {testday && (
         <Callout kind="info" className="pm-callout">
           <p>{`Opened from Test Day step ${testday.step}. Save the match to the log to attach its summary to that step.`}</p>

@@ -11,6 +11,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { batteryTopic } from '../../robot/roles';
+import { useNotResponding } from '../../robot/reach';
+import { oldSince } from '../../robot/selectors';
 import { useDiagFaults } from '../../robot/diagFaults';
 import { useHwMonitor } from '../../robot/hw';
 import { expectedDeviceNames } from '../../robot/discover';
@@ -85,6 +87,7 @@ export interface CheckInputState {
 export function useCheckInput(ids: readonly string[]): CheckInputState {
   const status = useRobot((s) => s.status);
   const source = useRobot((s) => s.source);
+  const silent = useNotResponding();
   const hello = useRobot((s) => s.hello);
   const opModeState = useRobot((s) => s.opModeState);
   const devices = useRobot((s) => s.devices);
@@ -98,7 +101,12 @@ export function useCheckInput(ids: readonly string[]): CheckInputState {
   const battery = useMemo(() => batteryTopic(topics), [topics]);
   const names = useMemo(() => [battery, DIAG_TOPICS.hubWarnings, ...hubTopicNames(devices?.devices)], [battery, devices]);
   const raw = useTopicValues(names);
-  const values = useMemo(() => valuesOf(names, raw), [names, raw]);
+  // A value from before a reconnect is not judged until the robot sends it again.
+  const liveNames = useRobot(() => names.filter((n) => oldSince([n]) == null).join('\n'));
+  const values = useMemo(() => {
+    const live = new Set(liveNames.split('\n'));
+    return valuesOf(names, raw.map((v, i) => (live.has(names[i]) ? v : undefined)));
+  }, [names, raw, liveNames]);
 
   // The Hardware page's precedence: your own list, then a Hardware group of text tunables, then the code's names.
   const [custom] = usePersistentState<string[] | null>(EXPECTED_NAMES_KEY, null);
@@ -112,9 +120,9 @@ export function useCheckInput(ids: readonly string[]): CheckInputState {
 
   const override = useSyncExternalStore(subscribeSeed, getSeed);
   const input = useMemo(() => {
-    const live = checkInputFrom({ status, source, hello, opModeState, devices, values, batteryTopic: battery, team, pack, expectedNames, faults, robotCheck });
+    const live = checkInputFrom({ status, source, silent, hello, opModeState, devices, values, batteryTopic: battery, team, pack, expectedNames, faults, robotCheck });
     return override ? { ...live, ...override } : live;
-  }, [status, source, hello, opModeState, devices, values, battery, team, pack, expectedNames, faults, robotCheck, override]);
+  }, [status, source, silent, hello, opModeState, devices, values, battery, team, pack, expectedNames, faults, robotCheck, override]);
 
   // "Read now": hub readings for READ_NOW_MS, merged with every other monitor request by robot/hw.ts.
   const [reading, setReading] = useState(false);

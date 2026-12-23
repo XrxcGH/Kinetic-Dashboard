@@ -105,13 +105,13 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | Setting | What it does |
 |---|---|
 | **Mode** | **Dark** (the default) or **Light**. Every theme has both. The mode button in the connection bar and **View > Mode** switch it too. |
-| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
+| **UI scale** | Makes everything bigger or smaller, the Dashboard's cards too, for reading the screen from a step away. The Dashboard scrolls when its cards no longer fit. (Also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0.) |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
 | **Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera or vision topics, and until a robot has connected. **Always** and **Never** override that. |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the widgets. **Automatic** shows them while you build a new layout, until you first lock it. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
-| **Fit to window** | On (the default): every layout, text included, is scaled up (at most 1.35 times) or down to fit the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
+| **Fit to window** | On (the default): every layout, text included, is scaled to the dashboard (at most 1.35 times), but never so small that text is hard to read. In a small window, the cards past the right edge show below the others, and the page scrolls down. Off: cards keep their size and place, and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
 | **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
@@ -204,6 +204,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 | **Season** | **Automatic** (the shipped pack for today's date, named in the list; **BIOBUZZ 2026-27** this season), a pack Kinetic ships or one you imported (**(imported)**), or **None (no scoring; standard timings)**: AUTO 30 s and TELEOP 120 s with an **Endgame** cue at 20 s left, and no scoring. A pack with errors is listed as **(has errors)** and cannot be chosen. |
 | Source line | Where the numbers come from, such as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual, the **Q&A**, and **Open the official Score Calculator**. Under it, the periods and cues of the pack. |
 | Staleness reminder | When the pack was checked more than 14 days ago: "Team Updates come out weekly. Check the manual for changes since TU11." Kinetic never downloads rules. |
+| Date warning | When **Automatic** finds no pack for today's date: Kinetic uses the newest one it ships. Update Kinetic, or import a pack and choose it. |
 | Field warning | When the pack's field is not the field your project (or **Field drawing** above) uses. |
 | Team values | Values your team measures, such as **POLLEN for the first tip** and **POLLEN per tip after the first** for BIOBUZZ. Empty means not set: the estimates that need them say so. They are kept per pack on this laptop. |
 | **Import pack…** | Opens a `.season.json` file, checks it, and lists each problem with its place in the file and a fix. A valid pack is saved and chosen. |

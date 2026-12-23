@@ -13,7 +13,7 @@ Kinetic is a practice and pit tool. Do not run it during matches: see [Practice 
 
 ## Season rules come first
 
-The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings > Project > Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)).
+The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings > Project > Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)). When no rules cover today's date, the page says so and names the rules it uses.
 
 With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 s, with no transition) and a note with **Open Season rules**. The practice log still shows the saved matches.
 
@@ -241,7 +241,7 @@ The starter checklist that Test Day writes has a **Practice match** step. In an 
 
 ## Season stats
 
-The **Season stats** panel loads one team's public season numbers from FTCScout: season OPR, OPR by part at each event beside your practice average, and match details. Nothing is fetched until you press **Load**. Each answer is saved on this computer, and **Refresh** asks again. It needs the desktop app, season rules that name an FTCScout season, and competition mode off.
+The **Season stats** panel loads one team's public season numbers from FTCScout: season OPR, OPR by part at each event beside your practice average, and match details. FTCScout counts the pieces left in the CELL at the end with the TELEOP HIVE points, so that row, **HIVE TIP and CELL leftovers**, adds both in your practice average too. Nothing is fetched until you press **Load**. Each answer is saved on this computer, and **Refresh** asks again. It needs the desktop app, season rules that name an FTCScout season, and competition mode off.
 
 The team number follows **Settings > Network**; change it on the panel, or in **Settings > Project > Public stats**, to look up another team. **Clear saved stats** there removes the saved copies. FTCScout updates after events, and OPR is an estimate, noisy when a team has played few matches.
 

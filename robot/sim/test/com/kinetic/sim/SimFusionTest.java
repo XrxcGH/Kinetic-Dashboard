@@ -29,7 +29,7 @@ public class SimFusionTest {
     /** A demo robot with the simulated camera (as KineticSim.run sets it up), optionally with the estimator. */
     static KineticSim demo(boolean fusion) {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -38,8 +38,8 @@ public class SimFusionTest {
             s.crServos.put(c, new double[3]);
         }
         s.setUpRoleTopics();
-        s.setUpSimCamera();
-        if (fusion) s.setUpSimFusion();
+        s.vision.setUpSimCamera();
+        if (fusion) s.odometry.setUpFusion();
         return s;
     }
 
@@ -51,7 +51,7 @@ public class SimFusionTest {
         double x = 30 + 70 * (0.5 + 0.5 * Math.sin(k * 0.011)), y = 15 + 90 * (0.5 + 0.5 * Math.sin(k * 0.007 + 1));
         s.poseX = x;
         s.poseY = y;
-        s.heading = KineticSim.wrap(Math.atan2(KineticSim.RED_TAG_Y - y, KineticSim.RED_TAG_X - x) + Math.PI
+        s.heading = SimMath.wrap(Math.atan2(KineticSim.RED_TAG_Y - y, KineticSim.RED_TAG_X - x) + Math.PI
                 + 0.3 * Math.sin(k * 0.03));
     }
 
@@ -63,13 +63,13 @@ public class SimFusionTest {
 
     static void setDrift(double inPerMin) {
         TopicStore store = KineticCore.get().topics();
-        KineticSim.odometryDrift(); // registers the number when missing
-        store.setValue(store.get(KineticSim.ODOMETRY_DRIFT), inPerMin, KineticCore.now());
+        SimOdometry.drift(); // registers the number when missing
+        store.setValue(store.get(SimOdometry.DRIFT), inPerMin, KineticCore.now());
     }
 
     static void setAlliance(String alliance) {
         TopicStore store = KineticCore.get().topics();
-        KineticSim.alliance();
+        SimRoute.alliance();
         store.setValue(store.get("Auto/Alliance"), alliance, KineticCore.now());
     }
 
@@ -107,9 +107,9 @@ public class SimFusionTest {
             assertTrue("odometry drifted: " + e[1], e[1] > 5);
             assertTrue("fused " + e[0] + " vs odometry " + e[1], e[0] < e[1] / 2);
             assertTrue("fused error " + e[0], e[0] < 4);
-            KineticPoseEstimator est = s.simFusion.estimator;
+            KineticPoseEstimator est = s.odometry.fusion.estimator;
             assertTrue("accepted frames", est.count(KineticPoseEstimator.ACCEPTED) > 100);
-            assertFalse("SHADOW applies nothing", s.simFusion.applied());
+            assertFalse("SHADOW applies nothing", s.odometry.fusion.applied());
         } finally {
             setDrift(0);
         }
@@ -135,7 +135,7 @@ public class SimFusionTest {
         assertEquals("no drift: the odometry is the truth", 0, e[1], 0);
         assertTrue("fused error " + e[0], e[0] < 1.5);
         assertTrue("fused to odometry " + e[2], e[2] < 5);
-        assertTrue(s.simFusion.estimator.count(KineticPoseEstimator.ACCEPTED) > 100);
+        assertTrue(s.odometry.fusion.estimator.count(KineticPoseEstimator.ACCEPTED) > 100);
     }
 
     @Test
@@ -153,7 +153,7 @@ public class SimFusionTest {
                 double[] robotWith = pose("Field/Robot").clone(), truthWith = pose("Field/Truth").clone();
                 double[] corr = pose("Fused/correction");
                 if (corr[0] != 0 || corr[1] != 0) wouldCorrect = true;
-                KineticPoseEstimator est = with.simFusion.estimator;
+                KineticPoseEstimator est = with.odometry.fusion.estimator;
                 assertFalse(est.correctedThisLoop());
                 assertEquals(0, est.correctionX(), 0);
                 assertEquals(0, est.correctionY(), 0);
@@ -164,14 +164,14 @@ public class SimFusionTest {
                 assertTrue("tick " + k, java.util.Arrays.equals(robotWith, pose("Field/Robot")));
                 assertTrue("tick " + k, java.util.Arrays.equals(truthWith, pose("Field/Truth")));
                 assertEquals(without.poseX, with.poseX, 0);
-                assertEquals(without.driftX, with.driftX, 0);
-                assertEquals(without.driftY, with.driftY, 0);
+                assertEquals(without.odometry.driftX, with.odometry.driftX, 0);
+                assertEquals(without.odometry.driftY, with.odometry.driftY, 0);
             }
         } finally {
             setDrift(0);
         }
         assertTrue("the would-be correction is published", wouldCorrect);
-        assertFalse(with.simFusion.applied());
+        assertFalse(with.odometry.fusion.applied());
         // the estimator draws nothing: the generators drew the same sequences
         assertEquals(without.rnd.nextLong(), with.rnd.nextLong());
         assertEquals(without.visionRnd.nextLong(), with.visionRnd.nextLong());
@@ -189,7 +189,7 @@ public class SimFusionTest {
         com.kinetic.auto.KineticFrames.fromPedroInto(com.kinetic.auto.KineticFrames.FTC, KineticSim.FIELD, px, py, ftc,
                 0);
         est.visionStdDevs(0, 0, 0); // full trust: the fused pose becomes the vision pose
-        int d = est.addVision(ftc[0], ftc[1], KineticSim.wrap(ph + Math.PI / 2), 1000000000L, 2, 40, 1);
+        int d = est.addVision(ftc[0], ftc[1], SimMath.wrap(ph + Math.PI / 2), 1000000000L, 2, 40, 1);
         assertEquals(KineticPoseEstimator.ACCEPTED, d);
         assertEquals(px, est.x(), 1e-6);
         assertEquals(py, est.y(), 1e-6);

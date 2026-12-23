@@ -11,7 +11,6 @@ import {
   GAP,
   LIST_LAYOUT_TYPE,
   minCellsOf,
-  nudgeWidget,
   removeWidgetsAnimated,
   setSelection,
   setWidgetConfig,
@@ -21,6 +20,8 @@ import {
   useGridSize,
   useLayout,
   type NudgeRefusal,
+  type NudgeResult,
+  type nudgeWidget,
 } from './layoutStore';
 import { WidgetEnvContext, useDefaultUpdatePeriod, useRobotLive, type WidgetEnv } from './widgetEnv';
 import { setDragPayload } from './dragState';
@@ -29,7 +30,7 @@ import { DashIcon, type DashIconName } from './icons';
 import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
 import { contact, useRobot } from '../robot/store';
-import { useNotResponding } from '../robot/reach';
+import { notLiveTip, useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
 import { atTargetTitle } from './atTargetCard';
@@ -164,7 +165,9 @@ function useShowsState(content: React.RefObject<HTMLElement>, on: boolean): bool
  */
 function useOldSince(inst: WidgetInstance, config: Record<string, unknown> | undefined, on: boolean): number | null {
   const topics = useMemo(() => widgetTopics({ ...inst, config: config ?? {} }).filter(Boolean), [inst.type, config]); // keyed on what names them
-  return useRobot((s) => (on && s.source === 'live' ? cardOldSince(inst.type, topics, s.values, contact) : null));
+  // A practice match runs on the laptop's own clock.
+  const practice = inst.type === 'match-timer' && config?.mode === 'practice';
+  return useRobot((s) => (on && !practice && s.source === 'live' ? cardOldSince(inst.type, topics, s.values, contact) : null));
 }
 
 // ------------------------------------------------------------------------------------------------ role binds
@@ -260,6 +263,8 @@ export interface WidgetFrameProps {
   parentId?: string;
   onSettings(inst: WidgetInstance): void;
   onContextMenu(at: MenuAnchor, inst: WidgetInstance): void;
+  /** Moves or resizes a card of the grid from the keyboard (not for a child of a list layout). */
+  onNudge?(id: string, delta: Parameters<typeof nudgeWidget>[2], min: { w: number; h: number }): NudgeResult;
   /** For list layouts: drop feedback of the child the pointer is over. */
   childDrop?: ChildDrop;
 }
@@ -276,6 +281,7 @@ function WidgetFrameImpl({
   parentId,
   onSettings,
   onContextMenu,
+  onNudge,
   childDrop,
 }: WidgetFrameProps) {
   const live = useRobotLive();
@@ -286,6 +292,7 @@ function WidgetFrameImpl({
   const nested = !!parentId;
   const [contentRef, size] = useContentBoxSize<HTMLDivElement>();
   const moreBelow = useMoreBelow(contentRef, !isList);
+  const showMore = moreBelow && editing;
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedTimer = useRef<number | null>(null);
@@ -393,10 +400,10 @@ function WidgetFrameImpl({
             : `${title} selected. Use the arrow keys to move it and Shift with the arrow keys to resize it.`,
       );
       toggleSelected(inst.id);
-    } else if (arrow[e.key] && !nested && selected) {
+    } else if (arrow[e.key] && onNudge && !nested && selected) {
       const [dx, dy] = arrow[e.key];
       const min = minCellsOf(inst.type);
-      const r = e.shiftKey ? nudgeWidget(tabId, inst.id, { dw: dx, dh: dy }, min) : nudgeWidget(tabId, inst.id, { dx, dy }, min);
+      const r = onNudge(inst.id, e.shiftKey ? { dw: dx, dh: dy } : { dx, dy }, min);
       if (r.ok) announceGrid(e.shiftKey ? `${r.rect.w} by ${r.rect.h} cells.` : `Moved to column ${r.rect.x + 1}, row ${r.rect.y + 1}.`);
       else {
         // The words say why; the ring (and a short shake when motion is allowed) shows it.
@@ -495,6 +502,7 @@ function WidgetFrameImpl({
         drop ? `drop-${drop}` : '',
         isList ? 'wf-list' : '',
         nested ? 'wf-nested' : '',
+        showMore ? 'wf-more' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -576,7 +584,7 @@ function WidgetFrameImpl({
         {stale && (
           <span
             className="wf-age"
-            title={silent ? 'Not live: the robot is not responding' : live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost'}
+            title={notLiveTip(silent, live)}
           >
             <DashIcon name="clock" size={11} />
             <span className="wf-age-words">Last value, </span>
@@ -612,8 +620,12 @@ function WidgetFrameImpl({
         <div className="wf-content" ref={contentRef}>
           {body}
         </div>
-        {moreBelow && editing && <div className="wf-more-hint">More below: make the card taller</div>}
       </div>
+      {showMore && (
+        <div className="wf-more-hint">
+          More below<span className="wf-more-do">: make the card taller</span>
+        </div>
+      )}
       {drop && dropLabel && (
         <div className={`wf-drop-tag ${drop}`} aria-hidden>
           {drop === 'accept' ? '✓' : '✕'} {dropLabel}

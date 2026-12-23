@@ -69,8 +69,10 @@ test('arguments: this laptop only, ends with Kinetic, one port, and files from t
   assert.equal(after('--storage'), '/data');
   assert.equal(after('-jar'), path.join('/res', 'kinetic-sim.jar'));
   // Every option exists in the simulator, and it prints the lines the runner looks for.
-  const java = fs.readFileSync(path.join(APP, '../robot/sim/src/com/kinetic/sim/KineticSim.java'), 'utf8');
-  for (const flag of a.filter((x) => x.startsWith('--'))) assert.ok(java.includes(`"${flag}"`), flag);
+  const simFile = (name) => fs.readFileSync(path.join(APP, '../robot/sim/src/com/kinetic/sim', name), 'utf8');
+  const options = simFile('SimOptions.java');
+  for (const flag of a.filter((x) => x.startsWith('--'))) assert.ok(options.includes(`"${flag}"`), flag);
+  const java = simFile('KineticSim.java');
   assert.ok(java.includes('"Kinetic simulator running: '));
   assert.ok(java.includes('"Cannot start the simulator: "'));
 });

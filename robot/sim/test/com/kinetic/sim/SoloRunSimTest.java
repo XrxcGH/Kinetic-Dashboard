@@ -206,7 +206,7 @@ public class SoloRunSimTest {
 
     private static Map<String, Object> launcher(Object... limits) {
         Map<String, Object> p = Json.obj("type", "flywheel", "name", "Launcher", "motors", Arrays.asList(
-                Json.obj("name", KineticSim.MechanismRig.LAUNCHER, "direction", "FORWARD", "encoder", true)),
+                Json.obj("name", MechanismRig.LAUNCHER, "direction", "FORWARD", "encoder", true)),
                 "units", "rev", "ticksPerUnit", 28.0);
         Map<String, Object> l = Json.obj("powerCap", 1.0);
         for (int i = 0; i + 1 < limits.length; i += 2) l.put(String.valueOf(limits[i]), limits[i + 1]);
@@ -219,22 +219,22 @@ public class SoloRunSimTest {
      * A KineticSim in Kinetic Mechanism Tuning with this test's gamepads injected, its INIT hook run: the simulator's
      * gamepad platform and the rated speeds.
      */
-    private KineticSim mechanismSim(KineticSim.MechanismRig rig) {
+    private KineticSim mechanismSim(MechanismRig rig) {
         KineticSim s = new KineticSim();
         s.mechRig = rig;
         s.active = KineticCore.MECHANISM_TUNING_OPMODE;
         s.gamepad1 = pads[1]; // as a Kinetic virtual gamepad injects them
         s.gamepad2 = pads[2];
-        s.soloInit();
+        s.solo.init();
         return s;
     }
 
     @Test
     public void theSimulatorsRatedSpeedsKeepAMechanismSoloRunFromBeingRefused() throws Exception {
-        KineticSim.MechanismRig rig = MechanismRigTest.rig();
+        MechanismRig rig = MechanismRigTest.rig();
         KineticSim s = mechanismSim(rig);
         assertTrue("the platform is the simulator's", GamepadFeedback.platform() instanceof SimSoloPads);
-        double rated = rig.ratedTicksPerSecond(KineticSim.MechanismRig.LAUNCHER);
+        double rated = rig.ratedTicksPerSecond(MechanismRig.LAUNCHER);
         assertTrue("" + rated, rated > 1000);
         DriveHarness.Sink sink = new DriveHarness.Sink();
         rig.teamInit();
@@ -246,19 +246,19 @@ public class SoloRunSimTest {
         assertTrue("started with the rated speed", rig.runner().running());
         for (int i = 0; i < 20 && rig.soloPrompt.line() == null; i++) { // progress goes out every 200 ms
             rig.runner().heartbeat(true);
-            rig.step(DT, null, false, true, Double.NaN, Double.NaN, KineticSim.MechanismRig.OTHER_LOAD_A);
+            rig.step(DT, null, false, true, Double.NaN, Double.NaN, MechanismRig.OTHER_LOAD_A);
         }
         String line = rig.soloPrompt.line();
         assertNotNull("Max speed waits for A", line);
         assertTrue(line, line.startsWith("press A to start ") && line.endsWith(" at full power"));
         rig.handle("testStop", Json.obj("t", "testStop"));
-        s.soloStop();
+        s.solo.stop();
         assertNull("stop removes the platform", GamepadFeedback.platform());
         platform.register(); // tearDown's
     }
 
     /** Runs a Launcher STEP (4 V) with params.run until it ends, keeping the result at the review; returns the result. */
-    private Map<String, Object> launcherStep(KineticSim.MechanismRig rig, Map<String, Object> params) throws Exception {
+    private Map<String, Object> launcherStep(MechanismRig rig, Map<String, Object> params) throws Exception {
         DriveHarness.Sink sink = new DriveHarness.Sink();
         rig.teamInit();
         rig.newRunner(null);
@@ -275,7 +275,7 @@ public class SoloRunSimTest {
                 down = true;
             }
             rig.runner().heartbeat(true);
-            rig.step(DT, null, false, true, Double.NaN, Double.NaN, KineticSim.MechanismRig.OTHER_LOAD_A);
+            rig.step(DT, null, false, true, Double.NaN, Double.NaN, MechanismRig.OTHER_LOAD_A);
             clock += DT;
         }
         pads[1].a = false;
@@ -291,10 +291,10 @@ public class SoloRunSimTest {
         Map<String, Object> res = launcherStep(MechanismRigTest.rig(), launcher("topTps", 1e6));
         assertEquals(String.valueOf(res), KineticTestGuard.STOP_STALL_MECHANISM, res.get("message"));
         // the simulator's rated speed (free speed times counts): the same step spins well above 2% and is kept
-        KineticSim.MechanismRig rig = MechanismRigTest.rig();
+        MechanismRig rig = MechanismRigTest.rig();
         KineticSim s = mechanismSim(rig);
         res = launcherStep(rig, launcher());
-        s.soloStop();
+        s.solo.stop();
         platform.register();
         assertEquals(String.valueOf(res), Boolean.TRUE, res.get("ok"));
         @SuppressWarnings("unchecked")
@@ -306,11 +306,11 @@ public class SoloRunSimTest {
 
     private static KineticSim tester() {
         KineticSim s = new KineticSim();
-        s.simHubs = new KineticSim.SimHubs(s, 2);
+        s.simHubs = new SimHubs(s, 2);
         for (String m : new String[]{Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) s.motors.put(m, new double[3]);
         s.active = KineticCore.DEVICE_TESTER_OPMODE;
         s.state = "RUNNING";
-        s.testerReset();
+        s.tester.reset();
         return s;
     }
 
@@ -318,20 +318,20 @@ public class SoloRunSimTest {
     public void theDeviceTestersPowerStaysWithinTheOutputCap() {
         KineticSim s = tester();
         assertEquals(Hardware.INTAKE_MOTOR + " power = 0.600, limited by the output cap",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", 1.0));
-        assertEquals("the Last line shows the power sent", Hardware.INTAKE_MOTOR + ": power 0.600", s.testerLast);
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", 1.0));
+        assertEquals("the Last line shows the power sent", Hardware.INTAKE_MOTOR + ": power 0.600", s.tester.last);
         assertEquals(Hardware.INTAKE_MOTOR + " power = -0.600, limited by the output cap",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", -0.9));
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", -0.9));
         assertEquals("under the cap: the robot's plain reply", Hardware.INTAKE_MOTOR + " power = 0.500",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", 0.5));
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", 0.5));
         Kinetic.tuning.maxPower(0.4);
         assertEquals(Hardware.INTAKE_MOTOR + " power = 0.400, limited by the output cap",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", 0.5));
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", 0.5));
         Kinetic.tuning.maxPower(1.0);
         assertEquals("the team's cap of 1 lifts the Kinetic default", Hardware.INTAKE_MOTOR + " power = 0.900",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", 0.9));
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", 0.9));
         assertEquals("above 1 is still clamped to 1 with the plain reply", Hardware.INTAKE_MOTOR + " power = 1.500",
-                s.testerCommand(Hardware.INTAKE_MOTOR, "power", 1.5));
+                s.tester.command(Hardware.INTAKE_MOTOR, "power", 1.5));
     }
 
     // ------------------------------------------------------------------------------------------------ Driver Station lines
@@ -341,13 +341,13 @@ public class SoloRunSimTest {
         KineticSim s = new KineticSim();
         SimSoloPads.Prompt prompt = new SimSoloPads.Prompt();
         List<String[]> items = new ArrayList<String[]>();
-        s.soloLines(items, prompt);
+        s.solo.lines(items, prompt);
         assertEquals(1, items.size());
         assertEquals("Output cap 0.6 (Kinetic default)", items.get(0)[1]);
         prompt.read("{\"t\":\"testProgress\",\"test\":\"VMAX\",\"state\":\"running\",\"elapsedS\":1.0,"
                 + "\"message\":\"press A to start the forward run (power up to 0.6)\"}");
         items.clear();
-        s.soloLines(items, prompt);
+        s.solo.lines(items, prompt);
         assertEquals(2, items.size());
         assertEquals("Gamepad: press A to start the forward run (power up to 0.6)", items.get(1)[1]);
         prompt.read("{\"t\":\"testProgress\",\"test\":\"VMAX\",\"state\":\"running\",\"elapsedS\":2.0,"
@@ -360,7 +360,7 @@ public class SoloRunSimTest {
         assertNull("the result ends the prompt", prompt.line());
         Kinetic.tuning.maxPower(0.8);
         items.clear();
-        s.soloLines(items, prompt);
+        s.solo.lines(items, prompt);
         assertEquals("Output cap 0.8", items.get(0)[1]);
     }
 

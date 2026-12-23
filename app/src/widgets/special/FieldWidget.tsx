@@ -3,12 +3,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useRoleGroups, useTopicNames } from '../../robot/discover';
 import { truthPoseTopic } from '../../robot/poseRank';
 import { trackPose, trailVersion } from '../../robot/poseTrail';
 import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
-import { fitScaleOf, palette, prepCanvas, useCanvasLoop, useElementSize } from '../../lib/canvas';
+import { fitScaleOf, palette, prepCanvas, useCanvasLoop, useElementSize, useFitScale } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { numArray } from '../../lib/num';
 import { plural } from '../../lib/text';
@@ -35,7 +35,7 @@ import { FieldFoot, noPoseState } from './FieldFoot';
 import { drawFieldFrame, newFrameState, type FieldLayer, type FieldTool } from './fieldFrame';
 import { readField, type FieldReadout } from './fieldReadout';
 import { FieldCardSettings } from './FieldSettings';
-import { splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
+import { chipPx, menuTools, splitTools, ZERO_HERE_CONFIRM, type ToolSpec } from './fieldToolbar';
 import { FieldToolChips } from './FieldToolChips';
 import { fieldToolList } from './fieldToolList';
 import { fieldDataChanged, isPoseErrorTopic, useFieldTopics, useResolvedFieldConfig, type LiveTopics } from './fieldTopics';
@@ -49,7 +49,7 @@ if (import.meta.env.DEV) void import('../../field/fieldParity.dev');
 
 /** Space (px) between the field (with its tools) and the state line and readout under it (.sp-field gap). */
 const FOOT_GAP = 6;
-/** The tool plan of a card whose tools are hidden: no chips and no More tools menu. */
+/** The tool plan of a card whose tools are hidden: no chips and no menu. */
 const NO_TOOLS: ReturnType<typeof splitTools> = { direct: [], overflow: [], plan: { side: false, iconOnly: false, rows: 0, field: 0 } };
 const NO_READOUT: FieldReadout = { rows: [], details: [], status: '', full: '', pair: null };
 
@@ -64,7 +64,7 @@ export function FieldView({
   compact,
   flush,
   hideTools,
-  editTools,
+  toolsInMenu,
   locked,
   briefState,
   omitTools,
@@ -80,8 +80,8 @@ export function FieldView({
    * active tool and its menus close.  Only the dashboard card sets it; the Autos page keeps its tools.
    */
   hideTools?: boolean;
-  /** The tool chips are behind one Edit chip (the card's Tools setting 'edit'). */
-  editTools?: boolean;
+  /** The tools are in the menu of one Tools button (the card's Tools setting 'edit'). */
+  toolsInMenu?: boolean;
   /** On a dashboard card while the layout is locked: the empty state shows its title without the hint. */
   locked?: boolean;
   /**
@@ -105,6 +105,7 @@ export function FieldView({
   const boxRef = useRef<HTMLDivElement>(null);
   /** The state line and readout under the field, measured (its rows wrap; the tools plan with its real height). */
   const [footRef, footPx] = useElementSize<HTMLDivElement>();
+  const fitScale = useFitScale(rootRef);
   const root = cssSize(rootPx, zoom);
   const foot = cssSize(footPx, zoom);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -121,8 +122,6 @@ export function FieldView({
   const fusedTopics = fusedTraceTopics(topicMap, poseTopics, compareTopic);
   const fusedKey = fusedTopics.join();
   const [tool, setTool] = useState<FieldTool>('none');
-  /** With editTools: the Edit chip is on and the tools show. */
-  const [editOpen, setEditOpen] = useState(false);
   // the "Export PNG" tool opens the options dialog on first use
   const sheet = useFieldSheetExport(raw);
   const [exportOpen, setExportOpen] = useState(false);
@@ -186,6 +185,7 @@ export function FieldView({
   }, [fusedKey]);
 
   const mainTopic = poseTopics[0];
+  const old = useOldSince(poseTopics) != null;
 
   const drawFrame = (): boolean | void => {
     const canvas = canvasRef.current;
@@ -267,6 +267,7 @@ export function FieldView({
   );
   useEffect(markDirty, [
     zoom,
+    old,
     JSON.stringify(config),
     poseTopics.join(),
     targetTopics.join(),
@@ -314,7 +315,6 @@ export function FieldView({
   // tip go, and the More tools and Overlays menus close.
   useEffect(() => {
     if (!hideTools) return;
-    setEditOpen(false);
     setTool('none');
     measure.current = { a: null, b: null };
     setMoreAt(null);
@@ -435,25 +435,6 @@ export function FieldView({
     exportPng: omitTools?.includes('export') ? undefined : exportPng,
   });
 
-  // The Edit chip: closing it also stops the active tool and closes the Overlays menu, like hiding the tools.
-  const editTool: ToolSpec = {
-    key: 'edit',
-    icon: 'pencil',
-    label: 'Edit',
-    title: editOpen ? 'Hide the field tools' : 'Show the field tools: measure, markers, the reference point, the view, and image export',
-    pressed: editOpen,
-    onClick: () => {
-      setEditOpen(!editOpen);
-      if (!editOpen) return;
-      setTool('none');
-      measure.current = { a: null, b: null };
-      setMoreAt(null);
-      setLayersAt(null);
-      markDirty();
-    },
-  };
-  const shownTools = !editTools ? tools : editOpen ? [editTool, ...tools] : [editTool];
-
   const pad = flush ? 8 : 0;
   const innerW = Math.max(0, root.width - pad * 2);
   const innerH = Math.max(0, root.height - pad * 2);
@@ -476,9 +457,9 @@ export function FieldView({
   const footH = footShown ? Math.ceil(foot.height) + FOOT_GAP : 0;
   const moreTool: ToolSpec = {
     key: 'more',
-    icon: 'more',
-    label: 'More tools',
-    title: 'More field tools',
+    icon: toolsInMenu ? 'sliders' : 'more',
+    label: toolsInMenu ? 'Tools' : 'More tools',
+    title: toolsInMenu ? 'Field tools: measure, markers, the reference point, the view, and image export' : 'More field tools',
     onClick: () => {
       // A click on the button while its menu is open closes the menu (mousedown) and must not reopen it.
       if (performance.now() - moreClosedAt.current < 250) return;
@@ -486,17 +467,23 @@ export function FieldView({
       if (r) setMoreAt({ x: r.left, y: r.bottom + 4 });
     },
   };
+  const chipSize = chipPx(fitScale);
   // Hidden tools are not planned at all: splitTools would still reserve a row (or a rail) for an empty list.
-  const { direct, overflow, plan } = hideTools ? NO_TOOLS : splitTools(innerW, innerH - footH, shownTools, moreTool);
-  const overflowItems: MenuEntry[] = overflow.map((t) => ({
-    label: t.ariaLabel ?? t.label,
-    text: t.ariaLabel ?? t.label,
-    desc: t.title,
-    icon: <Icon name={t.icon} size={15} />,
-    disabled: t.disabled,
-    checked: t.checkable ? !!t.pressed : undefined,
-    onSelect: t.onClick,
-  }));
+  const { direct, overflow, plan } = hideTools ? NO_TOOLS : toolsInMenu ? menuTools(innerW, innerH - footH, tools, moreTool, chipSize) : splitTools(innerW, innerH - footH, tools, moreTool, chipSize);
+  const overflowItems: MenuEntry[] = overflow.map((t) => {
+    const name = t.ariaLabel ?? t.label;
+    // The name is already the line above.
+    const what = t.title.replace(`${t.label}: `, '');
+    return {
+      label: name,
+      text: name,
+      desc: what[0].toUpperCase() + what.slice(1),
+      icon: <Icon name={t.icon} size={15} />,
+      disabled: t.disabled,
+      checked: t.pressed,
+      onSelect: t.onClick,
+    };
+  });
   const hasOverflow = overflow.length > 0;
   useEffect(() => {
     if (!hasOverflow) setMoreAt(null);
@@ -526,7 +513,7 @@ export function FieldView({
     <div ref={rootRef} className={`sp-field ${plan.side ? 'side' : ''} ${flush ? 'pad' : ''}`}>
       <div className="sp-field-main">
         {!hideTools && (
-          <FieldToolChips direct={direct} plan={plan} moreRef={moreBtnRef} moreOpen={!!moreAt} layersRef={layersBtnRef} layersOpen={!!layersAt} editOpen={editOpen} />
+          <FieldToolChips direct={direct} plan={plan} moreRef={moreBtnRef} moreOpen={!!moreAt} layersRef={layersBtnRef} layersOpen={!!layersAt} chipSize={chipSize} />
         )}
         <div ref={stageRef} className={`sp-field-stage ${tool === 'none' ? '' : 'tool'}`}>
           <div ref={boxRef} className="sp-abs">
@@ -550,7 +537,7 @@ export function FieldView({
         </div>
       </div>
       {moreAt && overflowItems.length > 0 && (
-        <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label="More field tools" minWidth={220} />
+        <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label={toolsInMenu ? 'Field tools' : 'More field tools'} minWidth={220} />
       )}
       {layersAt && layerItems.length > 0 && (
         <PopupMenu x={layersAt.x} y={layersAt.y} items={layerItems} onClose={closeLayers} label="Overlays" minWidth={220} />
@@ -584,7 +571,7 @@ export function FieldView({
 function FieldWidget({ config: stored, setConfig: setStored, editing }: WidgetProps<FieldConfig>) {
   // The field turns to the match-wide alliance's side unless the card is pinned to a fixed view.
   const [config, setConfig] = useAllianceView(stored, setStored);
-  return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} editTools={fieldToolsMode(config.tools) === 'edit'} />;
+  return <FieldView config={config} setConfig={setConfig} compact={false} flush hideTools={!fieldToolsShown(config.tools, !editing)} locked={!editing} toolsInMenu={fieldToolsMode(config.tools) === 'edit'} />;
 }
 
 export const fieldWidget: WidgetDefinition<FieldConfig> = {
@@ -596,8 +583,8 @@ export const fieldWidget: WidgetDefinition<FieldConfig> = {
   defaultSize: { w: 6, h: 6 },
   minSize: { w: 3, h: 3 },
   bodyPadding: 0,
-  icon: '🗺️',
-  // A new card keeps its tools behind the Edit chip; saved layouts keep their Tools setting (without the key: always).
+  icon: 'route',
+  // A new card keeps its tools behind the Tools button; saved layouts keep their Tools setting (without the key: always).
   defaultConfig(topic) {
     const base: FieldConfig = { ...FIELD_DEFAULTS, tools: NEW_FIELD_TOOLS };
     if (!topic) return base;

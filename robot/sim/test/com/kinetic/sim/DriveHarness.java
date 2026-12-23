@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Runs Drive Tuning tests end to end on the simulator's drive (a {@link KineticSim.DriveRig}: {@code DrivePlant},
+ * Runs Drive Tuning tests end to end on the simulator's drive (a {@link DriveRig}: {@code DrivePlant},
  * {@code SimDriveIO}, and the same {@code KineticTestRunner.forDrive} the robot runs), the way the app does: a
  * {@code testStart} command, a held heartbeat every loop, and the {@code testSamples}, {@code testProgress}, and
  * {@code testResult} messages collected. Loops are {@code dt} seconds with optional jitter (each loop
@@ -106,7 +106,7 @@ public final class DriveHarness {
         }
     }
 
-    public final KineticSim.DriveRig rig;
+    public final DriveRig rig;
     public final Sink sink = new Sink();
     public double dt = 0.02, jitter;
     private final Random loopRnd;
@@ -123,7 +123,7 @@ public final class DriveHarness {
      * null): LOCALIZATION and the hand tests read it.
      */
     public DriveHarness(DrivePlant.Truth truth, long seed, HubReader hubs, GamepadSource pad) {
-        KineticSim.DriveRig r;
+        DriveRig r;
         if (hubs == null) {
             // the rig builds the plant, so the reader is bound to it after
             final DrivePlant[] holder = new DrivePlant[1];
@@ -153,10 +153,10 @@ public final class DriveHarness {
                     return null;
                 }
             };
-            r = new KineticSim.DriveRig(truth, null, seed, lazy, pad);
+            r = new DriveRig(truth, null, seed, lazy, pad);
             holder[0] = r.plant;
         } else {
-            r = new KineticSim.DriveRig(truth, null, seed, hubs, pad);
+            r = new DriveRig(truth, null, seed, hubs, pad);
         }
         rig = r;
         rig.attach(sink);

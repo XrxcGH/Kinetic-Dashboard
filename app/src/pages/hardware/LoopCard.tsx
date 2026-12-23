@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { activeOpModeName, useRobotLive } from '../../robot/selectors';
+import { activeOpModeName, useOldSince, useRobotLive } from '../../robot/selectors';
 import { useHwMonitor } from '../../robot/hw';
 import { hubRows } from '../../robot/hubs';
 import { useTopicValues } from '../../dashboard/widgetEnv';
@@ -61,6 +61,7 @@ export function LoopCard() {
   const names = useMemo(() => [...LOOP_TOPICS, ...hubNames], [hubNames]);
   const raw = useTopicValues(names);
   const values = useMemo(() => valuesOf(names, raw), [names, raw]);
+  const old = useOldSince(names) != null;
   const r = loopReadings(values);
   const opActive = useRobot((s) => activeOpModeName(s.opModeState) != null);
   // each OpMode sets its own bulk read mode: with none in INIT or running there is nothing to report
@@ -84,7 +85,7 @@ export function LoopCard() {
   } else {
     body = (
       <>
-        <div className="sp-stats" role="group" aria-label="Loop time">
+        <div className={`sp-stats ${old ? 'is-old' : ''}`} role="group" aria-label="Loop time">
           <Stat label="Mean">{msText(r.loopMs)}</Stat>
           <Stat label="95th percentile" title="95 of 100 loops were this fast or faster">
             {msText(r.p95Ms)}

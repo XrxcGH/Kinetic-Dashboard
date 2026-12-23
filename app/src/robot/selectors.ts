@@ -2,17 +2,30 @@
 // data is flowing, which OpMode to show, the code build label, battery levels, competition mode, and the robot
 // addresses.
 import { DEFAULT_PORT, type BuildInfo, type OpModeStateMsg } from '@shared/protocol';
-import { useRobot } from './store';
+import { contact, useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { batteryTopic } from './roles';
 import { toNumber } from './history';
-import { batteryLevelTracker, batteryStatus, type BatteryLevel, type BatteryStatus } from './powerLimits';
+import { batteryLevelTracker, batteryStatus, oldBatteryStatus, type BatteryLevel, type BatteryStatus } from './powerLimits';
 
 export { batteryTopic } from './roles';
 
 /** true when robot data is flowing: connected live, or replaying a recording. */
 export function useRobotLive(): boolean {
   return useRobot((s) => s.status === 'connected' || s.source === 'replay');
+}
+
+/**
+ * When the newest of these values was last live (performance.now() ms), or null while one is live, none ever arrived, or a
+ * recording plays (robot/contact.ts).  The names are topics, or its stamps such as ANY_VALUES.
+ */
+export function oldSince(names: readonly string[]): number | null {
+  return useRobot.getState().source === 'live' ? contact.oldSince(names) : null;
+}
+
+/** oldSince() in React: the same number until the values turn old or live again, so nothing renders each second. */
+export function useOldSince(names: readonly string[]): number | null {
+  return useRobot(() => oldSince(names));
 }
 
 // ------------------------------------------------------------------------------------------------ OpModes
@@ -61,6 +74,7 @@ export {
   BATTERY_LIMITS,
   batteryStatus,
   isDefaultBatteryLimits,
+  oldBatteryStatus,
   type BatteryLevel,
   type BatteryLimits,
   type BatteryStatus,
@@ -113,8 +127,10 @@ export function useBatteryStatus(): { volts: number; status: BatteryStatus } | u
   const volts = useBatteryVolts();
   const running = useOpRunning();
   const atRest = useBatteryAtRest();
+  const old = useRobot((s) => oldSince([cachedBatteryTopic(s.topics)]) != null);
   if (volts === undefined) return undefined;
-  return { volts, status: batteryStatus(volts, running, sharedBatteryLevel(volts, atRest)) };
+  const status = batteryStatus(volts, running, sharedBatteryLevel(volts, atRest));
+  return { volts, status: old ? oldBatteryStatus(status) : status };
 }
 
 // ------------------------------------------------------------------------------------------------ competition mode

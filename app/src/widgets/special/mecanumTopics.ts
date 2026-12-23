@@ -2,7 +2,7 @@
 // code sends with Kinetic.drive(...): role wheelPower or wheelVelocity, one topic per meta.wheel in one meta.group),
 // and only when that finds nothing, the hardware monitor's HW/<motor>/<power|velocity> topics matched by motor name.
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; DriveWidgets.tsx imports it.
-import { roleGroups, roleMetaOf, topicsByRole, type TopicInfo } from '../../../shared/protocol.ts';
+import { DRIVE_TYPES, roleGroups, roleMetaOf, topicsByRole, type DriveType, type TopicInfo } from '../../../shared/protocol.ts';
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -123,6 +123,18 @@ export function mecanumRoleTopics(topics: TopicMap, source: WheelSource): Mecanu
     if (wheels.has('l') && wheels.has('r')) return { kind: 'twoSided', group, left: wheels.get('l')!, right: wheels.get('r')! };
   }
   return null;
+}
+
+/**
+ * The drive type the robot code declares (meta.driveType) for a drive with these wheel topics, or undefined.  The
+ * hardware monitor's topics carry no type: they get the one type that the robot's drive topics declare, if any.
+ */
+export function declaredDriveType(topics: TopicMap, wheels: readonly string[]): DriveType | undefined {
+  const typeOf = (name: string) => DRIVE_TYPES.find((d) => d === roleMetaOf(topics[name]).driveType);
+  const own = wheels.map(typeOf).find((d) => d);
+  if (own || !wheels.every((w) => w.startsWith(HW))) return own;
+  const all = new Set(Object.keys(topics).map(typeOf).filter((d) => d));
+  return all.size === 1 ? [...all][0] : undefined;
 }
 
 /**

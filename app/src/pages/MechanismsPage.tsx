@@ -20,13 +20,14 @@ import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared
 import { useAutoBuilder } from '../autobuilder/store';
 import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
-import { activeOpModeName, useBatteryStatus, useBatteryVolts } from '../robot/selectors';
+import { activeOpModeName, useBatteryStatus, useBatteryVolts, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
 import { isTestActive, useTestSession, useTestStartBlocked } from '../robot/testSession';
 import { TestControls } from '../tuning/TestControls';
 import { useOpModeActions } from '../components/OpModeRunner';
+import { LastValues } from '../components/LastValues';
 import { askConfirm } from '../components/Modal';
 import { notify } from '../components/toast';
 import { Icon, type IconName } from '../components/icons';
@@ -644,6 +645,12 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
 
 const fmtNum = (x: number, d = 2) => (Number.isFinite(x) ? String(Number(x.toFixed(d))) : '—');
 
+/** The hardware monitor's topics that the Live card shows (none for a servo, which has no Live card). */
+function readoutTopics(kinetic: KineticMechanism | null): string[] {
+  const enc = kinetic && kinetic.type !== 'servo' ? (encoderMotor(kinetic)?.name ?? kinetic.motors[0]?.name) : null;
+  return enc ? ['position', 'velocity', 'power'].map((r) => `${HW_PREFIX}${enc}/${r}`) : [];
+}
+
 /** Position, velocity, and applied volts: from the running test of this mechanism, else from the hardware monitor. */
 function Readout({ name, kinetic }: { name: string | null; kinetic: KineticMechanism }) {
   const enc = encoderMotor(kinetic)?.name ?? kinetic.motors[0]?.name ?? null;
@@ -653,6 +660,7 @@ function Readout({ name, kinetic }: { name: string | null; kinetic: KineticMecha
   const hwVel = useRobot((s) => (enc ? s.values[`${HW_PREFIX}${enc}/velocity`] : undefined));
   const hwPower = useRobot((s) => (enc ? s.values[`${HW_PREFIX}${enc}/power`] : undefined));
   const volts = useBatteryVolts();
+  const old = useOldSince(readoutTopics(kinetic)) != null;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
   const pos = testing ? num(tv.positionTicks) : num(hwPos);
   const vel = testing ? num(tv.velocityTps) : num(hwVel);
@@ -671,7 +679,7 @@ function Readout({ name, kinetic }: { name: string | null; kinetic: KineticMecha
   return (
     <section className="mx-readout panel" aria-label="Live readings">
       <h2 className="mx-side-title">Live</h2>
-      <dl className="mx-readout-list">
+      <dl className={`mx-readout-list ${old ? 'is-old' : ''}`}>
         <div>
           <dt>Position</dt>
           <dd className="mono">{pos === undefined ? '—' : `${fmtNum(pos, 0)} ticks${scale(pos)}`}</dd>
@@ -746,6 +754,7 @@ export default function MechanismsPage() {
   const entry = draft ? null : findEntry(mech, mech.selected);
   const kinetic = entry?.kinetic ? toV2(entry.kinetic) : null;
   useMonitorWhileOpen(!!kinetic && isMotorType(kinetic.type));
+  const oldAt = useOldSince(readoutTopics(kinetic));
 
   const issues = useMemo(() => {
     if (!entry || !kinetic) return [] as Issue[];
@@ -920,6 +929,7 @@ export default function MechanismsPage() {
     <div className="mx-page page-anim">
       <div className="page-header">
         <h1>Mechanisms</h1>
+        <LastValues since={oldAt} />
         <span className="page-sub">Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step.</span>
       </div>
 

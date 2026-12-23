@@ -224,7 +224,7 @@ public class KineticTopicHandleTest {
         KineticVision vis = Kinetic.vision("AllocCam");
         KineticVision visCap = Kinetic.vision("AllocCamCap");
         KineticOdometry odo = Kinetic.odometry("AllocOdo");
-        KineticDrive drive = Kinetic.drive("AllocDrive");
+        KineticDrive drive = Kinetic.drive("AllocDrive").type(KineticDrive.Type.MECANUM);
         KineticPidf pid = Kinetic.pidf("AllocPid", 0.1, 0, 0, 0);
         int[] tags = {3, 5};
         long id = Thread.currentThread().getId();

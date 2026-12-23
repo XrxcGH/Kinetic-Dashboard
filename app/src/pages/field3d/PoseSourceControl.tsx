@@ -33,6 +33,7 @@ import { actualEstimateLegend, estimateErrorShort, POSE_LEGEND_TEXT, posePairErr
 import { peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from '../../lib/appSettings';
 import { useActiveSeason } from '../../lib/season';
 import { rankPoseTopics, setPoseSource3d, type PoseSource3d } from '../../robot/poseRank';
+import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates } from './auditStates';
 import type { Field3dScene } from './Field3dView';
@@ -213,7 +214,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
   const fieldS = scene?.binding.ctx.pose.S ?? 144;
   const fieldFrame = scene?.binding.ctx.pose.frame ?? 'pedro';
   const errorText = useRobot((s) => {
-    if (!paired || !mainTopic || !ghostTopic) return '';
+    if (!paired || !mainTopic || !ghostTopic || oldSince([mainTopic, ghostTopic]) != null) return '';
     const e = posePairError(s.topics, s.values, mainTopic, ghostTopic, fieldS, fieldFrame);
     return e ? estimateErrorShort(e) : '';
   });

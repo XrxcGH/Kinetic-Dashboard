@@ -14,6 +14,8 @@ import { Modal } from '../components/Modal';
 import type { WidgetSettingsProps } from '../dashboard/types';
 import { openDoc } from '../lib/nav';
 import { useRobot } from '../robot/store';
+import { ANY_VALUES } from '../robot/contact';
+import { useOldSince } from '../robot/selectors';
 import { CameraView, CameraSettings, CAMERA_DEFAULTS, type CameraConfig } from '../widgets/special/CameraWidget';
 import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type LimelightConfig } from '../widgets/special/LimelightWidget';
 import { autoVisionPrefix, visionSourceGroups } from '../widgets/special/visionTopics';
@@ -31,6 +33,7 @@ import { usePracticeShotLink } from '../practice/clockStore';
 import { useMatchAlliance } from '../robot/alliance';
 import { OpModesMenu } from './shooter/OpModesMenu';
 import { quickRunNames } from './shooter/quickRun';
+import { LastValues } from '../components/LastValues';
 import { HeadButton, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
@@ -237,6 +240,7 @@ export default function ShooterPage() {
   // The match-wide alliance (the connection bar's chip) for the launch-area check.
   const matchAlliance = useMatchAlliance();
 
+  const oldAt = useOldSince([ANY_VALUES]);
   const src = useShooterSources(ll.prefix);
   // With no camera chosen, the picture is the one from the camera the readout reads.
   const readoutGroup = useRobot((s) => groupOfPrefix(autoVisionPrefix(s.topics, ll.prefix)));
@@ -266,6 +270,7 @@ export default function ShooterPage() {
       <div className="sp-shooter-wrap">
         <div className="page-header sp-shooter-head" style={{ marginBottom: 0 }}>
           <h1>Shooter &amp; Vision</h1>
+          <LastValues since={oldAt} />
           <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
           <div className="toolbar">
             <HeldReadout pack={seasonPack} />
@@ -333,7 +338,9 @@ export default function ShooterPage() {
                     {showReadout ? (
                       <div style={{ minWidth: 0 }}>
                         <VisionSourceSwitch prefix={ll.prefix} onPick={(prefix) => setLl({ prefix })} />
-                        <LimelightReadout config={{ ...ll, showCamera: false }} onSettings={() => setReadoutOpen(true)} />
+                        <div className={oldAt != null ? 'is-old' : undefined}>
+                          <LimelightReadout config={{ ...ll, showCamera: false }} onSettings={() => setReadoutOpen(true)} />
+                        </div>
                       </div>
                     ) : (
                       <div style={{ alignSelf: 'center' }}>

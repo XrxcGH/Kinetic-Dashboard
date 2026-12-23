@@ -56,7 +56,7 @@ function ModeCard() {
             </button>
           </div>
         </Row>
-        <Row label="UI scale" hint="Bigger text helps when you read the screen from a step away." labelId="set-scale-label" stack>
+        <Row label="UI scale" hint="Bigger text helps when you read the screen from a step away. Dashboard cards grow too, and the page scrolls when they no longer fit." labelId="set-scale-label" stack>
           <div className="seg settings-seg" role="radiogroup" aria-labelledby="set-scale-label" onKeyDown={(e) => rovingKeyDown(e, UI_SCALES, scale, setUiScale)}>
             {UI_SCALES.map((s, i) => (
               <button key={s} role="radio" aria-checked={scale === s} tabIndex={rovingTabIndex(UI_SCALES, scale, i)} className={scale === s ? 'active' : ''} onClick={() => setUiScale(s)}>
@@ -505,7 +505,7 @@ function DashboardCard() {
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
         </Row>
-        <Row label="Fit to window" hint="Every layout, text included, is scaled up (at most 1.35 times) or down to fit the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
+        <Row label="Fit to window" hint="Every layout, text included, is scaled to the dashboard (at most 1.35 times), but never so small that text is hard to read. In a small window, the cards past the right edge show below the others, and the page scrolls down. Off: cards keep their size and place, and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">

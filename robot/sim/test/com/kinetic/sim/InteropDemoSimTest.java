@@ -27,7 +27,7 @@ import static org.junit.Assert.assertTrue;
 public class InteropDemoSimTest {
     private static KineticSim newDemo(boolean interopDemo) {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);

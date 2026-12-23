@@ -1273,7 +1273,7 @@ export const cameraWidget: WidgetDefinition<CameraConfig> = {
   defaultSize: { w: 5, h: 4 },
   minSize: { w: 2, h: 2 },
   bodyPadding: 0,
-  icon: '📷',
+  icon: 'camera',
   defaultConfig: () => ({ ...CAMERA_DEFAULTS }),
   component: CameraWidget,
   settings: CameraSettings,

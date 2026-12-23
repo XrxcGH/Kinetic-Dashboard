@@ -36,8 +36,8 @@ import static org.junit.Assume.assumeTrue;
  * Device Tester is in INIT and then running. Synthetic data only; no server.
  */
 public class DeviceTesterSimTest {
-    private static final String LAUNCHER = KineticSim.MechanismRig.LAUNCHER, LIFT_LEFT = KineticSim.MechanismRig.LIFT_LEFT,
-            LIFT_RIGHT = KineticSim.MechanismRig.LIFT_RIGHT, WRIST = KineticSim.MechanismRig.WRIST;
+    private static final String LAUNCHER = MechanismRig.LAUNCHER, LIFT_LEFT = MechanismRig.LIFT_LEFT,
+            LIFT_RIGHT = MechanismRig.LIFT_RIGHT, WRIST = MechanismRig.WRIST;
     private static final String PAIR_LIFT = LIFT_LEFT + "\n" + LIFT_RIGHT;
 
     private KineticSim s;
@@ -47,9 +47,9 @@ public class DeviceTesterSimTest {
     @Before
     public void setUp() {
         s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
-        s.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
-        s.simHubs = new KineticSim.SimHubs(s, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_MECHANISMS));
+        s.mechRig = new MechanismRig(null, SimDevices.configuredDevices());
+        s.simHubs = new SimHubs(s, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -74,13 +74,13 @@ public class DeviceTesterSimTest {
     }
 
     private String cmd(String name, String prop, double value) {
-        return s.testerCommand(name, prop, value);
+        return s.tester.command(name, prop, value);
     }
 
     /** The message the tester refuses with (fails when it accepts). */
     private String refusal(String name, String prop, double value) {
         try {
-            s.testerCommand(name, prop, value);
+            s.tester.command(name, prop, value);
         } catch (IllegalArgumentException e) {
             return e.getMessage();
         } catch (IllegalStateException e) {
@@ -101,17 +101,17 @@ public class DeviceTesterSimTest {
 
     /** A whole sign check: queued, empty while it runs (15 steps of 20 ms), then its result. */
     private String signCheck(String motor, double power) {
-        assertEquals("Sign check on " + motor + " at power " + KineticSim.format3(power), cmd(motor, "signCheck", power));
+        assertEquals("Sign check on " + motor + " at power " + SimMath.format3(power), cmd(motor, "signCheck", power));
         step(1);
-        assertNotNull("it runs", s.testerRun);
-        assertEquals("empty while it runs", "", topic(KineticSim.signTopic(motor)));
+        assertNotNull("it runs", s.tester.running);
+        assertEquals("empty while it runs", "", topic(SimTester.signTopic(motor)));
         step(14);
-        assertEquals("still empty after 280 ms", "", topic(KineticSim.signTopic(motor)));
+        assertEquals("still empty after 280 ms", "", topic(SimTester.signTopic(motor)));
         assertEquals(power, s.motors.get(motor)[0], 1e-9);
         step(1);
-        assertNull("over after 300 ms", s.testerRun);
+        assertNull("over after 300 ms", s.tester.running);
         assertEquals("its motor stops", 0, s.motors.get(motor)[0], 0);
-        return (String) topic(KineticSim.signTopic(motor));
+        return (String) topic(SimTester.signTopic(motor));
     }
 
     // ------------------------------------------------------------------------------------------------ sign check
@@ -119,7 +119,7 @@ public class DeviceTesterSimTest {
     @Test
     public void theSignCheckReadsOkOnAGoodMotor() {
         assertEquals("ok", signCheck(LAUNCHER, 0.2));
-        assertTrue(s.testerLast, s.testerLast.startsWith("Sign check launcher: ok ("));
+        assertTrue(s.tester.last, s.tester.last.startsWith("Sign check launcher: ok ("));
         assertEquals("ok", signCheck(Hardware.INTAKE_MOTOR, 0.15));
     }
 
@@ -146,8 +146,8 @@ public class DeviceTesterSimTest {
         // reversed, liftLeft drives the lift down into its bottom stop: no motion, about 2 A
         fault(SimFaults.REVERSED_MOTOR);
         assertEquals("current with no motion", signCheck(LIFT_LEFT, 0.2));
-        assertTrue(s.testerGuard.meanAmps(LIFT_LEFT) >= KineticSim.STALL_AMPS);
-        assertNull("below the 8 A limit: no trip", s.testerGuard.tripped());
+        assertTrue(s.tester.guard.meanAmps(LIFT_LEFT) >= SimTester.STALL_AMPS);
+        assertNull("below the 8 A limit: no trip", s.tester.guard.tripped());
         cmd(null, "currentLimit", 0);
         step(1);
         assertEquals("no encoder change", signCheck(LIFT_LEFT, 0.2));
@@ -163,7 +163,7 @@ public class DeviceTesterSimTest {
         assertEquals("'wrist' is not a motor; the sign check needs a motor and its encoder",
                 refusal(WRIST, "signCheck", 0.2));
         assertEquals("No motor named 'liftDown' in the active configuration",
-                refusal(KineticSim.MechanismRig.LIFT_DOWN, "signCheck", 0.2));
+                refusal(MechanismRig.LIFT_DOWN, "signCheck", 0.2));
         cmd(Hardware.INTAKE_MOTOR, "power", 0.3);
         assertEquals("Stop the other motors first: the sign check runs only while nothing else moves",
                 refusal(LAUNCHER, "signCheck", 0.2));
@@ -182,26 +182,26 @@ public class DeviceTesterSimTest {
         step(3);
         cmd(Hardware.FEEDER, "power", 0); // a zero command to another device: no interruption
         step(1);
-        assertNotNull(s.testerRun);
+        assertNotNull(s.tester.running);
         cmd(Hardware.INTAKE_MOTOR, "power", 0.3);
         step(1);
-        assertNull("interrupted", s.testerRun);
+        assertNull("interrupted", s.tester.running);
         assertEquals(0, s.motors.get(LAUNCHER)[0], 0);
         assertEquals("the other device runs", 0.3, s.motors.get(Hardware.INTAKE_MOTOR)[0], 1e-9);
         step(20);
-        assertEquals("", topic(KineticSim.signTopic(LAUNCHER)));
+        assertEquals("", topic(SimTester.signTopic(LAUNCHER)));
     }
 
     @Test
     public void anyCommandToOneOfItsMotorsInterruptsIt() {
         cmd(PAIR_LIFT, "pairNudge", 0.3);
         step(4);
-        assertNotNull(s.testerRun);
+        assertNotNull(s.tester.running);
         cmd(LIFT_RIGHT, "power", 0);
         step(1);
-        assertNull(s.testerRun);
+        assertNull(s.tester.running);
         step(20);
-        assertEquals("", topic(KineticSim.PAIR_TOPIC));
+        assertEquals("", topic(SimTester.PAIR_TOPIC));
         assertEquals(0, s.motors.get(LIFT_LEFT)[0], 0);
     }
 
@@ -211,14 +211,14 @@ public class DeviceTesterSimTest {
         step(5);
         assertEquals("Stopping all motors and continuous servos", cmd(null, "stop", 0));
         step(20);
-        assertNull(s.testerRun);
-        assertEquals("", topic(KineticSim.signTopic(LAUNCHER)));
+        assertNull(s.tester.running);
+        assertEquals("", topic(SimTester.signTopic(LAUNCHER)));
         cmd(Hardware.INTAKE_MOTOR, "signCheck", 0.2);
         step(5);
         ops.stop();
         step(1);
-        assertNull(s.testerRun);
-        assertEquals("", topic(KineticSim.signTopic(Hardware.INTAKE_MOTOR)));
+        assertNull(s.tester.running);
+        assertEquals("", topic(SimTester.signTopic(Hardware.INTAKE_MOTOR)));
     }
 
     @Test
@@ -229,16 +229,16 @@ public class DeviceTesterSimTest {
         String pair = Hardware.INTAKE_MOTOR + "\n" + Hardware.FRONT_LEFT_MOTOR;
         cmd(pair, "pairNudge", 0.3);
         step(1);
-        assertNotNull(s.testerRun);
+        assertNotNull(s.tester.running);
         step(11);
-        PowerGuard.Trip t = s.testerGuard.tripped();
+        PowerGuard.Trip t = s.tester.guard.tripped();
         assertNotNull(t);
         assertEquals(PowerGuard.Trip.STALL, t.kind);
-        assertNull("interrupted", s.testerRun);
+        assertNull("interrupted", s.tester.running);
         assertEquals("both motors of the pair stop", 0, s.motors.get(Hardware.FRONT_LEFT_MOTOR)[0], 0);
         assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
         step(10);
-        assertEquals("", topic(KineticSim.PAIR_TOPIC));
+        assertEquals("", topic(SimTester.PAIR_TOPIC));
         cmd(null, "currentLimit", 8.0);
         assertEquals(t.message, refusal(LAUNCHER, "signCheck", 0.2));
         assertEquals(t.message, refusal(PAIR_LIFT, "pairNudge", 0.2));
@@ -250,10 +250,10 @@ public class DeviceTesterSimTest {
         assertEquals("wrist position = 0.300", cmd(WRIST, "position", 0.3));
         step(1);
         assertEquals(0.3, s.servos.get(WRIST)[0], 1e-9);
-        assertEquals(0, s.pwmOf(WRIST)[2], 0);
+        assertEquals(0, s.tester.pwmOf(WRIST)[2], 0);
         cmd(null, "clearFault", 0);
         step(1);
-        assertNull(s.testerGuard.tripped());
+        assertNull(s.tester.guard.tripped());
         assertEquals("ok", signCheck(LAUNCHER, 0.2));
     }
 
@@ -263,11 +263,11 @@ public class DeviceTesterSimTest {
     public void aPairThatMovesTogetherIsOk() {
         assertEquals("Pair nudge on liftLeft and liftRight at power 0.300", cmd(PAIR_LIFT, "pairNudge", 0.3));
         step(1);
-        assertEquals("", topic(KineticSim.PAIR_TOPIC));
+        assertEquals("", topic(SimTester.PAIR_TOPIC));
         assertEquals(0.3, s.motors.get(LIFT_LEFT)[0], 1e-9);
         assertEquals(0.3, s.motors.get(LIFT_RIGHT)[0], 1e-9);
         step(15);
-        String r = (String) topic(KineticSim.PAIR_TOPIC);
+        String r = (String) topic(SimTester.PAIR_TOPIC);
         assertTrue(r, r.startsWith("ok: liftLeft moved "));
         assertTrue(r, r.endsWith(" ticks together"));
         assertEquals(0, s.motors.get(LIFT_LEFT)[0], 0);
@@ -282,9 +282,9 @@ public class DeviceTesterSimTest {
         do {
             step(1);
             steps++;
-        } while (s.testerRun != null && steps < 20);
+        } while (s.tester.running != null && steps < 20);
         assertTrue("stopped early, after " + steps + " steps", steps < 15);
-        String r = (String) topic(KineticSim.PAIR_TOPIC);
+        String r = (String) topic(SimTester.PAIR_TOPIC);
         assertTrue(r, r.startsWith("diverged: liftLeft moved 0 and liftRight "));
         assertTrue(r, r.matches(".*; stopped after 0\\.[0-2]\\d s"));
         step(1);
@@ -298,7 +298,7 @@ public class DeviceTesterSimTest {
         fault(SimFaults.REVERSED_ENCODER);
         cmd(LAUNCHER + "\n" + Hardware.INTAKE_MOTOR, "pairNudge", 0.2);
         step(16);
-        String r = (String) topic(KineticSim.PAIR_TOPIC);
+        String r = (String) topic(SimTester.PAIR_TOPIC);
         assertTrue(r, r.startsWith("opposite: launcher moved -"));
         assertTrue(r, r.contains(", in opposite directions (stopped after "));
         assertTrue(r, r.endsWith("; reverse one of them in your code or check the encoder wiring"));
@@ -308,7 +308,7 @@ public class DeviceTesterSimTest {
     public void aPairIntoItsStopReadsNoEncoderChange() {
         cmd(PAIR_LIFT, "pairNudge", -0.3);
         step(16);
-        assertEquals("no encoder change: liftLeft moved 0 and liftRight 0 ticks", topic(KineticSim.PAIR_TOPIC));
+        assertEquals("no encoder change: liftLeft moved 0 and liftRight 0 ticks", topic(SimTester.PAIR_TOPIC));
     }
 
     @Test
@@ -331,28 +331,30 @@ public class DeviceTesterSimTest {
 
     @Test
     public void theResultRulesMatchTheRobots() {
-        assertEquals("ok", KineticSim.signResult(5, true, 3));
-        assertEquals("reversed", KineticSim.signResult(-5, true, 3));
-        assertEquals("current with no motion", KineticSim.signResult(4, true, 1.0));
-        assertEquals("no encoder change", KineticSim.signResult(0, false, 5));
-        assertEquals("no encoder change", KineticSim.signResult(0, true, 0.99));
-        assertEquals("an unknown mean is never a stall", "no encoder change", KineticSim.signResult(0, true, Double.NaN));
+        assertEquals("ok", SimTester.signResult(5, true, 3));
+        assertEquals("reversed", SimTester.signResult(-5, true, 3));
+        assertEquals("current with no motion", SimTester.signResult(4, true, 1.0));
+        assertEquals("no encoder change", SimTester.signResult(0, false, 5));
+        assertEquals("no encoder change", SimTester.signResult(0, true, 0.99));
+        assertEquals("an unknown mean is never a stall", "no encoder change",
+                SimTester.signResult(0, true, Double.NaN));
 
-        assertFalse(KineticSim.pairDiverged(100, 80));
-        assertTrue(KineticSim.pairDiverged(100, 79));
-        assertFalse("5% of the larger move", KineticSim.pairDiverged(1000, 950));
-        assertTrue(KineticSim.pairDiverged(1000, 949));
+        assertFalse(SimTester.pairDiverged(100, 80));
+        assertTrue(SimTester.pairDiverged(100, 79));
+        assertFalse("5% of the larger move", SimTester.pairDiverged(1000, 950));
+        assertTrue(SimTester.pairDiverged(1000, 949));
 
         assertEquals("opposite: a moved 30 and b -30 ticks, in opposite directions (stopped after 0.06 s); reverse one"
-                + " of them in your code or check the encoder wiring", KineticSim.pairResult("a", 30, "b", -30, true, 60));
+                + " of them in your code or check the encoder wiring",
+                SimTester.pairResult("a", 30, "b", -30, true, 60));
         assertEquals("a small opposite move is never ok", "opposite: a moved 6 and b -6 ticks, in opposite directions;"
                 + " reverse one of them in your code or check the encoder wiring",
-                KineticSim.pairResult("a", 6, "b", -6, false, 300));
+                SimTester.pairResult("a", 6, "b", -6, false, 300));
         assertEquals("diverged: a moved 40 and b 4 ticks; stopped after 0.10 s",
-                KineticSim.pairResult("a", 40, "b", 4, true, 100));
-        assertEquals("no encoder change: a moved 4 and b -4 ticks", KineticSim.pairResult("a", 4, "b", -4, false, 300));
-        assertEquals("ok: a moved 100 and b 98 ticks together", KineticSim.pairResult("a", 100, "b", 98, false, 300));
-        assertArrayEquals(new String[]{"liftLeft", "liftRight"}, KineticSim.pairNames(PAIR_LIFT));
+                SimTester.pairResult("a", 40, "b", 4, true, 100));
+        assertEquals("no encoder change: a moved 4 and b -4 ticks", SimTester.pairResult("a", 4, "b", -4, false, 300));
+        assertEquals("ok: a moved 100 and b 98 ticks together", SimTester.pairResult("a", 100, "b", 98, false, 300));
+        assertArrayEquals(new String[]{"liftLeft", "liftRight"}, SimTester.pairNames(PAIR_LIFT));
     }
 
     // ------------------------------------------------------------------------------------------------ servos
@@ -390,7 +392,7 @@ public class DeviceTesterSimTest {
         // the clamp lasts for this run of the tester only
         ops.stop();
         step(1);
-        assertTrue(s.testerClamps.isEmpty());
+        assertTrue(s.tester.clamps.isEmpty());
         assertEquals("the servo keeps its position", 0.5, s.servos.get(WRIST)[0], 1e-9);
         ops.init(KineticCore.DEVICE_TESTER_OPMODE);
         step(1);
@@ -399,11 +401,11 @@ public class DeviceTesterSimTest {
 
     @Test
     public void thePwmRangeIsPutBackWhenTheOpModeStops() {
-        assertArrayEquals(new double[]{600, 2400, 1}, s.pwmOf(WRIST), 0);
+        assertArrayEquals(new double[]{600, 2400, 1}, s.tester.pwmOf(WRIST), 0);
         assertEquals("wrist PWM range 500 to 2,400 µs", cmd(WRIST, "pwmLow", 500));
         assertEquals("wrist PWM range 500 to 2,500 µs", cmd(WRIST, "pwmHigh", 2500));
         step(1);
-        assertArrayEquals(new double[]{500, 2500, 1}, s.pwmOf(WRIST), 0);
+        assertArrayEquals(new double[]{500, 2500, 1}, s.tester.pwmOf(WRIST), 0);
         assertEquals("pwmHigh must be 500 to 2,500 µs (got 3,000)", refusal(WRIST, "pwmHigh", 3000));
         assertEquals("The PWM low must be below the PWM high (low 2,500 µs, high 2,500 µs)",
                 refusal(WRIST, "pwmLow", 2500));
@@ -427,8 +429,8 @@ public class DeviceTesterSimTest {
         ops.stop();
         step(1);
         assertArrayEquals("the range back; PWM never turned on as it stops", new double[]{600, 2400, 0},
-                s.pwmOf(WRIST), 0);
-        assertArrayEquals(new double[]{600, 2400, 1}, s.pwmOf(Hardware.FEEDER), 0);
+                s.tester.pwmOf(WRIST), 0);
+        assertArrayEquals(new double[]{600, 2400, 1}, s.tester.pwmOf(Hardware.FEEDER), 0);
 
         // the next run: PWM was off before it, so it is turned off again after
         ops.init(KineticCore.DEVICE_TESTER_OPMODE);
@@ -437,10 +439,10 @@ public class DeviceTesterSimTest {
                 cmd(WRIST, "pwmHigh", 2000));
         cmd(WRIST, "pwmEnable", 1);
         step(1);
-        assertArrayEquals(new double[]{600, 2000, 1}, s.pwmOf(WRIST), 0);
+        assertArrayEquals(new double[]{600, 2000, 1}, s.tester.pwmOf(WRIST), 0);
         ops.stop();
         step(1);
-        assertArrayEquals(new double[]{600, 2400, 0}, s.pwmOf(WRIST), 0);
+        assertArrayEquals(new double[]{600, 2400, 0}, s.tester.pwmOf(WRIST), 0);
     }
 
     // ------------------------------------------------------------------------------------------------ props and limits
@@ -473,22 +475,22 @@ public class DeviceTesterSimTest {
         Matcher m = Pattern.compile("(\\w+):\\s*([0-9.]+)").matcher(block.group(1));
         while (m.find()) ts.put(m.group(1), Double.parseDouble(m.group(2)));
         Map<String, Double> sim = new LinkedHashMap<String, Double>();
-        sim.put("signMinPower", KineticSim.SIGN_MIN_POWER);
-        sim.put("signMaxPower", KineticSim.SIGN_MAX_POWER);
-        sim.put("signMs", (double) KineticSim.SIGN_MS);
-        sim.put("minTicks", (double) KineticSim.MIN_TICKS);
-        sim.put("stallAmps", KineticSim.STALL_AMPS);
-        sim.put("pairMinPower", KineticSim.PAIR_MIN_POWER);
-        sim.put("pairMaxPower", KineticSim.PAIR_MAX_POWER);
-        sim.put("pairMs", (double) KineticSim.PAIR_MS);
-        sim.put("divergeTicks", (double) KineticSim.PAIR_TICKS);
-        sim.put("divergeFraction", KineticSim.PAIR_FRACTION);
-        sim.put("pwmMinUs", KineticSim.PWM_MIN_US);
-        sim.put("pwmMaxUs", KineticSim.PWM_MAX_US);
-        sim.put("pwmDefaultLowUs", KineticSim.PWM_DEFAULT_LOW_US);
-        sim.put("pwmDefaultHighUs", KineticSim.PWM_DEFAULT_HIGH_US);
+        sim.put("signMinPower", SimTester.SIGN_MIN_POWER);
+        sim.put("signMaxPower", SimTester.SIGN_MAX_POWER);
+        sim.put("signMs", (double) SimTester.SIGN_MS);
+        sim.put("minTicks", (double) SimTester.MIN_TICKS);
+        sim.put("stallAmps", SimTester.STALL_AMPS);
+        sim.put("pairMinPower", SimTester.PAIR_MIN_POWER);
+        sim.put("pairMaxPower", SimTester.PAIR_MAX_POWER);
+        sim.put("pairMs", (double) SimTester.PAIR_MS);
+        sim.put("divergeTicks", (double) SimTester.PAIR_TICKS);
+        sim.put("divergeFraction", SimTester.PAIR_FRACTION);
+        sim.put("pwmMinUs", SimTester.PWM_MIN_US);
+        sim.put("pwmMaxUs", SimTester.PWM_MAX_US);
+        sim.put("pwmDefaultLowUs", SimTester.PWM_DEFAULT_LOW_US);
+        sim.put("pwmDefaultHighUs", SimTester.PWM_DEFAULT_HIGH_US);
         assertEquals(ts, sim);
-        assertTrue(text.contains("TESTER_PAIR_RESULT_TOPIC = '" + KineticSim.PAIR_TOPIC + "'"));
+        assertTrue(text.contains("TESTER_PAIR_RESULT_TOPIC = '" + SimTester.PAIR_TOPIC + "'"));
         assertTrue(text.contains("SIGN_CHECK_RESULTS = ['ok', 'reversed', 'no encoder change', 'current with no motion']"));
     }
 }

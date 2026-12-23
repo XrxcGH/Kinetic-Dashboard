@@ -840,7 +840,7 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
         cd.start({
           seconds: 5,
           label,
-          gate: () => (latest.current.disabled ? 'No reading from the encoder yet.' : null),
+          gate: () => (latest.current.disabled ? 'No live reading from the encoder.' : null),
           onFire: () => {
             latest.current.onMark();
             setTimeout(() => playCue('done', getRunSettings()), MARK_CHIME_DELAY_MS);

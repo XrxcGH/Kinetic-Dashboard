@@ -84,7 +84,7 @@ test('a link lost mid-run: every place says unknown, and none says that nothing 
   for (const p of Object.values(places)) await p.unmount();
 });
 
-test('Disconnect mid-run: the status card and the match timer stop and say unknown, and the battery keeps its word from rest', async () => {
+test('Disconnect mid-run: the status card and the match timer stop and say unknown, and the battery is not rated', async () => {
   let sock;
   const battery = await D.mount(M.createElement(() => M.useBatteryStatus()?.status ?? 'none'));
   await M.act(async () => {
@@ -105,8 +105,8 @@ test('Disconnect mid-run: the status card and the match timer stop and say unkno
   await M.act(async () => M.useRobot.getState().disconnect());
   assert.match(status.host.textContent, /last seen: Drive \(running\)/);
   assert.match(timer.host.textContent, /unknown/i);
-  assert.match(timer.host.textContent, /0:00/);
-  assert.equal(battery.host.textContent, 'good', 'the last reading was under load, so it is not judged as one at rest');
+  assert.match(timer.host.textContent, /2:00/, 'the time at the last contact');
+  assert.equal(battery.host.textContent, 'old', 'the last reading was under load, and it is not live');
   await battery.unmount();
   await status.unmount();
   await timer.unmount();

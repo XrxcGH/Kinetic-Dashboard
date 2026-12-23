@@ -38,7 +38,7 @@ npm run dev
 
 ### In a web browser
 
-Teams use the desktop app. Kinetic also has a browser version for people who work on its source code: run `npm run web` in the `app` folder, and open the address it prints. There is no website for it. A browser cannot read your project folder, use a USB cable, or build code, so **Code & Deploy**, **Code Editor**, and **Help** need the desktop app. Where these guides say "in a browser", they mean this version.
+Teams use the desktop app. Kinetic also has a browser version for people who work on its source code: run `npm run web` in the `app` folder, and open the address it prints. There is no website for it. Open it on the same computer: the robot refuses the page at any address other than `http://localhost` or `127.0.0.1`, such as from a tablet. A browser cannot read your project folder, use a USB cable, or build code, so **Code & Deploy**, **Code Editor**, and **Help** need the desktop app. Where these guides say "in a browser", they mean this version.
 
 ## 2. Put the Kinetic library in your robot code (once)
 

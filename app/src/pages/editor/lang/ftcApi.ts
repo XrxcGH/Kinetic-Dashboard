@@ -923,9 +923,18 @@ const KINETIC_TYPES: ApiType[] = [
     ]),
   },
   {
+    name: 'KineticDrive.Type', package: K, kind: 'enum',
+    doc: 'What a drive is: the app draws and checks four wheels as this drive.',
+    members: e('KineticDrive.Type', [
+      ['MECANUM', 'Four mecanum wheels.'], ['X_DRIVE', 'Four omni wheels at 45 degrees, one on each corner.'],
+      ['TANK', 'Left and right sides, with two or four motors.'], ['SWERVE', 'Four steered wheels.'],
+    ]),
+  },
+  {
     name: 'KineticDrive', package: K, kind: 'class',
     doc: 'Wheel powers, velocities, and drive commands for the Mecanum widget.',
     members: [
+      m('type(KineticDrive.Type type): KineticDrive', 'Declares what the drive is, so the app draws and checks it as that.'),
       m('wheels(double fl, double fr, double bl, double br): KineticDrive', 'Mecanum wheel powers.'),
       m('wheels(double left, double right): KineticDrive', 'Tank wheel powers.'),
       m('wheelVelocities(double fl, double fr, double bl, double br): KineticDrive', 'Mecanum wheel velocities.'),

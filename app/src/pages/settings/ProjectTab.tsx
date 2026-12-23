@@ -16,7 +16,7 @@ import { openTextFile, saveTextFile } from '../../lib/files';
 import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
 import {
-  SEASON_CHOICE_KEY, SEASON_NONE, checkSeasonImport, defaultPackId, isSeasonStale, loadImportedSeasons, refreshProjectSeason,
+  SEASON_CHOICE_KEY, SEASON_NONE, checkSeasonImport, defaultPackId, isSeasonStale, loadImportedSeasons, refreshProjectSeason, seasonGapText,
   removeImportedSeason, saveImportedSeason, scoreCalculatorUrl, seasonExportText, secondsLabel, setSeasonChoice, staleHint,
   todayIso, useActiveSeason, useSeason, useSeasonParams, type SeasonEntry,
 } from '../../lib/season';
@@ -405,6 +405,7 @@ function SeasonCard() {
 
   const today = todayIso();
   const pack = active.pack;
+  const gap = seasonGapText(active, today);
   const all: SeasonEntry[] = [...shipped, ...imported];
   const autoEntry = shipped.find((e) => e.id === defaultPackId(shipped, today));
   const activeEntry = pack ? all.find((e) => e.pack === pack) ?? null : null;
@@ -533,6 +534,7 @@ function SeasonCard() {
         </Callout>
       )}
       {active.choiceMissing && <Callout kind="warn">The pack you chose is no longer available, so Kinetic uses the automatic pack.</Callout>}
+      {gap && <Callout kind="warn">{gap}</Callout>}
       {pack ? (
         <>
           <p className="hint settings-note">

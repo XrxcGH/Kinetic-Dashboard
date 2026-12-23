@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { DeviceInfo, DeviceType } from '@shared/protocol';
 import { useNamesWithPrefix } from '../../robot/discover';
 import { connectionText } from '../../robot/deviceLinks';
+import { useOldSince } from '../../robot/selectors';
 import { groupHwNames, HW_PREFIX, sortProps } from '../../robot/hw';
 import { HwValue } from '../../widgets/special/HardwareMonitorWidget';
 import { Empty } from '../../components/panelKit';
@@ -13,6 +14,7 @@ import { DEVICE_TYPE_LABEL as TYPE_LABEL, DEVICE_TYPE_ORDER as TYPE_ORDER } from
 export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected: boolean }) {
   const hwNames = useNamesWithPrefix(HW_PREFIX);
   const hw = useMemo(() => groupHwNames(hwNames), [hwNames]);
+  const old = useOldSince(hwNames) != null;
   const byType = useMemo(() => {
     const m = new Map<DeviceType, DeviceInfo[]>();
     for (const d of devices) m.set(d.type, [...(m.get(d.type) ?? []), d]);
@@ -66,7 +68,7 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
                       </td>
                       {props.map((p) => (
                         <td key={p} style={{ textAlign: 'right' }}>
-                          {hw.get(d.name)?.includes(p) ? <HwValue name={`${HW_PREFIX}${d.name}/${p}`} /> : <span className="muted">·</span>}
+                          {hw.get(d.name)?.includes(p) ? <span className={old ? 'is-old' : undefined}><HwValue name={`${HW_PREFIX}${d.name}/${p}`} /></span> : <span className="muted">·</span>}
                         </td>
                       ))}
                     </tr>

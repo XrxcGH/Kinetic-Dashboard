@@ -37,6 +37,7 @@ test('the limits and the one wording table (Good, Getting low, Low: charge it; R
       low: '✕ Low: charge it (err)',
       load: '• Under load (off)',
       brownout: '✕ Possible brownout (err)',
+      old: '• Not live (off)',
     },
   );
   for (const v of Object.values(BATTERY_TEXT)) assert.doesNotMatch(v.word, /Replace/);

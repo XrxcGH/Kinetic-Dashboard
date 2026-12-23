@@ -154,9 +154,9 @@ test('the gauge value number and the dial labels never touch', () => {
         const geo = { cx, cy, lr: r - sw / 2 - 3 - tickLen - font * 0.95, start: START, sweep: SWEEP, font };
         const valueY = cy + r * 0.58;
         const ring = gaugeLabels(min, max, geo);
-        const natural = clamp(Math.min(r * 0.36, (r * 1.25) / (text.length * 0.6)), 11, 64);
-        const size = gaugeValueSize(ring, cx, valueY, text.length, natural, Math.max(11, natural * 0.5));
-        assert.ok(size >= Math.max(11, natural * 0.5) - 1e-9 && size <= natural + 1e-9);
+        const natural = clamp(Math.min(r * 0.36, (r * 1.25) / (text.length * 0.6)), 12, 64);
+        const size = gaugeValueSize(ring, cx, valueY, text.length, natural, Math.max(12, natural * 0.5));
+        assert.ok(size >= Math.max(12, natural * 0.5) - 1e-9 && size <= natural + 1e-9);
         const value = centeredTextBox(cx, valueY, text.length, size);
         const { placed, shown } = gaugeLabels(min, max, geo, [value]);
         for (const i of shown) assert.ok(boxesClear(placed[i].box, value, 4, 4), `label "${placed[i].text}" touches "${text}" (${min}..${max}, r ${r})`);
@@ -312,8 +312,8 @@ test('gaugeStatus: red before amber, with the words a screen reader hears', () =
 test('gaugeValueSize works with any number of labels (a nice scale)', () => {
   for (const r of [60, 90, 120]) {
     const ring = gaugeLabelsAt(niceTicks(0, 2800).majors, 0, 2800, dialGeo(r));
-    const natural = Math.min(64, Math.max(11, r * 0.36));
-    const size = gaugeValueSize(ring, 0, r * 0.58, 8, natural, Math.max(11, natural * 0.5));
-    assert.ok(size <= natural + 1e-9 && size >= Math.max(11, natural * 0.5) - 1e-9);
+    const natural = Math.min(64, Math.max(12, r * 0.36));
+    const size = gaugeValueSize(ring, 0, r * 0.58, 8, natural, Math.max(12, natural * 0.5));
+    assert.ok(size <= natural + 1e-9 && size >= Math.max(12, natural * 0.5) - 1e-9);
   }
 });

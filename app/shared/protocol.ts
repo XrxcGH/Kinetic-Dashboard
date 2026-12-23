@@ -987,6 +987,9 @@ export function isTopicRole(s: unknown): s is TopicRole {
 
 /** Which wheel a wheelPower / wheelVelocity topic is (meta.wheel). l / r = a two-sided (tank) drive. */
 export type WheelId = 'fl' | 'fr' | 'bl' | 'br' | 'l' | 'r';
+/** What a drive is (meta.driveType on the topics of Kinetic.drive, from KineticDrive.type).  Absent = not declared. */
+export const DRIVE_TYPES = ['mecanum', 'xDrive', 'tank', 'swerve'] as const;
+export type DriveType = (typeof DRIVE_TYPES)[number];
 /**
  * Which gain a 'gain' topic is (meta.gain): kP, kI, kD, kF from Kinetic.pidf; kS, kV, kA, kG from Kinetic.gains
  * (static, velocity, acceleration, gravity feedforward); kCos = the display name of kG for an arm (cosine gravity).
@@ -1051,7 +1054,7 @@ export type StatusLevel = 'ok' | 'info' | 'warn' | 'error';
  * The role-related meta keys (all optional; they live in TopicInfo.meta next to units/min/max/step/frame/robot).
  *   role: what the value means.  group: which instance it belongs to (the camera, mechanism, drive, or odometry name,
  *   e.g. "Limelight", "Shooter"); widgets with a prefix or instance setting match it case-insensitively.
- *   wheel / gain / relative: see WheelId, GainId, SpeedFrame.  label: short display name.  description: one sentence.
+ *   wheel / driveType / gain / relative: see WheelId, DriveType, GainId, SpeedFrame.  label: short display name.  description: one sentence.
  */
 export interface TopicRoleMeta {
   role?: string;
@@ -1063,6 +1066,8 @@ export interface TopicRoleMeta {
   max?: number;
   step?: number;
   wheel?: WheelId;
+  /** The app ignores a type it does not know. */
+  driveType?: DriveType | (string & {});
   gain?: GainId;
   relative?: SpeedFrame;
   mech?: MechMeta;

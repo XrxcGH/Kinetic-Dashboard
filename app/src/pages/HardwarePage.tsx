@@ -1,9 +1,12 @@
 // Hardware page: Robot health, the expected device names, wiring hints, the configured devices with live readings (and
 // Copy device report: plain text, nothing sent), the Device Tester, the Robot check, and the settings snapshot.
 import { useRobot } from '../robot/store';
+import { ANY_VALUES } from '../robot/contact';
+import { useOldSince } from '../robot/selectors';
 import { notify, notifyError } from '../components/toast';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch } from '../widgets/special/HardwareMonitorWidget';
+import { LastValues } from '../components/LastValues';
 import { HeadButton, PanelCard } from '../components/panelKit';
 import { HealthSection } from './hardware/HealthSection';
 import { WiringHints } from './hardware/WiringHints';
@@ -21,6 +24,7 @@ export default function HardwarePage() {
   const devices = devicesMsg?.devices ?? [];
   const monitorOn = useHwMonitor((s) => s.enabled);
   const connected = useRobot((s) => s.status === 'connected');
+  const oldAt = useOldSince([ANY_VALUES]);
   const copyReport = () => {
     const st = useRobot.getState();
     const readings: Record<string, unknown> = {};
@@ -43,6 +47,7 @@ export default function HardwarePage() {
     <div className="sp-page">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Hardware</h1>
+        <LastValues since={oldAt} />
         <span className="page-sub">{devicesMsg ? `Configuration "${devicesMsg.configName ?? '?'}": ${devices.length} device${devices.length === 1 ? '' : 's'}` : 'Not connected'}</span>
         <div className="toolbar">
           <HwMonitorSwitch />

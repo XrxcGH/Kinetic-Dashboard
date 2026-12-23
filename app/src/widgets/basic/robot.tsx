@@ -11,7 +11,10 @@ import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
+import { OPMODE } from '../../robot/contact';
+import { useLastOpMode } from '../../robot/lastOpMode';
 import { useNotResponding } from '../../robot/reach';
+import { useOldSince } from '../../robot/selectors';
 import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
 import { notifyOpModeFailed } from '../../robot/stopOpMode';
@@ -120,13 +123,18 @@ function TimerFace({ cls, phase, glyph, text, left, muted, bar: wantBar, label, 
 
 /**
  * The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`).  With
- * `cues` on (mode `robot` only), the endgame and end sounds play as the countdown reaches them.
+ * `cues` on (mode `robot` only), the endgame and end sounds play as the countdown reaches them.  While the robot is silent,
+ * and after the connection is lost, it holds the time of the last contact; the sounds still follow a silent robot's OpMode.
  */
 function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const timing = useSeasonTiming();
   const seasonEndgame = matchTimerEndgame(timing);
   const set = timerOverrides(config);
-  const state = useRobot((s) => s.opModeState);
+  const reported = useRobot((s) => s.opModeState);
+  const lastOp = useLastOpMode((s) => s.last);
+  const oldAt = useOldSince([OPMODE]);
+  const old = oldAt != null;
+  const state = reported ?? (old ? lastOp : null);
   const opModes = useRobot((s) => s.opModes);
   const [, tick] = useState(0);
   const flavor = useMemo(() => opModes.find((o) => o.name === state?.name)?.flavor, [opModes, state?.name]);
@@ -149,12 +157,13 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const total = known ?? 0;
   const endgameSec = set.endgameSec ?? seasonEndgame?.seconds;
   const endgameLabel = seasonEndgame?.label ?? 'Endgame';
-  const elapsed = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
+  const runS = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
+  const elapsed = running && old ? Math.max(0, runS - (performance.now() - oldAt) / 1000) : runS;
   const seconds = stopwatch ? elapsed : running ? Math.max(0, total - elapsed) : total;
   const over = !stopwatch && running && seconds <= 0;
   const last = !stopwatch && running && seconds <= 10;
   const endgame = !stopwatch && running && !auto && endgameSec != null && seconds <= endgameSec;
-  const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
+  const cls = old ? 'idle' : over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
   const cueTone = timing.cues.find((c) => c.style === 'endgame')?.tone;
   const cueSchedule = useMemo(
     () => timerCueSchedule({ auto, totalS: total, endgameS: endgameSec, endgameLabel, endgameTone: cueTone ? toneName(cueTone) : undefined }),
@@ -163,14 +172,14 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   // Live robot only: a replay or a log scrubbed past 0:00 never sounds.  A practice match plays its own sounds.
   const live = useRobot((s) => s.source === 'live');
   const practiceBusy = usePracticeClock((s) => s.clock.status === 'running' || s.flow.phase !== 'idle');
-  useTimerCues(!stopwatch && live && !!config.cues, running ? `${state!.name}:${state!.ts}` : null, elapsed, cueSchedule, practiceBusy);
+  useTimerCues(!stopwatch && live && !!config.cues, running && reported ? `${reported.name}:${reported.ts}` : null, runS, cueSchedule, practiceBusy);
 
   let phase: string;
-  if (!state) phase = 'OpMode unknown';
+  if (!reported) phase = 'OpMode unknown';
   else if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
   else if (!running && !inInit) phase = 'No OpMode';
   else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ` · ${endgameLabel}` : ''}`;
-  const glyph = over ? '■' : running ? '●' : inInit ? '◐' : '○';
+  const glyph = !reported ? '○' : over ? '■' : running ? '●' : inInit ? '◐' : '○';
 
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
@@ -182,7 +191,7 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
       glyph={glyph}
       text={`${m}:${String(s).padStart(2, '0')}`}
       left={left}
-      muted={!active}
+      muted={!active || old}
       bar={!stopwatch}
       label={!stopwatch && known == null ? phase : `${phase}, ${m} minutes ${s} seconds${stopwatch || !active ? '' : ' left'}`}
       width={width}
@@ -249,7 +258,7 @@ export const matchTimer: WidgetDefinition<TimerCfg> = {
   category: 'Robot',
   description:
     'Counts down the Autonomous or TeleOp period of the season rules (Settings > Project) from the moment the OpMode starts; turns amber in the endgame and red in the last 10 seconds. Practice match mode shows the whole practice match: AUTO, the transition, and TELEOP.',
-  icon: '⏱️',
+  icon: 'clock',
   bodyPadding: 8,
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 2, h: 2 },
@@ -622,7 +631,7 @@ export const opModeControl: WidgetDefinition<Record<string, never>> = {
   name: 'OpMode control',
   category: 'Robot',
   description: 'Choose an OpMode, then INIT, START, and STOP it from the laptop. The Driver Station stays the emergency stop.',
-  icon: '▶️',
+  icon: 'play',
   defaultSize: { w: 4, h: 3 },
   // Four cells wide: on the 48 and 56 px grids a 3-cell card leaves the OpMode list only a few px beside INIT and STOP.
   minSize: { w: 4, h: 2 },
@@ -665,7 +674,7 @@ export const telemetry: WidgetDefinition<{ fontSize?: number }> = {
   name: 'Telemetry',
   category: 'Robot',
   description: 'The Driver Station telemetry screen of the running OpMode, larger and easier to read.',
-  icon: '📡',
+  icon: 'terminal',
   bodyPadding: 0,
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 2 },
@@ -783,7 +792,7 @@ export const logWidget: WidgetDefinition<LogCfg> = {
   name: 'Log',
   category: 'Robot',
   description: 'Messages from the robot: Kinetic messages, telemetry.log() lines, and OpMode events.',
-  icon: '📜',
+  icon: 'file',
   bodyPadding: 0,
   defaultSize: { w: 6, h: 3 },
   minSize: { w: 3, h: 2 },
@@ -868,7 +877,7 @@ export const alerts: WidgetDefinition<Record<string, never>> = {
   name: 'Alerts',
   category: 'Robot',
   description: 'Notifications the robot sent with Kinetic.notify(...), kept until you dismiss them.',
-  icon: '🔔',
+  icon: 'bell',
   bodyPadding: 0,
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 3, h: 2 },

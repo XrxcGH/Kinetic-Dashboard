@@ -17,9 +17,9 @@ export const GRID_SIZE_KEY = 'gridSize';
 export const SHOW_GRID_KEY = 'showGrid';
 /**
  * boolean: every layout (the default tabs, and layouts from the robot or a file) is drawn at one scale, text included,
- * that fills the dashboard area without scrolling: larger or smaller, centered, with no floor (layoutGeometry.fitScale;
- * user 2026-12-18).  Off: the grid at its own size, which scrolls.  Only the view changes: the saved layout keeps its
- * cells.
+ * that fills the dashboard area, centered (user 2026-12-18), and scrolls down where that would make text too small
+ * (layoutGeometry.cardScale).  Off: the grid at its own size, which scrolls.  Only the view changes: the saved layout
+ * keeps its cells.
  */
 export const FIT_TO_WINDOW_KEY = 'fitToWindow';
 /** boolean: lock the layout, so widgets cannot be moved or resized (default false). */

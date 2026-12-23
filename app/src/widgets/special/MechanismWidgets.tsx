@@ -395,7 +395,7 @@ export const mechanismsWidget: WidgetDefinition<MechanismsConfig> = {
   name: 'Mechanisms',
   category: 'Robot',
   description: 'A dial for each mechanism the robot sends: its measured value, a notch at its target, and whether it is at the target.',
-  icon: '⚙️',
+  icon: 'gear',
   defaultSize: { w: 4, h: 4 },
   minSize: { w: 3, h: 3 },
   defaultConfig: (t) => {

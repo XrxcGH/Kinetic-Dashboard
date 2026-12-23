@@ -324,33 +324,33 @@ public class SimCameraTest {
     @Test
     public void theDemoRobotSeesItsAllianceTagsFromTheStart() {
         KineticSim sim = new KineticSim();
-        sim.setUpSimCamera();
+        sim.vision.setUpSimCamera();
         // the RED start pose: the camera looks backward (+y) at the RED cell's four tags
         double h = KineticSim.RED_START_H, camH = h + Math.toRadians(DemoConstants.Vision.CAMERA_YAW_DEG);
         double camX = KineticSim.RED_START_X + DemoConstants.Vision.CAMERA_FORWARD_IN * Math.cos(h);
         double camY = KineticSim.RED_START_Y + DemoConstants.Vision.CAMERA_FORWARD_IN * Math.sin(h);
-        sim.observeSimTags(camX, camY, camH);
-        assertEquals(4, sim.simVisibleCount);
+        sim.vision.observeSimTags(camX, camY, camH);
+        assertEquals(4, sim.vision.simVisibleCount);
         boolean[] seen = new boolean[4];
         double last = 0;
         for (int i = 0; i < 4; i++) {
-            SimCamera.Obs o = sim.simObs[sim.simVisible[i]];
+            SimCamera.Obs o = sim.vision.simObs[sim.vision.simVisible[i]];
             assertTrue(o.range >= last); // nearest first
             last = o.range;
             seen[o.id - 34] = true;
             assertTrue(o.incidenceDeg < SimCamera.MAX_INCIDENCE_DEG);
         }
         for (boolean s : seen) assertTrue(s);
-        assertNotNull(sim.simObsFor(36));
-        assertNull(sim.simObsFor(42));
+        assertNotNull(sim.vision.simObsFor(36));
+        assertNull(sim.vision.simObsFor(42));
         // looking the other way: nothing
-        sim.observeSimTags(camX, camY, camH + Math.PI);
-        assertEquals(0, sim.simVisibleCount);
+        sim.vision.observeSimTags(camX, camY, camH + Math.PI);
+        assertEquals(0, sim.vision.simVisibleCount);
         // BLUE: the far cell's tags 42 to 45
         sim.blue = true;
-        sim.observeSimTags(KineticSim.FIELD - camX, KineticSim.FIELD - camY, camH + Math.PI);
-        assertEquals(4, sim.simVisibleCount);
-        assertNotNull(sim.simObsFor(45));
+        sim.vision.observeSimTags(KineticSim.FIELD - camX, KineticSim.FIELD - camY, camH + Math.PI);
+        assertEquals(4, sim.vision.simVisibleCount);
+        assertNotNull(sim.vision.simObsFor(45));
     }
 
     // ------------------------------------------------------------------------ tag layouts and tag outlines
@@ -556,30 +556,30 @@ public class SimCameraTest {
     /** A sim with the simulated camera and decode.json's goal tags. */
     private static KineticSim decodeSim() {
         KineticSim sim = new KineticSim();
-        sim.setUpSimCamera();
-        sim.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
+        sim.vision.setUpSimCamera();
+        sim.vision.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
         return sim;
     }
 
     @Test
     public void aLayoutReplacesTheDemoTagsForBothAlliances() {
         KineticSim sim = decodeSim();
-        assertEquals(2, sim.simObs.length);
-        assertEquals(2, sim.simVisible.length);
-        assertTrue(sim.simTagsRed == sim.simTagsBlue);
-        SimCamera.Tag blueGoal = byId(sim.simLayoutTags, 20);
+        assertEquals(2, sim.vision.simObs.length);
+        assertEquals(2, sim.vision.simVisible.length);
+        assertTrue(sim.vision.simTagsRed == sim.vision.simTagsBlue);
+        SimCamera.Tag blueGoal = byId(sim.vision.simLayoutTags, 20);
         double[] cam = cameraFacing(blueGoal);
         for (boolean blue : new boolean[]{false, true}) {
             sim.blue = blue;
-            sim.observeSimTags(cam[0], cam[1], cam[2]);
-            assertEquals(1, sim.simVisibleCount);
-            assertEquals(20, sim.simObs[sim.simVisible[0]].id);
-            assertNull("no demo tag is left", sim.simObsFor(34));
+            sim.vision.observeSimTags(cam[0], cam[1], cam[2]);
+            assertEquals(1, sim.vision.simVisibleCount);
+            assertEquals(20, sim.vision.simObs[sim.vision.simVisible[0]].id);
+            assertNull("no demo tag is left", sim.vision.simObsFor(34));
         }
         // the outline in the fake stream's 320 x 240 frame: inside it, around the image center column
-        SimCamera.Obs o = sim.simObsFor(20);
+        SimCamera.Obs o = sim.vision.simObsFor(20);
         int[] xs = new int[4], ys = new int[4];
-        assertTrue(sim.simCamera.quadInFrame(o.corners, FakeCamera.W, FakeCamera.H, xs, ys));
+        assertTrue(sim.vision.simCamera.quadInFrame(o.corners, FakeCamera.W, FakeCamera.H, xs, ys));
         for (int k = 0; k < 4; k++) {
             assertTrue(xs[k] >= 0 && xs[k] <= FakeCamera.W && ys[k] >= 0 && ys[k] <= FakeCamera.H);
             assertEquals(o.corners[2 * k] / 2, xs[k], 0.5);
@@ -590,15 +590,15 @@ public class SimCameraTest {
         // a corner behind the camera: no outline
         double[] behind = o.corners.clone();
         behind[3] = Double.NaN;
-        assertFalse(sim.simCamera.quadInFrame(behind, FakeCamera.W, FakeCamera.H, xs, ys));
+        assertFalse(sim.vision.simCamera.quadInFrame(behind, FakeCamera.W, FakeCamera.H, xs, ys));
         // a quad entirely outside the frame (in front of the camera, but off to the side): no outline and no id
         double[] aside = o.corners.clone();
-        for (int k = 0; k < 4; k++) aside[2 * k] += 2 * sim.simCamera.widthPx;
-        assertFalse(sim.simCamera.quadInFrame(aside, FakeCamera.W, FakeCamera.H, xs, ys));
+        for (int k = 0; k < 4; k++) aside[2 * k] += 2 * sim.vision.simCamera.widthPx;
+        assertFalse(sim.vision.simCamera.quadInFrame(aside, FakeCamera.W, FakeCamera.H, xs, ys));
         // partly in the frame: still drawn (the frame clips it)
         double[] edge = o.corners.clone();
-        for (int k = 0; k < 4; k++) edge[2 * k] += sim.simCamera.widthPx / 2.0 + 1;
-        assertTrue(sim.simCamera.quadInFrame(edge, FakeCamera.W, FakeCamera.H, xs, ys));
+        for (int k = 0; k < 4; k++) edge[2 * k] += sim.vision.simCamera.widthPx / 2.0 + 1;
+        assertTrue(sim.vision.simCamera.quadInFrame(edge, FakeCamera.W, FakeCamera.H, xs, ys));
     }
 
     private static int countColor(BufferedImage img, int rgb) {
@@ -614,28 +614,29 @@ public class SimCameraTest {
     @Test
     public void theFakeStreamDrawsTheReportedTagsOutlines() {
         KineticSim sim = decodeSim();
-        SimCamera.Tag blueGoal = byId(sim.simLayoutTags, 20);
+        SimCamera.Tag blueGoal = byId(sim.vision.simLayoutTags, 20);
         double[] cam = cameraFacing(blueGoal);
-        sim.observeSimTags(cam[0], cam[1], cam[2]);
+        sim.vision.observeSimTags(cam[0], cam[1], cam[2]);
         FakeCamera fake = new FakeCamera(sim);
         int outline = FakeCamera.OUTLINE.getRGB() & 0xFFFFFF;
 
         // no tag reported: the frame has no outline (as before)
-        sim.llValid = false;
-        sim.llView = sim.limelightSnapshot(new int[0]);
+        sim.vision.llValid = false;
+        sim.vision.llView = sim.vision.limelightSnapshot(new int[0]);
         BufferedImage none = new BufferedImage(FakeCamera.W, FakeCamera.H, BufferedImage.TYPE_INT_RGB);
         fake.paint(none, "00:00:00.000");
         assertEquals(0, countColor(none, outline));
 
         // tag 20 reported: its outline is drawn around the projected quad, with a light center
-        sim.llValid = true;
-        sim.llView = sim.limelightSnapshot(new int[]{20});
-        assertNull("no robot pose before the first vision frame", sim.llView.robotPose);
+        sim.vision.llValid = true;
+        sim.vision.llView = sim.vision.limelightSnapshot(new int[]{20});
+        assertNull("no robot pose before the first vision frame", sim.vision.llView.robotPose);
         BufferedImage img = new BufferedImage(FakeCamera.W, FakeCamera.H, BufferedImage.TYPE_INT_RGB);
         fake.paint(img, "00:00:00.000");
         assertTrue(countColor(img, outline) > 20);
         int[] xs = new int[4], ys = new int[4];
-        assertTrue(sim.simCamera.quadInFrame(sim.simObsFor(20).corners, FakeCamera.W, FakeCamera.H, xs, ys));
+        assertTrue(sim.vision.simCamera.quadInFrame(sim.vision.simObsFor(20).corners, FakeCamera.W,
+                FakeCamera.H, xs, ys));
         int mx = (xs[0] + xs[1] + xs[2] + xs[3]) / 4, my = (ys[0] + ys[1] + ys[2] + ys[3]) / 4;
         assertEquals(235, (img.getRGB(mx, my) >> 16) & 0xFF);
         // every outline pixel is near the quad's edges (within the 2 px stroke)
@@ -657,7 +658,7 @@ public class SimCameraTest {
     /** A demo robot as KineticSim.run sets it up, with the simulated camera's gate on and decode.json's goal tags. */
     private static KineticSim decodeDemo() {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -666,20 +667,20 @@ public class SimCameraTest {
             s.crServos.put(c, new double[3]);
         }
         s.setUpRoleTopics();
-        s.simCameraGate = true;
-        s.setUpSimCamera();
-        s.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
+        s.vision.simCameraGate = true;
+        s.vision.setUpSimCamera();
+        s.vision.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
         return s;
     }
 
     @Test
     public void theSimPublishesDetectionsForTheLayoutsTagsInView() {
         KineticSim s = decodeDemo();
-        KineticSim.alliance();
+        SimRoute.alliance();
         TopicStore store = KineticCore.get().topics();
-        double[] cam = cameraFacing(byId(s.simLayoutTags, 24));
+        double[] cam = cameraFacing(byId(s.vision.simLayoutTags, 24));
         // the robot pose that puts the camera there (it looks backward from behind the robot's center)
-        double h = KineticSim.wrap(cam[2] - Math.toRadians(Vision.CAMERA_YAW_DEG));
+        double h = SimMath.wrap(cam[2] - Math.toRadians(Vision.CAMERA_YAW_DEG));
         s.poseX = cam[0] - Vision.CAMERA_FORWARD_IN * Math.cos(h) + Vision.CAMERA_LEFT_IN * Math.sin(h);
         s.poseY = cam[1] - Vision.CAMERA_FORWARD_IN * Math.sin(h) - Vision.CAMERA_LEFT_IN * Math.cos(h);
         s.heading = h;
@@ -689,19 +690,19 @@ public class SimCameraTest {
         assertEquals(24, ((double[]) store.get("Limelight/det/id").value())[0], 0);
         // the Limelight block's angles come from the layout tag: centered left to right
         assertEquals(0, (Double) store.get("Limelight/tx").value(), 1);
-        FakeLimelightApi.Snapshot view = s.llView;
+        FakeLimelightApi.Snapshot view = s.vision.llView;
         assertNotNull(view);
         assertTrue(view.valid);
         assertEquals(24, view.ids[0]);
         assertNotNull(view.tags[0]);
         // ta is the share of the image the layout tag covers, in percent
-        SimCamera.Obs seen = s.simObsFor(24);
+        SimCamera.Obs seen = s.vision.simObsFor(24);
         assertEquals(100 * seen.areaPx / (640.0 * 480), view.ta, 1e-9);
         assertEquals(view.ta, (Double) store.get("Limelight/ta").value(), 1e-9);
         // turned away: nothing in view, and the fake stream draws nothing
-        s.heading = KineticSim.wrap(h + Math.PI);
+        s.heading = SimMath.wrap(h + Math.PI);
         s.step(1);
         assertEquals(Boolean.FALSE, store.get("Limelight/valid").value());
-        assertFalse(s.llView.valid);
+        assertFalse(s.vision.llView.valid);
     }
 }

@@ -17,11 +17,11 @@ import static org.junit.Assert.assertEquals;
 public class SimTwinLinesTest {
     private static KineticSim tester() {
         KineticSim s = new KineticSim();
-        s.simHubs = new KineticSim.SimHubs(s, 2);
+        s.simHubs = new SimHubs(s, 2);
         for (String m : new String[]{Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) s.motors.put(m, new double[3]);
         s.active = KineticCore.DEVICE_TESTER_OPMODE;
         s.state = "RUNNING";
-        s.testerReset();
+        s.tester.reset();
         step(s, 1); // a first hub snapshot
         return s;
     }
@@ -32,7 +32,7 @@ public class SimTwinLinesTest {
             s.simTime += KineticSim.DT;
             Runnable r;
             while ((r = s.commands.poll()) != null) r.run();
-            s.applyTesterCommands(s.t());
+            s.tester.step(s.t());
             s.simHubs.tick(s.simTime, 12.6);
         }
     }
@@ -40,21 +40,21 @@ public class SimTwinLinesTest {
     @Test
     public void theLastLineNamesTheDeviceAndThenTheDeadManStop() throws Exception {
         KineticSim s = tester();
-        s.testerCommand(Hardware.INTAKE_MOTOR, "power", 1.5);
+        s.tester.command(Hardware.INTAKE_MOTOR, "power", 1.5);
         // the power sent stays within the output cap (0.6, the Kinetic default), as the robot's tester
-        assertEquals("the robot shows the clamped power", Hardware.INTAKE_MOTOR + ": power 0.600", s.testerLast);
-        s.testerCommand(Hardware.FLYWHEEL, "velocity", 1000);
-        assertEquals(Hardware.FLYWHEEL + ": velocity 1000 ticks/s", s.testerLast);
-        s.testerCommand(Hardware.FLYWHEEL, "velocity", 0);
+        assertEquals("the robot shows the clamped power", Hardware.INTAKE_MOTOR + ": power 0.600", s.tester.last);
+        s.tester.command(Hardware.FLYWHEEL, "velocity", 1000);
+        assertEquals(Hardware.FLYWHEEL + ": velocity 1000 ticks/s", s.tester.last);
+        s.tester.command(Hardware.FLYWHEEL, "velocity", 0);
         step(s, 1);
-        s.applyTesterCommands(s.t() + 1.2); // the tester's clock is the wall clock: no re-send for more than 1 s
+        s.tester.step(s.t() + 1.2); // the tester's clock is the wall clock: no re-send for more than 1 s
         assertEquals("only a device that was moving is named", "Dead-man stop: [" + Hardware.INTAKE_MOTOR + "]",
-                s.testerLast);
+                s.tester.last);
     }
 
     @Test
     public void theDriveTuningReadyLineMatchesTheRobot() {
-        KineticSim.DriveRig rig = new KineticSim.DriveRig(new DrivePlant.Truth(), null, 1, null, null);
+        DriveRig rig = new DriveRig(new DrivePlant.Truth(), null, 1, null, null);
         assertEquals("Ready (INIT): start a test on Kinetic's Drive Tuning page (4 mecanum motors, localizer pinpoint,"
                 + " IMU).", rig.telemetryLine(false));
         assertEquals("Ready (running): start a test on Kinetic's Drive Tuning page (4 mecanum motors, localizer"

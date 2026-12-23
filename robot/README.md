@@ -141,7 +141,7 @@ void setRobotSize(double widthIn, double lengthIn);  // both re-announce the Fie
 
 // Structured helpers (your names, Kinetic's roles): stage values, then send()
 KineticOdometry odometry(String name);   KineticVision vision(String name);
-KineticMechanism mechanism(String name); KineticDrive drive(String name);
+KineticMechanism mechanism(String name); KineticDrive drive(String name);  // .type(KineticDrive.Type.TANK) once
 
 // Inputs from the dashboard: the first call creates the writable topic; every call returns the current value
 double number(String name, double def);          // also toggle, text, chooser, and button

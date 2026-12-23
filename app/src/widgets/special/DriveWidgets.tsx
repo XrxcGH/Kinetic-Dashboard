@@ -3,12 +3,12 @@
 // vectors card), the odometry widget (pose readout,
 // distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { findTopicByRole, roleMetaOf, type TopicInfo } from '@shared/protocol';
+import { findTopicByRole, roleMetaOf, type DriveType, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
@@ -22,9 +22,9 @@ import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { askConfirm } from '../../components/Modal';
 import { ZERO_HERE_CONFIRM } from './fieldToolbar';
-import { builtInWheelTopics, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
+import { builtInWheelTopics, declaredDriveType, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
-import { WheelVectorsView } from './WheelVectorsWidget';
+import { DrivePicture, WheelVectorsView } from './WheelVectorsWidget';
 import '../../components/panelKit.css';
 import './mecanum.css';
 
@@ -36,7 +36,7 @@ export interface MecanumConfig {
   fr: string;
   bl: string;
   br: string;
-  /** The drive type the user chose for four wheels: the robot does not send it.  'other' = tank or swerve. */
+  /** The drive type the user chose for four wheels; auto = the type the robot code declares.  'other' = tank or swerve. */
   drive?: 'auto' | 'mecanum' | 'other';
 }
 
@@ -59,6 +59,8 @@ interface WheelTopics {
   hwCount: number;
   /** A two-sided (left and right) drive, by role or by motor names: the card draws it as Wheel vectors. */
   twoSided: boolean;
+  /** The type the robot code declares for these wheels. */
+  declared: DriveType | undefined;
 }
 
 /**
@@ -77,14 +79,15 @@ function useWheelTopics(config: MecanumConfig): WheelTopics {
     .filter(([, props]) => props.includes('power') || props.includes('velocity'))
     .map(([dev]) => dev)
     .sort();
+  const declaredFor = (t: Record<Wheel, string>) => declaredDriveType(allTopics, WHEELS.map((w) => t[w]));
   if (byRole?.kind === 'mecanum') {
     const present = { fl: true, fr: true, bl: true, br: true };
-    return { topics: byRole.topics, present, motors, hwCount: hw.length, twoSided: false };
+    return { topics: byRole.topics, present, motors, hwCount: hw.length, twoSided: false, declared: declaredFor(byRole.topics) };
   }
   const named: Record<Wheel, string> = { fl: config.fl, fr: config.fr, bl: config.bl, br: config.br };
   const topics = byRole?.kind === 'twoSided' ? named : hwWheelTopics(named, config.source, hw, groups);
   const present = { fl: hw.includes(topics.fl), fr: hw.includes(topics.fr), bl: hw.includes(topics.bl), br: hw.includes(topics.br) };
-  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' || (auto && !!hwSides(groups)) };
+  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' || (auto && !!hwSides(groups)), declared: declaredFor(topics) };
 }
 
 // expected sign of each wheel for each motion (standard mecanum, X roller pattern)
@@ -179,11 +182,14 @@ export function MecanumView({
   const scaleTo = config.source === 'velocity' ? Math.max(1, ...WHEELS.map((w) => Math.abs(vals[w] ?? 0))) : 1;
   const p = Object.fromEntries(WHEELS.map((w) => [w, (vals[w] ?? 0) / scaleTo])) as Record<Wheel, number>;
   // A tank or swerve drive: the wheels' values alone, since the mecanum sums and checks do not apply to it.
-  const plain = config.drive === 'other';
+  const type = config.drive && config.drive !== 'auto' ? config.drive : wheels.declared;
+  const plain = type === 'other' || type === 'tank' || type === 'swerve';
+  const plainName = type === 'tank' ? 'Tank drive' : type === 'swerve' ? 'Swerve drive' : 'Four-wheel drive';
+  const xDrive = type === 'xDrive';
   const a = analyzeMecanum(p);
   if (plain) a.flags = {};
   const flagged = WHEELS.filter((w) => a.flags[w]);
-  const assumed = config.drive !== 'mecanum';
+  const assumed = !type;
 
   const showTiles = !plain && (height == null || height >= 236) && (width == null || width >= MECANUM_TILES_MIN_W);
   const showStatus = height == null || height >= 168;
@@ -210,8 +216,12 @@ export function MecanumView({
   const tx = cw ? -Math.sin(th) : Math.sin(th);
   const ty = cw ? Math.cos(th) : -Math.cos(th);
 
+  // An X-drive's wheels and their arrows are turned 45 degrees, so its numbers sit further out.
+  const turned = (w: Wheel) => (xDrive ? `rotate(${45 * ROLLER[w]} ${WHEEL_POS[w][0]} ${WHEEL_POS[w][1]})` : undefined);
+  const textDx = xDrive ? 35 : 25;
+
   const label = known
-    ? `${plain ? 'Four-wheel drive' : `Mecanum drive, ${describeMotion(a)}`}. Wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], digits)}${a.flags[w] ? ` (${a.flags[w]})` : ''}`).join(', ')}.`
+    ? `${plain ? plainName : `${xDrive ? 'X-drive' : 'Mecanum drive'}, ${describeMotion(a)}`}. Wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], digits)}${a.flags[w] ? ` (${a.flags[w]})` : ''}`).join(', ')}.`
     : 'Mecanum drive: no wheel data yet.';
 
   // Why there is no picture yet (drawn over the faint robot outline).
@@ -262,7 +272,7 @@ export function MecanumView({
   return (
     <div className={`sp-col sp-fill ${state ? 'ws-host' : ''}`} style={{ gap: 8 }}>
       <div className={`sp-mec ws-host ${known ? '' : 'nodata'}`}>
-        <svg viewBox={showValues ? `0 0 ${VB_W} ${VB_H}` : `62 0 176 ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+        <DrivePicture vbX={showValues ? 0 : xDrive ? 54 : 62} vbW={showValues ? VB_W : xDrive ? 192 : 176} label={label}>
           <rect className="sp-mec-chassis" x={96} y={28} width={108} height={184} rx={22} />
           <line className="sp-mec-front" x1={128} y1={28} x2={172} y2={28} />
           {/* With no wheel data the drawing is a faint ghost under the state: no "Front" word to read at low contrast
@@ -276,10 +286,11 @@ export function MecanumView({
             const [x, y] = WHEEL_POS[w];
             const bad = !!a.flags[w];
             const r = ROLLER[w];
+            const [hw, hh] = xDrive ? [13, 24] : [17, 32];
             return (
               <g key={`w-${w}`}>
-                <rect className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 17} y={y - 32} width={34} height={64} rx={10} />
-                {!plain && [0, 16, 32].map((k) => (
+                <rect className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - hw} y={y - hh} width={2 * hw} height={2 * hh} rx={10} transform={turned(w)} />
+                {!plain && !xDrive && [0, 16, 32].map((k) => (
                   <line key={k} className="sp-mec-roller" x1={x - 9 * r} y1={y - 24 + k} x2={x + 9 * r} y2={y - 8 + k} />
                 ))}
               </g>
@@ -313,25 +324,25 @@ export function MecanumView({
             return (
               <g key={`a-${w}`}>
                 {known && Math.abs(len) > 2.5 && (
-                  <g className={`sp-mec-arrow ${bad ? 'bad' : ''}`}>
+                  <g className={`sp-mec-arrow ${bad ? 'bad' : ''}`} transform={turned(w)}>
                     <line x1={x} y1={y} x2={x} y2={y - len + s * hs} />
                     <polygon strokeWidth={2} strokeLinejoin="round" points={headPoints(x, y - len, 0, -s, hs, 9)} />
                   </g>
                 )}
                 {showValues && (
-                  <text className={`sp-mec-value ${bad ? 'bad' : ''}`} x={left ? x - 25 : x + 25} y={y + 6} textAnchor={left ? 'end' : 'start'}>
+                  <text className={`sp-mec-value ${bad ? 'bad' : ''}`} x={left ? x - textDx : x + textDx} y={y + 6} textAnchor={left ? 'end' : 'start'}>
                     {vals[w] == null ? '—' : vals[w]!.toFixed(digits)}
                   </text>
                 )}
                 {bad && (
-                  <text className="sp-mec-value bad" x={left ? x - 25 : x + 25} y={showValues ? y + 26 : y + 6} textAnchor={left ? 'end' : 'start'}>
+                  <text className="sp-mec-value bad" x={left ? x - textDx : x + textDx} y={y + 6} dy={showValues ? '1.2em' : undefined} textAnchor={left ? 'end' : 'start'}>
                     ✕
                   </text>
                 )}
               </g>
             );
           })}
-        </svg>
+        </DrivePicture>
         {state}
       </div>
       {showTiles && (
@@ -348,7 +359,7 @@ export function MecanumView({
       {showStatus &&
         known &&
         (plain ? (
-          <div className="sp-note">Each wheel's {config.source} only: this drive type has no check.</div>
+          <div className="sp-note">{type === 'other' ? `Each wheel's ${config.source} only: this drive type has no check.` : `${plainName}: each wheel's ${config.source} only, without a check.`}</div>
         ) : flagged.length ? (
           <div className="sp-warn err" role="alert">
             <span aria-hidden>✕</span>
@@ -390,7 +401,7 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
           ]}
         />
       </Row>
-      <Row label="Drive type" hint="The robot does not send this. Automatic reads four wheels as a mecanum drive. A tank or swerve drive shows each wheel's value without a direction or a check.">
+      <Row label="Drive type" hint="Automatic uses the type your robot code declares with Kinetic.drive(...).type(...). Without one, it reads four wheels as a mecanum drive. A tank or swerve drive shows each wheel's value without a direction or a check.">
         <select className="select" value={config.drive ?? 'auto'} onChange={(e) => setConfig({ drive: e.target.value as MecanumConfig['drive'] })} aria-label="Drive type">
           <option value="auto">Automatic</option>
           <option value="mecanum">Mecanum or X-drive</option>
@@ -421,7 +432,7 @@ export const mecanumWidget: WidgetDefinition<MecanumConfig> = {
   description: 'A robot outline with four wheel arrows sized by power or velocity, a bold chassis arrow, and a flag on a wheel that disagrees.',
   defaultSize: { w: 4, h: 5 },
   minSize: { w: 3, h: 3 },
-  icon: '🛞',
+  icon: 'wheel',
   defaultConfig: () => ({ ...MECANUM_DEFAULTS }),
   component: MecanumWidget,
   settings: MecanumSettings,
@@ -498,7 +509,8 @@ export function OdometryView({
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
   const dh = ref && h != null ? wrapDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
-  const checking = !!ref && moved != null && config.expectedIn > 0;
+  const old = useOldSince([topic]) != null;
+  const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
   // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
   // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
@@ -521,7 +533,7 @@ export function OdometryView({
           <Icon name="crosshair" size={14} /> Zero here
         </button>
       </div>
-      <div className="sp-stats sp-pose">
+      <div className={`sp-stats sp-pose ${old ? 'is-old' : ''}`}>
         <Stat label="X (in)" big>
           {fx(x)}
         </Stat>
@@ -532,7 +544,7 @@ export function OdometryView({
           {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
         </Stat>
       </div>
-      {!short && <div className="sp-stats dense">
+      {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}
@@ -606,7 +618,7 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   description: 'X, Y, and heading with distance moved since Zero here, path length, and speed (push 48 in, read about 48).',
   defaultSize: { w: 5, h: 6 },
   minSize: { w: 3, h: 3 },
-  icon: '📍',
+  icon: 'pin',
   defaultConfig: (topic) => ({ ...ODOMETRY_DEFAULTS, poseTopic: topic?.kind === 'pose' ? topic.name : '' }),
   fit: (t) => (t.kind === 'pose' ? 6 : 0),
   component: OdometryWidget,
@@ -777,7 +789,7 @@ export const robotSpeedWidget: WidgetDefinition<RobotSpeedConfig> = {
   name: 'Robot speed',
   category: 'Robot',
   description: 'How fast the robot drives and turns, from its velocities or worked out from its pose, on a dial with round numbers.',
-  icon: '💨',
+  icon: 'gauge',
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 3, h: 3 },
   // A card added with no topic finds its topic by role, like the default tabs' Speed card.

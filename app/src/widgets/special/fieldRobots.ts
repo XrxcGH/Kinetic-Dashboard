@@ -14,6 +14,7 @@ import { estimateErrorText, posePairError, samePose } from '../../field/poseStyl
 import { mixColor, tagGlyph } from '../../field/routeDraw';
 import { fmt1, footprintReach, fusedDecisionOf, poseSourceOf, type PoseSource } from '../../field/routePlan';
 import { getStartPose, getTrail, getTravel } from '../../robot/poseTrail';
+import { oldSince } from '../../robot/selectors';
 import { robotNowMs } from '../../robot/store';
 import { ghostReadoutText, ghostState, topicFrameOf } from './fieldConfig';
 import type { FieldFrame, Shown } from './fieldFrame';
@@ -23,7 +24,7 @@ import { fusedLabel, fusedMarker, fusedTraceSegments } from './fusedTrace';
 /** Pose source color cross-fade. */
 const FADE_MS = 200;
 
-/** Draws every pose with its trail. Returns the main robot as drawn (null without a pose) and its pose source. */
+/** Draws every pose with its trail, an old one as a gray outline. Returns the main robot as drawn (null without a pose) and its pose source. */
 export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSource; animating: boolean } {
   const { ctx, v, S, st, config: c, topics, colors, placer, small, state, dt, pair, mainPose, rs } = f;
   const { P, read, series } = colors;
@@ -31,10 +32,11 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
   let animating = false;
   let mainShown: Shown | null = null;
   let mainSource: PoseSource = 'unknown';
+  const old = oldSince(topics.poseTopics) != null;
   topics.poseTopics.forEach((name, i) => {
     const topic = st.topics[name];
     const frame = topicFrameOf(topic, c.frame);
-    const color = resolveColorWith(read, topic?.meta?.color, series[i % series.length]);
+    const color = old ? P.muted : resolveColorWith(read, topic?.meta?.color, series[i % series.length]);
     // the estimate of an actual pose is drawn see-through and dashed (poseStyle.ts)
     const estimate = pair?.estimate === name ? true : undefined;
     if (f.trailMs > 0) drawTrail(f, name, frame, color);
@@ -58,15 +60,15 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
     if (pair?.truth === name) {
       // the actual pose: the solid robot
       const named = c.showLabels && !(mainPose && samePose({ x: tx, y: ty, h: th }, mainPose));
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: named ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 95 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, label: named ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 95 });
       return;
     }
     if (i !== 0) {
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 90 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 90 });
       return;
     }
     mainShown = sh;
-    const main = drawMainRobot(f, name, pose, [tx, ty], sh, color, estimate);
+    const main = drawMainRobot(f, name, pose, [tx, ty], sh, color, estimate, old);
     mainSource = main.source;
     if (main.animating) animating = true;
   });
@@ -74,7 +76,7 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
 
   // the estimate's error against the actual pose, in the info box while the readout is not shown (its
   // status line has the error, and the canvas's accessible name always has it)
-  if (pair && f.poseLines) {
+  if (pair && f.poseLines && !old) {
     const err = posePairError(st.topics, st.values, pair.truth, pair.estimate, S, c.frame === 'auto' ? 'pedro' : c.frame);
     if (err) f.info.push({ text: estimateErrorText(err), color: P.text });
   }
@@ -138,9 +140,9 @@ function drawStartGhost(f: FieldFrame, name: string, frame: Frame) {
 
 /**
  * The main robot, eased to `sh` from its pose (value `pose`, at tx, ty), in the color of its pose source: a tag fix is green
- * and solid with a tag glyph, and odometry only is amber and dashed with an uncertainty ring.
+ * and solid with a tag glyph, and odometry only is amber and dashed with an uncertainty ring.  An `old` pose says no source.
  */
-function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [number, number], sh: Shown, color: string, estimate: true | undefined): { source: PoseSource; animating: boolean } {
+function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [number, number], sh: Shown, color: string, estimate: true | undefined, old: boolean): { source: PoseSource; animating: boolean } {
   const { ctx, v, S, w, st, config: c, topics, project, colors, placer, small, state, tNow, reduceMotion, chipFont, rs } = f;
   const { P, RC } = colors;
   const center = rs.center;
@@ -148,7 +150,7 @@ function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [n
   let animating = false;
   const ps = state.poseSource;
   const tags = c.poseSource === 'off' ? undefined : readTags(st, pose, c.tagsTopic, name);
-  const src = c.poseSource === 'off' ? 'unknown' : poseSourceOf(tags, fusedDecisionOf(st, name));
+  const src = c.poseSource === 'off' || old ? 'unknown' : poseSourceOf(tags, fusedDecisionOf(st, name));
   const robotNow = robotNowMs();
   const clock = robotNow > 0 ? 'robot' : 'local';
   const clk = robotNow > 0 ? robotNow : tNow;
@@ -224,6 +226,7 @@ function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [n
     center,
     dash: src === 'odometry' ? [6, 4] : undefined,
     fillAlpha: src === 'odometry' ? 0.12 : undefined,
+    ghost: old,
     estimate,
     label: c.showLabels ? kindLabel(name, topics, st, small) + (small ? '' : suffix) : undefined,
     placer,

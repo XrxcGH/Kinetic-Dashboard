@@ -17,6 +17,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { cardScale, fitScale, layoutExtents, reflowIntoCols } from '../src/dashboard/layoutGeometry.ts';
 import { gridHoles } from '../src/dashboard/layoutPack.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,7 +74,7 @@ async function bundle(name) {
       contents: [
         `export { makeDefaultLayout, layoutSignature, adaptLayoutToRobot, detectRobotFeatures, layoutFeatures, extraMechanismGroups } from ${layout};`,
         `export { useRobot } from ${JSON.stringify(slash(path.join(APP, 'src/robot/store.ts')))};`,
-        `export { getGridSize, setVisibleSize, useLayout, readLayoutAutoRecord, writeLayoutAutoRecord } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/layoutStore.ts')))};`,
+        `export { getGridSize, nudgeWidget, setVisibleSize, useLayout, readLayoutAutoRecord, writeLayoutAutoRecord } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/layoutStore.ts')))};`,
         `export { effectiveConfig } from ${JSON.stringify(slash(path.join(APP, 'src/dashboard/roleBind.ts')))};`,
       ].join('\n'),
       resolveDir: APP,
@@ -172,6 +173,74 @@ test('default tabs 2: the same layout at every window size, and every tab fills 
   }
   // 37 cards with the basic Tuning tab
   assert.equal(harness([], SIZES[0]).tabs.reduce((n, t) => n + t.widgets.length, 0), 37);
+});
+
+test('Fit to window: the scale, the smallest text, and what scrolls for the five default tabs at common window sizes', () => {
+  const layout = harness([], SIZES[1]);
+  const extents = layoutExtents(layout);
+  const rows = [];
+  for (const [sw, sh] of [[1000, 640], [1366, 768], [1920, 1080]]) {
+    for (const display of [1, 1.25, 1.5]) {
+      for (const ui of [1, 1.25]) {
+        // The window at this display scaling (never under its smallest size), and its CSS px at this UI scale.
+        const win = { w: Math.max(1000, sw / display) / ui, h: Math.max(640, sh / display) / ui };
+        const short = win.h <= 700;
+        const area = { w: win.w - (win.w < 1200 ? 64 : 224) - (short ? 18 : 22), h: win.h - (short ? 173 : 181) };
+        const scale = cardScale(extents, area, win, ui, 64, 10);
+        const cols = Math.floor((area.w / scale - 10) / 64 + 1e-6);
+        const down = layout.tabs.map((t) => {
+          const moved = reflowIntoCols(t.widgets, cols, true);
+          const cards = t.widgets.map((w) => moved.get(w.id) ?? w);
+          assert.ok(cards.every((c) => c.x + c.w <= cols), 'nothing past the right edge');
+          return (Math.max(...cards.map((c) => c.y + c.h)) * 64 + 10) * scale > area.h + 0.5;
+        });
+        const before = fitScale(extents, area, 64, 10) * ui;
+        const after = scale * ui;
+        assert.ok(12 * after >= 12 - 1e-9 && 11 * after >= 11 - 1e-9, 'values and notes');
+        rows.push([`${sw} x ${sh}, ${display * 100}%, UI ${ui * 100}`, +before.toFixed(3), +(11 * before).toFixed(1), +after.toFixed(3), +(11 * after).toFixed(1), down.filter(Boolean).length]);
+      }
+    }
+  }
+  // Scale and smallest text (px) without the lower limit, then with it, and how many of the tabs scroll.
+  assert.deepEqual(rows, [
+    ['1000 x 640, 100%, UI 100', 0.554, 6.1, 1, 11, 5],
+    ['1000 x 640, 100%, UI 125', 0.503, 5.5, 1.25, 13.8, 5],
+    ['1000 x 640, 125%, UI 100', 0.554, 6.1, 1, 11, 5],
+    ['1000 x 640, 125%, UI 125', 0.503, 5.5, 1.25, 13.8, 5],
+    ['1000 x 640, 150%, UI 100', 0.554, 6.1, 1, 11, 5],
+    ['1000 x 640, 150%, UI 125', 0.503, 5.5, 1.25, 13.8, 5],
+    ['1366 x 768, 100%, UI 100', 0.697, 7.7, 1, 11, 5],
+    ['1366 x 768, 100%, UI 125', 0.655, 7.2, 1.25, 13.8, 5],
+    ['1366 x 768, 125%, UI 100', 0.554, 6.1, 1, 11, 5],
+    ['1366 x 768, 125%, UI 125', 0.503, 5.5, 1.25, 13.8, 5],
+    ['1366 x 768, 150%, UI 100', 0.554, 6.1, 1, 11, 5],
+    ['1366 x 768, 150%, UI 125', 0.503, 5.5, 1.25, 13.8, 5],
+    ['1920 x 1080, 100%, UI 100', 1.067, 11.7, 1.067, 11.7, 0],
+    ['1920 x 1080, 100%, UI 125', 1.014, 11.2, 1.334, 14.7, 5],
+    ['1920 x 1080, 125%, UI 100', 0.811, 8.9, 1, 11, 5],
+    ['1920 x 1080, 125%, UI 125', 0.769, 8.5, 1.25, 13.8, 5],
+    ['1920 x 1080, 150%, UI 100', 0.64, 7, 1, 11, 5],
+    ['1920 x 1080, 150%, UI 125', 0.597, 6.6, 1.25, 13.8, 5],
+  ]);
+});
+
+test('keyboard moves in a small window work on the cards as shown, and save only the card that moved', () => {
+  const W = (id, x, y, w, h) => ({ id, type: 'graph', title: id, x, y, w, h, config: {} });
+  const saved = [W('a', 0, 0, 10, 4), W('b', 10, 0, 7, 4), W('c', 17, 0, 7, 4)];
+  const start = () => {
+    M.useLayout.setState({ name: 'Keys', layout: { version: 1, tabs: [{ id: 't', name: 'T', widgets: saved }] }, loaded: true, locked: false });
+    const moved = reflowIntoCols(saved, 17, true);
+    assert.deepEqual([...moved], [['c', { x: 0, y: 4, w: 7, h: 4 }]]);
+    return { widgets: saved.map((w) => ({ ...w, ...moved.get(w.id) })), cols: 17, settle: () => [] };
+  };
+  const places = () => M.useLayout.getState().layout.tabs[0].widgets.map((w) => [w.id, w.x, w.y]);
+  let view = start();
+  assert.equal(M.nudgeWidget('t', 'c', { dx: 1 }, undefined, view).ok, true);
+  assert.deepEqual(places(), [['a', 0, 0], ['b', 10, 0], ['c', 1, 4]], 'one step from where it is shown');
+  view = start();
+  assert.deepEqual(M.nudgeWidget('t', 'c', { dy: -1 }, undefined, view), { ok: false, reason: 'occupied' });
+  assert.deepEqual(M.nudgeWidget('t', 'b', { dx: 1 }, undefined, view), { ok: false, reason: 'edge' }, 'not past the columns in the window');
+  assert.deepEqual(places(), [['a', 0, 0], ['b', 10, 0], ['c', 17, 0]]);
 });
 
 test('default tabs 2: Tuning is one fixed arrangement, with the stated fallbacks (layout.json)', () => {
