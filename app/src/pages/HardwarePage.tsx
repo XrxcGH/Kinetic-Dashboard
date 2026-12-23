@@ -32,6 +32,7 @@ import { notify, notifyError } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
 import { checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDeviceNames } from '../robot/nameCheck';
 import { connectionText } from '../robot/deviceLinks';
+import { formatVolts } from '../robot/format';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { opModeStopReason, useOpModeActions } from '../components/OpModeRunner';
@@ -730,7 +731,7 @@ function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: 
   return (
     <div className="sp-dev-stats" role="group" aria-label={`${name} last run`}>
       {amps.length > 0 && <span>Last run: {amps.join(', ')}</span>}
-      {minV != null && <span>Lowest hub input {minV.toFixed(1)} V</span>}
+      {minV != null && <span>Lowest hub input {formatVolts(minV)}</span>}
     </div>
   );
 }
