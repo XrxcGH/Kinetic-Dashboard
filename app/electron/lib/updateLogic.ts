@@ -100,7 +100,8 @@ export class UpdateController {
     this.u = updater;
     this.o = opts;
     this.lastChecked = opts.lastChecked;
-    updater.autoInstallOnAppQuit = true;
+    // Closing Kinetic between matches must not start an installer: only "Restart and update" installs.
+    updater.autoInstallOnAppQuit = false;
     this.applyOptions(opts.autoDownload, opts.allowPrerelease);
     updater.on('checking-for-update', () => this.set({ kind: 'checking' }));
     updater.on('update-available', (info: UpdateInfoLike) => this.onAvailable(info));
@@ -121,7 +122,7 @@ export class UpdateController {
     });
     updater.on('update-downloaded', (info: UpdateInfoLike) => {
       const d = { version: info.version, notes: notesText(info.releaseNotes), date: info.releaseDate ?? null };
-      this.o.log('info', `Update ${d.version} downloaded; it installs on "Restart and update" or when Kinetic quits`);
+      this.o.log('info', `Update ${d.version} downloaded; it installs on "Restart and update"`);
       this.set({ kind: 'downloaded', ...d });
       this.o.onDownloaded?.(d);
     });
@@ -151,7 +152,7 @@ export class UpdateController {
 
   /**
    * Checks for an update.  manual = the user asked (errors are shown); otherwise errors are logged only.  Does
-   * nothing while a check or download runs, or when an update is already downloaded (it installs on quit).
+   * nothing while a check or download runs, or when an update is already downloaded.
    */
   async check(manual: boolean): Promise<UpdateStatus> {
     if (!this.o.supported) {
