@@ -712,6 +712,9 @@ export const useRobot = create<RobotStore>((set, get) => {
           const at = linkNow();
           const sample = linkStats.pong(msg.id, at);
           if (sample && clockOffset != null) pushSample(LINK_LATENCY_KEY, at.robot, sample.ms, false);
+          // A hello that was slow to arrive leaves the offset behind, and an idle robot sends few values.
+          const off = msg.ts - performance.now();
+          if (clockOffset != null && off > clockOffset) clockOffset = off;
         }
         break;
       }
@@ -1398,7 +1401,8 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     opMode(action, name, run) {
       const silent = get().notResponding;
-      const answer = get().request({ t: 'opmode', action, name, run }, 10000);
+      const sentTs = action === 'stop' || clockOffset == null ? undefined : robotNowMs();
+      const answer = get().request({ t: 'opmode', action, name, run, sentTs }, 10000);
       unansweredStart = action === 'stop' ? null : { answer, name };
       const settled = () => {
         if (unansweredStart?.answer === answer) unansweredStart = null;

@@ -1135,6 +1135,30 @@ test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO a
   }
 });
 
+// ------------------------------------------------------------------------------------------------ when an INIT or START was sent
+
+test('INIT and START say when they were sent on the robot clock, also after a slow hello; STOP does not', async () => {
+  const AHEAD = 500_000;
+  st().connect(HOST, 5810);
+  last().open(clock + AHEAD - 900); // the hello took 0.9 s
+  const got = robot.got.bind(robot);
+  robot.got = (sock, m) => (m.t === 'ping' ? sock.say({ t: 'pong', id: m.id, ts: clock + AHEAD }) : got(sock, m));
+  await run(1500);
+  for (const action of ['init', 'start', 'stop']) void st().opMode(action, 'Drive').catch(() => {});
+  const [init, start, stop] = sent('opmode');
+  between(init.sentTs, clock + AHEAD - 100, clock + AHEAD, 'INIT');
+  assert.equal(start.sentTs, init.sentTs);
+  assert.equal('sentTs' in stop, false);
+});
+
+test('an INIT before the robot clock is known carries no time', () => {
+  st().connect(HOST, 5810);
+  last().readyState = 1;
+  last().onopen();
+  void st().opMode('init', 'Drive').catch(() => {});
+  assert.equal('sentTs' in sent('opmode')[0], false);
+});
+
 // ------------------------------------------------------------------------------------------------ an INIT or START in the dead link
 
 const sent = (t) => last().sent.map((x) => x.m).filter((m) => m.t === t);

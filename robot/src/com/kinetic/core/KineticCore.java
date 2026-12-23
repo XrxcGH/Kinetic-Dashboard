@@ -218,6 +218,11 @@ public final class KineticCore {
     private volatile double opRunTs;
     /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
     private volatile String requestedInit;
+    /**
+     * An INIT or START this old is refused. A packet lost twice in a row is sent again within about 0.9 s, and the app's
+     * guess of this clock is behind by the link's delay, so a slow link that works stays below it.
+     */
+    private static final double LATE_MS = 1500;
     private volatile List<DeviceInfo> devices;
     private volatile String configName;
     /** The hardware map (or other configuration token) and device count the device list was last read for. */
@@ -2171,6 +2176,7 @@ public final class KineticCore {
                 for (OpModeInfo i : list) if (i.name.equals(name)) found = true;
                 if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
             }
+            refuseLate("INIT", m);
             logInternal("info", "Dashboard: INIT " + name);
             requestedInit = name;
             try {
@@ -2186,6 +2192,7 @@ public final class KineticCore {
             if (name != null && !name.isEmpty() && !name.equals(inInit)) {
                 throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
             }
+            refuseLate("START", m);
             logInternal("info", "Dashboard: START " + inInit);
             ctl.start();
         } else if ("stop".equals(action)) {
@@ -2202,6 +2209,19 @@ public final class KineticCore {
             throw new IllegalArgumentException("Unknown OpMode action '" + action + "'");
         }
         return null;
+    }
+
+    /**
+     * Refuses an INIT or START that waited in a paused connection: nobody expects the robot to move any more. {@code
+     * sentTs} is this clock ({@link #now()}) as the app knew it when it sent the command. The app's guess can only be
+     * behind by the network's delay, so a clock that restarted, or no time at all, never makes a command late.
+     */
+    private static void refuseLate(String what, Map<String, Object> m) {
+        Double sentTs = Json.num(m, "sentTs");
+        double late = sentTs == null ? 0 : now() - sentTs;
+        if (!(late > LATE_MS)) return;
+        throw new IllegalStateException(String.format(Locale.US,
+                "%s arrived %.1f s late, so the robot ignored it. Press INIT again.", what, late / 1000));
     }
 
     /**

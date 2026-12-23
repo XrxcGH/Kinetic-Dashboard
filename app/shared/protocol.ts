@@ -486,8 +486,10 @@ export interface OpModeRun { name: string; ts?: number }
 /**
  * `run` goes only with a STOP that nobody pressed.  The robot ignores that STOP when another run is certainly in INIT or
  * running, and answers ok with `data.otherRun` (its name).  An older library ignores `run` and stops what runs.
+ * `sentTs` goes only with INIT and START: the robot clock when the app sent it, absent when unknown.  The robot refuses
+ * one that arrives more than 1.5 s after that; an older library does not look at it.
  */
-export interface OpModeCmd { t: 'opmode'; action: 'init' | 'start' | 'stop'; name?: string; run?: OpModeRun; req?: number }
+export interface OpModeCmd { t: 'opmode'; action: 'init' | 'start' | 'stop'; name?: string; run?: OpModeRun; sentTs?: number; req?: number }
 
 export interface GamepadState {
   left_stick_x: number; left_stick_y: number; right_stick_x: number; right_stick_y: number; // -1..1, y DOWN positive like the SDK
