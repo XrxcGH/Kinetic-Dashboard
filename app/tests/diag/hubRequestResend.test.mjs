@@ -80,7 +80,7 @@ before(async () => {
   const out = path.join(tmp, 'bundle.cjs');
   await build({
     stdin: {
-      contents: [`export { useRobot } from ${src('src/robot/store.ts')};`, `export { useHwMonitor, SYNC_RETRY_MS } from ${src('src/robot/hw.ts')};`].join('\n'),
+      contents: [`export { useRobot } from ${src('src/robot/store.ts')};`, `export { useHwMonitor, REQUEST_LINGER_MS, SYNC_RETRY_MS } from ${src('src/robot/hw.ts')};`].join('\n'),
       resolveDir: APP,
       loader: 'ts',
       sourcefile: 'hubResend.entry.ts',
@@ -149,6 +149,7 @@ test('a hub request dropped while the window was hidden is sent again when it sh
 
     // the window is hidden: "off" goes out, and the robot applies it but its answer is lost (the request times out)
     void M.useHwMonitor.getState().request('hubsCard-1', null);
+    mock.timers.tick(M.REQUEST_LINGER_MS); // a removed request lingers
     await flush();
     assert.equal(monitorCmds(sock).length, 2);
     assert.equal(monitorCmds(sock)[1].enabled, false);
@@ -171,6 +172,7 @@ test('a hub request dropped while the window was hidden is sent again when it sh
     await flush();
     assert.equal(monitorCmds(sock).length, before);
     void M.useHwMonitor.getState().request('hubsCard-1', null);
+    mock.timers.tick(M.REQUEST_LINGER_MS); // a removed request lingers
     await flush();
     answer(sock);
     await flush();
@@ -197,9 +199,59 @@ test('a hub request that failed is retried a few seconds later without another c
     await flush();
     assert.equal(M.useHwMonitor.getState().sent?.enabled, true);
     void M.useHwMonitor.getState().request('hubHealthWidget-2', null);
+    mock.timers.tick(M.REQUEST_LINGER_MS); // a removed request lingers
     await flush();
     answer(sock);
     await flush();
+  } finally {
+    mock.timers.reset();
+    M.useRobot.getState().disconnect();
+  }
+});
+
+test('a removed request lingers 5 s: asking again in time sends nothing, else one "off" goes out', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const sock = await connect();
+    const request = (id, req) => void M.useHwMonitor.getState().request(id, req);
+    const hubs = { scope: 'hubs', hz: 1 };
+    request('hubsCard-9', hubs);
+    await flush();
+    answer(sock);
+    await flush();
+    assert.equal(monitorCmds(sock).length, 1);
+    // leave the page and come back, then hand over to another page's card: the robot hears nothing
+    request('hubsCard-9', null);
+    mock.timers.tick(M.REQUEST_LINGER_MS - 1);
+    request('hubsCard-9', hubs);
+    mock.timers.tick(M.REQUEST_LINGER_MS);
+    await flush();
+    assert.equal(monitorCmds(sock).length, 1, 'the same consumer again cancels its removal');
+    request('hubsCard-9', null);
+    request('hubHealthWidget-9', hubs);
+    mock.timers.tick(M.REQUEST_LINGER_MS);
+    await flush();
+    assert.equal(monitorCmds(sock).length, 1, 'another consumer took over');
+    assert.deepEqual(Object.keys(M.useHwMonitor.getState().requests), ['hubHealthWidget-9']);
+    // the last one leaves: off, once, after the linger
+    request('hubHealthWidget-9', null);
+    request('hubHealthWidget-9', null);
+    mock.timers.tick(M.REQUEST_LINGER_MS - 1);
+    await flush();
+    assert.equal(monitorCmds(sock).length, 1);
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(monitorCmds(sock).map((c) => c.enabled), [true, false]);
+    answer(sock);
+    await flush();
+    // a lingering request does not outlive the connection
+    request('hubsCard-9', hubs);
+    await flush();
+    answer(sock);
+    await flush();
+    request('hubsCard-9', null);
+    M.useRobot.getState().disconnect();
+    assert.deepEqual(Object.keys(M.useHwMonitor.getState().requests), []);
   } finally {
     mock.timers.reset();
     M.useRobot.getState().disconnect();

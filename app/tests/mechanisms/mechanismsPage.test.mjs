@@ -38,14 +38,14 @@ function navIcon(id) {
   return body.slice(from, next < 0 ? undefined : from + next).trim();
 }
 
-test('pages/index.ts lists Mechanisms right after Tunables, in Tune, always listed, with a hint', () => {
+test('pages/index.ts lists Mechanisms right after Tunables, in Robot, always listed, with a hint', () => {
   const pages = pageEntries();
   const at = pages.findIndex((p) => p.id === 'tunables');
   assert.ok(at >= 0, 'tunables is listed');
   const next = pages[at + 1];
   assert.equal(next?.id, 'mechanisms');
   assert.equal(next.label, 'Mechanisms');
-  assert.equal(next.section, 'Tune');
+  assert.equal(next.section, 'Robot');
   assert.equal(next.optional, false, 'the Mechanisms page is always listed');
   assert.match(next.chunk, /component:\s*MechanismsPage\b/);
   assert.match(next.chunk, /hint:\s*'[^']{20,}'/);
@@ -161,4 +161,13 @@ test('Devices number fields put back text they cannot use (gearing stays above 0
   assert.match(devices, /if \(required\) setText\(shown\)/);
   const gearing = devices.slice(devices.indexOf('label={`Gearing after the motor'), devices.indexOf('{lift && ('));
   assert.match(gearing, /positive\s+required/);
+});
+
+test('1.9.13: the project bar offers no Save while there is nothing to save, and says where mechanisms go', () => {
+  const page = read('pages/MechanismsPage.tsx');
+  assert.match(page, /const nothing = none && !dirty && !hasAny;/);
+  assert.match(page, /disabled=\{!!busy \|\| nothing \|\| \(!dirty && !none\)\}/);
+  assert.match(page, /title=\{nothing \? 'Nothing to save yet: add a mechanism first'/);
+  assert.match(page, /Mechanisms are saved in kinetic\.project\.json with your autos\./);
+  assert.match(page, /onClick=\{\(\) => navigate\('autobuilder'\)\}/);
 });

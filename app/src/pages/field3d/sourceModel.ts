@@ -28,27 +28,45 @@ export interface LinkLike {
   source: 'live' | 'replay';
   host: string;
   lastError?: string | null;
+  /** The hello's robot.sim: true for a simulator, false for a robot, absent until the hello arrives. */
+  sim?: boolean;
 }
 
 /**
- * The Robot chip: Connected or Connecting while the app's link goes to a robot address, Not found after a failed try
- * there, else Not connected.
+ * Where a live link goes: 'sim' or 'robot' once connected (by the hello's sim flag, on any host: a robot over USB is
+ * on localhost too), and by the address only while connecting (before the hello). null for no live link.
+ */
+function linkTarget(s: LinkLike): { to: 'sim' | 'robot'; connected: boolean } | null {
+  if (s.source !== 'live' || s.status === 'disconnected') return null;
+  const connected = s.status === 'connected' && s.sim !== undefined;
+  const to = connected ? (s.sim ? 'sim' : 'robot') : isLocalHost(s.host) ? 'sim' : 'robot';
+  return { to, connected };
+}
+
+/**
+ * The Robot chip: Connected or Connecting while the app's link goes to a robot, "Using the simulator" while it goes
+ * to a simulator, Not found after a failed try at a robot address, else Not connected.
  */
 export function robotChip(s: LinkLike): ChipState {
-  const robot = s.source === 'live' && !isLocalHost(s.host);
-  if (robot && s.status === 'connected') return { tone: 'on', word: 'Connected' };
-  if (robot && (s.status === 'connecting' || s.status === 'reconnecting')) return { tone: 'busy', word: 'Connecting' };
-  if (robot && s.lastError) return { tone: 'off', word: 'Not found' };
+  const t = linkTarget(s);
+  if (t?.to === 'robot') return t.connected ? { tone: 'on', word: 'Connected' } : { tone: 'busy', word: 'Connecting' };
+  if (t?.to === 'sim' && t.connected) return { tone: 'off', word: 'Using the simulator' };
+  if (!t && s.source === 'live' && !isLocalHost(s.host) && s.lastError) return { tone: 'off', word: 'Not found' };
   return { tone: 'off', word: 'Not connected' };
 }
 
-/** The Sim chip: Connected or Connecting to this laptop, else Found when a simulator answers, else Not found. */
+/** The Sim chip: Connected or Connecting to a simulator, else Found when one answers on this laptop, else Not found. */
 export function simChip(s: LinkLike, found: boolean | null): ChipState {
-  const local = s.source === 'live' && isLocalHost(s.host);
-  if (local && s.status === 'connected') return { tone: 'on', word: 'Connected' };
-  if (local && (s.status === 'connecting' || s.status === 'reconnecting')) return { tone: 'busy', word: 'Connecting' };
+  const t = linkTarget(s);
+  if (t?.to === 'sim') return t.connected ? { tone: 'on', word: 'Connected' } : { tone: 'busy', word: 'Connecting' };
   if (found) return { tone: 'found', word: 'Found' };
   return { tone: 'off', word: found === null ? 'Looking' : 'Not found' };
+}
+
+/** true while the app is connected to a simulator (the Robot chip then switches to the robot). */
+export function usingSim(s: LinkLike): boolean {
+  const t = linkTarget(s);
+  return !!t && t.to === 'sim' && t.connected;
 }
 
 /** The address the Robot chip connects to: the app's address when it is a robot's, else the last robot one, else the hub's. */

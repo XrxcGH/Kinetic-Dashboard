@@ -41,17 +41,17 @@ function navIcon(id) {
   return body.slice(from, next < 0 ? undefined : from + next).trim();
 }
 
-test('pages/index.ts lists 3D Field right after Drive Tuning, in Tune, always listed, with a hint', () => {
+test('pages/index.ts lists 3D Field right after the Auto Builder, in Autos & Field, always listed, with a hint', () => {
   const pages = pageEntries();
   const ids = pages.map((p) => p.id);
   // the pins of tests/nav.test.mjs and tests/drive/driveTuningPage.test.mjs still hold
   assert.equal(ids[ids.indexOf('autos') + 1], 'autobuilder');
-  assert.equal(ids[ids.indexOf('autobuilder') + 1], 'drivetuning');
-  const at = ids.indexOf('drivetuning');
+  assert.equal(ids[ids.indexOf('mechanisms') + 1], 'drivetuning');
+  const at = ids.indexOf('autobuilder');
   const next = pages[at + 1];
   assert.equal(next?.id, 'field3d');
   assert.equal(next.label, '3D Field');
-  assert.equal(next.section, 'Tune');
+  assert.equal(next.section, 'Autos & Field');
   assert.equal(next.optional, false, 'the 3D Field page is always listed');
   assert.match(next.chunk, /component:\s*Field3dPage\b/);
   assert.match(next.chunk, /hint:\s*'[^']{20,}'/);

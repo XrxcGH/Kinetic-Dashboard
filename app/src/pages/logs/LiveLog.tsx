@@ -7,6 +7,7 @@ import { saveTextFile, fileStamp } from '../../lib/files';
 import { Icon } from '../../components/icons';
 import { EmptyState, SearchInput } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE, useCompetitionOffKind } from '../../components/notConnected';
+import { DEFAULT_LEVELS, isDefaultLevels } from './logLevels';
 import { highlight, useStickToBottom } from './logView';
 import { PRODUCT } from '@shared/names';
 
@@ -73,7 +74,7 @@ function useThrottledLogs(paused: boolean): LogMsg[] {
 
 export function LiveLog() {
   const [paused, setPaused] = useState(false);
-  const [levels, setLevels] = useState<Set<LogLevel>>(() => new Set(LEVELS));
+  const [levels, setLevels] = useState<Set<LogLevel>>(() => new Set(DEFAULT_LEVELS));
   const [src, setSrc] = useState('');
   const [query, setQuery] = useState('');
   const logs = useThrottledLogs(paused);
@@ -103,8 +104,14 @@ export function LiveLog() {
     for (const m of logs) if (c[m.level] != null) c[m.level]++;
     return c;
   }, [logs]);
-  const filtersChanged = levels.size !== LEVELS.length || !!src || !!query.trim();
+  const filtersChanged = !isDefaultLevels(levels) || !!src || !!query.trim();
   const resetFilters = () => {
+    setLevels(new Set(DEFAULT_LEVELS));
+    setSrc('');
+    setQuery('');
+  };
+  /** The empty list's button: every level, Debug too (the default levels may be what hides the messages). */
+  const showAll = () => {
     setLevels(new Set(LEVELS));
     setSrc('');
     setQuery('');
@@ -135,7 +142,7 @@ export function LiveLog() {
           {LEVELS.map((l) => (
             <button
               key={l}
-              className={`lvl-toggle ${l} ${levels.has(l) ? 'on' : ''}`}
+              className={`lvl-toggle ${l} ${levels.has(l) ? 'on' : ''} ${levelCounts[l] ? '' : 'none'}`}
               onClick={() => toggleLevel(l)}
               aria-pressed={levels.has(l)}
               title={`${levels.has(l) ? 'Hide' : 'Show'} ${LEVEL_LABEL[l].toLowerCase()} messages`}
@@ -201,7 +208,7 @@ export function LiveLog() {
               icon="filter"
               title="No messages match the filters"
               actions={
-                <button className="btn small" onClick={resetFilters}>
+                <button className="btn small" onClick={showAll}>
                   Show all messages
                 </button>
               }

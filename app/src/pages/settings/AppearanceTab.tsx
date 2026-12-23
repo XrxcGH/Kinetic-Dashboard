@@ -75,6 +75,11 @@ function ModeCard() {
 }
 
 const PAGE_VIS: readonly PageVisibility[] = ['auto', 'show', 'hide'];
+/** What Automatic looks for, by optional page. */
+const VIS_HINT: Record<string, string> = {
+  shooter: 'Automatic lists it when the robot (or the last one) has a camera, vision topics, a shot table, or a flywheel.',
+  vision: 'Automatic lists it when the robot (or the last one) has a camera or vision topics, and until a robot has connected.',
+};
 const PAGE_VIS_LABEL: Record<PageVisibility, string> = { auto: 'Automatic', show: 'Always', hide: 'Never' };
 
 /** Automatic / Always / Never for a page that is listed in the menu only when the robot has what it needs. */
@@ -83,7 +88,7 @@ function PageVisibilityRow({ id, label }: { id: string; label: string }) {
   const set = (v: PageVisibility) => setPageVisibility(id, v);
   const labelId = `set-page-${id}-label`;
   return (
-    <Row label={`${label} page in the menu`} hint="Automatic lists it when the robot (or the last one) has a camera, vision topics, a shot table, or a flywheel." labelId={labelId} stack>
+    <Row label={`${label} page in the menu`} hint={VIS_HINT[id] ?? 'Automatic lists it when the robot (or the last one) has what it shows.'} labelId={labelId} stack>
       <div className="seg settings-seg" role="radiogroup" aria-labelledby={labelId} onKeyDown={(e) => rovingKeyDown(e, PAGE_VIS, vis, set)}>
         {PAGE_VIS.map((v, i) => (
           <button key={v} role="radio" aria-checked={vis === v} tabIndex={rovingTabIndex(PAGE_VIS, vis, i)} className={vis === v ? 'active' : ''} onClick={() => set(v)}>

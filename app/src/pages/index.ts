@@ -34,7 +34,7 @@ export interface PageDef {
   label: string;
   /** Text fallback for the nav icon; shell/NavIcons.tsx draws the real (SVG) icons by page id. */
   icon: string;
-  section: 'Robot' | 'Tune' | 'Code' | 'Help';
+  section: 'Drive' | 'Robot' | 'Autos & Field' | 'Code' | 'App';
   component: ComponentType;
   /** One-line description shown as the nav tooltip. */
   hint: string;
@@ -43,19 +43,20 @@ export interface PageDef {
 }
 
 export const pages: PageDef[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Robot', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
-  { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Robot', component: DriverPage, hint: 'Choose an OpMode, then INIT, START, and STOP it; see its telemetry and drive with a laptop gamepad' },
-  { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Robot', component: ControllersPage, hint: 'Test controllers and label what each button does' },
-  { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a Markdown checklist (docs/TEST_DAY.md) with live values and notes' },
-  { id: 'practice', label: 'Practice Match', icon: '⏱', section: 'Robot', component: PracticePage, hint: 'A solo practice match: the match clock, scoring from your season rules, ranking point progress, and an event list' },
+  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Drive', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
+  { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Drive', component: DriverPage, hint: 'Choose an OpMode, then INIT, START, and STOP it; see its telemetry and drive with a laptop gamepad' },
+  { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Drive', component: ControllersPage, hint: 'Test controllers and label what each button does' },
+  { id: 'practice', label: 'Practice Match', icon: '⏱', section: 'Drive', component: PracticePage, hint: 'A solo practice match: the match clock, scoring from your season rules, ranking point progress, and an event list' },
   { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Robot health (hubs and loop time), configured devices, name check, live readings, and the Device Tester' },
-  { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Tune', component: TunablesPage, hint: 'Try constants live, keep them on the robot, and write them back into your code' },
-  { id: 'mechanisms', label: 'Mechanisms', icon: '⇕', section: 'Tune', component: MechanismsPage, hint: 'Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step' },
+  { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a Markdown checklist (docs/TEST_DAY.md) with live values and notes' },
+  { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Robot', component: TunablesPage, hint: 'Try constants live, keep them on the robot, and write them back into your code' },
+  { id: 'mechanisms', label: 'Mechanisms', icon: '⇕', section: 'Robot', component: MechanismsPage, hint: 'Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step' },
+  { id: 'drivetuning', label: 'Drive Tuning', icon: '⇄', section: 'Robot', component: DriveTuningPage, hint: 'Measure your drivetrain and tune its constants step by step, for any drive library' },
   {
     id: 'shooter',
     label: 'Shooter & Vision',
     icon: '◎',
-    section: 'Tune',
+    section: 'Robot',
     component: ShooterPage,
     hint: 'Camera and aim readout, shot table, and flywheel tuning (listed when the robot has them)',
     optional: true,
@@ -64,21 +65,20 @@ export const pages: PageDef[] = [
     id: 'vision',
     label: 'Vision',
     icon: '◉',
-    section: 'Tune',
+    section: 'Robot',
     component: VisionPage,
     hint: 'Cameras, Limelight pipelines, detections, and vision health (listed when the robot has a camera or vision)',
     optional: true,
   },
-  { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Tune', component: AutosPage, hint: 'Pick a route, run the auto, and watch the robot on the field' },
-  { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Tune', component: AutoBuilderPage, hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' },
-  { id: 'drivetuning', label: 'Drive Tuning', icon: '⇄', section: 'Tune', component: DriveTuningPage, hint: 'Measure your drivetrain and tune its constants step by step, for any drive library' },
-  { id: 'field3d', label: '3D Field', icon: '◇', section: 'Tune', component: Field3dPage, hint: 'The robot, its routes, and the field in 3D, live or from a recording, with camera views and layers' },
+  { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Autos & Field', component: AutosPage, hint: 'Pick a route, run the auto, and watch the robot on the field' },
+  { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Autos & Field', component: AutoBuilderPage, hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' },
+  { id: 'field3d', label: '3D Field', icon: '◇', section: 'Autos & Field', component: Field3dPage, hint: 'The robot, its routes, and the field in 3D, live or from a recording, with camera views and layers' },
   { id: 'editor', label: 'Code Editor', icon: '⌨', section: 'Code', component: EditorPage, hint: 'Edit the project code in Kinetic: Java with suggestions and error checks, Markdown documents, and images' },
   { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The Robot Controller console, the web tools your robot code includes, and your editors' },
-  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
-  { id: 'docs', label: 'Help', icon: '?', section: 'Help', component: DocsPage, hint: 'How to use Kinetic' },
-  { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
+  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'App', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
+  { id: 'docs', label: 'Help', icon: '?', section: 'App', component: DocsPage, hint: 'How to use Kinetic' },
+  { id: 'settings', label: 'Settings', icon: '⚑', section: 'App', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
 ];
 
 // ------------------------------------------------------------------------------------------------ page visibility

@@ -27,7 +27,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 
-const { hasVisionRoleTopic, hasLimelight, hasDetectionTopics, visionPageRelevant, visionRelevance } = await import('../../src/pages/vision/visionSources.ts');
+const { hasVisionRoleTopic, hasLimelight, hasDetectionTopics, visionNow, visionPageRelevant, visionRelevance } = await import('../../src/pages/vision/visionSources.ts');
 const { VISION_ROLES } = await import('../../src/robot/roles.ts');
 
 const topic = (meta) => ({ type: 'number', ...(meta ? { meta } : {}) });
@@ -66,7 +66,12 @@ test('while the robot is off, the last robot on this laptop decides; with neithe
   assert.equal(visionRelevance(false, true), false, 'a live robot wins over the remembered one');
   assert.equal(visionRelevance(null, true), true);
   assert.equal(visionRelevance(null, false), false);
-  assert.equal(visionRelevance(null, null), false);
+  assert.equal(visionRelevance(null, null), true, 'unknown: listed, so the entry never appears late');
+  assert.equal(visionNow(false, true, 1, true), null, 'not connected');
+  assert.equal(visionNow(true, false, 0, false), null, 'the camera list has not answered yet');
+  assert.equal(visionNow(true, false, 0, true), false);
+  assert.equal(visionNow(true, true, 0, false), true);
+  assert.equal(visionNow(true, false, 1, false), true);
 });
 
 test('hasLimelight: a Limelight camera, Limelight/ topics, or a Limelight 3A in the configuration', () => {
@@ -141,7 +146,7 @@ test('pages/index.ts lists Vision right after Shooter & Vision: Tune, optional, 
   const v = pages[at + 1];
   assert.equal(v?.id, 'vision');
   assert.equal(v.label, 'Vision');
-  assert.equal(v.section, 'Tune');
+  assert.equal(v.section, 'Robot');
   assert.equal(v.optional, true);
   assert.match(v.chunk, /component:\s*VisionPage\b/);
   assert.match(v.chunk, /hint: 'Cameras, Limelight pipelines, detections, and vision health \(listed when the robot has a camera or vision\)'/);

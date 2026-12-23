@@ -306,6 +306,8 @@ Both draw the files as they are in the editor, unsaved changes included. The opt
 
 ## Run it on the robot
 
+For how autos, routes, and OpModes relate, see [How autos fit together](autos-field.md#how-autos-fit-together).
+
 Your robot code needs one small OpMode that tells Kinetic how to read the robot's position and how to drive, and registers your named commands. The [Robot API](robot-api.md#autos-from-the-auto-builder) has a complete example; `robot/examples/KineticAutoExample.java` is a copy-ready version for a mecanum robot with a goBILDA Pinpoint. The same section shows how to drive through Pedro Pathing, Road Runner, a tank drive (`KineticDrivetrains.tank`), or your own drive code.
 
 Then, on the robot:

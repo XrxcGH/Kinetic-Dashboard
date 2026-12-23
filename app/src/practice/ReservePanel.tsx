@@ -19,8 +19,7 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
       {reserve && (
         <div className="pm-reserve-block">
           <div className="pm-group-head">
-            <h2>{`${reserve.element} reserve`}</h2>
-            <span className="pm-rule mono">{reserve.rule}</span>
+            <h2 title={`Rule ${reserve.rule}`}>{`${reserve.element} reserve`}</h2>
           </div>
           <p className="pm-reserve-now">
             <span>
@@ -47,7 +46,7 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
               <Icon name="alert" size={14} /> {`More than allowed so far: ${reserve.risk}.`}
             </p>
           )}
-          {reserve.derived && <p className="pm-item-note">{`Derived from ${reserve.rule}: Kinetic’s reading of the manual, not a manual formula.`}</p>}
+          {reserve.derived && <p className="pm-item-note" title={`Derived from rule ${reserve.rule}`}>Kinetic’s reading of the manual, not a manual formula.</p>}
         </div>
       )}
       {assist && (

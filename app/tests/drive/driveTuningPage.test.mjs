@@ -291,15 +291,15 @@ test('leaving Drive Tuning asks only while a drive test runs', () => {
 
 // ------------------------------------------------------------------------------------------------ navigation wiring
 
-test('pages/index.ts lists Drive Tuning right after the Auto Builder, in Tune, always listed, with a hint', () => {
+test('pages/index.ts lists Drive Tuning right after Mechanisms, in Robot, always listed, with a hint', () => {
   const src = read('pages/index.ts');
   const body = src.slice(src.indexOf('export const pages'), src.indexOf('];', src.indexOf('export const pages')));
   const ids = [...body.matchAll(/\bid:\s*'([^']+)',\s*label:\s*'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(ids[ids.indexOf('autobuilder') + 1], 'drivetuning');
+  assert.equal(ids[ids.indexOf('mechanisms') + 1], 'drivetuning');
   assert.equal(ids.filter((id) => id === 'drivetuning').length, 1);
   const line = body.split('\n').find((l) => l.includes("id: 'drivetuning'"));
   assert.match(line, /label: 'Drive Tuning'/);
-  assert.match(line, /section: 'Tune'/);
+  assert.match(line, /section: 'Robot'/);
   assert.match(line, /component: DriveTuningPage\b/);
   assert.match(line, /hint: '[^']{20,}'/);
   assert.doesNotMatch(line, /optional:/);

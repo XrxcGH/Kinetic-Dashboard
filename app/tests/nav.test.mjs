@@ -26,15 +26,15 @@ function pageEntries() {
   });
 }
 
-test('pages/index.ts lists the Auto Builder directly after Autos & Field, both in Tune', () => {
+test('pages/index.ts lists the Auto Builder directly after Autos & Field, both in the Autos & Field group', () => {
   const pages = pageEntries();
   const at = pages.findIndex((p) => p.id === 'autos');
   assert.ok(at >= 0, 'autos is listed');
   const next = pages[at + 1];
   assert.equal(next?.id, 'autobuilder');
   assert.equal(next.label, 'Auto Builder');
-  assert.equal(pages[at].section, 'Tune');
-  assert.equal(next.section, 'Tune');
+  assert.equal(pages[at].section, 'Autos & Field');
+  assert.equal(next.section, 'Autos & Field');
   assert.equal(next.optional, false, 'the Auto Builder is always listed');
   assert.match(next.chunk, /component:\s*AutoBuilderPage\b/);
   assert.match(read('pages/index.ts'), /import AutoBuilderPage from '\.\.\/autobuilder\/AutoBuilderPage';/);
@@ -66,4 +66,19 @@ test('NAV_ICONS has an Auto Builder icon, different from the Autos & Field icon'
   assert.ok(ab, `${file}: NAV_ICONS has an autobuilder key`);
   assert.match(ab, /<path\b/, 'the icon draws a path');
   assert.notEqual(ab, icon('autos'), 'it differs from the Autos & Field icon');
+});
+
+test('the side menu groups (1.9.13): each page in its group, and each group in one run', () => {
+  const groups = [];
+  for (const p of pageEntries()) {
+    if (groups.at(-1)?.[0] !== p.section) groups.push([p.section, []]);
+    groups.at(-1)[1].push(p.id);
+  }
+  assert.deepEqual(groups, [
+    ['Drive', ['dashboard', 'driver', 'controllers', 'practice']],
+    ['Robot', ['hardware', 'testday', 'tunables', 'mechanisms', 'drivetuning', 'shooter', 'vision']],
+    ['Autos & Field', ['autos', 'autobuilder', 'field3d']],
+    ['Code', ['editor', 'code', 'integrations']],
+    ['App', ['logs', 'docs', 'settings']],
+  ]);
 });
