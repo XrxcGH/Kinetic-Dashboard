@@ -169,6 +169,7 @@ test('K43: a PID tuner with nothing chosen reads the only mechanism, and never g
   assert.equal(pidAutoGroup({}, none), '');
   assert.equal(pidAutoGroup(ARM, { ...none, measTopic: 'Drive/speed' }), '', 'a chosen topic wins');
   assert.equal(pidAutoGroup(ARM, { ...none, group: 'Lift' }), '', 'a chosen mechanism wins');
+  assert.equal(pidAutoGroup(ARM, { ...none, gainIds: ['Drive/kP'] }), '', 'gains picked by hand are never paired with it');
 
   const layout = at(SIZE, live(ARM), () => M.makeDefaultLayout(undefined, { name: 'k43' }));
   const tuner = layout.tabs.find((t) => t.name === 'Tuning').widgets[0];

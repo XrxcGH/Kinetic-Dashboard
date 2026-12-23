@@ -112,10 +112,12 @@ export function responseGroups(topics: TopicMap): string[] {
 }
 
 /**
- * The mechanism a PID tuner with nothing chosen (no mechanism and no topics) reads: the robot's only response group.
+ * The mechanism a PID tuner with nothing chosen (no mechanism, topics, or gains) reads: the robot's only response group.
  * '' with a choice, with none, or with several, where picking one would be a guess.
  */
-export function pidAutoGroup(topics: TopicMap, config: { group?: string; setpointTopic?: string; measTopic?: string; outputTopic?: string }): string {
+export function pidAutoGroup(topics: TopicMap, config: { group?: string; setpointTopic?: string; measTopic?: string; outputTopic?: string; gainIds?: readonly string[] | null }): string {
+  // Gains picked by hand may belong to another mechanism.
+  if (config.gainIds?.length) return '';
   if ([config.group, config.setpointTopic, config.measTopic, config.outputTopic].some((v) => (v ?? '').trim())) return '';
   const groups = responseGroups(topics);
   return groups.length === 1 ? groups[0] : '';
