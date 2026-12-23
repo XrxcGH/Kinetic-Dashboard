@@ -23,6 +23,8 @@ import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { claimAutoStop, isCurrentOpModeState } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
+import { opModeButtonTitles } from '../robot/opMode';
+import { useCompetitionOffKind } from './notConnected';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
@@ -201,6 +203,8 @@ export function OpModeRunner({
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const [selected, setSelected] = usePersistentState<string>(storageKey, '');
   // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
   const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
@@ -477,6 +481,14 @@ export function OpModeRunner({
   const transitionId = useId();
   const selTransition = autoTransitionOf(selInfo);
   const initSel = active?.state === 'INIT' && active.name === sel;
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: active?.state ?? 'STOPPED',
+    selected: sel || null,
+    inInit: initSel ? sel : null,
+  });
 
   const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
 
@@ -533,13 +545,13 @@ export function OpModeRunner({
       <div className="sp-runner-step">
         <span className="sp-step-num">Step 2 · INIT, then START</span>
         <div className="sp-steps" role="group" aria-label="OpMode controls">
-          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={sel ? `Initialize ${sel}` : 'Choose an OpMode first'}>
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={initSel ? `Start ${sel}` : 'INIT an OpMode first'}>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
-          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active || !!busy} onClick={() => act('stop')} title="Stop the OpMode now">
+          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
@@ -574,7 +586,7 @@ export function OpModeRunner({
                   disabled={!initSel || !connected || !!busy || !!timed || !practiced}
                   onKeyDown={(e) => (lastKey.current = e.key)}
                   onClick={(e) => startTimed(sel, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-                  title={!practiced ? 'Practice stopping once first' : initSel ? `Start ${sel} after a ${TIMED_START_S} second countdown` : 'INIT an OpMode first'}
+                  title={!practiced ? 'Practice stopping once first' : initSel && connected ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
                 >
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>
@@ -624,10 +636,21 @@ export function OpModeRunner({
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
   const state = useRobot((s) => s.opModeState);
+  const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: mine && state ? state.state : 'STOPPED',
+    selected: name,
+    inInit: mine ? name : null,
+  });
   return (
     <div className="sp-strip" style={{ gap: 8 }} role="group" aria-label={`Run ${name}`}>
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
@@ -635,13 +658,13 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       </span>
       {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={`Initialize ${name}`}>
+        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
         </button>
-        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

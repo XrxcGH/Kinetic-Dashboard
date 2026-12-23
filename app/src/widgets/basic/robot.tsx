@@ -10,7 +10,8 @@ import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
-import { isIdleOpMode } from '../../robot/opMode';
+import { isIdleOpMode, matchTimerTotal, opModeButtonTitles } from '../../robot/opMode';
+import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
 import { notify, notifyError } from '../../components/toast';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
@@ -28,6 +29,8 @@ import { Check, Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clam
 interface TimerCfg {
   /** `robot`: counts down the running OpMode's period; `stopwatch`: counts up; `practice`: the practice match clock. */
   mode: 'robot' | 'stopwatch' | 'practice';
+  /** Mode `robot`: the period whose length shows while no OpMode runs.  Unset: 0:00. */
+  period?: 'auto' | 'teleop';
   autoSec?: number;
   teleopSec?: number;
   endgameSec?: number;
@@ -58,7 +61,7 @@ function MatchTimer(props: WidgetProps<TimerCfg>) {
 }
 
 /** The phase pill, the digits, and the time-left bar that every timer mode draws. */
-function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, height }: {
+function TimerFace({ cls, phase, glyph, text, left, muted, bar: wantBar, label, width, height }: {
   cls: string;
   /** The pill text: the phase in words (the state is never color alone). */
   phase: string;
@@ -67,6 +70,8 @@ function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, 
   text: string;
   /** Share of the time left, 0..1 (the bar). */
   left: number;
+  /** Nothing runs: the digits are a placeholder, so they are muted. */
+  muted?: boolean;
   /** Draw the bar (when the card is tall enough). */
   bar: boolean;
   /** The screen reader text. */
@@ -95,7 +100,7 @@ function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, 
           </span>
         </span>
       )}
-      <span className="bw-timer-time" style={{ fontSize: font }} aria-hidden>
+      <span className="bw-timer-time" style={{ fontSize: font, color: muted ? 'var(--muted)' : undefined }} aria-hidden>
         {[...text].map((ch, i) => (
           <span key={i} className={ch === ':' ? 'colon' : 'digit'}>
             {ch}
@@ -133,8 +138,13 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   }, [running]);
 
   const stopwatch = config.mode === 'stopwatch';
-  const auto = flavor === 'AUTONOMOUS';
-  const total = Math.max(0, auto ? set.autoSec ?? timing.autoS : set.teleopSec ?? timing.teleopS);
+  const active = running || inInit;
+  const auto = active && flavor === 'AUTONOMOUS';
+  const known = matchTimerTotal(active ? (auto ? 'auto' : 'teleop') : null, config.period, {
+    auto: set.autoSec ?? timing.autoS,
+    teleop: set.teleopSec ?? timing.teleopS,
+  });
+  const total = known ?? 0;
   const endgameSec = set.endgameSec ?? seasonEndgame?.seconds;
   const endgameLabel = seasonEndgame?.label ?? 'Endgame';
   const elapsed = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
@@ -169,8 +179,9 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
       glyph={glyph}
       text={`${m}:${String(s).padStart(2, '0')}`}
       left={left}
+      muted={!active}
       bar={!stopwatch}
-      label={`${phase}, ${m} minutes ${s} seconds${stopwatch ? '' : ' left'}`}
+      label={!stopwatch && known == null ? phase : `${phase}, ${m} minutes ${s} seconds${stopwatch || !active ? '' : ' left'}`}
       width={width}
       height={height}
     />
@@ -298,6 +309,18 @@ function MatchTimerSettings({ config, setConfig }: { config: TimerCfg; setConfig
           <span className="hint bw-field-hint">Leave a number empty to follow the season rules in Settings &gt; Project.</span>
           {mode === 'robot' && (
             <>
+              <Field label="Period while no OpMode runs" group>
+                <Seg
+                  label="Period while no OpMode runs"
+                  value={config.period ?? 'none'}
+                  options={[
+                    { value: 'none', label: 'None' },
+                    { value: 'auto', label: 'Autonomous' },
+                    { value: 'teleop', label: 'TeleOp' },
+                  ]}
+                  onChange={(p) => setConfig({ period: p === 'auto' || p === 'teleop' ? p : undefined })}
+                />
+              </Field>
               <Check checked={!!config.cues} onChange={(cues) => setConfig({ cues: cues || undefined })}>
                 Play the endgame and end sounds
               </Check>
@@ -341,6 +364,8 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
@@ -374,6 +399,15 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
 
   const isRunning = active?.state === 'RUNNING';
   const isInit = !!active && !isRunning;
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: active?.state ?? 'STOPPED',
+    selected: choice || null,
+    inInit: active?.name ?? null,
+    initOnce: true,
+  });
   const hint = !connected
     ? 'Connect to the robot to run OpModes.'
     : isRunning
@@ -458,7 +492,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
       className={`btn primary bw-op op-keep ${busy === 'init' ? 'busy' : ''}`}
       disabled={!connected || !choice || !!active}
       onClick={() => run('init')}
-      title={!connected ? 'Connect to the robot first' : active ? 'Already initialized' : choice ? `Initialize ${choice}` : 'Choose an OpMode first'}
+      title={titles.init}
     >
       {step(2)}
       INIT
@@ -470,7 +504,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
       className={`btn go bw-op op-keep ${busy === 'start' ? 'busy' : ''}`}
       disabled={!isInit}
       onClick={() => run('start')}
-      title={!connected ? 'Connect to the robot first' : isInit ? 'Start the OpMode' : isRunning ? 'Already running' : 'Press INIT first'}
+      title={titles.start}
     >
       {step(3)}
       <span className="bw-op-glyph" aria-hidden>
@@ -783,7 +817,7 @@ function Alerts({ id }: WidgetProps<Record<string, never>>) {
   };
   if (alerts.length === 0)
     return live ? (
-      <WidgetState kind="clear" title="All clear" hint="Kinetic.notify(...) messages stay here until you dismiss them." />
+      <WidgetState kind="clear" title="All clear" hint="Alerts from the robot stay here until you dismiss them." />
     ) : (
       <WidgetState kind="offline" hint="Connect to the robot to see its alerts." />
     );

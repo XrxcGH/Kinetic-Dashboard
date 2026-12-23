@@ -252,9 +252,14 @@ test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/power
     const c = slotDef(id).config;
     assert.equal(c.warnBelow, BATTERY_WARN_V, id);
     assert.equal(c.errBelow, BATTERY_LOW_V, id);
-    assert.equal(c.min, 4, id);
-    assert.equal(c.max, 13, id);
+    assert.equal(c.min, undefined, `${id}: the widget's own scale`);
+    assert.equal(c.max, undefined, id);
   }
+});
+
+test('data: the match timers show their own period while nothing runs', () => {
+  assert.equal(slotDef('auto.timer').config?.period, 'auto');
+  assert.equal(slotDef('teleop.timer').config?.period, 'teleop');
 });
 
 test("data: the default tabs' Field cards keep their tools in run mode (1.9.1 audit B1: Always)", () => {

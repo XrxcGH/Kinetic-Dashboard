@@ -19,6 +19,7 @@ import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type C
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
+import { opModeButtonTitles } from '../robot/opMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
@@ -124,6 +125,14 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const selectedInfo = opModes.find((o) => o.name === selected);
   const canInit = connected && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
   const canStart = connected && controlOn !== false && state === 'INIT';
+  const titles = opModeButtonTitles({
+    connected,
+    competition: !!competition,
+    controlOn,
+    state,
+    selected: selectedInfo?.name ?? null,
+    inInit: active,
+  });
 
   const why = !connected
     ? competition === 'local'
@@ -256,11 +265,11 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
           <div className="ds-actions">
             <button
-              className={`btn ds-btn ds-btn-init ${state === 'INIT' ? 'warn' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
+              className={`btn ds-btn ds-btn-init ${state === 'INIT' ? '' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
               disabled={!canInit}
               aria-busy={busy === 'init'}
               onClick={() => doInit()}
-              title={selected ? `Initialize ${selected}` : 'Choose an OpMode first'}
+              title={titles.init}
             >
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
@@ -271,7 +280,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
               disabled={!canStart}
               aria-busy={busy === 'start'}
               onClick={doStart}
-              title={canStart ? `Start ${active ?? selected}` : 'INIT an OpMode first'}
+              title={titles.start}
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
@@ -379,7 +388,7 @@ const RunStatus = memo(function RunStatus({
         <div className="ds-status-right">
           <div className="label">{clockLabel}</div>
           <div className={`ds-clock num-big ${low ? 'low' : ''} ${connected && state !== 'STOPPED' ? 'live' : ''}`}>
-            {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '–:––'}
+            {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '0:00'}
           </div>
         </div>
       </div>
