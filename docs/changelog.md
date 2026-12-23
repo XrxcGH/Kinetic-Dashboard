@@ -12,6 +12,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Connection**: after 8 s of **Connecting**, the connection bar and the pages say that Kinetic can't reach the robot and what to check. It keeps trying until you press **Stop trying**.
 - **Dashboard**: after the connection is lost, or while the robot is not responding, a card that still shows a value turns gray with a dashed edge and says how old the value is, such as **Last value, 0:20 ago**.
 - **Dashboard**: **Auto tabs** stay on the current tab when the connection drops during an OpMode, so the last values stay in view. They switched to **Setup**.
+- **App**: if Kinetic's page stops unexpectedly, it reloads by itself and reconnects, and the reason goes to `logs/app.log` in the Kinetic data folder. The window stayed open without working.
 - **Tunables**: **Live gains from robot code** shows each gain's **Started at** value and a **Modified** mark, and **Revert** (also in **Revert all**) puts back the value the gain had when Kinetic connected.
 - **Field card**: one status line under the field, with **Details** for the rest, and the tools behind an **Edit** button. A card saved in an earlier version keeps its **Tools** setting.
 - **Autos & Field**: the field turns to the alliance chosen in the connection bar until you pick a view, its pose readout shows the robot the field draws, in the field's frame, and **How autos fit together** opens the guide from here and from **Auto Builder**.

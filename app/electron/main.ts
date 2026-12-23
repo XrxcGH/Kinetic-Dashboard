@@ -6,6 +6,7 @@ import { registerIpc } from './ipc';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
+import { logLine, recoverPage } from './lib/pageRecovery';
 import { removeTempRoot } from './lib/tempFiles';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
@@ -251,6 +252,26 @@ function createWindow() {
     },
   });
   startSmokeWatch(win, app); // KINETIC_SMOKE=1 only (electron/smoke.ts)
+
+  // Not in the smoke check, which reports a lost page as its failure.
+  if (!process.env.KINETIC_SMOKE)
+    recoverPage(win.webContents, {
+      log: (line) => logLine(app.getPath('userData'), line),
+      ask: async () => {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'error',
+          buttons: ['Reload', 'Close'],
+          defaultId: 0,
+          cancelId: 1,
+          noLink: true,
+          title: PRODUCT,
+          message: 'Kinetic keeps stopping.',
+          detail: 'If the robot is running, press STOP on the Driver Station. The reason is in app.log, in the logs folder of the Kinetic data folder.',
+        });
+        if (response !== 0) win.close();
+        return response === 0;
+      },
+    });
 
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
