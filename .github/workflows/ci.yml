@@ -67,10 +67,19 @@ jobs:
       - name: Robot library tests
         run: ./robot/test/run-tests.ps1
 
+      - name: Simulator jar (packaging builds it again)
+        working-directory: app
+        run: npm run build:sim
+
   test-macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - uses: actions/setup-node@v4
         with:
@@ -89,3 +98,7 @@ jobs:
       - name: Type check (renderer and main process)
         working-directory: app
         run: npm run typecheck
+
+      - name: Simulator jar (packaging builds it again)
+        working-directory: app
+        run: npm run build:sim

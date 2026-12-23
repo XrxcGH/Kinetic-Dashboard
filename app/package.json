@@ -23,6 +23,7 @@
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
     "installer-art": "node scripts/make-installer-art.mjs",
+    "build:sim": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-sim.mjs",
     "template:pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/template-pack.mjs",
     "lint:copy": "node scripts/copy-lint/lint.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
@@ -73,6 +74,13 @@
         "filter": [
           "kinetic-ftc-template.zip",
           "templateInfo.json"
+        ]
+      },
+      {
+        "from": "build/simulator",
+        "to": "simulator",
+        "filter": [
+          "**/*"
         ]
       },
       {

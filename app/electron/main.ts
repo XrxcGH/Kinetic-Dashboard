@@ -6,6 +6,7 @@ import { registerIpc } from './ipc';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
+import { killSimulator } from './ipc/simulator';
 import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
@@ -423,6 +424,7 @@ holdQuitFor(
   app,
   () => {
     killAll(); // builds, installs, clones
+    killSimulator();
     removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
   shutdownRecorder,

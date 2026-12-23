@@ -87,10 +87,10 @@ test('Mac entitlements: only what Electron needs under the hardened runtime, plu
   ]);
 });
 
-test('extraResources (robot library, docs, robot template, license notices, the font license, and Kinetic\'s LICENSE and NOTICE) are shared by both platforms', () => {
+test('extraResources (robot library, docs, robot template, simulator, license notices, the font license, and Kinetic\'s LICENSE and NOTICE) are shared by both platforms', () => {
   assert.deepEqual(
     build.extraResources.map((r) => r.to),
-    ['robot-lib', 'docs', 'template', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
+    ['robot-lib', 'docs', 'template', 'simulator', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
   );
   assert.ok(!build.mac.extraResources && !build.win.extraResources);
 });

@@ -6,12 +6,14 @@
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
 #          [--headless] [--speed max|<n>] [--physics-flywheel] [--low-battery]
-#          [--season <file>|none] [--season-param <name>=<value>]
+#          [--season <file>|none] [--season-param <name>=<value>] [--local-only] [--exit-with-parent]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
 # (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist (without
 # it the list is empty).
+# --local-only listens on 127.0.0.1 only; --exit-with-parent stops when standard input closes (the Kinetic app, which
+# ships the simulator as a jar made by app/scripts/build-sim.mjs, passes both).
 # --interop-demo adds synthetic stand-ins for other FTC libraries, mirrored through Kinetic's adapters (com.kinetic.adapt,
 # compiled in): an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay), and an autoTransition
 # ("Driver TeleOp") on "Route Chooser Auto"; without it every default topic stays as it was.
