@@ -168,7 +168,7 @@ export function BindingsCard(p: BindingsCardProps) {
     { kind: 'title', label: 'Copy labels from' },
     ...p.robotMaps.map((rm): MenuEntry => ({ label: rm.value.name, desc: rm.value.opMode ? `OpMode ${rm.value.opMode}` : undefined, onSelect: () => importFrom(rm) })),
   ];
-  const scanReason = !p.projectDir ? 'Choose a project folder on the Code & Deploy page first' : null;
+  const scanReason = !isElectron ? 'Only in the desktop app' : !p.projectDir ? 'Choose a project folder on the Code & Deploy page first' : null;
   const addRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -199,12 +199,10 @@ export function BindingsCard(p: BindingsCardProps) {
           <Icon name="filter" size={14} />
           Suggest from tunables
         </button>
-        {isElectron && (
-          <button type="button" className="btn small" disabled={!!scanReason} onClick={p.onScan} title={scanReason ?? 'Guesses from the gamepad uses in your TeamCode'}>
-            <Icon name="search" size={14} />
-            Scan TeleOp source…
-          </button>
-        )}
+        <button type="button" className="btn small" disabled={!!scanReason} onClick={p.onScan} title={scanReason ?? 'Guesses from the gamepad uses in your TeamCode'}>
+          <Icon name="search" size={14} />
+          Scan TeleOp source…
+        </button>
         <button type="button" className="btn small" aria-haspopup="menu" aria-expanded={!!exportMenu.at} onClick={(e) => exportMenu.openBelow(e.currentTarget)}>
           <Icon name="download" size={14} />
           Export
@@ -212,7 +210,11 @@ export function BindingsCard(p: BindingsCardProps) {
         </button>
         {exportMenu.at && <PopupMenu x={exportMenu.at.x} y={exportMenu.at.y} items={exportItems} onClose={exportMenu.close} label="Export labels" minWidth={240} />}
       </div>
-      {scanReason && isElectron && <p className="hint ctl-bind-hint">Scan TeleOp source needs a project folder: choose one on the Code &amp; Deploy page.</p>}
+      {scanReason && (
+        <p className="hint ctl-bind-hint">
+          {isElectron ? <>Scan TeleOp source needs a project folder: choose one on the Code &amp; Deploy page.</> : 'Scan TeleOp source needs the desktop app.'}
+        </p>
+      )}
 
       {([1, 2] as const).map((k) => (
         <PadTable key={k} pad={k} role={p.roles[k]} family={families[k]} rows={rows.filter((r) => r.binding.pad === k)} profile={p.profile} map={map} onEdit={p.onEdit} addRef={addRef} />

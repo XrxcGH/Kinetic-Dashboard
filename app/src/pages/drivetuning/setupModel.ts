@@ -16,6 +16,7 @@ import {
   type Pedro2Mode,
 } from '../../tuning/drive/profiles/index.ts';
 import { spaceArea, TEST_INFO } from './testPlan.ts';
+import { parseDecimal } from '../../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -460,7 +461,7 @@ export function massKgFromProject(projectJson: Record<string, unknown> | null | 
 export function massProblem(text: string | null | undefined): string | null {
   const t = (text ?? '').trim();
   if (!t) return null;
-  const n = Number(t);
+  const n = parseDecimal(t);
   if (!Number.isFinite(n) || n <= 0) return 'Type the robot mass in kilograms as a number above 0.';
   if (n > MASS_MAX_KG) return `The robot mass must be at most ${MASS_MAX_KG} kg. Check that it is in kilograms, not pounds.`;
   return null;
@@ -470,7 +471,7 @@ export function massProblem(text: string | null | undefined): string | null {
 export function massKgValue(text: string | null | undefined): number | null {
   const t = (text ?? '').trim();
   if (!t || massProblem(t)) return null;
-  return Number(t);
+  return parseDecimal(t);
 }
 
 // ------------------------------------------------------------------------------------------------ clear floor (SOLO §4.3)

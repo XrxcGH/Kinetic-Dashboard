@@ -44,6 +44,7 @@ import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import type { Field3dPanelContext } from './panels';
 import PartsPanel from './PartsPanel';
+import { parseDecimal } from '../../lib/num';
 import './align.css';
 
 // ------------------------------------------------------------------------------------------------ words
@@ -369,8 +370,8 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
   const axes = alignTwin.forwardAxesFor(choices.upAxis);
   const forwardAxis = typeof choices.forward === 'string' ? choices.forward : null;
   const floorShown = floorText ?? String(choices.floorOffsetIn);
-  const floorValue = Number(floorShown.trim());
-  const floorOk = floorShown.trim() !== '' && Number.isFinite(floorValue) && Math.abs(floorValue) <= 1000;
+  const floorValue = parseDecimal(floorShown);
+  const floorOk = Number.isFinite(floorValue) && Math.abs(floorValue) <= 1000;
   const warning = robotBBox ? alignTwin.sizeCheck(robotBBox, dims.frame, dims.bumperIn) : null;
   const size = robotBBox ? [robotBBox.max[0] - robotBBox.min[0], robotBBox.max[1] - robotBBox.min[1], robotBBox.max[2] - robotBBox.min[2]] : null;
 
@@ -530,8 +531,8 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
             onChange={(e) => {
               const t = e.currentTarget.value;
               setFloorText(t);
-              const n = Number(t.trim());
-              if (t.trim() !== '' && Number.isFinite(n) && Math.abs(n) <= 1000) set({ floorOffsetIn: n });
+              const n = parseDecimal(t);
+              if (Number.isFinite(n) && Math.abs(n) <= 1000) set({ floorOffsetIn: n });
             }}
             onBlur={() => setFloorText(null)}
             data-al-floor

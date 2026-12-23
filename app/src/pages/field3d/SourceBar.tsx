@@ -196,7 +196,11 @@ export function SourceBar() {
         title="List the hub's data logs over a USB cable, newest first, and play the one you choose here"
         onClick={() => navigate('logs', { tab: 'robot', source: 'usb', replayOn: PAGE })}
       />
-      {isElectron && <RunSim plan={plan} dir={dir} run={shownRun} running={running} />}
+      {isElectron ? (
+        <RunSim plan={plan} dir={dir} run={shownRun} running={running} />
+      ) : (
+        <span className="hint f3-run-none">Run sim needs the desktop app.</span>
+      )}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems} label="Open a log" onClose={() => setMenu(null)} />}
     </div>
   );

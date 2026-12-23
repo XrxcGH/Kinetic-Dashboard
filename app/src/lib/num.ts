@@ -9,6 +9,24 @@ export function num(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 }
 
+/**
+ * Typed number text with its decimal comma as a point ("2,5" -> "2.5"), or null when the comma is not clearly a decimal
+ * one: "1,000" could mean 1 or 1000, and "1,234.5" and "1,2,3" are no single decimal.  Text after the number (a unit)
+ * is kept.
+ */
+export function decimalPoint(text: string): string | null {
+  if (!text.includes(',')) return text;
+  if (text.includes('.') || text.indexOf(',') !== text.lastIndexOf(',')) return null;
+  if (/^\s*[+-]?[1-9]\d{0,2},\d{3}(?!\d)/.test(text)) return null;
+  return text.replace(',', '.');
+}
+
+/** The number a person typed, with a decimal point or comma; NaN when empty, unclear (see decimalPoint), or no number. */
+export function parseDecimal(text: string): number {
+  const t = decimalPoint(text.trim());
+  return t ? Number(t) : NaN;
+}
+
 /** Fixed-digit text for a number, '—' when missing. */
 export function fx(v: number | undefined | null, digits = 1): string {
   return v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits);

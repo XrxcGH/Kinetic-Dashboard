@@ -60,6 +60,7 @@ import { targetKey, targetsForKey, valueText } from './applyModel';
 import { useTargets } from './driveData';
 import { drivePage, useDrivePage } from './pageStore';
 import type { DriveGate } from './pageState';
+import { parseDecimal } from '../../lib/num';
 
 // ------------------------------------------------------------------------------------------------ copy
 
@@ -152,7 +153,7 @@ export function bridgeInputValues(fields: PedroInputField[], text: Record<string
     const t = text[f.key];
     if (f.type === 'DOUBLE' || f.type === 'INT') {
       const s = typeof t === 'string' ? t.trim() : '';
-      out[f.key] = s === '' ? NaN : Number(s);
+      out[f.key] = parseDecimal(s);
     } else if (f.type === 'BOOLEAN') out[f.key] = t === true;
     else out[f.key] = typeof t === 'string' ? t : '';
   }

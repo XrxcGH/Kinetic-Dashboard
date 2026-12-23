@@ -9,6 +9,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Runner label for the Mac tests, for example macos-15-intel when Apple Silicon runners are busy
+        required: false
+        default: macos-latest
 
 permissions:
   contents: read
@@ -68,7 +73,7 @@ jobs:
         run: ./robot/test/run-tests.ps1
 
   test-macos:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
 

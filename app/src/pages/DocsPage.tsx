@@ -7,7 +7,8 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTargetAllowed, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
+import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTargetAllowed, renderMarkdown, type DocEntry } from './docs/markdown';
+import { searchDocs, type DocHit } from './docs/search';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
 import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
@@ -216,22 +217,19 @@ function DocsDesktop() {
   };
 
   const q = query.trim();
-  const filter = (list: DocEntry[]) =>
-    q ? list.filter((d) => d.title.toLowerCase().includes(q.toLowerCase()) || d.text.toLowerCase().includes(q.toLowerCase())) : list;
-  const shownApp = filter(appDocs);
-  const shownProj = filter(projDocs);
-  const shownExamples = filter(exampleDocs);
+  const shownApp = useMemo(() => searchDocs(appDocs, q), [appDocs, q]);
+  const shownProj = useMemo(() => searchDocs(projDocs, q), [projDocs, q]);
+  const shownExamples = useMemo(() => searchDocs(exampleDocs, q), [exampleDocs, q]);
   const currentEntry = current ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, current.path)) : undefined;
   // "On this page": the second- and third-level headings of the open doc (shown beside wide articles only).
   const outline = rendered ? rendered.headings.filter((h) => h.level === 2 || h.level === 3) : [];
   const jumpTo = (id: string) =>
     document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 
-  const navList = (list: DocEntry[], label: string) => (
+  const navList = (list: DocHit[], label: string) => (
     <ul className="docs-nav-list" aria-label={label}>
-      {list.map((d) => {
+      {list.map(({ doc: d, snip }) => {
         const active = !!current && sameFile(current.path, d.path);
-        const snip = q && !d.title.toLowerCase().includes(q.toLowerCase()) ? snippet(d.text, q, 36) : null;
         return (
           <li key={d.path}>
             <button className={`docs-nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => void open(d.path)} title={d.path}>
@@ -270,7 +268,7 @@ function DocsDesktop() {
           ) : shownApp.length ? (
             navList(shownApp, `${PRODUCT} guides`)
           ) : (
-            <span className="hint">{q ? `No guide mentions “${q}”.` : 'No guides found.'}</span>
+            <span className="hint">{q ? `No guide has all of these words: “${q}”.` : 'No guides found.'}</span>
           )}
           {exampleDocs.length > 0 && (!q || shownExamples.length > 0) && (
             <>
@@ -290,7 +288,7 @@ function DocsDesktop() {
           ) : shownProj.length ? (
             navList(shownProj, 'Project docs')
           ) : (
-            <span className="hint">{q ? `No project doc mentions “${q}”.` : 'This project has no docs folder or README.'}</span>
+            <span className="hint">{q ? `No project doc has all of these words: “${q}”.` : 'This project has no docs folder or README.'}</span>
           )}
         </nav>
         <main className="panel docs-main">

@@ -11,6 +11,7 @@ import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
 import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { browserVersionText } from '../../lib/version';
 import { KineticMark } from '../../components/brand/KineticMark';
 
 export function AboutTab() {
@@ -32,7 +33,7 @@ export function AboutTab() {
               and test days.
             </div>
             <div className="settings-about-ver mono">
-              {info ? `Version ${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? 'Version …' : 'Browser preview'}
+              {info ? `Version ${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? 'Version …' : `Version ${browserVersionText()}`}
             </div>
           </div>
         </div>

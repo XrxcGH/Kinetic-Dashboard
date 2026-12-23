@@ -9,7 +9,7 @@ import { notify, notifyError } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
 import { Callout } from '../../components/pageKit';
 import { chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldFrameSetting } from '../../lib/appSettings';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS } from '../../field/presets';
+import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { openTextFile, saveTextFile } from '../../lib/files';
 import { listText, plural } from '../../lib/text';
@@ -565,6 +565,19 @@ function SeasonCard() {
             <Callout kind="warn">
               This pack&apos;s field is {presetName(pack.fieldPreset!)}, and {project?.fieldPreset ? 'kinetic.project.json' : 'Field drawing (above)'} uses{' '}
               {presetName(comparePreset)}. Field zones and rule checks follow the pack&apos;s field.
+            </Callout>
+          )}
+          {!pack.fieldPreset && fieldPreset(comparePreset) && (
+            <Callout kind="warn">
+              This pack names no field, so Kinetic keeps the {presetName(comparePreset)} field, its zones, and its no-go areas in new Auto Builder projects. For
+              another game,{' '}
+              {project?.fieldPreset ? (
+                <>
+                  set <span className="mono">fieldPreset</span> to <span className="mono">plain</span> in kinetic.project.json.
+                </>
+              ) : (
+                <>choose Plain tiles under Field drawing (above).</>
+              )}
             </Callout>
           )}
           {pack.params.length > 0 && <SeasonParams pack={pack} />}

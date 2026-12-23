@@ -81,7 +81,7 @@ export function snippet(text: string, q: string, radius = 50): string | null {
   if (i < 0) return null;
   const a = Math.max(0, i - radius);
   const b = Math.min(text.length, i + q.length + radius);
-  return (a > 0 ? '…' : '') + text.slice(a, b).replace(/[#*_`>|[\]()]/g, ' ').replace(/\s+/g, ' ').trim() + (b < text.length ? '…' : '');
+  return (a > 0 ? '…' : '') + text.slice(a, b).replace(/[#*_`>|[\]()]|:?-{3,}:?/g, ' ').replace(/\s+/g, ' ').trim() + (b < text.length ? '…' : '');
 }
 
 /** Order of the links in a README (so the nav follows the README's order). */

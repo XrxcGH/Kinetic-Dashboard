@@ -50,6 +50,7 @@ import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { activeComponents, closeComponentsEditor } from './ComponentsPanel';
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
+import { parseDecimal } from '../../lib/num';
 import './measure.css';
 
 export const MEASURE_PANEL_TEXT = {
@@ -156,8 +157,8 @@ function NumField({ label, unit, unitWord, value, onCommit, data }: { label: str
   const [draft, setDraft] = useState<string | null>(null);
   const commitText = (text: string) => {
     setDraft(text);
-    const n = Number(text);
-    if (text.trim() !== '' && Number.isFinite(n)) onCommit(n);
+    const n = parseDecimal(text);
+    if (Number.isFinite(n)) onCommit(n);
   };
   const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -181,7 +182,7 @@ function NumField({ label, unit, unitWord, value, onCommit, data }: { label: str
         autoComplete="off"
         spellCheck={false}
         value={draft ?? fmt(value)}
-        aria-invalid={draft !== null && !(draft.trim() !== '' && Number.isFinite(Number(draft))) ? true : undefined}
+        aria-invalid={draft !== null && !Number.isFinite(parseDecimal(draft)) ? true : undefined}
         onChange={(e) => commitText(e.currentTarget.value)}
         onBlur={() => setDraft(null)}
         onKeyDown={onKey}

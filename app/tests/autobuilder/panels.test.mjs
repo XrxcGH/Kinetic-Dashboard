@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   capWarnings, changeProjectFrame, changeShapeType, formatNumber, insertionPoint, keyboardMove, matchingPreset, mirrorKeepOut,
   nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepperRoom, STEPPER_ROOMS, stepValue,
+  typedToRestore,
   updateKeepOut,
 } from '../../src/autobuilder/panels/logic.ts';
 import { nodeAtPath } from '../../src/autobuilder/commandTree.ts';
@@ -18,6 +19,8 @@ import { keepOutsForProject } from '../../src/autobuilder/presets.ts';
 test('number fields: parse, ranges, messages, formatting, steppers', () => {
   assert.deepEqual(parseNumberText(' 12.5 ', {}), { ok: true, value: 12.5 });
   assert.deepEqual(parseNumberText('1,5', {}), { ok: true, value: 1.5 });
+  assert.equal(parseNumberText('1,000', {}).ok, false, 'may be 1 or 1000');
+  assert.deepEqual(parseNumberText('2,5 in', {}, 'in'), { ok: true, value: 2.5 });
   assert.deepEqual(parseNumberText('', { optional: true }), { ok: true, value: null });
   assert.equal(parseNumberText('', {}).ok, false);
   assert.equal(parseNumberText('12abc', {}).ok, false);
@@ -35,6 +38,15 @@ test('number fields: parse, ranges, messages, formatting, steppers', () => {
   assert.equal(stepValue(179, 1, 15, { min: -180, max: 180 }), 180);
   assert.equal(stepValue(1, -1, 1, { min: 0, minExclusive: true }), 0.1);
   assert.equal(stepValue(null, 1, 1, { min: 5 }), 6);
+});
+
+test('number fields: a refused entry takes back the prefix that typing committed', () => {
+  assert.equal(typedToRestore({ from: 90, to: 50 }, 50, 2), 90, '500 in a box up to 180 left 50');
+  assert.equal(typedToRestore({ from: null, to: 5 }, 5, 2), null, 'an optional box goes back to empty');
+  assert.equal(typedToRestore({ from: 90, to: 50 }, 50.0000001, 2), 90, 'a frame conversion may add float noise');
+  assert.equal(typedToRestore(null, 50, 2), undefined, 'nothing was committed');
+  assert.equal(typedToRestore({ from: 90, to: 50 }, 90, 2), undefined, 'already undone');
+  assert.equal(typedToRestore({ from: 90, to: 50 }, 12, 2), undefined, 'the box shows another path now');
 });
 
 test('number fields: the step buttons show only where the longest value, the unit, and both buttons fit', () => {

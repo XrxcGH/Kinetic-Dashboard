@@ -133,8 +133,9 @@ test('edit refuses bad values in words and changes nothing', () => {
 test('number text: parsed or a message in words', () => {
   assert.deepEqual(S.parsePoiNumber(' -7.25 ', 'xIn'), { value: -7.25 });
   assert.deepEqual(S.parsePoiNumber('+.5', 'yawDeg'), { value: 0.5 });
-  // a decimal comma is refused in words, never read as a bigger number ("7,5" is not 75)
-  assert.match(S.parsePoiNumber('7,5', 'zIn').error, /^Z needs a number, like 7\.5, not "7,5"\.$/);
+  // a decimal comma is a point ("7,5" is not 75), and a comma that may separate thousands is refused in words
+  assert.deepEqual(S.parsePoiNumber('7,5', 'zIn'), { value: 7.5 });
+  assert.match(S.parsePoiNumber('1,000', 'zIn').error, /^Z needs a number, like 7\.5, not "1,000"\.$/);
   assert.match(S.parsePoiNumber('', 'xIn').error, /^X needs a number, like 7\.5\.$/);
   assert.match(S.parsePoiNumber('abc', 'camera.hfovDeg').error, /^Horizontal field of view needs a number, like 7\.5, not "abc"\.$/);
   assert.equal(S.poiNumberProblem('pitchDeg', -90), '');

@@ -77,6 +77,7 @@ import {
   velocityStep,
   type MotorChoice,
 } from './hardware/velocity';
+import { parseDecimal } from '../lib/num';
 import '../components/panelKit.css';
 import './hardware/hardware.css';
 
@@ -1516,7 +1517,7 @@ function LimitControl({ active, canSend, supported }: { active: boolean; canSend
   }, [active, canSend, supported, value]);
   const { min, max } = TESTER_LIMIT_AMPS_RANGE;
   const commit = () => {
-    const n = Number(text.replace(',', '.'));
+    const n = parseDecimal(text);
     if (!text.trim() || !Number.isFinite(n)) {
       setText(String(amps));
       return;

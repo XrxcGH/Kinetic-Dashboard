@@ -13,6 +13,7 @@ import { navigate, openDoc, SETUP_DOC } from '../../lib/nav';
 import { AsyncButton, CardTabPanel, CardTabs, type CardTab, type Ctx } from './shared';
 import { GitHubTab, LocalTab, RobotTab, TemplateTab } from './SourceTabs';
 import { HistoryTab } from './HistoryTab';
+import { compareLibrary, updateLibraryInProject, useLibraryVersions } from '../../shell/update/libraryCheck';
 
 type ProjectTab = 'overview' | 'history' | 'local' | 'github' | 'robot' | 'template';
 
@@ -80,6 +81,9 @@ export function ProjectCard({ ctx }: { ctx: Ctx }) {
 function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
   const { dir, info, tools } = ctx;
   const git = info?.git;
+  // `info` is a new object after every reload, so the version is read again after an install or an update.
+  const versions = useLibraryVersions(dir, info);
+  const lib = compareLibrary(versions?.bundled ?? null, versions?.project ?? null, null);
   const choose = async () => {
     const d = await native.dialog.openFolder('Choose your FTC project folder (the one with TeamCode)', dir || undefined);
     if (d) ctx.setDir(d);
@@ -117,6 +121,10 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
     if (r.ok) notify(r.stdout, 'ok', { title: `${PRODUCT} installed` });
     else notify(`${r.stderr}\n${r.stdout}`.trim(), 'err', { title: 'Install failed' });
     ctx.reload();
+  };
+
+  const update = async () => {
+    if (await updateLibraryInProject(dir)) ctx.reload();
   };
 
   if (!dir) {
@@ -206,7 +214,21 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
           <dt>{PRODUCT} library</dt>
           <dd>
             {info.hasKinetic ? (
-              <span className="badge ok">✓ Installed{info.hasKineticGradle ? '' : ` (${LIB_GRADLE} not applied)`}</span>
+              <>
+                <span className="pg-inline cd-branch-row">
+                  <span className={`badge ${lib.projectOutdated ? 'warn' : 'ok'}`}>
+                    {lib.projectOutdated ? '! Older version' : '✓ Installed'}
+                    {info.hasKineticGradle ? '' : ` (${LIB_GRADLE} not applied)`}
+                  </span>
+                  {lib.project && <span className="mono">{lib.project}</span>}
+                  {lib.projectOutdated && (
+                    <AsyncButton className="btn small" onClick={update}>
+                      <Icon name="download" size={13} /> Update {PRODUCT} in this project
+                    </AsyncButton>
+                  )}
+                </span>
+                {lib.message && <div className="hint">{lib.message}</div>}
+              </>
             ) : (
               <span className="badge off">✕ Not installed</span>
             )}

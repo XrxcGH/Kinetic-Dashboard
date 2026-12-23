@@ -53,6 +53,7 @@ import { OBJECT_LABEL_LIFT_IN, registerObjectDrawer, type ObjectDrawContext, typ
 import { OBJECT_PALETTE, type ObjectEntry } from './objectStore.ts';
 import { TAG_POSE_STRIDE, defaultObjectLabel, frameOfTopic, objectType, pieceStride, poseOf, type ObjectIconName } from './objectTypes.ts';
 import { WORLD_PER_INCH, frameDirToWorld, frameToWorld, pedroToWorld, poseMatrix, transformPoint, type FieldFrame, type Mat4, type Vec3 } from './sceneFrame.ts';
+import { parseDecimal } from '../../lib/num.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sizes and colors
@@ -383,8 +384,8 @@ export function resolvePieceModel(entry: Pick<PieceObjectEntry, 'id' | 'topic' |
 
 /** Why a diameter typed in cannot be used (empty when it can). */
 export function pieceDiameterProblem(text: string): string {
-  const v = Number(text.trim());
-  return text.trim() !== '' && goodDiameter(v) ? '' : `Use a diameter from ${PIECE_DIAMETER_RANGE_IN.min} to ${PIECE_DIAMETER_RANGE_IN.max} inches.`;
+  const v = parseDecimal(text);
+  return goodDiameter(v) ? '' : `Use a diameter from ${PIECE_DIAMETER_RANGE_IN.min} to ${PIECE_DIAMETER_RANGE_IN.max} inches.`;
 }
 
 /** The capacity tier for `n` pieces (the most a mesh holds before it is rebuilt larger). */

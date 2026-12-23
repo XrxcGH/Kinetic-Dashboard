@@ -110,6 +110,7 @@ import { TEMPLATE_MAP_FILE, matchSection, pathASavedOf, pathASetpointsWritten, r
 import { Issues } from './DevicesStep';
 import { PathACard } from './PathACard';
 import { cardKey, useCardRun } from './TestCard';
+import { parseDecimal } from '../../lib/num';
 
 /** The motor catalog: the homing timeout uses the motor's free speed when kV is not known yet. */
 const CATALOG_MOTORS = parseMotorCatalog(catalogJson).motors;
@@ -1518,7 +1519,7 @@ function PathCCard({
 
   function typeMax(text: string) {
     setMaxText(text);
-    const v = Number(text);
+    const v = parseDecimal(text);
     setFound(null);
     if (text.trim() === '') setMaxTicks(catalog);
     else if (Number.isFinite(v) && v > 0) setMaxTicks({ value: v, source: 'typed', from: 'typed' });
