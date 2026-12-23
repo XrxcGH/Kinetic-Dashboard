@@ -68,7 +68,7 @@ export function safeFileName(v: string | null | undefined): string | undefined {
 }
 
 export interface RrTuningClientOptions {
-  /** The fetch to use (tests pass a spy); the global fetch by default (Node 20 in Electron 33's main process). */
+  /** The fetch to use (tests pass a spy); the global fetch by default. */
   fetch?: typeof fetch;
   /** The port RR's routes are on (tests pass an ephemeral one). */
   port?: number;
