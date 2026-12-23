@@ -32,6 +32,7 @@ import { LabelEditor, type EditorTarget } from '../controllers/ui/LabelEditor';
 import { LaptopPadsCard } from '../controllers/ui/LaptopPadsCard';
 import { ScanImportDialog } from '../controllers/ui/ScanImportDialog';
 import { ProjectSaveDialog } from '../controllers/ui/ProjectSaveDialog';
+import { holdsLastValues, lastValuesText } from '../robot/competition';
 import { useRobot } from '../robot/store';
 import { ExportPngButton } from '../components/export/ExportPngButton';
 import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
@@ -63,6 +64,7 @@ export default function ControllersPage() {
   const connected = useRobot((s) => s.status === 'connected');
   const replay = useRobot((s) => s.source === 'replay');
   const feature = useRobot((s) => !!s.hello?.features.gamepadMonitor);
+  const oldLibrary = useRobot((s) => holdsLastValues(s.hello));
   const opModes = useRobot((s) => s.opModes);
   const type1 = useRobot((s) => s.values[GAMEPAD_TOPICS.type1]);
   const type2 = useRobot((s) => s.values[GAMEPAD_TOPICS.type2]);
@@ -347,6 +349,7 @@ export default function ControllersPage() {
         onAnnounce={(v) => setUi({ announce: v })}
       />
 
+      {source === 'laptop' && connected && !replay && oldLibrary && <Callout>{lastValuesText(oldLibrary)} Update the robot library.</Callout>}
       {empty === 'laptop-none' && (
         <Callout kind="info" icon="usb" className="ctl-empty">
           <strong>No controller found on this laptop.</strong> Plug one in with USB (or pair it over Bluetooth for bench testing), then press any button.

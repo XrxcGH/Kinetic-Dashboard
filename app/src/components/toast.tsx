@@ -35,6 +35,7 @@ export interface Toast {
   title?: string;
   text: string;
   action?: ToastAction;
+  onClose?(): void;
   /** Stays until it is closed. */
   keep: boolean;
   page?: string;
@@ -59,6 +60,8 @@ export interface NotifyOptions {
   page?: string;
   /** Closes it once this resolves: what it says is no longer true. */
   closeWhen?: Promise<unknown>;
+  /** The person closed it (the × or Escape): not its button, a timer, or dismissToast. */
+  onClose?(): void;
   /** While the same message is still up, it stays (its time starts over) instead of a second copy.  An error or a warning that stays does this by itself. */
   once?: boolean;
 }
@@ -142,12 +145,12 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
       t.remaining = timeout;
       startTimer(up.id);
     }
-    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action } : x)) }));
+    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose } : x)) }));
     closeOn(up.id, opts.closeWhen);
     return up.id;
   }
   const id = nextId++;
-  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, keep: timeout <= 0, page: opts.page };
+  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page };
   useToasts.setState((s) => {
     // Over the cap, the oldest toast that would go away by itself goes first, then the oldest Undo or note.  An error or
     // a warning that stays is never dropped (shownToasts).
@@ -276,6 +279,7 @@ export function ToastHost() {
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
                 if (e.key !== 'Escape') return;
                 e.stopPropagation();
+                t.onClose?.();
                 close(t.id, e.currentTarget);
               }}
             >
@@ -302,7 +306,10 @@ export function ToastHost() {
               </div>
               <button
                 className="toast-close"
-                onClick={(e) => close(t.id, e.currentTarget.closest('.toast'))}
+                onClick={(e) => {
+                  t.onClose?.();
+                  close(t.id, e.currentTarget.closest('.toast'));
+                }}
                 title="Close (Esc)"
                 aria-label="Close this message"
               >

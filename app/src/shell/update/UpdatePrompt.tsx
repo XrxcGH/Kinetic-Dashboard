@@ -7,17 +7,16 @@
 //     signature, or running from the disk image): release notes, "Download" (opens the new DMG in the browser), and
 //     "Later".  Same timing rules as the ready prompt; there is no restart.
 //   - the one-time "Updated to X" toast after the restart, with the release notes.
-//   - the robot-library notice after an update, when the robot's code or the project has an older Kinetic library.
+//   - the robot-library notice (libraryNotice.ts).
 // Keyboard: the dialog traps Tab, Escape = Later (components/Modal).
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { native, openExternal } from '../../lib/ipc';
-import { navigate } from '../../lib/nav';
 import { useRobot } from '../../robot/store';
-import { flushAppSettings, useProjectDir } from '../../lib/appSettings';
+import { flushAppSettings } from '../../lib/appSettings';
 import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../../pages/editor/unsavedGuard';
-import { compareLibrary, updateLibraryInProject } from './libraryCheck';
+import { useLibraryNotice } from './libraryNotice';
 import { promptOffer, type AvailableState } from './promptOffer';
 import { renderReleaseNotes } from './releaseNotes';
 import { deferUpdate, formatReleaseDate, showNotes, startUpdateWatch, useRobotBusy, useUpdate } from './updateStore';
@@ -222,39 +221,6 @@ function useWhatsNew(): boolean {
     void native.update.ackWhatsNew().catch(() => {});
   }, [whatsNew, shown]);
   return shown;
-}
-
-/** After an update: tells the user when the robot's code or the project has an older robot library. */
-function useLibraryNotice(active: boolean) {
-  const server = useRobot((s) => s.hello?.server ?? null);
-  const [projectDir] = useProjectDir();
-  const told = useRef(new Set<string>());
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    void (async () => {
-      try {
-        const v = await native.update.libraryVersions(projectDir || undefined);
-        if (!alive) return;
-        const hello = useRobot.getState().hello;
-        const c = compareLibrary(v.bundled, v.project, hello);
-        if (!c.message || told.current.has(c.message)) return;
-        told.current.add(c.message);
-        const action =
-          projectDir && c.projectOutdated
-            ? { label: 'Update Kinetic in this project', onClick: () => void updateLibraryInProject(projectDir) }
-            : !projectDir
-              ? { label: 'Open Code & Deploy', onClick: () => navigate('code') }
-              : undefined;
-        notify(c.message, 'warn', { title: 'Robot library', action, timeoutMs: 15000 });
-      } catch {
-        /* the notice is a convenience */
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [active, server, projectDir]);
 }
 
 export function UpdatePrompt() {
