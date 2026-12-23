@@ -239,9 +239,16 @@ export function tickAutoStop(now: number = performance.now()): void {
   }
 }
 
-/** The Esc listener (App.tsx, capture phase; TitleBar calls it for Esc pressed inside a robot web page).  Never prevents the key: the page and the focused field still get it. */
+/** The page saw this press of Esc (until its release). */
+let escSeen = false;
+
+/**
+ * The Esc listener (App.tsx, capture phase; TitleBar calls it for Esc pressed inside a robot web page).  Never prevents
+ * the key: the page and the focused field still get it.
+ */
 export function onEscStop(e: EscKey): void {
   if (!isEscPress(e) || e.repeat) return;
+  escSeen = true;
   const r = useRobot.getState();
   const action = escStopAction({
     source: r.source,
@@ -265,6 +272,23 @@ export function onEscStop(e: EscKey): void {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent(ESC_STOP_EVENT));
   }
+}
+
+/**
+ * The release of Esc (App.tsx, capture phase).  An open list (a <select>) or color picker keeps the press
+ * to itself and closes; the page gets only the release, on that field, and it counts as the press.
+ */
+export function onEscKeyUp(e: EscKey & { target: unknown }): void {
+  if (!isEscPress(e)) return;
+  const seen = escSeen;
+  const tag = (e.target as Element | null)?.tagName;
+  if (!seen && (tag === 'SELECT' || tag === 'INPUT')) onEscStop({ key: 'Escape' });
+  escSeen = false;
+}
+
+/** The window got the focus: a release that went to another window is not waited for. */
+export function resetEscKey(): void {
+  escSeen = false;
 }
 
 // Every page sends its OpMode commands through the store's opMode: Esc treats an INIT or START as running until the robot

@@ -484,6 +484,32 @@ test('Esc: pressed while an input method composes text (the key reads "Process")
   }
 });
 
+test('Esc: an open list keeps the key press, so its release on that list counts, once', () => {
+  const r = liveRobot({ opModeState: running('Drive', 5) });
+  const up = (tagName, key = 'Escape') => A.onEscKeyUp({ key, code: key, target: { tagName } });
+  try {
+    A.onEscStop({ key: 'Escape', repeat: false });
+    up('SELECT');
+    assert.deepEqual(r.calls, ['stop'], 'a press the page saw is not counted again');
+    r.calls.length = 0;
+    A.onEscStop({ key: 'Escape', repeat: true });
+    up('SELECT');
+    assert.deepEqual(r.calls, ['stop'], 'held: the list took the press, the page saw only its repeats');
+    r.calls.length = 0;
+    up('BODY');
+    up('SELECT', 'Enter');
+    assert.deepEqual(r.calls, [], 'a release with no list (Esc pressed in another window), or of another key');
+    A.onEscStop({ key: 'Escape', repeat: false });
+    r.calls.length = 0;
+    A.resetEscKey();
+    up('INPUT');
+    assert.deepEqual(r.calls, ['stop'], 'the last release was missed while the window was in the background');
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ the setting
 
 test('setting: off in either old local copy means off, and nothing saved means the default (on)', () => {
@@ -502,10 +528,12 @@ test('setting: off in either old local copy means off, and nothing saved means t
 
 test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP of its own', () => {
   const app = read('src/App.tsx');
-  assert.match(app, /import \{ onEscStop \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
+  assert.match(app, /import \{ onEscKeyUp, onEscStop, resetEscKey \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
   assert.match(app, /window\.addEventListener\('keydown', onEscStop, true\)/, 'one capture-phase Esc listener');
   assert.match(app, /useLayoutEffect\(\(\) => \{\s+window\.addEventListener\('keydown', onEscStop, true\)/, 'before any page adds its own');
   assert.match(app, /window\.removeEventListener\('keydown', onEscStop, true\)/);
+  assert.match(app, /window\.addEventListener\('keyup', onEscKeyUp, true\)/);
+  assert.match(app, /window\.addEventListener\('focus', resetEscKey\)/);
 
   const ds = read('src/pages/DriverPage.tsx');
   assert.doesNotMatch(ds, /addEventListener\('keydown'/, 'Drive Station has no Esc listener of its own');
