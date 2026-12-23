@@ -125,6 +125,8 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
   const formatted = scalarFormat(value);
   const [text, setText] = useState(formatted);
   const focused = useRef(false);
+  /** The text when the box got focus: unchanged text is never sent, even if the robot's value moved on meanwhile. */
+  const start = useRef(formatted);
   const cancel = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
 
@@ -138,7 +140,10 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
       setText(formatted);
       return;
     }
-    if (text === formatted) return;
+    if (text === start.current || text === formatted) {
+      setText(formatted);
+      return;
+    }
     const p = parse(text);
     if (!p.ok) {
       restartAnimation(ref.current, 'tn-shake');
@@ -166,6 +171,7 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
       spellCheck={false}
       onFocus={(e) => {
         focused.current = true;
+        start.current = text;
         e.currentTarget.select();
       }}
       onBlur={() => {

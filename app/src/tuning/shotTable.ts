@@ -72,9 +72,11 @@ export interface RowProblem {
 /** Problems the robot would refuse at INIT (errors) and suspicious values (warnings). */
 export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProblem[] {
   const out: RowProblem[] = [];
+  const outputs = outputCount(rows);
   if (!rows.length) out.push({ row: -1, level: 'err', text: 'The table needs at least one row.' });
   rows.forEach((r, i) => {
     if (![r.d, r.v, ...(r.out ?? [])].every(Number.isFinite)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: not a number.` });
+    else if ((r.out?.length ?? 0) < outputs) out.push({ row: i, level: 'err', text: `Row ${i + 1}: has fewer columns than the other rows. Fix it in your code.` });
     else {
       if (!(r.d > 0) || !(r.v > 0)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: distance and speed must be positive.` });
       if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ticks/s.` });
@@ -125,6 +127,19 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
   }
   next = sortRows(next);
   return { rows: next, index: next.indexOf(row), replaced };
+}
+
+/**
+ * Gives the row a shot was recorded at (its robot range, and its speed when two rows match) the taped distance and keeps
+ * its other values, or adds a row at the taped distance. Returns the sorted rows and the index of that row.
+ */
+export function tapeRow(rows: ShotRow[], shot: { tapedIn: number; rangeIn: number; targetTps: number }): { rows: ShotRow[]; index: number } {
+  const near = (r: ShotRow) => Math.abs(r.d - shot.rangeIn) < 0.06;
+  let idx = rows.findIndex((r) => near(r) && Math.abs(r.v - shot.targetTps) < 0.6);
+  if (idx < 0) idx = rows.findIndex(near);
+  const row = idx >= 0 ? { ...rows[idx], d: shot.tapedIn } : fillOutputs([{ d: shot.tapedIn, v: shot.targetTps }], rows)[0];
+  const next = sortRows(idx >= 0 ? rows.map((r, i) => (i === idx ? row : r)) : [...rows, row]);
+  return { rows: next, index: next.indexOf(row) };
 }
 
 /** Rows as Java source: {24.0, 1000.0}, ... */
@@ -256,7 +271,11 @@ export function useShotTable(raw: ShotTableConfig) {
   useEffect(() => {
     if (id && field) useShotDrafts.getState().sync(id, robotValue);
   }, [id, field, robotValue]);
-  const rows = draft?.rows ?? [];
+  // A draft with none of the robot table's other columns (every row was replaced) gets them back from the robot's rows.
+  const rows = useMemo(() => {
+    const list = draft?.rows ?? [];
+    return outputCount(list) ? list : fillOutputs(list, parseRows(robotValue));
+  }, [draft?.rows, robotValue]);
   const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
   const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
   const hasErrors = problems.some((p) => p.level === 'err');

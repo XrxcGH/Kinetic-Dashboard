@@ -242,7 +242,7 @@ export function normalizeMeta(raw: unknown): Record<string, TableMeta> {
 export function withMeta(rows: readonly ShotRow[], meta: TableMeta | undefined): ShotTableRow[] {
   return rows.map((r) => {
     const m = meta?.rows[metaKey(r.d)];
-    return m ? { d: r.d, v: r.v, batteryV: m.batteryV, setup: m.setup } : { d: r.d, v: r.v };
+    return m ? { ...r, batteryV: m.batteryV, setup: m.setup } : { ...r };
   });
 }
 

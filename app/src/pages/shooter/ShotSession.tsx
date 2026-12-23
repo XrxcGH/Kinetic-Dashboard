@@ -37,7 +37,7 @@ import { askConfirm } from '../../components/Modal';
 import { isTextTarget } from '../../lib/dom';
 import { scrollBehavior } from '../../lib/a11y';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { sortRows, useShotTable, type ShotTableConfig } from '../../tuning/shotTable';
+import { fillOutputs, rowsToJava, sortRows, tapeRow, useShotTable, type ShotRow, type ShotTableConfig } from '../../tuning/shotTable';
 import { computeStepStats } from '../../tuning/stepResponse';
 import { NumberInput } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
@@ -362,7 +362,14 @@ export function sessionRate(shots: readonly SessionShot[], pack: SeasonPack | nu
 const legalWord = (v: boolean | null | undefined, yes: string, no: string) => (v === true ? yes : v === false ? no : '');
 const mdCell = (s: string) => s.replace(/\|/g, '/').replace(/\r?\n/g, ' ');
 
-export function toMarkdown(shots: readonly SessionShot[], tableId: string, pack: SeasonPack | null = null, zones?: ShotZoneOptions): string {
+export function toMarkdown(
+  shots: readonly SessionShot[],
+  tableId: string,
+  pack: SeasonPack | null = null,
+  zones?: ShotZoneOptions,
+  /** The shot table's rows: the scoring rows take its other columns from them. */
+  table: ShotRow[] = [],
+): string {
   const lines = [
     `# Shot session ${new Date().toLocaleString()}`,
     '',
@@ -412,9 +419,9 @@ export function toMarkdown(shots: readonly SessionShot[], tableId: string, pack:
   }
   const scoring = shots.filter((s) => evaluateShot(s, pack, zones).vocab?.hit && s.targetTps != null && (s.tapedIn ?? s.rangeIn) != null);
   if (scoring.length) {
-    const rows = sortRows(scoring.map((s) => ({ d: (s.tapedIn ?? s.rangeIn) as number, v: s.targetTps as number })));
+    const rows = fillOutputs(sortRows(scoring.map((s) => ({ d: (s.tapedIn ?? s.rangeIn) as number, v: s.targetTps as number }))), table);
     lines.push(`Scoring rows for ${tableId || 'the shot table'} (taped distance when written down):`, '', '```java');
-    for (const r of rows) lines.push(`{${r.d.toFixed(1)}, ${r.v.toFixed(1)}},`);
+    for (const r of rows) lines.push(`${rowsToJava([r])},`);
     lines.push('```', '');
   }
   return lines.join('\n');
@@ -858,18 +865,14 @@ export function ShotSession({
   function applyTape(s: SessionShot) {
     const { tapedIn, rangeIn, targetTps } = s;
     if (tapedIn == null || rangeIn == null || targetTps == null) return;
-    const rows = table.rows;
-    let idx = rows.findIndex((r) => Math.abs(r.d - rangeIn) < 0.06 && Math.abs(r.v - targetTps) < 0.6);
-    if (idx < 0) idx = rows.findIndex((r) => Math.abs(r.d - rangeIn) < 0.06);
-    const next = idx >= 0 ? rows.map((r, i) => (i === idx ? { d: tapedIn, v: r.v } : r)) : [...rows, { d: tapedIn, v: targetTps }];
-    const sorted = sortRows(next);
-    table.setRows(sorted, sorted.findIndex((r) => r.d === tapedIn));
+    const next = tapeRow(table.rows, { tapedIn, rangeIn, targetTps });
+    table.setRows(next.rows, next.index);
     notify(`Table row now uses the taped ${tapedIn} in (speed kept). Press Try (live) when ready.`, 'ok');
   }
 
   async function exportAs(kind: 'md' | 'csv') {
     if (!shots.length) return;
-    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack) : toCsv(shots, pack);
+    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows) : toCsv(shots, pack);
     const name = `shot-session_${fileStamp()}.${kind}`;
     const path = await saveTextFile(name, text, [{ name: kind === 'md' ? 'Markdown' : 'CSV', extensions: [kind] }], kind === 'md' ? 'text/markdown' : 'text/csv');
     if (path) notify(path === 'download' ? `Saved ${name} to Downloads.` : `Saved ${path}`, 'ok');
@@ -934,7 +937,7 @@ export function ShotSession({
           className="btn small ghost"
           disabled={!shots.length}
           onClick={() =>
-            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack)).then(
+            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows)).then(
               () => notify('Session copied as Markdown.', 'ok'),
               () => notify('Could not copy.', 'err'),
             )
