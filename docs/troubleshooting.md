@@ -11,6 +11,7 @@
 | Your team uses OnBot Java or Blocks only | The library has to be built into the Robot Controller app once from Android Studio: see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks). |
 | The port is right | Kinetic tries port 5810, then 5812, by itself. If you typed a port in the address box (such as `192.168.43.1:5810`) or in **Settings > Network**, it tries only that one: remove the port to go back to automatic. |
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
+| A firewall does not block Kinetic | Some school laptops have a firewall or security program that blocks new apps. Ask the person who manages the laptop to let Kinetic connect to the robot's address on ports 5810 and 5812. |
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first, and the robot pages say **Can't reach the robot**. It keeps trying until you press **Stop trying**.
@@ -410,6 +411,15 @@ Problems on the [Controllers](controllers.md) page:
 | **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it with **Update Kinetic in this project** in **Settings > About**, build, and deploy. Until then, use **This laptop**. |
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
+
+## Kinetic does not open, or its window is frozen
+
+If a Kinetic that is already open does not answer, starting Kinetic again shows **Kinetic is open but not responding** after about 20 seconds. If the robot is running, press STOP on the Driver Station. If the window does not come back, end Kinetic in Task Manager (**Ctrl+Shift+Esc**), or on a Mac in Force Quit (**Option+Command+Esc**), then start it again.
+
+## Kinetic says the settings file was damaged or could not be read
+
+- **Damaged** (for example, the laptop lost power): Kinetic starts with a new `settings.json` and keeps the damaged file beside it as `settings.damaged-<date>-<time>.json`. Check your choices in **Settings**. **Settings > Developer > Open the app data folder** shows both files.
+- **Could not be read**: another program has the file open, or access is denied. Kinetic does not write over it. Close that program, then restart Kinetic.
 
 ## The title bar or window buttons look wrong
 

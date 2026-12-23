@@ -228,11 +228,11 @@ function DocsDesktop() {
 
   const navList = (list: DocHit[], label: string) => (
     <ul className="docs-nav-list" aria-label={label}>
-      {list.map(({ doc: d, snip }) => {
+      {list.map(({ doc: d, snip, hash }) => {
         const active = !!current && sameFile(current.path, d.path);
         return (
           <li key={d.path}>
-            <button className={`docs-nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => void open(d.path)} title={d.path}>
+            <button className={`docs-nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => void open(d.path, hash)} title={d.path}>
               <span>{d.title}</span>
               {snip && <span className="docs-snippet">{snip}</span>}
             </button>

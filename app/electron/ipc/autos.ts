@@ -143,7 +143,7 @@ export const autosHandlers = {
     const dir = r.canceled ? null : r.filePaths[0] ?? null;
     if (dir) {
       const list = chosenFolders().filter((f) => norm(f) !== norm(dir));
-      setSettings({ [SETTING_KEY]: [dir, ...list].slice(0, 20) });
+      await setSettings({ [SETTING_KEY]: [dir, ...list].slice(0, 20) });
     }
     return dir;
   },

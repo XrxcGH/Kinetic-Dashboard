@@ -78,6 +78,8 @@ Each device stamps its log with its own clock: the robot log and the match logs 
 
 Click **Record** to save everything the robot sends (values, telemetry, OpModes, logs) to a file on the laptop, then **Stop**. Recordings are listed with their date and size. Kinetic also records the laptop link's round trip, and marks each new fault, lost link, and restored link while it records.
 
+In the desktop app the file grows while you record. If Kinetic's page stops and restarts by itself, the recording ends there: Kinetic says **Recording ended early** and names the file with everything up to that moment. In a browser the recording is only in memory until you press **Stop**, so the browser asks before you close or reload the page.
+
 ### Replay
 
 Open a recording and choose **Replay**. Kinetic disconnects from the robot and plays the recording through the whole app: the dashboard tabs, graphs, the field, telemetry, and every other page show the recorded data as if it were live.
@@ -139,7 +141,7 @@ In the export dialog, **Pose units** is **Meters** (the default, what WPILib too
 
 **Opening a WPILOG file.** **Open file…** on the **Recordings** tab takes a `.jsonl` recording or a `.wpilog` file. A file that Kinetic exported comes back as it was: poses in inches again, and the marks as marks. A file from another tool is read as well as it can be: each entry becomes a topic, with one leading `/` taken off its name. WPILib geometry structs (`Pose2d`, `Pose3d`, `Translation2d`, `Translation3d`, `Rotation2d`, `Rotation3d`, `Quaternion`, and their arrays) become poses, paths, and number lists in inches (see [Units and frames](field-3d.md#units-and-frames)). Entries of a type Kinetic does not read (raw data and other structs, for example) are skipped. The viewer then shows a button such as **12 entries kept, 2 skipped**, which opens the full list with the reason for each skipped entry. A file that ends partway through a record opens up to its last complete record, and the import details say so.
 
-**Open in AdvantageScope.** In the desktop app, each recording in the list has an **Open in AdvantageScope** button. It writes the recording as a temporary `.wpilog` file (poses in meters) and opens it, or shows the file in its folder when AdvantageScope is not found. A WPILOG file also records the robot code's commit, branch, and build time when the robot sent them.
+**Open in AdvantageScope.** In the desktop app, each recording in the list has an **Open in AdvantageScope** button. It writes the recording as a temporary `.wpilog` file (poses in meters) and opens it, or shows the file in its folder when AdvantageScope is not found. Kinetic deletes the temporary file when you close Kinetic, so use **Export to WPILOG…** to keep one. A WPILOG file also records the robot code's commit, branch, and build time when the robot sent them.
 
 ### Events
 

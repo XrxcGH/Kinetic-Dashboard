@@ -11,7 +11,7 @@ import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
 import { removeTempRoot } from './lib/tempFiles';
-import { getSettings, setSettings } from './ipc/settings';
+import { flushSettings, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
@@ -30,6 +30,11 @@ const mayRun = claimSingleInstance(app, {
   skip: isSmokeRun() || !app.isPackaged,
   window: getMainWindow,
   log: (line) => logLine(app.getPath('userData'), line),
+  frozen: () =>
+    dialog.showErrorBox(
+      'Kinetic is open but not responding',
+      `If the robot is running, press STOP on the Driver Station.\n\nIf the Kinetic window does not come back, end Kinetic in ${process.platform === 'darwin' ? 'Force Quit (⌥⌘Esc)' : 'Task Manager (Ctrl+Shift+Esc)'}, then start it again.`,
+    ),
 });
 
 /*
@@ -101,7 +106,7 @@ function rememberBounds(win: BrowserWindow) {
       if (win.isDestroyed() || getSettings().rememberWindow === false) return;
       const maximized = win.isMaximized();
       const b = maximized || win.isMinimized() || win.isFullScreen() ? win.getNormalBounds() : win.getBounds();
-      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } });
+      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } }).catch(() => undefined);
     } catch {
       /* the settings file is a convenience: never block the window on it */
     }
@@ -419,15 +424,15 @@ app.whenReady().then(() => {
 // will-quit, not before-quit: before-quit comes before the windows close, and the Code Editor's unsaved-changes
 // question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
 // killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
-// recording file to be closed, then goes on.
+// recording file to be closed and the last settings to be written, then goes on.
 holdQuitFor(
   app,
   () => {
     killAll(); // builds, installs, clones
     killSimulator();
-    removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
+    removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  shutdownRecorder,
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettings()])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):

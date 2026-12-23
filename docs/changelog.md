@@ -6,6 +6,14 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Dashboard**: an open message, such as **Lost the robot**, no longer makes every card smaller. The cards keep their size, and the page scrolls while the message is open.
 - **Robot library**: `Kinetic.laptopGamepadActive(1)` (or `2`) tells your code that the laptop gamepad is on, for code that ignores a gamepad when the Driver Station has none. See [Built in, no code needed](robot-api.md#built-in-no-code-needed).
+- **Recordings** in a browser: closing or reloading the page while a recording runs asks first. The recording was lost without a word.
+- **Recordings**: if Kinetic's page stops and restarts by itself, Kinetic says **Recording ended early** and names the file with what was recorded until then.
+- **Settings**: a damaged settings file is kept as a copy, and Kinetic says so. It was replaced with the defaults without a word. A settings file that another program has open is never written over, and a power loss during a save no longer leaves an empty file.
+- **Switching robots**: when a robot with another name answers at the same address, the values, telemetry, and battery of the first one are cleared. A short reconnect to the same robot keeps them.
+- **Open in AdvantageScope**: closing one Kinetic no longer deletes the temporary files of another Kinetic that uses a different data folder.
+- Starting Kinetic while an open Kinetic is frozen says **Kinetic is open but not responding** and what to do. Nothing visible happened before.
+- **Help**: search understands questions such as "robot won't connect", "not connecting", and "deploy failed", and lists **Troubleshooting** first for them. A word is found from its start, so "light" no longer finds "Limelight". A result opens the guide at the section it names, and its preview shows no HTML.
+- **Getting started**: the command that runs the simulator from the source code is there for a Mac and Linux too.
 
 ## 1.9.17
 

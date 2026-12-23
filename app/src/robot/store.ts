@@ -309,12 +309,15 @@ const CLOCK_JUMP_MS = 2000;
 let linkClockOffset: number | null = null;
 /** A hello this much (ms) later by the laptop's clock than the last one is a restart, not a slow link (a link silent for LOST_MS is closed). */
 const RESTART_MS = 10_000;
-/** The server the live data in the store came from: its port, its newest time (ms), and the clock offset of its last hello.  null: no live data. */
-let dataFrom: { port: number; ts: number; offset: number } | null = null;
+/** The server the live data in the store came from: its port, its robot's name, its newest time (ms), and the clock offset of its last hello.  null: no live data. */
+let dataFrom: { port: number; name: string | undefined; ts: number; offset: number } | null = null;
 
-/** Whether this hello is from another server than the data in the store: another port, or a clock that went back (the robot restarted). */
-function isNewServer(port: number, ts: number, offset: number): boolean {
-  return !!dataFrom && (port !== dataFrom.port || ts < dataFrom.ts - CLOCK_JUMP_MS || dataFrom.offset - offset > RESTART_MS);
+/**
+ * Whether this hello is from another server than the data in the store: another port, another robot name (every Control
+ * Hub has the same address), or a clock that went back (the robot restarted).
+ */
+function isNewServer(port: number, name: string | undefined, ts: number, offset: number): boolean {
+  return !!dataFrom && (port !== dataFrom.port || name !== dataFrom.name || ts < dataFrom.ts - CLOCK_JUMP_MS || dataFrom.offset - offset > RESTART_MS);
 }
 
 /** Now on the link record's three clocks (robot NaN before the first hello: no robot clock yet). */
@@ -556,14 +559,15 @@ export const useRobot = create<RobotStore>((set, get) => {
           }
           linkClockOffset = offset;
           const { port } = get();
-          if (isNewServer(port, msg.ts, offset)) {
+          const name = msg.robot?.name;
+          if (isNewServer(port, name, msg.ts, offset)) {
             // What the last server said is over; the laptop's own latency series stays.
             const link = getSeries(LINK_LATENCY_KEY);
             resetRobotData({ hello: msg });
             link?.t.forEach((t, i) => pushSample(LINK_LATENCY_KEY, t, link.v[i], false));
             contact.message(get().host, contact.at()); // this hello
           }
-          dataFrom = { port, ts: msg.ts, offset };
+          dataFrom = { port, name, ts: msg.ts, offset };
         }
         clockOffset = offset;
         // A new connection, live or in a recording: nothing is known about the values between the last message and now.
