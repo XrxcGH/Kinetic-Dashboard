@@ -285,6 +285,7 @@ function WidgetFrameImpl({
   const nested = !!parentId;
   const [contentRef, size] = useContentBoxSize<HTMLDivElement>();
   const moreBelow = useMoreBelow(contentRef, !isList);
+  const showMore = moreBelow && editing;
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedTimer = useRef<number | null>(null);
@@ -493,6 +494,7 @@ function WidgetFrameImpl({
         drop ? `drop-${drop}` : '',
         isList ? 'wf-list' : '',
         nested ? 'wf-nested' : '',
+        showMore ? 'wf-more' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -610,8 +612,12 @@ function WidgetFrameImpl({
         <div className="wf-content" ref={contentRef}>
           {body}
         </div>
-        {moreBelow && editing && <div className="wf-more-hint">More below: make the card taller</div>}
       </div>
+      {showMore && (
+        <div className="wf-more-hint">
+          More below<span className="wf-more-do">: make the card taller</span>
+        </div>
+      )}
       {drop && dropLabel && (
         <div className={`wf-drop-tag ${drop}`} aria-hidden>
           {drop === 'accept' ? '✓' : '✕'} {dropLabel}
