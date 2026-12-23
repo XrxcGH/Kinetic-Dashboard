@@ -241,6 +241,50 @@ test('Mechanisms: only the live readings are muted, under one line, and only whe
   await p.unmount();
 });
 
+test('Calibrate: no mark takes an old reading, and a silent robot is not a mechanism held still', async () => {
+  const sock = await start();
+  await M.act(async () => sock.deliver({ ...HELLO, server: 'kinetic-robot/test' })); // the store times only Kinetic's messages
+  const reading = (n) => M.act(async () => sock.deliver({ t: 'values', ts: 1100, v: { 'HW/lift2/position': n } }));
+  await M.act(async () => {
+    sock.deliver({ t: 'topics', topics: [topic('HW/lift2/position')] });
+    M.useAutoBuilder.getState().editProject((pr) => ({ ...pr, robot: { ...pr.robot, mechanisms: [{ name: 'Lift 2', xIn: 0, yIn: 0, headingDeg: 0 }] } }));
+  });
+  await reading(420);
+  const p = await D.mount(M.createElement(M.MechanismsPage));
+  await M.act(async () => {
+    M.mechDispatch({ type: 'select', name: 'Lift 2' });
+    M.mechDispatch({ type: 'setUp', name: 'Lift 2', mechType: 'lift', at: '2026-01-01T00:00:00Z' });
+    M.mechDispatch({ type: 'edit', name: 'Lift 2', patch: { motors: [{ name: 'lift2', direction: 'FORWARD' }] }, at: '2026-01-01T00:00:00Z' });
+  });
+  await M.act(async () => p.host.querySelector('[data-mech-step="calibrate"]').click());
+  const offs = () => [...p.host.querySelectorAll('[data-mech-mark], [data-mech-mark-later]')].map((b) => b.disabled);
+  assert.deepEqual(offs(), [false, false, false, false], 'live');
+  await goSilent();
+  assert.deepEqual(offs(), [true, true, true, true], 'silent');
+
+  // the sweep by hand: moved 400 ticks, then nothing more arrives (Kinetic calls it silent only after 2.5 s)
+  await M.act(async () => M.useRobot.setState({ notResponding: false }));
+  await reading(420);
+  const sweep = (ticks) =>
+    M.act(async () => M.useTestSession.setState({ phase: 'running', test: 'SWEEP', target: { kind: 'mechanism', group: 'Lift 2' }, values: { positionTicks: ticks } }));
+  const marked = () => p.host.querySelector('[data-mech-auto-mark]')?.dataset.mechAutoMark ?? null;
+  await sweep(0);
+  await wait(250);
+  await sweep(400);
+  const send = sock.send;
+  sock.send = () => {}; // no ping is answered
+  await wait(2000);
+  sock.send = send;
+  assert.equal(marked(), null, 'nothing heard: not held still');
+  for (let i = 0; i < 9; i++) {
+    await reading(421 + i);
+    await wait(200);
+  }
+  assert.equal(marked(), 'zero', 'heard from all along, and held still');
+  await M.act(async () => M.useTestSession.setState({ phase: 'idle', test: null, target: null, values: {} }));
+  await p.unmount();
+});
+
 test('Tunables: the read-only and default values are muted, and what can be edited is not', async () => {
   const sock = await start();
   const field = (name, more) => ({ id: `Arm.${name}`, group: 'Arm', name, className: 'Arm', type: 'double', value: 2, defaultValue: 1, saved: true, modified: true, ...more });

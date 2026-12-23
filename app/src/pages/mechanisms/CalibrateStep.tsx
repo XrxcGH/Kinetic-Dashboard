@@ -12,10 +12,9 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
-import { useRobot } from '../../robot/store';
+import { contact, useRobot } from '../../robot/store';
 import { HW_PREFIX } from '../../robot/hw';
-import { useOldSince } from '../../robot/selectors';
-import { activeOpModeName, useCompetitionOff } from '../../robot/selectors';
+import { activeOpModeName, useCompetitionOff, useOldSince } from '../../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
 import { useOpModeActions } from '../../components/OpModeRunner';
@@ -76,16 +75,17 @@ const setMarks = (name: string, patch: Partial<MarkState>) => useMarks.setState(
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The newest encoder reading: the running test's, else the hardware monitor's, else the end of the last test. */
+/** The newest encoder reading: the running test's, else the hardware monitor's, else the end of the last test.  `old`: not live. */
 function useCurrentTicks(name: string, kinetic: KineticMechanism, lastEnd: number | null): { ticks: number | null; from: string; old?: boolean } {
   const enc = encoderMotor(kinetic)?.name ?? kinetic.motors[0]?.name ?? null;
   const active = useTestSession((s) => isTestActive(s) && s.target?.kind === 'mechanism' && s.target.group === name);
   const values = useTestSession((s) => s.values);
   const hw = useRobot((s) => (enc ? s.values[`${HW_PREFIX}${enc}/position`] : undefined));
+  const silent = useNotResponding();
   const old = useOldSince(enc ? [`${HW_PREFIX}${enc}/position`] : []) != null;
   if (active) {
     const t = latestTicks(values, null, []);
-    if (t != null) return { ticks: t, from: 'the running test' };
+    if (t != null) return { ticks: t, from: 'the running test', old: silent };
   }
   if (typeof hw === 'number' && Number.isFinite(hw)) return { ticks: hw, from: `${enc}'s encoder`, old };
   if (lastEnd != null) return { ticks: lastEnd, from: 'the end of the last test' };
@@ -129,6 +129,8 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   const lastRun = marks.jog ? jogRun : sweepRun;
   const lastEnd = typeof lastRun?.values?.endTicks === 'number' ? (lastRun.values.endTicks as number) : null;
   const current = useCurrentTicks(name, k, lastEnd);
+  // What a mark may take: never an old reading, which also looks like a mechanism held still.
+  const ticks = current.old ? null : current.ticks;
   const label = MECHANISM_TYPE_LABELS[k.type].toLowerCase();
   const arm = k.type === 'arm';
   const falls = arm || (k.type === 'lift' && k.gains.gravity === 'STATIC');
@@ -143,7 +145,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   const [jogDir, setJogDir] = useState<1 | -1>(1);
   const jogWord = jogDir > 0 ? upWord : k.type === 'turret' ? 'backward' : 'down';
   // JOG's window stays where the first jog started (until Zero and Top are marked and saved).
-  const jogCenter = marks.jogCenter ?? (current.ticks != null ? Math.round(current.ticks) : null);
+  const jogCenter = marks.jogCenter ?? (ticks != null ? Math.round(ticks) : null);
   useEffect(() => {
     const v = jogRun?.values;
     if (marks.jogCenter != null || !v) return;
@@ -153,8 +155,8 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   }, [jogRun, marks.jogCenter, name]);
 
   const mark = (which: 'zero' | 'top' | 'horizontal') => {
-    if (current.ticks == null) return;
-    setMarks(name, { [which]: Math.round(current.ticks) });
+    if (ticks == null) return;
+    setMarks(name, { [which]: Math.round(ticks) });
   };
 
   const save = () => {
@@ -188,11 +190,11 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   const sweepLive = useTestSession((s) => s.phase === 'running' && s.test === 'SWEEP' && s.target?.kind === 'mechanism' && s.target.group === name);
   const [autoMarked, setAutoMarked] = useState<{ which: MarkName; ticks: number } | null>(null);
   const undone = useRef<number[]>([]);
-  const ticksNow = useRef(current.ticks);
-  ticksNow.current = current.ticks;
+  const ticksNow = useRef(ticks);
+  ticksNow.current = ticks;
   // Stillness reads only the sweep's own readings: a value left from the last test or the monitor is not a still point.
   const liveTicks = useRef<number | null>(null);
-  liveTicks.current = current.from === 'the running test' ? current.ticks : null;
+  liveTicks.current = current.from === 'the running test' ? ticks : null;
   const markNext = useRef<() => void>(() => undefined);
   markNext.current = () => {
     const t = ticksNow.current;
@@ -208,10 +210,14 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
     undone.current = [];
     const timer = setInterval(() => {
       const t = liveTicks.current;
-      if (t == null) return;
+      if (t == null) {
+        still = { ...still, anchor: null }; // held still counts from the next live reading
+        return;
+      }
       const m = marksOf(name);
       const taken = [m.zero, m.top, m.horizontal].filter((v): v is number => v != null).concat(undone.current);
-      const step = stillStep(still, t, performance.now(), taken);
+      // Timed by the robot's last message: a robot that has gone silent is not one held still.
+      const step = stillStep(still, t, contact.at(), taken);
       still = step.state;
       if (step.mark != null) markNext.current();
     }, 100);
@@ -251,23 +257,23 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
       </p>
       <div className="mx-actions">
         <span className="mx-mark-pair">
-          <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('zero')} data-mech-mark="zero">
+          <button type="button" className="btn small" disabled={ticks == null} onClick={() => mark('zero')} data-mech-mark="zero">
             Mark zero
           </button>
-          <MarkLater label="Mark zero" which="zero" disabled={current.ticks == null} onMark={() => mark('zero')} />
+          <MarkLater label="Mark zero" which="zero" disabled={ticks == null} onMark={() => mark('zero')} />
         </span>
         <span className="mx-mark-pair">
-          <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('top')} data-mech-mark="top">
+          <button type="button" className="btn small" disabled={ticks == null} onClick={() => mark('top')} data-mech-mark="top">
             {markFar}
           </button>
-          <MarkLater label={markFar} which="top" disabled={current.ticks == null} onMark={() => mark('top')} />
+          <MarkLater label={markFar} which="top" disabled={ticks == null} onMark={() => mark('top')} />
         </span>
         {arm && (
           <span className="mx-mark-pair">
-            <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('horizontal')} data-mech-mark="horizontal">
+            <button type="button" className="btn small" disabled={ticks == null} onClick={() => mark('horizontal')} data-mech-mark="horizontal">
               Mark horizontal
             </button>
-            <MarkLater label="Mark horizontal" which="horizontal" disabled={current.ticks == null} onMark={() => mark('horizontal')} />
+            <MarkLater label="Mark horizontal" which="horizontal" disabled={ticks == null} onMark={() => mark('horizontal')} />
           </span>
         )}
       </div>
