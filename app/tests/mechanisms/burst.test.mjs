@@ -526,8 +526,9 @@ test("the Tune step mounts the tools once, in the flywheel's tune, after the spe
 });
 
 test('the UI audit visits the tools from visitPage on the Mechanisms page, with the hook loading the fixtures', () => {
-  const audit = read('scripts/ui-audit/audit.mjs');
-  assert.match(audit, /if \(p\.id === 'mechanisms'\) await visitFlywheelTools\(page, combo, p\);/);
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/mechanism-tests.mjs');
+  assert.match(visits, /if \(p\.id === 'mechanisms'\) await visitFlywheelTools\(page, combo, p\);/);
   assert.match(audit, /async function visitFlywheelTools\(page, combo, p\)/);
   assert.match(audit, /__kineticFlywheelTools\?\.load/);
   for (const file of ['flywheel-burst-dt5.json', 'flywheel-exercise-dt20.json', 'flywheel-max-speed-dt20.json']) assert.ok(audit.includes(file), file);

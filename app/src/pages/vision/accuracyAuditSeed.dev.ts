@@ -1,4 +1,4 @@
-// Dev-only hook for the UI audit (item 7c plan S26; scripts/ui-audit/audit.mjs, the accuracyTest entry of
+// Dev-only hook for the UI audit (scripts/ui-audit/visits/vision-tools.mjs, the accuracyTest entry of
 // VISION_TOOL_VISITS).  Loaded only in dev builds (AccuracyTest.tsx imports it behind import.meta.env.DEV) and only
 // registered while the audit runs (globalThis.__kineticAudit).  window.__kineticAccuracyTestSeed() opens the accuracy
 // test on the DECODE layout (its goal tags have published field poses, which the default season's layout may not) and

@@ -1,4 +1,4 @@
-// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitNewProject).  Loaded only in dev
+// Dev-only layout hook for the UI audit (scripts/ui-audit/visits/code.mjs visitNewProject).  Loaded only in dev
 // builds (CodePage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit), like bridgeAuditSeed.dev.ts.  A plain browser shows Code & Deploy's desktop-only
 // fallback, so window.__kineticNewProjectSeed(state) lays out the Template tab and the New project dialog there through

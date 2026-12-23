@@ -5,7 +5,7 @@
 //
 // The states of this step are made by the view (`Field3dView.tsx` `field3dAuditStates`): the box robot, the demo
 // robot, each camera view, and the layers panel. A later ROBOT3D step adds its states in its own file through
-// `addField3dAuditStates` (an import dialog, the POI editor, ...); scripts/ui-audit/audit.mjs never changes for them.
+// `addField3dAuditStates` (an import dialog, the POI editor, ...); scripts/ui-audit/visits/field3d.mjs never changes for them.
 //
 // `sample()` reads back a grid of pixels from a frame drawn right then, so the audit can tell a rendered scene from a
 // blank canvas (headless Chrome renders WebGL only with SwiftShader; plan risk 4).

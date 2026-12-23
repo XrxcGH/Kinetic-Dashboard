@@ -75,15 +75,15 @@ test('the Template tab is the Project card’s sixth tab, and its body is Templa
 });
 
 test('the UI audit visits New project on code and the wrist on mechanisms, each in its own function', () => {
-  const src = read('scripts/ui-audit/audit.mjs');
-  assert.match(src, /\n {2}if \(p\.id === 'code'\) await visitNewProject\(page, combo, p\); \/\/ tpl-dialog\n/);
-  assert.match(src, /\n {2}if \(p\.id === 'mechanisms'\) await visitMechanismsWrist\(page, combo, p\); \/\/ tpl-dialog\n/);
-  const block = src.slice(src.indexOf('\n// --- tpl-dialog ---\n'), src.indexOf('\n// --- end tpl-dialog ---\n'));
-  assert.ok(block.length > 0);
-  assert.match(block, /async function visitNewProject\(page, combo, p\)/);
-  assert.match(block, /async function visitMechanismsWrist\(page, combo, p\)/);
-  assert.match(block, /window\.__kineticNewProjectSeed is missing/, 'a missing seed is an error');
-  const wrist = block.slice(block.indexOf('async function visitMechanismsWrist'));
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  assert.match(visits, /\n {2}if \(p\.id === 'code'\) await visitNewProject\(page, combo, p\);\n/);
+  assert.match(visits, /\n {2}if \(p\.id === 'mechanisms'\) await visitMechanismsWrist\(page, combo, p\);\n/);
+  const code = read('scripts/ui-audit/visits/code.mjs');
+  const mechanisms = read('scripts/ui-audit/visits/mechanisms.mjs');
+  assert.match(code, /async function visitNewProject\(page, combo, p\)/);
+  assert.match(mechanisms, /async function visitMechanismsWrist\(page, combo, p\)/);
+  assert.match(code, /window\.__kineticNewProjectSeed is missing/, 'a missing seed is an error');
+  const wrist = mechanisms.slice(mechanisms.indexOf('async function visitMechanismsWrist'));
   for (const sel of ['data-mech-mounted-on', 'data-mech-feedback', 'data-mech-step="check"', 'data-mech-remove']) assert.ok(wrist.includes(sel), sel);
   assert.match(wrist, /is not in the "Mounted on" picker/, 'a missing arm is an error, not a skip');
   assert.doesNotMatch(wrist, /data-mech-save|testStart|simOp\(/, 'nothing is saved or started');

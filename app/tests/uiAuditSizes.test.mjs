@@ -1,4 +1,4 @@
-// Unit tests for the UI audit's window sizes (scripts/ui-audit/audit.mjs SIZES and combos()): the full run checks every
+// Unit tests for the UI audit's window sizes (scripts/ui-audit/combos.mjs SIZES and combos()): the full run checks every
 // page at 4K (xxl, 3840x2160) in both themes at 100 % (deep) and 125 %, the quick run keeps its sizes, --matrix adds
 // 4K at 150 %, and --sizes keeps only the named sizes.  Uses --list, which prints the combos and exits without the app,
 // the simulator, or a browser.  (HANDOFF 0: no clipping from 1024 px to 4K; INVENTORY-3 12 gap 1.)

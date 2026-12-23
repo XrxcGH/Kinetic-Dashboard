@@ -55,7 +55,7 @@ import { IMPORT_PROFILE } from './drivetuning/importModel';
 import '../components/pageKit.css';
 import './drivetuning/drivetuning.css';
 
-// Dev builds: window.__kineticDriveTuningSeed for scripts/ui-audit/audit.mjs (only while the audit runs; left out of
+// Dev builds: window.__kineticDriveTuningSeed for scripts/ui-audit/visits/drive-tuning.mjs (only while the audit runs; left out of
 // production builds).
 if (import.meta.env.DEV) void import('./drivetuning/auditSeed.dev');
 

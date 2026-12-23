@@ -720,9 +720,9 @@ test('registered, offered by role in widgetFactory, embedded in the Calibrate st
   assert.match(cal, /import \{ MechanismViewPanel \} from '\.\.\/\.\.\/widgets\/special\/MechanismViewWidget';/);
   assert.match(cal, /<MechanismViewPanel group=\{name\} label=\{label\} limits=\{k\.limits \? \{ min: k\.limits\.min, max: k\.limits\.max, units: k\.units \} : null\} \/>/);
   assert.match(cal, /data-mech-live-view/);
-  const audit = read('scripts/ui-audit/audit.mjs');
-  assert.match(audit, /if \(p\.id === 'dashboard' \|\| p\.id === 'mechanisms'\) await visitMechanismView\(page, combo, p\);/);
-  assert.match(audit, /\n\/\/ --- m2-viewui ---\n/, 'its own marked block');
+  const visits = read('scripts/ui-audit/visit-page.mjs');
+  const audit = read('scripts/ui-audit/visits/mechanism-view.mjs');
+  assert.match(visits, /if \(p\.id === 'dashboard' \|\| p\.id === 'mechanisms'\) await visitMechanismView\(page, combo, p\);/);
   const start = audit.indexOf('async function visitMechanismView(');
   const fn = audit.slice(start, audit.indexOf('\n}\n', start));
   assert.match(fn, /withOpModeLock\(/, 'it starts an OpMode only under the OpMode lock');

@@ -1,5 +1,5 @@
 // Injected into every page the UI audit opens, before the app's own scripts (page.evaluateOnNewDocument).
-// It is a plain function source: audit.mjs calls it with the combo's settings as its single argument.
+// It is a plain function source: browser.mjs calls it with the combo's settings as its single argument.
 //   1. Seeds localStorage with the combo (theme, UI scale, theme colors, robot address, optional pages shown, and any
 //      app settings in cfg.appSettings, such as the team number or textInputSendButton).  cfg.colors is the theme
 //      ({ preset } or { preset: 'custom', primary, accent, linkAccent }); it is written as the `themeColors` app setting
@@ -39,7 +39,7 @@ function __kineticAuditPrelude(cfg) {
     // load, so a reload keeps the combo's settings.
     if (cfg.appSettings && typeof cfg.appSettings === 'object' && !Array.isArray(cfg.appSettings)) merge('kinetic.appSettings', cfg.appSettings);
     if (cfg.showPages && cfg.showPages.length) merge('kinetic.pageVisibility', Object.fromEntries(cfg.showPages.map((id) => [id, 'show'])));
-    // A Dashboard tab the audit asked for before a reload (audit.mjs visitTextInput): added to the saved layout here,
+    // A Dashboard tab the audit asked for before a reload (visits/dashboard.mjs visitTextInput): added to the saved layout here,
     // before the app reads it, so a layout save on unload cannot undo it.
     try {
       const ss = window.sessionStorage;

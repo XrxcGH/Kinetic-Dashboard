@@ -28,7 +28,7 @@
 //
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticPractice moves the clock to any period
 // (jumpPracticeClock, no marks or sounds), opens Setup, opens the full window, and shows a sample practice log and robot events
-// (never saved), so scripts/ui-audit/audit.mjs visitPractice can capture AUTO, the transition, TELEOP, the Review,
+// (never saved), so scripts/ui-audit/visits/practice.mjs visitPractice can capture AUTO, the transition, TELEOP, the Review,
 // Full window, and the practice log; `simSample` shows a sample Sim match snapshot and Review prefill (never applied).
 import { useEffect, useMemo } from 'react';
 import type { AllianceId } from '@shared/season';

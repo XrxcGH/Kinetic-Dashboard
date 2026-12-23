@@ -1,8 +1,7 @@
 // The UI audit harness finds elements by their text (plan .claude/handoff/plans/item6-copy.md §3 S2):
 // `textContent.trim() === 'Disconnect'`, `[aria-label="Device Tester"]`, `/^Scan TeleOp source/` passed to clickMain,
-// and so on in app/scripts/ui-audit/audit.mjs and prelude.js. Every such literal label must still exist in app/src, so
-// a copy edit that renames one fails here instead of silently skipping an audit state. Wave B lanes do not rename a
-// harness-matched label; if one must change, the lane reports it and lane 6-fixups changes audit.mjs.
+// and so on in the modules of app/scripts/ui-audit. Every such literal label must still exist in app/src, so a copy edit
+// that renames one fails here instead of silently skipping an audit state.
 // A label is found when a string of app/src (a literal, a template part, JSX text, or a visible text the copy lint
 // extracts, with computed parts as X) matches it the way the harness does: equal, starts with, contains (any case),
 // or the regular expression.
@@ -17,7 +16,12 @@ import { extractTs } from '../scripts/copy-lint/extract.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const SRC = join(APP, 'src');
-const HARNESS = ['scripts/ui-audit/audit.mjs', 'scripts/ui-audit/prelude.js'];
+const AUDIT = 'scripts/ui-audit';
+const HARNESS = [
+  ...readdirSync(join(APP, AUDIT)).filter((f) => f.endsWith('.mjs') && f !== 'field-parity.mjs').map((f) => `${AUDIT}/${f}`),
+  ...readdirSync(join(APP, AUDIT, 'visits')).map((f) => `${AUDIT}/visits/${f}`),
+  `${AUDIT}/prelude.js`,
+];
 
 /**
  * Labels the harness matches that do not come from app/src: the simulator's data, the audit's own fixtures, or the
@@ -137,9 +141,9 @@ function found(label, strings) {
 
 const LABELS = harnessLabels();
 
-test('the harness scan finds the labels audit.mjs matches by text', () => {
+test('the harness scan finds the labels the audit matches by text', () => {
   const keys = new Set(LABELS.map(keyOf));
-  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device Tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools']) {
+  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device Tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools|field tools']) {
     assert.ok(keys.has(k), `the scan reads ${k}`);
   }
   assert.ok(keys.size >= 60, `only ${keys.size} labels found`);
@@ -164,7 +168,7 @@ test('every label the UI audit harness matches by text exists in app/src', (t) =
   assert.deepEqual(
     missing,
     [],
-    'The UI audit matches these labels by text, and app/src no longer has them. Keep the label, or report the rename for lane 6-fixups (6 S19), which updates app/scripts/ui-audit/audit.mjs.',
+    'The UI audit matches these labels by text, and app/src no longer has them. Keep the label, or change it in app/scripts/ui-audit too.',
   );
   for (const k of [...EXTERNAL.keys(), ...COMPUTED.keys()]) assert.ok(seen.has(k), `${k} is no longer in the harness: remove its row`);
   for (const k of EXTERNAL.keys()) {

@@ -76,10 +76,12 @@ test('Test Day links to Mechanisms next to each Drive Tuning link', () => {
 });
 
 test('the UI audit walks the Mechanisms page in its own function', () => {
-  const src = fs.readFileSync(path.join(APP, 'scripts', 'ui-audit', 'audit.mjs'), 'utf8');
+  const audit = path.join(APP, 'scripts', 'ui-audit');
+  const visits = fs.readFileSync(path.join(audit, 'visit-page.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(audit, 'visits', 'mechanisms.mjs'), 'utf8');
   assert.match(src, /async function visitMechanisms\(page, combo, p\)/);
-  assert.match(src, /if \(p\.id === 'mechanisms'\) await visitMechanisms\(page, combo, p\);/);
-  const fn = src.slice(src.indexOf('async function visitMechanisms'), src.indexOf('async function auditCombo'));
+  assert.match(visits, /if \(p\.id === 'mechanisms'\) await visitMechanisms\(page, combo, p\);/);
+  const fn = src.slice(src.indexOf('async function visitMechanisms'), src.indexOf('async function visitHubGuard'));
   for (const sel of ['data-mech-new', 'data-mech-type="lift"', 'data-mech-create', 'data-mech-add-motor', 'data-mech-step', 'data-mech-remove']) {
     assert.ok(fn.includes(sel), `the scenario uses ${sel}`);
   }
