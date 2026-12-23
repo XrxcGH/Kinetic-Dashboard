@@ -597,13 +597,14 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       if (fault !== state.fault) set({ fault });
       return;
     }
+    const st = msg.state;
     const patch: Partial<TestSessionState> = {
       elapsedS: Number.isFinite(msg.elapsedS) ? msg.elapsedS : state.elapsedS,
-      message: msg.message ?? state.message,
+      // The last phase or question ("press A to keep the result") is over once the run is done.
+      message: msg.message ?? (st === 'done' ? null : state.message),
       values: msg.values ?? state.values,
       fault,
     };
-    const st = msg.state;
     if (st === 'done' || st === 'stopped' || st === 'fault') {
       endRun({
         ...patch,
@@ -634,7 +635,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       phase,
       result: msg,
       fault,
-      message: msg.message ?? state.message,
+      message: msg.message ?? (phase === 'done' ? null : state.message),
       stopReason: msg.ok && !msg.fault ? null : state.stopReason ?? msg.fault?.message ?? msg.message ?? null,
     });
   }

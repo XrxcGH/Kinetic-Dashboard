@@ -3,8 +3,8 @@
 // sit under Details.  A flagged result is never accepted by itself (soloPlan.ts autoAccepts); the person reads it and
 // presses "Accept anyway" or runs the test again.
 //
-// Flagged when: the analysis gives nothing to accept, the robot did not finish the run, a warning was raised, the trials
-// spread more than SPREAD_LIMIT, or a fit's R² is below R2_LIMIT.
+// Flagged when: the analysis gives nothing to accept, the push was short, the robot did not finish the run, a warning was
+// raised, the trials spread more than SPREAD_LIMIT, or a fit's R² is below R2_LIMIT.
 // Pure module (node tests import it).
 import type { TestAnalysis } from './analysisTypes.ts';
 
@@ -32,10 +32,12 @@ export type VerdictInput = Pick<TestAnalysis, 'ok' | 'reason' | 'values' | 'warn
 
 /**
  * The verdict for one result.  `finished`: the robot ended the run by itself (no stop reason, its result ok); a run that
- * was stopped is judged on what it measured, and flagged.
+ * was stopped is judged on what it measured, and flagged.  `shortPush`: the words for a push that stopped early, which
+ * are then the verdict.
  */
-export function verdictFor(a: VerdictInput, finished = true): Verdict {
+export function verdictFor(a: VerdictInput, finished = true, shortPush: string | null = null): Verdict {
   if (!a.ok) return { tone: 'none', text: a.reason ? `No result: ${a.reason}` : 'No result to accept.', flagged: true };
+  if (shortPush) return { tone: 'check', text: shortPush, flagged: true };
   const spreads = a.values.map((v) => v.spread).filter((s): s is number => typeof s === 'number' && Number.isFinite(s));
   const r2s = a.values.map((v) => v.r2).filter((r): r is number => typeof r === 'number' && Number.isFinite(r));
   const ns = a.values.map((v) => v.n).filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0);

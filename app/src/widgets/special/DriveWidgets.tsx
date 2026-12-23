@@ -700,7 +700,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
       <WidgetState
         kind="waiting"
         icon="gauge"
-        title="No speed yet"
+        title="No speed from the robot yet"
         hint={fromPose ? 'Connected. The speed shows once the robot sends its pose.' : 'Connected. The speed shows as soon as the robot sends it.'}
       />
     );

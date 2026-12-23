@@ -90,7 +90,7 @@ test('the copy is complete, sentence case, American English, and names no team',
     assert.ok(h.snippet || h.note, `${h.id}: a snippet or a note`);
     assert.equal(h.label, h.label.toLowerCase().replace(/apriltags/, 'AprilTags'), `${h.id}: label is lowercase`);
     assert.match(h.notFound, /^[A-Z][^.]*[a-z]$/, `${h.id}: title without a period`);
-    assert.ok(/^No /.test(h.notFound), `${h.id}: "No ..." title`);
+    assert.match(h.notFound, /^No .+ from the robot yet$/, `${h.id}: the words of every other card (missingTitle)`);
     for (const k of ['hint', 'why']) {
       assert.match(h[k], /^[A-Z@]/, `${h.id}.${k} starts a sentence`);
       assert.match(h[k], /\.$/, `${h.id}.${k} ends with a period`);

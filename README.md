@@ -36,6 +36,7 @@ No robot? Press **Start the simulator** on the **Dashboard** or in **Settings > 
 cd app
 npm install
 npm run dev        # run from source with hot reload
+npm run web        # the same in a web browser, for work on the source (no project folder, USB, or builds)
 npm run dist       # Windows installer (Kinetic-x.y.z-setup.exe) in app/release/
 npm run dist:mac   # on a Mac: Kinetic-x.y.z-mac.dmg and .zip (Apple Silicon and Intel) in app/release/
 ```

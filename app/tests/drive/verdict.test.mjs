@@ -61,6 +61,14 @@ test('good results: trials that agree, a close fit, checks that passed', () => {
   }
 });
 
+test('a short push is the verdict itself, never under a "Good"', () => {
+  const short = 'Short push: the robot moved 24 in of 48. Push again.';
+  assert.deepEqual(verdictFor(analysis(), true, short), { tone: 'check', text: short, flagged: true });
+  assert.equal(verdictFor(analysis({ values: [value()], warnings: ['W.'] }), true, short).text, short);
+  assert.equal(verdictFor(analysis({ ok: false, reason: 'The robot did not move.' }), true, short).tone, 'none');
+  assert.equal(verdictFor(analysis(), true, null).tone, 'good');
+});
+
 test('the spread rule wins over the fit rule, and the fit rule over warnings', () => {
   assert.match(verdictFor(analysis({ values: [value({ spread: 0.2, r2: 0.5 })], warnings: ['W.'] })).text, /differ by 20%/);
   assert.match(verdictFor(analysis({ values: [value({ r2: 0.5 })], warnings: ['W.'] })).text, /do not line up/);

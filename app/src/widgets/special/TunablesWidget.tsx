@@ -285,7 +285,7 @@ function TunablesCard({ width }: WidgetProps<TunableListConfig>) {
       <WidgetState
         kind="empty"
         icon="sliders"
-        title="No tunables yet"
+        title="No tunables from the robot yet"
         hint={
           hasTunablesFeature === false
             ? 'The robot code was built without tunables support.'

@@ -19,6 +19,7 @@ import { Seg } from '../../components/pickers';
 import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
 import { CardHead, Callout, PathText } from '../../components/pageKit';
+import { navigate } from '../../lib/nav';
 import '../../components/panelKit.css';
 import {
   buildRequest,
@@ -49,7 +50,6 @@ interface NewProjectOps {
   chooseFolder(current: string): Promise<string | null>;
   create(req: TemplateCreateRequest): Promise<TemplateCreateResult>;
   exists(path: string): Promise<boolean>;
-  openPath(path: string): Promise<void>;
   openInAndroidStudio(dir: string): Promise<void>;
 }
 
@@ -57,10 +57,6 @@ const LIVE_OPS: NewProjectOps = {
   chooseFolder: (current) => native.dialog.openFolder('Choose the folder the new project goes in', current || undefined),
   create: (req) => native.template.create(req),
   exists: (p) => native.fs.exists(p).catch(() => false),
-  openPath: async (p) => {
-    const err = await native.shell.openPath(p);
-    if (err) notify(err, 'err');
-  },
   openInAndroidStudio: async (dir) => {
     const r = await native.tools.openInAndroidStudio(dir);
     if (r.ok) notify('Opening Android Studio…', 'ok');
@@ -250,7 +246,18 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
         </button>
       )}
       {actions.doc && (
-        <button type="button" className="btn" onClick={() => void (preview || !actions.doc ? null : LIVE_OPS.openPath(actions.doc.path))} data-np-doc>
+        <button
+          type="button"
+          className="btn"
+          title="Opens the new project and shows its guide on the Help page"
+          data-np-doc
+          onClick={() => {
+            if (preview || !actions.doc) return;
+            onOpenProject(actions.projectDir);
+            onClose();
+            navigate('docs', { path: actions.doc.path });
+          }}
+        >
           <Icon name="book" /> {actions.doc.label}
         </button>
       )}

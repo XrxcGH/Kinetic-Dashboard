@@ -856,7 +856,8 @@ const UNIT_ONE: Record<string, string> = {
 const inchText = (v: number | null) => (v === null ? 'Not known' : `${formatNumber(v, 2)} in`);
 
 /** The words for one envelope size against its limit: "26 in (limit 24 in)". */
-function sizeText(v: number | null, limit: number): string {
+function sizeText(v: number | null, limit: number | undefined): string {
+  if (limit === undefined) return inchText(v);
   return v === null ? `Not known (limit ${formatNumber(limit, 2)} in)` : `${formatNumber(v, 2)} in (limit ${formatNumber(limit, 2)} in)`;
 }
 
@@ -928,9 +929,16 @@ function ExtensionsSection() {
         Extensions
       </h3>
       <p className="hint">
-        Parts that reach out of the robot after the start: an arm, a lift, or an intake. Kinetic checks them against the {formatNumber(box.shortIn, 2)} ×{' '}
-        {formatNumber(box.longIn, 2)} in footprint and {formatNumber(box.heightIn, 2)} in height of {box.rule}, from the hard stops.
-        Software stops do not count for {box.rule}.
+        Parts that reach out of the robot after the start: an arm, a lift, or an intake.{' '}
+        {box ? (
+          <>
+            Kinetic checks them against the {formatNumber(box.shortIn, 2)} × {formatNumber(box.longIn, 2)} in footprint and{' '}
+            {formatNumber(box.heightIn, 2)} in height of {box.rule}
+            {box.softwareLimitsCount ? '.' : `, from the hard stops. Software stops do not count for ${box.rule}.`}
+          </>
+        ) : (
+          'The season rules have no size limit, so Kinetic only adds up the sizes.'
+        )}
       </p>
       {foreign && (
         <div className="ab-env-foreign">
@@ -957,11 +965,11 @@ function ExtensionsSection() {
               options={[
                 {
                   value: 'length',
-                  label: `Front to back (${formatNumber(box.longIn, 2)} in)`,
+                  label: box ? `Front to back (${formatNumber(box.longIn, 2)} in)` : 'Front to back',
                 },
                 {
                   value: 'width',
-                  label: `Side to side (${formatNumber(box.longIn, 2)} in)`,
+                  label: box ? `Side to side (${formatNumber(box.longIn, 2)} in)` : 'Side to side',
                 },
               ]}
               onChange={(v) => {
@@ -1048,25 +1056,25 @@ function EnvelopeResultView({ result }: { result: EnvelopeResult }) {
     key: 'length' | 'width' | 'height';
     label: string;
     value: number | null;
-    limit: number;
+    limit: number | undefined;
   }[] = [
     {
       key: 'length',
       label: 'Front to back',
       value: result.lengthIn,
-      limit: result.limits.lengthIn,
+      limit: result.limits?.lengthIn,
     },
     {
       key: 'width',
       label: 'Side to side',
       value: result.widthIn,
-      limit: result.limits.widthIn,
+      limit: result.limits?.widthIn,
     },
     {
       key: 'height',
       label: 'Height',
       value: result.heightIn,
-      limit: result.limits.heightIn,
+      limit: result.limits?.heightIn,
     },
   ];
   // an "over" issue is its size row below (with the rule); the others are listed under the sizes
@@ -1074,7 +1082,7 @@ function EnvelopeResultView({ result }: { result: EnvelopeResult }) {
   return (
     <div className="ab-env-result" role="status" aria-live="polite" data-envelope-status={result.status}>
       <EnvLine kind={kind}>{result.text}</EnvLine>
-      {result.status !== 'none' && (
+      {(result.status !== 'none' || result.heightIn !== null) && (
         <dl className="ab-env-sizes">
           {rows.map((s) => (
             <div key={s.key} className={result.over[s.key] ? 'over' : undefined}>
@@ -1082,7 +1090,7 @@ function EnvelopeResultView({ result }: { result: EnvelopeResult }) {
               <dd>
                 {result.over[s.key] && (
                   <span className="ab-env-over">
-                    <span aria-hidden>⚠</span> Over, risk of {result.box.rule}:{' '}
+                    <span aria-hidden>⚠</span> Over, risk of {result.box?.rule}:{' '}
                   </span>
                 )}
                 <span className="mono">{sizeText(s.value, s.limit)}</span>
@@ -1119,7 +1127,7 @@ function ExtensionItem({
   ext: KEnvelopeExtension;
   all: KEnvelopeExtension[];
   mechanisms: KMechanism[];
-  box: EnvelopeBox;
+  box: EnvelopeBox | null;
   onChange(next: KEnvelopeExtension, g: string): void;
   onRemove(): void;
   onDone(): void;

@@ -34,7 +34,9 @@ function project(envelope, mechanisms = []) {
   return p;
 }
 const env = (extensions, patch = {}) => ({ longAxis: 'length', heightIn: 16, extensions, ...patch });
-const rulesOf = (p, pack = null) => autoRuleRows({ pack, project: p, auto: { command: { type: 'sequential', children: [] } }, timelines: [] });
+/** A season with the R105 box. */
+const R105_PACK = { periods: [], cues: [], rules: [{ id: 'R105', headline: 'Expansion', penalty: 'none', check: { kind: 'expansionBox', in: [18, 24, 29] } }] };
+const rulesOf = (p, pack = R105_PACK) => autoRuleRows({ pack, project: p, auto: { command: { type: 'sequential', children: [] } }, timelines: [] });
 const envelopeRows = (p) => rulesOf(p).filter((r) => r.kind === 'envelope');
 
 // ------------------------------------------------------------------------------------------------ Rules rows
@@ -96,6 +98,12 @@ test('Rules rows: unknown reaches and software stops are rows too, and the pack 
   assert.match(rows[0].message, /risk of R999$/);
 });
 
+test('Rules rows: a season without a size limit, or no season, adds nothing', () => {
+  const p = project(env([{ name: 'Intake', side: 'front', mechanicalMaxIn: 16 }]));
+  assert.equal(envelopeRows(p).length, 1);
+  for (const pack of [null, { ...R105_PACK, rules: [] }]) assert.deepEqual(rulesOf(p, pack).filter((r) => r.kind === 'envelope'), []);
+});
+
 test('Rules rows: a mechanism reach is read from its calibration, never copied', () => {
   const p = project(env([{ name: 'Lift', side: 'up', mechanism: 'Lift' }]), [lift('Lift', 30, 28)]);
   assert.match(envelopeRows(p)[0].message, /^30 in tall is over the 29 in limit: risk of R105$/);
@@ -128,7 +136,9 @@ test('projectToField fills envelope from envelopeCheck, and leaves it out withou
   assert.equal(inside.status, 'inside');
   assert.equal(inside.shortText, inside.text);
 
-  // a season box passed in (fieldBridge passes the default today)
+  // the season's box is passed in; a season without one draws no check
+  assert.equal('envelope' in projectToField(risk, 'folder', 'x', null), false);
+  assert.equal((read('autobuilder/fieldBridge.ts').match(/projectToField\([^;]*envelopeBoxFor\(activeSeason\(\)\.pack\)\)/g) ?? []).length, 2);
   const box = { ...DEFAULT_ENVELOPE_BOX, shortIn: 24, longIn: 30, rule: 'R999' };
   assert.equal(projectToField(risk, 'folder', 'x', box).envelope.status, 'inside');
   // every other field is as before

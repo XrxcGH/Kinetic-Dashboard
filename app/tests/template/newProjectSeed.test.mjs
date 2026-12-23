@@ -56,6 +56,9 @@ test('a preview makes no native call: native.* is only in LIVE_OPS, and each LIV
     const handler = before.slice(Math.max(before.lastIndexOf('async () => {'), before.lastIndexOf('onClick={')));
     assert.match(handler, /if \(preview[^)]*\) return;|preview \?|preview \|\|/, `LIVE_OPS use without a preview guard: ${src.slice(m.index, m.index + 40)}`);
   }
+  // The project's guide opens on the Help page, with the new project open, not in another program.
+  assert.match(src, /onOpenProject\(actions\.projectDir\);\n\s+onClose\(\);\n\s+navigate\('docs', \{ path: actions\.doc\.path \}\);/);
+  assert.doesNotMatch(src, /shell\.openPath/);
   // Close and Escape wait while it runs.
   assert.match(src, /const close = \(\) => \{\n {4}if \(!running\) onClose\(\);\n {2}\};/);
   assert.match(src, /<Modal title="New robot project" onClose=\{close\}/);

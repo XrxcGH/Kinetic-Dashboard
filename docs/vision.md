@@ -119,7 +119,7 @@ The Limelight can turn the AprilTags it sees into a robot pose on the field, in 
 
 When every drawn pose is within 1 inch of the others, the map shows one label for them all (such as **3 poses within 1 in**).
 
-**No MegaTag pose from the robot.** The card needs the camera's pose on the field (role `visionPose`). Robot code that aims from `tx` and `ty` alone sends none, so the card says that the robot sends what the camera sees but no camera pose. The Limelight adapter sends the pose only while the camera sees AprilTags, so a robot that uses it shows the same message until the camera sees a tag. **Show me how** gives the code: the adapter above, or your own pose with `Kinetic.vision(name).robotPose(x, y, heading)` (see [Vision](robot-api.md#vision)).
+**No MegaTag pose from the robot yet.** The card needs the camera's pose on the field (role `visionPose`). Robot code that aims from `tx` and `ty` alone sends none, so the card says that the robot sends what the camera sees but no camera pose. The Limelight adapter sends the pose only while the camera sees AprilTags, so a robot that uses it shows the same message until the camera sees a tag. **Show me how** gives the code: the adapter above, or your own pose with `Kinetic.vision(name).robotPose(x, y, heading)` (see [Vision](robot-api.md#vision)).
 
 **MegaTag 2 needs the robot heading every frame.** When MegaTag 1 is published but MegaTag 2 is missing, the card says so: send the heading to the Limelight every loop. The **MegaTag and odometry** card draws a camera pose as stale (dashed and hollow) when its camera sees no target, when its capture age reaches a second, or when it has had no new value for a second.
 

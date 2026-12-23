@@ -24,6 +24,12 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Mechanisms**: the steps of a hand calibration have their numbers again.
 - **Shot table**: **Restore rows** puts the robot back on the rows in its code after **Try (live)** or **Keep on robot**.
 - **Topic names**: a **Topic** field in a card's settings says when the robot does not send that name, and suggests names that look like it. The card names the topic too: **"battery" isn't sent yet**.
+- **Drive Tuning**: a push that stops short says only **Short push**, no longer **Good** above it, and the question to keep the result goes away when the test is over. In the simulator, the practice push now covers all 48 in, so it can pass.
+- **Dashboard**: every card uses the same words for a value that never came, for example **No loop time from the robot yet**.
+- **Season rules**: the check of how far the robot reaches out uses the limits of your season rules everywhere, also on the **Field** card. Season rules without a size limit are no longer checked against the limit of another season.
+- **Logs**: the plot of a recording draws a value level until it changes, as the **Dashboard** graphs do, up to the end of the recording. It drew a slanted line between two values. Exported files are the same as before.
+- **Tuning graphs**: each time under the graph shows once, as **-2 s** and **Now**. A short graph showed the same second twice.
+- **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
 
 ## 1.9.16
 

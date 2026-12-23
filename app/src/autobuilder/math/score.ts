@@ -777,13 +777,14 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
   // the "rules:envelope" id, so the focus moves nothing on the field).  No envelope (status 'none') adds nothing; a
   // check that is not complete and names no issue gets its one line.  The pack sets the box (envelopeBoxFor).
   const env = envelopeCheck(robotEnvelope(project.robot), project.robot, project.robot.mechanisms, envelopeBoxFor(pack));
-  if (env.status !== 'none') {
+  if (env.box && env.status !== 'none') {
+    const rule = env.box.rule;
     const issues = env.issues.length || env.status === 'inside' ? env.issues : [{ text: env.text }];
     issues.forEach((issue, i) =>
       rows.push({
         id: `rules:envelope:${i}`,
         kind: 'envelope',
-        rule: env.box.rule,
+        rule,
         level: 'warning',
         message: issue.text.replace(/\.$/, ''),
         where: 'Project settings · Extensions',

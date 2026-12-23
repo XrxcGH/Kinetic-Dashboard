@@ -329,7 +329,7 @@ test('no camera pose, but the robot aims from tx and ty: the empty state says so
   assert.ok(sendsAimOnly(aim));
   const e = megaTagEmptyState(aim);
   assert.equal(e.aimOnly, true);
-  assert.equal(e.title, 'No MegaTag pose from the robot');
+  assert.equal(e.title, 'No MegaTag pose from the robot yet');
   assert.match(e.hint, /tx and ty/);
   assert.match(e.hint, /role visionPose/);
   assert.match(e.hint, /Limelight adapter/);
