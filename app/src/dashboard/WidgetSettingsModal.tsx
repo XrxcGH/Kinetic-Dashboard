@@ -6,7 +6,7 @@
 // it again (settleRoles): a key still equal to what was found goes back to empty, so a save never bakes a found name
 // into the layout; a key the user changed keeps its value, and the store drops its bind.  Show as carries the binds
 // to the new type (carryRoles).  "Use automatic" gives a key the user chose back to its bind.
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
 import { LIST_LAYOUT_TYPE, findWidget, minCellsOf, resizeWidget, updateWidget, useGridSize, useLayout, useLayoutLocked } from './layoutStore';
@@ -15,7 +15,7 @@ import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widg
 import { Icon } from '../components/icons';
 import { DashIcon } from './icons';
 import { Modal } from '../components/Modal';
-import { NumberBox } from '../components/NumberBox';
+import { FormWithSave, NumberBox, NumberNote, useRefusedText, useTypedValue } from '../components/NumberBox';
 import { parseDecimal } from '../lib/num';
 import { useRobot } from '../robot/store';
 import {
@@ -153,7 +153,10 @@ function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(
 
 /** One size field (W or H) in cells.  A typed size counts at once: Enter saves the dialog.  The store applies the minimum on Save. */
 function CellInput({ letter, label, min, disabled, value, onChange }: CellInputProps) {
+  const id = useId();
   const [text, setText] = useState<string | null>(null);
+  const refused = useRefusedText(text);
+  const typed = useTypedValue(value, onChange);
   return (
     <label className="row" style={{ gap: 4 }}>
       <span className="muted">{letter}</span>
@@ -167,17 +170,39 @@ function CellInput({ letter, label, min, disabled, value, onChange }: CellInputP
         onText={(t) => {
           setText(t);
           const v = parseDecimal(t);
-          if (Number.isFinite(v)) onChange(Math.min(40, Math.max(1, Math.round(v))));
+          if (Number.isFinite(v)) typed.store(Math.min(40, Math.max(1, Math.round(v))));
+          else typed.refuse();
         }}
-        onBlur={() => setText(null)}
+        onBlur={() => {
+          if (refused.leave()) return;
+          setText(null);
+          typed.end();
+        }}
         aria-label={label}
+        aria-describedby={refused.note ? id : undefined}
       />
+      <NumberNote id={id} text={refused.note} />
     </label>
   );
 }
 
-/** `onCancel` (default onClose) runs when the dialog closes without Save: Cancel, Escape, the X, or a click outside. */
-export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClose }: { tabId: string; widgetId: string; onClose(): void; onCancel?(): void }) {
+interface WidgetSettingsModalProps {
+  tabId: string;
+  widgetId: string;
+  onClose(): void;
+  /** Default onClose.  Runs when the dialog closes without Save: Cancel, Escape, the X, or a click outside. */
+  onCancel?(): void;
+}
+
+export function WidgetSettingsModal(props: WidgetSettingsModalProps) {
+  return (
+    <FormWithSave.Provider value={true}>
+      <SettingsDialog {...props} />
+    </FormWithSave.Provider>
+  );
+}
+
+function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: WidgetSettingsModalProps) {
   const inst = useLayout((s) => findWidget(s.layout.tabs.find((t) => t.id === tabId), widgetId));
   const parentId = useLayout((s) => s.layout.tabs.find((t) => t.id === tabId)?.widgets.find((w) => w.children?.some((c) => c.id === widgetId))?.id);
   // The saved config and binds when the dialog opened, and what each automatic key resolved to (kept current by Show
@@ -197,6 +222,7 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClo
   const cell = useGridSize();
   const defaultPeriod = useDefaultUpdatePeriod();
   const locked = useLayoutLocked();
+  const formRef = useRef<HTMLDivElement>(null);
 
   if (!inst || !draft) return null;
   const isList = inst.type === LIST_LAYOUT_TYPE;
@@ -241,6 +267,13 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClo
   const periods = draft.updatePeriodMs == null || PERIODS.includes(draft.updatePeriodMs) ? PERIODS : [...PERIODS, draft.updatePeriodMs].sort((a, b) => a - b);
 
   const save = () => {
+    // A box with an unclear number says why under it, and the dialog stays open for it.
+    const refused = formRef.current?.closest('.modal')?.querySelector<HTMLInputElement>('input[role="spinbutton"][aria-invalid="true"]');
+    if (refused) {
+      refused.focus();
+      document.getElementById(refused.getAttribute('aria-describedby') ?? '')?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
     const patch: Partial<WidgetInstance> = {
       title: draft.title,
       // A key still equal to what was found goes back to empty (it stays automatic).  The store drops the binds of
@@ -318,6 +351,7 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose, onCancel = onClo
       }
     >
       <div
+        ref={formRef}
         className="form-grid ws-common"
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;

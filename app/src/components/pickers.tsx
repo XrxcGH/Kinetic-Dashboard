@@ -5,7 +5,7 @@ import { useRobot } from '../robot/store';
 import { useTopicNames } from '../robot/discover';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { parseDecimal } from '../lib/num';
-import { NumberBox } from './NumberBox';
+import { NumberBox, NumberNote, useRefusedText } from './NumberBox';
 import { TopicNote, useTopicNote } from './TopicNote';
 import './panelKit.css';
 
@@ -193,31 +193,37 @@ export function NumberInput({
   className?: string;
   ariaLabel?: string;
 }) {
+  const id = useId();
   const [text, setText] = useState<string | null>(null);
+  const refused = useRefusedText(text);
   const commit = () => {
-    if (text == null) return;
+    if (text == null || refused.leave()) return;
     const v = parseDecimal(text);
     setText(null);
     if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
   };
   return (
-    <NumberBox
-      className={className ?? 'input mono'}
-      text={text ?? (Number.isFinite(value) ? String(value) : '')}
-      onText={setText}
-      step={step}
-      min={min}
-      max={max}
-      disabled={disabled}
-      title={title}
-      aria-label={ariaLabel ?? title}
-      style={{ width: width ?? 96 }}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-        if (e.key === 'Escape') setText(null);
-      }}
-    />
+    <>
+      <NumberBox
+        className={className ?? 'input mono'}
+        text={text ?? (Number.isFinite(value) ? String(value) : '')}
+        onText={setText}
+        step={step}
+        min={min}
+        max={max}
+        disabled={disabled}
+        title={title}
+        aria-label={ariaLabel ?? title}
+        aria-describedby={refused.note ? id : undefined}
+        style={{ width: width ?? 96 }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'Escape') setText(null);
+        }}
+      />
+      <NumberNote id={id} text={refused.note} />
+    </>
   );
 }
 

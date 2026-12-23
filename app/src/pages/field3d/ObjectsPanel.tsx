@@ -53,6 +53,7 @@ import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
 import { parseDecimal } from '../../lib/num';
+import { useTypedValue } from '../../components/NumberBox';
 import './objects.css';
 
 // Every object icon is an icon of components/icons (a compile-time check).
@@ -533,10 +534,11 @@ function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
   const elements = useMemo(() => elementsOf(season.pack), [season.pack]);
   const byId = usePieceSettings((s) => s.byId);
   const model = resolvePieceModel(entry, extraObjectContext({ elements, pieceSettings: byId }));
-  const [text, setText] = useState(String(model.diameterIn));
+  const [text, setText] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
-  useEffect(() => setText(String(model.diameterIn)), [model.diameterIn]);
   const settings = usePieceSettings.getState;
+  const saved = byId[entry.id];
+  const typed = useTypedValue(saved?.topic === entry.topic ? (saved.diameterIn ?? null) : null, (v: number | null) => settings().set(entry.id, entry.topic, { diameterIn: v }));
   const pick = (value: string) => {
     const element = elements.find((e) => e.id === value) ?? null;
     settings().set(entry.id, entry.topic, { elementId: element ? element.id : null, diameterIn: null });
@@ -566,7 +568,7 @@ function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
           className="input small"
           type="text"
           inputMode="decimal"
-          value={text}
+          value={text ?? String(model.diameterIn)}
           spellCheck={false}
           autoComplete="off"
           aria-invalid={problem ? true : undefined}
@@ -576,11 +578,13 @@ function PieceFields({ entry, id }: { entry: ObjectEntry; id: string }) {
             setText(v);
             const m = pieceDiameterProblem(v);
             setProblem(m);
-            if (!m) settings().set(entry.id, entry.topic, { diameterIn: parseDecimal(v) });
+            if (m) typed.refuse();
+            else typed.store(parseDecimal(v));
           }}
           onBlur={() => {
-            setText(String(model.diameterIn));
+            setText(null);
             setProblem('');
+            typed.end();
           }}
           data-obj-diameter
         />

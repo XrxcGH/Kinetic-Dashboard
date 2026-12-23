@@ -112,7 +112,7 @@ test('parseAddress: a pasted web address gives its host and port', () => {
 test('addressProblem: IP addresses, host names, and a port pass; anything else gets a message', () => {
   for (const ok of ['', '192.168.43.1', ' 192.168.43.1:5812 ', 'localhost', 'localhost:', 'robot.local', 'robot.local.', 'my-robot_2:5810', '10.0.0.5.example.org', '[::1]:5812', 'fe80::1', 'http://192.168.43.1:5810/ws'])
     assert.equal(addressProblem(ok), null, ok);
-  for (const bad of ['my robot', '192.168.43.l', '192.168.4localhost3.1', '192.168.43.1localhost', 'localhost192.168.43.1', '192.168.43', '192.168.43.256', '5', 'robot..local', '-robot', 'a:b:c', '[::1', 'http://', '192.168.43.1,'])
+  for (const bad of ['my robot', '192.168.43.l', '192.168.4localhost3.1', '192.168.43.1localhost', 'localhost192.168.43.1', '192.168.43', '192.168.43.256', '5', 'robot..local', '-robot', 'a:b:c', '[::1', 'http://', 'http//192.168.43.1', 'https:/192.168.43.1', '192.168.43.1,'])
     assert.match(addressProblem(bad) ?? '', /is not a robot address\. Type an IP address/, bad);
   for (const bad of ['localhost:abc', 'localhost:0', '192.168.43.1:99999', '[::1]:x']) assert.equal(addressProblem(bad), 'The port must be a number from 1 to 65535.', bad);
 });

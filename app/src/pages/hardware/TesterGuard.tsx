@@ -6,7 +6,8 @@ import { askConfirm } from '../../components/Modal';
 import { Switch } from '../../components/Switch';
 import { Icon } from '../../components/panelKit';
 import { TESTER_LIMIT_AMPS_RANGE, useDiagSettings } from '../../lib/appSettings';
-import { parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal } from '../../lib/num';
+import { NumberBox, refuseNumber } from '../../components/NumberBox';
 import { requestSet } from './testerCommands';
 
 /**
@@ -58,7 +59,8 @@ export function LimitControl({ active, canSend, supported }: { active: boolean; 
   const { min, max } = TESTER_LIMIT_AMPS_RANGE;
   const commit = () => {
     const n = parseDecimal(text);
-    if (!text.trim() || !Number.isFinite(n)) {
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(amps));
       return;
     }
@@ -87,13 +89,14 @@ export function LimitControl({ active, canSend, supported }: { active: boolean; 
           <span className="badge err">✕ Off</span>
         ) : (
           <span className="sp-limit-field">
-            <input
+            <NumberBox
               id={id}
               className="input mono sp-limit-input"
-              inputMode="decimal"
-              value={text}
+              min={min}
+              max={max}
+              text={text}
               aria-describedby={`${id}-hint`}
-              onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+              onText={setText}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();

@@ -27,6 +27,13 @@ export function parseDecimal(text: string): number {
   return t ? Number(t) : NaN;
 }
 
+/** Why typed text is no number the app can store, in words; '' when it is one, or empty. */
+export function numberProblem(text: string): string {
+  const t = text.trim();
+  if (!t || Number.isFinite(parseDecimal(t))) return '';
+  return decimalPoint(t) === null ? `"${t}" is not clear. Type it with no thousands separator.` : `"${t}" is not a number.`;
+}
+
 /** Typed number text one step up or down, within the limits (empty counts as 0); null when the text is no clear number. */
 export function stepText(text: string, dir: 1 | -1, { step = 1, min = -Infinity, max = Infinity }: { step?: number; min?: number; max?: number }): string | null {
   const from = text.trim() === '' ? 0 : parseDecimal(text);

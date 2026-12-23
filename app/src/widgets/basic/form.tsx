@@ -1,9 +1,9 @@
 // Settings-form pieces for the basic widgets: a labeled field, a responsive field grid, a checkbox, a segmented
 // control, topic and tunable pickers (datalists), and a number input.  Re-exported by common.tsx.
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { TopicType } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { NumberBox } from '../../components/NumberBox';
+import { NumberBox, NumberNote, useRefusedText, useTypedValue } from '../../components/NumberBox';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { parseDecimal } from '../../lib/num';
 import { TopicNote, useTopicNote } from '../../components/TopicNote';
@@ -146,6 +146,7 @@ export function TunablePicker({ value, onChange, types }: { value: string | unde
   );
 }
 
+/** A number that may be empty.  It is stored while it is typed; the text itself is never rewritten before the box is left. */
 export function NumberInput({
   value,
   onChange,
@@ -163,25 +164,36 @@ export function NumberInput({
   step?: number;
   ariaLabel?: string;
 }) {
-  const [text, setText] = useState(value == null ? '' : String(value));
-  useEffect(() => setText(value == null ? '' : String(value)), [value]);
+  const id = useId();
+  const [text, setText] = useState<string | null>(null);
+  const refused = useRefusedText(text);
+  const typed = useTypedValue(value, onChange);
   return (
-    <NumberBox
-      className="input mono bw-picker"
-      text={text}
-      min={min}
-      max={max}
-      step={step}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      onText={(t) => {
-        setText(t);
-        const v = parseDecimal(t);
-        if (t.trim() === '') onChange(undefined);
-        else if (Number.isFinite(v)) onChange(v);
-      }}
-      onBlur={() => setText(value == null ? '' : String(value))}
-    />
+    <>
+      <NumberBox
+        className="input mono bw-picker"
+        text={text ?? (value == null ? '' : String(value))}
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-describedby={refused.note ? id : undefined}
+        onText={(t) => {
+          setText(t);
+          const v = parseDecimal(t);
+          if (t.trim() === '') typed.store(undefined);
+          else if (Number.isFinite(v)) typed.store(v);
+          else typed.refuse();
+        }}
+        onBlur={() => {
+          if (refused.leave()) return;
+          setText(null);
+          typed.end();
+        }}
+      />
+      <NumberNote id={id} text={refused.note} />
+    </>
   );
 }
 

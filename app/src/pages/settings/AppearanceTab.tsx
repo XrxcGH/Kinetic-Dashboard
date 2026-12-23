@@ -8,6 +8,8 @@ import { DS_SIZE_DEFAULT, DS_SIZE_MAX, DS_SIZE_MIN, sanitizeDsFit, type DsSide }
 import { useTheme, type ThemeName } from '../../lib/theme';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { notify } from '../../components/toast';
+import { NumberBox, refuseNumber } from '../../components/NumberBox';
+import { numberProblem, parseDecimal } from '../../lib/num';
 import { askConfirm } from '../../components/Modal';
 import { flushAppSettings, useAppSetting } from '../../lib/appSettings';
 import { useAppInfo } from '../../lib/hooks';
@@ -297,8 +299,9 @@ function FitBesideDsRows() {
   };
 
   const commitSize = () => {
-    const n = Math.round(Number(text));
-    if (!text.trim() || !Number.isFinite(n)) {
+    const n = Math.round(parseDecimal(text));
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(size));
       return;
     }
@@ -365,13 +368,14 @@ function FitBesideDsRows() {
           htmlFor="set-ds-size"
         >
           <span className="settings-unit-wrap">
-            <input
+            <NumberBox
               id="set-ds-size"
               className="input mono settings-px-input"
-              inputMode="numeric"
-              value={text}
+              min={DS_SIZE_MIN}
+              max={DS_SIZE_MAX}
+              text={text}
               disabled={dis}
-              onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+              onText={setText}
               onBlur={commitSize}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();

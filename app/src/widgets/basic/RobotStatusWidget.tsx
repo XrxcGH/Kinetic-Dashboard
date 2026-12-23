@@ -25,6 +25,7 @@ import { isLocalHost } from '../../robot/competitionStatus';
 import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
+import { isElectron } from '../../lib/ipc';
 import { notify } from '../../components/toast';
 import { SimulatorButton } from '../../components/SimulatorButton';
 import { useFirstRunCard } from '../../lib/firstRun';
@@ -203,11 +204,13 @@ export function nextStep(f: {
   host?: string;
   /** What to check, once the attempts have gone unanswered or the robot has been silent for a while (robot/reach.ts reachChecks). */
   checks?: string;
+  /** The desktop app, which can start the simulator itself. */
+  desktop?: boolean;
 }): NextStep {
   if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings > Network to practice with Kinetic.' };
   if (!f.live && f.noLibrary) return { kind: 'library', text: 'Add Kinetic to your robot code from Code & Deploy, then deploy.' };
   if (!f.live && pageRefused()) return { kind: 'connect', text: PAGE_REFUSED };
-  if (!f.live && f.host && isLocalHost(f.host)) return { kind: 'connect', text: 'Start the simulator on this laptop.' };
+  if (!f.live && f.host && isLocalHost(f.host)) return { kind: 'connect', text: f.desktop ? 'Start the simulator on this laptop.' : 'Start the simulator on this laptop. Kinetic can start it only in the desktop app.' };
   if (!f.live && f.connecting && f.checks) return { kind: 'connect', text: f.checks };
   if (!f.live && f.connecting && f.host) return { kind: 'connect', text: `Connecting to ${f.host}…` };
   if (f.live && f.checks) return { kind: 'connect', text: f.checks };
@@ -332,7 +335,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
   const unknownOp = useUnknownOpMode();
   const opActive = !!activeOpModeName(opState);
   const loop = loopLine(loopMs, loopHz, { live, topic: loopTopic, listed, opModeActive: opActive });
-  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host, checks: facts.unreachable || facts.notResponding ? reachChecks(facts.host, link) : undefined });
+  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host, checks: facts.unreachable || facts.notResponding ? reachChecks(facts.host, link) : undefined, desktop: isElectron });
   const showMissing = () => setMissingOpen(true);
   const cov = coverageLine(coverage, live);
 

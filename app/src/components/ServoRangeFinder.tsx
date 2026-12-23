@@ -16,6 +16,8 @@ import { askConfirm } from './Modal';
 import { notify, notifyError } from './toast';
 import { Icon } from './panelKit';
 import { errorText } from '../lib/text';
+import { numberProblem, parseDecimal } from '../lib/num';
+import { NumberBox } from './NumberBox';
 import {
   PWM_DEFAULT,
   PWM_US,
@@ -533,8 +535,8 @@ function PwmRangeControl({ name, reason, describedBy, faulted }: { name: string;
   useEffect(() => {
     if (reason) setApplied(PWM_DEFAULT);
   }, [reason]);
-  const draft: PwmRange = { low: Math.round(Number(low)), high: Math.round(Number(high)) };
-  const problem = low.trim() && high.trim() ? pwmRangeProblem(draft) : 'Type both ends in microseconds.';
+  const draft: PwmRange = { low: Math.round(parseDecimal(low)), high: Math.round(parseDecimal(high)) };
+  const problem = low.trim() && high.trim() ? numberProblem(low) || numberProblem(high) || pwmRangeProblem(draft) : 'Type both ends in microseconds.';
   const why = reason ?? (faulted ? 'The guard stopped the tester: press Clear in the fault message first' : null);
   const apply = async (to: PwmRange) => {
     if (pwmRangeProblem(to)) return;
@@ -574,12 +576,12 @@ function PwmRangeControl({ name, reason, describedBy, faulted }: { name: string;
         <div className="srf-row srf-pwm-fields">
           <label className="srf-field" htmlFor={`${id}-lo`}>
             <span className="srf-label">Low</span>
-            <input id={`${id}-lo`} className="input small mono srf-us" inputMode="numeric" value={low} onChange={(e) => setLow(e.target.value.replace(/[^\d]/g, ''))} aria-describedby={`${id}-rule`} />
+            <NumberBox id={`${id}-lo`} className="input small mono srf-us" min={PWM_US.min} max={PWM_US.max} text={low} onText={setLow} aria-describedby={`${id}-rule`} />
             <span className="srf-unit">µs</span>
           </label>
           <label className="srf-field" htmlFor={`${id}-hi`}>
             <span className="srf-label">High</span>
-            <input id={`${id}-hi`} className="input small mono srf-us" inputMode="numeric" value={high} onChange={(e) => setHigh(e.target.value.replace(/[^\d]/g, ''))} aria-describedby={`${id}-rule`} />
+            <NumberBox id={`${id}-hi`} className="input small mono srf-us" min={PWM_US.min} max={PWM_US.max} text={high} onText={setHigh} aria-describedby={`${id}-rule`} />
             <span className="srf-unit">µs</span>
           </label>
         </div>

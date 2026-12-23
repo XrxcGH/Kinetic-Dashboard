@@ -45,6 +45,7 @@ import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import type { Field3dPanelContext } from './panels';
 import PartsPanel from './PartsPanel';
 import { parseDecimal } from '../../lib/num';
+import { useTypedValue } from '../../components/NumberBox';
 import './align.css';
 
 // ------------------------------------------------------------------------------------------------ words
@@ -369,6 +370,7 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
   const ask = !!guess && !guess.sure && !choices.unitsConfirmed;
   const axes = alignTwin.forwardAxesFor(choices.upAxis);
   const forwardAxis = typeof choices.forward === 'string' ? choices.forward : null;
+  const floorTyped = useTypedValue(choices.floorOffsetIn, (v: number) => set({ floorOffsetIn: v }));
   const floorShown = floorText ?? String(choices.floorOffsetIn);
   const floorValue = parseDecimal(floorShown);
   const floorOk = Number.isFinite(floorValue) && Math.abs(floorValue) <= 1000;
@@ -532,9 +534,13 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
               const t = e.currentTarget.value;
               setFloorText(t);
               const n = parseDecimal(t);
-              if (Number.isFinite(n) && Math.abs(n) <= 1000) set({ floorOffsetIn: n });
+              if (Number.isFinite(n) && Math.abs(n) <= 1000) floorTyped.store(n);
+              else floorTyped.refuse();
             }}
-            onBlur={() => setFloorText(null)}
+            onBlur={() => {
+              setFloorText(null);
+              floorTyped.end();
+            }}
             data-al-floor
           />
           <span className="al-unit">in</span>

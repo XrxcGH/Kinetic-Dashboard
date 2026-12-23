@@ -4,6 +4,8 @@ import type { DeviceInfo } from '@shared/protocol';
 import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
 import { Seg } from '../../components/pickers';
+import { NumberBox, refuseNumber } from '../../components/NumberBox';
+import { numberProblem } from '../../lib/num';
 import { useRunSettings } from '../../tuning/runSettings';
 import { usePersistentState } from '../../lib/storage';
 import {
@@ -86,6 +88,12 @@ export function MotorCard({
     gateText ?? (blocked ? 'The guard stopped the tester: press Clear in the fault message first' : held ? (requireHold ? 'Let go of Hold to run first' : 'Wait for the run to end') : null);
   const identifyDescribedBy = gateText ? gateId : blocked ? describedBy : undefined;
   const commitCpr = () => {
+    const why = numberProblem(cprText);
+    if (why) {
+      refuseNumber(why);
+      setCprText(choice.cpr != null ? String(choice.cpr) : '');
+      return;
+    }
     const n = parseCountsPerRev(cprText);
     setChoice({ motor: OTHER_MOTOR, cpr: n });
     setCprText(n != null ? String(n) : '');
@@ -186,13 +194,13 @@ export function MotorCard({
           {choice.motor === OTHER_MOTOR && (
             <label className="sp-dev-field" htmlFor={`${id}-cpr`}>
               <span className="label">Counts per revolution</span>
-              <input
+              <NumberBox
                 id={`${id}-cpr`}
                 className="input small mono sp-dev-cpr"
-                inputMode="decimal"
-                value={cprText}
+                min={0}
+                text={cprText}
                 placeholder="537.7"
-                onChange={(e) => setCprText(e.target.value.replace(/[^\d.,]/g, ''))}
+                onText={setCprText}
                 onBlur={commitCpr}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.currentTarget.blur();

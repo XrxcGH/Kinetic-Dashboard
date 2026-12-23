@@ -135,7 +135,7 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that reports the goal's AprilTags that its camera would see from where the robot is, the `DemoConstants` tunables, and a hardware list.
 
-In the desktop app, press **Start the simulator**: on the setup card that a new install shows on the **Dashboard** (**I have no robot**), on the **Robot status** card while no robot is connected, or in **Settings > Network**. Kinetic starts it, connects to it, and shows its values. Then pick an OpMode on **Drive Station** and press **INIT** and **START**.
+In the desktop app, press **Start the simulator**: on the setup card that a new install shows on the **Dashboard** (**I have no robot**), on the **Robot status** card while no robot is connected (once the setup card is closed), or in **Settings > Network**. Kinetic starts it, connects to it, and shows its values. Then pick an OpMode on **Drive Station** and press **INIT** and **START**.
 
 - It runs on this laptop only: other computers on the network cannot reach it.
 - **Stop the simulator**, in **Settings > Network** or on the setup card, ends it and brings your robot address back. Quitting Kinetic ends it too.

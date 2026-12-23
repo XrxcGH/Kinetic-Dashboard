@@ -96,3 +96,19 @@ test('an address that cannot be one is refused with a message, and nothing conne
   await enter();
   assert.deepEqual([robot().host, robot().portAuto, box().value], ['192.168.43.1', true, '192.168.43.1']);
 });
+
+test('after Enter the box still has the focus, and a click selects the whole address again until something is typed', async () => {
+  await inAct(() => box().focus());
+  await type('192.168.43.l');
+  await enter();
+  const all = [0, '192.168.43.l'.length];
+  assert.deepEqual([box().selectionStart, box().selectionEnd], all);
+  const click = () => inAct(() => {
+    box().setSelectionRange(9, 9); // what the browser does with a click in a box that has the focus
+    box().dispatchEvent(new D.win.MouseEvent('click', { bubbles: true }));
+  });
+  await click();
+  assert.deepEqual([box().selectionStart, box().selectionEnd], all);
+  await click();
+  assert.deepEqual([box().selectionStart, box().selectionEnd], [9, 9], 'the next click places the cursor');
+});
