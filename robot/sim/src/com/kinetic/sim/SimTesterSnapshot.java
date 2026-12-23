@@ -60,15 +60,15 @@ final class SimTesterSnapshot {
             if (m != null) {
                 snap.mode(m.mode().name()).direction(m.direction().name()).zeroPower(m.zeroPowerBehavior().name());
             } else {
-                double[] c = s.testerCmds.get(name);
-                boolean velocity = c != null && c[0] == KineticSim.P_VELOCITY;
+                double[] c = s.tester.held.get(name);
+                boolean velocity = c != null && c[0] == SimTester.P_VELOCITY;
                 // the simulated motor's defaults (SimMotor): RUN_WITHOUT_ENCODER, FORWARD, BRAKE
                 snap.mode(velocity ? "RUN_USING_ENCODER" : "RUN_WITHOUT_ENCODER").direction("FORWARD").zeroPower("BRAKE");
             }
         } else {
             snap.direction("FORWARD");
-            if (s.testerPwmCapable(name)) {
-                double[] p = s.pwmOf(name);
+            if (s.tester.pwmCapable(name)) {
+                double[] p = s.tester.pwmOf(name);
                 snap.pwm(p[0], p[1]);
             }
         }
@@ -80,6 +80,6 @@ final class SimTesterSnapshot {
         String json = json(s, name, Math.round(s.simTime * 1000));
         if (json == null) return;
         Kinetic.put(TesterSnapshot.topic(name), json);
-        s.testerLast = TesterSnapshot.published(name);
+        s.tester.last = TesterSnapshot.published(name);
     }
 }

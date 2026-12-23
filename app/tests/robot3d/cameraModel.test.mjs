@@ -72,7 +72,7 @@ function unrolled(camera) {
 }
 
 /**
- * KineticSim's Limelight block, line for line (robot/sim/.../KineticSim.java, the "Limelight" section): the camera mount
+ * The simulator's Limelight, line for line (robot/sim/.../SimLimelight.java, look): the camera mount
  * from DemoConstants.Vision, `ty = atan2(TAG_Z - CAMERA_HEIGHT_IN, flat) - CAMERA_PITCH_UP_DEG`, and the rolled flag.
  */
 function simLimelight(poseX, poseY, heading, tag, normal, m = { fwd: -4, left: 0, h: 12, yaw: 180, pitch: 30, rolled: true }) {

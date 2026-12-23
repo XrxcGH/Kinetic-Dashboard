@@ -31,7 +31,7 @@ public class HeadlessDeterminismTest {
         s.applySeed(seed);
         s.simClock = true;
         s.speed = KineticSim.SPEED_MAX;
-        if (physicsFlywheel) s.physicsFlywheel = new KineticSim.PhysicsFlywheel(null, null);
+        if (physicsFlywheel) s.physicsFlywheel = new PhysicsFlywheel(null, null);
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -42,8 +42,8 @@ public class HeadlessDeterminismTest {
         if (s.physicsFlywheel != null) s.physicsFlywheel.addDevices(s.motors, s.servos);
         Kinetic.setFieldFrame("pedro");
         Kinetic.tunables(DemoConstants.class);
-        KineticSim.route();
-        KineticSim.alliance();
+        SimRoute.route();
+        SimRoute.alliance();
         KineticSim.declareControls();
         s.setUpRoleTopics();
         if (s.physicsFlywheel != null) s.physicsFlywheel.setUpTopics();
@@ -62,7 +62,8 @@ public class HeadlessDeterminismTest {
         for (int tick = 1; tick < TICKS; tick++) {
             s.loopOnce(tick);
             out.add(tick + " " + s.t() + " " + s.poseX + " " + s.poseY + " " + s.heading + " " + s.flywheelTps + " "
-                    + s.targetTps + " " + s.shots + " " + s.battery + " " + s.llTx + " " + s.llTy + " " + s.loopMs + " "
+                    + s.targetTps + " " + s.shots + " " + s.battery + " " + s.vision.llTx + " " + s.vision.llTy + " "
+                    + s.loopMs + " "
                     + s.motors.get(Hardware.FLYWHEEL)[0]);
         }
         ops.stop();
@@ -98,20 +99,20 @@ public class HeadlessDeterminismTest {
 
     @Test
     public void speedMaxSkipsThePacingSleep() {
-        assertEquals(KineticSim.SPEED_MAX, KineticSim.parseSpeed("max"), 0);
-        assertEquals(KineticSim.SPEED_MAX, KineticSim.parseSpeed(" MAX "), 0);
+        assertEquals(KineticSim.SPEED_MAX, SimOptions.parseSpeed("max"), 0);
+        assertEquals(KineticSim.SPEED_MAX, SimOptions.parseSpeed(" MAX "), 0);
         assertEquals(0, KineticSim.frameNanos(KineticSim.SPEED_MAX));
         assertEquals(KineticSim.DT_NS, KineticSim.frameNanos(1));
         assertEquals(KineticSim.DT_NS / 2, KineticSim.frameNanos(2));
-        assertEquals(2.5, KineticSim.parseSpeed("2.5"), 0);
-        assertEquals(0.1, KineticSim.parseSpeed("0.1"), 0);
-        assertNull(KineticSim.parseSpeed("0"));
-        assertNull(KineticSim.parseSpeed("101"));
-        assertNull(KineticSim.parseSpeed("fast"));
-        assertNull(KineticSim.parseSpeed("NaN"));
-        assertNull(KineticSim.parseSpeed(null));
-        assertEquals("2", KineticSim.speedText(2));
-        assertEquals("0.5", KineticSim.speedText(0.5));
+        assertEquals(2.5, SimOptions.parseSpeed("2.5"), 0);
+        assertEquals(0.1, SimOptions.parseSpeed("0.1"), 0);
+        assertNull(SimOptions.parseSpeed("0"));
+        assertNull(SimOptions.parseSpeed("101"));
+        assertNull(SimOptions.parseSpeed("fast"));
+        assertNull(SimOptions.parseSpeed("NaN"));
+        assertNull(SimOptions.parseSpeed(null));
+        assertEquals("2", SimOptions.speedText(2));
+        assertEquals("0.5", SimOptions.speedText(0.5));
         KineticSim s = new KineticSim();
         s.speed = KineticSim.SPEED_MAX;
         assertFalse(s.paced());
@@ -135,18 +136,18 @@ public class HeadlessDeterminismTest {
 
     @Test
     public void theHitModelNeedsTheTableSpeedAndTheHood() {
-        KineticSim.PhysicsFlywheel pf = new KineticSim.PhysicsFlywheel(null, null);
+        PhysicsFlywheel pf = new PhysicsFlywheel(null, null);
         double range = 36;
         double want = KineticSim.shotTable(range);
         FlywheelLoad load = new FlywheelLoad();
-        double hood = KineticSim.PhysicsFlywheel.hoodTable(range);
+        double hood = PhysicsFlywheel.hoodTable(range);
         FlywheelLoad.Shot right = load.exchange(pf.plant.inertia(), want / pf.ticksPerRad);
         FlywheelLoad.Shot slow = load.exchange(pf.plant.inertia(), 0.8 * want / pf.ticksPerRad);
         assertTrue(pf.hit(right, range, hood));
         assertFalse(pf.hit(slow, range, hood));
         assertFalse(pf.hit(right, range, hood + 0.2));
         // the hood table spans the shot table's rows
-        assertEquals(KineticSim.PhysicsFlywheel.HOOD_NEAR, KineticSim.PhysicsFlywheel.hoodTable(0), 0);
-        assertEquals(KineticSim.PhysicsFlywheel.HOOD_FAR, KineticSim.PhysicsFlywheel.hoodTable(48), 1e-12);
+        assertEquals(PhysicsFlywheel.HOOD_NEAR, PhysicsFlywheel.hoodTable(0), 0);
+        assertEquals(PhysicsFlywheel.HOOD_FAR, PhysicsFlywheel.hoodTable(48), 1e-12);
     }
 }

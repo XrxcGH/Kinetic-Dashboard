@@ -114,8 +114,9 @@ test('the copied simulator constants match DemoConstants.java and KineticSim.jav
   assert.match(sim, new RegExp(`RED_TAG_X = ${SIM_RED_TAG_X}, RED_TAG_Y = ${SIM_RED_TAG_Y},.*TAG_Z = ${SIM_TAG_Z};`));
   assert.match(sim, new RegExp(`RED_START_X = ${SIM_RED_START_X}, RED_START_Y = ${SIM_RED_START_Y.toFixed(1)}, RED_START_H = -Math\\.PI / 2;`));
   // the sim's camera takes the mount constants, the rolled flag included, and the Limelight block reports its angles
-  assert.match(sim, /setPose\(camX, camY, Vision\.CAMERA_HEIGHT_IN, camH, Math\.toRadians\(Vision\.CAMERA_PITCH_UP_DEG\),\s+Vision\.CAMERA_RESULTS_ROLLED_180\);/);
-  assert.match(sim, /llTx = seen \? primary\.limelightTxDeg \+/);
+  const limelight = readRepo('robot/sim/src/com/kinetic/sim/SimLimelight.java');
+  assert.match(limelight, /setPose\(camX, camY, Vision\.CAMERA_HEIGHT_IN, camH, Math\.toRadians\(Vision\.CAMERA_PITCH_UP_DEG\),\s+Vision\.CAMERA_RESULTS_ROLLED_180\);/);
+  assert.match(limelight, /llTx = seen \? primary\.limelightTxDeg \+/);
   // the roll convention the check follows (SimCamera): rolled 180, both angles are negated (so the POI carries roll 180)
   const cam = readRepo('robot/sim/src/com/kinetic/sim/SimCamera.java');
   assert.match(cam, /if \(rolled\) \{\n\s+llTx = -llTx;\n\s+llTy = -llTy;\n\s+\}/);

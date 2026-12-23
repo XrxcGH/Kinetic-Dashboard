@@ -46,7 +46,7 @@ public class MechanismArmSoftLimitTest {
     }
 
     static Upper run(MotorModel.Catalog catalog, double[] limitsDeg, boolean withKg) throws Exception {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog, KineticSim.configuredDevices());
+        MechanismRig rig = new MechanismRig(catalog, SimDevices.configuredDevices());
         double tpd = rig.armPlant.countsPerUnit(0) * Math.PI / 180;
         double kG = withKg ? rig.armPlant.gravityHoldVolts() : 0;
         Map<String, Object> params = MechanismProfileArmChecksTest.armParams(rig, limitsDeg, kG);

@@ -33,7 +33,7 @@ public class TesterWatchSimTest {
     public void setUp() {
         s = new KineticSim();
         s.simClock = true;
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -57,12 +57,12 @@ public class TesterWatchSimTest {
     }
 
     private String cmd(String name, double value) {
-        return s.testerCommand(name, "watch", value);
+        return s.tester.command(name, "watch", value);
     }
 
     private String refusal(String name, double value) {
         try {
-            s.testerCommand(name, "watch", value);
+            s.tester.command(name, "watch", value);
         } catch (IllegalArgumentException e) {
             return e.getMessage();
         } catch (IllegalStateException e) {
@@ -89,7 +89,7 @@ public class TesterWatchSimTest {
     }
 
     private int watched() {
-        return s.testerSensors.watch.count(s.clockMs());
+        return s.tester.sensors.watch.count(s.clockMs());
     }
 
     @Test
@@ -115,7 +115,7 @@ public class TesterWatchSimTest {
         assertEquals("deg", topic(yaw).meta().get("units"));
         assertEquals("deg/s", topic(TesterWatch.topic(IMU, TesterWatch.ANGULAR_VELOCITY)).meta().get("units"));
         // the yaw follows the sim heading
-        assertEquals(Math.toDegrees(KineticSim.wrap(s.heading)), (Double) topic(yaw).value(), 1e-9);
+        assertEquals(Math.toDegrees(SimMath.wrap(s.heading)), (Double) topic(yaw).value(), 1e-9);
         // a watch drives nothing
         for (double[] m : s.motors.values()) assertEquals(0, m[0], 0);
         for (double[] c : s.crServos.values()) assertEquals(0, c[0], 0);
@@ -166,8 +166,8 @@ public class TesterWatchSimTest {
     public void aFifthSensorIsRefused() {
         // two synthetic switches fill two slots (the demo robot has three sensors), then the robot's own
         long now = s.clockMs();
-        s.testerSensors.watch.watch("bumperLeft", TesterWatch.KIND_SWITCH, "bumperLeft", now);
-        s.testerSensors.watch.watch("bumperRight", TesterWatch.KIND_SWITCH, "bumperRight", now);
+        s.tester.sensors.watch.watch("bumperLeft", TesterWatch.KIND_SWITCH, "bumperLeft", now);
+        s.tester.sensors.watch.watch("bumperRight", TesterWatch.KIND_SWITCH, "bumperRight", now);
         cmd(IMU, 1);
         cmd(TOUCH, 1);
         assertEquals("At most 4 sensors can be watched at once; stop watching one first (now watching bumperLeft,"
@@ -201,11 +201,11 @@ public class TesterWatchSimTest {
     @Test
     public void theSensorsAreConfiguredDevices() {
         boolean touch = false, distance = false;
-        for (com.kinetic.core.DeviceInfo d : s.devices()) {
+        for (com.kinetic.core.DeviceInfo d : s.devices.list()) {
             if (TOUCH.equals(d.name)) {
                 touch = true;
                 assertEquals("TouchSensor", d.type);
-                assertEquals(KineticSim.SimHubs.CONTROL_HUB, d.hubName);
+                assertEquals(SimHubs.CONTROL_HUB, d.hubName);
             }
             if (DISTANCE.equals(d.name)) {
                 distance = true;

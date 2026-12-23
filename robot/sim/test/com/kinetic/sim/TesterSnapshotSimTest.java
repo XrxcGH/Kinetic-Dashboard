@@ -34,7 +34,7 @@ public class TesterSnapshotSimTest {
     @Before
     public void setUp() {
         s = new KineticSim();
-        s.simHubs = new KineticSim.SimHubs(s, 2);
+        s.simHubs = new SimHubs(s, 2);
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -44,7 +44,7 @@ public class TesterSnapshotSimTest {
         }
         s.active = KineticCore.DEVICE_TESTER_OPMODE;
         s.state = "RUNNING";
-        s.testerReset();
+        s.tester.reset();
         step(1);
     }
 
@@ -54,14 +54,14 @@ public class TesterSnapshotSimTest {
             s.simTime += KineticSim.DT;
             Runnable r;
             while ((r = s.commands.poll()) != null) r.run();
-            s.applyTesterCommands(s.t());
+            s.tester.step(s.t());
             s.simHubs.tick(s.simTime, 12.6);
         }
     }
 
     private String refusal(String name) {
         try {
-            s.testerCommand(name, "snapshot", 1);
+            s.tester.command(name, "snapshot", 1);
         } catch (IllegalArgumentException e) {
             return e.getMessage();
         } catch (IllegalStateException e) {
@@ -91,7 +91,7 @@ public class TesterSnapshotSimTest {
     public void aRequestPublishesTheMotorsSettingsOnceOnTheNextStep() {
         long before = writes(Hardware.INTAKE_MOTOR);
         assertEquals("Reading the settings of " + Hardware.INTAKE_MOTOR,
-                s.testerCommand(Hardware.INTAKE_MOTOR, "snapshot", 1));
+                s.tester.command(Hardware.INTAKE_MOTOR, "snapshot", 1));
         assertEquals("not before the sim thread reads it", before, writes(Hardware.INTAKE_MOTOR));
         step(1);
         assertEquals(before + 1, writes(Hardware.INTAKE_MOTOR));
@@ -107,18 +107,18 @@ public class TesterSnapshotSimTest {
         assertFalse(m.containsKey("positionTolerance"));
         assertFalse("a motor has no PWM range", m.containsKey("pwm"));
         assertTrue(m.get("t") instanceof Number);
-        assertEquals(Hardware.INTAKE_MOTOR + ": settings read", s.testerLast);
+        assertEquals(Hardware.INTAKE_MOTOR + ": settings read", s.tester.last);
     }
 
     @Test
     public void aVelocityHoldReadsAsRunUsingEncoderAndTheSnapshotMovesNothing() {
-        s.testerCommand(Hardware.FLYWHEEL, "velocity", 500);
+        s.tester.command(Hardware.FLYWHEEL, "velocity", 500);
         step(1);
         double held = s.motors.get(Hardware.FLYWHEEL)[2];
-        s.testerCommand(Hardware.FLYWHEEL, "snapshot", 1);
+        s.tester.command(Hardware.FLYWHEEL, "snapshot", 1);
         step(1);
         assertEquals("RUN_USING_ENCODER", snapshot(Hardware.FLYWHEEL).get("mode"));
-        assertTrue("the hold goes on", s.testerCmds.containsKey(Hardware.FLYWHEEL));
+        assertTrue("the hold goes on", s.tester.held.containsKey(Hardware.FLYWHEEL));
         assertEquals(held, s.motors.get(Hardware.FLYWHEEL)[2], 1e-9);
         for (String m : new String[]{Hardware.INTAKE_MOTOR, Hardware.FRONT_LEFT_MOTOR}) {
             assertEquals(0, s.motors.get(m)[0], 0);
@@ -127,9 +127,9 @@ public class TesterSnapshotSimTest {
 
     @Test
     public void aContinuousServoReportsItsPwmRange() {
-        s.testerCommand(Hardware.FEEDER, "pwmLow", 700);
+        s.tester.command(Hardware.FEEDER, "pwmLow", 700);
         step(1);
-        s.testerCommand(Hardware.FEEDER, "snapshot", 1);
+        s.tester.command(Hardware.FEEDER, "snapshot", 1);
         step(1);
         Map<String, Object> m = snapshot(Hardware.FEEDER);
         assertEquals("CRServo", m.get("type"));
@@ -154,7 +154,7 @@ public class TesterSnapshotSimTest {
     @Test
     public void competitionModeDropsAQueuedRequest() {
         long before = writes(Hardware.BACK_LEFT_MOTOR);
-        s.testerCommand(Hardware.BACK_LEFT_MOTOR, "snapshot", 1);
+        s.tester.command(Hardware.BACK_LEFT_MOTOR, "snapshot", 1);
         Kinetic.competitionMode(true);
         try {
             step(3);
@@ -169,16 +169,16 @@ public class TesterSnapshotSimTest {
     @Test
     public void aLatchedTripDoesNotRefuseASnapshot() {
         s.simHubs.overCurrent = true;
-        s.testerCommand(Hardware.INTAKE_MOTOR, "power", 0.5);
+        s.tester.command(Hardware.INTAKE_MOTOR, "power", 0.5);
         step(12);
-        assertNotNull("latched", s.testerGuard.tripped());
+        assertNotNull("latched", s.tester.guard.tripped());
         s.simHubs.overCurrent = false;
         long before = writes(Hardware.INTAKE_MOTOR);
         assertEquals("Reading the settings of " + Hardware.INTAKE_MOTOR,
-                s.testerCommand(Hardware.INTAKE_MOTOR, "snapshot", 1));
+                s.tester.command(Hardware.INTAKE_MOTOR, "snapshot", 1));
         step(1);
         assertEquals(before + 1, writes(Hardware.INTAKE_MOTOR));
-        assertNotNull("the latch stays", s.testerGuard.tripped());
+        assertNotNull("the latch stays", s.tester.guard.tripped());
         assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
     }
 
@@ -187,9 +187,9 @@ public class TesterSnapshotSimTest {
     @Test
     public void aMechanismPortReportsItsSimulatedMotor() {
         KineticSim m = new KineticSim();
-        m.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
-        m.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
-        m.simHubs = new KineticSim.SimHubs(m, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        m.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_MECHANISMS));
+        m.mechRig = new MechanismRig(null, SimDevices.configuredDevices());
+        m.simHubs = new SimHubs(m, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
         for (String d : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             m.motors.put(d, new double[3]);
@@ -205,14 +205,14 @@ public class TesterSnapshotSimTest {
         ops.init(KineticCore.DEVICE_TESTER_OPMODE);
         int tick = 0;
         m.step(tick++);
-        String right = KineticSim.MechanismRig.LIFT_RIGHT, wrist = KineticSim.MechanismRig.WRIST;
+        String right = MechanismRig.LIFT_RIGHT, wrist = MechanismRig.WRIST;
         SimMotor port = m.mechRig.snapshotPort(right);
         assertNotNull(port);
         port.setDirection(SimMotor.Direction.REVERSE);
         port.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
         // in INIT
-        assertEquals("Reading the settings of " + right, m.testerCommand(right, "snapshot", 1));
-        assertEquals("Reading the settings of " + wrist, m.testerCommand(wrist, "snapshot", 1));
+        assertEquals("Reading the settings of " + right, m.tester.command(right, "snapshot", 1));
+        assertEquals("Reading the settings of " + wrist, m.tester.command(wrist, "snapshot", 1));
         m.step(tick++);
         Map<String, Object> lift = snapshot(right);
         assertEquals("REVERSE", lift.get("direction"));
@@ -223,6 +223,6 @@ public class TesterSnapshotSimTest {
         assertNotNull("the wrist's port has PWM control", servo.get("pwm"));
         ops.start();
         m.step(tick++);
-        assertEquals("while running too", "Reading the settings of " + right, m.testerCommand(right, "snapshot", 1));
+        assertEquals("while running too", "Reading the settings of " + right, m.tester.command(right, "snapshot", 1));
     }
 }

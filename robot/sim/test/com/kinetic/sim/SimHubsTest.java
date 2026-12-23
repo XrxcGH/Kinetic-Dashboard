@@ -34,12 +34,12 @@ import static org.junit.Assert.fail;
  * never reach its pinned list.
  */
 public class SimHubsTest {
-    private static final String CH = KineticSim.SimHubs.CONTROL_HUB, EH = KineticSim.SimHubs.EXPANSION_HUB;
+    private static final String CH = SimHubs.CONTROL_HUB, EH = SimHubs.EXPANSION_HUB;
 
     /** A sim with motors and servos registered (what run() does), --hubs {@code n}. */
     private static KineticSim sim(int n) {
         KineticSim s = new KineticSim();
-        s.simHubs = new KineticSim.SimHubs(s, n);
+        s.simHubs = new SimHubs(s, n);
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -67,7 +67,7 @@ public class SimHubsTest {
 
     @Test
     public void defaultDevicesKeepTheirOrderAndGainHubIdentity() {
-        List<DeviceInfo> l = sim(2).devices();
+        List<DeviceInfo> l = sim(2).devices.list();
         assertEquals(Arrays.asList("frontLeft", "backLeft", "frontRight", "backRight", "flywheel", "intake", "feedServo",
                 "intakeLeft", "intakeRight", "pinpoint", "limelight", "imu", "touchSensor", "distanceSensor", CH, EH,
                 "Control Hub voltage"), names(l));
@@ -102,17 +102,17 @@ public class SimHubsTest {
 
     @Test
     public void hubCountChangesTheHubListOnly() {
-        List<DeviceInfo> one = sim(1).devices();
+        List<DeviceInfo> one = sim(1).devices.list();
         assertNotNull(find(one, CH));
         assertNull(find(one, EH));
         assertNull("its hub is not configured", find(one, "flywheel").hubName);
         assertEquals(CH, find(one, "frontLeft").hubName);
-        KineticSim.SimHubs h1 = sim(1).simHubs;
+        SimHubs h1 = sim(1).simHubs;
         assertEquals(CH, h1.faultHub);
         assertEquals(CH, h1.unresponsiveHub);
 
-        List<DeviceInfo> four = sim(4).devices();
-        String longName = KineticSim.SimHubs.HUB_NAMES[3];
+        List<DeviceInfo> four = sim(4).devices.list();
+        String longName = SimHubs.HUB_NAMES[3];
         assertTrue(longName.length() > 30);
         assertEquals(Arrays.asList(CH, EH, "Expansion Hub 3", longName), sim(4).simHubs.hubNames());
         assertEquals(4, find(four, longName).hub.get("address"));
@@ -120,32 +120,32 @@ public class SimHubsTest {
         assertEquals(EH, sim(4).simHubs.faultHub);
         assertEquals(longName, sim(4).simHubs.unresponsiveHub);
         assertEquals(EH, sim(2).simHubs.unresponsiveHub);
-        assertEquals(sim(2).devices().size() + 2, four.size());
+        assertEquals(sim(2).devices.list().size() + 2, four.size());
     }
 
     @Test
     public void hubsAndFaultsArguments() {
-        assertEquals(Integer.valueOf(1), KineticSim.SimHubs.parseHubCount("1"));
-        assertEquals(Integer.valueOf(4), KineticSim.SimHubs.parseHubCount(" 4 "));
-        assertNull(KineticSim.SimHubs.parseHubCount("0"));
-        assertNull(KineticSim.SimHubs.parseHubCount("5"));
-        assertNull(KineticSim.SimHubs.parseHubCount("two"));
-        assertEquals(Arrays.asList(KineticSim.SimHubs.FAULTS), KineticSim.SimHubs.parseFaults("all"));
+        assertEquals(Integer.valueOf(1), SimHubs.parseHubCount("1"));
+        assertEquals(Integer.valueOf(4), SimHubs.parseHubCount(" 4 "));
+        assertNull(SimHubs.parseHubCount("0"));
+        assertNull(SimHubs.parseHubCount("5"));
+        assertNull(SimHubs.parseHubCount("two"));
+        assertEquals(Arrays.asList(SimHubs.FAULTS), SimHubs.parseFaults("all"));
         assertEquals(Arrays.asList("brownout", "overCurrent"),
-                KineticSim.SimHubs.parseFaults("brownout, overCurrent,brownout"));
+                SimHubs.parseFaults("brownout, overCurrent,brownout"));
         for (String bad : new String[]{"bogus", "", " , ", "brownout,Brownout"}) {
             try {
-                KineticSim.SimHubs.parseFaults(bad);
+                SimHubs.parseFaults(bad);
                 fail("accepted --faults " + bad);
             } catch (IllegalArgumentException e) {
                 assertTrue(e.getMessage(), e.getMessage().contains("hubUnresponsive"));
             }
         }
-        KineticSim.SimHubs h = sim(2).simHubs;
+        SimHubs h = sim(2).simHubs;
         assertTrue(h.startOn.isEmpty());
         assertFalse(h.repeatBrownout);
         assertTrue(h.brownoutDescription(), h.brownoutDescription().contains("off and on again"));
-        h.startWith(KineticSim.SimHubs.parseFaults("all"));
+        h.startWith(SimHubs.parseFaults("all"));
         assertEquals(5, h.startOn.size());
         assertTrue(h.repeatBrownout);
         assertTrue(h.brownoutDescription(), h.brownoutDescription().contains("again every 6 s"));
@@ -154,7 +154,7 @@ public class SimHubsTest {
     @Test
     public void inputIsTheBatteryMinusTheWireDropOfTheHubCurrent() {
         KineticSim s = sim(2);
-        KineticSim.SimHubs h = s.simHubs;
+        SimHubs h = s.simHubs;
         assertTrue(Double.isNaN(h.inputVolts(CH)));
         s.motors.get("frontLeft")[0] = 1;
         s.motors.get("backRight")[0] = -0.5;
@@ -162,24 +162,24 @@ public class SimHubsTest {
         h.tick(1, 12.5);
         double chAmps = 4.2 + 0.05 + 2.1 + 0.05 + 0.05 + 0.05; // frontLeft, backRight, two idle drive motors
         double ehAmps = 0.8 * 4.2 + 0.05 + 0.05; // flywheel and the idle intake
-        assertEquals(chAmps, h.readings[0][KineticSim.SimHubs.CUR_A], 1e-3);
-        assertEquals(ehAmps, h.readings[1][KineticSim.SimHubs.CUR_A], 1e-3);
+        assertEquals(chAmps, h.readings[0][SimHubs.CUR_A], 1e-3);
+        assertEquals(ehAmps, h.readings[1][SimHubs.CUR_A], 1e-3);
         assertEquals(12.5 - 0.02 * chAmps, h.inputVolts(CH), 0.02);
         assertEquals(12.5 - 0.02 * ehAmps, h.inputVolts(EH), 0.02);
-        assertEquals(5.0, h.readings[0][KineticSim.SimHubs.AUX], 0.05);
-        assertEquals(KineticSim.SimHubs.CONTROL_HUB_I2C_A, h.readings[0][KineticSim.SimHubs.I2C], 0);
-        assertEquals(0, h.readings[1][KineticSim.SimHubs.I2C], 0);
+        assertEquals(5.0, h.readings[0][SimHubs.AUX], 0.05);
+        assertEquals(SimHubs.CONTROL_HUB_I2C_A, h.readings[0][SimHubs.I2C], 0);
+        assertEquals(0, h.readings[1][SimHubs.I2C], 0);
         // temperature rises slowly toward ambient plus 2.5 C per amp
-        double t0 = h.readings[0][KineticSim.SimHubs.TEMP];
+        double t0 = h.readings[0][SimHubs.TEMP];
         for (int i = 0; i < 3000; i++) h.tick(1 + i * KineticSim.DT, 12.5);
-        double t1 = h.readings[0][KineticSim.SimHubs.TEMP];
+        double t1 = h.readings[0][SimHubs.TEMP];
         assertTrue(t0 + " -> " + t1, t1 > t0 + 5);
-        assertTrue(t1 < KineticSim.SimHubs.AMBIENT_C + 2.5 * chAmps + 0.1);
+        assertTrue(t1 < SimHubs.AMBIENT_C + 2.5 * chAmps + 0.1);
     }
 
     @Test
     public void brownoutDipsTheExpansionHubOncePerSwitchOn() {
-        KineticSim.SimHubs h = sim(2).simHubs;
+        SimHubs h = sim(2).simHubs;
         h.brownout = true;
         h.tick(10, 12.6);
         assertTrue(h.inBrownout(10));
@@ -203,7 +203,7 @@ public class SimHubsTest {
 
     @Test
     public void faultsBrownoutRepeats() {
-        KineticSim.SimHubs h = sim(2).simHubs;
+        SimHubs h = sim(2).simHubs;
         h.startWith(Arrays.asList("brownout"));
         h.brownout = true;
         h.tick(0, 12.6);
@@ -219,7 +219,7 @@ public class SimHubsTest {
     @Test
     public void overCurrentMakesTheIntakeRead12AmpsWithItsAlertFlag() {
         KineticSim s = sim(2);
-        KineticSim.SimHubs h = s.simHubs;
+        SimHubs h = s.simHubs;
         assertFalse(h.overCurrentOn(Hardware.INTAKE_MOTOR));
         assertEquals(0.05, h.motorAmps(Hardware.INTAKE_MOTOR), 1e-9);
         h.overCurrent = true;
@@ -228,9 +228,9 @@ public class SimHubsTest {
         assertEquals(12, h.motorAmps(Hardware.INTAKE_MOTOR), 0);
         assertTrue(Double.isNaN(h.motorAmps("noSuchMotor")));
         h.tick(1, 12.6);
-        assertEquals(12.05, h.readings[1][KineticSim.SimHubs.CUR_A], 1e-3);
+        assertEquals(12.05, h.readings[1][SimHubs.CUR_A], 1e-3);
         // the per-device monitor reads 12 A too
-        s.sampleHardware(KineticCore.get(), true);
+        s.devices.sample(KineticCore.get(), true);
         Object v = topic("HW/" + Hardware.INTAKE_MOTOR + "/current").value();
         assertEquals(12, (Double) v, 0.1);
     }
@@ -239,14 +239,14 @@ public class SimHubsTest {
     public void oldFirmwareChangesTheFaultHubOnly() {
         KineticSim s = sim(2);
         s.simHubs.oldFirmware = true;
-        List<DeviceInfo> l = s.devices();
+        List<DeviceInfo> l = s.devices.list();
         assertEquals("1.8.0", find(l, EH).hub.get("firmware"));
         assertEquals("1.8.2", find(l, CH).hub.get("firmware"));
     }
 
     @Test
     public void hubWarningIsTheOnlyWarning() {
-        KineticSim.SimHubs h = sim(2).simHubs;
+        SimHubs h = sim(2).simHubs;
         assertNotNull("never unknown", h.warnings());
         assertTrue(h.warnings().isEmpty());
         h.warning = true;
@@ -258,7 +258,7 @@ public class SimHubsTest {
     @Test
     public void hubReadingsCarryUnitsAndGroupsAndFollowTheSlowPassRule() {
         KineticSim s = sim(4);
-        KineticSim.SimHubs h = s.simHubs;
+        SimHubs h = s.simHubs;
         KineticCore core = KineticCore.get();
         h.sampleHubs(core, true); // before the first step: nothing to publish
         String h3 = "HW/Expansion Hub 3/";
@@ -282,7 +282,7 @@ public class SimHubsTest {
         assertEquals("AUTO", topic("HW/" + CH + "/bulkMode").value());
         assertEquals("AUTO", topic(h3 + "bulkMode").value());
         assertFalse(h.bulkOff());
-        h.startWith(Collections.singletonList(KineticSim.SimHubs.HUB_WARNING));
+        h.startWith(Collections.singletonList(SimHubs.HUB_WARNING));
         h.sampleHubs(core, true);
         assertTrue(h.bulkOff());
         assertEquals("AUTO", topic("HW/" + CH + "/bulkMode").value());
@@ -304,15 +304,15 @@ public class SimHubsTest {
         assertTrue((Double) topic("HW/" + EH + "/minInputV").value() > 12);
 
         // the unresponsive hub (the last one) reports the flag at once and its readings stop
-        String last = "HW/" + KineticSim.SimHubs.HUB_NAMES[3] + "/";
+        String last = "HW/" + SimHubs.HUB_NAMES[3] + "/";
         Object before = topic(last + "inputV").value();
         h.unresponsive = true;
         h.tick(6, 11.0);
         h.sampleHubs(core, false);
         assertEquals(true, topic(last + "notResponding").value());
         assertEquals("stale", before, topic(last + "inputV").value());
-        assertTrue(Double.isNaN(h.inputVolts(KineticSim.SimHubs.HUB_NAMES[3])));
-        assertTrue(h.notResponding(KineticSim.SimHubs.HUB_NAMES[3]));
+        assertTrue(Double.isNaN(h.inputVolts(SimHubs.HUB_NAMES[3])));
+        assertTrue(h.notResponding(SimHubs.HUB_NAMES[3]));
         assertFalse(h.notResponding(EH));
         assertEquals(11.0, (Double) topic(h3 + "inputV").value(), 0.05);
         h.unresponsive = false;
@@ -322,10 +322,10 @@ public class SimHubsTest {
 
     @Test
     public void faultTogglesAreReadFromTheirTopics() {
-        KineticSim.SimHubs h = sim(2).simHubs;
+        SimHubs h = sim(2).simHubs;
         h.readToggles();
         TopicStore store = KineticCore.get().topics();
-        for (String f : KineticSim.SimHubs.FAULTS) {
+        for (String f : SimHubs.FAULTS) {
             Topic t = store.get("Sim/Fault/" + f);
             assertNotNull(f, t);
             assertEquals(Topic.BOOLEAN, t.type());
@@ -344,7 +344,7 @@ public class SimHubsTest {
         }
         assertFalse(h.overCurrent);
         assertEquals(0, KineticSim.loopDelayMs(), 0);
-        Topic delay = store.get(KineticSim.SimHubs.LOOP_DELAY);
+        Topic delay = store.get(SimHubs.LOOP_DELAY);
         assertEquals("ms", delay.meta().get("units"));
         assertEquals(100.0, ((Number) delay.meta().get("max")).doubleValue(), 0);
     }
@@ -353,12 +353,12 @@ public class SimHubsTest {
     public void storageGainsOneSyntheticMatchLog() throws IOException {
         File storage = Files.createTempDirectory("kinetic-sim-matchlogs").toFile();
         try {
-            File dir = KineticSim.installMatchLog(storage, new Date(0));
+            File dir = SimFiles.installMatchLog(storage, new Date(0));
             assertEquals(new File(new File(storage, "FIRST"), "matchlogs"), dir);
             File[] files = dir.listFiles();
             assertNotNull(files);
             assertEquals(1, files.length);
-            assertEquals(KineticSim.MATCH_LOG_NAME, files[0].getName());
+            assertEquals(SimFiles.MATCH_LOG_NAME, files[0].getName());
             String text = new String(Files.readAllBytes(files[0].toPath()), "UTF-8");
             assertTrue(text, text.contains(" I/opmode: " + KineticSim.TELEOP + ": INIT\n"));
             assertTrue(text, text.contains(" I/opmode: " + KineticSim.TELEOP + ": RUNNING\n"));
@@ -368,7 +368,7 @@ public class SimHubsTest {
             FileOutputStream o = new FileOutputStream(files[0]);
             o.write("kept\n".getBytes("UTF-8"));
             o.close();
-            KineticSim.installMatchLog(storage, new Date());
+            SimFiles.installMatchLog(storage, new Date());
             assertEquals("kept\n", new String(Files.readAllBytes(files[0].toPath()), "UTF-8"));
             assertEquals(1, dir.listFiles().length);
         } finally {

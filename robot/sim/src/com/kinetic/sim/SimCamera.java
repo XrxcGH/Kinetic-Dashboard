@@ -50,7 +50,7 @@ public final class SimCamera {
     static final double NEAR_IN = 0.1;
     /**
      * Range error (1 sigma) as a fraction of the distance at 60 in, growing in proportion to the distance (the same
-     * model as the sim's vision pose, {@link KineticSim#VISION_RANGE_SIGMA}).
+     * model as the sim's vision pose, {@link SimLimelight#VISION_RANGE_SIGMA}).
      */
     static final double RANGE_SIGMA_AT_60 = 0.015;
     /** Tag yaw error (1 sigma), degrees: this much up close plus 1 degree per 100 in. */

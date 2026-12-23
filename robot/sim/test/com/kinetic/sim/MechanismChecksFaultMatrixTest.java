@@ -25,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 /**
  * The CHECKS fault matrix: for each mechanism {@link SimFaults} flag, the
  * real CHECKS suite runs through {@link SimTuneIO} and exactly the expected checks fail. The lift is the mechanisms
- * profile's own rig ({@link KineticSim.MechanismRig}: two motors on a spool, the follower REVERSE in the team's init, a
+ * profile's own rig ({@link MechanismRig}: two motors on a spool, the follower REVERSE in the team's init, a
  * bottom limit switch); the arm and the flywheel are the fixture generator's {@code KvKaPlant}s with known gains (built-in
  * motor, so no catalog file is needed). Examples: "follower reversed, no follower encoder" fails Follower
  * direction only; "motor left in RUN_USING_ENCODER" fails nothing, Run mode warns, and the restore returns the mode;
@@ -108,14 +108,14 @@ public class MechanismChecksFaultMatrixTest {
 
     // ------------------------------------------------------------------------------------------------ the lift
 
-    static Map<String, Object> liftParams(KineticSim.MechanismRig rig) {
+    static Map<String, Object> liftParams(MechanismRig rig) {
         Map<String, Object> p = SimTuneIOTest.liftParams(rig, true);
         p.put("homing", "limitSwitch");
         return p;
     }
 
     static Map<String, Map<String, Object>> liftChecks(String flag, SimMotor.RunMode[] after) throws Exception {
-        KineticSim.MechanismRig rig = SimTuneIOTest.rig();
+        MechanismRig rig = SimTuneIOTest.rig();
         rig.teamInit(); // the team's code ran first: liftRight REVERSE, RUN_WITHOUT_ENCODER
         if (flag != null) rig.faults.set(flag, true, Double.NaN);
         Map<String, Object> r = SimTuneIOTest.runChecks(rig, liftParams(rig));
@@ -289,7 +289,7 @@ public class MechanismChecksFaultMatrixTest {
      * go; returns the CHECKS, and the height (in) the lift is at 1.5 s later in {@code heightIn[0]}.
      */
     static Map<String, Map<String, Object>> floatLiftChecks(String flag, double[] heightIn) throws Exception {
-        KineticSim.MechanismRig rig = SimTuneIOTest.rig();
+        MechanismRig rig = SimTuneIOTest.rig();
         rig.teamInit();
         rig.liftLeft.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
         rig.liftRight.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
@@ -301,10 +301,10 @@ public class MechanismChecksFaultMatrixTest {
         assertEquals(SimMotor.ZeroPowerBehavior.FLOAT, rig.liftRight.zeroPowerBehavior());
         rig.drag("Lift", 6, false);
         SimTuneIOTest.advance(rig, 2.0);
-        assertEquals(6, rig.lift.heightM() / KineticSim.MechanismRig.IN, 0.3);
+        assertEquals(6, rig.lift.heightM() / MechanismRig.IN, 0.3);
         rig.drag("Lift", 0, true);
         SimTuneIOTest.advance(rig, 1.5);
-        heightIn[0] = rig.lift.heightM() / KineticSim.MechanismRig.IN;
+        heightIn[0] = rig.lift.heightM() / MechanismRig.IN;
         @SuppressWarnings("unchecked")
         Map<String, Object> values = (Map<String, Object>) r.get("values");
         return checks(values);

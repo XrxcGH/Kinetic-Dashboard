@@ -116,9 +116,9 @@ public class MechanismWristTest {
 
     @Test
     public void theProfilesWristDemoIsOffByDefaultAndFollowsTheArmWhenOn() {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
+        MechanismRig rig = new MechanismRig(null, SimDevices.configuredDevices());
         rig.setUpTopics();
-        assertFalse("the toggle is registered off", Kinetic.toggle(KineticSim.MechanismRig.WRIST_ON_ARM, true));
+        assertFalse("the toggle is registered off", Kinetic.toggle(MechanismRig.WRIST_ON_ARM, true));
         Map<String, double[]> motors = new HashMap<String, double[]>();
         Map<String, double[]> servos = new HashMap<String, double[]>();
         rig.addDevices(motors, servos);
@@ -128,12 +128,12 @@ public class MechanismWristTest {
             rig.writeBack(motors, servos, false);
         }
         // off: no wrist topic, and the servo holds 0.5 as before
-        assertNull(topic(KineticSim.MechanismRig.WRIST_ANGLE));
-        assertNull(topic(KineticSim.MechanismRig.WRIST_PARENT));
-        assertEquals(0.5, servos.get(KineticSim.MechanismRig.WRIST)[0], 0);
+        assertNull(topic(MechanismRig.WRIST_ANGLE));
+        assertNull(topic(MechanismRig.WRIST_PARENT));
+        assertEquals(0.5, servos.get(MechanismRig.WRIST)[0], 0);
         // on (as the dashboard sets it): each writeBack publishes the wrist's absolute angle, the arm's plus the servo's
         // (0.5 is in line with the arm)
-        Topic toggle = topic(KineticSim.MechanismRig.WRIST_ON_ARM);
+        Topic toggle = topic(MechanismRig.WRIST_ON_ARM);
         assertNotNull(toggle);
         KineticCore.get().topics().setValue(toggle, Boolean.TRUE, 0);
         try {
@@ -141,15 +141,15 @@ public class MechanismWristTest {
         } finally {
             KineticCore.get().topics().setValue(toggle, Boolean.FALSE, 0); // later tests see the profile as before
         }
-        assertEquals(0.5, servos.get(KineticSim.MechanismRig.WRIST)[0], 0);
+        assertEquals(0.5, servos.get(MechanismRig.WRIST)[0], 0);
         double arm = rig.armPlant.angleDeg();
-        assertEquals(KineticSim.MechanismRig.ARM_REST_DEG, arm, 1.0);
-        assertEquals(arm, value(KineticSim.MechanismRig.WRIST_PARENT), 1e-9);
-        assertEquals(arm, value(KineticSim.MechanismRig.WRIST_ANGLE), 1e-9);
+        assertEquals(MechanismRig.ARM_REST_DEG, arm, 1.0);
+        assertEquals(arm, value(MechanismRig.WRIST_PARENT), 1e-9);
+        assertEquals(arm, value(MechanismRig.WRIST_ANGLE), 1e-9);
         rig.wristPosition = 1.0;
         rig.publishWrist();
-        assertEquals(arm + 90, value(KineticSim.MechanismRig.WRIST_ANGLE), 1e-9);
-        assertEquals(10 - 45, KineticSim.MechanismRig.wristAbsoluteDeg(10, 0.25), 1e-12);
+        assertEquals(arm + 90, value(MechanismRig.WRIST_ANGLE), 1e-9);
+        assertEquals(10 - 45, MechanismRig.wristAbsoluteDeg(10, 0.25), 1e-12);
     }
 
     private static Topic topic(String name) {

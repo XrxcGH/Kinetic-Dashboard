@@ -178,5 +178,5 @@ test("the robot library's alliance topic, role, and value words match the app's"
   assert.match(roles, /public static final String MATCH_ALLIANCE = "matchAlliance";/);
   // KineticAuto's chooser and the simulator's both offer "Red" and "Blue" (the same case).
   assert.match(read('../robot/src/com/kinetic/auto/KineticAuto.java'), /ALLIANCE_OPTIONS = \{"Red", "Blue"\}/);
-  assert.match(read('../robot/sim/src/com/kinetic/sim/KineticSim.java'), /static final String\[\] ALLIANCES = \{"Red", "Blue"\};/);
+  assert.match(read('../robot/sim/src/com/kinetic/sim/SimRoute.java'), /static final String\[\] ALLIANCES = \{"Red", "Blue"\};/);
 });
