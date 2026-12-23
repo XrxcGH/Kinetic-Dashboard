@@ -383,7 +383,7 @@ const RunStatus = memo(function RunStatus({
           </div>
           <div className="ds-active">
             <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
-            <span className="ds-active-name truncate" title={active ?? unknownOp ?? undefined}>
+            <span className={`ds-active-name${active ? ' truncate' : ''}`} title={active ?? unknownOp ?? undefined}>
               {connected ? active ?? unknownOp ?? 'None running' : competition ? 'Competition mode is on' : unknownOp}
             </span>
           </div>
