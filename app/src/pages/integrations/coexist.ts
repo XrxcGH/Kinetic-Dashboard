@@ -5,8 +5,9 @@
 // base class).  Ivy is Pedro Pathing's command library, so it gets its own row.  An id this version does not know gets
 // a generic row, so a newer robot library never hides a tool.
 //
-// Pure, with no runtime imports (only types), so node tests load it directly.
+// Pure, with runtime imports only from shared/ with the .ts suffix, so node tests load it directly.
 import type { CoexistEntry, ServerPortInfo } from '../../../shared/protocol.ts';
+import { compareVersions, extractVersion } from '../../../shared/semver.ts';
 
 /** One tool: the ids that belong to it and its texts (functions of the detected ids where the facts depend on them). */
 export interface CoexistTool {
@@ -21,9 +22,14 @@ export interface CoexistTool {
   advice(ids: string[], ctx: CoexistContext): string;
 }
 
-/** What else the robot reported that changes a row's words: hello.serverPort (its port, why, and its settings). */
+/**
+ * What else the robot reported that changes the card's words: hello.serverPort (its port, why, and its settings), and
+ * for an absent report, hello.server (the library version) and hello.robot.sim (a simulator).
+ */
 export interface CoexistContext {
   serverPort?: ServerPortInfo | null;
+  server?: string | null;
+  sim?: boolean;
 }
 
 /** One table row: a tool and what the robot reported about it. */
@@ -249,12 +255,26 @@ export function rowsFor(entries: readonly CoexistEntry[] | null | undefined, ctx
   return rows;
 }
 
-/** What the card shows: no report (older robot library), nothing found, or rows. */
-export type CoexistState = { kind: 'unreported' } | { kind: 'none' } | { kind: 'rows'; rows: CoexistRow[] };
+/** The first robot library version that reports hello.coexist (an absent report from it or newer is not "older"). */
+export const COEXIST_SINCE = '1.5.0';
 
-/** hello.coexist absent (an older robot library), empty, or the rows. */
+/**
+ * What the card shows: no report from an older robot library (or one that gives no version), no report from a current
+ * one (its code was not checked: a simulator without --coexist, or a robot that found nothing to say), nothing found,
+ * or rows.
+ */
+export type CoexistState =
+  | { kind: 'unreported' }
+  | { kind: 'unchecked'; sim: boolean }
+  | { kind: 'none' }
+  | { kind: 'rows'; rows: CoexistRow[] };
+
+/** hello.coexist absent (older or current library, by hello.server), empty, or the rows. */
 export function coexistState(coexist: readonly CoexistEntry[] | null | undefined, ctx: CoexistContext = {}): CoexistState {
-  if (!Array.isArray(coexist)) return { kind: 'unreported' };
+  if (!Array.isArray(coexist)) {
+    const v = extractVersion(ctx.server);
+    return v && compareVersions(v, COEXIST_SINCE) >= 0 ? { kind: 'unchecked', sim: !!ctx.sim } : { kind: 'unreported' };
+  }
   const rows = rowsFor(coexist, ctx);
   return rows.length ? { kind: 'rows', rows } : { kind: 'none' };
 }

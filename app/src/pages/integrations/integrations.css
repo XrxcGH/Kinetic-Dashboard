@@ -102,6 +102,14 @@
 .wa-card .cd-actions {
   margin-top: auto;
 }
+/* A short card beside a much taller one (Desktop tools beside Documentation): its text and buttons stay together at the
+   top, and the spare height is below them. */
+.wa-card.wa-top .wa-desc {
+  flex: none;
+}
+.wa-card.wa-top .cd-actions {
+  margin-top: 0;
+}
 .wa-links {
   list-style: none;
   margin: 0;

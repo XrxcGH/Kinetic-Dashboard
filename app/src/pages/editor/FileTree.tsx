@@ -1,7 +1,7 @@
 // Explorer of the Code Editor: the project folder as a tree (folders first), loaded as folders open.  Enter or a
 // click opens a file; right-click (or Shift+F10) offers New file, New folder, Rename, Delete (to the Recycle Bin, or
 // the Trash on a Mac), Copy path, and Show in folder (Show in Finder).  Build output and tool folders (.git, .gradle,
-// .idea, build) are hidden unless asked.  Delete is the Delete key, and also Command+Backspace on a Mac (the Finder's
+// .idea, build) and Java crash logs are hidden unless asked (hiddenEntries.ts).  Delete is the Delete key, and also Command+Backspace on a Mac (the Finder's
 // Move to Trash key; a Mac keyboard's Delete key is Backspace).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { native, ipcErrorText } from '../../lib/ipc';
@@ -13,9 +13,8 @@ import { joinPath } from '../../lib/paths';
 import { baseName, deletedOnDisk, dirtyFilesUnder, normPath, openFile, renamedOnDisk, useEditor, withAutoSavePaused } from './editorStore';
 import { newFileTemplate } from './templates';
 import { editorKeys } from './editorKeys';
+import { isHiddenEntry } from './hiddenEntries';
 import { IS_MAC, osWord, showInFolderLabel } from '../../lib/platform';
-
-const HIDDEN = new Set(['.git', '.gradle', '.idea', 'build', '.vscode', 'node_modules', '.DS_Store']);
 
 /** "A", "A and B", or "A, B, and C" (Oxford comma). */
 function listNames(names: string[]): string {
@@ -60,7 +59,7 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
     async (dir: string): Promise<Entry[]> => {
       try {
         const items = await native.fs.listDir(dir);
-        return items.filter((i) => showHidden || !HIDDEN.has(i.name)).map((i) => ({ name: i.name, dir: i.dir, path: joinPath(dir, i.name) }));
+        return items.filter((i) => showHidden || !isHiddenEntry(i.name)).map((i) => ({ name: i.name, dir: i.dir, path: joinPath(dir, i.name) }));
       } catch {
         return [];
       }

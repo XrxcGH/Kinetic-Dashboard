@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from '@shared/protocol';
 import { GROUNDWORK_URL } from '@shared/names';
 import { useRobot } from '../../robot/store';
 import { buildLabel } from '../../robot/selectors';
+import { robotCodeText } from './robotInfo';
 import { isElectron, openExternal } from '../../lib/ipc';
 import { notify } from '../../components/toast';
 import { GroundworkEndorsement } from '../../components/brand/GroundworkMark';
@@ -57,7 +58,7 @@ export function AboutTab() {
           </span>
           <span>Code on the robot</span>
           <span className="mono settings-break">
-            {hello?.build?.commit ? [buildLabel(hello.build), hello.build.time].filter(Boolean).join(' · ') : '—'}
+            {robotCodeText(hello?.build, buildLabel(hello?.build))}
           </span>
           {info && (
             <>

@@ -1,6 +1,6 @@
 // The 3D Field page's sources (G47 "simple 3D playback", USER DECIDED 2026-12-15): one row in the page header.
-// - Source chips: Robot (the robot address the app uses), Sim (this laptop's simulator: Found by itself when a Kinetic
-//   host answers on localhost), Log… (a Kinetic .jsonl or a .wpilog, read like Logs > Recordings > Open file…, plus the
+// - Source chips: Robot (the robot address the app uses; "Using the simulator" while the link is a simulator, by the
+//   hello's sim flag), Sim (this laptop's simulator: Found by itself when a Kinetic host answers on localhost), Log… (a Kinetic .jsonl or a .wpilog, read like Logs > Recordings > Open file…, plus the
 //   "Last sim run"), and Hub logs… (Logs > Robot log with its USB list open, the hub's data logs newest first, a match's
 //   AUTO and TELEOP as one row; the one chosen replays here and the app comes back to this page: RobotLog's
 //   source: 'usb', replayOn: PAGE). Each chip says its state in words. Opening a log replays it on this page: nothing
@@ -32,7 +32,7 @@ import { Icon } from '../../components/icons';
 import { VIEW_PRESET_KEYS, viewPresetKeyOf, type ViewPresetKey } from '../../field/3d/views';
 import { beginReplay, displayName, parseRecordingFile, pickRecordingFile } from '../logs/Recordings';
 import {
-  confirmKey, declaredSeason, isLocalHost, readSimSetting, robotAddress, robotChip, runTimeText, seasonMatches, simChip, simPlan,
+  confirmKey, declaredSeason, isLocalHost, readSimSetting, robotAddress, robotChip, runTimeText, seasonMatches, simChip, simPlan, usingSim,
   SIM_SETTING_KEY, VIEW_ENTRY_NAME, writeSimSetting, type ChipState, type SimSetting,
 } from './sourceModel';
 import { addField3dAuditStates } from './auditStates';
@@ -117,7 +117,7 @@ function connectSim(auto: boolean): void {
 // ------------------------------------------------------------------------------------------------ the bar
 
 export function SourceBar() {
-  const link = useRobot(useShallow((s) => ({ status: s.status, source: s.source, host: s.host, lastError: s.lastError })));
+  const link = useRobot(useShallow((s) => ({ status: s.status, source: s.source, host: s.host, lastError: s.lastError, sim: s.hello ? !!s.hello.robot.sim : undefined })));
   const competition = useRobot((s) => s.competitionLocal);
   const replaying = link.source === 'replay';
   const replayName = useRobot((s) => s.replay?.name ?? '');
@@ -170,7 +170,7 @@ export function SourceBar() {
         state={robot}
         disabled={competition}
         current={robot.tone === 'on'}
-        title={competition ? 'Competition mode keeps Kinetic off the robot' : `Connect to the robot at ${robotHost}`}
+        title={competition ? 'Competition mode keeps Kinetic off the robot' : usingSim(link) ? `Switch from the simulator to the robot at ${robotHost}` : `Connect to the robot at ${robotHost}`}
         onClick={() => robot.tone !== 'on' && useRobot.getState().connect(robotHost)}
       />
       <Chip

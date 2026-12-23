@@ -213,3 +213,17 @@ test('the card is live only, reads /api/info, and links to "Before an event"', (
   assert.match(css, /@container ra \(width < \d+px\)/);
   assert.match(css, /content: attr\(data-label\)/);
 });
+
+test('1.9.13: an absent report says "older" only below 1.5.0; a current library or the simulator gets its own words', () => {
+  assert.deepEqual(coexistState(undefined, { server: 'kinetic-robot/1.9.11' }), { kind: 'unchecked', sim: false });
+  assert.deepEqual(coexistState(undefined, { server: 'kinetic-robot/1.9.11', sim: true }), { kind: 'unchecked', sim: true });
+  assert.deepEqual(coexistState(null, { server: 'kinetic-robot/1.5.0' }), { kind: 'unchecked', sim: false });
+  assert.deepEqual(coexistState(undefined, { server: 'kinetic-robot/1.4.0' }), { kind: 'unreported' });
+  assert.deepEqual(coexistState(undefined, { server: 'kinetic-robot/1.5.0-beta.1' }), { kind: 'unreported' });
+  assert.deepEqual(coexistState(undefined, { server: 'kinetic-robot' }), { kind: 'unreported' }, 'no version: older');
+  assert.deepEqual(coexistState([], { server: 'kinetic-robot/1.9.11' }), { kind: 'none' });
+  const card = read('../src/pages/integrations/RunningAlongside.tsx');
+  assert.match(card, /server: hello\?\.server, sim: !!hello\?\.robot\.sim/);
+  assert.match(card, /The simulator does not check for other tools \(start it with <span className="mono">--coexist<\/span> to try this card\)\./);
+  assert.match(card, /This robot did not report other tools\./);
+});

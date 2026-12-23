@@ -21,6 +21,7 @@ import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
 import { RunningAlongside } from './integrations/RunningAlongside';
+import { reachAtStart, type Reach } from './integrations/reachCheck';
 import './code/code.css';
 import './integrations/integrations.css';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
@@ -140,9 +141,6 @@ function robotHasLimelight(s: RobotStore): boolean {
   return hit;
 }
 
-/** 'off': not checked, because competition mode keeps Kinetic off the robot. */
-type Reach = 'checking' | 'up' | 'down' | 'off';
-
 async function probe(url: string, timeoutMs = 2500): Promise<boolean> {
   try {
     await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
@@ -199,11 +197,16 @@ export default function IntegrationsPage() {
   const { tabs, view } = useTabs();
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  // A check in progress (the 20 s recheck keeps the cards' answers, so only the Check again button shows it).
+  const [running, setRunning] = useState(false);
+  const runs = useRef(0);
   const blocked = useRobot(robotRequestsBlocked);
   // The apps that answered the last check: an onlyWhenUp card stays listed while the 20 s recheck runs, so it does not blink.
   const wasUp = useRef<Set<string>>(new Set());
 
-  const check = useCallback(async () => {
+  // fresh: a manual check, or a new address or competition mode ending (every card shows Checking); else the 20 s
+  // recheck, which keeps each card's last answer (reachCheck.ts).
+  const check = useCallback(async (fresh: boolean) => {
     // Competition mode: no port probes (the cards say "Not checked").
     if (robotRequestsBlocked()) {
       wasUp.current.clear();
@@ -211,7 +214,9 @@ export default function IntegrationsPage() {
       setCheckedAt(null);
       return;
     }
-    setReach(Object.fromEntries(APPS.map((a) => [a.id, 'checking' as Reach])));
+    setReach((r) => reachAtStart(r, APPS.map((a) => a.id), fresh));
+    runs.current++;
+    setRunning(true);
     await Promise.all(
       APPS.map(async (a) => {
         const ok = await probe(a.url(at));
@@ -221,11 +226,12 @@ export default function IntegrationsPage() {
       }),
     );
     setCheckedAt(Date.now());
+    setRunning(--runs.current > 0);
   }, [at, blocked]);
 
   useEffect(() => {
-    void check();
-    const t = window.setInterval(() => document.visibilityState === 'visible' && void check(), 20_000);
+    void check(true);
+    const t = window.setInterval(() => document.visibilityState === 'visible' && void check(false), 20_000);
     return () => clearInterval(t);
   }, [check]);
 
@@ -241,7 +247,7 @@ export default function IntegrationsPage() {
   const shown = APPS.filter((a) => (a.onlyWhenUp ? answers(a) : expected(a) || (reach[a.id] === 'up' && !a.onRcServer)));
   const others = APPS.filter((a) => !shown.includes(a) && !a.onlyWhenUp);
   const upCount = shown.filter((a) => reach[a.id] === 'up').length;
-  const checking = Object.values(reach).some((r) => r === 'checking');
+  const checking = running || Object.values(reach).some((r) => r === 'checking');
   const showViewer = view === 'tabs' && tabs.length > 0 && !blocked;
 
   return (
@@ -285,7 +291,7 @@ export default function IntegrationsPage() {
           )}
           <button
             className={`btn ${checking ? 'busy' : ''}`}
-            onClick={() => void check()}
+            onClick={() => void check(true)}
             disabled={blocked}
             aria-label="Check which robot pages answer"
             title={blocked ? 'Competition mode is on, so Kinetic does not contact the robot' : 'Ask every robot page again'}
@@ -629,7 +635,7 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
         <span className="hint">Editors, REV tools, and reference pages on this laptop and the web.</span>
       </div>
       <div className="wa-grid stagger">
-        <article className="panel wa-card" aria-labelledby="tools-desktop">
+        <article className="panel wa-card wa-top" aria-labelledby="tools-desktop">
           <CardHead icon="desktop" title="Desktop tools" id="tools-desktop" level={3} plain />
           <p className="wa-desc">
             Open the current project{dir ? '' : ' (none chosen yet)'} in an editor, or start a REV tool.

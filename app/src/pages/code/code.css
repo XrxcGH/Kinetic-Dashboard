@@ -203,6 +203,13 @@
   font-weight: 700;
   gap: 8px;
 }
+/* Disabled: a neutral button, not a faded green one, so it does not look ready to press. */
+.btn.cd-big-btn:disabled {
+  opacity: 1;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text-2);
+}
 
 /* option cards: one clear choice out of two (Wi-Fi or USB cable) */
 .cd-choices {
