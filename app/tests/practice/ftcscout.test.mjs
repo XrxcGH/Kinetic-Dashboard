@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { biobuzzPack } from './packs.mjs';
 
 const F = await import('../../src/practice/ftcscout.ts');
+const { metricLabel } = await import('../../src/practice/record.ts');
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -318,6 +319,14 @@ test('practice averages per mapped metric, null when practice has none', () => {
   assert.equal(avg.get('points:park@auto'), 4.5);
   assert.equal(F.practiceAverages(p, [{ teleop: 4 }], fields).get('points:park@auto'), null, 'a match without the achievement');
   assert.equal(F.practiceAverages(p, [], fields).get('points:teleop'), null);
+});
+
+test('HIVE points: FTCScout counts the pieces left in the CELL, so the row says so and practice adds them too', () => {
+  const hive = F.scoutFields(shipped).find((f) => f.field === 'dcHivePoints');
+  assert.equal(metricLabel(shipped, hive.metric), 'HIVE TIP and CELL leftovers (TELEOP) points');
+  const teleop = (points) => ({ count: 1, points, auto: { count: 0, points: 0 }, teleop: { count: 1, points } });
+  const avg = F.practiceAverages(shipped, [{ byAchievement: { hiveTip: teleop(20), cellLeftover: teleop(6) } }], [hive]);
+  assert.equal(avg.get(hive.metric), 26);
 });
 
 test('the panel: idle until Load, Refresh, offline and error states, competition mode, credit, one mount each', () => {
