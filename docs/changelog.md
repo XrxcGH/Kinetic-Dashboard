@@ -4,7 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## 1.9.20
 
-- **Dashboard**: text on the cards stays readable in a small window and at 125% or 150% display scaling. **Fit to window** shrank it to as little as 5 px. Now values and labels stay at 12 px or more and small notes at 11 px or more. When the cards do not fit, those past the right edge show below the others, and the page scrolls down. Your saved layout does not change.
+- **Dashboard**: text on the cards stays readable in a small window and at 125% or 150% display scaling. **Fit to window** shrank it to as little as 5 px. Now values and labels stay at 12 px or more and small notes at 11 px or more. When the cards do not fit, those past the right edge show below the others, the cards under them move up, and the page scrolls down. Your saved layout does not change.
 - **UI scale**: a larger one now makes the Dashboard's cards larger. It made them smaller.
 - **Dashboard**: moving a card with the arrow keys keeps it in view, and stops at the right edge of the grid.
 - **Drive type**: your robot code can declare what its drive is, for example `Kinetic.drive("Drive").type(KineticDrive.Type.SWERVE)`: mecanum, X-drive, tank, or swerve. The **Drive** card on **Automatic** and the **Wheel vectors** card then draw that drive. They drew any four wheels as a mecanum drive. A type you choose in the card's settings still wins, and nothing changes without the call. See [Drivetrain](robot-api.md#drivetrain).
