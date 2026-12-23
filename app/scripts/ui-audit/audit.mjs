@@ -34,9 +34,9 @@ if (flag('help') || flag('h')) {
   process.exit(0);
 }
 const QUICK = flag('quick');
-/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, xl, and xxl x 100/125/150 %, plus the theme sweep. */
+/** The whole title bar matrix: every page at s, m, l, xl, and xxl x 100/125/150 %, plus the theme sweep. */
 const MATRIX = flag('matrix');
-/** The theme sweep alone (THEME-SPEC 5.3): the Dashboard at s x 125 %, both modes, side panel open, once per theme preset,
+/** The theme sweep alone: the Dashboard at s x 125 %, both modes, side panel open, once per theme preset,
  *  plus two custom themes (a light linked primary, and a near-black primary with a cyan accent) that also visit Settings. */
 const SWEEP = MATRIX || flag('sweep');
 /** App settings seeded into every combo (kinetic.appSettings), on top of the standard ones (see APP_SETTINGS). */
@@ -314,7 +314,7 @@ function hiddenWhileWaiting(page) {
 const withTesterLock = withOpModeLock;
 
 // ------------------------------------------------------------------------------------------------ combos
-// min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard, Drive Tuning,
+// min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN): the Dashboard, Drive Tuning,
 // Hardware, and Settings (see combos()).
 // xxl is a 4K monitor at 100 % (HANDOFF 0: no clipping from 1024 px to 4K; INVENTORY-3 12 gap 1): the full run and
 // --matrix only, never --quick.
@@ -333,7 +333,7 @@ const ONLY_SIZES = (() => {
   return list;
 })();
 /**
- * The theme colors of a combo (THEME-SPEC 5.3), seeded as the `themeColors` app setting by prelude.js (which also
+ * The theme colors of a combo, seeded as the `themeColors` app setting by prelude.js (which also
  * removes the legacy accentColor).  SLATE is a low-chroma preset; LIGHT_LINKED a light primary (dark title text, the
  * strip pushed dark: the known hard case); UNLINKED a custom pair, so Settings > Appearance shows both pickers.
  */
@@ -349,7 +349,7 @@ function colorsLabel(colors) {
   return `custom-${colors.primary.slice(1)}-${accent.slice(1)}`;
 }
 /**
- * Where the status bar's fault chip is checked (visitFaultChip; 6b T7a): the deep, connected, idle combos at 100 % of
+ * Where the status bar's fault chip is checked (visitFaultChip): the deep, connected, idle combos at 100 % of
  * these sizes that visit the Hardware page.  'narrow' also narrows the window until the chip says only "Fault".
  */
 const FAULT_CHIP_SIZES = { min: 'narrow', s: 'size' };
@@ -360,10 +360,10 @@ const FAULT_CHIP_SIZES = { min: 'narrow', s: 'size' };
  */
 const AUDIT_TEAM = { number: '888888', name: '' };
 const APP_SETTINGS = { teamIdentity: AUDIT_TEAM };
-/** The query string of a normal run: the desktop app's caption-button reserve (TITLEBAR-SPEC 11). */
+/** The query string of a normal run: the desktop app's caption-button reserve. */
 const DESKTOP_QUERY = '?titlebar=desktop';
 /**
- * The competition state (API-DESIGN 8.6, item 5 C1): the app setting `competitionMode` is on, so Kinetic never connects
+ * The competition state (API-DESIGN 8.6): the app setting `competitionMode` is on, so Kinetic never connects
  * to the robot. It shows the competition banner and "Off: competition mode" on the connection bar, and Settings >
  * Network shows the Competition mode card switched on. Audited on the pages that look different without a robot or
  * that would otherwise reach the robot over HTTP (the Dashboard, the Drive Station, Settings, Logs, and Robot Web Apps).
@@ -441,9 +441,9 @@ function combos(simOk, presets) {
     }
   } else {
     for (const size of ['s', 'm', 'w', 'l', 'xl', 'xxl']) for (const theme of THEMES) c(size, theme, deep(theme));
-    // Kinetic's smallest window: the Dashboard's deep visit (DEFAULT-TABS-SPEC 9).
+    // Kinetic's smallest window: the Dashboard's deep visit.
     for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
-    // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm (item 7 plan S11d).
+    // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm.
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device Tester, and Settings
     // with its Robot health card (DIAGNOSTICS plan T6 and T13).
@@ -471,7 +471,7 @@ function combos(simOk, presets) {
       for (const size of ['m', 'l']) c(size, 'dark', { run: 'auto' });
     }
   }
-  // The theme sweep (TITLEBAR-SPEC 4.3 and 11, THEME-SPEC 5.3): the tab-strip tools and every derived pair on each
+  // The theme sweep: the tab-strip tools and every derived pair on each
   // preset's strip and surfaces, then two custom themes that also visit Settings (the Theme card with its pickers).
   if (SWEEP) {
     for (const p of presets) for (const theme of THEMES) c('s', theme, { scale: 1.25, colors: { preset: p.id }, pages: ['dashboard'], sidePanel: true, tags: ['theme-sweep'] });
@@ -493,7 +493,7 @@ async function launch() {
     executablePath: exe,
     headless: !HEADFUL,
     defaultViewport: null,
-    // SwiftShader: headless Chrome renders WebGL (the 3D Field page, item 8 C14) on the CPU; it applies to every page.
+    // SwiftShader: headless Chrome renders WebGL (the 3D Field page) on the CPU; it applies to every page.
     args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   return { browser, exe };
@@ -932,7 +932,7 @@ async function openEditMenu(page) {
 }
 
 /**
- * The Dashboard's Edit menu (TITLEBAR-SPEC 4.3, item 4 S9): with the layout locked through "Lock layout", the item
+ * The Dashboard's Edit menu: with the layout locked through "Lock layout", the item
  * shows the closed padlock and the ✓ (checked, then unlocked again); then "Clear layout…" opens its confirmation,
  * which is checked and cancelled, and the layout keeps its widgets.
  */
@@ -1133,7 +1133,7 @@ async function visitCompetitionCard(page, combo, p) {
   });
 }
 
-// The Field settings "No-go areas" check box (item 2 S6). Until it exists, the Autos page part of the Auto Builder
+// The Field settings "No-go areas" check box. Until it exists, the Autos page part of the Auto Builder
 // step is skipped (main() adds a note), so the audit does not report a missing control as an error.
 const HAS_NOGO_SETTING = (() => {
   try {
@@ -1293,9 +1293,8 @@ async function visitAutoBuilder(page, combo, p) {
   });
 }
 
-// --- p2-lint ---
 /**
- * The AUTO estimate of the Auto Builder (item 10 plan S51, PRACTICE-MATCH-SPEC §4.11), in the deep combos after
+ * The AUTO estimate of the Auto Builder, in the deep combos after
  * visitAutoBuilder added the example autos: the example named commands get pieces and a score in Project settings >
  * Controller and commands ("intake" takes in 5 pieces, more than the season allows, and "score" scores the season's
  * first counted achievement), the "Two cycle" example auto opens (the held-count line with a step above the limit,
@@ -1429,10 +1428,9 @@ async function visitAutoEstimate(page, combo, p) {
     await closeDialogs(page);
   });
 }
-// --- end p2-lint ---
 
 // ------------------------------------------------------------------------------------------------ Controllers and PNG export
-// The PNG export entry points of the Autos & Field page and the Dashboard Field widget (CONTROLLERS-SPEC section 8.1).
+// The PNG export entry points of the Autos & Field page and the Dashboard Field widget.
 // They land in a parallel lane; until they exist, those steps are skipped cleanly (main() adds a note).
 const srcHas = (rel, re) => {
   try {
@@ -1502,7 +1500,7 @@ async function exportDialog(page, combo, p, state) {
 }
 
 /**
- * Controllers (CONTROLLERS-SPEC section 9.9).  Every connected, idle combo: the robot source with the simulator's demo
+ * Controllers.  Every connected, idle combo: the robot source with the simulator's demo
  * gamepad lighting controls.  Deep combos: the label editor, the drawn focus ring of a callout (reached with Tab; it
  * must show on :focus-visible with a stroke of 3:1 or more against the card), the PNG export dialog, and the scan
  * dialog when it is available (desktop app with a project folder only, so a browser run skips it).
@@ -1786,7 +1784,7 @@ async function visitDriveTuning(page, combo, p) {
 }
 
 /**
- * Drive Tuning: the Pedro AutoTune bridge panel (item 10 S41; d2-ui).  The browser audit has no IPC, so the dev-only seed
+ * Drive Tuning: the Pedro AutoTune bridge panel (d2-ui).  The browser audit has no IPC, so the dev-only seed
  * (src/pages/drivetuning/bridgeAuditSeed.dev.ts, window.__kineticDriveBridgeSeed) lays out each state from made-up Pedro
  * server messages folded through the S40 page model, as a preview that sends nothing: confirm (with the drift warning),
  * inputs with an out-of-bounds value, the red card before a step Kinetic cannot stop, running with STOP, complete with
@@ -1837,9 +1835,8 @@ async function visitDriveBridge(page, combo, p) {
   await closeDialogs(page);
 }
 
-// --- d2-rr2 (item 10 S42b) ---
 /**
- * Drive Tuning: the Road Runner import panel and the Pedro Pathing 2.x Setup and Run order (item 10 S42b; d2-rr2).  The
+ * Drive Tuning: the Road Runner import panel and the Pedro Pathing 2.x Setup and Run order (d2-rr2).  The
  * browser audit has no IPC and no robot files, so the dev-only seed (src/pages/drivetuning/importAuditSeed.dev.ts,
  * window.__kineticDriveImportSeed) builds synthetic Road Runner ramp logs and lays out each state as a preview that sends
  * nothing: the Run tests offer for Road Runner 1.0, the forward ramp's fit, the lateral ramp with kS and kV carried from
@@ -1888,9 +1885,8 @@ async function visitDriveImport(page, combo, p) {
   await closeDialogs(page);
 }
 
-// --- d2-refine (item 10 S47) ---
 /**
- * Drive Tuning: the FEEDBACK and Pedro Pathing 2.x result cards and the gain history (item 10 S47; d2-refine).  The
+ * Drive Tuning: the FEEDBACK and Pedro Pathing 2.x result cards and the gain history (d2-refine).  The
  * dev-only seed (src/pages/drivetuning/auditSeed.dev.ts, window.__kineticDriveResultsSeed) lays out made-up runs on Run
  * tests, sending nothing: Road Runner 1.0's FEEDBACK result through the team's drive with three trials in the gain
  * history and the refine's proposal (then every trial opened), the Kinetic follower's gain history before the refine
@@ -1931,7 +1927,6 @@ async function visitDriveResults(page, combo, p) {
   }
   await closeDialogs(page);
 }
-// --- end d2-refine ---
 
 /**
  * Dashboard: a "Wheel vectors" tab for the deep combos (no default tab has one; item 10 S48's widget, d2-wheels), laid out
@@ -1965,10 +1960,9 @@ async function visitWheelVectors(page, combo, p) {
     await capture(page, combo, p, state, { shotAlways: true });
   });
 }
-// --- end d2-rr2 ---
 
 /**
- * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
+ * Mechanisms: New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
  * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
  * and the Remove setup dialog, which removes the lift again so later pages see the project unchanged.  No test is
  * started and nothing is saved: the audit's combos share one simulator.
@@ -2011,7 +2005,7 @@ async function visitMechanisms(page, combo, p) {
       await capture(page, combo, p, `Lift: ${id}`);
     });
   }
-  // Calibrate, Check, and Tune (item 7a plan A3c): open each robot test card and the JOG branch.  A card only shows its
+  // Calibrate, Check, and Tune: open each robot test card and the JOG branch.  A card only shows its
   // setup and a hold-to-run control; nothing is started, so the shared simulator stays idle.
   const openCard = async (cardId) => {
     const sel = `[data-mech-open="${cardId}"]`;
@@ -2057,7 +2051,7 @@ async function visitMechanisms(page, combo, p) {
 }
 
 /**
- * Measure automatically (plan item 10 S23, MECHANISM-TOOLS-SPEC 4.4): a new lift's Tune step with the panel, its slow
+ * Measure automatically: a new lift's Tune step with the panel, its slow
  * ramp card open (setup and the hold-to-run control only; nothing starts), then the results part with two of the
  * simulator's known-truth fixtures (lift ramp and step) loaded through the dev-only hook window.__kineticCharacterize
  * (pages/mechanisms/CharacterizePanel.tsx, only while the audit runs; never sent to the robot): the scatter, the verdicts,
@@ -2219,7 +2213,7 @@ async function visitCharacterize(page, combo, p) {
 }
 
 /**
- * Flywheel speed-up and spin-down (plan item 10 S24, MECHANISM-TOOLS-SPEC 4.4.4): a new flywheel's Tune step, where the
+ * Flywheel speed-up and spin-down: a new flywheel's Tune step, where the
  * Measure automatically panel ends with the flywheel card (pages/mechanisms/FlywheelIdCard.tsx).  Two of the simulator's
  * known-truth fixtures (the 5 s first-order STEP as the panel's quick step forward, and the COAST spin-down) are loaded
  * through the panel's dev-only hook window.__kineticCharacterize (only while the audit runs; never sent to the robot), so
@@ -2327,7 +2321,7 @@ async function visitFlywheelId(page, combo, p) {
 }
 
 /**
- * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then Setup, AUTO, the transition,
+ * Practice Match: the page's first capture is Ready; then Setup, AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
  * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
@@ -3315,7 +3309,7 @@ async function captureStatusBar(page, combo, pageDef, state, { chipOnly = false 
 }
 
 /**
- * The status bar with its fault chip (6b T7a; combos with `faultChip`): a latched robot health fault shows as the right
+ * The status bar with its fault chip (combos with `faultChip`): a latched robot health fault shows as the right
  * side's first item ("Test stopped 14:02 (+2)").  On the Hardware page after the Device Tester, whose trip latched a
  * fault in this app (or with any fault the simulator's --faults toggles latched).  (1) "Status bar: fault chip" at the
  * combo's size; (2) 'narrow' combos: the window is narrowed 10 px at a time until the bar's last fit level shortens the
@@ -3427,7 +3421,7 @@ async function reloadApp(page, combo, { firstPage = false } = {}) {
 }
 
 /**
- * 3D Field (item 8 plan S14, C14): walks the states the page registers on window.__kinetic3d (pages/field3d/
+ * 3D Field: walks the states the page registers on window.__kinetic3d (pages/field3d/
  * auditStates.ts) in their order, enters each, and captures it. Later ROBOT3D steps add their states in their own files,
  * never here. A state counts only once a rendered frame is confirmed (sample() reads back a grid of pixels from a frame
  * drawn right then: one color means a blank canvas); if the view could not start, the page's message is reported.
@@ -3494,9 +3488,7 @@ async function visitPage(page, combo, p, holder) {
     return;
   }
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
-  // --- p2-lint ---
   if (p.id === 'autobuilder' && combo.deep) await visitAutoEstimate(page, combo, p);
-  // --- end p2-lint ---
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderImport(page, combo, p); // i3-dlg
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderChoreo(page, combo, p); // i3-choreo2
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderPathPlannerExport(page, combo, p); // i3-export
@@ -3980,7 +3972,7 @@ async function visitRecordingEvents(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Logs: recording marks
 /**
- * Logs & Recordings, a practice match recording with marks of every kind (item 7b plan S7b), in the deep combos: opens
+ * Logs & Recordings, a practice match recording with marks of every kind, in the deep combos: opens
  * app/tests/fixtures/logs/practice-marks-recording.jsonl through "Open file…", then (1) the viewer with the marks and
  * the AUTO, Transition, and TELEOP bands on the plot and the legend over the Events list, (2) the legend with one kind
  * turned off from the keyboard (focus, Space), and (3) Replay, paused and moved into TELEOP with the keyboard (PageUp
@@ -4068,7 +4060,7 @@ async function visitRecordingMarks(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Logs: Model check
 /**
- * Logs & Recordings, the Model check under a recording (plan item 10 S27, MECHANISM-TOOLS-SPEC §4.4.6), in the deep
+ * Logs & Recordings, the Model check under a recording, in the deep
  * combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with their gains, and a Wi-Fi
  * gap) through "Open file…", then (1) the Model check with both mechanisms' verdicts, (2) the first one's replay plot
  * after "Show the replay", and then opens model-check-changed.jsonl (the same gains a day later, the mechanisms changed)
@@ -4194,7 +4186,7 @@ function wpilogAuditFile() {
 }
 
 /**
- * Logs & Recordings, WPILOG export and import (item 10 S16), in the deep combos: opens the practice marks fixture
+ * Logs & Recordings, WPILOG export and import, in the deep combos: opens the practice marks fixture
  * through "Open file…", then (1) the Export to WPILOG dialog with Inches picked from the keyboard (Seg, arrow key), closed
  * with Cancel; then the viewer is closed and a .wpilog written from the same fixture (wpilogAuditFile) is opened through
  * "Open file…": (2) the viewer of the import with its summary button beside the export, (3) the WPILOG import dialog
@@ -4291,9 +4283,8 @@ async function visitWpilog(page, combo, p) {
   }
 }
 
-// --- m2-shot ---
 /**
- * The shot table with shot log data (plan item 10 S36), on Shooter & Vision and on the Dashboard's Shot table card,
+ * The shot table with shot log data, on Shooter & Vision and on the Dashboard's Shot table card,
  * wherever the robot has a shot table (the simulator's SHOT_TABLE).  A made-up shot log and setup are seeded in this
  * browser profile's storage (nothing is sent to the robot): one distance ready to promote, one already in the table,
  * one that needs more shots, one that scores too low, and one with only shots from before the setup changed (stale),
@@ -4422,7 +4413,7 @@ async function visitShotTable(page, combo, p) {
 
 // --- m2-viewui ---
 /**
- * The Mechanism view card (plan item 10 S32, MECHANISM-TOOLS-SPEC 4.9.1), in the deep combos.  Dashboard: a "Mechanism
+ * The Mechanism view card, in the deep combos.  Dashboard: a "Mechanism
  * view" tab is added through the prelude's audit tab (the same reload visitTextInput uses) with three cards: every
  * mechanism the robot sends with the details strip, one mechanism at the minimum size, and app-only bars (scale and
  * offset, a servo track, a turret with a target topic, and a roller).  With the simulator
@@ -4594,7 +4585,7 @@ async function visitMechanismView(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Logs: Analyze step
 /**
- * Logs & Recordings, "Analyze step" and "Compare runs" under a recording (plan item 10 S29, MECHANISM-TOOLS-SPEC §4.6.2),
+ * Logs & Recordings, "Analyze step" and "Compare runs" under a recording,
  * in the deep combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with setpoint
  * steps) through "Open file…", then (1) the step table and the plot of a step, (2) Compare runs aligned at the step with
  * the compare table, (3) the lift with START picked (1 OpMode run: the "needs at least 2" words). The viewer is closed
@@ -4675,7 +4666,7 @@ async function visitStepAnalysis(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Logs: Replay what-if
 /**
- * Logs & Recordings, the vision fusion Replay what-if under a recording (item 11 S37, VISION-TOOLS-SPEC §4.6), in the
+ * Logs & Recordings, the vision fusion Replay what-if under a recording, in the
  * deep combos: opens app/tests/fixtures/logs/fusion-replay-recording.jsonl (a simulator run with the actual pose, a
  * bump with JUMP frames and recovery, and the robot's own estimator) through "Open file…", then (1) the what-if open
  * with the starting settings (the summary with the position error and NEES, the counts table, the field paths, and the
@@ -4780,7 +4771,7 @@ async function visitFusionReplay(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Dashboard: tuner stats
 /**
- * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay (plan item 10 S29), in the deep combos: finds
+ * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay, in the deep combos: finds
  * the tuner on any of the Dashboard's tabs, opens More stats, and presses Remember and "Suggest kV and kA" when they are
  * enabled (the suggestion card over the graph), then closes what it opened.
  */
@@ -4842,7 +4833,7 @@ async function visitTunerOverlay(page, combo, p) {
 }
 
 /**
- * Flywheel tools (plan item 10 S26, MECHANISM-TOOLS-SPEC 4.7): a new flywheel's Tune step with the tools, the burst card
+ * Flywheel tools: a new flywheel's Tune step with the tools, the burst card
  * open (setup and the hold-to-run control only; nothing starts), then the results parts with the simulator's known-truth
  * fixtures (a BURST at 5 ms, where the raw dip count reads 5 for 3 fed and the dip calibration counts 3; MAX SPEED;
  * EXERCISE) and a Counted versus fed check line loaded through the dev-only hook window.__kineticFlywheelTools
@@ -5101,7 +5092,7 @@ async function visitHubGuard(page, combo, p) {
 }
 
 /**
- * Path C library forms (plan item 10 S37, MECHANISM-TOOLS-SPEC 4.2.3, T34), connected idle combos: on the Save step of a
+ * Path C library forms, connected idle combos: on the Save step of a
  * new lift, flywheel, and arm, the "Values only, in your library's form" card with SolversLib's PIDF controller (lift),
  * FTCLib's Motor velocity control with a typed max ticks/s (flywheel: setVeloCoefficients and setFeedforwardCoefficients),
  * and SolversLib's ArmFeedforward in radians with kCos (arm).  Synthetic values only (the new setups' gains and a typed
@@ -5209,14 +5200,14 @@ async function visitPathCForms(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Vision page
 /**
- * The Vision page's tool visits (VISION-TOOLS-SPEC §4.6; item 7c plan S13, correction C9): each tool step appends one
+ * The Vision page's tool visits (correction C9): each tool step appends one
  * entry { id, state, run(page, combo, p, kit) }, run by visitVision in the connected, idle combos after the Limelight
  * card, one audit step each (`state` names it).  `kit` holds the helpers a visit needs: { settle, captureHere,
  * closeDialogs, scrollToEl, goPage, sleep }.
  */
 export const VISION_TOOL_VISITS = [];
 
-// --- v2-acc: the tag map and accuracy test visits (item 7c plan S26 and the S3W11 v2-map carry) ---
+// The tag map and accuracy test visits (item 7c plan S26 and the S3W11 v2-map carry)
 VISION_TOOL_VISITS.push(
   { id: 'tagMap', state: 'Tool: Tag map', run: visitVisionTagMapTool },
   { id: 'accuracyTest', state: 'Tool: Accuracy test (made-up results)', run: visitVisionAccuracyTool },
@@ -5247,7 +5238,7 @@ async function closeVisionTool(page) {
   await page.waitForFunction(() => !document.querySelector('.modal[aria-modal="true"]'), { timeout: 3000 });
 }
 
-/** The tag map (V22; the S3W11 v2-map carry): opened from the Tools card, captured, and closed.  Nothing is saved. */
+/** The tag map (the S3W11 v2-map carry): opened from the Tools card, captured, and closed.  Nothing is saved. */
 async function visitVisionTagMapTool(page, combo, p, kit) {
   await openVisionTool(page, 'Tag map', kit);
   await page.waitForFunction(() => !!document.querySelector('.modal[aria-modal="true"] canvas[role="img"]'), { timeout: 5000 }).catch(() => {
@@ -5261,7 +5252,7 @@ async function visitVisionTagMapTool(page, combo, p, kit) {
 }
 
 /**
- * The accuracy test (V20): opened from the Tools card, then filled with made-up frames by accuracyAuditSeed.dev.ts
+ * The accuracy test: opened from the Tools card, then filled with made-up frames by accuracyAuditSeed.dev.ts
  * (window.__kineticAccuracyTestSeed, dev builds while the audit runs) so the results table and the suggestion are laid
  * out; captured and closed.  It never presses Ready, never exports a file, and never moves the simulated robot.
  */
@@ -5286,13 +5277,12 @@ async function visitVisionAccuracyTool(page, combo, p, kit) {
   await kit.captureHere(page, combo, p, state);
   await closeVisionTool(page);
 }
-// --- end v2-acc ---
 
-// --- v2-play: the frame library visit (item 7c plan S33) ---
+// The frame library visit
 VISION_TOOL_VISITS.push({ id: 'frameLibrary', state: 'Tool: Frame library (made-up frames)', run: visitVisionFrameLibraryTool });
 
 /**
- * The frame library (S33): opened from the Tools card, then filled with made-up frames of every source by
+ * The frame library: opened from the Tools card, then filled with made-up frames of every source by
  * FrameLibrary.tsx's seed (window.__kineticFrameLibrarySeed, dev builds while the audit runs) so the index, the picture,
  * and the telemetry are laid out; captured and closed.  It never takes a camera picture or a Limelight snapshot, never
  * reads a recording, and never exports a file.
@@ -5325,13 +5315,12 @@ async function visitVisionFrameLibraryTool(page, combo, p, kit) {
   await kit.captureHere(page, combo, p, state);
   await closeVisionTool(page);
 }
-// --- end v2-play ---
 
-// --- v2-color: the color tuner visit (item 7c plan S30) ---
+// The color tuner visit
 VISION_TOOL_VISITS.push({ id: 'colorTuner', state: 'Tool: Color tuner (made-up frame, red in two ranges)', run: visitVisionColorTunerTool });
 
 /**
- * The color tuner (S30, V23): opened from the Tools card, then filled by ColorTuner.tsx's seed
+ * The color tuner: opened from the Tools card, then filled by ColorTuner.tsx's seed
  * (window.__kineticColorTunerSeed, dev builds while the audit runs) with a made-up picture, made-up tunables, and picks
  * on its red piece, so the picture with its region, the mask preview, and red's two ranges are laid out; captured.  Then
  * Send to robot (the seeded dialog writes its made-up tunables only, and the visit presses it only while the dialog
@@ -5387,13 +5376,12 @@ async function visitVisionColorTunerTool(page, combo, p, kit) {
   await kit.captureHere(page, combo, p, 'Tool: Color tuner (YCrCb, made-up frame, sent)');
   await closeVisionTool(page);
 }
-// --- end v2-color ---
 
-// --- v3-runs: the frame runs visit (item 11 plan S32) ---
+// The frame runs visit
 VISION_TOOL_VISITS.push({ id: 'frameRuns', state: 'Tool: Frame runs (made-up frames)', run: visitVisionFrameRunsTool });
 
 /**
- * Frame runs (S32, V27): opened from the Tools card, then filled by FrameRuns.tsx's seed (window.__kineticFrameRunsSeed,
+ * Frame runs: opened from the Tools card, then filled by FrameRuns.tsx's seed (window.__kineticFrameRunsSeed,
  * dev builds while the audit runs) with three made-up frames, made-up tunables, and settings, so the frame with its
  * outlined blobs, the mask, the blob table (with an "n/a" aspect for a line one pixel high), the frame list, and the
  * settings are laid out; captured and closed.  It never reads a robot or a recording and never exports.
@@ -5434,13 +5422,12 @@ async function visitVisionFrameRunsTool(page, combo, p, kit) {
   await kit.captureHere(page, combo, p, state);
   await closeVisionTool(page);
 }
-// --- end v3-runs ---
 
-// --- v3-cal: the calibration check visit (item 11 plan S34) ---
+// The calibration check visit
 VISION_TOOL_VISITS.push({ id: 'calibrationCheck', state: 'Tool: Calibration check (made-up file)', run: visitVisionCalibrationCheckTool });
 
 /**
- * Calibration check (S34, V28): opened from the Tools card, then filled by CalibrationCheck.tsx's seed
+ * Calibration check: opened from the Tools card, then filled by CalibrationCheck.tsx's seed
  * (window.__kineticCalibrationCheckSeed, dev builds while the audit runs) with a made-up SDK file of two entries, a typed
  * reprojection error, and a datasheet field of view, so the file text, the entry picker, the six checks (warnings among
  * them, each with its words), the values, and the SDK entry are laid out; captured and closed.  It never opens or saves
@@ -5481,10 +5468,9 @@ async function visitVisionCalibrationCheckTool(page, combo, p, kit) {
   await kit.captureHere(page, combo, p, state);
   await closeVisionTool(page);
 }
-// --- end v3-cal ---
 
 /**
- * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
+ * Vision page.  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
  * Switch dialog opened and cancelled (never confirmed: every combo shares one simulator), then each VISION_TOOL_VISITS
  * entry.  In the competition combos (called after Settings, because they do not list the page): the card's "proxy is
@@ -5572,7 +5558,7 @@ async function visitVision(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Vision page cards
 /**
- * The Vision page's cards after the Limelight card (item 7c plan S17), in the connected, idle combos: each .vp-cell card
+ * The Vision page's cards after the Limelight card, in the connected, idle combos: each .vp-cell card
  * (MegaTag, Cameras, Detections, Health, and any later card) scrolled to the top and captured, so the cards and what they
  * show are audited at every size; then the Link and power card's "Open vision health" on the Hardware page, which must
  * open the Vision page with the Health card focused.  The Detections card shows only while the robot publishes det/
@@ -5639,7 +5625,7 @@ async function visitVisionCards(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Camera overlays
 /**
- * The Camera widget's overlays (item 7c plan S16; the audit moved to S17), in the deep combos, on the Dashboard (the
+ * The Camera widget's overlays (the audit moved to S17), in the deep combos, on the Dashboard (the
  * first Camera card on any tab) and on Shooter & Vision (its camera panel): the camera settings with the overlay rows,
  * then the tag outline, color box, crosshair, and region of interest toggles all on (the settings, then the camera),
  * then each toggle back as it was.  On the Dashboard the settings dialog saves a draft, so it is saved both times; on
@@ -5832,7 +5818,7 @@ async function visitCameraOverlays(page, combo, p) {
 
 // --- dg-chips ---
 /**
- * Test Day suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15, dg-chips): opens a made-up "Pre-match self-check"
+ * Test Day suggestion chips (dg-chips): opens a made-up "Pre-match self-check"
  * checklist whose steps carry indented kinetic-check comments (as an unsaved starter, the way the browser opens one),
  * lays the chips out through the dev-only seed (src/pages/testday/useCheckInput.ts, window.__kineticTestDaySeed) in
  * their pass and unknown states, then their warning state, then clicks "Accept all suggestions" and captures its toast
@@ -5949,9 +5935,8 @@ async function visitTestDaySuggestions(page, combo, p) {
 }
 // --- end dg-chips ---
 
-// --- dg-check ---
 /**
- * Hardware page, Robot check card (DIAGNOSTICS-SPEC §4.11; item 11 S20, dg-check), in the deep combos after the quick
+ * Hardware page, Robot check card (dg-check), in the deep combos after the quick
  * wins: (1) the card idle (the tester off); then, connected and idle, on the simulator under the OpMode lock (it starts
  * the Device Tester): (2) the card reading the simulator's IMU, touch sensor, and distance sensor (SimTesterSensors.java,
  * synthetic names), (3) the switch test running, then passed after Sim/Sensor/touch on and off, (4) the distance test
@@ -6117,11 +6102,9 @@ async function visitRobotCheck(page, combo, p) {
     await dismissToasts(page).catch(() => {});
   }
 }
-// --- end dg-check ---
 
-// --- solo-hw ---
 /**
- * The run view (SOLO-TESTING-SPEC §2.8) and Practice stop (§2.11) in the audit (solo Phase B, §4.6).  Practice stop is
+ * The run view and Practice stop in the audit (solo Phase B).  Practice stop is
  * done for real (its button, then Esc, the way a person stops it), so the Drive Tuning Safety card and the Device
  * Tester's first timed run need no dev-only path.  Each run view is checked as it shows: while it counts, and as it
  * ended.  Nothing here starts an OpMode; the Device Tester's timed run stays inside visitDeviceTester (the tester lock).
@@ -6183,11 +6166,9 @@ async function practiceStopIn(page, combo, p, scope, label) {
   await closeRunView(page);
   return true;
 }
-// --- end solo-hw ---
 
-// --- i3-dlg ---
 /**
- * Auto Builder: Import from PathPlanner (item 11 S4, INTEROP-SPEC §6.7), in the deep combos after the example autos.
+ * Auto Builder: Import from PathPlanner, in the deep combos after the example autos.
  * The Location menu's "Import a file…" gets Kinetic's own synthetic PathPlanner files (tests/fixtures/interop/
  * pathplanner, nothing copied from PathPlanner) through the file chooser: the field step, then the report with every
  * kind of file (a path, an auto, settings.json, navgrid.json, and a refused Choreo auto), canceled so the project stays
@@ -6256,10 +6237,8 @@ async function visitAutoBuilderImport(page, combo, p) {
   });
   await closeDialogs(page).catch(() => {});
 }
-// --- end i3-dlg ---
 
-// --- i3-choreo2 ---
-// Import from Choreo (item 11 S5): a .chor and two .traj files (one split), the report with "Sampled, read-only" and
+// Import from Choreo: a .chor and two .traj files (one split), the report with "Sampled, read-only" and
 // "Re-fit to editable anchors", then one sampled trajectory imported, with the Inspector's read-only card.
 async function visitAutoBuilderChoreo(page, combo, p) {
   const FIX = path.join(APP, 'tests', 'fixtures', 'interop', 'choreo');
@@ -6317,10 +6296,8 @@ async function visitAutoBuilderChoreo(page, combo, p) {
   });
   await closeDialogs(page).catch(() => {});
 }
-// --- end i3-choreo2 ---
 
-// --- i3-export ---
-// Export for PathPlanner (item 11 S7): the field step with the three file switches, then the report (after the Choreo
+// Export for PathPlanner: the field step with the three file switches, then the report (after the Choreo
 // visit, so a read-only sampled path shows its refusal).  The folder step needs the desktop app, so it is not opened.
 async function visitAutoBuilderPathPlannerExport(page, combo, p) {
   const DIALOG = '[aria-modal="true"] .ab-import';
@@ -6355,11 +6332,10 @@ async function visitAutoBuilderPathPlannerExport(page, combo, p) {
   });
   await closeDialogs(page).catch(() => {});
 }
-// --- end i3-export ---
 
 // --- tpl-dialog ---
 /**
- * Code & Deploy, New robot project from the Kinetic template (item 9 S15).  With the desktop bridge (#proj-tab-template
+ * Code & Deploy, New robot project from the Kinetic template.  With the desktop bridge (#proj-tab-template
  * is there): the Template tab, then New project when this copy has the template (the dialog opens and is closed with
  * Escape; nothing is created).  In a plain browser the page shows its desktop-only fallback, so the dev seed
  * window.__kineticNewProjectSeed (code/newProjectAuditSeed.dev.ts, only while the audit runs) lays out each state as a
@@ -6451,7 +6427,7 @@ async function visitNewProject(page, combo, p) {
 }
 
 /**
- * Mechanisms, a servo wrist on an arm (item 11 S46, HANDOFF §E): a new Arm, then a new Servo whose Type step shows
+ * Mechanisms, a servo wrist on an arm (HANDOFF §E): a new Arm, then a new Servo whose Type step shows
  * "Mounted on" with that arm picked (an error, not a skip, when the arm is not in the picker), its Devices step with
  * "Has position feedback" on, and its Check step.  Nothing starts and nothing is saved; the servo and then the arm are
  * removed with the Remove setup dialog, so later pages see the project unchanged.
@@ -6542,7 +6518,7 @@ async function visitMechanismsWrist(page, combo, p) {
 
 // ------------------------------------------------------------------------------------------------ Logs: recording statistics
 /**
- * Logs > Recordings, the Statistics view under a recording (PS3-AMENDMENT R25), in the deep combos: opens the Model
+ * Logs > Recordings, the Statistics view under a recording, in the deep combos: opens the Model
  * check fixture (a lift and a flywheel with measured and setpoint topics), checks that the view picked a measured topic
  * against its setpoint and drew the stats table and the histogram, then switches to |Error| and turns on the angle
  * wrap (with its units picker, since the fixture's topics are not angles), capturing each state.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copy lint CLI (item 6 S2; plan .claude/handoff/plans/item6-copy.md §2 and §3 S2). Walks the user-visible sources of
+// Copy lint CLI (plan .claude/handoff/plans/item6-copy.md §2 and §3 S2). Walks the user-visible sources of
 // §2.1, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not excused by an
 // allow entry (allow/<area>.json, with a reason). Strict since item 6 S20: there are no baselines, so only an allow
 // entry excuses a finding. README.md next to this file explains the rules, the files, and the workflow.
@@ -13,7 +13,7 @@
 // Exit codes: 0 clean; 1 findings, stale allow entries, unassigned files, or allow entries without a reason; 2 bad
 // arguments (--write-baseline included: baselines were retired at item 6 S20), an unknown area, or a JSON file that
 // does not parse.
-// Speed: no type checking (ts.createSourceFile only); the whole repo runs in about 2 s (C10: under 5 s).
+// Speed: no type checking (ts.createSourceFile only); the whole repo runs in about 2 s (under 5 s).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -26,7 +26,7 @@ export const LINT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(LINT_DIR, '..', '..', '..');
 export const ALLOW_DIR = join(LINT_DIR, 'allow');
 
-// ------------------------------------------------------------------------------------------------ sources (§2.1)
+// ------------------------------------------------------------------------------------------------ sources
 
 /** Folders walked for code (with the extensions read) and single files read, repo-relative. */
 export const SOURCE_ROOTS = [
@@ -115,7 +115,7 @@ export function twinOf(areaData, item) {
   return null;
 }
 
-// ------------------------------------------------------------------------------------------------ proper nouns (C3)
+// ------------------------------------------------------------------------------------------------ proper nouns
 
 /**
  * The proper nouns passed to the sentence-case rule on top of terms.json (which rules.mjs reads itself): the nav page

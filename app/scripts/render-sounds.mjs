@@ -292,7 +292,7 @@ const brass = (dur) => ({
 });
 
 const EFFECTS = {
-  /** AUTO starts: a rising brass call (G4, C5, E5, G5, E5, G5), with a soft octave below. */
+  /** AUTO starts: a rising brass call, with a soft octave below. */
   charge() {
     const out = buffer(1.6);
     const notes = [
@@ -321,7 +321,7 @@ const EFFECTS = {
     return finish(trimEnd(room(out, 0.06, 0.15), SR), LOUD_DB);
   },
 
-  /** TELEOP starts: quick alternating bells (E6 and G6). */
+  /** TELEOP starts: quick alternating bells. */
   bells() {
     const out = buffer(1.45);
     const partials = [
@@ -356,7 +356,7 @@ const EFFECTS = {
     return finish(trimEnd(room(out, 0.12, 0.2), SR), WHISTLE_DB);
   },
 
-  /** A season's information cue: a soft two-note bell (C6, then E6). */
+  /** A season's information cue: a soft two-note bell (then E6). */
   chime() {
     const out = buffer(1.25);
     const partials = [
@@ -369,7 +369,7 @@ const EFFECTS = {
     return finish(trimEnd(room(out, 0.2, 0.15), SR), SOFT_DB, { fadeOut: 0.15 });
   },
 
-  /** Any other season cue: one soft bell note (B5). */
+  /** Any other season cue: one soft bell note. */
   cue() {
     const out = buffer(0.7);
     addBell(out, {

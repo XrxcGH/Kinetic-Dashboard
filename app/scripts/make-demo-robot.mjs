@@ -1,4 +1,4 @@
-// The Kinetic demo robot (item 8 S8, ROBOT3D-SPEC §1 and §2): a robot model Kinetic makes itself, so a team without CAD
+// The Kinetic demo robot: a robot model Kinetic makes itself, so a team without CAD
 // (and the UI audit) still sees a model in the 3D field. Generic shapes only (no team's geometry, no season's robot):
 // a chassis (two side rails and a deck plate), four wheels, a bumper ring, an intake roller, a turret with a shooter
 // barrel, and a camera block with its lens.
@@ -28,7 +28,7 @@
 //   node scripts/make-demo-robot.mjs              writes src/assets/robot3d/ and the test copies in tests/fixtures/robot3d/
 //   node scripts/make-demo-robot.mjs --out <dir>  writes the two files to <dir> only (tests/robot3d/demo.test.mjs)
 //
-// App code does not import these files yet: the Robot 3D page (item 8 S14) decides how they are bundled.
+// App code does not import these files yet: the Robot 3D page decides how they are bundled.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

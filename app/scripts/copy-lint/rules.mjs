@@ -1,4 +1,4 @@
-// Copy lint rule engine (item 6 S0; plan .claude/handoff/plans/item6-copy.md §2.2). Pure: no file system access,
+// Copy lint rule engine (plan .claude/handoff/plans/item6-copy.md §2.2). Pure: no file system access,
 // no TypeScript, no type checking. The extractors (extract.mjs) turn sources into text items and the CLI (lint.mjs)
 // passes each one here with its kind, file, line, and the proper nouns (the nav page labels from
 // app/src/pages/index.ts); the word lists come from spelling.json and terms.json next to this file.
@@ -486,7 +486,7 @@ export function checkText(text, ctx = {}) {
   return out.sort((a, b) => a.index - b.index);
 }
 
-/** "file:line:col rule text → suggestion" (the CLI's line format, §2.2). */
+/** "file:line:col rule text → suggestion" (the CLI's line format). */
 export function formatFinding(f, file = '') {
   return `${file ? `${file}:` : ''}${f.line}:${f.col} ${f.rule} ${f.text} → ${f.suggestion}`;
 }

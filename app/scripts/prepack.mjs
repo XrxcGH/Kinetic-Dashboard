@@ -37,7 +37,7 @@ if (!fs.existsSync(icon)) execFileSync(process.execPath, [makeIcon, icon], { std
 const macIcon = path.join(app, 'build', 'icon-mac.png');
 if (!fs.existsSync(macIcon)) execFileSync(process.execPath, [makeIcon, macIcon, '1024', '--mac'], { stdio: 'inherit' });
 
-// Robot 3D guard (item 8 S1): the official field CAD has no license, so it never ships, and the CAD import engine needs
+// Robot 3D guard: the official field CAD has no license, so it never ships, and the CAD import engine needs
 // occt-import-js's wasm (unpacked from app.asar by build.asarUnpack).
 const problems = [
   ...templateProblems,
@@ -75,7 +75,7 @@ function findForbiddenOutputs(dir, maxGlbBytes = 1024 * 1024) {
 }
 
 /**
- * Template guard (item 9 S13, TEMPLATE-SPEC C6): the bundled robot template must be there, with templateInfo.json next
+ * Template guard: the bundled robot template must be there, with templateInfo.json next
  * to it (packaged builds read that copy) holding the zip's sha256, and app/shared/templateInfo.json the same.  Returns
  * one message per problem.
  */
