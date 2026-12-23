@@ -13,6 +13,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **STOP**: when the robot accepts STOP but the OpMode goes on, Kinetic says **STOP did not work** and names it. Messages about STOP no longer pile up.
 - **Connection bar**: after a lost connection it names the OpMode that may still run, such as **Unknown, last seen: Drive (running)**.
 - **Practice Match**: a STOP that is refused or lost is sent again while that same run goes on.
+- **Automatic STOP**: on time with the window minimized, at the end of Autonomous and in a practice match. It could be up to a minute late.
 - **Auto tabs**: the tab stays open during **INIT**, so **START** and the auto choices stay in reach. It switches when the OpMode starts.
 
 ## 1.9.16

@@ -44,6 +44,7 @@ export const startRecording = async (name) => { globalThis.__rec.push('start ' +
 export const stopRecording = async () => { globalThis.__rec.push('stop ' + st.name); st = { recording: false, name: null }; };
 `,
   ],
+  [/lib[\\/]steadyInterval$/, `export const steadyInterval = (fn, ms) => { const id = setInterval(fn, ms); id.unref(); return () => clearInterval(id); };`],
   [/lib[\\/]season$/, `export const getSeasonTiming = () => globalThis.__timing;\nexport const activeSeason = () => ({ pack: globalThis.__pack });`],
   [
     /lib[\\/]appSettings$/,

@@ -10,6 +10,7 @@
 //            sounds are on, gets the AudioContext, Kinetic's recordings, and the speech voice ready, so a match that
 //            Follow the robot starts from a Dashboard tab still plays its sounds.
 //   Files    practice/soundFiles.ts registers how to read the team's own sound files.
+import { steadyInterval } from '../lib/steadyInterval';
 import { useRobot } from '../robot/store';
 import { oweStop } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';
@@ -23,7 +24,7 @@ import './soundFiles';
 // ------------------------------------------------------------------------------------------------ guard
 
 let guard: GuardState = freshGuard();
-let timer: ReturnType<typeof setInterval> | null = null;
+let timer: (() => void) | null = null;
 
 /** What the guard reads from the robot now (nothing at all unless the link is allowed). */
 function robotSnap(): RobotSnap {
@@ -56,10 +57,9 @@ export function tickMatchGuard(): void {
 function syncGuardTimer() {
   const busy = guardBusy(guard, usePracticeClock.getState().clock);
   if (busy && timer == null) {
-    timer = setInterval(tickMatchGuard, 100);
-    (timer as unknown as { unref?: () => void }).unref?.();
+    timer = steadyInterval(tickMatchGuard, 100); // the guard acts for a few seconds only, also in a minimized window
   } else if (!busy && timer != null) {
-    clearInterval(timer);
+    timer();
     timer = null;
   }
 }

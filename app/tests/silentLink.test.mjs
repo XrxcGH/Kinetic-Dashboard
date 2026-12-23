@@ -1019,3 +1019,39 @@ test('a practice match sends its STOP again while that run goes on, at the end o
   await run(5000);
   assert.equal(robot.stops, end);
 });
+
+// ------------------------------------------------------------------------------------------------ a minimized window
+
+test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO and of a practice match are on time', async () => {
+  // The desktop app: the page's own intervals run once a minute, and the main process answers window.wait on time.
+  globalThis.kineticNative = {
+    invoke: (channel, ms) => (channel === 'window.wait' ? new Promise((r) => setTimeout(r, ms)) : Promise.reject(new Error(channel))),
+    on: () => () => {},
+  };
+  try {
+    const req = createRequire(import.meta.url);
+    delete req.cache[req.resolve(bundle)];
+    M = req(bundle);
+    const every = globalThis.setInterval;
+    globalThis.setInterval = (f, ms, ...rest) => every(f, Math.max(ms, 60_000), ...rest);
+    for (const practice of [false, true]) {
+      robot = newRobot();
+      st().connect(HOST, 5810);
+      await settle(); // it asks the main process for a USB cable first
+      last().open();
+      last().say(LIST);
+      last().say(op('RUNNING', clock));
+      if (practice) assert.equal(M.startPracticeMatch(), true);
+      await run(29_500);
+      assert.equal(robot.stops, 0);
+      await run(3000);
+      assert.equal(robot.stops >= 1, true, practice ? 'practice match' : 'auto-stop');
+      M.abortPracticeMatch();
+      st().disconnect();
+      await run(3000);
+    }
+    globalThis.setInterval = every;
+  } finally {
+    delete globalThis.kineticNative;
+  }
+});

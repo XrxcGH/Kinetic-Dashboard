@@ -6,7 +6,8 @@
 //              robot clock decides; a backup timer from when Kinetic first saw the run covers a clock offset that is
 //              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
 //              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
-//              robot's messages drive the check too, because a minimized window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), while a
+//              robot's messages and the main process (lib/steadyInterval.ts) drive the check too, because a minimized
+//              window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), while a
 //              practice match runs (practice/matchRuntime.ts sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
 //              claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP, retries, and message, so
 //              a timed run never gets two STOPs or two toasts).  When a claim or a practice match ends, the auto-stop
@@ -38,6 +39,7 @@ import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
 import { useNav } from '../lib/nav';
+import { steadyInterval } from '../lib/steadyInterval';
 import { getSeasonTiming, secondsWords } from '../lib/season';
 import { migrateAutoStopSetting, peekAutoStopAuto } from '../lib/appSettings';
 import { usePracticeClock } from '../practice/clockStore';
@@ -174,7 +176,8 @@ function owes(o: NonNullable<typeof owed>, st: OpModeStateMsg, now: number): boo
 /** The run the auto-stop sent STOP to, whether that STOP is still unanswered, and when it may be sent again. */
 let sent: { ts: number; busy: boolean; again: number; left: number } | null = null;
 let seen: { ts: number; at: number } | null = null;
-let timer: ReturnType<typeof setInterval> | null = null;
+/** Ends the check while a run is watched. */
+let timer: (() => void) | null = null;
 let lastTick = 0;
 /** When Kinetic last sent INIT or START, which one the robot has not reported yet (0: none), and how many STOPs went out. */
 let sentAt: number | null = null;
@@ -248,10 +251,9 @@ export function tickAutoStop(now: number = performance.now()): void {
   }
   const watch = live && st?.state === 'RUNNING' && (forced || flavor === 'AUTONOMOUS');
   if (watch && timer == null) {
-    timer = setInterval(() => tickAutoStop(), TICK_MS);
-    (timer as unknown as { unref?: () => void }).unref?.();
+    timer = steadyInterval(() => tickAutoStop(), TICK_MS);
   } else if (!watch && timer != null) {
-    clearInterval(timer);
+    timer();
     timer = null;
   }
 }

@@ -790,6 +790,8 @@ export interface KineticNativeApi {
     busy(): Promise<{ jobs: string[] }>;
     /** app.relaunch(), then app.quit(). */
     relaunch(): Promise<void>;
+    /** Resolves after `ms` (50 to 1000), on time also while the window is hidden (src/lib/steadyInterval.ts). */
+    wait(ms: number): Promise<void>;
     /** Fits the window beside the Driver Station (settings fitBesideDs / dsDockSide / dsDockSize when opts is omitted). */
     fitBesideDs(opts?: { side?: DsSide; size?: number }): Promise<{ ok: boolean; reserve: number; clamped: boolean; tooSmall: boolean }>;
   };

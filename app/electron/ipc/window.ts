@@ -260,5 +260,9 @@ export const windowHandlers = {
     }
     app.quit();
   },
+  'window.wait': (ms) => {
+    if (typeof ms !== 'number' || !(ms >= 50 && ms <= 1000)) throw new Error('ms must be from 50 to 1000');
+    return new Promise<void>((resolve) => setTimeout(resolve, ms));
+  },
   'window.fitBesideDs': (opts) => fitBesideDs(opts),
 } satisfies Record<string, Handler>;
