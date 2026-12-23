@@ -268,14 +268,14 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   const stop = src.slice(src.indexOf('const stopTimed = '), src.indexOf('// Every stop input'));
   assert.match(stop, /sendTimedStop\(\);/, 'a stop sends OpMode STOP');
   assert.doesNotMatch(stop, /t\.stopReason\) return;/, 'every later stop input sends it again (only the first reason is kept)');
-  const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 400);
-  assert.match(send, /void act\('stop'\)\.then\(\(ok\) => \{/);
+  const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 700);
+  assert.match(send, /void act\('stop', undefined, auto && t \? \{ name: t\.name, ts: t\.ts \} : undefined\)\.then\(\(ok\) => \{/, 'only a STOP nobody pressed names its run');
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
   assert.equal(OPM.OPMODE_STOP_FAILED, 'The robot did not confirm STOP. Use STOP on the Driver Hub.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
   assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running
-  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
+  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop', undefined, \{ name \}\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
   // a backup to the robot clock
   assert.match(src, /\(countdownSec \+ TIMED_BACKUP_S\) \* 1000/);
   // a canceled countdown plays no second cue, and the reason stays under the runner after the view closes
