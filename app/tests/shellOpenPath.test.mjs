@@ -17,7 +17,8 @@ let H;
 const opened = [];
 
 before(async () => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-open-path-'));
+  // resolved, because a Mac's temporary folder is behind a link (/var)
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-open-path-')));
   const bundle = path.join(tmp, 'bundle.cjs');
   globalThis.__kineticOpened = opened;
   await build({
@@ -83,6 +84,23 @@ test('shell.openPath checks the name Windows opens: dots and spaces at the end, 
   assert.equal(await H['shell.openPath'](dir), '');
   assert.equal(await H['shell.openPath']('C:\\'), '');
   assert.deepEqual(opened, [dir, 'C:\\']);
+});
+
+test('shell.openPath refuses Mac programs on a Mac, also those that are folders', async () => {
+  opened.length = 0;
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  const app = path.join(tmp, 'Tool.app');
+  fs.mkdirSync(app);
+  try {
+    Object.defineProperty(process, 'platform', { ...real, value: 'darwin' });
+    for (const name of ['Tool.app', 'run.command', 'Setup.PKG', 'disk.dmg', 'site.inetloc']) {
+      assert.match(await H['shell.openPath'](path.join(tmp, name)), /does not run programs or scripts/, name);
+    }
+    assert.deepEqual(opened, []);
+  } finally {
+    Object.defineProperty(process, 'platform', real);
+  }
+  if (process.platform !== 'darwin') assert.equal(await H['shell.openPath'](app), '', 'elsewhere it is a folder like any other');
 });
 
 test('shell.openPath refuses a link that points to a program', async () => {

@@ -121,6 +121,8 @@ const PDF_LOAD_TIMEOUT_MS = 20_000;
  */
 const RUNNABLE_EXT =
   /\.(exe|com|bat|cmd|ps1|psm1|psd1|ps1xml|vbs|vbe|js|jse|wsf|wsh|wsc|sct|hta|chm|lnk|url|msi|msp|msix|msixbundle|appx|appxbundle|appinstaller|scr|pif|reg|jar|jnlp|xbap|cpl|msc|appref-ms|application|gadget|scf|settingcontent-ms|library-ms|search-ms|searchconnector-ms|diagcab|xll|inf|sh|py|pyw|pyz|iso|img|vhd|vhdx|docm|dotm|xlsm|xltm|xlam|pptm|potm|ppam|sldm)$/i;
+/** The same on a Mac.  Many of these are folders there (an .app), so being a folder makes none of them safe. */
+const RUNNABLE_MAC_EXT = /\.(app|command|tool|terminal|pkg|mpkg|dmg|workflow|action|scpt|scptd|applescript|prefpane|inetloc|fileloc|webloc)$/i;
 
 /**
  * Renders HTML in a hidden window with scripts off and prints it to PDF.  The page is written to a temporary file with
@@ -292,9 +294,11 @@ export const fileHandlers = {
     // credentials.
     const real = isLocalDrivePath(file) ? ((await resolveLocalPath(file)) ?? (await fsp.readlink(file).catch(() => null))) : null;
     const stream = windows && path.basename(file).includes(':'); // "a.txt:b.exe" is a second file inside a.txt
-    if (stream || [file, real ?? ''].some((f) => RUNNABLE_EXT.test(path.basename(f)))) {
+    const named = (re: RegExp) => [file, real ?? ''].some((f) => re.test(path.basename(f)));
+    const macProgram = process.platform === 'darwin' && named(RUNNABLE_MAC_EXT);
+    if (stream || macProgram || named(RUNNABLE_EXT)) {
       const st = real && isLocalDrivePath(real) ? await fsp.stat(real).catch(() => null) : null;
-      if (!st?.isDirectory()) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
+      if (macProgram || !st?.isDirectory()) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
     }
     return shell.openPath(file);
   },
