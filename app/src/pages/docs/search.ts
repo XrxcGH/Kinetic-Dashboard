@@ -11,6 +11,9 @@ export interface DocHit {
 /** Lowercase, with straight quotes, so "won't" finds "won’t". */
 const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 
+/** Without hyphens, so "wifi" finds "Wi-Fi". */
+const joined = (s: string) => s.replace(/-/g, '');
+
 /** The words of a query, without the punctuation around them ("connect?" finds "connect"). */
 export function searchWords(query: string): string[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
@@ -32,7 +35,10 @@ export function searchDocs(list: DocEntry[], query: string): DocHit[] {
   for (const doc of list) {
     const title = fold(doc.title);
     const text = fold(doc.text);
-    const hasAll = (s: string) => words.every((w) => s.includes(w));
+    const hasAll = (s: string) => {
+      const j = joined(s);
+      return words.every((w) => s.includes(w) || j.includes(joined(w)));
+    };
     if (hasAll(title)) {
       hits.push({ doc, snip: null, rank: 0 });
       continue;

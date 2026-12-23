@@ -45,3 +45,10 @@ test('punctuation and quote style do not matter', () => {
   assert.deepEqual(titles([doc('Fix', 'It won’t connect.')], "won't connect?"), ['Fix']);
   assert.deepEqual(M.searchWords('+'), ['+']);
 });
+
+test('"wifi" finds "Wi-Fi", and a table\'s marks stay out of the preview', () => {
+  const list = [doc('Net', 'Join the robot\'s Wi-Fi.'), doc('Table', '| Check | How |\n|---|:---:|\n| Radio | see the antenna |')];
+  assert.deepEqual(titles(list, 'wifi robot'), ['Net']);
+  assert.deepEqual(titles(list, 'wi-fi'), ['Net']);
+  assert.doesNotMatch(M.searchDocs(list, 'radio')[0].snip, /-{2}|\|/);
+});

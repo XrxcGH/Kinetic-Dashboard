@@ -12,7 +12,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **PID tuner**: with nothing chosen, the card reads your robot's mechanism when there is only one.
 - **Auto Builder**: a refused number goes back to the old value. Part of it was kept, such as **50** from a refused **500**.
 - **Number boxes**: a decimal comma works in every box, and an unclear number such as **1,000** is refused, not read as 1.
-- **Help**: search finds pages with all your words, in any order, with the best matches first.
+- **Help**: search finds pages with all your words, in any order, with the best matches first, and **wifi** finds Wi-Fi.
 - **Season rules**: a season pack that names no field warns that the current field stays.
 - **Browser version**: **Settings** shows the Kinetic version, and pages say what needs the desktop app.
 
