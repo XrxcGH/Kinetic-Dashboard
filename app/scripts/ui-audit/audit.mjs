@@ -4283,6 +4283,7 @@ async function visitWpilog(page, combo, p) {
   }
 }
 
+// --- m2-shot ---
 /**
  * The shot table with shot log data, on Shooter & Vision and on the Dashboard's Shot table card,
  * wherever the robot has a shot table (the simulator's SHOT_TABLE).  A made-up shot log and setup are seeded in this

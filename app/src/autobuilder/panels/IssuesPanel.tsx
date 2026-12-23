@@ -132,7 +132,7 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     // active season pack, and the same AUTO period as the Timing row it replaces ("auto longer than AUTO").
     const timelineFor = (a: AllianceColor | null) => (a === null || a === project.defaultAlliance ? tl : a === tlOtherAlliance ? tlOther : autoTimeline(auto, paths, project, a));
     rows.push(...autoRulesRows({ pack, project, auto, timelineFor, alliance: null }));
-    // The envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
+    // S55: the envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
     // issue, are already in the Rules group above, so the same problem is never listed twice; a click opens Project
     // settings at Extensions, see focus below).
     // The goal rows, after the Rules rows (the panel lists them in the Commands group): a goal the mechanism
