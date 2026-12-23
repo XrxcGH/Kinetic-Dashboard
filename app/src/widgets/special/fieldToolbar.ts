@@ -6,6 +6,8 @@ export interface ToolSpec {
   key: string;
   icon: IconName;
   label: string;
+  /** The tool's present value, muted after the label ("now 90°"). */
+  note?: string;
   title: string;
   ariaLabel?: string;
   pressed?: boolean;
@@ -29,6 +31,8 @@ export const ZERO_HERE_CONFIRM = {
 export const CHIP = 30; // tool chip height (and the width of an icon-only chip), px
 const CHIP_GAP = 6;
 const TOOLS_GAP = 8; // between the tools and the field
+/** Below this card width (px) a row of tools is icons only, so it never takes the field's room for words. */
+export const LABELS_MIN_W = 700;
 
 function chipWidth(label: string): number {
   return 46 + Math.ceil(label.length * 6.9);
@@ -37,7 +41,7 @@ function chipWidth(label: string): number {
 /**
  * Where the tool chips go so the square field stays as large as possible: a wrapping bar on top or a rail at the
  * left, with labels when that costs little field (under a tenth), icons only (the label stays as the tooltip and the
- * accessible name) when the card is small.
+ * accessible name) when the card is small, and always below LABELS_MIN_W unless there is only one chip.
  */
 function planTools(w: number, h: number, labels: string[]): { side: boolean; iconOnly: boolean; rows: number; field: number } {
   const n = labels.length;
@@ -63,25 +67,27 @@ function planTools(w: number, h: number, labels: string[]): { side: boolean; ico
   const better = (a: ReturnType<typeof measure>, b: ReturnType<typeof measure>) => (b.field > a.field ? b : a);
   const labeled = better(measure(false, false), measure(true, false));
   const icons = better(measure(false, true), measure(true, true));
+  if (n > 1 && w < LABELS_MIN_W) return icons;
   return labeled.field >= Math.max(labeled.field, icons.field) * 0.9 ? labeled : icons;
 }
 
 /**
  * Tools that move into the "More tools" menu first when the card is small: the view tools (they are also in the widget
- * settings) and Export PNG (used now and then, never while driving).
+ * settings), Export PNG, and the reference point (used now and then, never while driving).
  */
-const VIEW_TOOLS = new Set(['rotate', 'mirror', 'keepOuts', 'export']);
+const VIEW_TOOLS = new Set(['rotate', 'mirror', 'keepOuts', 'export', 'zero', 'clearRef']);
 
 /**
  * Which tools stay as chips and which go into the "More tools" menu, so the field keeps at least about 70 % of the
  * short side of the card: all chips when they fit, then the view tools (rotate, mirror, no-go areas) move into the
- * menu (with Export PNG), then everything but Measure (and the active tool, so it can be seen and stopped).
+ * menu (with Export PNG and Zero here), then everything but Edit and Measure (and the active tool, so it can be seen and
+ * stopped).
  */
 export function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSpec) {
   const short = Math.max(0, Math.min(w, h));
   const attempt = (direct: ToolSpec[], overflow: ToolSpec[]) => {
     const shown = overflow.length ? [...direct, more] : direct;
-    return { direct: shown, overflow, plan: planTools(w, h, shown.map((t) => t.label)) };
+    return { direct: shown, overflow, plan: planTools(w, h, shown.map((t) => (t.note ? `${t.label} ${t.note}` : t.label))) };
   };
   const all = attempt(tools, []);
   if (all.plan.field >= short * 0.8) return all;
@@ -90,7 +96,7 @@ export function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSp
     tools.filter((t) => VIEW_TOOLS.has(t.key)),
   );
   if (lessView.overflow.length && lessView.plan.field >= short * 0.7) return lessView;
-  const keep = (t: ToolSpec) => t.key === 'measure' || (!!t.pressed && !t.checkable);
+  const keep = (t: ToolSpec) => t.key === 'edit' || t.key === 'measure' || (!!t.pressed && !t.checkable);
   const minimal = attempt(tools.filter(keep), tools.filter((t) => !keep(t)));
   return [all, lessView, minimal].reduce((a, b) => (b.plan.field > a.plan.field ? b : a));
 }

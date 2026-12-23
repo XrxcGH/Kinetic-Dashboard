@@ -471,6 +471,10 @@
 .sp-tool .sp-icon {
   color: var(--accent, #b79ce0);
 }
+.sp-tool-note {
+  color: var(--muted, #aa9fc2);
+  font-weight: 500;
+}
 .sp-tool:hover:not(:disabled) {
   background: var(--panel-hover, #32274e);
   border-color: var(--border-strong, #57477f);

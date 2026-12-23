@@ -187,14 +187,17 @@ export const Tool = forwardRef<
   {
     icon: IconName;
     label: string;
+    /** A muted value after the label (left out when icon only: put it in the title too). */
+    note?: string;
     on?: boolean;
     iconOnly?: boolean;
   } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
->(function Tool({ icon, label, on, iconOnly, title, className, ...rest }, ref) {
+>(function Tool({ icon, label, note, on, iconOnly, title, className, ...rest }, ref) {
   return (
     <button ref={ref} type="button" className={`sp-tool ${on ? 'on' : ''} ${iconOnly ? 'icon-only' : ''} ${className ?? ''}`} title={title ?? label} {...rest}>
       <Icon name={icon} size={15} />
       <span className={iconOnly ? 'sp-sr-only' : undefined}>{label}</span>
+      {note && !iconOnly && <span className="sp-tool-note">{note}</span>}
     </button>
   );
 });
