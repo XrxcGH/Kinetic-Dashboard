@@ -111,6 +111,11 @@ export function parseSeasonText(text: string, origin: SeasonEntry['origin'], fal
   return makeEntry(raw, text, origin, fallbackId);
 }
 
+/** true when the pack names its dates and they hold `today`. */
+function coversDate(p: SeasonPack, today: string): boolean {
+  return !!(p.activeFrom || p.activeTo) && (!p.activeFrom || p.activeFrom <= today) && (!p.activeTo || today <= p.activeTo);
+}
+
 /**
  * The automatic pack: the shipped pack whose activeFrom..activeTo holds today (the latest start wins when several
  * do), else the newest shipped pack (latest activeFrom, then latest years).  Null when no shipped pack is valid.
@@ -119,7 +124,7 @@ export function defaultPackId(shipped: readonly SeasonEntry[], today: string): s
   const packs = shipped.map((e) => e.pack).filter((p): p is SeasonPack => !!p);
   if (!packs.length) return null;
   const newestFirst = [...packs].sort((a, b) => (b.activeFrom ?? '').localeCompare(a.activeFrom ?? '') || b.years.localeCompare(a.years));
-  const current = newestFirst.find((p) => (!p.activeFrom || p.activeFrom <= today) && (!p.activeTo || today <= p.activeTo) && (p.activeFrom || p.activeTo));
+  const current = newestFirst.find((p) => coversDate(p, today));
   return (current ?? newestFirst[0]).id;
 }
 
@@ -191,6 +196,12 @@ export function pickActiveSeason({ shipped, imported, choice, project, today }: 
   const id = defaultPackId(shipped, today);
   const pack = id ? findPack(id, shipped, imported) : null;
   return { pack, source: pack ? 'automatic' : 'none', projectSeason, projectMissing, choiceMissing: !!c };
+}
+
+/** What to say while the automatic pack is not for today's date (no shipped pack is); null otherwise. */
+export function seasonGapText({ pack, source }: Pick<ActiveSeason, 'pack' | 'source'>, today: string): string | null {
+  if (source !== 'automatic' || !pack || coversDate(pack, today)) return null;
+  return `No season rules cover today's date, so Kinetic uses ${pack.name} ${pack.years}. Update Kinetic, or import a pack and choose it.`;
 }
 
 /** The params a pack's estimates use: stored team values over the pack's defaults (null = not set). */

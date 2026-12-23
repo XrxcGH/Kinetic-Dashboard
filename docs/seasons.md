@@ -19,7 +19,7 @@ The first of these wins:
 
 1. The project's `kinetic.project.json` has a `season` key with a pack id, or `"none"`. Season rules then says **Set by kinetic.project.json**, and the choice there is locked. A project that names a pack you do not have gets a warning, and the next rule applies. The robot does not read this key.
 2. The choice in **Settings > Project > Season rules**: a pack, or **None (no scoring; standard timings)**.
-3. **Automatic**: the shipped pack whose `activeFrom` to `activeTo` dates include today, else the newest shipped pack.
+3. **Automatic**: the shipped pack whose `activeFrom` to `activeTo` dates include today, else the newest shipped pack. In that case **Season rules** and **Practice Match** say that no season rules cover today's date.
 
 A pack with errors can never be active. With **None**, Kinetic uses the standard timings: AUTO 30 s, no transition, TELEOP 120 s, and an **Endgame** cue at 20 s left.
 

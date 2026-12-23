@@ -13,7 +13,7 @@ Kinetic is a practice and pit tool. Do not run it during matches: see [Practice 
 
 ## Season rules come first
 
-The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings > Project > Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)).
+The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings > Project > Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)). When no rules cover today's date, the page says so and names the rules it uses.
 
 With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 s, with no transition) and a note with **Open Season rules**. The practice log still shows the saved matches.
 
