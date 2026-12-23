@@ -71,10 +71,10 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Automatic STOP**: on time with the window minimized, at the end of Autonomous and in a practice match. It could be up to a minute late.
 - **Auto tabs**: the tab stays open during **INIT**, so **START** and the auto choices stay in reach. It switches when the OpMode starts.
 - **Graphs**: a value that stands still is a level line up to now, and a sudden change is a step. A steady battery gave an empty graph, and a new target was drawn as a long ramp. A line stops where the connection was lost.
-- **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. **More below** also appears on cards where only a part scrolls, such as the **Flywheel tuner**.
+- **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. A card where only a part scrolls, such as the **Flywheel tuner**, shows when that part has more below.
 - **Battery**: a battery that is low before INIT keeps its warning while an OpMode runs, and losing the connection during a run no longer turns a good battery red. **Drive Tuning** and **Mechanisms** say **under load** when the status bar does.
 - **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
-- **Dashboard**: **More below: make the card taller** has a strip of its own under the card, and no longer covers words such as the **Shot table** legend.
+- **Dashboard**: a card with more below its edge fades there, locked or not. While unlocked, it said **More below: make the card taller**, which covered words such as the **Shot table** legend.
 - **Gauges**: the needle no longer covers the numbers of its scale, such as the **0** of a stopped wheel.
 - **Drive Tuning** and **Mechanisms**: the line under **STOP** says **No test running** while nothing runs. It said **Ready**, even with no robot.
 - **Mechanisms**: the steps of a hand calibration have their numbers again.
