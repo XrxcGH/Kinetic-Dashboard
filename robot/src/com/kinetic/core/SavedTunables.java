@@ -2,9 +2,7 @@
 package com.kinetic.core;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,9 +29,9 @@ final class SavedTunables {
         if (savedLoaded || storageDir == null) return;
         savedLoaded = true;
         File f = new File(storageDir, Tunables.FILE_NAME);
-        if (!f.exists()) return;
         try {
-            String text = Io.readFile(f);
+            String text = Io.readSaved(f, core);
+            if (text == null) return;
             Map<String, Object> m = Json.parseObject(text);
             saved.putAll(m);
         } catch (Exception e) {
@@ -75,7 +73,6 @@ final class SavedTunables {
         if (storageDir == null) return;
         if (!storageDir.isDirectory() && !storageDir.mkdirs()) throw new IOException("Cannot create " + storageDir);
         File f = new File(storageDir, Tunables.FILE_NAME);
-        File tmp = new File(storageDir, Tunables.FILE_NAME + ".tmp");
         StringBuilder sb = new StringBuilder("{\n");
         boolean first = true;
         for (Map.Entry<String, Object> e : saved.entrySet()) {
@@ -87,13 +84,12 @@ final class SavedTunables {
             Json.write(sb, e.getValue());
         }
         sb.append("\n}\n");
-        OutputStream out = new FileOutputStream(tmp);
-        try {
-            out.write(sb.toString().getBytes(WsCodec.UTF8));
-        } finally {
-            out.close();
-        }
-        if (f.exists() && !f.delete()) throw new IOException("Cannot replace " + f);
-        if (!tmp.renameTo(f)) throw new IOException("Cannot rename " + tmp + " to " + f);
+        Io.writeSaved(f, sb.toString());
+    }
+
+    /** Puts back the saved values of before a change that was refused or could not be written. */
+    void restoreLocked(Map<String, Object> before) {
+        saved.clear();
+        saved.putAll(before);
     }
 }

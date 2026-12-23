@@ -2,11 +2,7 @@
 package com.kinetic.core;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.Map;
 
 /**
@@ -56,12 +52,8 @@ public final class ServerConfig {
         if (storageDir == null) return defaults();
         File f = new File(storageDir, FILE_NAME);
         try {
-            if (!f.isFile()) return defaults();
-        } catch (Throwable t) {
-            return defaults();
-        }
-        try {
-            String text = readText(f);
+            String text = Io.readSaved(f, log);
+            if (text == null) return defaults();
             ServerConfig c = parse(Json.parseObject(text));
             c.validate();
             return c;
@@ -72,15 +64,6 @@ public final class ServerConfig {
                         + KineticCore.DEFAULT_PORT + " with fallback " + KineticCore.FALLBACK_PORT + ".");
             }
             return defaults();
-        }
-    }
-
-    private static String readText(File f) throws IOException {
-        InputStream in = new FileInputStream(f);
-        try {
-            return new String(Io.readAll(in), WsCodec.UTF8);
-        } finally {
-            in.close();
         }
     }
 
@@ -166,30 +149,13 @@ public final class ServerConfig {
         if (storageDir == null) throw new IOException("Kinetic has no storage folder");
         if (!storageDir.isDirectory() && !storageDir.mkdirs()) throw new IOException("Cannot create " + storageDir);
         File f = new File(storageDir, FILE_NAME);
-        File tmp = new File(storageDir, FILE_NAME + ".tmp");
         StringBuilder sb = new StringBuilder("{\n");
         sb.append("  \"port\": ").append(port).append(",\n");
         sb.append("  \"fallbackPort\": ").append(fallbackPort).append(",\n");
         sb.append("  \"nextFtc\": ");
         Json.writeString(sb, nextFtc);
         sb.append("\n}\n");
-        OutputStream out = new FileOutputStream(tmp);
-        try {
-            out.write(sb.toString().getBytes(WsCodec.UTF8));
-        } finally {
-            out.close();
-        }
-        if (!tmp.renameTo(f)) {
-            // Linux and Android replace the old file in one step; other systems need it gone first
-            if (f.exists() && !f.delete()) {
-                tmp.delete();
-                throw new IOException("Cannot replace " + f);
-            }
-            if (!tmp.renameTo(f)) {
-                tmp.delete();
-                throw new IOException("Cannot rename " + tmp + " to " + f);
-            }
-        }
+        Io.writeSaved(f, sb.toString());
         return f;
     }
 

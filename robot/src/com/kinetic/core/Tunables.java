@@ -367,39 +367,70 @@ public final class Tunables {
         return e.id + " can change only while no OpMode is running";
     }
 
-    /** Saves current values (ids null = every modified field). Returns the ids saved. */
+    /**
+     * Saves current values (ids null = every modified field). Returns the ids saved. A field without a value to save now
+     * (the object that holds it is null, or the value is not a finite number) keeps its saved value: with ids null it is
+     * skipped; named in {@code ids}, every other field is saved and then an IOException names it. Any other exception
+     * means that nothing was saved.
+     */
     public List<String> save(Collection<String> ids) throws IOException {
         List<String> changed = new ArrayList<String>();
+        List<String> failed = new ArrayList<String>();
         synchronized (this) {
             if (store.storageDir == null) throw new IOException("Kinetic has no storage folder yet");
             refuseLockedWhileRunning(ids);
-            if (ids == null) {
-                for (Entry e : entries.values()) {
-                    if (e.readOnly || lockedWhileRunning(e)) continue;
-                    Object cur = TunableValues.currentValue(e);
-                    String j = Json.write(cur);
-                    if (!j.equals(e.defaultJson)) {
-                        saved.put(e.id, Json.parse(j));
-                        changed.add(e.id);
-                    } else if (saved.remove(e.id) != null) {
-                        changed.add(e.id);
-                    }
-                }
-            } else {
-                for (String id : ids) {
-                    Entry e = entries.get(id);
-                    if (e == null) throw new IOException("Unknown tunable '" + id + "'");
-                    if (e.readOnly) continue;
-                    String j = Json.write(TunableValues.currentValue(e));
-                    if (!j.equals(e.defaultJson)) saved.put(id, Json.parse(j));
-                    else saved.remove(id);
-                    changed.add(id);
-                }
+            Map<String, Object> before = new LinkedHashMap<String, Object>(saved);
+            try {
+                saveLocked(ids, changed, failed);
+                store.writeLocked();
+            } catch (IOException | RuntimeException ex) {
+                store.restoreLocked(before);
+                throw ex;
             }
-            store.writeLocked();
         }
         for (String id : changed) core.onTunableChanged(id, get(id));
+        if (!failed.isEmpty()) {
+            throw new IOException("There is no value to save now for " + KineticCore.joinList(failed)
+                    + (changed.isEmpty() ? "" : "; the other values were saved"));
+        }
         return changed;
+    }
+
+    /** Puts the values to save in the saved ones: ids saved go to {@code changed}, ids without a value to {@code failed}. */
+    private void saveLocked(Collection<String> ids, List<String> changed, List<String> failed) throws IOException {
+        if (ids == null) {
+            for (Entry e : entries.values()) {
+                if (e.readOnly || lockedWhileRunning(e)) continue;
+                String j = Json.write(TunableValues.currentValue(e));
+                if (!savable(e, j)) continue;
+                if (!j.equals(e.defaultJson)) {
+                    saved.put(e.id, Json.parse(j));
+                    changed.add(e.id);
+                } else if (saved.remove(e.id) != null) {
+                    changed.add(e.id);
+                }
+            }
+            return;
+        }
+        for (String id : ids) {
+            Entry e = entries.get(id);
+            if (e == null) throw new IOException("Unknown tunable '" + id + "'");
+            if (e.readOnly) continue;
+            String j = Json.write(TunableValues.currentValue(e));
+            if (!savable(e, j)) {
+                failed.add(id);
+                continue;
+            }
+            if (!j.equals(e.defaultJson)) saved.put(id, Json.parse(j));
+            else saved.remove(id);
+            changed.add(id);
+        }
+    }
+
+    /** False when {@code json} (the field's value now) is a null that could not be applied at the next start. */
+    private static boolean savable(Entry e, String json) {
+        if (!TunableValues.readable(e)) return false;
+        return !"null".equals(json) || e.field.getType() == String.class || json.equals(e.defaultJson);
     }
 
     /** Refuses (before anything changes) a save or revert that names a field locked while an OpMode is RUNNING. */
@@ -411,33 +442,65 @@ public final class Tunables {
         }
     }
 
-    /** Restores compiled defaults and forgets saved overrides (ids null = all). Returns the ids reverted. */
+    /**
+     * Restores compiled defaults and forgets saved overrides (ids null = all). Returns the ids reverted. A field that
+     * cannot be written now (the object that holds it is null) keeps its saved value: every other field is reverted and
+     * published, and then an IOException names it. An unknown id is refused before anything changes.
+     */
     public List<String> revert(Collection<String> ids) throws IOException {
         List<String> changed = new ArrayList<String>();
+        List<String> failed = new ArrayList<String>();
+        String reason = null;
+        IOException notWritten = null;
         synchronized (this) {
             refuseLockedWhileRunning(ids);
+            if (ids != null) {
+                for (String id : ids) {
+                    if (!entries.containsKey(id) && !saved.containsKey(id)) {
+                        throw new IOException("Unknown tunable '" + id + "'");
+                    }
+                }
+            }
+            Map<String, Object> before = new LinkedHashMap<String, Object>(saved);
             Collection<String> targets = ids != null ? ids : new ArrayList<String>(entries.keySet());
             for (String id : targets) {
                 Entry e = entries.get(id);
                 if (e == null) {
-                    if (ids != null && saved.remove(id) == null) throw new IOException("Unknown tunable '" + id + "'");
+                    saved.remove(id);
                     continue;
                 }
                 if (ids == null && lockedWhileRunning(e)) continue;
-                boolean wasSaved = saved.remove(id) != null;
-                String cur = Json.write(TunableValues.currentValue(e));
-                if (!e.readOnly && !cur.equals(e.defaultJson)) {
-                    TunableValues.applyLocked(e, Json.parse(e.defaultJson));
-                    changed.add(id);
-                } else if (wasSaved) {
-                    changed.add(id);
+                boolean written = false;
+                if (!e.readOnly && (!Json.write(TunableValues.currentValue(e)).equals(e.defaultJson)
+                        || !TunableValues.readable(e))) {
+                    try {
+                        TunableValues.applyLocked(e, Json.parse(e.defaultJson));
+                        written = true;
+                    } catch (IllegalArgumentException ex) {
+                        failed.add(id);
+                        if (reason == null) reason = ex.getMessage();
+                        continue;
+                    }
                 }
+                boolean wasSaved = saved.remove(id) != null;
+                if (written || wasSaved) changed.add(id);
             }
-            if (store.storageDir != null) store.writeLocked();
+            try {
+                if (store.storageDir != null) store.writeLocked();
+            } catch (IOException ex) {
+                store.restoreLocked(before); // as in the file; the app still gets the values that changed
+                notWritten = ex;
+            }
         }
         for (String id : changed) {
             core.onTunableChanged(id, get(id));
             afterWrite(id);
+        }
+        if (notWritten != null) throw notWritten;
+        if (failed.size() == 1 && changed.isEmpty()) throw new IOException(reason);
+        if (!failed.isEmpty()) {
+            throw new IOException(KineticCore.joinList(failed) + (failed.size() == 1 ? " was" : " were")
+                    + " not reverted (" + reason + ")" + (changed.isEmpty() ? "" : "; the other values were"));
         }
         return changed;
     }
