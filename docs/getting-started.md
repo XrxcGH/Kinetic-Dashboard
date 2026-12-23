@@ -6,9 +6,13 @@ Every [release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) has
 
 ### Install on Windows
 
+Kinetic needs 64-bit Windows 10 or later.
+
 Download the installer, **Kinetic-x.y.z-setup.exe**, from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
 
 ### Install on a Mac
+
+Kinetic needs macOS 13 Ventura or later. On macOS 11 or 12, stay on Kinetic 1.9.15.
 
 1. Download **Kinetic-x.y.z-mac.dmg** from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest). It is one app for both Apple Silicon and Intel Macs.
 2. Open the DMG and drag **Kinetic** onto the **Applications** folder next to it. Then eject the disk image and start Kinetic from **Applications**.

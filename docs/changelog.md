@@ -2,6 +2,14 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **App**: Kinetic runs on Electron 45 (Chromium 156), which gets security fixes. The version before was out of support.
+- **Mac**: Kinetic now needs macOS 13 Ventura or later; it was macOS 11. On macOS 11 or 12, Kinetic stays on the version it has and offers no update. Windows still needs Windows 10 or later.
+- **App**: the Kinetic window runs in the Chromium sandbox, which limits what a harmful page or file could do.
+- **Open dialogs**: the first one after Kinetic starts opens in **Downloads** when Kinetic has no folder to suggest. Later ones open in the folder used last.
+- **App size**: the Windows installer grows from about 92 MB to 125 MB.
+
 ## 1.9.15
 
 - **Code & Deploy**: **Overview** shows the Kinetic library version in your project, and **Update Kinetic in this project** when it is older than the one this app ships.
