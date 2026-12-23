@@ -4,7 +4,7 @@
 // from @shared, runtime imports with the .ts extension.  The side effects (IPC, HTTP, dialogs) live in io.ts.
 import type { AutoFrame, KAuto, KCommandNode, KPath, KProject, RobotAutoFile, RobotAutoList } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, autoFileHash } from '../../shared/protocol.ts';
-import { defaultProject, parseAutoText, parseDocText, parsePathText, parseProjectText, parseRelPath, relPathFor, serializeDoc, serializeProject } from './model.ts';
+import { defaultProject, parseAutoText, parseDocText, parsePathText, parseProjectText, parseRelPath, relPathFor, sameButCapitals, serializeDoc, serializeProject } from './model.ts';
 import { keepOutsForProject } from './presets.ts';
 import { baseName } from '../lib/paths.ts';
 import type { FileKind } from './model';
@@ -131,6 +131,16 @@ export function compareWithRobot(local: LocalFileState[], robot: RobotAutoList):
   }
   const robotOnly = robot.files.filter((f) => !seen.has(f.path) && parseRelPath(f.path) !== null);
   return { sync, robotOnly };
+}
+
+/**
+ * The robot's list without second names of one file.  A name built into the robot app also finds the SD card file whose
+ * name differs only by capitals, so after such a rename the robot lists that file under both names.
+ */
+export function withoutSecondNames(files: RobotAutoFile[]): RobotAutoFile[] {
+  return files.filter(
+    (f) => !(f.apk && f.source === 'sdcard' && files.some((x) => sameButCapitals(x.path, f.path) && x.sdcard && !x.apk && x.hash === f.hash && x.mtime === f.mtime)),
+  );
 }
 
 /** Path names an auto uses (each once, in DFS order). */

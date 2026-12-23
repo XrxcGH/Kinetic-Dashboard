@@ -3,7 +3,6 @@
 // relative paths must pass isValidAutoPath and stay inside the root after resolving symlinks; writes are size-capped,
 // must be a JSON object with version 1, and are atomic (temp file + rename); deletes go to the OS trash.
 import { dialog, shell } from 'electron';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoFileEntry, AutoRootInfo } from '../../shared/ipc';
@@ -74,6 +73,14 @@ async function resolveInside(root: string, rel: unknown): Promise<string> {
     }
   }
 }
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** File names in the file's folder, spelled as they are on the disk ([] when there is no folder). */
+const namesBeside = (file: string): Promise<string[]> =>
+  fsp.readdir(path.dirname(file)).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  });
 
 async function entryFor(root: string, rel: string): Promise<AutoFileEntry> {
   const file = path.resolve(root, ...rel.split('/'));
@@ -153,20 +160,28 @@ export const autosHandlers = {
     const file = await resolveInside(r, rel);
     const t = str(text, 'text');
     checkContent(String(rel), t);
+    // On most disks this write would replace a file whose name differs only by capitals.
+    const base = path.basename(file);
+    const names = await namesBeside(file);
+    const other = names.includes(base) ? undefined : names.find((n) => sameName(n, base));
+    if (other) throw new Error(`The folder already has “${path.parse(other).name}”, and “${path.parse(base).name}” differs from it only by capitals. Rename one of them first`);
     await writeAtomic(file, t);
     return entryFor(r, String(rel));
   },
   'autos.remove': async (root, rel): Promise<void> => {
     const r = checkRoot(root);
     const file = await resolveInside(r, rel);
-    if (!fs.existsSync(file)) return;
+    // Spelled exactly: on most disks the path also finds a file whose name differs only by capitals.
+    if (!(await namesBeside(file)).includes(path.basename(file))) return;
     await shell.trashItem(file);
   },
   'autos.rename': async (root, fromRel, toRel): Promise<AutoFileEntry> => {
     const r = checkRoot(root);
     const from = await resolveInside(r, fromRel);
     const to = await resolveInside(r, toRel);
-    if (fs.existsSync(to) && norm(to) !== norm(from)) throw new Error(`${String(toRel)} already exists`);
+    if (!(await namesBeside(from)).includes(path.basename(from))) throw new Error(`${String(fromRel)} is not in the folder any more`);
+    const other = (await namesBeside(to)).find((n) => sameName(n, path.basename(to)) && path.join(path.dirname(to), n) !== from);
+    if (other) throw new Error(`${path.basename(path.dirname(to))}/${other} already exists`);
     await fsp.mkdir(path.dirname(to), { recursive: true });
     await fsp.rename(from, to);
     return entryFor(r, String(toRel));

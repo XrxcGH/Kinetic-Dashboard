@@ -1,10 +1,10 @@
 // What "Send to robot" would change on the robot, worked out from the robot's own files before anything is written.  Pure
 // and test-importable (node --test).  Reading the robot and asking the user are in io.ts and SendDialog.tsx.
-import type { KAuto, KCommandNode, KPath, KProject } from '@shared/protocol';
+import type { KAuto, KCommandNode, KPath, KProject, RobotAutoFile } from '@shared/protocol';
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';
 import { autoPathNames } from './ioCore.ts';
-import { ALLIANCE_FLIP_LABELS, canonicalAuto, canonicalPath, canonicalProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, round3 } from './model.ts';
+import { ALLIANCE_FLIP_LABELS, canonicalAuto, canonicalPath, canonicalProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
 
 export interface SendFile {
   rel: string;
@@ -202,7 +202,7 @@ export function reviewSend(opts: {
   const aimChanged = (m: string) => !!mine && !!theirs && heading(mine, m) !== heading(theirs, m);
   const someAim = !!mine && !!theirs && [...mine.robot.mechanisms, ...theirs.robot.mechanisms].some((m) => aimChanged(m.name));
   const someWaypoint = !!theirs && Object.keys(theirs.linkedWaypoints).some((w) => waypointChange(w) !== null);
-  const changedPaths = new Set(changed.map((f) => parseRelPath(f.rel)).flatMap((r) => (r && r !== 'project' && r.kind === 'path' ? [r.name] : [])));
+  const changedPaths = new Set(changed.map((f) => parseRelPath(f.rel)).flatMap((r) => (r && r !== 'project' && r.kind === 'path' ? [r.name.toLowerCase()] : [])));
 
   const affected: SendReview['affected'] = [];
   const affectedByPaths: string[] = [];
@@ -214,7 +214,7 @@ export function reviewSend(opts: {
     others++;
     const doc = parseAuto(own(robotTexts, rel));
     const paths = doc ? autoPathNames(doc.command) : [];
-    const byPath = doc ? paths.some((p) => changedPaths.has(p)) : changedPaths.size > 0;
+    const byPath = doc ? paths.some((p) => changedPaths.has(p.toLowerCase())) : changedPaths.size > 0;
     if (byPath) affectedByPaths.push(at.name);
     const waypoints = doc ? pathfindWaypoints(doc.command) : [];
     const gone = waypoints.find((w) => waypointChange(w) === 'gone');
@@ -262,6 +262,27 @@ export function reviewSend(opts: {
         ? 'The robot’s project file cannot be kept, because it cannot be read.'
         : `The robot’s project file cannot be kept, because “${name}” needs your ${capped([...new Set(needs)], 3)}.`,
   };
+}
+
+/** The name in a relative path. */
+export const nameOf = (rel: string): string => {
+  const at = parseRelPath(rel);
+  return at && at !== 'project' ? at.name : rel;
+};
+
+/** Why these files cannot be written to the robot, whose storage keeps only one of two names that differ by capitals. */
+export function capitalsProblem(rels: string[], robot: Pick<RobotAutoFile, 'path' | 'sdcard'>[]): string | null {
+  for (const rel of rels) {
+    const twin = rels.find((r) => sameButCapitals(r, rel));
+    if (twin) return `“${nameOf(rel)}” and “${nameOf(twin)}” differ only by capitals, and the robot can keep only one of them. Rename one of them first.`;
+    const there = robot.find((f) => sameButCapitals(f.path, rel));
+    if (!there) continue;
+    const old = nameOf(there.path);
+    return there.sdcard
+      ? `The robot already has “${old}”, and “${nameOf(rel)}” differs from it only by capitals. Open the robot’s files and rename or delete “${old}” there first.`
+      : `“${old}” is built into the robot app, and “${nameOf(rel)}” differs from it only by capitals. Deploy your robot code again first, or go back to the old name.`;
+  }
+  return null;
 }
 
 /** The message for a send that stopped partway: `sent` are on the robot, the first of `left` was not confirmed. */
