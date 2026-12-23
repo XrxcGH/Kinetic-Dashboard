@@ -103,14 +103,11 @@ export function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean)
       const lt = rrLateralTicks({ leftFront: wheels[0], rightFront: wheels[1], leftBack: wheels[2], rightBack: wheels[3] });
       if (!(lt > 0)) return refused(test, 'The lateral ticks are zero or negative. Push the robot to the left, and check the motor and encoder directions.', { notes });
       lateralInPerTick = dist / lt;
-      const fwdTicks = wheels.reduce((s, x) => s + Math.abs(x), 0) / 4;
       const known = num(ctx.known?.inPerTick);
       const ratio = known > 0 ? lateralInPerTick / known : NaN;
       if (finite(ratio)) {
         canon.strafeMultiplier = 1 / ratio;
         if (ratio < 0.6 || ratio > 1.0) warnings.push(`lateralInPerTick is ${fmtValue(ratio, 3)} × inPerTick; 0.6 to 1.0 is typical (strafing slips). Push again and check.`);
-      } else if (fwdTicks > 0) {
-        canon.strafeMultiplier = lt / (dist / (known > 0 ? known : dist / lt));
       }
     }
     if (finite(lateralInPerTick) && lateralInPerTick > 0) {
