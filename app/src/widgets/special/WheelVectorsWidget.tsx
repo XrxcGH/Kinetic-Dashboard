@@ -1,7 +1,9 @@
 // Wheel vectors widget (the AdvantageScope Swerve tab idea for FTC drives): what
 // the code asks each drive wheel for (commanded, role wheelPower) against what each wheel really does (measured, role
 // wheelVelocity), drawn on a robot outline from the KineticDrive leaves (API-DESIGN §6.8).  Mecanum: each wheel's arrow
-// points along the direction its 45 degree rollers push the robot; tank: one arrow per side.  The chassis resultant
+// points along the direction its 45 degree rollers push the robot; tank: one arrow per side.  Four wheels are drawn as
+// mecanum unless the robot code declares an X-drive, a tank, or a swerve drive (a swerve drive has no resultant: its
+// module angles are not known).  The chassis resultant
 // (forward, left, and turn, from the wheels) is an arrow from the center and a small table.  Commanded is a solid line
 // with a filled head and Measured a dashed line with an open head, each named in the text legend, so the two never
 // differ by color alone.  A wheel that keeps turning against its command gets a mark and a "risk of a reversed motor"
@@ -35,6 +37,7 @@ import {
   reversedWheels,
   scaleValues,
   sustain,
+  SWERVE_NOTE,
   vectorMode,
   velocityScale,
   wheelName,
@@ -59,7 +62,8 @@ const TANK_POS: Record<string, [number, number]> = { l: [81, CY], r: [219, CY] }
 /** The two arrows of one wheel sit this far either side of the wheel's axis (user units), so they never hide each other. */
 const SPLIT = 4;
 /** Arrow length (user units) of a wheel at full power or full measured speed. */
-const WHEEL_LEN: Record<DriveKind, number> = { mecanum: 44, tank: 72 };
+const WHEEL_LEN: Record<DriveKind, number> = { mecanum: 44, xDrive: 44, tank: 72, fourTank: 44, swerve: 44 };
+const DRIVE_NAME: Record<DriveKind, string> = { mecanum: 'Mecanum drive', xDrive: 'X-drive', tank: 'Tank drive', fourTank: 'Tank drive', swerve: 'Swerve drive' };
 /** Arrow length of the chassis resultant at 1. */
 const CHASSIS_LEN = 58;
 // Roller direction seen from above (the four wheels draw an X): 1 = "\", -1 = "/".  Same picture as the Mecanum card.
@@ -275,7 +279,8 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
   );
 
   // Layout: the picture takes what is left after the legend, the table, and the hint (the extras go first when short).
-  const showTable = (height == null || height >= 340) && (width == null || width >= 200);
+  const swerve = kind === 'swerve';
+  const showTable = !swerve && (height == null || height >= 340) && (width == null || width >= 200);
   const fullLegend = height == null || height >= 240;
   const showFront = height == null || height >= 260;
   const showAdvice = height == null || height >= 300;
@@ -285,17 +290,17 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
       ? `full length ${speedText(scale, units)} (${rule === 'unitsMax' ? "the units' max" : 'fastest seen'})`
       : 'full length = the fastest wheel seen (none moving yet)';
 
-  const drive = kind === 'tank' ? 'Tank' : 'Mecanum';
+  const drive = DRIVE_NAME[kind];
   const cmdWord = (w: WheelId) => (cmd[w] == null ? 'unknown' : cmd[w]!.toFixed(2));
   const label = !known
     ? 'Wheel vectors: no wheel data yet.'
     : powerOnly
-      ? `${drive} drive wheel vectors from commanded power; the robot sends no wheel speed. ${capital(
+      ? `${drive} wheel vectors from commanded power; the robot sends no wheel speed. ${capital(
           ids.map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}`).join('; '),
-        )}. Chassis commanded ${resultantText(cmdR)}.`
-      : `${drive} drive wheel vectors. ${capital(
+        )}. ${swerve ? SWERVE_NOTE : `Chassis commanded ${resultantText(cmdR)}.`}`
+      : `${drive} wheel vectors. ${capital(
           ids.map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`).join('; '),
-        )}. Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`;
+        )}. ${swerve ? SWERVE_NOTE : `Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`}`;
 
   // Why there is no picture yet (drawn over the faint robot outline): the Mecanum card's states.
   let state: ReactNode = null;
@@ -348,10 +353,12 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
             if (kind === 'tank')
               return <rect key={`w-${w}`} className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 12} y={y - 80} width={24} height={160} rx={9} />;
             const r = ROLLER[w];
+            if (kind === 'xDrive')
+              return <rect key={`w-${w}`} className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 13} y={y - 24} width={26} height={48} rx={8} transform={`rotate(${45 * r} ${x} ${y})`} />;
             return (
               <g key={`w-${w}`}>
                 <rect className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 17} y={y - 32} width={34} height={64} rx={10} />
-                {[0, 16, 32].map((k) => (
+                {kind === 'mecanum' && [0, 16, 32].map((k) => (
                   <line key={k} className="sp-mec-roller" x1={x - 9 * r} y1={y - 24 + k} x2={x + 9 * r} y2={y - 8 + k} />
                 ))}
               </g>
@@ -378,7 +385,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
               const ny = powerOnly ? 0 : ax * SPLIT;
               const bad = flagged.includes(w);
               const left = w === 'fl' || w === 'bl' || w === 'l';
-              const markX = kind === 'tank' ? (left ? x - 18 : x + 18) : left ? x - 25 : x + 25;
+              const markX = kind === 'tank' ? (left ? x - 18 : x + 18) : kind === 'xDrive' ? (left ? x - 35 : x + 35) : left ? x - 25 : x + 25;
               return (
                 <g key={`a-${w}`}>
                   <title>
@@ -429,7 +436,14 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
           )}
         </div>
       )}
-      {known && powerOnly && (
+      {known && swerve && (
+        <div className="sp-note">
+          <span aria-hidden>ⓘ</span>
+          <span>{SWERVE_NOTE}</span>
+        </div>
+      )}
+      {/* a short card has room for one note */}
+      {known && powerOnly && (!swerve || fullLegend) && (
         <div className="sp-note" title={showAdvice ? undefined : POWER_ONLY_ADVICE}>
           <span aria-hidden>ⓘ</span>
           <span>
@@ -467,7 +481,7 @@ export const wheelVectorsWidget: WidgetDefinition<Record<string, never>> = {
   name: 'Wheel vectors',
   category: 'Robot',
   description:
-    'Commanded and measured wheel vectors on a robot outline (mecanum or tank) with the chassis resultant, and a hint when a wheel turns against its command; commanded power alone when the robot sends no wheel speed.',
+    'Commanded and measured wheel vectors on a robot outline (mecanum, X-drive, tank, or swerve) with the chassis resultant, and a hint when a wheel turns against its command; commanded power alone when the robot sends no wheel speed.',
   defaultSize: { w: 4, h: 7 },
   minSize: { w: 4, h: 4 },
   icon: 'compass',

@@ -85,6 +85,43 @@ test('the measured wheels come from the commanded drive group when another group
   assert.equal(f.measured.fl, 'Drive/frontLeft/velocity');
 });
 
+const declare = (rows, driveType) => rows.map(([n, t, meta]) => [n, t, { ...meta, driveType }]);
+
+test('four wheels take the declared drive type, and stay mecanum without one', () => {
+  for (const [type, kind] of [['mecanum', 'mecanum'], ['xDrive', 'xDrive'], ['tank', 'fourTank'], ['swerve', 'swerve'], ['hover', 'mecanum']]) {
+    const f = wheelVectorTopics(topics(declare(mecRows('Drive'), type)));
+    assert.equal(f.kind, kind, type);
+    assert.equal(f.measured.br, 'Drive/backRight/velocity', type);
+    assert.deepEqual(wheelsOf(f.kind), ['fl', 'fr', 'bl', 'br']);
+  }
+  assert.equal(wheelVectorTopics(topics(declare(tankRows(), 'tank'))).kind, 'tank', 'one value per side');
+  // another drive's type is not this drive's
+  assert.equal(wheelVectorTopics(topics([...mecRows('Drive'), ...declare(tankRows('Other'), 'tank')])).kind, 'mecanum');
+});
+
+test('wheels from the hardware monitor take the one type that the drive declares', () => {
+  const hwNames = ['fl', 'fr', 'bl', 'br'].map((w) => `HW/${w}/power`);
+  const groups = new Map(['fl', 'fr', 'bl', 'br'].map((w) => [w, ['power']]));
+  const command = (group, driveType) => [`${group}/Command`, 'double[]', { role: 'chassisCommand', group, driveType }];
+  const kind = (...rows) => wheelVectorTopics(topics([...hwNames.map((n) => [n, 'double']), ...rows]), hwNames, groups).kind;
+  assert.equal(kind(), 'mecanum');
+  assert.equal(kind(command('Drive', 'swerve')), 'swerve');
+  assert.equal(kind(command('Drive', 'swerve'), command('Other', 'tank')), 'mecanum', 'never guesses between two');
+});
+
+test('a four-wheel tank adds up to forward and turn only, and a swerve drive to nothing', () => {
+  const v = { fl: 0.6, fr: 0.2, bl: 0.4, br: 0.2 };
+  assert.deepEqual(wheelVector('fourTank', 'fl', 0.6), { x: 0.6, y: 0 });
+  assert.deepEqual(wheelVector('swerve', 'br', -0.5), { x: -0.5, y: 0 });
+  assert.deepEqual(wheelVector('xDrive', 'fl', 1), MECANUM_FORCE.fl);
+  const r = chassisResultant('fourTank', v);
+  close(r.vx, 0.35);
+  assert.equal(r.vy, 0);
+  close(r.omega, -0.15);
+  assert.deepEqual(chassisResultant('xDrive', v), chassisResultant('mecanum', v));
+  assert.equal(chassisResultant('swerve', v), null);
+});
+
 test('tank by role: two sides', () => {
   const f = wheelVectorTopics(topics(tankRows('Base')));
   assert.equal(f.kind, 'tank');

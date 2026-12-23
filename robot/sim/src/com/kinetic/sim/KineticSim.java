@@ -1017,7 +1017,7 @@ public final class KineticSim {
                 .publishError(true);
         vision.setUpTopics();
         odometry.setUpTopics();
-        drive = Kinetic.drive("Drive").velocityUnits("ticks/s");
+        drive = Kinetic.drive("Drive").type(KineticDrive.Type.MECANUM).velocityUnits("ticks/s");
         shooterRangeTopic = Kinetic.topic("Shooter/RangeIn").role(KineticRoles.TARGET_RANGE).group("Shooter").units("in");
         shotsTopic = Kinetic.topic("Shooter/Shots").group("Shooter");
         if (season != null) {

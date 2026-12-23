@@ -6,7 +6,7 @@ package com.kinetic;
  * values each loop, then {@link #send()}:
  *
  * <pre>
- *   KineticDrive drive = Kinetic.drive("Drive");
+ *   KineticDrive drive = Kinetic.drive("Drive").type(KineticDrive.Type.MECANUM);
  *   // every loop:
  *   drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
  *        .wheelVelocities(fl.getVelocity(), fr.getVelocity(), bl.getVelocity(), br.getVelocity())
@@ -18,12 +18,30 @@ package com.kinetic;
  * {@code right/power} for a tank drive (l, r); the same with {@code /velocity} (role wheelVelocity, units from
  * {@link #velocityUnits(String)}, default ticks/s); {@code Chassis} = [vx, vy, omega] measured robot-relative speeds (role
  * chassisSpeeds, in/s and rad/s, converted from {@link #inMeters()} and {@link #degrees()}); {@code Command} = [forward,
- * strafe, turn] commanded powers (role chassisCommand). Every leaf has {@code meta.group = name}.
+ * strafe, turn] commanded powers (role chassisCommand). Every leaf has {@code meta.group = name}, and
+ * {@code meta.driveType} once {@link #type(Type)} was called.
  *
  * <p>One instance per name, used from one thread. No allocation per loop when values are unchanged. Never throws; a
  * no-op in competition mode.
  */
 public final class KineticDrive {
+    /** What the drive is: four wheel values alone do not tell a mecanum drive from a tank or a swerve drive. */
+    public enum Type {
+        MECANUM("mecanum"),
+        /** Four omni wheels at 45 degrees, one on each corner. */
+        X_DRIVE("xDrive"),
+        /** Left and right sides, with two or four motors. */
+        TANK("tank"),
+        /** Four steered wheels: pass each module's drive motor to {@code wheels}. */
+        SWERVE("swerve");
+
+        final String id;
+
+        Type(String id) {
+            this.id = id;
+        }
+    }
+
     private static final String[] MECANUM = {"frontLeft", "frontRight", "backLeft", "backRight"};
     private static final String[] MECANUM_IDS = {"fl", "fr", "bl", "br"};
     private static final String[] TANK = {"left", "right"};
@@ -35,6 +53,8 @@ public final class KineticDrive {
     private KineticTopic chassisT, commandT;
     private String velocityUnits = "ticks/s";
     private double lin = 1, ang = 1;
+    private volatile Type type;
+    private Type sentType; // the type the topics carry (the sending thread only)
 
     private final double[] power = new double[4], vel = new double[4];
     private int powerN, velN; // 0 = not set, 2 = tank, 4 = mecanum
@@ -48,6 +68,15 @@ public final class KineticDrive {
     /** The name given to {@link Kinetic#drive(String)}. */
     public String name() {
         return name;
+    }
+
+    /**
+     * Declares the drive's type, so the app draws and checks the wheels as that drive. Without it (or with null) the app
+     * reads four wheels as a mecanum drive. Call once at setup; the topics carry it from the next {@link #send()}.
+     */
+    public KineticDrive type(Type type) {
+        this.type = type;
+        return this;
     }
 
     /** Units of the wheel velocities (default "ticks/s"). */
@@ -141,10 +170,28 @@ public final class KineticDrive {
         KineticTopic h = cache[i];
         if (h == null) {
             h = Kinetic.topic(name + "/" + leaves[i] + "/" + prop).role(role).group(name).units(units)
-                    .meta(KineticRoles.META_WHEEL, ids[i]);
+                    .meta(KineticRoles.META_WHEEL, ids[i]).meta(KineticRoles.META_DRIVE_TYPE, typeId());
             cache[i] = h;
         }
         return h;
+    }
+
+    private String typeId() {
+        return sentType == null ? null : sentType.id;
+    }
+
+    private void applyType(Type t) {
+        sentType = t;
+        applyType(mecPower);
+        applyType(mecVel);
+        applyType(tankPower);
+        applyType(tankVel);
+        if (chassisT != null) chassisT.meta(KineticRoles.META_DRIVE_TYPE, typeId());
+        if (commandT != null) commandT.meta(KineticRoles.META_DRIVE_TYPE, typeId());
+    }
+
+    private void applyType(KineticTopic[] handles) {
+        for (KineticTopic h : handles) if (h != null) h.meta(KineticRoles.META_DRIVE_TYPE, typeId());
     }
 
     /** Publishes what was set since the last send, then forgets it. */
@@ -157,6 +204,8 @@ public final class KineticDrive {
         hasCommand = false;
         if (name == null || Kinetic.off()) return;
         try {
+            Type t = type;
+            if (t != sentType) applyType(t);
             for (int i = 0; i < pn; i++) {
                 if (pn == 4) wheel(mecPower, i, MECANUM, MECANUM_IDS, "power", KineticRoles.WHEEL_POWER, "power").put(power[i]);
                 else wheel(tankPower, i, TANK, TANK_IDS, "power", KineticRoles.WHEEL_POWER, "power").put(power[i]);
@@ -171,19 +220,21 @@ public final class KineticDrive {
             if (ch) {
                 if (chassisT == null) {
                     chassisT = Kinetic.topic(name + "/Chassis").role(KineticRoles.CHASSIS_SPEEDS).group(name)
-                            .units("in/s, in/s, rad/s").meta(KineticRoles.META_RELATIVE, "robot");
+                            .units("in/s, in/s, rad/s").meta(KineticRoles.META_RELATIVE, "robot")
+                            .meta(KineticRoles.META_DRIVE_TYPE, typeId());
                 }
                 chassisT.putVector(cvx, cvy, cw);
             }
             if (cm) {
                 if (commandT == null) {
                     commandT = Kinetic.topic(name + "/Command").role(KineticRoles.CHASSIS_COMMAND).group(name)
-                            .units("power").meta(KineticRoles.META_RELATIVE, "robot");
+                            .units("power").meta(KineticRoles.META_RELATIVE, "robot")
+                            .meta(KineticRoles.META_DRIVE_TYPE, typeId());
                 }
                 commandT.putVector(cf, cs, ct);
             }
-        } catch (Throwable t) {
-            Kinetic.failOnce("drive.send", name, t);
+        } catch (Throwable e) {
+            Kinetic.failOnce("drive.send", name, e);
         }
     }
 

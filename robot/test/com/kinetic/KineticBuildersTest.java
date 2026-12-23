@@ -541,6 +541,33 @@ public class KineticBuildersTest {
         assertNull(store().get("Tank/frontLeft/power"));
     }
 
+    @Test
+    public void driveTypeIsOnEveryLeafOnceDeclared() {
+        String[] leaves = {"frontLeft/power", "backRight/velocity", "Chassis", "Command"};
+        KineticDrive d = Kinetic.drive("Typed");
+        sendAll(d);
+        for (String leaf : leaves) assertFalse(leaf, store().get("Typed/" + leaf).meta().containsKey("driveType"));
+        // declared after the topics exist, then changed, then removed
+        String[] ids = {"mecanum", "xDrive", "tank", "swerve"};
+        for (KineticDrive.Type type : KineticDrive.Type.values()) {
+            sendAll(d.type(type));
+            for (String leaf : leaves) assertEquals(ids[type.ordinal()], meta("Typed/" + leaf, "driveType"));
+        }
+        assertEquals("fl", meta("Typed/frontLeft/power", "wheel"));
+        sendAll(d.type(null));
+        for (String leaf : leaves) assertFalse(leaf, store().get("Typed/" + leaf).meta().containsKey("driveType"));
+        // declared before the first send, on a two-sided drive
+        Kinetic.drive("TypedTank").type(KineticDrive.Type.TANK).wheels(0.5, -0.5).send();
+        assertEquals("tank", meta("TypedTank/left/power", "driveType"));
+        // the declaration alone publishes nothing
+        Kinetic.drive("TypedOnly").type(KineticDrive.Type.SWERVE).send();
+        assertNull(store().get("TypedOnly/frontLeft/power"));
+    }
+
+    private static void sendAll(KineticDrive d) {
+        d.wheels(0.1, 0.2, 0.3, 0.4).wheelVelocities(1, 2, 3, 4).chassis(1, 0, 0).command(0.5, 0, 0).send();
+    }
+
     /** Looks like DcMotorEx (getPower, getCurrentPosition, getVelocity, getCurrent(CurrentUnit)). */
     public enum FakeCurrentUnit { AMPS, MILLIAMPS }
 
