@@ -13,6 +13,7 @@ import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
 import { openDoc } from '../lib/nav';
 import { useRobot } from '../robot/store';
+import { useOpModeSeen } from '../widgets/basic/common';
 import { selectTab, useLayout } from './layoutStore';
 import { helpFor, helpTitle, labelStart, snippetText, type HelpId } from './slotHelp';
 import { coverageOf, summarizeCoverage, type CoverageEntry, type CoverageSummary } from './slotCoverage';
@@ -34,7 +35,8 @@ export function useCoverage(): CoverageEntry[] {
 /** "Dashboard data: 9 of 13 found": the counts and the missing entries (none while checking). */
 export function useCoverageSummary(): CoverageSummary {
   const entries = useCoverage();
-  return useMemo(() => summarizeCoverage(entries), [entries]);
+  const opModeSeen = useOpModeSeen();
+  return useMemo(() => summarizeCoverage(entries, opModeSeen), [entries, opModeSeen]);
 }
 
 // ------------------------------------------------------------------------------------------------ dialog
@@ -60,8 +62,11 @@ async function copySnippet(text: string) {
   }
 }
 
-/** Moves to a card's tab and puts the focus on the card (after the dialog has closed and the tab has rendered). */
-function goToCard(e: CoverageEntry) {
+/**
+ * Moves to a card's tab and puts the focus on the card (after the dialog has closed and the tab has rendered).
+ * `settings`: also opens the card's settings, with its own title-bar button.
+ */
+function goToCard(e: CoverageEntry, settings = false) {
   selectTab(e.tabId);
   // The tab may take a few frames to render its cards: look again a few times before giving up.
   let tries = 0;
@@ -70,17 +75,23 @@ function goToCard(e: CoverageEntry) {
     if (el) {
       el.scrollIntoView({ block: 'nearest' });
       el.focus();
+      if (settings) el.querySelector<HTMLButtonElement>('.wf-btn-settings')?.click();
     } else if (++tries < 10) window.setTimeout(find, 80);
   };
   window.setTimeout(find, 80);
 }
 
 /** One entry's help: why, the snippet with Copy, a note, and "Already sending it under another name?". */
-function HelpBody({ help, onChooseTopic }: { help: HelpId; onChooseTopic?(): void }) {
+function HelpBody({ help, topic, onChooseTopic }: { help: HelpId; topic?: string; onChooseTopic?(): void }) {
   const entry = helpFor(help);
   const code = snippetText(entry);
   return (
     <div className="col" style={{ gap: 12 }}>
+      {topic && (
+        <p className="mono" style={{ margin: 0, overflowWrap: 'anywhere' }}>
+          {topic}
+        </p>
+      )}
       <p style={{ margin: 0 }}>{entry.why}</p>
       <p className="hint" style={{ margin: 0 }}>
         {entry.hint}
@@ -104,7 +115,7 @@ function HelpBody({ help, onChooseTopic }: { help: HelpId; onChooseTopic?(): voi
           {entry.note}
         </p>
       )}
-      {onChooseTopic && isBindId(help) && (
+      {onChooseTopic && (isBindId(help) || help === 'pinnedTopic') && (
         <div className="row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span>Already sending it under another name?</span>
           <button type="button" className="btn small" onClick={onChooseTopic}>
@@ -117,11 +128,13 @@ function HelpBody({ help, onChooseTopic }: { help: HelpId; onChooseTopic?(): voi
 }
 
 /** One row of a list: the label, where it is needed (list mode), the one-line hint, Show me how, and Go to card. */
-function HelpRow({ help, where, onShow, onGo }: { help: HelpId; where?: CoverageEntry; onShow(): void; onGo?(): void }) {
+function HelpRow({ help, where, onShow, onGo, onChoose }: { help: HelpId; where?: CoverageEntry; onShow(): void; onGo?(): void; onChoose?(): void }) {
   const entry = helpFor(help);
+  // A topic the card names itself goes by its name; the others by what they are.
+  const topic = where?.topic;
   return (
     <li className="col" style={{ gap: 4 }}>
-      <strong>{labelStart(entry.label)}</strong>
+      <strong style={{ overflowWrap: 'anywhere' }}>{topic ?? labelStart(entry.label)}</strong>
       {where && (
         <span className="muted">
           {where.tabName} tab, {where.cardTitle} card
@@ -129,9 +142,14 @@ function HelpRow({ help, where, onShow, onGo }: { help: HelpId; where?: Coverage
       )}
       <span className="hint">{entry.hint}</span>
       <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-        <button type="button" className="btn small" onClick={onShow} aria-label={`Show me how to send ${entry.label}`}>
+        <button type="button" className="btn small" onClick={onShow} aria-label={`Show me how to send ${topic ?? entry.label}`}>
           Show me how
         </button>
+        {topic && onChoose && (
+          <button type="button" className="btn small" onClick={onChoose} aria-label={`Choose another topic for the ${where.cardTitle} card`}>
+            Choose topic
+          </button>
+        )}
         {where && onGo && (
           <button type="button" className="btn small ghost" onClick={onGo} aria-label={`Go to card: ${where.cardTitle} on the ${where.tabName} tab`}>
             Go to card
@@ -145,7 +163,7 @@ function HelpRow({ help, where, onShow, onGo }: { help: HelpId; where?: Coverage
 const LIST_STYLE = { margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 12 } as const;
 
 /** List mode: the missing entries with their tab and card. */
-function MissingList({ onShow, onGo }: { onShow(e: CoverageEntry): void; onGo(e: CoverageEntry): void }) {
+function MissingList({ onShow, onGo, onChoose }: { onShow(e: CoverageEntry): void; onGo(e: CoverageEntry): void; onChoose(e: CoverageEntry): void }) {
   const summary = useCoverageSummary();
   if (summary.checking) return <p style={{ margin: 0 }}>Kinetic is still reading the robot's topic list. Connect to the robot to check what it sends.</p>;
   if (!summary.missing.length)
@@ -157,11 +175,12 @@ function MissingList({ onShow, onGo }: { onShow(e: CoverageEntry): void; onGo(e:
   return (
     <div className="col" style={{ gap: 12 }}>
       <p style={{ margin: 0 }}>
-        Found {summary.found} of {summary.total}. These cards wait for data the robot does not send yet:
+        Found {summary.found} of {summary.total}. These cards wait for data the robot does not send yet
+        {summary.notSentYet ? ' (many robots send it only while an OpMode runs)' : ''}:
       </p>
       <ul style={LIST_STYLE}>
         {summary.missing.map((e) => (
-          <HelpRow key={e.key} help={e.help} where={e} onShow={() => onShow(e)} onGo={() => onGo(e)} />
+          <HelpRow key={e.key} help={e.help} where={e} onShow={() => onShow(e)} onGo={() => onGo(e)} onChoose={() => onChoose(e)} />
         ))}
       </ul>
     </div>
@@ -200,14 +219,15 @@ export function SlotHelpDialog({ help, list, helps, onChooseTopic, onClose }: Sl
   }, [detail]);
   const shown: HelpId | undefined = detail ? detail.help : single;
   const entry = shown ? helpFor(shown) : undefined;
-  // Choose topic opens the card the dialog was opened from, so it is not offered for an entry of the layout-wide list.
-  const chooseTopic = detail?.at ? undefined : onChooseTopic;
   const at = detail?.at;
 
-  const go = (e: CoverageEntry) => {
+  const go = (e: CoverageEntry, settings = false) => {
     onClose();
-    goToCard(e);
+    goToCard(e, settings);
   };
+  // Choose topic opens the card the dialog was opened from.  For an entry of the layout-wide list it is offered only for
+  // a topic the card names itself, and opens that card's settings.
+  const chooseTopic = !at ? onChooseTopic : at.topic ? () => go(at, true) : undefined;
 
   const guide = entry ? (
     <button type="button" className="btn" onClick={() => void openDoc(entry.doc.page, entry.doc.anchor)}>
@@ -236,9 +256,9 @@ export function SlotHelpDialog({ help, list, helps, onChooseTopic, onClose }: Sl
     >
       <div ref={bodyRef} tabIndex={-1} style={{ outline: 'none' }}>
         {shown ? (
-          <HelpBody help={shown} onChooseTopic={chooseTopic} />
+          <HelpBody help={shown} topic={at?.topic} onChooseTopic={chooseTopic} />
         ) : list ? (
-          <MissingList onShow={(e) => setDetail({ help: e.help, at: e })} onGo={go} />
+          <MissingList onShow={(e) => setDetail({ help: e.help, at: e })} onGo={(e) => go(e)} onChoose={(e) => go(e, true)} />
         ) : cardHelps ? (
           <CardList helps={cardHelps} onShow={(h) => setDetail({ help: h })} />
         ) : null}

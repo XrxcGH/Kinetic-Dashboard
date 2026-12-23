@@ -1,11 +1,14 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
-// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
+// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  The STOP at
+// the end of that period is the app-wide auto-stop (robot/autoStop.ts); "Send STOP when the time reaches 0" is a second
+// view of its one setting (autoStopAuto), and the runner sends its own period STOP only for a "Start in 5 s" run.  Also a
 // one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
 // queues when it ends), the runner says "Then TeleOp: <name>" (INTEROP-SPEC §6.4).
 //
 // One person (SOLO-TESTING-SPEC §4.9): where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
 // "Start in 5 s" under More sends START after a countdown (useCountdown: ticks, and any key, a click, blur, a hidden
-// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on, and the
+// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on (the runner
+// sends it, with its retries and message, and holds claimAutoStop() so the app-wide auto-stop stays out of it), and the
 // run view (RunOverlay, legend "opmode") stays open: any key, a click, blur, a hidden window, leaving the page, or
 // unmount sends OpMode STOP (again on every later input while STOP is not confirmed).  Like a test card's first start, it
 // asks for the Practice stop drill once per app session, and it is off while "Require holding the button" is on.  A lost
@@ -17,7 +20,13 @@ import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
+import { useAutoStopAuto } from '../lib/appSettings';
+import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
+import { sendStop } from '../robot/stopOpMode';
+import { opModeButtonTitles } from '../robot/opMode';
+import { useUnknownOpMode } from '../robot/lastOpMode';
+import { useCompetitionOffKind } from './notConnected';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
@@ -108,7 +117,8 @@ export const TIMED_LINGER_MS = 3000;
 export const TIMED_START_WAIT_MS = 5000;
 /** A backup to the robot clock: this long after the period should have ended, STOP is sent if the OpMode still runs. */
 export const TIMED_BACKUP_S = 2;
-/** A period-end STOP that failed during a timed run is sent again after this long, at most TIMED_STOP_RETRIES times. */
+/** A timed run's STOP that failed is sent again after this long (one that was answered but did not end the run: after
+ *  AUTO_STOP_RESEND_MS), at most TIMED_STOP_RETRIES times per run. */
 export const TIMED_STOP_RETRY_MS = 1000;
 export const TIMED_STOP_RETRIES = 5;
 export const OPMODE_STOP_BUTTON = 'Stopped with STOP.';
@@ -128,9 +138,12 @@ export function timedStartOffered(countdownSec: number | null | undefined): bool
   return typeof countdownSec === 'number' && Number.isFinite(countdownSec) && countdownSec > 0;
 }
 
-/** The STOP at 0 applies: the checkbox, or always for a run started with "Start in 5 s". */
-export function effectiveStopAtZero(stopAtZero: boolean, timedRun: boolean): boolean {
-  return stopAtZero || timedRun;
+/**
+ * The runner sends its own STOP at 0 only for a run started with "Start in 5 s".  Every other Autonomous is stopped by
+ * the app-wide auto-stop (robot/autoStop.ts), on every page, so there is one STOP per run.
+ */
+export function effectiveStopAtZero(timedRun: boolean): boolean {
+  return timedRun;
 }
 
 /** Why a stop input ends a timed OpMode run: every input stops it (any key, a click, blur, hidden, leave, the pad). */
@@ -159,8 +172,12 @@ const UNPRESSED_STOPS: readonly string[] = [STOP_REASON_BLUR, STOP_REASON_HIDDEN
 type TimedPhase = 'counting' | 'starting' | 'running' | 'ended';
 
 interface TimedRun {
+  /** Which run it is: a late answer or a retry of an older run never touches this one. */
+  id: number;
   name: string;
   phase: TimedPhase;
+  /** Its opModeState.ts, once the robot reports it RUNNING. */
+  ts?: number;
   /** How it ended (phase ended). */
   end?: RunViewState;
   reason?: string | null;
@@ -193,8 +210,12 @@ export function OpModeRunner({
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
+  const unknownOp = useUnknownOpMode();
   const [selected, setSelected] = usePersistentState<string>(storageKey, '');
-  const [stopAtZero, setStopAtZero] = usePersistentState<boolean>(storageKey + '.stopAtZero', true);
+  // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
+  const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
   const { busy, act } = useOpModeActions();
   const list = useMemo(() => opModes.filter((o) => !flavor || o.flavor === flavor), [opModes, flavor]);
   const groups = useMemo(() => opModeGroups(list), [list]);
@@ -215,18 +236,19 @@ export function OpModeRunner({
   const timedRef = useRef<TimedRun | null>(null);
   timedRef.current = timed;
   const timedLive = !!timed && (timed.phase === 'starting' || timed.phase === 'running');
-  const stopNow = effectiveStopAtZero(stopAtZero, timedLive);
+  const stopNow = effectiveStopAtZero(timedLive);
+  // While a timed run is live, it owns its STOP: the app-wide auto-stop holds off.
+  useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]);
   const lastKey = useRef<string | null>(null);
   const runSettings = useRunSettings();
   const practiced = useRunSession((s) => s.practicedThisSession);
   const [moreOpen, setMoreOpen] = usePersistentState<boolean>(storageKey + '.more', false);
   /** Why the last timed run did not end normally (kept under the runner after its view closes; cleared by the next one). */
   const [lastEnd, setLastEnd] = useState<{ end: RunViewState; text: string } | null>(null);
-  /** A timed run lost the connection: STOP is sent if this OpMode is still RUNNING when the robot reconnects. */
-  const pendingStop = useRef<string | null>(null);
   const stopInFlight = useRef(false);
   const stopRetries = useRef(0);
-  const [stopRetry, setStopRetry] = useState(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const runIds = useRef(0);
 
   /** Marks the timed run's STOP as confirmed or not (shown in the run view). */
   const setStopFailed = (failed: boolean) => {
@@ -246,42 +268,44 @@ export function OpModeRunner({
     setTimed(next);
   };
 
-  /** Sends OpMode STOP for the timed run (one request at a time; any later stop input sends it again if it failed). */
+  /** The timed run `id`, while START is on its way or it runs. */
+  const liveTimed = (id?: number) => {
+    const t = timedRef.current;
+    return t && (t.phase === 'starting' || t.phase === 'running') && (id == null || t.id === id) ? t : null;
+  };
+
+  /**
+   * Sends OpMode STOP for the timed run (one request at a time).  Nobody is at the laptop, so it is sent again in a
+   * moment while that same run still runs; any later stop input sends it again too.
+   */
   const sendTimedStop = () => {
+    const id = timedRef.current?.id;
     if (stopInFlight.current) return;
     stopInFlight.current = true;
     void act('stop').then((ok) => {
+      if (timedRef.current?.id !== id) return;
       stopInFlight.current = false;
       setStopFailed(!ok);
+      clearTimeout(retryTimer.current);
+      if (!liveTimed(id) || stopRetries.current >= TIMED_STOP_RETRIES) return;
+      stopRetries.current += 1;
+      retryTimer.current = setTimeout(() => liveTimed(id) && sendTimedStop(), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
     });
   };
 
   useEffect(() => {
     stopSent.current = false;
-    stopRetries.current = 0;
   }, [active?.ts]);
   useEffect(() => {
     if (remaining === 0 && stopNow && !stopSent.current) {
       stopSent.current = true;
       markPeriodStop();
-      const retry = stopRetries.current > 0;
-      void act('stop').then((ok) => {
-        if (ok) return setStopFailed(false);
-        const t = timedRef.current;
-        if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
-        // a timed run has nobody at the laptop: say so, and send it again in a moment while the OpMode still runs
-        setStopFailed(true);
-        if (stopRetries.current >= TIMED_STOP_RETRIES) return;
-        stopRetries.current += 1;
-        setTimeout(() => {
-          stopSent.current = false;
-          setStopRetry((n) => n + 1);
-        }, TIMED_STOP_RETRY_MS);
-      });
-      if (!retry) notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
+      sendTimedStop();
+      // a timed run's view says it itself
+      if (!liveTimed()) notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, stopNow, countdownSec, stopRetry]);
+  }, [remaining, stopNow, countdownSec]);
 
   /** Ends the timed run view with a state and a reason (it lingers, then closes). */
   const endTimed = (end: RunViewState, reason: string | null) => {
@@ -300,6 +324,8 @@ export function OpModeRunner({
   const stopTimed = (reason: string) => {
     const t = timedRef.current;
     if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
+    // Minimizing sends blur, then hidden: only what a person does sends an answered STOP again.
+    if (t.stopReason && !t.stopFailed && UNPRESSED_STOPS.includes(reason)) return;
     if (!t.stopReason) {
       const next: TimedRun = { ...t, stopReason: reason };
       timedRef.current = next;
@@ -320,10 +346,10 @@ export function OpModeRunner({
     const live = t.phase === 'starting' || t.phase === 'running';
     if (live && !connected) {
       // the store clears the OpMode state on a disconnect: the OpMode may still run, and the STOP may not have arrived
-      pendingStop.current = t.name;
+      oweStop(t.name, t.ts ?? null, false);
       endTimed('fault', OPMODE_CONNECTION_LOST);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
-      const next: TimedRun = { ...t, phase: 'running' };
+      const next: TimedRun = { ...t, phase: 'running', ts: active.ts };
       timedRef.current = next;
       setTimed(next);
     } else if (t.phase === 'starting' && !active) {
@@ -337,18 +363,6 @@ export function OpModeRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timedPhase, timedName, running, active?.name, connected]);
 
-  // Reconnected after a timed run lost the connection: if that OpMode still runs, send STOP.
-  useEffect(() => {
-    const name = pendingStop.current;
-    if (!name || !connected || !state) return;
-    pendingStop.current = null;
-    if (state.name === name && state.state === 'RUNNING') {
-      void act('stop');
-      notify(`Reconnected while ${name} was still running: STOP sent.`, 'info');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, state]);
-
   // A backup to the robot clock (it reads 0 until the clock offset is known): shortly after the period should have
   // ended, STOP is sent if the OpMode still runs.
   useEffect(() => {
@@ -357,7 +371,7 @@ export function OpModeRunner({
       () => {
         const t = timedRef.current;
         const os = useRobot.getState().opModeState;
-        if (t?.phase !== 'running' || os?.name !== t.name || os.state !== 'RUNNING') return;
+        if (stopSent.current || t?.phase !== 'running' || os?.name !== t.name || os.state !== 'RUNNING') return;
         stopSent.current = true;
         markPeriodStop();
         sendTimedStop();
@@ -375,6 +389,7 @@ export function OpModeRunner({
       const t = timedRef.current;
       if (t?.phase !== 'starting') return;
       void act('stop');
+      oweStop(t.name, null, true);
       endTimed(t.stopReason ? 'stopped' : 'fault', t.stopReason ?? OPMODE_NOT_STARTED);
     }, TIMED_START_WAIT_MS);
     return () => clearTimeout(h);
@@ -400,7 +415,10 @@ export function OpModeRunner({
   useEffect(
     () => () => {
       const t = timedRef.current;
-      if (t && (t.phase === 'starting' || t.phase === 'running')) void useRobot.getState().opMode('stop');
+      timedRef.current = null;
+      if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
+      if (!stopInFlight.current) void sendStop();
+      oweStop(t.name, t.ts ?? null, true);
     },
     [],
   );
@@ -428,7 +446,8 @@ export function OpModeRunner({
     if (!name || timedRef.current || getRunSettings().requireHold || !practicedThisSession()) return;
     setLastEnd(null);
     stopInFlight.current = false;
-    const first: TimedRun = { name, phase: 'counting' };
+    stopRetries.current = 0;
+    const first: TimedRun = { id: ++runIds.current, name, phase: 'counting' };
     timedRef.current = first;
     setTimed(first);
     countdown.start({
@@ -447,6 +466,7 @@ export function OpModeRunner({
           // a START that timed out may still have reached the robot: STOP, unless the run already counts as running
           if (ok || timedRef.current?.phase !== 'starting') return;
           void act('stop');
+          oweStop(name, null, true);
           endTimed('fault', OPMODE_START_FAILED);
         });
       },
@@ -461,6 +481,14 @@ export function OpModeRunner({
   const transitionId = useId();
   const selTransition = autoTransitionOf(selInfo);
   const initSel = active?.state === 'INIT' && active.name === sel;
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: active?.state ?? 'STOPPED',
+    selected: sel || null,
+    inInit: initSel ? sel : null,
+  });
 
   const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
 
@@ -470,14 +498,14 @@ export function OpModeRunner({
       <div className="sp-runner-now" style={{ flexWrap: 'wrap' }}>
         <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
           <span className="label">Now</span>
-          <span className="sp-runner-name sp-ellipsis" title={active?.name ?? ''}>
-            {active ? active.name : 'No OpMode'}
+          <span className="sp-runner-name sp-ellipsis" title={active?.name ?? unknownOp ?? ''}>
+            {active ? active.name : (unknownOp ?? 'No OpMode')}
           </span>
           <span aria-live="polite">
             {active ? (
               <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
             ) : (
-              <span className="badge off">■ Stopped</span>
+              <span className="badge off">{unknownOp ? '? Unknown' : '■ Stopped'}</span>
             )}
           </span>
           {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}
@@ -517,13 +545,13 @@ export function OpModeRunner({
       <div className="sp-runner-step">
         <span className="sp-step-num">Step 2 · INIT, then START</span>
         <div className="sp-steps" role="group" aria-label="OpMode controls">
-          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={sel ? `Initialize ${sel}` : 'Choose an OpMode first'}>
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={initSel ? `Start ${sel}` : 'INIT an OpMode first'}>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
-          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active || !!busy} onClick={() => act('stop')} title="Stop the OpMode now">
+          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
@@ -531,8 +559,8 @@ export function OpModeRunner({
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
       {countdownSec != null && (
-        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP when the ${countdownSec} s autonomous period ends`}>
-          <input type="checkbox" checked={stopNow} disabled={timedLive} onChange={(e) => setStopAtZero(e.target.checked)} /> Send STOP when the time reaches 0
+        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP to an Autonomous OpMode when the ${countdownSec} s period ends, on every page`}>
+          <input type="checkbox" checked={timedLive || autoStopOn} disabled={timedLive} onChange={(e) => setAutoStopOn(e.target.checked)} /> Send STOP when the time reaches 0
         </label>
       )}
       {lastEnd && !timed && (
@@ -558,7 +586,7 @@ export function OpModeRunner({
                   disabled={!initSel || !connected || !!busy || !!timed || !practiced}
                   onKeyDown={(e) => (lastKey.current = e.key)}
                   onClick={(e) => startTimed(sel, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-                  title={!practiced ? 'Practice stopping once first' : initSel ? `Start ${sel} after a ${TIMED_START_S} second countdown` : 'INIT an OpMode first'}
+                  title={!practiced ? 'Practice stopping once first' : initSel && connected ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
                 >
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>
@@ -608,10 +636,21 @@ export function OpModeRunner({
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
   const state = useRobot((s) => s.opModeState);
+  const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: mine && state ? state.state : 'STOPPED',
+    selected: name,
+    inInit: mine ? name : null,
+  });
   return (
     <div className="sp-strip" style={{ gap: 8 }} role="group" aria-label={`Run ${name}`}>
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
@@ -619,13 +658,13 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       </span>
       {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={`Initialize ${name}`}>
+        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
         </button>
-        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

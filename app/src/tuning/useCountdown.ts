@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNav } from '../lib/nav';
 import { useRobot } from '../robot/store';
 import { createCountdown, isCountdownCancelKey, type Countdown, type CountdownClock, type CountdownSnapshot } from './countdown';
-import { CANCELLED_TEXT } from './runModel';
+import { cancelledText, isCancelledText } from './escStop';
+import { CANCELLED_TEXT, isEscKey } from './runModel';
 import { getRunSettings } from './runSettings';
 import { playCue, prepareCues } from './runCues';
 import { markRemoteBusy, onPadEvent } from './useGamepadRemote';
@@ -134,7 +135,7 @@ export function useCountdown(): CountdownApi {
   useCancelInputs(
     snap.state === 'counting',
     (i) => {
-      if (cd.cancel(CANCELLED_TEXT)) return;
+      if (cd.cancel(cancelledText(i.via === 'key' && isEscKey(i.key)))) return;
       if (cd.get().state === 'fired') afterFire.current?.(i);
     },
     meta.startKey,
@@ -161,7 +162,7 @@ export function useCountdown(): CountdownApi {
           o.onFire();
         },
         onCancel: (reason) => {
-          if (cues) playCue(reason === CANCELLED_TEXT ? 'stopped' : 'fault', getRunSettings());
+          if (cues) playCue(isCancelledText(reason) ? 'stopped' : 'fault', getRunSettings());
           o.onCancel?.(reason);
         },
       });

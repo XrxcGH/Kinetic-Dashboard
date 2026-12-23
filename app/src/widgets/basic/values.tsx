@@ -1,10 +1,12 @@
 // Value widgets: text, large text, number, boolean box, string list, color views, boolean grid, value + sparkline.
+import { useMemo } from 'react';
 import type { TopicInfo, TopicType } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatValue, formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
 import { toNumber } from '../../robot/history';
+import { useRobot } from '../../robot/store';
 import { cssVar } from '../../lib/theme';
 import {
   Check,
@@ -29,6 +31,7 @@ import {
   useFontsVersion,
   useTopicState,
 } from './common';
+import { isOffSpeed, speedTargetFor } from './speedIdle';
 import { TimeChart } from './TimeChart';
 
 // ------------------------------------------------------------------------------------------------ text display
@@ -151,6 +154,9 @@ interface NumberCfg extends TextCfg {
   errAbove?: number;
 }
 
+/** The largest digits of the Number card (px): a tall card keeps its room instead of shouting.  Large text fills its card. */
+const NUMBER_MAX = 80;
+
 function NumberDisplay({ config, width, height }: WidgetProps<NumberCfg>) {
   const raw = useThrottledTopic(config.topic);
   const state = useTopicState(config.topic, raw !== undefined);
@@ -177,7 +183,7 @@ function NumberDisplay({ config, width, height }: WidgetProps<NumberCfg>) {
   // size) with a 0.3 em margin, after a 0.22 em gap.  Correct once for the 11 px floor of the units at small sizes.
   const baseEm = text.length * 0.6 + (st ? measureEm(icon, 'ui', 800) * 0.72 + 0.22 : 0);
   const unitsEm = units ? measureEm(units, 'ui', 500) + 0.3 : 0;
-  const fit = (unitScale: number) => fitSize(width * 0.96, (height / 0.78) * 0.744, baseEm + (units ? unitsEm * unitScale + 0.22 : 0), 14, 120);
+  const fit = (unitScale: number) => fitSize(width * 0.96, (height / 0.78) * 0.744, baseEm + (units ? unitsEm * unitScale + 0.22 : 0), 14, NUMBER_MAX);
   let numberFont = fit(0.5);
   if (units && 11 / numberFont > 0.5) numberFont = fit(11 / numberFont);
   return (
@@ -268,12 +274,35 @@ function boolLayout(text: string, icon: string, width: number, height: number): 
   return { mode: 'bare', font: Math.max(BOOL_MIN, bare.font) };
 }
 
-/** One big rounded rectangle: Moss with a check when true, Ember with a cross when false. */
+const OFF_TEXT = 'Off';
+const OFF_GLYPH = '○';
+
+/** One big rounded rectangle: Moss with a check when true, Ember with a cross when false, and neutral while it is off. */
 function BooleanBox({ config, width, height }: WidgetProps<BoolCfg>) {
   const raw = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, raw !== undefined);
+  const topics = useRobot((s) => s.topics);
+  const target = useThrottledTopic(useMemo(() => speedTargetFor(topics, config.topic), [topics, config.topic]));
   useFontsVersion();
   if (st) return <TopicState kind={st} topic={config.topic} />;
+  if (isOffSpeed(target)) {
+    // "At speed" of a mechanism whose target speed is 0: it is off, which is neither good nor bad.
+    const { mode, font } = boolLayout(OFF_TEXT, OFF_GLYPH, width, height);
+    return (
+      <div
+        className={`bw-bool idle ${mode === 'tall' ? 'tall' : mode === 'bare' ? 'noicon' : ''}`}
+        style={{ fontSize: font }}
+        role="img"
+        aria-label={`${shortName(config.topic)}: ${OFF_TEXT} (the target speed is 0)`}
+        title={`${OFF_TEXT}: the target speed is 0`}
+      >
+        <span className="bw-bool-icon" aria-hidden>
+          {OFF_GLYPH}
+        </span>
+        <span className="bw-bool-label">{OFF_TEXT}</span>
+      </div>
+    );
+  }
   let b = truthy(raw);
   if (b === undefined)
     return <WidgetState kind="error" title="Not a true/false value" hint={`${config.topic} holds ${formatValue(raw)}. Choose a true/false topic in the settings.`} />;

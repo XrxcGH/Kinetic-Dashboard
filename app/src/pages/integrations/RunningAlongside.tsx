@@ -62,7 +62,7 @@ export function RunningAlongside() {
   const fresh = read && read.hello === hello ? read : null;
   const coexist = fresh ? fresh.coexist : hello?.coexist;
   const serverPort = fresh ? fresh.serverPort : hello?.serverPort;
-  const state = connected ? coexistState(coexist, { serverPort }) : null;
+  const state = connected ? coexistState(coexist, { serverPort, server: hello?.server, sim: !!hello?.robot.sim }) : null;
   const reason = connected ? portReasonText(serverPort, DEFAULT_PORT) : null;
 
   return (
@@ -102,6 +102,16 @@ export function RunningAlongside() {
             )}
             {state?.kind === 'unreported' ? (
               <p className="wa-desc">The robot&rsquo;s {PRODUCT} library is older and does not report this. Update it.</p>
+            ) : state?.kind === 'unchecked' ? (
+              <p className="wa-desc">
+                {state.sim ? (
+                  <>
+                    The simulator does not check for other tools (start it with <span className="mono">--coexist</span> to try this card).
+                  </>
+                ) : (
+                  'This robot did not report other tools.'
+                )}
+              </p>
             ) : state?.kind === 'none' ? (
               <p className="wa-desc">No other dashboard or command library found in this robot&rsquo;s code.</p>
             ) : state?.kind === 'rows' ? (

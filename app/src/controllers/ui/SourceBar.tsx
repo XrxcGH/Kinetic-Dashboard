@@ -1,11 +1,14 @@
 // The source bar of the Controllers page (CONTROLLERS-SPEC sections 4.1 and 5.2): the source switch (This laptop |
 // Robot, aria-pressed buttons; "Replay" while a recording plays), the map picker (which OpMode's labels are shown: the
 // running one, a saved map, or one the robot code labels; with none running, the last one run or the first TeleOp),
-// "Announce presses", and, for the Robot source, the rules note with the rule number from MATCH_RULES.
+// "Announce presses", and, for the Robot source, the rules note with the rule number from MATCH_RULES and the button
+// that turns competition mode on (Settings > Network turns it off).
 import type { ControlMap } from '../types';
 import type { RobotFallback } from '../importRobot.ts';
 import { ALL_TELEOPS } from '../bindingsModel.ts';
 import { ROBOT_SOURCE_NOTE } from '../snapshot.ts';
+import { turnOnCompetitionMode } from '../../robot/competition';
+import { useRobot } from '../../robot/store';
 import { PopupMenu, useMenu, type MenuEntry } from '../../components/Menu';
 import { Switch } from '../../components/Switch';
 import { Icon } from '../../components/icons';
@@ -41,6 +44,9 @@ const MAX_ADD = 6;
 
 export function SourceBar(p: SourceBarProps) {
   const menu = useMenu();
+  const competitionOn = useRobot((s) => s.competitionLocal);
+  const known = useRobot((s) => s.opModeState != null);
+  const none = known ? 'None is running' : 'Not known now';
   const following = !p.chosen && !p.robotPick;
   const shown = p.chosen ? null : (p.robotPick ?? (p.activeOpMode ? null : (p.fallback?.opMode ?? null)));
   const mapName = shown ?? p.map?.name ?? ALL_TELEOPS;
@@ -52,7 +58,7 @@ export function SourceBar(p: SourceBarProps) {
     {
       label: 'The running OpMode',
       checked: following,
-      desc: p.activeOpMode ? `Now: ${p.activeOpMode}` : p.fallback ? `None is running: ${p.fallback.opMode} (${p.fallback.why === 'last' ? 'the last one run' : 'the first TeleOp'})` : `No OpMode is running: ${ALL_TELEOPS}`,
+      desc: p.activeOpMode ? `Now: ${p.activeOpMode}` : p.fallback ? `${none}: ${p.fallback.opMode} (${p.fallback.why === 'last' ? 'the last one run' : 'the first TeleOp'})` : `${known ? 'No OpMode is running' : none}: ${ALL_TELEOPS}`,
       onSelect: () => p.onChooseMap(null),
     },
     ...(p.maps.length ? [{ kind: 'sep' as const }] : []),
@@ -126,6 +132,11 @@ export function SourceBar(p: SourceBarProps) {
         <p className="ctl-rules">
           <Icon name="info" size={14} />
           <span>{ROBOT_SOURCE_NOTE}</span>
+          {!competitionOn && (
+            <button type="button" className="btn small" style={{ flex: 'none' }} onClick={() => void turnOnCompetitionMode()}>
+              Turn on competition mode
+            </button>
+          )}
         </p>
       )}
     </div>

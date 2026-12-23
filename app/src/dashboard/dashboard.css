@@ -1397,6 +1397,10 @@
     bottom: 19px;
     box-shadow: var(--shadow-3);
   }
+  /* The project layout card keeps its buttons left of the panel. */
+  .dash-body:has(.grid-scroll.fit-window):has(.side-panel) .dash-project-offer {
+    margin-right: calc(min(var(--dash-panel-w, 0px), 48%) + 24px);
+  }
   .dash-body:has(.grid-scroll.fit-window) .sd-resize {
     left: -14px;
   }

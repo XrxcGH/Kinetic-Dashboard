@@ -192,6 +192,11 @@
   background: var(--stop-soft);
   border-color: transparent;
 }
+/* No message at this level: a neutral chip, so an empty Warning or Error does not read as one. */
+.lvl-toggle.on.none {
+  color: var(--text-2);
+  background: var(--panel-hover);
+}
 
 /* ---------------------------------------------------------------- live log list */
 .log-list {

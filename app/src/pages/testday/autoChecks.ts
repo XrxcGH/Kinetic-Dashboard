@@ -7,7 +7,7 @@
 // value gives "unknown", never a guess.
 import type { DeviceInfo } from '../../../shared/protocol.ts';
 import type { MinVersions } from '../../../shared/season.ts';
-import { BATTERY_LOW, BATTERY_WARN, HUB_FIRMWARE_FLOOR, NO_BATTERY_V, batteryLevel } from '../../robot/powerLimits.ts';
+import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN, HUB_FIRMWARE_FLOOR, NO_BATTERY_V, batteryLevel } from '../../robot/powerLimits.ts';
 import { FAULT_LABEL, compareFirmware, hasHubReadings, hubFirmwareStatus, parseFirmware, voltageGap, type DiagFault, type HubRow } from '../../robot/hubs.ts';
 import { normalizeWarnings } from '../../robot/hubWarnings.ts';
 import { checkExpectedNames } from '../../robot/nameCheck.ts';
@@ -137,8 +137,10 @@ function batteryRest(input: CheckInput): CheckResult {
   if (input.opModeRunning) return unknown('Stop the OpMode to read the battery at rest');
   if (v <= NO_BATTERY_V) return { verdict: 'fail', text: 'No 12 V battery reading', evidence: `Battery at rest: ${volts(v)} (USB power only)` };
   const level = batteryLevel(v);
-  if (level === 'low') return { verdict: 'fail', text: `${volts(v)}, charge it`, evidence: `Battery at rest: ${volts(v)} (below ${limit(BATTERY_LOW)})` };
-  if (level === 'warn') return { verdict: 'warn', text: `${volts(v)}, getting low`, evidence: `Battery at rest: ${volts(v)} (below ${limit(BATTERY_WARN)})` };
+  // The words of the app's battery table (BATTERY_TEXT), lower case after the volts.
+  const word = BATTERY_TEXT[level].word.toLowerCase();
+  if (level === 'low') return { verdict: 'fail', text: `${volts(v)}, ${word}`, evidence: `Battery at rest: ${volts(v)} (below ${limit(BATTERY_LOW)})` };
+  if (level === 'warn') return { verdict: 'warn', text: `${volts(v)}, ${word}`, evidence: `Battery at rest: ${volts(v)} (below ${limit(BATTERY_WARN)})` };
   return { verdict: 'pass', text: volts(v), evidence: `Battery at rest: ${volts(v)}` };
 }
 

@@ -1,6 +1,7 @@
 // Code & Deploy, Deploy tab: install the APK over Wi-Fi or USB with adb and check what the robot runs.  Its steps
-// and output show in the Output card.
-import { useCallback, useEffect, useState } from 'react';
+// and output show in the Output card.  While the USB choice is shown, the USB list is read again every 3 s (window
+// visible, one read at a time), and a note says when the saved choice does not match (deployTarget.ts).
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdbDevice } from '@shared/ipc';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
@@ -11,6 +12,8 @@ import { Icon } from '../../components/icons';
 import { Callout } from '../../components/pageKit';
 import { AsyncButton, useBuildOptions, type Ctx } from './shared';
 import { saveEditorBefore } from '../editor/editorSaveGuard';
+import { useRobot } from '../../robot/store';
+import { suggestDeployTarget, USB_POLL_MS } from './deployTarget';
 
 export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(): void }) {
   const [kind, setKind] = useAppSetting<'wifi' | 'usb'>('deployTarget', 'wifi');
@@ -25,26 +28,51 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
   const o = useBuildOptions(ctx);
   const chosen = ctx.tools?.jdks.find((j) => j.path === o.jdk);
 
-  const refresh = useCallback(async () => {
-    try {
-      const d = await native.adb.devices();
-      setDevices(d);
-      setDevError(null);
-      setSerial((cur) => (d.some((x) => x.serial === cur) ? cur : (d.find((x) => x.transport === 'usb' && x.state === 'device')?.serial ?? '')));
-    } catch (e) {
-      setDevices([]);
-      setDevError(ipcErrorText(e));
-    }
+  // One adb devices read at a time: a read already under way is shared (the 3 s poll and the Refresh button).
+  const reading = useRef<Promise<void> | null>(null);
+  const refresh = useCallback((): Promise<void> => {
+    if (reading.current) return reading.current;
+    const run = (async () => {
+      try {
+        const d = await native.adb.devices();
+        setDevices(d);
+        setDevError(null);
+        setSerial((cur) => (d.some((x) => x.serial === cur) ? cur : (d.find((x) => x.transport === 'usb' && x.state === 'device')?.serial ?? '')));
+      } catch (e) {
+        setDevices([]);
+        setDevError(ipcErrorText(e));
+      } finally {
+        reading.current = null;
+      }
+    })();
+    reading.current = run;
+    return run;
   }, []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // The USB choice: a plugged-in Control Hub shows up by itself.
+  useEffect(() => {
+    if (kind !== 'usb') return;
+    const t = window.setInterval(() => document.visibilityState === 'visible' && void refresh(), USB_POLL_MS);
+    return () => clearInterval(t);
+  }, [kind, refresh]);
+  // How the app's own link reaches the robot now (for the note): a simulator, over USB, over Wi-Fi, or not connected.
+  const linkNow = useRobot((s) =>
+    s.source === 'live' && s.status === 'connected' && s.hello ? (s.hello.robot.sim ? 'sim' : s.link?.kind === 'usb' ? 'usb' : 'wifi') : null,
+  );
 
   const usb = (devices ?? []).filter((d) => d.transport === 'usb');
   const wifiConnected = (devices ?? []).some((d) => d.transport === 'wifi' && d.state === 'device' && d.serial === (address.includes(':') ? address : `${address}:5555`));
   const target = kind === 'wifi' ? ({ kind: 'wifi', address } as const) : ({ kind: 'usb', serial } as const);
   const targetOk = kind === 'wifi' ? !!address.trim() : !!serial;
   const canDeploy = !!ctx.info?.isFtcProject && targetOk && !busy;
+  const note = suggestDeployTarget({
+    saved: kind,
+    usbReady: devices == null ? null : usb.some((d) => d.state === 'device'),
+    link: linkNow === 'sim' ? null : linkNow,
+    sim: linkNow === 'sim',
+  });
 
   const connect = async () => {
     const r = await native.adb.connect(address);
@@ -130,6 +158,18 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
           ))}
         </div>
       </div>
+      {note.kind === 'useWifi' ? (
+        <Callout kind="warn" role="status">
+          {note.text}
+          <div className="cd-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="btn small" onClick={() => setKind('wifi')} title="Deploy over Wi-Fi instead of the USB cable">
+              <Icon name="wifi" size={14} /> Use Wi-Fi
+            </button>
+          </div>
+        </Callout>
+      ) : note.kind === 'sim' ? (
+        <Callout role="status">{note.text}</Callout>
+      ) : null}
       {kind === 'wifi' ? (
         <div className="cd-field fade-in">
           <label htmlFor="wifi-addr">Robot address for adb</label>

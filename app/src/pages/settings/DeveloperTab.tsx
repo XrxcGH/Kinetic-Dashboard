@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PROTOCOL_VERSION } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { buildLabel } from '../../robot/selectors';
+import { featureLabel, featureOn, robotCodeText } from './robotInfo';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { notify, notifyError } from '../../components/toast';
 import { getAppSetting, setAppSetting } from '../../lib/appSettings';
@@ -113,7 +114,7 @@ function VersionsCard() {
         <span className="mono">{hello ? hello.server : 'Not connected'}</span>
         <span>Code on the robot</span>
         <span className="mono settings-break">
-          {hello?.build?.commit ? [buildLabel(hello.build), hello.build.time].filter(Boolean).join(' · ') : '—'}
+          {robotCodeText(hello?.build, buildLabel(hello?.build))}
         </span>
       </div>
       {features.length > 0 && (
@@ -121,8 +122,8 @@ function VersionsCard() {
           <span className="label">Robot features</span>
           <div className="settings-feature-list">
             {features.map(([k, v]) => (
-              <span key={k} className={`badge ${v === false ? 'off' : 'ok'}`}>
-                {v === false ? '✕' : '✓'} {k}
+              <span key={k} className={`badge ${featureOn(v) ? 'ok' : 'off'}`} title={k}>
+                {featureOn(v) ? `✓ ${featureLabel(k)}` : `${featureLabel(k)}: off`}
               </span>
             ))}
           </div>

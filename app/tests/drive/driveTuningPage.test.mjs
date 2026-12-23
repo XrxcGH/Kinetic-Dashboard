@@ -202,7 +202,8 @@ test('the simulator without its drive robot: says how to start it, never "update
   const g = driveRobotGate(robot({ simulator: true, driveOpModeListed: false }));
   assert.equal(g.kind, 'simNoDrive');
   assert.equal(g.canInit, false);
-  assert.match(g.text, /--profile drive/);
+  assert.match(g.text, /Restart the simulator with its drive robot/);
+  assert.doesNotMatch(g.text, /--profile|README/, 'no command-line flags or repository files in the app (audit L23)');
   assert.doesNotMatch(g.text, /Update Kinetic/);
   assert.equal(driveRobotGate(robot({ simulator: true, driveOpModeListed: false, tuning: ['drive'] })).ready, true);
 });
@@ -237,6 +238,12 @@ test('battery: blocks below 12.0 V, warns below 12.5 V, unknown is a note', () =
   assert.equal(batteryNote(12.49).level, 'warn');
   assert.equal(batteryNote(12.5).level, 'ok');
   assert.equal(batteryNote(13.1).text, 'Battery 13.1 V: good.');
+  // 12.5 V up to the 12.6 V match limit: OK for tests, said apart from the match limit (1.9.13 Q2e), with two decimals
+  // when one would round up to 12.6 V.
+  assert.equal(batteryNote(12.5).text, 'Battery 12.5 V: OK for tests (below 12.6 V for a match).');
+  assert.equal(batteryNote(12.58).text, 'Battery 12.58 V: OK for tests (below 12.6 V for a match).');
+  assert.equal(batteryNote(12.58).level, 'ok');
+  assert.equal(batteryNote(12.6).text, 'Battery 12.6 V: good.');
   assert.equal(batteryNote(undefined).level, 'unknown');
   assert.equal(batteryNote(Number.NaN).level, 'unknown');
 });
@@ -284,15 +291,15 @@ test('leaving Drive Tuning asks only while a drive test runs', () => {
 
 // ------------------------------------------------------------------------------------------------ navigation wiring
 
-test('pages/index.ts lists Drive Tuning right after the Auto Builder, in Tune, always listed, with a hint', () => {
+test('pages/index.ts lists Drive Tuning right after Mechanisms, in Robot, always listed, with a hint', () => {
   const src = read('pages/index.ts');
   const body = src.slice(src.indexOf('export const pages'), src.indexOf('];', src.indexOf('export const pages')));
   const ids = [...body.matchAll(/\bid:\s*'([^']+)',\s*label:\s*'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(ids[ids.indexOf('autobuilder') + 1], 'drivetuning');
+  assert.equal(ids[ids.indexOf('mechanisms') + 1], 'drivetuning');
   assert.equal(ids.filter((id) => id === 'drivetuning').length, 1);
   const line = body.split('\n').find((l) => l.includes("id: 'drivetuning'"));
   assert.match(line, /label: 'Drive Tuning'/);
-  assert.match(line, /section: 'Tune'/);
+  assert.match(line, /section: 'Robot'/);
   assert.match(line, /component: DriveTuningPage\b/);
   assert.match(line, /hint: '[^']{20,}'/);
   assert.doesNotMatch(line, /optional:/);

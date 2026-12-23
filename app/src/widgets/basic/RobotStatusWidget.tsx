@@ -20,8 +20,10 @@ import { BIND_HELP } from '../../dashboard/slotHelp';
 import type { CoverageSummary } from '../../dashboard/slotCoverage';
 import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
+import { isLocalHost } from '../../robot/competitionStatus';
 import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
+import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { notify } from '../../components/toast';
 import { formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
@@ -100,7 +102,7 @@ export function connectionLine(f: ConnFacts): Line {
   return { text: 'Not connected', tone: 'off', tip: `Kinetic connects to ${addr}.` };
 }
 
-/** The OpMode row: the name and a state chip, or "No OpMode running". */
+/** The OpMode row: the name and a state chip; no name when none runs, or when the state is unknown (lastOpMode.ts). */
 export function opModeLine(st: { name?: string | null; state?: string | null } | null | undefined): { name: string | null; chip: { icon: string; word: string; tone: string } | null } {
   const name = visibleOpModeName(st ? { name: st.name ?? '' } : null);
   if (!name) return { name: null, chip: null };
@@ -157,12 +159,14 @@ export function levelMark(level: StatusLevel | null): { glyph: string; tone: Ton
 
 /**
  * The "Dashboard data" row: a dash while no robot data flows, "Checking…" until the robot's topic list is complete,
- * else "9 of 13 found" (warn while some are missing).  null hides the row (a layout with no discovery points).
+ * else "9 of 13 found" (warn while some are missing), with ", 4 not sent yet" until an OpMode has run.  null hides the row (a layout with no discovery points).
  */
 export function coverageLine(c: CoverageSummary, live: boolean): Line | null {
   if (c.total === 0) return null;
   if (!live) return { text: '–', tone: 'off', tip: 'Connect to the robot to check what it sends.' };
   if (c.checking) return { text: 'Checking…', tone: 'off', tip: "Kinetic is reading the robot's topic list." };
+  // Before an OpMode has run, what is missing may still come: say so, without the warning color.
+  if (c.notSentYet) return { text: `${c.found} of ${c.total} found, ${c.notSentYet} not sent yet`, tone: 'info', tip: 'Many robots send some of their data only while an OpMode runs.' };
   return { text: `${c.found} of ${c.total} found`, tone: c.missing.length ? 'warn' : 'ok' };
 }
 
@@ -175,11 +179,24 @@ export interface NextStep {
 
 /**
  * The one next step (§6.8), from the first rule that applies: competition mode; not connected (or, when the robot
- * answers without the Kinetic library, add the library); no OpMode run yet; cards waiting for data; else ready.
+ * answers without the Kinetic library, add the library; the simulator's address, start it; an attempt under way, say so);
+ * no OpMode run yet; cards waiting for data; else ready.
  */
-export function nextStep(f: { competition: boolean; live: boolean; noLibrary: boolean; opModeSeen: boolean; coverage: CoverageSummary }): NextStep {
+export function nextStep(f: {
+  competition: boolean;
+  live: boolean;
+  noLibrary: boolean;
+  opModeSeen: boolean;
+  coverage: CoverageSummary;
+  /** A connection attempt is under way. */
+  connecting?: boolean;
+  /** The robot address Kinetic connects to. */
+  host?: string;
+}): NextStep {
   if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings > Network to practice with Kinetic.' };
   if (!f.live && f.noLibrary) return { kind: 'library', text: 'Add Kinetic to your robot code from Code & Deploy, then deploy.' };
+  if (!f.live && f.host && isLocalHost(f.host)) return { kind: 'connect', text: 'Start the simulator on this laptop.' };
+  if (!f.live && f.connecting && f.host) return { kind: 'connect', text: `Connecting to ${f.host}…` };
   if (!f.live) return { kind: 'connect', text: "Join the robot's Wi-Fi, then press Connect at the top." };
   if (!f.opModeSeen) return { kind: 'opMode', text: 'Pick an OpMode on the Driver Station or the OpMode card, then press INIT.' };
   const n = f.coverage.missingCards;
@@ -236,13 +253,16 @@ function Row({ id, compact, children, tip, className }: { id: StatusRowId; compa
   );
 }
 
-/** A row's value: one truncating line with a tooltip, or (`wrap`) words that wrap and never truncate. */
-function Value({ line, wrap }: { line: Line; wrap?: boolean }) {
+/**
+ * A row's value: one truncating line with a tooltip, `wrap` 'two': up to two lines (a robot's name, its status line), or
+ * `wrap` 'all': words that wrap and never truncate.
+ */
+function Value({ line, wrap }: { line: Line; wrap?: 'two' | 'all' }) {
   return (
     <span
-      className={`rstat-text${wrap ? ' rstat-text-wrap' : ''} tone-${line.tone}`}
+      className={`rstat-text${wrap === 'all' ? ' rstat-text-wrap' : wrap === 'two' ? ' rstat-text-two' : ''} tone-${line.tone}`}
       title={line.tip ? `${line.text}\n${line.tip}` : line.text}
-      data-audit-allow-truncate={wrap ? undefined : ''}
+      data-audit-allow-truncate={wrap === 'all' ? undefined : ''}
     >
       {line.text}
     </span>
@@ -292,9 +312,10 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
   const compact = width < LABELS_PX;
   const conn = connectionLine(facts);
   const op = opModeLine(opState);
+  const unknownOp = useUnknownOpMode();
   const opActive = !!activeOpModeName(opState);
   const loop = loopLine(loopMs, loopHz, { live, topic: loopTopic, listed, opModeActive: opActive });
-  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage });
+  const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage, connecting: isConnecting(facts.status), host: facts.host });
   const showMissing = () => setMissingOpen(true);
   const cov = coverageLine(coverage, live);
 
@@ -322,7 +343,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
             if (id === 'connection')
               return (
                 <Row key={id} id={id} compact={compact}>
-                  <Value line={conn} />
+                  <Value line={conn} wrap="two" />
                 </Row>
               );
             if (id === 'opMode')
@@ -340,7 +361,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
                       )}
                     </span>
                   ) : (
-                    <Value line={{ text: 'No OpMode running', tone: 'off' }} />
+                    <Value line={unknownOp ? { text: unknownOp, tone: 'off', tip: UNKNOWN_OPMODE_TIP } : { text: 'No OpMode running', tone: 'off' }} wrap="two" />
                   )}
                 </Row>
               );
@@ -359,7 +380,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
             if (id === 'says')
               return (
                 <Row key={id} id={id} compact={compact}>
-                  <Value line={sayLine()} />
+                  <Value line={sayLine()} wrap="two" />
                 </Row>
               );
             // One What's missing? per card: when it is the next step, the footer has the button.  It is a setup helper:
@@ -370,7 +391,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
               // label stays level with the count.
               <Row key={id} id={id} compact={compact} className={missingBtn ? 'rstat-row-cov' : undefined}>
                 <span className="rstat-op rstat-cov">
-                  {cov && <Value line={cov} wrap />}
+                  {cov && <Value line={cov} wrap="all" />}
                   {missingBtn && (
                     <button type="button" className="btn small ghost rstat-link" onClick={showMissing}>
                       What's missing?

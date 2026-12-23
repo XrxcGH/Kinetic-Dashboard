@@ -11,10 +11,11 @@ import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
-import { WidgetState, useOpModeSeen } from '../basic/common';
+import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
 import { GaugeDial } from '../basic/graphs';
 import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
+import { useElementSize } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
@@ -437,9 +438,12 @@ export function OdometryView({
   config: raw,
   setConfig,
   inline,
+  short,
 }: {
   config: OdometryConfig;
   setConfig(p: Partial<OdometryConfig>): void;
+  /** Too little height for every number: the tiles under the position leave (the check line below still says Moved). */
+  short?: boolean;
   /** Placed in an auto-height panel: its empty states use the one-row form. */
   inline?: boolean;
 }) {
@@ -487,7 +491,7 @@ export function OdometryView({
         <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={topic}>
           {topic}
         </span>
-        <button className="btn small primary" style={{ flex: 'none' }} onClick={() => void zeroHere()} disabled={x == null} title="Remember this pose; the numbers below count from here">
+        <button className="btn small" style={{ flex: 'none' }} onClick={() => void zeroHere()} disabled={x == null} title="Remember this pose; the numbers below count from here">
           <Icon name="crosshair" size={14} /> Zero here
         </button>
       </div>
@@ -502,7 +506,7 @@ export function OdometryView({
           {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
         </Stat>
       </div>
-      <div className="sp-stats dense">
+      {!short && <div className="sp-stats dense">
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}
@@ -528,7 +532,7 @@ export function OdometryView({
           {fx(speed?.omegaDegS, 0)}
           {unit('°/s')}
         </Stat>
-      </div>
+      </div>}
       <div className="row" style={{ gap: 8 }}>
         <span className="hint">Expect</span>
         <NumberInput className="input mono small" value={config.expectedIn} onChange={(v) => setConfig({ expectedIn: v })} min={0} width={72} title="Distance you push the robot (in)" />
@@ -546,10 +550,14 @@ export function OdometryView({
   );
 }
 
+/** Below this box height the Odometry card keeps only the position, the heading, and the check line. */
+const ODOMETRY_FULL_PX = 300;
+
 function OdometryWidget({ config, setConfig }: WidgetProps<OdometryConfig>) {
+  const [ref, box] = useElementSize<HTMLDivElement>();
   return (
-    <div className="sp-bleed">
-      <OdometryView config={config} setConfig={setConfig} />
+    <div ref={ref} className="sp-bleed">
+      <OdometryView config={config} setConfig={setConfig} short={box.height > 0 && box.height < ODOMETRY_FULL_PX} />
     </div>
   );
 }
@@ -677,7 +685,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
     if (!topic || (listed && !known)) {
       if (!listed) return <WidgetState kind="waiting" icon="gauge" title="Looking for the speed" hint="Connected. Waiting for the robot's list of topics." />;
       if (config.topic)
-        return <WidgetState kind="missing" icon="gauge" title={`${config.topic} isn't published`} hint="Send velocities or a pose under this name, or choose another topic." />;
+        return <MissingState topic={config.topic} icon="gauge" />;
       if (!opModeSeen)
         return <WidgetState kind="empty" icon="gauge" title="The robot's speed isn't sent yet" hint="Many robots send this only while an OpMode runs. INIT one to see it." action={null} />;
       return <WidgetState kind="empty" icon="gauge" title={help.notFound} hint={help.hint} action={null} />;

@@ -21,7 +21,7 @@ import {
 import { DEFAULT_BIN_IN, makeRates, resolveResult, shotDistance, type DistanceBin, type StatShot } from '../../practice/shotStats';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { shortName, useOpModeSeen, WidgetState } from '../basic/common';
+import { MissingState, WidgetState } from '../basic/common';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
@@ -385,17 +385,15 @@ function ShotTopicsNote({ rangeTopic, targetTopic }: { rangeTopic: string; targe
     for (const t of [rangeTopic, targetTopic]) if (t && !(t in s.topics) && s.values[t] === undefined) out.push(t);
     return out.join('\n');
   });
-  // Before an OpMode runs the robot publishes only its housekeeping topics, so the note says "yet" (as TopicState does).
-  const opModeSeen = useOpModeSeen();
   if (!missing) return null;
   const names = missing.split('\n');
-  const yet = opModeSeen ? '' : ' yet';
   return (
-    <WidgetState
-      kind="missing"
+    <MissingState
+      topic={names}
+      name={names.length > 1 ? 'Goal distance or target speed' : names[0] === rangeTopic ? 'Goal distance' : 'Target speed'}
+      row
       compact
-      title={names.length > 1 ? `${shortName(names[0])} and ${shortName(names[1])} aren't published${yet}` : `${shortName(names[0])} isn't published${yet}`}
-      hint={`Record row needs the live range and target speed. Pick your topics for ${names.join(' and ')} in the settings.`}
+      hint={`Record row needs the live goal distance and target speed. The robot does not send ${listText(names.map((n) => `"${n}"`))}; choose your topics in the settings.`}
     />
   );
 }
@@ -537,7 +535,7 @@ export function ShotTableEditor({
               useShotMeta.getState().tagRows(st.id, [{ d: r.d, batteryV: batteryNow() }]);
               notify(`${r.replaced ? 'Replaced' : 'Added'} row {${r.d.toFixed(1)}, ${r.v.toFixed(0)}}. Press Try (live) to use it.`, 'ok');
             }}
-            title={`Take the current range (${config.rangeTopic}) and target speed (${config.targetTopic}) as a row`}
+            title={`Take the current goal distance (${config.rangeTopic}) and target speed (${config.targetTopic}) as a row`}
           >
             <Icon name="record" size={13} /> Record row
           </button>
@@ -601,7 +599,7 @@ export function ShotTableEditor({
                     <tr
                       key={`${i}-${draft?.flash === i ? draft.flashKey : 0}`}
                       className={`${i === nearIdx ? 'sp-row-near' : ''} ${draft?.flash === i ? 'sp-row-flash' : ''}`}
-                      title={i === nearIdx ? 'Closest row to the live range' : undefined}
+                      title={i === nearIdx ? 'Closest row to the live goal distance' : undefined}
                     >
                       <td className="muted mono">{i + 1}</td>
                       <td>
@@ -963,11 +961,11 @@ function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: Sho
     // the same on the left and the right.
     <div className="sp-strip" aria-label="Live shooter values" style={narrow ? { justifyContent: 'space-between' } : undefined}>
       {/* A unit follows a number only, never the dash placeholder. */}
-      <span className="kv1">
-        Range <b>{fx(range)}</b>
+      <span className="kv1" title="From the robot to the goal: the distance the table is keyed on">
+        Goal distance <b>{fx(range)}</b>
         {unitAfter(range, 'in')}
       </span>
-      <span className="kv1" title="Speed the table gives for this range (same math as the robot)">
+      <span className="kv1" title="Speed the table gives for this distance (same math as the robot)">
         Table <b>{fx(tableV, 0)}</b>
         {unitAfter(tableV, 'ticks/s')}
       </span>
@@ -1064,7 +1062,7 @@ export function ShotChart({
     const L = 54;
     const R = 12;
     const T = 12;
-    const B = 34;
+    const B = 36;
     const X = (d: number) => L + ((d - d0) / (d1 - d0)) * (w - L - R);
     const Y = (v: number) => T + (1 - (v - v0) / (v1 - v0)) * (h - T - B);
     // rounded plot area, then grid + axes

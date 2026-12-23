@@ -177,25 +177,29 @@ export function fitExtents(extents: { cols: number; rows: number }, cell: number
 }
 
 /**
- * The one scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px
- * (user 2026-12-18): min(view width / layout width, view height / layout height), smaller to fit and larger to fill,
- * with no floor (nothing scrolls).  Rounded down to a thousandth, so a resize by a fraction of a pixel does not change
- * it.  1 for an empty layout or a view not measured yet.
+ * The most Fit to window enlarges a layout (user 2026-12-21, reversing the uncapped 2026-12-18 rule): past it, card
+ * text would dwarf every other page's text.  A larger view keeps the spare room as gutters instead.
+ */
+export const FIT_MAX_SCALE = 1.35;
+
+/**
+ * The one scale that fits `extents` (cells of `cell` px, with a `gap` px border) into a view of `view.w` x `view.h` px:
+ * min(view width / layout width, view height / layout height), smaller to fit with no floor (nothing scrolls), and
+ * larger to fill up to FIT_MAX_SCALE.  Rounded down to a thousandth, so a resize by a fraction of a pixel does not
+ * change it.  1 for an empty layout or a view not measured yet.
  */
 export function fitScale(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number): number {
   if (extents.cols <= 0 || extents.rows <= 0 || view.w <= 0 || view.h <= 0 || cell <= 0) return 1;
-  const s = Math.min(view.w / (extents.cols * cell + gap), view.h / (extents.rows * cell + gap));
+  const s = Math.min(view.w / (extents.cols * cell + gap), view.h / (extents.rows * cell + gap), FIT_MAX_SCALE);
   return Math.max(0.001, Math.floor(s * 1000) / 1000);
 }
 
 /**
- * Where the scaled layout starts so it is centered in the view: the spare room before it, in layout px (before the
- * scale), split evenly on both sides.  The side the scale is bound by has (almost) no spare room.
+ * Where the scaled layout starts: the spare room before it, in layout px (before the scale).  Centered across (the
+ * spare width split evenly into two gutters) and top-aligned (the spare height stays under the layout), so every tab
+ * starts at the top of the area.  The side the scale is bound by has (almost) no spare room.
  */
 export function fitOffset(extents: { cols: number; rows: number }, view: { w: number; h: number }, cell: number, gap: number, scale: number): { x: number; y: number } {
   if (!(scale > 0) || view.w <= 0 || view.h <= 0) return { x: 0, y: 0 };
-  return {
-    x: Math.max(0, (view.w / scale - (extents.cols * cell + gap)) / 2),
-    y: Math.max(0, (view.h / scale - (extents.rows * cell + gap)) / 2),
-  };
+  return { x: Math.max(0, (view.w / scale - (extents.cols * cell + gap)) / 2), y: 0 };
 }

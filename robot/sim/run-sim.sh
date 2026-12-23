@@ -5,12 +5,13 @@
 #          [--motor-catalog <file>]
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
-#          [--headless] [--speed max|<n>] [--physics-flywheel]
+#          [--headless] [--speed max|<n>] [--physics-flywheel] [--low-battery]
 #          [--season <file>|none] [--season-param <name>=<value>]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
-# (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
+# (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist (without
+# it the list is empty).
 # --interop-demo adds synthetic stand-ins for other FTC libraries, mirrored through Kinetic's adapters (com.kinetic.adapt,
 # compiled in): an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay), and an autoTransition
 # ("Driver TeleOp") on "Route Chooser Auto"; without it every default topic stays as it was.
@@ -31,8 +32,11 @@
 # --hubs sets how many hubs the robot has (default 2: "Control Hub" and "Expansion Hub 2"; 3 with --profile mechanisms;
 # 1 is the Control Hub only; 3 and 4 add "Expansion Hub 3" and a long-named fourth hub, for layout checks).
 # --faults turns the Sim/Fault/* toggles on at start (all, or any of brownout, hubUnresponsive, overCurrent,
-# oldFirmware, hubWarning) and repeats the brownout, for UI audits; the toggles and the "Sim/Loop delay ms" number can
-# also be changed from the app.
+# oldFirmware, hubWarning), repeats the brownout, and makes the hubs after the Control Hub report bulk reads OFF, for
+# UI audits (without it every hub reports AUTO); the toggles and the "Sim/Loop delay ms" number can also be changed from
+# the app.
+# The demo battery rests at 12.9 V and sags and drains only while motors run; --low-battery makes it rest at 12.35 V, so
+# the low-battery notice and warnings show.
 # --headless makes every timer read simulated time, so a run with the same --seed gives the same output; --speed max
 # skips the pacing sleep (as fast as the laptop runs), and --speed <n> runs at n times real time (0.1 to 100).
 # --physics-flywheel puts the flywheel on a motor plant whose game pieces take energy from it, on the simulated battery,

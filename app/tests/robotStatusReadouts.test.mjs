@@ -253,6 +253,20 @@ test('coverageLine: hidden with no discovery points; a dash offline; Checking…
   assert.deepEqual(M.coverageLine(M.summarizeCoverage([entry('battery', 'battery', true)]), true), { text: '1 of 1 found', tone: 'ok' });
 });
 
+test('coverageLine before an OpMode has run: not sent yet, without the warning tone', () => {
+  const entries = [entry('gamePiece', 'readouts', false), entry('battery', 'battery', true)];
+  const line = M.coverageLine(M.summarizeCoverage(entries, false), true);
+  assert.equal(line.text, '1 of 2 found, 1 not sent yet');
+  assert.equal(line.tone, 'info');
+});
+
+test('nextStep while not connected: the simulator, an attempt under way, else how to connect', () => {
+  const f = { competition: false, live: false, noLibrary: false, opModeSeen: false, coverage: M.summarizeCoverage([]) };
+  assert.equal(M.nextStep({ ...f, connecting: true, host: '192.168.43.1' }).text, 'Connecting to 192.168.43.1…');
+  assert.equal(M.nextStep({ ...f, connecting: true, host: 'localhost' }).text, 'Start the simulator on this laptop.');
+  assert.equal(M.nextStep({ ...f, host: '192.168.43.1' }).text, M.nextStep(f).text);
+});
+
 test('statusTier: 4×4 shows every row, 4×3 three rows and a two-line step, 3×3 two rows and an icon step', () => {
   // Content sizes at 64 px cells with 10 px gaps, a 36 px title bar, and 12 px padding.
   const content = (w, h) => [w * 64 - 10 - 24, h * 64 - 10 - 36 - 24];
@@ -406,7 +420,8 @@ const connected = (extra = {}) => ({
 test('render Robot status: not connected, every row and the next step at 4×4', () => {
   const html = render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, SIZE_4x4);
   assert.match(html, /Not connected/);
-  assert.match(html, /No OpMode running/);
+  assert.match(html, />Unknown</);
+  assert.doesNotMatch(html, /No OpMode running/);
   assert.match(html, /Join the robot&#x27;s Wi-Fi, then press Connect at the top\./);
   assert.match(html, /<dl class="rstat-rows">/);
   // The rows' scroll region is reachable by keyboard and named.
@@ -624,6 +639,6 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   assert.match(empty, /these rows yet: Heading, Position, Tags seen, Game piece, and Target in view\./);
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
-  // A topic the user chose that the robot does not publish: a warning word with its glyph.
-  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /tone-warn[^>]*><span class="rdout-glyph" aria-hidden="true">!\u00a0<\/span><span class="rdout-text">Isn&#x27;t published/);
+  // A topic the user chose that the robot does not send: a muted dash, with the reason as a tooltip and for screen readers.
+  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /rdout-value tone-off[^>]*><span class="rdout-text" aria-hidden="true">–<\/span><span class="sr-only">(No Lift from the robot yet|Lift: appears when an OpMode runs)/);
 });

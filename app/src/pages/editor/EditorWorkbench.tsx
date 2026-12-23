@@ -473,7 +473,7 @@ function Workbench({ root }: { root: string }) {
                     className={`btn ghost small icon-only ${showHidden ? 'on' : ''}`}
                     aria-pressed={showHidden}
                     onClick={() => setShowHidden(!showHidden)}
-                    title={showHidden ? 'Hide build and tool folders' : 'Show build and tool folders (.git, .gradle, build)'}
+                    title={showHidden ? 'Hide build folders, tool folders, and Java crash logs' : 'Show build folders, tool folders, and Java crash logs'}
                     aria-label="Show build and tool folders"
                   >
                     <Icon name="eye" size={14} />
@@ -750,9 +750,10 @@ function Welcome({ onQuick }: { onQuick(): void }) {
       [KEYS.search, 'Search the project'],
       [KEYS.check, 'Check: compile and list errors'],
       [KEYS.build, 'Build the app'],
-      ['Tab', 'Accept a suggestion'],
+      ['Tab', 'Accept a suggestion, or indent'],
       // Tab indents inside the editor, so the way out must be told (WCAG 2.1.2).
-      ['Escape, then Tab', `Leave the editor (${KEYS.tabFocus}: Tab moves the focus)`],
+      ['Escape', 'Then Tab leaves the editor'],
+      [KEYS.tabFocus, 'Switch Tab between indenting and moving the focus'],
       [KEYS.definition, 'Go to a definition'],
       [KEYS.comment, 'Comment or uncomment lines'],
     ] as [string, string][]

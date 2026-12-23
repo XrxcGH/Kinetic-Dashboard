@@ -35,9 +35,10 @@ import { connectionText } from '../robot/deviceLinks';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { opModeStopReason, useOpModeActions } from '../components/OpModeRunner';
-import { useCancelInputs, useCountdown } from '../tuning/useCountdown';
+import { useCancelInputs, useCountdown, type CancelInput } from '../tuning/useCountdown';
 import { RunOverlay } from '../tuning/RunOverlay';
-import { CANCELLED_TEXT, REFUSE_FOCUS, REFUSE_PRACTICE, startFocusOk, type RunViewState } from '../tuning/runModel';
+import { isCancelledText, withEscNote } from '../tuning/escStop';
+import { REFUSE_FOCUS, REFUSE_PRACTICE, isEscKey, startFocusOk, type RunViewState } from '../tuning/runModel';
 import { getRunSettings, useRunSession, useRunSettings } from '../tuning/runSettings';
 import { playCue } from '../tuning/runCues';
 import { PracticeStop } from '../tuning/PracticeStop';
@@ -476,6 +477,12 @@ const TESTER_LINGER_MS = 3000;
 export const TESTER_RUN_FAULT = 'The guard stopped the tester. Read the fault message, then press Clear.';
 export const TESTER_RUN_OFF = 'Stopped: the Device Tester OpMode stopped.';
 
+/** Why a stop input ended a timed run; Esc also ended the tester OpMode. */
+function testerStopReason(i: CancelInput): string {
+  const why = opModeStopReason(i);
+  return i.via === 'key' && isEscKey(i.key) ? withEscNote(why) : why;
+}
+
 /** A stored run length as whole seconds from 1 to 10 (3 for anything that is not a number). */
 export function testerRunSeconds(v: unknown): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : TESTER_RUN_S.initial;
@@ -602,9 +609,9 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
       instruction: 'Step back and watch the mechanism.',
       startKey,
       onFire: begin,
-      onCancel: (reason) => end(reason === CANCELLED_TEXT ? 'cancelled' : 'refused', reason),
+      onCancel: (reason) => end(isCancelledText(reason) ? 'cancelled' : 'refused', reason),
       // a stop pressed at 0, before the run's own listeners are installed, still stops it
-      onInputAfterFire: (i) => end('stopped', opModeStopReason(i)),
+      onInputAfterFire: (i) => end('stopped', testerStopReason(i)),
     });
   };
   const dismiss = () => {
@@ -617,7 +624,7 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
 
   const phase = run?.phase;
   // every stop input while it runs (the countdown's own are useCountdown's)
-  useCancelInputs(phase === 'running', (i) => end('stopped', opModeStopReason(i)));
+  useCancelInputs(phase === 'running', (i) => end('stopped', testerStopReason(i)));
   // the run view's clock
   useEffect(() => {
     if (phase !== 'running') return;
@@ -1661,7 +1668,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
       <div className="sp-col" style={{ gap: 14 }}>
         <div className="row" style={{ gap: 10 }}>
           <span aria-live="polite">
-            {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">■ Off</span>}
+            {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">{state ? '■ Off' : '? Unknown'}</span>}
           </span>
           <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
             {active

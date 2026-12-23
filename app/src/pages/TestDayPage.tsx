@@ -12,6 +12,7 @@ import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, typ
 import { useCheckInput } from './testday/useCheckInput';
 import { useRobot } from '../robot/store';
 import { batteryTopic, useBatteryVolts } from '../robot/selectors';
+import { unknownOpModeText, useLastOpMode } from '../robot/lastOpMode';
 import { toNumber } from '../robot/history';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
@@ -314,7 +315,7 @@ export default function TestDayPage() {
       const rawVolts = st.values[batteryTopic(st.topics)];
       const volts = typeof rawVolts === 'number' || typeof rawVolts === 'string' ? toNumber(rawVolts) : NaN;
       const head = [
-        st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : 'OpMode: none',
+        st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : st.opModeState ? 'OpMode: none' : `OpMode: ${unknownOpModeText(useLastOpMode.getState().last)}`,
         Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
       const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(No telemetry: connect to the robot and run the OpMode)'])].join('\n');

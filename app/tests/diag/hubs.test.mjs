@@ -64,6 +64,25 @@ test('battery levels keep their thresholds after the move to powerLimits.ts (sta
   assert.equal(batteryLevel(12.6), 'good');
 });
 
+test('hub input and its minimum print two decimals, like the status bar (12.58 V, never 12.6 V beside Getting low)', async () => {
+  const { formatVolts } = await import('../../src/robot/format.ts');
+  assert.equal(formatVolts(12.58), '12.58 V');
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../../src/widgets/special/HubHealthWidget.tsx', import.meta.url), 'utf8');
+  assert.equal((src.match(/prop="inputV" value=\{r\.inputV\} format=\{formatVolts\}/g) ?? []).length, 2, 'the table and the compact list');
+  assert.match(src, /Min \{formatVolts\(r\.minInputV\)\} since INIT/);
+  assert.match(src, /The FTC community guide \(gm0\) recommends AUTO\./, 'gm0 is named (audit L23)');
+});
+
+test('hub verdict words are the app battery words (BATTERY_TEXT)', async () => {
+  const { BATTERY_TEXT } = await import('../../src/robot/powerLimits.ts');
+  assert.equal(hubVerdict(row({ inputV: 12.8 }), false).text, BATTERY_TEXT.good.word);
+  assert.equal(hubVerdict(row({ inputV: 12.3 }), false).text, BATTERY_TEXT.warn.word);
+  assert.equal(hubVerdict(row({ inputV: 11.3 }), false).text, BATTERY_TEXT.low.word);
+  assert.equal(hubVerdict(row({ inputV: 11.3 }), true).text, BATTERY_TEXT.load.word);
+  assert.equal(hubVerdict(row({ inputV: 12.58 }), false).id, 'gettingLow', 'hub verdicts stay raw (no hysteresis)');
+});
+
 test('Robot health settings: defaults, clamping, and junk', () => {
   assert.deepEqual(normalizeDiagSettings(undefined), DIAG_SETTING_DEFAULTS);
   assert.deepEqual(DIAG_SETTING_DEFAULTS, { motorWarnAmps: 8, testerLimitAmps: 8, autoHubSampling: true });

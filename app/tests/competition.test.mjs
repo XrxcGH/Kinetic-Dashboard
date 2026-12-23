@@ -184,6 +184,7 @@ before(async () => {
         `export { useRobot, robotRequestsBlocked } from ${src('src/robot/store.ts')};`,
         `export * from ${src('src/robot/competition.ts')};`,
         `export { toasts } from ${src('src/components/toast')};`,
+        `export { asked, answer } from ${src('src/components/Modal')};`,
       ].join('\n'),
       resolveDir: APP,
       loader: 'ts',
@@ -206,6 +207,12 @@ before(async () => {
           b.onResolve({ filter: /components[\\/]toast(\.tsx)?$/ }, () => ({ path: 'toast', namespace: 'stub' }));
           b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
             contents: 'export const toasts = []; export function notify(text, kind) { toasts.push({ text, kind }); return toasts.length; } export function notifyError() {}',
+            loader: 'js',
+          }));
+          // The confirm dialog is React UI too: it answers what the test set.
+          b.onResolve({ filter: /components[\\/]Modal(\.tsx)?$/ }, () => ({ path: 'modal', namespace: 'stub-modal' }));
+          b.onLoad({ filter: /.*/, namespace: 'stub-modal' }, () => ({
+            contents: 'export const asked = []; export const answer = { ok: true }; export async function askConfirm(q) { asked.push(q); return answer.ok; }',
             loader: 'js',
           }));
         },
@@ -354,6 +361,40 @@ test('store: a replay works with the setting on and ignores a recorded announcem
   M.useRobot.getState().exitReplay();
   assert.equal(sockets.length, 0, 'leaving the replay does not connect');
   assert.equal(M.useRobot.getState().status, 'disconnected');
+});
+
+test('turnOnCompetitionMode: not connected, it turns the setting on without a question and says the robot was not told', async () => {
+  const M = fresh();
+  await M.turnOnCompetitionMode();
+  assert.equal(M.asked.length, 0);
+  assert.equal(M.useRobot.getState().competitionLocal, true);
+  assert.deepEqual(M.toasts, [{ text: COMPETITION_NOT_TOLD, kind: 'info' }]);
+});
+
+test('turnOnCompetitionMode: connected, it asks first; Cancel changes nothing, and a robot that refuses is said', async () => {
+  const M = fresh();
+  M.useRobot.getState().connect();
+  sockets[0].open();
+  sockets[0].receive(hello(true));
+  M.toasts.length = 0;
+  const told = [];
+  M.useRobot.setState({
+    request: async (m) => {
+      told.push(m);
+      return { ok: false };
+    },
+  });
+  M.answer.ok = false;
+  await M.turnOnCompetitionMode();
+  assert.equal(M.asked.length, 1);
+  assert.equal(M.useRobot.getState().competitionLocal, false, 'Cancel');
+  assert.equal(told.length, 0);
+  M.answer.ok = true;
+  await M.turnOnCompetitionMode();
+  assert.deepEqual(told, [{ t: 'competition', enabled: true }]);
+  assert.equal(M.useRobot.getState().competitionLocal, true, 'on in the app even when the robot refused');
+  assert.equal(M.toasts.at(-1).kind, 'warn');
+  assert.match(M.toasts.at(-1).text, /^The robot did not confirm\./);
 });
 
 // ------------------------------------------------------------------------------------------------ part 3: the gate sites

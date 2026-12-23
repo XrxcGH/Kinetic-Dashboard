@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import {
   ERROR_SERIES,
   MEGATAG_STALE_MS,
+  SAME_SPOT_IN,
   cameraPoseStale,
+  combinedMapLabel,
   isZeroPose,
   megaTagEmptyState,
   megaTagTopics,
@@ -300,6 +302,16 @@ test('map labels: next to their markers, inside the map, never over another labe
   assert.ok(edge.left + 40 <= 398);
   // no room at all: left out
   assert.deepEqual(placeMapLabels([{ x: 10, y: 10, w: 500, prefer: 0 }], 40), [null]);
+});
+
+test('map labels: poses all within 1 in share one label (1.9.13, L55)', () => {
+  assert.equal(SAME_SPOT_IN, 1);
+  const together = [[72, 72, 0], [72.4, 72.3, 0.1], [71.8, 72.5, 0], [72.2, 71.9, 0]];
+  assert.equal(combinedMapLabel(together), '4 poses within 1 in');
+  assert.equal(combinedMapLabel([[0, 0, 0], [0.6, 0.8, 0]]), '2 poses within 1 in', 'exactly 1 in apart still counts');
+  assert.equal(combinedMapLabel([[0, 0, 0], [0.5, 0, 0], [1.2, 0, 0]]), null, 'one pair 1.2 in apart: each its own label');
+  assert.equal(combinedMapLabel([[0, 0, 0]]), null, 'one pose keeps its own label');
+  assert.equal(combinedMapLabel([]), null);
 });
 
 // ------------------------------------------------------------------------------------------------ empty state

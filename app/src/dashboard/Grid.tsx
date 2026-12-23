@@ -3,8 +3,9 @@
 //
 // Fit to window (the 'fitToWindow' app setting, on by default; user 2026-12-18): every layout (the default tabs, and
 // layouts from the robot or a file) is drawn at one scale, text included, that fills the dashboard area without
-// scrolling: min(area width / layout width, area height / layout height), larger to fill and smaller to fit, with no
-// floor, centered (layoutGeometry.fitScale and fitOffset).  One scale for every tab (the widest and the tallest tab
+// scrolling: min(area width / layout width, area height / layout height), smaller to fit with no floor, and larger to
+// fill up to FIT_MAX_SCALE (1.35; user 2026-12-21), centered across with the spare width as two gutters and
+// top-aligned (layoutGeometry.fitScale and fitOffset).  One scale for every tab (the widest and the tallest tab
 // count, layoutGeometry.layoutExtents; a layout smaller than FIT_MIN_EXTENTS counts as that size), so a card keeps its
 // size and place from tab to tab.  Nothing is rearranged, and the side panel lies over the right of the grid instead of
 // narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the columns left of it (the
@@ -299,13 +300,13 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     };
   }, []);
 
-  // Fit to window: one scale for the whole layout, centered in the area (see the top of this file).  An empty layout is
-  // not scaled (its "This tab is empty" card stays at its own size).
+  // Fit to window: one scale for the whole layout, centered across and top-aligned in the area (see the top of this
+  // file).  An empty layout is not scaled (its "This tab is empty" card stays at its own size).
   const usedExtents = useMemo(() => layoutExtents(wholeLayout), [wholeLayout]);
   const extents = useMemo(() => fitExtents(usedExtents, cell), [usedExtents, cell]);
   const scaled = fitOn && view.w > 0 && view.h > 0 && usedExtents.cols > 0;
   const scale = scaled ? fitScale(extents, view, cell, GAP) : 1;
-  /** The spare room before the scaled layout (layout px), so it is centered; 0 x 0 when not scaled. */
+  /** The spare room left of the scaled layout (layout px), so it is centered across; 0 x 0 when not scaled. */
   const offset = scaled ? fitOffset(extents, view, cell, GAP, scale) : { x: 0, y: 0 };
 
   // The columns and rows on screen at this scale (where new cards go): right of the centered layout, the spare room

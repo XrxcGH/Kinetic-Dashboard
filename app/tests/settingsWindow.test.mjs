@@ -111,14 +111,15 @@ test('Developer: an Open developer tools card that calls native.window.toggleDev
   assert.match(card, /disabled=\{!isElectron\}/);
 });
 
-test('Shortcuts: the Everywhere group comes before the Dashboard rows and lists the title bar keys', () => {
-  const everywhere = shortcuts.slice(shortcuts.indexOf('const EVERYWHERE'), shortcuts.indexOf('const DASHBOARD'));
+test('Shortcuts: the Everywhere group comes first, then Dashboard and Other pages, and it lists the title bar keys', () => {
+  const everywhere = shortcuts.slice(shortcuts.indexOf('const EVERYWHERE'), shortcuts.indexOf('const OTHER_PAGES'));
   for (const k of ["'Alt / F10'", "'Alt+F'", "'Alt+E'", "'Alt+V'", "'Alt+R'", "'Alt+H'", "'Esc'", "'Ctrl+,'", "'F1'", "'F11'", "'Ctrl+='", "'Ctrl+-'", "'Ctrl+0'"]) {
     assert.ok(everywhere.includes(k), `Everywhere lists ${k}`);
   }
   assertOrder(fnBody(shortcuts, 'ShortcutsTab'), ['title="Everywhere"', 'title="Dashboard"'], 'shortcut groups');
-  assert.match(shortcuts, /sub="On the Dashboard, unless noted\."/);
-  assert.match(shortcuts, /\.\.\.SHORTCUTS/);
+  assertOrder(fnBody(shortcuts, 'ShortcutsTab'), ['title="Dashboard" rows={SHORTCUTS}', 'title="Other pages" rows={OTHER_PAGES}'], 'shortcut groups');
+  assert.match(shortcuts, /sub="Grouped by where they work\."/);
+  assert.doesNotMatch(shortcuts, /settings-table-box/, 'the list is not cut at a fixed height');
 });
 
 test('every native.window method these tabs call is in the IPC contract', () => {

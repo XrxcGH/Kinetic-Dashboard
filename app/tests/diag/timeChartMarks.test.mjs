@@ -124,7 +124,18 @@ before(async () => {
   // 10 s of a sine-ish series ending at robot time 100 s
   M.clearHistory();
   for (let i = 0; i <= 200; i++) M.pushSample('X/value', 90 + i * 0.05, 10 + 8 * Math.sin(i / 9));
+  // the same 2 to 18 range, but level at 6.5 near both ends, so a guide label has a free end (labels never cover data)
+  for (let i = 0; i <= 200; i++) M.pushSample('X/calm', 90 + i * 0.05, calm(i));
 });
+
+/** 6.5 until sample 70 and after 130; between, down to 2 at 85, up to 18 at 115, and back. */
+function calm(i) {
+  if (i <= 70 || i >= 130) return 6.5;
+  if (i <= 85) return 6.5 - (4.5 * (i - 70)) / 15;
+  if (i <= 115) return 2 + (16 * (i - 85)) / 30;
+  return 18 - (11.5 * (i - 115)) / 15;
+}
+const CALM = [{ topic: 'X/calm' }];
 
 after(() => {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
@@ -158,21 +169,21 @@ test('defaults draw exactly as with empty overlay lists, with no overlay drawing
 });
 
 test('guides: a dashed line and its label; an out-of-range guide is skipped unless it widens the range', () => {
-  const log = draw({ guides: [{ value: 12, label: '12: a guide' }, { value: 250, label: '250: far away' }] });
+  const log = draw({ series: CALM, guides: [{ value: 12, label: '12: a guide' }, { value: 250, label: '250: far away' }] });
   assert.ok(dashes(log).includes('[5,4]'));
   assert.ok(texts(log).includes('12: a guide'));
   assert.ok(!texts(log).includes('250: far away'), 'outside the data range and not expanding');
-  const wide = draw({ guides: [{ value: 250, label: '250: far away', expand: true }] });
+  const wide = draw({ series: CALM, guides: [{ value: 250, label: '250: far away', expand: true }] });
   assert.ok(texts(wide).includes('250: far away'));
   assert.ok(texts(wide).some((t) => Number(t) >= 200), 'the y axis now reaches 250');
 });
 
 test('guide labels never overlap: the higher priority keeps its place', () => {
-  const log = draw({ guides: [{ value: 10, label: 'low priority', priority: 0 }, { value: 10.2, label: 'high priority', priority: 5 }] });
+  const log = draw({ series: CALM, guides: [{ value: 10, label: 'low priority', priority: 0 }, { value: 10.2, label: 'high priority', priority: 5 }] });
   const t = texts(log);
   assert.ok(t.includes('high priority'));
   assert.ok(!t.includes('low priority'));
-  const apart = draw({ guides: [{ value: 3, label: 'low one' }, { value: 17, label: 'high one' }] });
+  const apart = draw({ series: CALM, guides: [{ value: 3, label: 'low one' }, { value: 17, label: 'high one' }] });
   assert.ok(texts(apart).includes('low one') && texts(apart).includes('high one'));
 });
 
@@ -199,19 +210,25 @@ test('xMarks: ticks and spans in robot seconds, an open span runs to the right e
   assert.ok(!t.includes('Too old'), 'a mark outside the window is not drawn');
 });
 
+test('a guide label over busy data at both ends is left out; the dashed line stays (1.9.13, L65)', () => {
+  const log = draw({ guides: [{ value: 12, label: '12: a guide' }] });
+  assert.ok(!texts(log).includes('12: a guide'), 'the sine crosses both ends');
+  assert.ok(dashes(log).includes('[5,4]'));
+});
+
 test('a guide label keeps clear of a mark label: it moves to the left end, or is left out', () => {
   // the data reaches about 18, so a guide at 17.5 sits near the top, where the mark labels go
   const guide = { value: 17.5, label: 'near the top' };
   const mark = { t: 99, to: null, label: 'Link lost' };
   const boxes = (log) => log.filter((c) => c[0] === 'fillText').map((c) => [c[1], c[2]]);
-  const alone = boxes(draw({ guides: [guide] })).find((b) => b[0] === 'near the top');
-  const both = boxes(draw({ guides: [guide], xMarks: [mark] }));
+  const alone = boxes(draw({ series: CALM, guides: [guide] })).find((b) => b[0] === 'near the top');
+  const both = boxes(draw({ series: CALM, guides: [guide], xMarks: [mark] }));
   const moved = both.find((b) => b[0] === 'near the top');
   assert.ok(both.some((b) => b[0] === 'Link lost'), 'the mark label is drawn');
   assert.ok(moved, 'the guide label is still drawn');
   assert.ok(moved[1] < alone[1] - 100, 'at the left end instead of the right');
   // marks across the whole top: the guide label has no room and is left out
-  const wide = draw({ guides: [guide], xMarks: [{ t: 90.2, to: 94.8, label: 'A long first mark label here' }, { t: 95.2, to: null, label: 'A long second mark label' }] });
+  const wide = draw({ series: CALM, guides: [guide], xMarks: [{ t: 90.2, to: 94.8, label: 'A long first mark label here' }, { t: 95.2, to: null, label: 'A long second mark label' }] });
   assert.ok(!texts(wide).includes('near the top'));
 });
 

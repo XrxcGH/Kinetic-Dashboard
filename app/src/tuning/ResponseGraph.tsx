@@ -392,7 +392,7 @@ function useFeedforwardOverlay(
         </button>
       ) : (
         <span className="hint" title="The robot sends no applied volts for this mechanism (role appliedVolts), so the fit has nothing to work from">
-          Suggest kV and kA needs the applied volts.
+          Applied volts are needed to suggest kV and kA.
         </span>
       )}
     </div>

@@ -311,7 +311,7 @@
 .ds-clock.live {
   color: var(--text);
 }
-/* Idle: the dashes are a placeholder, not a reading, so they are light instead of heavy bars. */
+/* Idle: 0:00 is a placeholder, not a reading, so it is muted and lighter. */
 .ds-clock:not(.live) {
   font-weight: 500;
 }
@@ -481,24 +481,12 @@
   box-shadow: none;
   transition-duration: 60ms;
 }
-/* Disabled: explicit colors, not opacity, so the sub-label stays AA (4.5:1) in both themes: --text-2 on the panel with
-   30% of the button's own color. */
-.btn.ds-btn.primary {
-  --ds-btn-c: var(--btn-primary-bg);
-}
-.btn.ds-btn.go {
-  --ds-btn-c: var(--go-btn);
-}
-.btn.ds-btn.warn {
-  --ds-btn-c: var(--warn-btn);
-}
-.btn.ds-btn.stop {
-  --ds-btn-c: var(--stop-btn);
-}
+/* Disabled (INIT and START; STOP never is): one neutral look, with explicit colors, not opacity, so the labels stay AA
+   (4.5:1) in both themes. */
 .btn.ds-btn:disabled {
   opacity: 1;
-  background: color-mix(in srgb, var(--ds-btn-c, var(--panel-2)) 30%, var(--panel));
-  border-color: color-mix(in srgb, var(--ds-btn-c, var(--border)) 30%, var(--panel));
+  background: var(--panel-2);
+  border-color: var(--border);
   color: var(--text-2);
   cursor: not-allowed;
   box-shadow: none;

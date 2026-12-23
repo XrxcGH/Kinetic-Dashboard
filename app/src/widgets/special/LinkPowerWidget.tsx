@@ -6,6 +6,8 @@
 //   Readouts: the round trip's median and worst in the window, missed pongs, lost links, and values messages per second.
 //   A Vision link row (frames per second, latency, and capture age, by role) shows only while a camera publishes them.
 // The always-visible caption says what the link is: the laptop's link to Kinetic, NOT the Driver Station link.
+// A short widget (under LINK_SMALL_BELOW_PX of body height) shows one plot and the one-line summary, so it never scrolls
+// or squeezes two plots to a few pixels each (linkPlotsFor).
 // LinkChart is the Hardware page's Link and power card body and this widget's body.  It sends nothing to the robot
 // (competition mode, R704): it reads the link record, robot/history.ts, and topics the robot already publishes (hub
 // inputs appear while a Hubs card or Hub health widget asks for hub readings).
@@ -82,6 +84,15 @@ export function latencyText(ms: number | null): string {
 export function clockHMS(ms: number): string {
   const d = new Date(ms);
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/** A Link and power widget body shorter than this (px) shows one plot: the round trip, or in a replay the power. */
+export const LINK_SMALL_BELOW_PX = 220;
+
+/** The plots a widget body `height` px tall shows (0: not measured yet, so both). */
+export function linkPlotsFor(height: number, replay: boolean): ('link' | 'power')[] {
+  if (height > 0 && height < LINK_SMALL_BELOW_PX) return [replay ? 'power' : 'link'];
+  return ['link', 'power'];
 }
 
 /** The readouts as one plain sentence (the compact widget, and the screen-reader summary of both plots). */
@@ -231,6 +242,9 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
   const summary = linkStats.summary(now, windowSec * 1000);
   const hasLink = linkStats.latencies().length > 0 || linkStats.outages().length > 0;
   const marks = linkXMarks(linkStats);
+  const [boxRef, box] = useBoxSize<HTMLDivElement>();
+  const plots = compact ? linkPlotsFor(box.height, replay) : linkPlotsFor(0, replay);
+  const small = plots.length === 1;
   const connected = status === 'connected' && !replay;
   const live = connected || replay;
 
@@ -286,8 +300,8 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
 
   const lost = summary.lostSince && !connected && !replay;
   return (
-    // A small widget scrolls rather than squeezing a plot below a readable height (nothing is ever cut off).
-    <div className={compact ? 'sp-col sp-fill' : 'sp-col'} style={{ gap: compact ? 6 : 10, minWidth: 0, ...(compact ? { overflowY: 'auto', overflowX: 'hidden' } : null) }}>
+    // A short widget shows one plot (linkPlotsFor); the scroll is only a last resort, so nothing is ever cut off.
+    <div ref={compact ? boxRef : undefined} className={compact ? 'sp-col sp-fill' : 'sp-col'} style={{ gap: compact ? 6 : 10, minWidth: 0, ...(compact ? { overflowY: 'auto', overflowX: 'hidden' } : null) }}>
       {caption}
       {lost && (
         <div className="sp-warn err" role="status">
@@ -295,12 +309,16 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
           <span>Link lost at {clockHMS(summary.lostSince!.wall)}. Kinetic keeps trying to reconnect.</span>
         </div>
       )}
-      <Plot title="Round trip (ms)" grow={compact} height={130}>
-        {linkPlot}
-      </Plot>
-      <Plot title="Battery and hub input (V)" grow={compact} height={130}>
-        {powerPlot}
-      </Plot>
+      {plots.includes('link') && (
+        <Plot title="Round trip (ms)" grow={compact} height={130}>
+          {linkPlot}
+        </Plot>
+      )}
+      {plots.includes('power') && (
+        <Plot title="Battery and hub input (V)" grow={compact} height={130}>
+          {powerPlot}
+        </Plot>
+      )}
       {!compact && <Legend series={power} />}
       {compact ? (
         <p className="hint" style={{ margin: 0, fontSize: 12, lineHeight: 1.35 }}>
@@ -325,7 +343,7 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
           </div>
         )
       )}
-      {vision.length > 0 && <VisionRow readings={vision} />}
+      {vision.length > 0 && !small && <VisionRow readings={vision} />}
     </div>
   );
 }

@@ -10,8 +10,17 @@ export const BATTERY_WARN = 12.6;
 
 export type BatteryLevel = 'low' | 'warn' | 'good';
 
-export function batteryLevel(volts: number): BatteryLevel {
-  return volts < BATTERY_LOW ? 'low' : volts < BATTERY_WARN ? 'warn' : 'good';
+/**
+ * The battery level of a reading.  With `prev` (the level shown last) a level gets worse at once but better only once
+ * the reading clears the limit it crossed by BATTERY_HYSTERESIS_V, so a battery wandering around a limit does not flip
+ * the badge back and forth.  `limits` are a card's own Low and Getting low limits (absent: BATTERY_LIMITS).
+ */
+export function batteryLevel(volts: number, prev?: BatteryLevel | null, limits: BatteryLimits = BATTERY_LIMITS): BatteryLevel {
+  const raw: BatteryLevel = volts < limits.errBelow ? 'low' : volts < limits.warnBelow ? 'warn' : 'good';
+  if (!prev || LEVEL_RANK[raw] <= LEVEL_RANK[prev]) return raw;
+  const clears = (limit: number) => volts >= limit + BATTERY_HYSTERESIS_V - 1e-9;
+  if (prev === 'low' && !clears(limits.errBelow)) return 'low';
+  return clears(limits.warnBelow) ? 'good' : 'warn';
 }
 
 /** A hub input at or below this many volts while code runs is a brownout sign (REV Control Hub troubleshooting). */
@@ -31,6 +40,75 @@ export const MOTOR_BAR_MAX_A = 10;
 export const HUB_FIRMWARE_FLOOR = '1.8.2';
 /** A hub reading at or below this many volts means no battery (USB power only), not a brownout (as PowerGuard). */
 export const NO_BATTERY_V = 0.5;
+
+// ------------------------------------------------------------------------------------------------ battery rule set
+
+/** A level gets better only once the reading is this many volts past the limit it crossed (batteryLevel). */
+export const BATTERY_HYSTERESIS_V = 0.05;
+
+/** A battery card's limits: Getting low below warnBelow, Low below errBelow. */
+export interface BatteryLimits {
+  warnBelow: number;
+  errBelow: number;
+}
+
+/** The app's battery limits (BATTERY_WARN and BATTERY_LOW). */
+export const BATTERY_LIMITS: Readonly<BatteryLimits> = { warnBelow: BATTERY_WARN, errBelow: BATTERY_LOW };
+
+const LEVEL_RANK: Record<BatteryLevel, number> = { low: 0, warn: 1, good: 2 };
+
+/**
+ * What a battery badge shows: the level at rest, or, while an OpMode is in INIT or running (the battery sags under
+ * load, so the resting limits do not apply), 'load' (neutral) and 'brownout' at or below BROWNOUT_V.
+ */
+export type BatteryStatus = BatteryLevel | 'load' | 'brownout';
+
+/** One wording for every battery badge, card, and check (Q2d): icon, word, and badge tone. */
+export const BATTERY_TEXT: Readonly<Record<BatteryStatus, { icon: string; word: string; tone: 'ok' | 'warn' | 'err' | 'off' }>> = {
+  good: { icon: '✓', word: 'Good', tone: 'ok' },
+  warn: { icon: '!', word: 'Getting low', tone: 'warn' },
+  low: { icon: '✕', word: 'Low: charge it', tone: 'err' },
+  load: { icon: '•', word: 'Under load', tone: 'off' },
+  brownout: { icon: '✕', word: 'Possible brownout', tone: 'err' },
+};
+
+/**
+ * The badge status: `level` at rest; while an OpMode runs, 'load', or 'brownout' at or below BROWNOUT_V (or a card's
+ * own Low limit, when that is lower).
+ */
+export function batteryStatus(volts: number, opRunning: boolean, level: BatteryLevel, limits: BatteryLimits = BATTERY_LIMITS): BatteryStatus {
+  if (!opRunning) return level;
+  return volts <= Math.min(BROWNOUT_V, limits.errBelow) ? 'brownout' : 'load';
+}
+
+/**
+ * Keeps the last level of one battery reading for batteryLevel's hysteresis.  `level(volts)` moves it on; `peek()`
+ * is the last level without a new reading (null before the first, and after `reset()`).
+ */
+export interface BatteryLevelTracker {
+  level(volts: number): BatteryLevel;
+  peek(): BatteryLevel | null;
+  reset(): void;
+}
+
+export function batteryLevelTracker(limits: BatteryLimits = BATTERY_LIMITS): BatteryLevelTracker {
+  let last: BatteryLevel | null = null;
+  return {
+    level(volts) {
+      last = batteryLevel(volts, last, limits);
+      return last;
+    },
+    peek: () => last,
+    reset() {
+      last = null;
+    },
+  };
+}
+
+/** true when `limits` are the app's own (a card with them shares the app's one battery level). */
+export function isDefaultBatteryLimits(limits: BatteryLimits): boolean {
+  return limits.warnBelow === BATTERY_WARN && limits.errBelow === BATTERY_LOW;
+}
 
 // ------------------------------------------------------------------------------------------------ Robot health settings
 

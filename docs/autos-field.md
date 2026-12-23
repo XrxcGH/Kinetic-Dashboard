@@ -164,6 +164,21 @@ When the robot also sends its true position (`Field/Truth`, from the simulator, 
 
 After an autonomous path test, the readout shows how far the robot ended from where it started. Watch the pose source while you push: when the camera sees tags, the robot turns green (tag fix); when it loses them, it turns amber and the uncertainty ring starts to grow.
 
+## How autos fit together
+
+Three names come up when you run autonomous, and each is a different thing:
+
+| Name | What it is | Where it comes from | Where you choose it |
+|---|---|---|---|
+| **OpMode** | The program the robot runs in the autonomous period. Only an OpMode can be initialized and started. | Your robot code (`@Autonomous`) | **Drive Station**, the OpMode list on this page, or the Driver Station app |
+| **Route** | One of the choices your own code offers for where to drive. | Your robot code, as a [chooser](robot-api.md#get-input-from-the-laptop) (for example `Auto/Route`) | The **Choosers** panel on this page, or the **Auto choices** card |
+| **Auto** | A file you draw in the [Auto Builder](auto-builder.md): paths, named commands, and waits. | The Auto Builder. It is saved in your project, and you can send it to the robot | The **Auto/Routine** chooser, in the same places |
+
+- **An OpMode runs one route or one auto.** An OpMode with its own route chooser runs the routes written in its code. An OpMode built on `KineticAutoOpMode` runs the autos from the Auto Builder. An OpMode with neither always does the same thing.
+- **An auto does not start by itself.** It needs one `KineticAutoOpMode` in your robot code, which can run every auto you draw (see [Run it on the robot](auto-builder.md#run-it-on-the-robot)).
+- **The choosers belong to the OpMode.** They usually appear when it is in INIT, so INIT the OpMode first, then choose the route or auto, check it on the field, and START.
+- **To change a route, change your code and deploy. To change an auto, edit it in the Auto Builder and send it to the robot.**
+
 ## Pick and run an auto
 
 - Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins. Robot code usually offers its choosers when an Autonomous OpMode is in INIT, so until an OpMode runs the card reads **No choosers yet**.

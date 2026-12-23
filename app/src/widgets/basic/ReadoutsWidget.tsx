@@ -17,7 +17,7 @@ import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { formatNumber, formatValue } from '../../lib/format';
 import { listText } from '../../lib/text';
-import { Field, FieldGrid, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, shortName } from './common';
+import { Field, FieldGrid, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, missingHint, missingTitle, shortName, useOpModeSeen } from './common';
 import { levelMark, numberOf, statusLevelOf, type Tone } from './RobotStatusWidget';
 import './robotStatus.css';
 
@@ -278,6 +278,7 @@ export function wrapText(format: ReadoutFormat, text: string): string {
 
 function ReadoutValue({ row }: { row: RowView }) {
   const { state, shown, item } = row;
+  const opModeSeen = useOpModeSeen();
   if (state === 'value' && shown) {
     const tone = shown.tone === 'plain' ? '' : ` tone-${shown.tone}`;
     const full = `${shown.glyph ? shown.glyph + ' ' : ''}${shown.text}${shown.units ? ' ' + shown.units : ''}`;
@@ -298,21 +299,19 @@ function ReadoutValue({ row }: { row: RowView }) {
   }
   const word: Record<Exclude<RowState, 'value'>, [string, string]> = {
     waiting: ['–', `Waiting for ${item.topic}`],
-    missing: ["Isn't published", `${item.topic} isn't published by this robot. Choose another topic in the settings.`],
+    missing: ['–', `${missingTitle(item.topic, opModeSeen, item.label, true)}\n${missingHint(item.topic, opModeSeen)}`],
     looking: ['Looking…', 'Connected. Looking for this value.'],
     unresolved: ['Not sent', 'This robot does not send it yet.'],
     unchosen: ['No topic', 'Choose a topic in the settings of this card.'],
   };
   const [text, tip] = word[state === 'value' ? 'waiting' : state];
   return (
-    <span className={`rdout-value${state === 'missing' ? ' tone-warn' : ' tone-off'}`} title={tip}>
-      {state === 'missing' && (
-        <span className="rdout-glyph" aria-hidden>
-          {STATUS_GLYPH.warn}
-          {NBSP}
-        </span>
-      )}
-      <span className="rdout-text">{text}</span>
+    <span className="rdout-value tone-off" title={tip}>
+      <span className="rdout-text" aria-hidden={state === 'missing' || undefined}>
+        {text}
+      </span>
+      {/* A dash says nothing to a screen reader, so a row without its topic also says why. */}
+      {state === 'missing' && <span className="sr-only">{missingTitle(item.topic, opModeSeen, item.label, true)}</span>}
     </span>
   );
 }

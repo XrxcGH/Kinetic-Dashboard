@@ -12,9 +12,11 @@ import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
 import { activeOpModeName, useRobotLive } from '../../robot/selectors';
 import { useHwMonitor } from '../../robot/hw';
+import { LIVE_READINGS_COST } from './HardwareMonitorWidget';
 import { useDiagFaults } from '../../robot/diagFaults';
 import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubFirmwareStatus, type HubRow } from '../../robot/hubs';
 import { MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
+import { formatVolts } from '../../robot/format';
 import { useDiagSettings } from '../../lib/appSettings';
 import { formatNumber } from '../../lib/format';
 import { useBoxSize } from '../../components/diag/useBoxSize';
@@ -156,7 +158,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
                 <div className="diag-hub-item-vals">
                   <span>
                     <span className="hint">Input </span>
-                    <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
+                    <Reading row={r} prop="inputV" value={r.inputV} format={formatVolts} missing={missing} />
                   </span>
                   <span>
                     <span className="hint">Current </span>
@@ -234,8 +236,8 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
   };
   const inputCell = (r: HubRow) => (
     <div className="diag-stack">
-      <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
-      {r.minInputV != null && <span className="hint">Min {volts(r.minInputV)} since INIT</span>}
+      <Reading row={r} prop="inputV" value={r.inputV} format={formatVolts} missing={missing} />
+      {r.minInputV != null && <span className="hint">Min {formatVolts(r.minInputV)} since INIT</span>}
       <Verdict v={hubVerdict(r, opRunning, brownoutAt(r.name))} />
     </div>
   );
@@ -255,7 +257,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
           {BULK_SET_BY_OPMODE}
         </span>
       ) : r.bulkMode === 'OFF' ? (
-        <span className="badge warn diag-badge" title="Each read costs one hub command. gm0 recommends AUTO.">
+        <span className="badge warn diag-badge" title="Each read costs one hub command. The FTC community guide (gm0) recommends AUTO.">
           <span aria-hidden>!</span> OFF
         </span>
       ) : (
@@ -372,8 +374,9 @@ const MOTOR_CURRENT_MAX_HZ = 5;
 /**
  * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
- * the Hardware page's Live readings run at 5 Hz or slower; otherwise one line says so.  With `page` (the Hardware
- * page itself) the line points to the control at the top of this page instead of naming the page.
+ * the Hardware page's Live readings run at 5 Hz or slower; otherwise a hint says so, with a button that turns them on
+ * at 5 Hz in place and their cost beside it.  With `page` (the Hardware page itself) the hint also points to the
+ * control at the top of the page instead of naming the page.
  */
 export function MotorCurrentTable({
   title,
@@ -387,7 +390,7 @@ export function MotorCurrentTable({
   const live = useRobotLive();
   const replay = useRobot((s) => s.source === 'replay');
   const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
-  const { enabled, hz } = useHwMonitor();
+  const { enabled, hz, busy } = useHwMonitor();
   const { motorWarnAmps } = useDiagSettings();
   const faults = useDiagFaults((s) => s.faults);
   const names = useMemo(() => motorCurrentTopics(devices), [devices]);
@@ -408,15 +411,25 @@ export function MotorCurrentTable({
   const reading = replay || (enabled && hz <= MOTOR_CURRENT_MAX_HZ);
   if (!reading && !any) {
     const fast = enabled && hz > MOTOR_CURRENT_MAX_HZ;
+    // The button turns the Hardware page's Live readings on at 5 Hz right here (also while an OpMode runs); the note
+    // names what they cost.
     return withTitle(
       <div className="sp-note diag-motor-hint">
         <span aria-hidden>ⓘ</span>
-        <span>
-          {fast
-            ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
-            : page
-              ? `Motor current needs Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Turn them on at the top of this page.`
-              : `Turn on the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current.`}
+        <span className="sp-col" style={{ gap: 6, alignItems: 'flex-start' }}>
+          <span>
+            {fast
+              ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
+              : page
+                ? `Motor current needs Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower, here or at the top of this page.`
+                : `Motor current needs the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower.`}
+          </span>
+          <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
+            <button type="button" className="btn small" disabled={busy} onClick={() => void useHwMonitor.getState().set(true, MOTOR_CURRENT_MAX_HZ)}>
+              {fast ? `Slow live readings to ${MOTOR_CURRENT_MAX_HZ} Hz` : `Turn on live readings (${MOTOR_CURRENT_MAX_HZ} Hz)`}
+            </button>
+            <span className="hint">{LIVE_READINGS_COST}</span>
+          </span>
         </span>
       </div>
     );

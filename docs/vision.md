@@ -69,12 +69,12 @@ A camera picture goes from the camera, through the robot, to the laptop over the
 
 ## The Vision page
 
-**Vision** appears in the navigation when the robot has a camera or sends a topic with a vision role (for example `Limelight/tx`). Kinetic remembers that the last robot had them, so the page stays listed while the robot is off. It has a **Tools** card at the top and up to six cards under it, in this order:
+**Vision** is in the side menu (under **Robot**) when the robot has a camera or sends a topic with a vision role (for example `Limelight/tx`), and until a robot has shown that it has neither. Kinetic remembers what the last robot had, so the list stays the same while the robot is off. It has a **Tools** card at the top and up to six cards under it, in this order:
 
 | Card | What it shows | When it appears |
 |---|---|---|
 | **Tools** | One button for each of the [tools](#tools): **Tag map**, **Accuracy test**, **Frame library**, **Color tuner**, **Frame runs**, and **Calibration check** | Always, even with the robot off |
-| **Limelight** | The Limelight's temperature, CPU use, frame rate, and active pipeline; the **Pipelines** list with a **Switch** button; **Live results** (target found, tx, ty, latency, the Limelight's own robot pose, and a table of the AprilTags it sees); **Capture snapshot**; and buttons for the Limelight's web pages and camera stream | The robot has a Limelight (a camera or `Limelight/` topics, or a Limelight 3A in the hardware configuration), and in competition mode too, to say its proxy is off |
+| **Limelight** | The Limelight's temperature, CPU use, frame rate, and active pipeline; the **Pipelines** list with a **Switch** button; **Live results** (target found, tx, ty, latency, the Limelight's own robot pose in the dashboard's field frame, with the pose as sent in its tooltip, and a table of the AprilTags it sees); **Capture snapshot**; and buttons for the Limelight's web pages and camera stream | The robot has a Limelight (a camera or `Limelight/` topics, or a Limelight 3A in the hardware configuration), and in competition mode too, to say its proxy is off |
 | **MegaTag and odometry** | A map of the robot near itself or on the whole field with the MegaTag 1, MegaTag 2, and odometry poses, and a chart of each camera pose's position error against odometry. With no camera pose from the robot, it says why and what sends one (see [MegaTag 1 and MegaTag 2](#megatag-1-and-megatag-2)) | The robot has a Limelight |
 | **Cameras** | Each camera with its caps and live counters, the total data rate and its warning, and the one-viewer advice | The robot lists a camera or sends a vision topic |
 | **Health** | Per camera: capture age, frame rate, dropped frames, and image size, with USB, exposure, and gain hints | The robot lists a camera or sends a vision topic |
@@ -116,6 +116,8 @@ The Limelight can turn the AprilTags it sees into a robot pose on the field, in 
 | Weakness | Its heading is noisier | Wrong when the heading you send is wrong or old |
 
 `KineticAdapters.limelight(limelight, "Limelight", megaTag2)` publishes the pose you choose as `Field/<name>` (role `visionPose`) and the other one as `Field/<name> MT1` or `Field/<name> MT2` (role `visionPoseAlt`), so the **MegaTag and odometry** card can compare them. It also publishes the standard deviations of the pose you chose (`<name>/stdDevs`: x, y, and heading, in inches, inches, and radians), which say how far to trust it. A pose that the Limelight did not compute reads all zero, and Kinetic leaves it out.
+
+When every drawn pose is within 1 inch of the others, the map shows one label for them all (such as **3 poses within 1 in**).
 
 **No MegaTag pose from the robot.** The card needs the camera's pose on the field (role `visionPose`). Robot code that aims from `tx` and `ty` alone sends none, so the card says that the robot sends what the camera sees but no camera pose. The Limelight adapter sends the pose only while the camera sees AprilTags, so a robot that uses it shows the same message until the camera sees a tag. **Show me how** gives the code: the adapter above, or your own pose with `Kinetic.vision(name).robotPose(x, y, heading)` (see [Vision](robot-api.md#vision)).
 

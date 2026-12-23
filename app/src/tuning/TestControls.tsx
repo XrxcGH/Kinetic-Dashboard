@@ -85,6 +85,7 @@ import { playCue } from './runCues';
 import type { StartFn } from './runSequence';
 import { padReal, padStale, pressSimButton, remoteLastAt, useRemote, useRemoteStatus } from './useGamepadRemote';
 import { createPauseClock, promptKeys, promptLine, promptPauses, robotRulesOn, runParamsFor, soloPrompt, soloRunLevel } from './soloRun';
+import { withEscNote } from './escStop';
 import { useCountdown, type CancelInput } from './useCountdown';
 import { RunOverlay } from './RunOverlay';
 import { RunOptions } from './RunOptions';
@@ -260,6 +261,8 @@ export function TestControls({
   capRef.current = cap;
   const endedRef = useRef(false);
   const lastKey = useRef<string | null>(null);
+  /** The run view's words for a run stopped with Esc, made at the key press (tuning/escStop.ts). */
+  const escText = useRef(STOP_REASON_ESC);
   const startBtn = useRef<HTMLButtonElement>(null);
   const passTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -321,7 +324,9 @@ export function TestControls({
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.repeat && capStartKey && e.key === capStartKey) return; // the held Enter that started a Read run
-      if (isRunStopKey(e, capKind, !!capLive)) stop(isEscKey(e.key) ? STOP_REASON_ESC : STOP_REASON_KEY);
+      if (!isRunStopKey(e, capKind, !!capLive)) return;
+      if (isEscKey(e.key)) escText.current = withEscNote(STOP_REASON_ESC);
+      stop(isEscKey(e.key) ? STOP_REASON_ESC : STOP_REASON_KEY);
     };
     const onPointer = (e: Event) => {
       const t = e.target as Element | null;
@@ -398,7 +403,7 @@ export function TestControls({
     endedRef.current = true;
     const end: RunEnd = state.phase;
     const why = end === 'done' ? null : end === 'fault' ? (state.fault?.message ?? state.stopReason) : state.stopReason;
-    setEnded({ end, reason: why ?? null });
+    setEnded({ end, reason: end === 'stopped' && why === STOP_REASON_ESC ? escText.current : (why ?? null) });
     const s = getRunSettings();
     playCue(end === 'done' ? 'done' : end === 'fault' ? 'fault' : 'stopped', s);
     latest.current.solo.onEnded?.(end, why ?? null);
@@ -510,6 +515,7 @@ export function TestControls({
   function lateInput(c: Captured, i: CancelInput) {
     const powered = isPoweredKind(c.kind) && !c.liveEdit;
     let why: string | null = null;
+    if (i.via === 'key' && isEscKey(i.key)) escText.current = withEscNote(STOP_REASON_ESC);
     if (i.via === 'key') why = isEscKey(i.key) ? STOP_REASON_ESC : powered ? STOP_REASON_KEY : null;
     else if (i.via === 'click') why = i.onStop ? STOP_REASON_BUTTON : powered ? STOP_REASON_CLICK : null;
     else if (i.via === 'blur') why = STOP_REASON_BLUR;

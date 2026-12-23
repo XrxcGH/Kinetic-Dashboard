@@ -38,16 +38,22 @@ import {
 } from '../../components/OpModeRunner';
 import { useCancelInputs, useCountdown } from '../../tuning/useCountdown';
 import { RunOverlay } from '../../tuning/RunOverlay';
-import { CANCELLED_TEXT, REFUSE_FOCUS, startFocusOk, type RunViewState } from '../../tuning/runModel';
+import { CANCELLED_TEXT, REFUSE_FOCUS, STOP_REASON_BLUR, STOP_REASON_HIDDEN, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import { getRunSettings, practicedThisSession, useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { playCue } from '../../tuning/runCues';
 import { PracticeStop } from '../../tuning/PracticeStop';
 import { autoPeriodOver, periodOverText, timedAutoState } from './timedAutoStart';
+import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../../robot/autoStop';
+import { sendStop as sendAppStop } from '../../robot/stopOpMode';
 
 type Phase = 'counting' | 'starting' | 'running' | 'ended';
 
 interface AutoRun {
+  /** Which run it is: a late answer or a retry of an older run never touches this one. */
+  id: number;
   name: string;
+  /** Its opModeState.ts, once the robot reports it RUNNING. */
+  ts?: number;
   /** The Autonomous period at the start, in seconds (the forced STOP). */
   autoS: number;
   phase: Phase;
@@ -124,24 +130,31 @@ export function TimedAutoHost() {
     if (t) setTimed({ ...t, ...p });
   };
   const timedLive = liveRun(timed);
+  useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]); // this run owns its STOP (robot/autoStop.ts)
   const elapsed = useStateElapsed(timedLive);
   const stopInFlight = useRef(false);
   const periodSent = useRef(false);
   const retries = useRef(0);
-  const pendingStop = useRef<string | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const runIds = useRef(0);
 
-  /** Sends OpMode STOP (one request at a time); a refused STOP shows in the view, and the next stop input sends it again. */
-  const sendStop = (retry = false) => {
+  /**
+   * Sends OpMode STOP (one request at a time); a refused STOP shows in the view.  Nobody is at the laptop, so it is sent
+   * again in a moment while that same run still runs; any later stop input sends it again too.
+   */
+  const sendStop = () => {
     if (stopInFlight.current) return;
+    const id = timedRef.current?.id;
     stopInFlight.current = true;
     void act('stop').then((ok) => {
+      if (timedRef.current?.id !== id) return;
       stopInFlight.current = false;
-      if (liveRun(timedRef.current)) patch({ stopFailed: !ok });
-      // nobody is at the laptop during the period-end STOP: send it again in a moment while the OpMode still runs
-      if (!ok && retry && liveRun(timedRef.current) && retries.current < TIMED_STOP_RETRIES) {
-        retries.current += 1;
-        setTimeout(() => liveRun(timedRef.current) && sendStop(true), TIMED_STOP_RETRY_MS);
-      }
+      if (!liveRun(timedRef.current)) return;
+      patch({ stopFailed: !ok });
+      clearTimeout(retryTimer.current);
+      if (retries.current >= TIMED_STOP_RETRIES) return;
+      retries.current += 1;
+      retryTimer.current = setTimeout(() => timedRef.current?.id === id && liveRun(timedRef.current) && sendStop(), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
     });
   };
 
@@ -156,6 +169,8 @@ export function TimedAutoHost() {
   const stopTimed = (reason: string) => {
     const t = timedRef.current;
     if (!liveRun(t)) return;
+    // Minimizing sends blur, then hidden: only what a person does sends an answered STOP again.
+    if (t?.stopReason && !t.stopFailed && (reason === STOP_REASON_BLUR || reason === STOP_REASON_HIDDEN)) return;
     if (!t?.stopReason) patch({ stopReason: reason });
     sendStop();
   };
@@ -164,7 +179,7 @@ export function TimedAutoHost() {
     if (periodSent.current || !liveRun(timedRef.current)) return;
     periodSent.current = true;
     patch({ periodStop: true });
-    sendStop(true);
+    sendStop();
   };
 
   // Every stop input while START is on its way or the OpMode runs.
@@ -176,10 +191,10 @@ export function TimedAutoHost() {
     const t = timedRef.current;
     if (!t) return;
     if (liveRun(t) && !connected) {
-      pendingStop.current = t.name;
+      oweStop(t.name, t.ts ?? null, false);
       endTimed('fault', OPMODE_CONNECTION_LOST);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
-      patch({ phase: 'running' });
+      patch({ phase: 'running', ts: active.ts });
     } else if (t.phase === 'starting' && !active) {
       endTimed(t.stopReason ? 'stopped' : 'done', t.stopReason ?? OPMODE_ENDED);
     } else if (t.phase === 'running' && !(running && active?.name === t.name)) {
@@ -209,20 +224,12 @@ export function TimedAutoHost() {
       const t = timedRef.current;
       if (t?.phase !== 'starting') return;
       void act('stop');
+      oweStop(t.name, null, true);
       endTimed(t.stopReason ? 'stopped' : 'fault', t.stopReason ?? OPMODE_NOT_STARTED);
     }, TIMED_START_WAIT_MS);
     return () => clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
-
-  // Reconnected after the connection was lost mid-run: STOP if that OpMode still runs.
-  useEffect(() => {
-    const name = pendingStop.current;
-    if (!name || !connected || !state) return;
-    pendingStop.current = null;
-    if (state.name === name && state.state === 'RUNNING') void act('stop');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, state]);
 
   // A canceled countdown shows as ended; the ended view closes by itself after a moment.
   useEffect(() => {
@@ -239,7 +246,12 @@ export function TimedAutoHost() {
   // Unmount (leaving Test Day, closing the checklist) sends STOP for a run still going.
   useEffect(
     () => () => {
-      if (liveRun(timedRef.current)) void useRobot.getState().opMode('stop');
+      const t = timedRef.current;
+      timedRef.current = null; // a late answer must not bring the run back into the store
+      if (t && liveRun(t)) {
+        if (!stopInFlight.current) void sendAppStop();
+        oweStop(t.name, t.ts ?? null, true);
+      }
       useAutoRun.setState({ run: null, request: null });
     },
     [],
@@ -275,7 +287,7 @@ export function TimedAutoHost() {
     stopInFlight.current = false;
     periodSent.current = false;
     retries.current = 0;
-    setTimed({ name, autoS, phase: 'counting' });
+    setTimed({ id: ++runIds.current, name, autoS, phase: 'counting' });
     countdown.start({
       seconds: TIMED_START_S,
       gate: () => gate(name),
@@ -289,6 +301,7 @@ export function TimedAutoHost() {
           // a START that timed out may still have reached the robot: STOP, unless the run already counts as running
           if (ok || timedRef.current?.phase !== 'starting') return;
           void act('stop');
+          oweStop(name, null, true);
           endTimed('fault', OPMODE_START_FAILED);
         });
       },

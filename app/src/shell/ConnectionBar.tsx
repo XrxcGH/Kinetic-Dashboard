@@ -5,15 +5,15 @@ import { isConnecting, useRobot } from '../robot/store';
 import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
-  BATTERY,
-  batteryLevel,
+  BATTERY_TEXT,
   buildLabel,
   opStateInfo,
   ROBOT_HOSTS,
-  useBatteryVolts,
+  useBatteryStatus,
   useCompetitionOff,
   visibleOpModeName,
 } from '../robot/selectors';
+import { UNKNOWN_OPMODE_TIP } from '../robot/lastOpMode';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
@@ -23,6 +23,7 @@ import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
+import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
 import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
@@ -61,7 +62,8 @@ export function ConnectionBar() {
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
   const link = useRobot((s) => s.link);
-  const battery = useBatteryVolts();
+  const batteryNow = useBatteryStatus();
+  const battery = batteryNow?.volts;
   const competitionOff = useCompetitionOff();
   const competitionLocal = useRobot((s) => s.competitionLocal);
   const competitionRobot = useRobot((s) => s.competitionRobot);
@@ -134,11 +136,15 @@ export function ConnectionBar() {
   const usbLink = !replay && status !== 'disconnected' && link?.kind === 'usb' ? link : null;
   const usbTip = usbLink ? `${connected ? 'Connected' : 'Connecting'} to the robot ${usbLinkTip(usbLink)}. The address is used for Wi-Fi.` : '';
   const build = buildLabel(hello?.build);
+  // In the laptop's time zone; the robot's own UTC string is in the tooltips.
+  const buildTime = hello?.build?.time;
   const buildTip = hello?.build?.commit
-    ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit} built ${hello.build.time ?? ''}${hello.build.dirty ? ' with uncommitted changes' : ''}`
+    ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit}${buildTime ? ` built ${formatWhen(buildTime)}` : ''}${hello.build.dirty ? ' with uncommitted changes' : ''}${buildTime ? `\nBuild time: ${buildTime}` : ''}`
     : '';
-  const batteryInfo = typeof battery === 'number' ? BATTERY[batteryLevel(battery)] : null;
+  // The one battery level (Battery card and Test Day too); while an OpMode runs, a neutral "under load", red at a brownout.
+  const batteryInfo = batteryNow ? BATTERY_TEXT[batteryNow.status] : null;
   const batteryWord = batteryInfo?.word ?? '';
+  const underLoad = batteryNow?.status === 'load';
 
   // What is shown, for the fit: a change here measures the bar again from the full form.
   const fitKey = [
@@ -150,9 +156,10 @@ export function ConnectionBar() {
     // The reading has a fixed slot for up to "999 ms" (.connbar-latency), so only a longer one needs a new fit.
     latencyMs != null && Math.round(latencyMs) >= 1000,
     opName ?? '',
-    opModeState?.state ?? '',
+    opModeState?.state ?? 'unknown',
     opActive && !replay,
     typeof battery === 'number',
+    underLoad,
     build ?? '',
     recording,
     addr.length,
@@ -233,17 +240,17 @@ export function ConnectionBar() {
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, usbTip].filter(Boolean).join('\n');
   const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
-  const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
+  const opTip = opName ? `${opWord}: ${opName}` : opModeState ? 'No OpMode is running' : UNKNOWN_OPMODE_TIP;
 
-  const detailRows: { k: string; v: string }[] = hasRobot
+  const detailRows: { k: string; v: string; title?: string }[] = hasRobot
     ? [
         { k: replay ? 'Source' : 'Robot', v: replay ? 'A recording (not connected)' : robotName },
         ...(connected && !replay ? [{ k: 'Address', v: usbLink ? `USB (serial ${usbLink.serial})` : `${host}:${port}` }] : []),
         ...(portReason ? [{ k: 'Port', v: portReason.short }] : []),
         ...(connected && !replay ? [{ k: 'Round trip', v: latencyText }] : []),
-        { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : 'None running' },
+        { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : opModeState ? 'None running' : 'Unknown' },
         ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${formatVolts(battery)} (${batteryWord})` }] : []),
-        ...(build ? [{ k: 'Code on the robot', v: `${build}${hello?.build?.time ? `, built ${hello.build.time}` : ''}` }] : []),
+        ...(build ? [{ k: 'Code on the robot', v: `${build}${buildTime ? `, built ${formatWhen(buildTime)}` : ''}`, title: buildTime }] : []),
       ]
     : [];
 
@@ -345,18 +352,20 @@ export function ConnectionBar() {
                     </span>
                   </>
                 ) : (
-                  <span>No OpMode</span>
+                  <span>{opModeState ? 'No OpMode' : 'OpMode unknown'}</span>
                 )}
               </span>
             )}
             {opActive && !replay && (
-              <button className={`btn stop small connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now">
+              <button className={`btn stop small connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
                 <span aria-hidden>■</span> STOP
               </button>
             )}
             {typeof battery === 'number' && (
-              <span className={`badge ${batteryInfo?.badge} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
+              <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}
+                {/* The words give way once the bar is tight; the tooltip and the details keep them. */}
+                {underLoad && lv < LV_COMPACT_ADDR ? ' under load' : <span className="sr-only">, {batteryWord}</span>}
               </span>
             )}
             {showBuild && (
@@ -432,7 +441,7 @@ function MoonIcon() {
  * The details that give way on a narrow bar, in a small popover under the "Robot details" button.  Escape, a click
  * outside, or moving the focus out closes it; the focus goes back to the button.
  */
-function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: { k: string; v: string }[]; onClose(): void }) {
+function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: { k: string; v: string; title?: string }[]; onClose(): void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -500,7 +509,7 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
         {rows.map((r) => (
           <div key={r.k} className="connbar-details-row">
             <dt>{r.k}</dt>
-            <dd>{r.v}</dd>
+            <dd title={r.title}>{r.v}</dd>
           </div>
         ))}
       </dl>

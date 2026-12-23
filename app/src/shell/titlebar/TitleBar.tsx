@@ -28,13 +28,14 @@ import { IS_MAC, isModOnly, shortcutLabel } from '../../lib/platform';
 import { syncTitleBarOverlay, useTheme } from '../../lib/theme';
 import { setUiScale, useUiScale } from '../../lib/uiScale';
 import { stepUiScale } from '../../lib/uiScaleMath';
+import { onEscStop } from '../../robot/autoStop';
 import { isKeyboardDriving } from '../../robot/drivingStore';
 import { useRecorder, useRecordToggle } from '../../robot/recorder';
 import { activeOpModeName } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { MenuBar, type MenuDef } from '../MenuBar';
 import { setNavCollapsed, useNarrowWindow, useNavCollapse } from '../navCollapse';
-import { buildAppMenus, type AppMenuContext, type TextCommand } from './appMenus';
+import { buildAppMenus, shownMenus, type AppMenuContext, type TextCommand } from './appMenus';
 import { hasEnabledItem, mergeMenu } from './mergeMenu';
 import { titlebarLayout, type TitlebarLayout, type TitlebarLevel } from './titlebarLayout';
 import { titlebarMetrics } from './titlebarMeasure';
@@ -170,9 +171,15 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   const host = useRobot((s) => s.host);
   const robotName = useRobot((s) => s.hello?.robot.name ?? null);
   const robotSim = useRobot((s) => !!s.hello?.robot.sim);
+  const competition = useRobot((s) => s.competitionLocal);
   const opActive = useRobot((s) => activeOpModeName(s.opModeState) != null);
   const recording = useRecorder((s) => s.recording);
   const record = useRecordToggle();
+
+  // The Edit menu shows where it can do something: on a page with Edit items of its own, and while a text field has the
+  // focus (also while the focus is in the title bar or its popover, coming from one).
+  const pageEdits = useTitleBar((s) => s.pageId === pageId && !!s.contribution?.current?.menus?.edit);
+  const [inText, setInText] = useState(false);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [modal, setModal] = useState(false);
@@ -298,6 +305,32 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     actionsRef.current?.toggleAttribute('inert', modal);
   }, [modal]);
 
+  // ---------------------------------------------------------------------------------------- Edit menu
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const el = document.activeElement;
+      if (headerRef.current?.contains(el) || el?.closest('.menu')) return;
+      setInText(isEditable(el));
+    };
+    // After the focus has settled: between the two events nothing has it.
+    const later = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    document.addEventListener('focusin', later);
+    document.addEventListener('focusout', later);
+    later();
+    return () => {
+      document.removeEventListener('focusin', later);
+      document.removeEventListener('focusout', later);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [pageId]);
+  const menuOrder = shownMenus(pageEdits || inText);
+  const menuOrderRef = useRef(menuOrder);
+  menuOrderRef.current = menuOrder;
+
   // ---------------------------------------------------------------------------------------- return target
   const setReturnTarget = (el: Element | null) => {
     const header = headerRef.current;
@@ -327,6 +360,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     narrowWindow,
     setNavCollapsed,
     robot: { status, source, host, opActive },
+    competition,
     recording,
     recordBusy: record.busy,
     toggleRecording: () => void record.toggle(),
@@ -360,13 +394,13 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     return [...merged, ...(merged.length ? [{ kind: 'sep' } as MenuEntry] : []), { label: EMPTY_NOTE[id], disabled: true, onSelect: () => {} }];
   };
 
-  const fullMenus: MenuDef[] = MENU_ORDER.map((m) => ({ id: m.id, label: m.label, items: () => menuItems(m.id) }));
+  const fullMenus: MenuDef[] = menuOrder.map((m) => ({ id: m.id, label: m.label, items: () => menuItems(m.id) }));
   // Level 4: one Menu button whose popover lists every menu under its name.
   const foldedMenus: MenuDef[] = [
     {
       id: 'menu',
       label: 'Menu',
-      items: () => MENU_ORDER.flatMap((m, i): MenuEntry[] => [...(i ? [{ kind: 'sep' } as MenuEntry] : []), { kind: 'title', label: m.label }, ...menuItems(m.id)]),
+      items: () => menuOrder.flatMap((m, i): MenuEntry[] => [...(i ? [{ kind: 'sep' } as MenuEntry] : []), { kind: 'title', label: m.label }, ...menuItems(m.id)]),
     },
   ];
 
@@ -450,7 +484,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
       // Alt+F / E / V / R / H open a menu (not at level 4, not while the keyboard drives, not under a modal).  Not on
       // macOS, where Option+letter types a character.
       if (!IS_MAC && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat) {
-        const m = MENU_ORDER.find((x) => x.key === e.key.toLowerCase() || e.code === `Key${x.key.toUpperCase()}`);
+        const m = menuOrderRef.current.find((x) => x.key === e.key.toLowerCase() || e.code === `Key${x.key.toUpperCase()}`);
         if (m && levelRef.current < 4 && !isKeyboardDriving() && !modalRef.current) {
           e.preventDefault(); // no system "ding"
           a.openByLetter(m.id);
@@ -469,7 +503,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
       }
       if (e.key === 'F1' && bare) {
         e.preventDefault();
-        navigate('docs');
+        navigate('docs', { home: true });
         return;
       }
       if (ctrl && !isTextTarget(e.target)) zoomKey(e, a.zoom);
@@ -500,13 +534,14 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     // Keys pressed inside a robot web page (<webview>) arrive from main.
     const offKey = onNative('window.key', ({ action }: { action: WindowKeyAction }) => {
       const a = actions.current;
-      if (action === 'menus') a.toggleMenus();
+      if (action === 'esc') onEscStop({ key: 'Escape' });
+      else if (action === 'menus') a.toggleMenus();
       else if (action === 'zoom-in') a.zoom(1);
       else if (action === 'zoom-out') a.zoom(-1);
       else if (action === 'zoom-reset') a.zoom('reset');
       else if (modalRef.current) return;
       else if (action === 'settings') navigate('settings');
-      else if (action === 'help') navigate('docs');
+      else if (action === 'help') navigate('docs', { home: true });
     });
 
     return () => {

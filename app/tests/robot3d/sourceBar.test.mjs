@@ -16,7 +16,7 @@ import {
 } from '../../shared/ipc.ts';
 import {
   confirmKey, declaredSeason, isLocalHost, readSimSetting, robotAddress, robotChip, runTimeText, seasonMatches, simChip, simPlan,
-  writeSimSetting,
+  usingSim, writeSimSetting,
 } from '../../src/pages/field3d/sourceModel.ts';
 import { VIEW_PRESET_KEYS, VIEW_KINDS, viewPresetKeyOf } from '../../src/field/3d/views.ts';
 
@@ -24,12 +24,13 @@ const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
 
 test('chips say their state in words: Robot, then Sim on this laptop', () => {
-  const live = (status, host, lastError = null) => ({ status, source: 'live', host, lastError });
+  // connected links have had their hello: a simulator on this laptop, a robot elsewhere (the sim-flag cases are below)
+  const live = (status, host, lastError = null) => ({ status, source: 'live', host, lastError, sim: status === 'connected' ? isLocalHost(host) : undefined });
   assert.deepEqual(robotChip(live('connected', '192.168.43.1')), { tone: 'on', word: 'Connected' });
   assert.deepEqual(robotChip(live('connecting', '192.168.43.1')), { tone: 'busy', word: 'Connecting' });
   assert.deepEqual(robotChip(live('disconnected', '192.168.43.1', 'timeout')), { tone: 'off', word: 'Not found' });
   assert.deepEqual(robotChip(live('disconnected', '192.168.43.1')), { tone: 'off', word: 'Not connected' });
-  assert.deepEqual(robotChip(live('connected', 'localhost')), { tone: 'off', word: 'Not connected' }, 'the sim is not the robot');
+  assert.deepEqual(robotChip(live('connected', 'localhost')), { tone: 'off', word: 'Using the simulator' }, 'the sim is not the robot');
   assert.deepEqual(robotChip({ ...live('connected', '192.168.43.1'), source: 'replay' }).word, 'Not connected');
   assert.deepEqual(simChip(live('connected', '127.0.0.1'), false), { tone: 'on', word: 'Connected' });
   assert.deepEqual(simChip(live('connecting', 'localhost'), null), { tone: 'busy', word: 'Connecting' });
@@ -42,6 +43,8 @@ test('chips say their state in words: Robot, then Sim on this laptop', () => {
   assert.equal(robotAddress('192.168.49.1', [], '192.168.43.1'), '192.168.49.1');
   assert.equal(robotAddress('localhost', ['127.0.0.1', 7, '10.0.0.5'], '192.168.43.1'), '10.0.0.5');
   assert.equal(robotAddress('localhost', [], '192.168.43.1'), '192.168.43.1');
+  // recents keep a typed port: the simulator's address with one is still not a robot's
+  assert.equal(robotAddress('localhost', ['localhost:5856', '10.0.0.5:5812'], '192.168.43.1'), '10.0.0.5:5812');
 });
 
 test('the sim setting: per project folder, empty by default; a changed command asks again before it runs', () => {
@@ -176,4 +179,27 @@ test('a stub Gradle wrapper gets each -P argument intact through the same launch
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('1.9.13: the chips follow the hello\'s sim flag on any host; the address decides only while connecting', () => {
+  const link = (status, host, sim) => ({ status, source: 'live', host, lastError: null, sim });
+  // a simulator on another laptop is still the simulator
+  assert.deepEqual(simChip(link('connected', '10.0.0.7', true), false), { tone: 'on', word: 'Connected' });
+  assert.deepEqual(robotChip(link('connected', '10.0.0.7', true)), { tone: 'off', word: 'Using the simulator' });
+  assert.equal(usingSim(link('connected', '10.0.0.7', true)), true);
+  // a robot over USB is on localhost: still the robot
+  assert.deepEqual(robotChip(link('connected', 'localhost', false)), { tone: 'on', word: 'Connected' });
+  assert.deepEqual(simChip(link('connected', 'localhost', false), true), { tone: 'found', word: 'Found' });
+  assert.equal(usingSim(link('connected', 'localhost', false)), false);
+  // open but no hello yet: still connecting, on the chip the address names
+  assert.deepEqual(simChip(link('connected', 'localhost', undefined), true), { tone: 'busy', word: 'Connecting' });
+  assert.deepEqual(robotChip(link('connected', 'localhost', undefined)), { tone: 'off', word: 'Not connected' });
+  assert.deepEqual(robotChip(link('connected', '192.168.43.1', undefined)), { tone: 'busy', word: 'Connecting' });
+  assert.equal(usingSim(link('connecting', 'localhost', undefined)), false);
+  // a replay is neither
+  assert.equal(usingSim({ ...link('connected', 'localhost', true), source: 'replay' }), false);
+  // the Robot chip says what it does while the simulator is in use, and asks nothing (Q10d)
+  const bar = read('src/pages/field3d/SourceBar.tsx');
+  assert.match(bar, /Switch from the simulator to the robot at \$\{robotHost\}/);
+  assert.match(bar, /sim: s\.hello \? !!s\.hello\.robot\.sim : undefined/);
 });

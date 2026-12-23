@@ -5,7 +5,7 @@
 //   canvas     the purple tab strip (tabs, then the tools: Auto tabs, Lock, Saved, and the side-panel toggle) on top
 //              of the widget grid
 //   side panel Topics and Widgets tabs (hideable, resizable)
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
 import { widgetDef } from '../dashboard/registry';
 import {
@@ -583,7 +583,7 @@ export default function DashboardPage() {
       <span className="sr-only" role="status">
         {dirty ? 'Saving…' : 'Saved'}
       </span>
-      <div className="dash-body">
+      <div className="dash-body" style={panelShown ? ({ '--dash-panel-w': `${panelWidth}px` } as CSSProperties) : undefined}>
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
             toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}

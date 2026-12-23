@@ -291,6 +291,8 @@ function ProjectBar() {
   const busy = useAutoBuilder((s) => s.busy);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const none = location.kind === 'none';
+  const hasAny = useAutoBuilder((s) => (s.project.robot.mechanisms?.length ?? 0) > 0);
+  const nothing = none && !dirty && !hasAny;
   return (
     <section className="mx-project" aria-label="Where the mechanisms are kept">
       <span className="mx-project-icon" aria-hidden>
@@ -298,14 +300,14 @@ function ProjectBar() {
       </span>
       <div className="mx-project-text">
         <p className="mx-project-title">
-          {none ? 'Not saved yet' : location.kind === 'robot' ? 'kinetic.project.json on the robot' : 'kinetic.project.json'}
+          {nothing ? 'No project open' : none ? 'Not saved yet' : location.kind === 'robot' ? 'kinetic.project.json on the robot' : 'kinetic.project.json'}
           {dirty && <span className="badge warn mx-project-badge">Unsaved changes</span>}
         </p>
         <p className="mx-project-where" title={none ? undefined : locationLabel(location)}>
           {none
             ? isElectron
-              ? "Mechanisms are kept in the Auto Builder project. Open your project folder, or the robot's copy, to see the ones set up before."
-              : 'Mechanisms are kept in the Auto Builder project. Open it from the robot to see the ones set up before.'
+              ? "Mechanisms are saved in kinetic.project.json with your autos. Open your project folder, or the robot's copy, to see the ones set up before."
+              : 'Mechanisms are saved in kinetic.project.json with your autos. Open it from the robot to see the ones set up before.'
             : location.kind === 'project'
               ? locationLabel(location)
               : 'Saved with the autos on the robot.'}
@@ -322,12 +324,15 @@ function ProjectBar() {
             <Icon name="robot" size={14} /> Open from the robot
           </button>
         )}
+        <button type="button" className="btn ghost small" onClick={() => navigate('autobuilder')} title="The autos in the same project">
+          Auto Builder
+        </button>
         <button
           type="button"
           className="btn primary small"
           onClick={() => void saveProject()}
-          disabled={!!busy || (!dirty && !none)}
-          title="Write kinetic.project.json (the mechanisms and the rest of the Auto Builder project settings)"
+          disabled={!!busy || nothing || (!dirty && !none)}
+          title={nothing ? 'Nothing to save yet: add a mechanism first' : 'Write kinetic.project.json (the mechanisms and the rest of the Auto Builder project settings)'}
           data-mech-save
         >
           <LineIcon className="mx-ic" d={LINE_ICONS.save} size={14} />
@@ -575,7 +580,9 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
                 ? `${op.other} is running. Stop it, then INIT ${MECHANISM_TUNING_OPMODE}.`
                 : connected && !op.listed
                   ? `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
-                  : `${MECHANISM_TUNING_OPMODE} is not in INIT.`}
+                  : connected
+                    ? `${MECHANISM_TUNING_OPMODE} is not in INIT.`
+                    : `Tests need ${MECHANISM_TUNING_OPMODE} in INIT.`}
           </SafetyCheck>
           {connected && <SafetyCheck level={battery.level}>{battery.text}</SafetyCheck>}
           {remote.chip && <SafetyCheck level={remote.ready ? 'ok' : 'unknown'}>{remote.chip}</SafetyCheck>}

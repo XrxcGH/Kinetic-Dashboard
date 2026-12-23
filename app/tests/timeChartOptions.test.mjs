@@ -80,7 +80,7 @@ async function bundle(entrySource, out) {
           // The base chart: the old source, resolved as if it still sat at its place in the tree.
           b.onResolve({ filter: /^base-chart$/ }, () => ({ path: 'base-chart', namespace: 'base' }));
           b.onLoad({ filter: /.*/, namespace: 'base' }, () => ({
-            contents: execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' }),
+            contents: patchBase(execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' })),
             loader: 'tsx',
             resolveDir: path.join(APP, 'src/widgets/basic'),
           }));
@@ -89,6 +89,26 @@ async function bundle(entrySource, out) {
     ],
   });
   return createRequire(import.meta.url)(out);
+}
+
+// The 1.9.13 axis rules, applied to the base chart too so everything else is still compared call by call: at most 8
+// time labels, about one per 120 px (xTicks; L1, L64), and no guide label in a plot under 60 px tall or where the data
+// crosses both ends (L65).
+const BASE_PATCHES = [
+  [
+    'niceStep(windowSecs, Math.max(2, Math.floor(w / 76)))',
+    '((r, c) => { const raw = r / c; const mag = Math.pow(10, Math.floor(Math.log10(raw || 1))); return ([1, 2, 5].find((m) => m * mag >= raw * (1 - 1e-9)) ?? 10) * mag; })(windowSecs, Math.min(8, Math.max(2, Math.floor(w / 120))))',
+  ],
+  ['?? free[0];', ';'],
+  ['if (!items.length) return;', 'if (!items.length || h < 60) return;'],
+];
+
+function patchBase(src) {
+  for (const [from, to] of BASE_PATCHES) {
+    if (src.split(from).length !== 2) throw new Error(`the base chart has no single "${from}"`);
+    src = src.replace(from, to);
+  }
+  return src;
 }
 
 function baseAvailable() {
@@ -118,7 +138,7 @@ before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-timechart-options-'));
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   const tail = [`export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`, `export { __flushEffects } from 'react';`];
-  NOW = await bundle([`export { TimeChart, staircase, dashFor, chartAriaLabel } from ${src(CHART)};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
+  NOW = await bundle([`export { TimeChart, staircase, dashFor, chartAriaLabel, xTicks, GUIDE_LABEL_MIN_PLOT_H } from ${src(CHART)};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
   BASE = baseAvailable() ? await bundle([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs')) : null;
   globalThis.window ??= globalThis;
   globalThis.devicePixelRatio = 1;
@@ -393,4 +413,53 @@ test('hovering a stepped line reads the level drawn under the cursor (the value 
   };
   assert.equal(Number(hover(true)), 4, 'stepped: the held value');
   assert.equal(Number(hover(false)), 16, 'unstepped: the next sample, as before');
+});
+
+test('xTicks: about one time label per 120 px, at least 2 and at most 8 (L1, L64)', () => {
+  const count = (win, w) => {
+    const { step } = NOW.xTicks(win, w);
+    return Math.floor(win / step + 1e-9);
+  };
+  // the 5 minute Link and power plots on a wide Hardware page used to print 31 labels (every 10 s)
+  for (const w of [200, 360, 600, 1000, 1600, 2400]) {
+    for (const win of [5, 10, 30, 60, 120, 300, 600]) {
+      const n = count(win, w);
+      assert.ok(n >= 1 && n <= 8, `${win} s in ${w} px: ${n} steps`);
+    }
+  }
+  assert.equal(NOW.xTicks(10, 360).step, 5, 'a small card: Now, -5 s, -10 s');
+  assert.equal(NOW.xTicks(10, 1000).step, 2);
+  assert.equal(NOW.xTicks(5, 140).step, 5, 'narrow: Now and -5 s');
+});
+
+test('xTicks: a window of 2 minutes or more steps by whole minutes and says "min"', () => {
+  const five = NOW.xTicks(300, 1600);
+  assert.equal(five.step, 60);
+  assert.deepEqual([0, 60, 120, 300].map(five.label), ['Now', '-1 min', '-2 min', '-5 min']);
+  assert.equal(NOW.xTicks(300, 300).step, 300, 'narrow: Now and -5 min');
+  assert.equal(NOW.xTicks(300, 500).step, 120, 'every 2 minutes');
+  assert.equal(NOW.xTicks(120, 2000).step, 60, 'never under a minute');
+  assert.equal(NOW.xTicks(600, 1000).step, 120);
+  const short = NOW.xTicks(60, 1000);
+  assert.equal(short.label(20), '-20 s', 'under 2 minutes: seconds');
+  assert.equal(NOW.xTicks(1, 1000).label(0.2), '-0.2 s');
+});
+
+test('a 5 minute chart on a wide page prints at most 8 time labels, in minutes', () => {
+  const log = draw({ width: 1600, height: 220, windowSec: 300 });
+  const time = texts(log).filter((t) => t === 'Now' || / (s|min)$/.test(t));
+  assert.ok(time.length >= 3 && time.length <= 9, time.join(', '));
+  assert.ok(time.includes('-1 min') && !time.some((t) => / s$/.test(t)), time.join(', '));
+});
+
+test('guide labels: left out of a plot under 60 px tall, the dashed line stays (L65)', () => {
+  // the setpoint is level at 4 and then 9 near the ends, so a guide at 12 has a free end
+  const guides = [{ value: 12, label: '12: a guide' }];
+  const series = [{ topic: 'X/target' }];
+  assert.equal(NOW.GUIDE_LABEL_MIN_PLOT_H, 60);
+  const tall = draw({ series, guides, width: 400, height: 200 });
+  assert.ok(texts(tall).includes('12: a guide'));
+  const short = draw({ series, guides, width: 400, height: 50 });
+  assert.ok(!texts(short).includes('12: a guide'), 'a 48 px plot shows no guide label');
+  assert.ok(dashes(short).includes('[5,4]'), 'the guide line itself still shows');
 });

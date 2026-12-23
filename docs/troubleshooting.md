@@ -206,9 +206,9 @@ Finding other tools' classes and keys has not been tested on a Control Hub yet, 
 
 The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. See [Connecting other libraries](integrations.md#connecting-other-libraries).
 
-## A widget says a topic isn't published
+## A widget says it has no data from the robot
 
-The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **Appears when an OpMode runs** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the value isn't sent yet. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
@@ -216,9 +216,9 @@ A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for it
 
 A brownout is a short drop in battery voltage, usually when motors pull hard, that can reset a hub or the Robot Controller. Kinetic latches **Possible brownout** when a hub's lowest input since INIT falls to 9 V or less, and shows it in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). Other signs: the Driver Station shows 9 V or less while your code runs, plays its disconnect sound, or shows power errors, and the motors slow down.
 
-1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more.
+1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more. While an OpMode runs, badges read **Under load** instead.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on **Live readings** at the top right of the Hardware page, at 5 Hz or slower).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on live readings (5 Hz)** there).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 

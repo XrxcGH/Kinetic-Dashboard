@@ -219,9 +219,8 @@ test('OpMode runner: "Start in 5 s" is offered only with countdownSec, and it fo
   assert.equal(OPM.timedStartOffered(null), false);
   assert.equal(OPM.timedStartOffered(0), false);
   assert.equal(OPM.timedStartOffered(30), true);
-  assert.equal(OPM.effectiveStopAtZero(false, true), true, 'forced on for a timed run');
-  assert.equal(OPM.effectiveStopAtZero(false, false), false, 'the checkbox otherwise');
-  assert.equal(OPM.effectiveStopAtZero(true, false), true);
+  assert.equal(OPM.effectiveStopAtZero(true), true, 'forced on for a timed run');
+  assert.equal(OPM.effectiveStopAtZero(false), false, 'otherwise the app-wide auto-stop sends it (robot/autoStop.ts)');
   const src = read('src/components/OpModeRunner.tsx');
   assert.match(src, /const offered = timedStartOffered\(countdownSec\);/);
   assert.match(src, /\{offered && \(\s*<details className="sp-details"[^\n]*>\s*<summary>More<\/summary>/, 'under More, only when offered');
@@ -231,7 +230,7 @@ test('OpMode runner: "Start in 5 s" is offered only with countdownSec, and it fo
   assert.match(src, /\{!practiced && <PracticeStop compact \/>\}/);
   assert.match(src, /runSettings\.requireHold \? \(/);
   assert.match(src, /Start in \{TIMED_START_S\} s/);
-  assert.match(src, /checked=\{stopNow\} disabled=\{timedLive\}/, 'shows checked and disabled during the run');
+  assert.match(src, /checked=\{timedLive \|\| autoStopOn\} disabled=\{timedLive\}/, 'shows checked and disabled during the run');
   assert.match(src, /if \(remaining === 0 && stopNow && !stopSent\.current\)/);
 });
 
@@ -274,17 +273,16 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
   assert.equal(OPM.OPMODE_STOP_FAILED, 'STOP did not reach the robot. Use STOP on the Driver Hub.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
-  assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*pendingStop\.current = t\.name;\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
-  assert.match(src, /if \(state\.name === name && state\.state === 'RUNNING'\) \{\s*void act\('stop'\);/);
+  assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running
-  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
+  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
   // a backup to the robot clock
   assert.match(src, /\(countdownSec \+ TIMED_BACKUP_S\) \* 1000/);
   // a canceled countdown plays no second cue, and the reason stays under the runner after the view closes
   assert.match(src, /if \(end !== 'cancelled'\) playCue\(/);
   assert.match(src, /\{lastEnd && !timed && \(/);
   assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\)\)/, 'a stop pressed at 0 is not lost');
-  assert.match(src, /if \(t && \(t\.phase === 'starting' \|\| t\.phase === 'running'\)\) void useRobot\.getState\(\)\.opMode\('stop'\);/, 'unmount sends STOP');
+  assert.match(src, /if \(!stopInFlight\.current\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));

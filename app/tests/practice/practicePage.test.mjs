@@ -24,13 +24,13 @@ function pageEntries() {
   });
 }
 
-test('pages/index.ts lists Practice Match right after Test Day, in Robot, always listed, with a hint', () => {
+test('pages/index.ts lists Practice Match right after Controllers, in Drive, always listed, with a hint', () => {
   const pages = pageEntries();
-  const at = pages.findIndex((p) => p.id === 'testday');
+  const at = pages.findIndex((p) => p.id === 'controllers');
   const p = pages[at + 1];
   assert.equal(p?.id, 'practice');
   assert.equal(p.label, 'Practice Match');
-  assert.equal(p.section, 'Robot');
+  assert.equal(p.section, 'Drive');
   assert.equal(p.optional, false);
   assert.ok(p.hint && p.hint.length > 20, 'a nav hint');
   assert.equal(pages.filter((x) => x.id === 'practice').length, 1);

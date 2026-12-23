@@ -293,7 +293,7 @@ function ConnectionCard() {
       </div>
 
       <div className="toolbar settings-actions">
-        <button className="btn primary" onClick={connect} disabled={source === 'replay'}>
+        <button className={`btn ${status === 'connected' && !dirty ? '' : 'primary'}`} onClick={connect} disabled={source === 'replay'}>
           <Icon d={IC.plug} size={15} /> {status === 'connected' && dirty ? 'Connect to this address' : 'Connect'}
         </button>
         <button className="btn" onClick={() => useRobot.getState().disconnect()} disabled={status === 'disconnected'}>

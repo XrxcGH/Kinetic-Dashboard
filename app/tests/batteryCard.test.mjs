@@ -1,7 +1,7 @@
-// The Battery card (src/widgets/basic/graphs.tsx, 1.9.1 audit B9): one battery look.  The volts with a Good, Low, or
-// Replace word over a bar with a round-volt scale, and the last 5 minutes as a trend once the card is tall enough
-// (BATTERY_TREND_MIN_H).  Older battery cards (topic and roles only) read the same defaults, and the Voltage view stays
-// in the gallery.  graphs.tsx is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server;
+// The Battery card (src/widgets/basic/graphs.tsx, 1.9.1 audit B9): one battery look.  The volts with a Good, Getting
+// low, or Low: charge it word (Under load while an OpMode runs; 1.9.13 Q2) over a bar with a round-volt scale on 11 to
+// 13.5 V, and the last 5 minutes as a trend once the card is tall enough (BATTERY_TREND_MIN_H).  Older battery cards
+// (topic and roles only, or the old 4 to 13 V range) read the same defaults, and the Voltage view stays in the gallery.  graphs.tsx is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server;
 // nothing is written inside the repository.  Fixtures are generic; no team's names.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -65,15 +65,18 @@ after(() => {
 
 const TOPICS = { 'Robot/Battery': { name: 'Robot/Battery', type: 'double', writable: false, meta: { role: 'batteryVolts' } } };
 
-/** Renders the Battery card with `volts` on Robot/Battery, connected (server rendering reads the store's initial state). */
-function render(config, volts, size) {
+/**
+ * Renders the Battery card with `volts` on Robot/Battery, connected (server rendering reads the store's initial state).
+ * `opModeState` puts an OpMode in INIT or RUNNING.
+ */
+function render(config, volts, size, opModeState = null, card = M.battery) {
   const init = M.useRobot.getInitialState();
   const saved = { ...init };
-  Object.assign(init, { status: 'connected', source: 'live', topicsListed: true, topics: TOPICS, values: { 'Robot/Battery': volts } });
+  Object.assign(init, { status: 'connected', source: 'live', topicsListed: true, topics: TOPICS, values: { 'Robot/Battery': volts }, opModeState });
   M.useRobot.setState(init, true);
   try {
     const props = { id: 'w1', config, setConfig() {}, width: size.width, height: size.height, editing: false, updatePeriodMs: 100 };
-    return M.renderToStaticMarkup(M.createElement(M.battery.component, props));
+    return M.renderToStaticMarkup(M.createElement(card.component, props));
   } finally {
     for (const k of Object.keys(init)) if (!(k in saved)) delete init[k];
     Object.assign(init, saved);
@@ -105,6 +108,11 @@ test('batteryLayout: the trend from BATTERY_TREND_MIN_H, and every part fits the
   const short = M.batteryLayout(158, 58);
   assert.equal(short.labels, true);
   assert.equal(short.mark, 'badge');
+  // A longer word shows as a badge only where the volts and the badge both fit the width; else the glyph.
+  assert.equal(M.batteryLayout(158, 58, 'Getting low').mark, 'glyph');
+  assert.equal(M.batteryLayout(158, 58, 'Low: charge it').mark, 'glyph');
+  assert.equal(M.batteryLayout(260, 58, 'Low: charge it').mark, 'badge');
+  assert.equal(M.batteryLayout(320, 186, 'Possible brownout').mark, 'badge');
   // Narrow: the glyph in its circle.  Very short: the glyph moves in front of the volts.
   assert.equal(M.batteryLayout(100, 58).mark, 'glyph');
   assert.equal(M.batteryLayout(158, 26).mark, 'inline');
@@ -128,7 +136,7 @@ test('render at 3x2: the volts, the word, and the bar with its scale; no trend',
   assert.match(html, /class="bw-battery-bar" aria-hidden="true"><div class="bw-bar-track"/);
   assert.match(html, /class="bw-ticks"/);
   assert.doesNotMatch(html, /<canvas/);
-  // The limit notches at 12.6 V and 12 V on the default 4 to 13 V bar.
+  // The limit notches at 12.6 V and 12 V on the default 11 to 13.5 V bar.
   assert.match(html, /bw-bar-mark warn" style="left:[\d.]+%"/);
   assert.match(html, /bw-bar-mark err" style="left:[\d.]+%"/);
 });
@@ -156,17 +164,24 @@ test('the trend draws the low band only near Replace; otherwise a dashed line ma
   assert.match(src, /\{L\.trendH > 0 && trendSamples >= 2 && \(/);
 });
 
-test('Low and Replace come from BATTERY_WARN and BATTERY_LOW, or the card limits; never color alone', () => {
+test('Getting low and Low come from BATTERY_WARN and BATTERY_LOW, or the card limits; never color alone', () => {
   assert.equal(M.BATTERY_WARN, 12.6);
   assert.equal(M.BATTERY_LOW, 12);
-  const low = render(OLD, 12.3, SIZE_3x2);
+  const WIDE = { width: 300, height: 58 };
+  const low = render(OLD, 12.3, WIDE);
   assert.match(low, /class="bw-battery warn"/);
-  assert.match(low, /<span class="badge warn">! Low<\/span>/);
-  const replace = render(OLD, 11.8, SIZE_3x2);
+  assert.match(low, /<span class="badge warn">! Getting low<\/span>/);
+  const replace = render(OLD, 11.8, WIDE);
   assert.match(replace, /class="bw-battery err"/);
-  assert.match(replace, /<span class="badge err">✕ Replace<\/span>/);
+  assert.match(replace, /<span class="badge err">✕ Low: charge it<\/span>/);
+  // On a 3x2 card the longer words show as the glyph, with the word in its tooltip and the card's label.
+  const narrow = render(OLD, 11.8, SIZE_3x2);
+  assert.match(narrow, /<span class="bw-battery-mark err" title="Low: charge it" aria-hidden="true">✕<\/span>/);
+  assert.match(narrow, /aria-label="Battery 11\.80 volts, Low: charge it"/);
   // A card's own limits (the default tabs carry them) win.
-  assert.match(render({ topic: '', warnBelow: 13, errBelow: 12.5 }, 12.8, SIZE_3x2), /class="badge warn">! Low</);
+  assert.match(render({ topic: '', warnBelow: 13, errBelow: 12.5 }, 12.8, WIDE), /class="badge warn">! Getting low</);
+  // Replace and the amber Low are retired (one wording, 1.9.13 Q2d).
+  for (const html of [low, replace, narrow]) assert.doesNotMatch(html, /Replace|>! Low</);
   // The literals the card used before (12 and 12.6) are gone from its code.
   const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
   assert.doesNotMatch(src, /n < 12 \?|n < 12\.6/);
@@ -174,8 +189,72 @@ test('Low and Replace come from BATTERY_WARN and BATTERY_LOW, or the card limits
 
 test('the default tabs config renders the same card (range, limits, decimals)', () => {
   const cfg = { topic: '', min: 4, max: 13, units: 'V', precision: 2, warnBelow: 12.6, errBelow: 12 };
-  const html = render(cfg, 13.1, SIZE_3x2);
-  assert.match(html, /aria-label="Battery 13\.10 volts, Good"/);
+  const html = render(cfg, 13.6, SIZE_3x2);
+  assert.match(html, /aria-label="Battery 13\.60 volts, Good"/);
   // Above the range, the fill is full (clipped at 0 % from the right).
   assert.match(html, /clip-path:inset\(0 0% 0 0 round 999px\)/);
+});
+
+test('the bar runs 11 to 13.5 V by default, and a saved 4 to 13 V range (the old default) reads as unset', () => {
+  assert.equal(M.BATTERY_MIN_V, 11);
+  assert.equal(M.BATTERY_MAX_V, 13.5);
+  assert.deepEqual(M.withBatteryRange({ min: 4, max: 13 }), { min: 11, max: 13.5 });
+  assert.deepEqual(M.withBatteryRange({ min: 4, max: 14 }), { min: 4, max: 14 }, 'a team range is kept');
+  const fill = (html) => Number(/clip-path:inset\(0 ([\d.]+)% 0 0/.exec(html)[1]);
+  // 12.25 V is half of 11 to 13.5 V: the fill stops halfway, with the old range saved or with none.
+  for (const cfg of [OLD, { topic: '', min: 4, max: 13 }]) assert.ok(Math.abs(fill(render(cfg, 12.25, SIZE_3x2)) - 50) < 0.01);
+  assert.ok(Math.abs(fill(render({ topic: '', min: 10, max: 14 }, 12, SIZE_3x2)) - 50) < 0.01, 'a set range is used');
+  // The voltage view's new cards carry the new range, and its description says so.
+  assert.equal(M.voltage.defaultConfig(undefined).min, 11);
+  assert.equal(M.voltage.defaultConfig(undefined).max, 13.5);
+  assert.match(M.voltage.description, /11 to 13\.5 V by default/);
+});
+
+test('while an OpMode runs: a neutral Under load badge, red only at a brownout (9 V)', () => {
+  const WIDE = { width: 300, height: 58 };
+  const running = { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 0 };
+  const load = render(OLD, 11.6, WIDE, running);
+  assert.match(load, /class="bw-battery off"/);
+  assert.match(load, /<span class="badge off">• Under load<\/span>/);
+  assert.match(load, /aria-label="Battery 11\.60 volts, Under load"/);
+  assert.match(render(OLD, 11.6, WIDE, { ...running, state: 'INIT' }), /Under load/, 'INIT counts as running, like the hub verdicts');
+  const brown = render(OLD, 9, WIDE, running);
+  assert.match(brown, /class="bw-battery err"/);
+  assert.match(brown, /<span class="badge err">✕ Possible brownout<\/span>/);
+  // Stopped: the resting words again.
+  assert.match(render(OLD, 12.8, WIDE, { ...running, state: 'STOPPED' }), /✓ Good/);
+});
+
+test('a card with its own limits keeps its own last level (hysteresis), apart from the shared one', () => {
+  const CUSTOM = { topic: '', warnBelow: 13, errBelow: 12.5 };
+  // The same card component is rendered fresh each time on the server, so the per-card level is checked in the
+  // source, and the shared level through the default limits.
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
+  assert.match(src, /const ownLevel = useRef<BatteryLevel \| null>\(null\);/);
+  assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, running\);/);
+  assert.match(src, /else level = ownLevel\.current = batteryLevel\(n, ownLevel\.current, limits\);/);
+  assert.match(render(CUSTOM, 12.95, { width: 300, height: 58 }), /Getting low/);
+  // The shared level: 12.58 V (Getting low), then 12.61 V stays Getting low, and 12.65 V is Good again.
+  const WIDE = { width: 300, height: 58 };
+  assert.match(render(OLD, 12.58, WIDE), /Getting low/);
+  assert.match(render(OLD, 12.61, WIDE), /Getting low/);
+  assert.match(render(OLD, 12.65, WIDE), /✓ Good/);
+  assert.match(render(OLD, 12.61, WIDE), /✓ Good/, 'Good stays until the reading drops below 12.6 V');
+});
+
+test('the voltage view agrees with the Battery card: the shared level, and Under load while an OpMode runs', () => {
+  const V = { topic: 'Robot/Battery', min: 4, max: 13, units: 'V', precision: 2, warnBelow: 12.6, errBelow: 12 };
+  const SIZE = { width: 300, height: 90 };
+  const running = { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 0 };
+  const volt = (cfg, volts, op = null) => render(cfg, volts, SIZE, op, M.voltage);
+  assert.match(volt(V, 12.7), /aria-valuemin="11" aria-valuemax="13\.5"[^>]*aria-valuetext="12\.70 V, Good"/);
+  assert.match(volt(V, 12.58), /class="bw-bar warn"/);
+  assert.match(volt(V, 12.61), /! 12\.61 V/, 'stays Getting low inside the hysteresis');
+  assert.match(render(OLD, 12.61, SIZE), /Getting low/, 'and the Battery card says the same');
+  assert.match(volt(V, 12.7), /class="bw-bar ok"/);
+  assert.match(volt(V, 11.6, running), /class="bw-bar off"[^>]*aria-valuetext="11\.60 V, Under load"/);
+  assert.match(volt(V, 9, running), /class="bw-bar err"[^>]*aria-valuetext="9\.00 V, Possible brownout"/);
+  // A bar with its own limits keeps them while an OpMode runs; one with no limits is never low.
+  assert.match(volt({ ...V, warnBelow: 11, errBelow: 10 }, 10.5, running), /class="bw-bar warn"/);
+  assert.match(volt({ ...V, warnBelow: undefined, errBelow: undefined }, 5), /class="bw-bar ok"/);
 });

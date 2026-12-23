@@ -146,7 +146,7 @@ test('a key the user chose (a hand-edited layout keeps its bind) counts when tha
   assert.equal(coverageOf(layout, robot([['Robot/Battery', 'double']]))[0].found, false, 'the chosen topic wins over a found one');
 });
 
-test('list layouts are searched, and cards without binds of other types add nothing', () => {
+test('list layouts are searched, and a card with a topic of its own needs that topic', () => {
   const layout = {
     tabs: [
       {
@@ -160,7 +160,7 @@ test('list layouts are searched, and cards without binds of other types add noth
     ],
   };
   const entries = coverageOf(layout, robot([]));
-  assert.deepEqual(entries.map((e) => [e.key, e.cardId]), [['camera', 'cam']]);
+  assert.deepEqual(entries.map((e) => [e.key, e.cardId]), [['topic:Arm/Pos', 'plain'], ['camera', 'cam']]);
 });
 
 test('counters.inputRows replaces the built-in estimate for Robot inputs cards', () => {
@@ -186,4 +186,33 @@ test('driveFound: wheels by role, a two-sided drive, motor names, and not enough
   assert.equal(driveFound(topics([['HW/leftDrive/power', 'double'], ['HW/rightDrive/power', 'double']])), true, 'tank motors by name');
   assert.equal(driveFound(topics([['HW/arm/power', 'double'], ['HW/intake/power', 'double']])), false);
   assert.equal(driveFound({}), false);
+});
+
+test('a topic a card names itself counts once, unless a bind already finds it', () => {
+  const card = (id, config, extra = {}) => ({ id, type: 'number', title: id, config, ...extra });
+  const layout = {
+    tabs: [
+      {
+        id: 't',
+        name: 'Arm',
+        widgets: [
+          card('angle', { topic: 'Arm/Angle' }),
+          card('again', { topic: 'Arm/Angle' }),
+          card('graph', { series: [{ topic: 'Arm/Target' }, { topic: 'Robot/Battery' }] }, { type: 'graph' }),
+          card('volts', { topic: '', roles: [{ key: 'topic', bind: 'battery' }] }),
+        ],
+      },
+    ],
+  };
+  const entries = coverageOf(layout, robot([['Arm/Angle', 'double'], ['Robot/Battery', 'double']]));
+  const map = byKey(entries);
+  assert.equal(entries.length, 3);
+  assert.equal(map.get('topic:Arm/Angle').found, true);
+  assert.equal(map.get('topic:Arm/Angle').cardId, 'angle');
+  assert.equal(map.get('topic:Arm/Target').found, false);
+  assert.equal(map.get('topic:Arm/Target').topic, 'Arm/Target');
+  assert.equal(map.has('topic:Robot/Battery'), false, 'the battery bind already finds it');
+  assert.equal(helpFor(map.get('topic:Arm/Target').help).id, 'pinnedTopic');
+  assert.equal(summarizeCoverage(entries).notSentYet, undefined);
+  assert.equal(summarizeCoverage(entries, false).notSentYet, 1, 'before an OpMode it may still come');
 });

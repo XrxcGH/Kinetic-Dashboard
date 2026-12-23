@@ -241,9 +241,12 @@
   display: inline;
 }
 /* --accent: 4.5:1 or more on every surface for any team color (the title-bar color is not, for a light one) */
+/* solid and filled: a dashed outline means "no action yet" */
 .ctl-svg [data-p='callout'].ctl-on {
+  fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 3;
+  stroke-dasharray: none;
 }
 .ctl-svg [data-p='dot'].ctl-drift {
   fill: var(--warn);

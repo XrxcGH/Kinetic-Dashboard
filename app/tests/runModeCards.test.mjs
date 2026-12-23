@@ -123,7 +123,7 @@ test('locked card: an empty state is its icon and title; the hint is read out an
 });
 
 test('locked card: all clear and no topic are quiet too; offline, waiting, missing, and error keep their hint', () => {
-  assert.match(render({ kind: 'clear', title: 'All clear', hint: 'Kinetic.notify(...) messages stay here until you dismiss them.' }, LOCKED), /^<div class="ws ws-clear ws-quiet"/);
+  assert.match(render({ kind: 'clear', title: 'All clear', hint: 'Alerts from the robot stay here until you dismiss them.' }, LOCKED), /^<div class="ws ws-clear ws-quiet"/);
   assert.match(render({ kind: 'unbound' }, LOCKED), /^<div class="ws ws-unbound ws-quiet"/);
   for (const kind of ['offline', 'missing', 'error']) {
     const html = render({ kind, hint: 'Do this.' }, LOCKED);
@@ -216,7 +216,7 @@ test('one short line per empty-state hint (B5): robot cards, slot states, and th
   const hints = [...robot.matchAll(/<WidgetState kind="(?:empty|clear|offline)"[^>]* hint="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(hints.length >= 6, 'Telemetry, Log, and Alerts, each empty (or clear) and offline');
   for (const h of hints) assert.ok(words(h) <= 10, `${h}: at most 10 words`);
-  assert.ok(robot.includes('hint="Kinetic.notify(...) messages stay here until you dismiss them."'), 'Alerts names the call once');
+  assert.ok(robot.includes('hint="Alerts from the robot stay here until you dismiss them."'), 'Alerts says it in plain words');
   const slot = read('src/dashboard/SlotState.tsx');
   assert.match(slot, /hint: 'Many robots send this only while an OpMode runs\.',/);
   const ws = read('src/components/WidgetState.tsx');

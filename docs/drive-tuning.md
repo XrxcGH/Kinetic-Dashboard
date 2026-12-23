@@ -1,6 +1,6 @@
 # Drive Tuning
 
-The **Drive Tuning** page (in the **Tune** part of the side menu) measures your drivetrain and tunes its constants step by step, for the drive library your code uses: which way each motor and encoder turns, inches per encoder tick, the track width, feedforward, top speed, braking, and the follower's gains. It applies each value on the running robot, writes it into your code with a backup, and checks the result with short validation runs.
+The **Drive Tuning** page (under **Robot** in the side menu) measures your drivetrain and tunes its constants step by step, for the drive library your code uses: which way each motor and encoder turns, inches per encoder tick, the track width, feedforward, top speed, braking, and the follower's gains. It applies each value on the running robot, writes it into your code with a backup, and checks the result with short validation runs.
 
 Drive Tuning is a practice and pit tool. It sends nothing in competition mode, and the robot refuses every test command then (see [Match rules](controllers.md#match-rules)). The Driver Station stays the emergency stop.
 
@@ -8,7 +8,7 @@ Drive Tuning is a practice and pit tool. It sends nothing in competition mode, a
 
 - The Kinetic robot library that ships with this app, deployed to the robot. It adds the OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic"). Tests run only while that OpMode is in INIT or running; the page has an **INIT** button for it.
 - The desktop app and your project folder, to read and write your code. In a web browser you can still pick a drive library, run tests, and update values on the robot.
-- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable.
+- A charged battery: tests do not start below 12.0 V, and the page warns below 12.5 V that results are less repeatable. From 12.5 V up to 12.6 V the battery is **OK for tests**, though below the 12.6 V the rest of Kinetic calls **Good** for a match.
 - Clear floor space (each test says how much) and a tape measure for the push tests. Keep the Driver Hub in your hand while tests run; a gamepad registered on the Driver Station lets you start and stop tests from the robot (see [Working alone](#working-alone)).
 
 To try it without a robot, run the simulator with its drive robot (`--profile drive`; see **Simulator** in the Kinetic repository's `robot/README.md`).
@@ -32,7 +32,7 @@ One person can run every test. The general rules are in [Starting and stopping a
 
 - Turn the laptop screen toward the test area and keep the Driver Hub in your hand. While a test runs, the run view shows the countdown, the time used, and a large **STOP**, readable from across the room. In the desktop app, the laptop's display stays awake while it does.
 - **Practice stop** is on the Setup step's safety card, once per app session.
-- **Stops**: any key, a click, **STOP**, or gamepad **X** stops a test that moves; **STOP** on the Driver Hub always works. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**.
+- **Stops**: any key, a click, **STOP**, or gamepad **X** stops a test that moves; **STOP** on the Driver Hub always works. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**. **Esc** also ends the Drive Tuning OpMode; the results and gains stay, and **INIT Drive Tuning** starts it again. The other keys, a click, **STOP** in the run view, and gamepad **X** end only the test.
 - **Gamepad remote**: **LB** and **RB** together start the test you picked on the laptop, and **X** stops it. The **Status** column says whether it is ready.
 - **Time limits**: **Feedback tuning** and **PIDF loops** stop after 45 seconds, **Feedforward check** and **Centripetal scaling** after 60, and **Localization test** after 2 minutes. The other tests use the robot's own limits.
 - **Sounds**: the countdown ticks and a sound marks the end. Turn them off, or have the steps said out loud, in **Run options** on any test card.
@@ -97,7 +97,7 @@ Kinetic fills in the names from the robot's configuration and shows only the one
 
 ### Safety card
 
-The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, clear floor space, and how to stop a test. The hub firmware line under the card says whether a hub runs firmware older than 1.8.2 or different firmware from another hub (either gives wrong encoder speeds), with **Update with REV Hardware Client 2**. Press **Practice stopping**: a 5 s countdown starts and nothing moves. Stop it the way you would stop a real test (for example with **Esc**), and the card says you are ready. Then press **Next: Run tests**. The drill counts once per app session, on every page.
+The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, clear floor space, and how to stop a test. The hub firmware line under the card says whether a hub runs firmware older than 1.8.2 or different firmware from another hub (either gives wrong encoder speeds), with **Update with REV Hardware Client 2**. Press **Practice stopping**: a 5 s countdown starts and nothing moves. Stop it the way you would stop a real test (for example with **Space**; **Esc** also ends the OpMode), and the card says you are ready. Then press **Next: Run tests**. The drill counts once per app session, on every page.
 
 With **Require holding the button** on (see [Working alone](#working-alone)), the card asks instead for **I read the safety card, and a teammate knows where STOP is.**
 
@@ -109,7 +109,7 @@ Before a test starts:
 
 - The **Space** card shows the floor it needs, in tiles and inches, drawn to scale. The first time you run a test in a session, its Start reads **Space is clear: start**: clear the space, then press it.
 - **Top speed**, **Coast deceleration**, **Heading braking**, and (Pedro Pathing 2.x) **Predictive braking** run at full power: press **Allow full power this session** on the Space card once per session.
-- **Start, countdown, and stops.** A test that moves starts after a short countdown, then runs until it ends. Any key, a click, **STOP**, or gamepad **X** stops it. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**. A push or turn by hand starts at once and ends by itself when the robot has been still for a few seconds; **Esc**, **STOP**, or gamepad **X** stops it sooner. See [Starting and stopping a test](tuning.md#starting-and-stopping-a-test).
+- **Start, countdown, and stops.** A test that moves starts after a short countdown, then runs until it ends. Any key, a click, **STOP**, or gamepad **X** stops it. **Feedback tuning**, where you change the gains while it runs, stops only with **Esc**, **STOP**, or gamepad **X**. A push or turn by hand starts at once and ends by itself when the robot has been still for a few seconds; **Esc**, **STOP**, or gamepad **X** stops it sooner. **Esc** also ends the Drive Tuning OpMode. See [Starting and stopping a test](tuning.md#starting-and-stopping-a-test).
 
 The robot also stops a test by itself when the laptop's link drops for 250 ms, at the test's time and distance limits, and when its guard trips (a brownout sign, an over-current or stalled motor, a hub that stops responding or resets, or no battery). Kinetic stops a test when the wheels turn but the robot's position does not change, and when the robot stops sending test data; Directions and the tests you do by hand have no position check, and a run without one says **No frozen-position check on this run.** A fault stays until you fix the cause and press **Clear**; new tests stay blocked until then.
 

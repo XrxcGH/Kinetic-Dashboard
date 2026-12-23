@@ -60,7 +60,7 @@ Changing the frame later converts the no-go areas and linked waypoints. Each pat
 
 ## The page
 
-Open it from **Auto Builder** in the left menu (under **Tune**, after **Autos & Field**), or with the **Auto Builder** button on the **Planned route** card of the Autos & Field page.
+Open it from **Auto Builder** in the left menu (under **Autos & Field**, after the **Autos & Field** page), or with the **Auto Builder** button on the **Planned route** card of the Autos & Field page.
 
 | Area | What it holds |
 |---|---|
@@ -305,6 +305,8 @@ The location menu (the first toolbar button) has two image exports, to print an 
 Both draw the files as they are in the editor, unsaved changes included. The options and the folder they go to are described in [Export the field as a PNG](autos-field.md#export-the-field-as-a-png).
 
 ## Run it on the robot
+
+For how autos, routes, and OpModes relate, see [How autos fit together](autos-field.md#how-autos-fit-together).
 
 Your robot code needs one small OpMode that tells Kinetic how to read the robot's position and how to drive, and registers your named commands. The [Robot API](robot-api.md#autos-from-the-auto-builder) has a complete example; `robot/examples/KineticAutoExample.java` is a copy-ready version for a mecanum robot with a goBILDA Pinpoint. The same section shows how to drive through Pedro Pathing, Road Runner, a tank drive (`KineticDrivetrains.tank`), or your own drive code.
 
