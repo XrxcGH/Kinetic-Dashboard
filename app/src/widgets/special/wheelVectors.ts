@@ -4,12 +4,13 @@
 //   measured, one topic per meta.wheel in one meta.group, read with mecanumTopics.ts's helpers (the Mecanum card's
 //   rules, imported read-only).  Only when neither role is published does the widget read the hardware monitor's
 //   HW/<motor>/power and HW/<motor>/velocity topics, matched by motor name, the same fallback the Mecanum card uses.
+//   Drive type: four wheels are a mecanum drive unless the robot code declares another type (declaredDriveType).
 //   Mode: a robot that sends wheel powers but no wheel speed gets the power mode (vectorMode): the commanded power
 //   alone, labeled as such, until a measured value arrives.
 //   Frame: robot-relative, x forward, y to the left, turn counterclockwise positive (the KineticDrive chassis frame).
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; WheelVectorsWidget.tsx imports it.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
-import { builtInWheelTopics, hwSides, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
+import { builtInWheelTopics, declaredDriveType, hwSides, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -18,7 +19,8 @@ export type Side = 'l' | 'r';
 export const SIDES: readonly Side[] = ['l', 'r'];
 /** One wheel of either drive. */
 export type WheelId = Wheel | Side;
-export type DriveKind = 'mecanum' | 'tank';
+/** 'tank' = one value per side; 'fourTank' = a tank drive that sends four wheels. */
+export type DriveKind = 'mecanum' | 'xDrive' | 'tank' | 'fourTank' | 'swerve';
 export type WheelValues = Partial<Record<WheelId, number>>;
 
 /** The wheels a drive of each kind has, in drawing order. */
@@ -71,8 +73,14 @@ function inGroup(topics: TopicMap, group: string | undefined): TopicMap {
 
 type RoleFound = NonNullable<ReturnType<typeof mecanumRoleTopics>>;
 
-function roleWheels(found: RoleFound): { kind: DriveKind; ids: Partial<Record<WheelId, string>> } {
-  return found.kind === 'mecanum' ? { kind: 'mecanum', ids: { ...found.topics } } : { kind: 'tank', ids: { l: found.left, r: found.right } };
+/** The kind of a drive with four wheel topics. */
+function fourWheelKind(topics: TopicMap, ids: Partial<Record<WheelId, string>>): DriveKind {
+  const type = declaredDriveType(topics, Object.values(ids));
+  return type === 'tank' ? 'fourTank' : (type ?? 'mecanum');
+}
+
+function roleWheels(topics: TopicMap, found: RoleFound): { kind: DriveKind; ids: Partial<Record<WheelId, string>> } {
+  return found.kind === 'mecanum' ? { kind: fourWheelKind(topics, found.topics), ids: { ...found.topics } } : { kind: 'tank', ids: { l: found.left, r: found.right } };
 }
 
 /**
@@ -89,16 +97,16 @@ export function wheelVectorTopics(
 ): WheelVectorTopics | null {
   const cmd = mecanumRoleTopics(topics, 'power');
   if (cmd) {
-    const c = roleWheels(cmd);
+    const c = roleWheels(topics, cmd);
     const want = cmd.kind;
     const sameDrive = mecanumRoleTopics(inGroup(topics, cmd.group), 'velocity');
     const anyDrive = mecanumRoleTopics(topics, 'velocity');
     const meas = sameDrive?.kind === want ? sameDrive : anyDrive?.kind === want ? anyDrive : null;
-    return { kind: c.kind, via: 'role', group: cmd.group, commanded: c.ids, measured: meas ? roleWheels(meas).ids : {} };
+    return { kind: c.kind, via: 'role', group: cmd.group, commanded: c.ids, measured: meas ? roleWheels(topics, meas).ids : {} };
   }
   const vel = mecanumRoleTopics(topics, 'velocity');
   if (vel) {
-    const m = roleWheels(vel);
+    const m = roleWheels(topics, vel);
     return { kind: m.kind, via: 'role', group: vel.group, commanded: {}, measured: m.ids };
   }
   const fromHw = (source: WheelSource): Partial<Record<WheelId, string>> => {
@@ -119,7 +127,7 @@ export function wheelVectorTopics(
     };
     return { kind: 'tank', via: 'monitor', group: undefined, commanded: pair('power'), measured: pair('velocity') };
   }
-  return { kind: 'mecanum', via: 'monitor', group: undefined, commanded, measured };
+  return { kind: fourWheelKind(topics, { ...measured, ...commanded }), via: 'monitor', group: undefined, commanded, measured };
 }
 
 // ------------------------------------------------------------------------------------------------ mode
@@ -169,9 +177,15 @@ export const MECANUM_FORCE: Record<Wheel, Vec> = {
   br: { x: S, y: -S },
 };
 
-/** One wheel's vector: its force direction times its value (a tank side pushes straight ahead). */
+/** The note of a swerve drive: its arrows are not directions on the field or the robot. */
+export const SWERVE_NOTE = 'Each arrow is along its wheel: the robot does not send the module angles.';
+
+/**
+ * One wheel's vector: its force direction times its value.  An X-drive's wheels push as a mecanum drive's do, a tank
+ * wheel or side pushes straight ahead, and a swerve wheel's value is drawn along the wheel (its angle is not known).
+ */
 export function wheelVector(kind: DriveKind, id: WheelId, value: number): Vec {
-  if (kind === 'tank' || id === 'l' || id === 'r') return { x: value, y: 0 };
+  if ((kind !== 'mecanum' && kind !== 'xDrive') || id === 'l' || id === 'r') return { x: value, y: 0 };
   const f = MECANUM_FORCE[id as Wheel];
   return { x: f.x * value, y: f.y * value };
 }
@@ -181,18 +195,20 @@ export function wheelVector(kind: DriveKind, id: WheelId, value: number): Vec {
  * vx forward, vy to the left, omega counterclockwise.  No track width is known here, so omega is the wheels' turning
  * share in the same units, not radians per second.  Mecanum (standard inverse of the 45 degree roller kinematics):
  *   vx = (fl + fr + bl + br) / 4,  vy = (-fl + fr + bl - br) / 4,  omega = (-fl + fr - bl + br) / 4.
- * Tank: vx = (l + r) / 2, vy = 0, omega = (r - l) / 2.  null while any wheel's value is missing.
+ * An X-drive uses the same sums.
+ * Tank: vx = (l + r) / 2, vy = 0, omega = (r - l) / 2, with each side the mean of its wheels.
+ * null while any wheel's value is missing, and always for a swerve drive (it needs the module angles).
  */
 export function chassisResultant(kind: DriveKind, v: WheelValues): { vx: number; vy: number; omega: number } | null {
   const ok = (id: WheelId) => typeof v[id] === 'number' && Number.isFinite(v[id]);
-  if (!wheelsOf(kind).every(ok)) return null;
+  if (kind === 'swerve' || !wheelsOf(kind).every(ok)) return null;
   if (kind === 'tank') {
     const l = v.l!;
     const r = v.r!;
     return { vx: (l + r) / 2, vy: 0, omega: (r - l) / 2 };
   }
   const { fl, fr, bl, br } = v as Record<Wheel, number>;
-  return { vx: (fl + fr + bl + br) / 4, vy: (-fl + fr + bl - br) / 4, omega: (-fl + fr - bl + br) / 4 };
+  return { vx: (fl + fr + bl + br) / 4, vy: kind === 'fourTank' ? 0 : (-fl + fr + bl - br) / 4, omega: (-fl + fr - bl + br) / 4 };
 }
 
 // ------------------------------------------------------------------------------------------------ scaling

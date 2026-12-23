@@ -69,6 +69,7 @@ before(async () => {
         `export { sidePanelStartsOpen, FIT_TO_WINDOW_KEY, SIDE_PANEL_VISIBLE_KEY, ACTIVE_TAB_KEY } from ${src('src/dashboard/layoutSettings.ts')};`,
         `export { setAppSetting } from ${src('src/lib/appSettings.ts')};`,
         `export { MecanumView } from ${src('src/widgets/special/DriveWidgets.tsx')};`,
+        `export { WheelVectorsView } from ${src('src/widgets/special/WheelVectorsWidget.tsx')};`,
         `export { ControlTuner, TunerSettings } from ${src('src/widgets/special/TunerWidgets.tsx')};`,
       ].join('\n'),
       resolveDir: APP,
@@ -230,6 +231,48 @@ test('a tank or swerve drive shows its wheel powers without rollers, a direction
   assert.match(html, /Each wheel&#x27;s power only/);
   const against = drive(fourAt(0.5, 0.5, 0.5, -0.5), { drive: 'other' });
   assert.doesNotMatch(against, /wrong way|role="alert"/);
+});
+
+/** The same four wheels, with the type the robot code declares. */
+const typed = (driveType, ...v) => {
+  const s = fourAt(...v);
+  return { ...s, topics: Object.fromEntries(Object.entries(s.topics).map(([n, t]) => [n, { ...t, meta: { ...t.meta, driveType } }])) };
+};
+const vectors = (state, height = 420) => render(state, M.WheelVectorsView, { width: 420, height });
+
+test('the Drive card on Automatic uses the declared drive type', () => {
+  assert.match(drive(typed('mecanum', 0.5, 0.5, 0.5, 0.5)), />All four wheels agree \(forward\)\./);
+  const x = drive(typed('xDrive', 0.5, -0.5, -0.5, 0.5));
+  assert.match(x, /aria-label="X-drive, strafing right\./);
+  assert.match(x, /rotate\(45 96 74\)/);
+  assert.doesNotMatch(x, /sp-mec-roller|As a mecanum/);
+  for (const [type, name] of [['tank', 'Tank drive'], ['swerve', 'Swerve drive']]) {
+    const html = drive(typed(type, 0.6, 0.2, 0.6, 0.2));
+    assert.match(html, new RegExp(`aria-label="${name}\\. Wheels: front left 0\\.60`));
+    assert.match(html, new RegExp(`${name}: each wheel&#x27;s power only, without a check\\.`));
+    assert.doesNotMatch(html, /sp-mec-roller|sp-mec-chassis-arrow|sp-mec-turn|>Strafe<|agree|mecanum/i);
+  }
+  assert.match(drive(typed('hover', 0.5, 0.5, 0.5, 0.5)), /As a mecanum drive: all/, 'a type this app does not know');
+});
+
+test('a drive type chosen in the Drive card wins over the declared one', () => {
+  assert.match(drive(typed('swerve', 0.5, 0.5, 0.5, 0.5), { drive: 'mecanum' }), />All four wheels agree \(forward\)\./);
+  assert.match(drive(typed('mecanum', 0.5, 0.5, 0.5, 0.5), { drive: 'other' }), /aria-label="Four-wheel drive\./);
+  assert.match(drive(typed('tank', 0.5, 0.5, 0.5, 0.5), { drive: 'auto' }), /aria-label="Tank drive\./);
+});
+
+test('the Wheel vectors card draws the declared drive type', () => {
+  assert.match(vectors(fourAt(0.5, 0.5, 0.5, 0.5)), /aria-label="Mecanum drive wheel vectors/);
+  assert.match(vectors(typed('xDrive', 0.5, 0.5, 0.5, 0.5)), /aria-label="X-drive wheel vectors.*Chassis commanded forward 0\.50, left 0\.00/);
+  const tank = vectors(typed('tank', 0.6, 0.2, 0.6, 0.2));
+  assert.match(tank, /aria-label="Tank drive wheel vectors.*front left: commanded 0\.60.*Chassis commanded forward 0\.40, left 0\.00, turning left -0\.20/i);
+  assert.doesNotMatch(tank, /sp-mec-roller/);
+  for (const height of [420, 180]) {
+    const swerve = vectors(typed('swerve', 0.5, 0.5, 0.5, 0.5), height);
+    assert.match(swerve, /aria-label="Swerve drive wheel vectors/);
+    assert.match(swerve, /<span>Each arrow is along its wheel: the robot does not send the module angles\.<\/span>/);
+    assert.doesNotMatch(swerve, /sp-mec-roller|sp-mec-halo|<table|Chassis commanded/);
+  }
 });
 
 const motors = (names, value = 0.5) => {
