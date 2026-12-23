@@ -53,13 +53,31 @@ export function useNotResponding(): boolean {
 /** The words for a connected robot that has gone silent. */
 export const NOT_RESPONDING = 'Not responding';
 
+/** Why a value is marked as old: the tooltip of "Last value, 0:20 ago". */
+export function notLiveTip(silent: boolean, live: boolean): string {
+  if (silent) return 'Not live: the robot is not responding';
+  return live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost';
+}
+
 /** "Can't reach 192.168.43.1", or over a USB cable "Can't reach the robot over USB". */
 export function cantReachText(addr: string, link: RobotLink | null | undefined): string {
   return link?.kind === 'usb' ? "Can't reach the robot over USB" : `Can't reach ${addr}`;
 }
 
+/**
+ * true for the browser version opened at an address other than this computer's own: the robot refuses such a page
+ * (docs/protocol.md), and the browser does not tell the page why.
+ */
+export function pageRefused(): boolean {
+  const at = globalThis.location;
+  return !!at && /^https?:$/.test(at.protocol) && !isLocalHost(at.hostname);
+}
+
+export const PAGE_REFUSED = 'The robot accepts the browser version only at http://localhost, on the computer that runs it. Open it there, or use the desktop app.';
+
 /** The likeliest things to check, in one sentence. */
 export function reachChecks(host: string, link: RobotLink | null | undefined): string {
+  if (pageRefused()) return PAGE_REFUSED;
   if (link?.kind === 'usb') return 'Check the USB cable, and that the robot app is running.';
   if (isLocalHost(host)) return 'Check that the simulator is running on this laptop.';
   return "Check that the robot is on, and that this laptop is on the robot's Wi-Fi.";

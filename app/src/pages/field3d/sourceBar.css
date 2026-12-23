@@ -64,6 +64,10 @@
   border-color: var(--go);
   background: var(--go);
 }
+.f3-src[data-tone='quiet'] .f3-src-dot {
+  border-color: var(--warn);
+  background: var(--warn);
+}
 .f3-src[data-tone='busy'] .f3-src-dot {
   border-color: var(--warn);
   background: var(--warn);

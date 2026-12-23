@@ -29,7 +29,7 @@ import { DashIcon, type DashIconName } from './icons';
 import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
 import { contact, useRobot } from '../robot/store';
-import { useNotResponding } from '../robot/reach';
+import { notLiveTip, useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
 import { atTargetTitle } from './atTargetCard';
@@ -164,7 +164,9 @@ function useShowsState(content: React.RefObject<HTMLElement>, on: boolean): bool
  */
 function useOldSince(inst: WidgetInstance, config: Record<string, unknown> | undefined, on: boolean): number | null {
   const topics = useMemo(() => widgetTopics({ ...inst, config: config ?? {} }).filter(Boolean), [inst.type, config]); // keyed on what names them
-  return useRobot((s) => (on && s.source === 'live' ? cardOldSince(inst.type, topics, s.values, contact) : null));
+  // A practice match runs on the laptop's own clock.
+  const practice = inst.type === 'match-timer' && config?.mode === 'practice';
+  return useRobot((s) => (on && !practice && s.source === 'live' ? cardOldSince(inst.type, topics, s.values, contact) : null));
 }
 
 // ------------------------------------------------------------------------------------------------ role binds
@@ -578,7 +580,7 @@ function WidgetFrameImpl({
         {stale && (
           <span
             className="wf-age"
-            title={silent ? 'Not live: the robot is not responding' : live ? 'Connected again, but the robot has not sent this value yet' : 'Not live: the last value before the connection was lost'}
+            title={notLiveTip(silent, live)}
           >
             <DashIcon name="clock" size={11} />
             <span className="wf-age-words">Last value, </span>

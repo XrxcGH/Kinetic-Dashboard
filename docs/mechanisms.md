@@ -40,6 +40,8 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 | Live | The mechanism's position, velocity, and applied volts, from the running test or from the hardware monitor. |
 | Live view (Calibrate) | A drawing of the mechanism that follows the robot (see [The mechanism view](#the-mechanism-view)). |
 
+While the robot is not responding, or after the connection is lost, the page says how old the live readings are, such as **Last values, 0:20 ago**, and shows them in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)).
+
 ## Safety
 
 Every guard is enforced on the robot; the page only shows it.

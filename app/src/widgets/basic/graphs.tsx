@@ -15,8 +15,10 @@ import {
   batteryStatus,
   batteryTopic,
   isDefaultBatteryLimits,
+  oldBatteryStatus,
   sharedBatteryLevel,
   useBatteryAtRest,
+  useOldSince,
   useOpRunning,
   type BatteryLevel,
   type BatteryStatus,
@@ -1001,6 +1003,7 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
   const running = useOpRunning();
   const atRest = useBatteryAtRest();
+  const old = useOldSince([topic]) != null;
   const ownLevel = useRef<BatteryLevel | null>(null);
   // The robot's battery with the app's limits says what the status bar and the Battery card say (also Under load); a
   // bar with its own limits or another topic keeps its own last level, and its limits also count while an OpMode runs.
@@ -1009,7 +1012,7 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
     if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, atRest));
     return (ownLevel.current = batteryLevel(n, ownLevel.current, limits));
   };
-  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={statusOf} />;
+  return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={(n) => (old ? oldBatteryStatus(statusOf(n)) : statusOf(n))} />;
 }
 
 function BarView({ config, width, height, updatePeriodMs, niceDefault, statusOf }: WidgetProps<BarCfg> & { niceDefault: boolean; statusOf?: (n: number) => BatteryStatus }) {
@@ -1264,6 +1267,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const st = useTopicState(topic, raw !== undefined);
   const running = useOpRunning();
   const atRest = useBatteryAtRest();
+  const old = useOldSince([topic]) != null;
   // This card's last level, for the hysteresis of a card with its own limits or another topic.
   const ownLevel = useRef<BatteryLevel | null>(null);
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
@@ -1278,7 +1282,8 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, atRest);
   else if (!atRest) level = ownLevel.current;
   else level = ownLevel.current = batteryLevel(n, ownLevel.current, limits);
-  const shown = batteryStatus(n, running, level, limits);
+  const rated = batteryStatus(n, running, level, limits);
+  const shown = old ? oldBatteryStatus(rated) : rated;
   const text = BATTERY_TEXT[shown];
   const status = text.tone;
   const word = text.word;

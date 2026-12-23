@@ -37,6 +37,10 @@ test('chips say their state in words: Robot, then Sim on this laptop', () => {
   assert.deepEqual(simChip(live('connected', '192.168.43.1'), true), { tone: 'found', word: 'Found' });
   assert.deepEqual(simChip(live('connected', '192.168.43.1'), false), { tone: 'off', word: 'Not found' });
   assert.deepEqual(simChip(live('disconnected', '192.168.43.1'), null).word, 'Looking');
+  // connected, but silent: neither chip stays green
+  const quiet = { tone: 'quiet', word: 'Not responding' };
+  assert.deepEqual(robotChip({ ...live('connected', '192.168.43.1'), notResponding: true }), quiet);
+  assert.deepEqual(simChip({ ...live('connected', 'localhost'), notResponding: true }, true), quiet);
   for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '::1', '[::1]']) assert.equal(isLocalHost(h), true, h);
   assert.equal(isLocalHost('192.168.43.1'), false);
   // the Robot chip's address: the app's when it is a robot's, else the last robot address, else the hub's

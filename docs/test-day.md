@@ -47,6 +47,8 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
 
+While the robot is not responding, or after the connection is lost, the page says how old the robot's values are, such as **Last values, 0:20 ago**, and shows them in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)). A capture made then says that its values are not live.
+
 ### Start in 5 s
 
 For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START**, on its step and in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
@@ -89,7 +91,7 @@ While Kinetic is connected to a live robot, each such step shows a chip with wha
 | **Kinetic cannot check this yet** | Kinetic has no reading. The chip says what is missing. | None. |
 | **Kinetic found** | Information only. | None. |
 
-Kinetic never marks a step by itself. **Accept** on a chip sets that step's result and saves the evidence as a capture (the first line is **Kinetic suggestion: Pass**, then what Kinetic read), so it lands in the exported report. **Accept all suggestions** in the toolbar does the same for every step that is not done yet and has a pass, warning, or fail suggestion. Accept shows only when the suggestion is not already the step's result. With no robot connected, or in a replay, there are no chips.
+Kinetic never marks a step by itself. **Accept** on a chip sets that step's result and saves the evidence as a capture (the first line is **Kinetic suggestion: Pass**, then what Kinetic read), so it lands in the exported report. **Accept all suggestions** in the toolbar does the same for every step that is not done yet and has a pass, warning, or fail suggestion. Accept shows only when the suggestion is not already the step's result. With no robot connected, while the robot is not responding, or in a replay, there are no chips.
 
 A step with several checks shows the worst one, and an unknown check outranks a pass, so a step is never suggested as passed while one of its checks could not be read. Each check is listed under the chip. An id that Kinetic does not know is flagged, with a note to fix its line, and never dropped.
 

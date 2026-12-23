@@ -265,6 +265,26 @@ test('reach: the words name the way Kinetic connects', () => {
   assert.match(M.reachChecks(HOST, { kind: 'usb' }), /USB cable/);
 });
 
+test('reach: a browser page from another computer is told why the robot refuses it, not to check the simulator', () => {
+  const { M } = fresh();
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const at = (url) => Object.defineProperty(globalThis, 'location', { value: new URL(url), configurable: true });
+  try {
+    for (const url of ['http://192.168.1.20:4173/', 'http://laptop.test/']) {
+      at(url);
+      assert.match(M.reachChecks('localhost', null), /accepts the browser version only at http:\/\/localhost/, url);
+      assert.match(M.reachChecks(HOST, null), /or use the desktop app/, url);
+    }
+    for (const url of ['http://localhost:4173/', 'http://127.0.0.1/', 'http://[::1]:4173/', 'file:///C:/Kinetic/index.html']) {
+      at(url);
+      assert.match(M.reachChecks('localhost', null), /simulator/, url);
+    }
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'location', was);
+    else delete globalThis.location;
+  }
+});
+
 test('toasts: a button does not keep an information message; errors, warnings, Undo, and keep do', () => {
   const { M } = fresh();
   const action = { label: 'Show', onClick() {} };

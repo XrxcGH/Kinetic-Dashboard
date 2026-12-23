@@ -204,6 +204,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 | **Season** | **Automatic** (the shipped pack for today's date, named in the list; **BIOBUZZ 2026-27** this season), a pack Kinetic ships or one you imported (**(imported)**), or **None (no scoring; standard timings)**: AUTO 30 s and TELEOP 120 s with an **Endgame** cue at 20 s left, and no scoring. A pack with errors is listed as **(has errors)** and cannot be chosen. |
 | Source line | Where the numbers come from, such as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual, the **Q&A**, and **Open the official Score Calculator**. Under it, the periods and cues of the pack. |
 | Staleness reminder | When the pack was checked more than 14 days ago: "Team Updates come out weekly. Check the manual for changes since TU11." Kinetic never downloads rules. |
+| Date warning | When **Automatic** finds no pack for today's date: Kinetic uses the newest one it ships. Update Kinetic, or import a pack and choose it. |
 | Field warning | When the pack's field is not the field your project (or **Field drawing** above) uses. |
 | Team values | Values your team measures, such as **POLLEN for the first tip** and **POLLEN per tip after the first** for BIOBUZZ. Empty means not set: the estimates that need them say so. They are kept per pack on this laptop. |
 | **Import pack…** | Opens a `.season.json` file, checks it, and lists each problem with its place in the file and a fix. A valid pack is saved and chosen. |

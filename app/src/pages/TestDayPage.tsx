@@ -11,7 +11,8 @@ import {
 import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
 import { useCheckInput } from './testday/useCheckInput';
 import { useRobot } from '../robot/store';
-import { batteryTopic, useBatteryVolts } from '../robot/selectors';
+import { ANY_VALUES, TELEMETRY } from '../robot/contact';
+import { batteryTopic, oldSince, useBatteryVolts, useOldSince } from '../robot/selectors';
 import { unknownOpModeText, useLastOpMode } from '../robot/lastOpMode';
 import { toNumber } from '../robot/history';
 import { isElectron, native } from '../lib/ipc';
@@ -19,6 +20,7 @@ import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
 import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
+import { LastValues } from '../components/LastValues';
 import { askConfirm } from '../components/Modal';
 import { COMPETITION_SETTINGS_PLACE } from '../components/notConnected';
 import { browserDownload, fileStamp } from '../lib/files';
@@ -206,12 +208,13 @@ export default function TestDayPage() {
 
   // Battery at the start of the session (first reading).
   const battery = useBatteryVolts();
+  const oldAt = useOldSince([ANY_VALUES, TELEMETRY]);
   const robotConnected = useRobot((s) => s.status === 'connected' && s.source === 'live' && s.opModes.length > 0);
   useEffect(() => {
-    if (session && typeof battery === 'number' && session.robot?.batteryStart == null) {
+    if (session && typeof battery === 'number' && oldAt == null && session.robot?.batteryStart == null) {
       setSession({ ...session, robot: { ...session.robot, batteryStart: battery } });
     }
-  }, [battery, session]);
+  }, [battery, oldAt, session]);
 
   const openFile = async () => {
     if (isElectron) {
@@ -315,6 +318,7 @@ export default function TestDayPage() {
       const rawVolts = st.values[batteryTopic(st.topics)];
       const volts = typeof rawVolts === 'number' || typeof rawVolts === 'string' ? toNumber(rawVolts) : NaN;
       const head = [
+        oldSince([ANY_VALUES, TELEMETRY]) != null ? 'Last values, not live: the robot was not responding or not connected' : null,
         st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : st.opModeState ? 'OpMode: none' : `OpMode: ${unknownOpModeText(useLastOpMode.getState().last)}`,
         Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
@@ -666,6 +670,7 @@ export default function TestDayPage() {
             <h1 className="truncate" title={list.title}>
               {list.title}
             </h1>
+            <LastValues since={oldAt} />
             <span className="page-sub truncate" title={file}>
               {file ? file.split(/[\\/]/).slice(-2).join('/') : ''}
             </span>

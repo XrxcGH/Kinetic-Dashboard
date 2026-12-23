@@ -22,6 +22,8 @@ Tools (on a dashboard Field card, in the menu of its **Tools** button; the tool 
 
 Until the robot sends a pose, a small note at the top of the field says why: **Waiting for the robot** (not connected), or **No robot pose yet** (connected; poses usually appear once an OpMode runs). If an OpMode ran and still no pose arrived, it says **This robot publishes no pose** and how to add one: call `Kinetic.pose("Robot", x, y, headingRadians)` in the OpMode loop. On a large field the note shows that hint under it; on a small one, hover the note. On the Autos & Field page the note keeps to one short line, because the page's **Robot pose** card gives the full hint.
 
+While the robot is not responding, or after the connection is lost, the page says **Last values, 0:20 ago**. The robot stays where it was last seen, as a gray outline, without its pose source or its error. A Field card on the **Dashboard** draws it the same way.
+
 On a small field (under about 220 px), the info box in the bottom-right corner shrinks to one short line in small type, and it shows only while you hover, measure, or point at a route step, so it never covers much of the field.
 
 ## Field and robot settings

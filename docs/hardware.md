@@ -4,6 +4,8 @@ The **Hardware** page starts with **Robot health** (the Hubs, Link and power, an
 
 Robot health needs a Kinetic robot library with robot health (the one that ships with this app). With an older library, the cards say **No hub readings from this robot** or **No loop time from this robot**: update the library in your project, then build and deploy (see [Update the library](robot-setup.md#update-the-library)). Kinetic only reads the hubs; it never changes a hub setting, the hub LED, or the firmware.
 
+While the robot is not responding, or after the connection is lost, the page says how old its readings are, such as **Last values, 0:20 ago**, and shows them in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)).
+
 ## Robot health
 
 ### Hubs card

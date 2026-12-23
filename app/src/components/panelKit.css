@@ -360,6 +360,23 @@
 .sp-note.go {
   color: var(--go, #7cc69a);
 }
+/* Old values: the line that says so (LastValues.tsx), and the values, gray and muted. */
+.last-values {
+  align-items: center;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.is-old {
+  filter: grayscale(1);
+}
+.is-old .mono,
+.is-old .num-big,
+.is-old .kv1 b,
+.is-old .sp-stat .v,
+.is-old.sp-stats .sp-stat .v {
+  color: var(--muted);
+}
 
 /* banner */
 .sp-banner {

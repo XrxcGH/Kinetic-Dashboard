@@ -28,6 +28,15 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Dashboard**: **More below: make the card taller** has a strip of its own under the card, and no longer covers words such as the **Shot table** legend.
 - **Add widget** and the empty **Shot session** show line icons, as the rest of Kinetic does.
 - **Drive Tuning**: the bar with **Next: Run tests** sits at the bottom of the page. Cut-off text showed under it.
+- **Old values**: while the robot is not responding, or after the connection is lost, **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **Drive Station** telemetry say **Last values, 0:20 ago** and gray them. They looked live.
+- **Mechanisms > Calibrate**: a mark never takes a reading that is no longer live. When the robot stopped responding during a sweep by hand, the frozen reading looked like a mechanism held still, and Kinetic could mark it.
+- **Test Day**: Kinetic suggests nothing from a reading that is no longer live, and **Capture values** notes when the values are old.
+- **Battery** and hub voltages: a reading that is no longer live reads **Not live**, never **Good**. A warning stays.
+- **Match timer**: it holds the time of the last contact when the robot stops responding or the connection drops. It counted on, then jumped to the full period.
+- **Field** card and **Autos & Field**: a robot whose pose is no longer live is a gray outline, without its tag fix or its error.
+- **3D Field**: the **Robot** and **Sim** chips say **Not responding** when the robot goes silent. They stayed on **Connected**.
+- **Season rules**: when no pack covers today's date, **Settings** and **Practice Match** say so and name the rules Kinetic uses.
+- **Browser version**: opened from another computer or a tablet, it says that the robot accepts it only at `http://localhost`. It told you to check the simulator.
 
 ## 1.9.17
 

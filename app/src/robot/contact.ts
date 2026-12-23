@@ -15,6 +15,8 @@ export const ANY_VALUES = '#values';
 export const TELEMETRY = '#telemetry';
 export const LOGS = '#logs';
 export const TUNABLES = '#tunables';
+/** The OpMode in INIT or running (what the match timer counts); forgotten once none is. */
+export const OPMODE = '#opMode';
 
 /** How many lost links are remembered (a value older than all of them reads as old as the oldest one kept). */
 const MAX_LOSSES = 500;
@@ -26,6 +28,8 @@ export interface Contact {
   at(): number;
   /** These names are as fresh as the message that arrived at `at`. */
   stamp(names: Iterable<string>, at: number): void;
+  /** The robot says that this is over, so nothing of it can grow old. */
+  forget(name: string): void;
   /** Still connected, but the robot went silent: everything is old until the next message. */
   silent(): void;
   /** The connection ended, for whatever reason.  Nothing happens when nothing arrived since the last time. */
@@ -60,6 +64,9 @@ export function createContact(): Contact {
     at: () => lastAt,
     stamp(names, at) {
       for (const n of names) stamps.set(n, at);
+    },
+    forget(name) {
+      stamps.delete(name);
     },
     silent() {
       quiet = open;

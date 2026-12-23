@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useRoleGroups, useTopicNames } from '../../robot/discover';
 import { truthPoseTopic } from '../../robot/poseRank';
 import { trackPose, trailVersion } from '../../robot/poseTrail';
@@ -185,6 +185,7 @@ export function FieldView({
   }, [fusedKey]);
 
   const mainTopic = poseTopics[0];
+  const old = useOldSince(poseTopics) != null;
 
   const drawFrame = (): boolean | void => {
     const canvas = canvasRef.current;
@@ -266,6 +267,7 @@ export function FieldView({
   );
   useEffect(markDirty, [
     zoom,
+    old,
     JSON.stringify(config),
     poseTopics.join(),
     targetTopics.join(),

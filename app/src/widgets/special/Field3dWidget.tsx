@@ -34,6 +34,7 @@ import type { Field3dScene } from '../../pages/field3d/Field3dView';
 import { Icon, type IconName } from '../../components/icons';
 import { Row } from '../../components/pickers';
 import { poseSource3d } from '../../robot/poseRank';
+import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { WidgetState } from '../basic/common';
 import './field3dWidget.css';
@@ -408,7 +409,7 @@ function Field3dWidget({ config: raw, setConfig }: WidgetProps<Field3dWidgetConf
   const fieldS = scene?.binding.ctx.pose.S ?? 144;
   const fieldFrame = scene?.binding.ctx.pose.frame ?? 'pedro';
   const pairError = useRobot((s) => {
-    if (!pairMain || !pairGhost) return '';
+    if (!pairMain || !pairGhost || oldSince([pairMain, pairGhost]) != null) return '';
     const e = posePairError(s.topics, s.values, pairMain, pairGhost, fieldS, fieldFrame);
     return e ? estimateErrorShort(e) : '';
   });

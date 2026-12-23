@@ -27,7 +27,7 @@ test('the size observer lives in HubGrid, which mounts only once there are hubs 
   assert.ok(!table.includes('useBoxSize'), 'HubTable returns its states before the box exists');
   assert.match(table, /return <HubGrid rows=\{rows\}/);
   assert.match(grid, /const \[boxRef, size\] = useBoxSize<HTMLDivElement>\(\);/);
-  assert.match(grid, /<div ref=\{boxRef\} className="diag-hubs">/);
+  assert.match(grid, /<div ref=\{boxRef\} className=\{.diag-hubs /);
   assert.match(src, /const HUB_TABLE_MIN_PX = 780;/);
   // never the table before the box is measured (size.width 0), and the blocks up to a width where it overflowed
   assert.match(grid, /const wide = size\.width >= HUB_TABLE_MIN_PX && size\.width > overflowAt;/);

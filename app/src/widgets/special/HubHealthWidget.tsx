@@ -10,12 +10,12 @@ import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
-import { activeOpModeName, useRobotLive } from '../../robot/selectors';
+import { activeOpModeName, useOldSince, useRobotLive } from '../../robot/selectors';
 import { useHwMonitor } from '../../robot/hw';
 import { LIVE_READINGS_COST } from './HardwareMonitorWidget';
 import { useDiagFaults } from '../../robot/diagFaults';
-import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubFirmwareStatus, type HubRow } from '../../robot/hubs';
-import { MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
+import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubFirmwareStatus, type HubRow, type HubVerdict } from '../../robot/hubs';
+import { BATTERY_TEXT, MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
 import { formatVolts } from '../../robot/format';
 import { useDiagSettings } from '../../lib/appSettings';
 import { formatNumber } from '../../lib/format';
@@ -53,7 +53,7 @@ function useHubData() {
   const raw = useTopicValues(names);
   const values = useMemo(() => valuesOf(names, raw), [names, raw]);
   const rows = useMemo(() => hubRows(devices, values), [devices, values]);
-  return { devices, rows };
+  return { devices, rows, old: useOldSince(names) != null };
 }
 
 /** true once hub readings have been arriving for NOT_REPORTED_AFTER_MS (a missing reading then is not reported). */
@@ -115,7 +115,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
   const topics = useRobot((s) => s.topics);
   const opRunning = useRobot((s) => activeOpModeName(s.opModeState) != null);
   const faults = useDiagFaults((s) => s.faults);
-  const { devices, rows } = useHubData();
+  const { devices, rows, old } = useHubData();
   const settled = useReadingsSettled(hasHubReadings(rows));
   const status = useMemo(() => hubFirmwareStatus(devices), [devices]);
   // Not reported by this SDK: no hub at all has the reading once readings have been arriving for a while (a hub that
@@ -138,6 +138,11 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
     );
 
   const brownoutAt = (hub: string) => faults.find((f) => f.kind === 'brownout' && f.what === hub)?.at ?? null;
+  // An old reading keeps its warning, but it is never "Good".
+  const verdict = (r: HubRow): HubVerdict => {
+    const v = hubVerdict(r, opRunning, brownoutAt(r.name));
+    return old && (v.id === 'good' || v.id === 'underLoad') ? { ...v, icon: BATTERY_TEXT.old.icon, text: BATTERY_TEXT.old.word, tone: BATTERY_TEXT.old.tone } : v;
+  };
 
   if (compact) {
     const firmware = firmwareWarnings(status);
@@ -145,7 +150,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
       <>
         <ul className="diag-hub-list" aria-label="Hub health">
           {rows.map((r) => {
-            const v = hubVerdict(r, opRunning, brownoutAt(r.name));
+            const v = verdict(r);
             return (
               <li key={r.name} className="diag-hub-item">
                 <div className="diag-hub-item-head">
@@ -191,7 +196,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
     );
   }
 
-  return <HubGrid rows={rows} status={status} opRunning={opRunning} brownoutAt={brownoutAt} missing={missing} />;
+  return <HubGrid rows={rows} status={status} opRunning={opRunning} verdict={verdict} old={old} missing={missing} />;
 }
 
 /** The Hubs card's table is used from this width of the card (CSS px); narrower, one block per hub. */
@@ -201,7 +206,9 @@ interface HubGridProps {
   rows: readonly HubRow[];
   status: HubFirmwareStatus;
   opRunning: boolean;
-  brownoutAt(hub: string): number | null;
+  verdict(row: HubRow): HubVerdict;
+  /** The readings are not live. */
+  old: boolean;
   missing(hub: string, prop: HubTopicProp): boolean;
 }
 
@@ -211,7 +218,7 @@ interface HubGridProps {
  * used up to that width.  The box is measured whenever it mounts (a callback ref), also when HubTable showed a state
  * first.
  */
-function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps) {
+function HubGrid({ rows, status, opRunning, verdict, old, missing }: HubGridProps) {
   const [boxRef, size] = useBoxSize<HTMLDivElement>();
   const tableRef = useRef<HTMLDivElement>(null);
   // the widest card width at which the table did not fit; the blocks are used up to there
@@ -238,7 +245,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
     <div className="diag-stack">
       <Reading row={r} prop="inputV" value={r.inputV} format={formatVolts} missing={missing} />
       {r.minInputV != null && <span className="hint">Min {formatVolts(r.minInputV)} since INIT</span>}
-      <Verdict v={hubVerdict(r, opRunning, brownoutAt(r.name))} />
+      <Verdict v={verdict(r)} />
     </div>
   );
   const currentCell = (r: HubRow) => (
@@ -287,7 +294,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
   };
 
   return (
-    <div ref={boxRef} className="diag-hubs">
+    <div ref={boxRef} className={`diag-hubs ${old ? 'is-old' : ''}`}>
       {wide ? (
         <div ref={tableRef} className="table-box">
           <table className="table diag-hub-table" aria-label="Hubs">
@@ -396,6 +403,7 @@ export function MotorCurrentTable({
   const names = useMemo(() => motorCurrentTopics(devices), [devices]);
   const raw = useTopicValues(names);
   const values = useMemo(() => valuesOf(names, raw), [names, raw]);
+  const old = useOldSince(names) != null;
   const groups = useMemo(() => motorCurrentBars(devices, values, motorWarnAmps), [devices, values, motorWarnAmps]);
   if (!live || !names.length) return null;
   const withTitle = (node: ReactNode) =>
@@ -436,7 +444,7 @@ export function MotorCurrentTable({
   }
   const markerPct = Math.min(100, Math.max(0, (motorWarnAmps / MOTOR_BAR_MAX_A) * 100));
   return withTitle(
-    <div className="diag-motors" style={{ ['--diag-mark' as string]: `${markerPct}%` }}>
+    <div className={`diag-motors ${old ? 'is-old' : ''}`} style={{ ['--diag-mark' as string]: `${markerPct}%` }}>
       {groups.map((g) => (
         <div key={g.hub ?? '?'} className="diag-motor-group" role="group" aria-label={g.hub ?? 'Hub not reported'}>
           <h4 className="diag-motor-hub">{g.hub ?? 'Hub not reported'}</h4>
