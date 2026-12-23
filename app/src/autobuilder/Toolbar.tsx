@@ -316,8 +316,11 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
         <button
           type="button"
           className={`btn small${dirtyAny ? ' primary' : ''}${busy ? ' busy' : ''}`}
-          onClick={() => void saveAll()}
-          disabled={!!busy}
+          onClick={() => {
+            if (!busy) void saveAll();
+          }}
+          // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
+          aria-disabled={!!busy || undefined}
           title={shortcutLabel(dirtyAny ? 'Save every unsaved file (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
           aria-keyshortcuts={ariaShortcut('Ctrl+S')}
         >
@@ -327,8 +330,11 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
         <button
           type="button"
           className="btn small"
-          onClick={() => void sendActiveToRobot()}
-          disabled={!!busy || !entry}
+          onClick={() => {
+            if (!busy) void sendActiveToRobot();
+          }}
+          disabled={!entry}
+          aria-disabled={!!busy || undefined}
           title={
             !entry
               ? 'Open a path or an auto to send it'

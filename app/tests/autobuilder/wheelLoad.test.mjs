@@ -1,7 +1,8 @@
 // The Issues list's warning for a mecanum path that needs more than the wheels' top speed (math/wheelLoad.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { defaultProject, newPath, parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
 import { wheelOverload, wheelOverloadText } from '../../src/autobuilder/math/wheelLoad.ts';
 import { generateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 
@@ -45,4 +46,17 @@ test('the strafe multiplier raises the sideways share', () => {
 
 test('only mecanum robots are checked', () => {
   for (const drivetrain of ['swerve', 'xdrive']) assert.equal(load(45, 0, { drivetrain }), null);
+});
+
+test('the simulator’s example paths ask no more than its wheels can do', () => {
+  const dir = new URL('../../../robot/sim/assets/kinetic/', import.meta.url);
+  const project = parseProjectText(readFileSync(new URL('kinetic.project.json', dir), 'utf8')).value;
+  const names = readdirSync(new URL('paths/', dir));
+  assert.ok(names.length >= 4);
+  for (const n of names) {
+    const path = parsePathText(readFileSync(new URL(`paths/${encodeURIComponent(n)}`, dir), 'utf8')).value;
+    // Also with the path's own limits, for a team that turns off the project defaults.
+    for (const useDefaultConstraints of [true, false])
+      assert.equal(wheelOverload(generateTrajectory({ ...path, useDefaultConstraints }, project), project), null, n);
+  }
 });

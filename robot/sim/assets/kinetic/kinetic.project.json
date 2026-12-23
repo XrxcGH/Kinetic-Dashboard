@@ -32,7 +32,7 @@
   },
   "holonomic": true,
   "defaultConstraints": {
-    "maxVelIn": 40,
+    "maxVelIn": 30,
     "maxAccIn": 40,
     "maxDecIn": null,
     "maxAngVelDeg": 270,

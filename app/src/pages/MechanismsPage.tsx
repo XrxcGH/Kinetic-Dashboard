@@ -333,9 +333,13 @@ function ProjectBar() {
         </button>
         <button
           type="button"
-          className="btn primary small"
-          onClick={() => void saveProject()}
-          disabled={!!busy || nothing || (!dirty && !none)}
+          className={`btn primary small${busy ? ' busy' : ''}`}
+          onClick={() => {
+            if (!busy) void saveProject();
+          }}
+          disabled={nothing || (!dirty && !none)}
+          // Not `disabled` while busy: the question it can ask gives the focus back to it.
+          aria-disabled={!!busy || undefined}
           title={nothing ? 'Nothing to save yet: add a mechanism first' : 'Write kinetic.project.json (the mechanisms and the rest of the Auto Builder project settings)'}
           data-mech-save
         >

@@ -77,7 +77,8 @@ function ConflictDialog({ fileKey }: { fileKey: HistoryKey }) {
             <AbIcon name="download" />
             Use robot copy
           </button>
-          <button type="button" className="btn primary" disabled={!!busy} onClick={() => void act(() => sendThisCopy(fileKey))}>
+          {/* Not `disabled` while busy: the question it can ask gives the focus back to it. */}
+          <button type="button" className={`btn primary${busy ? ' busy' : ''}`} aria-disabled={!!busy || undefined} onClick={() => !busy && void act(() => sendThisCopy(fileKey))}>
             <AbIcon name="send" />
             Send this copy
           </button>
