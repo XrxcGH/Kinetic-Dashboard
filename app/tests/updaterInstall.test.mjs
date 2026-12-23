@@ -27,7 +27,7 @@ async function setUp(t, { sha512 } = {}) {
   const yml = `version: 1.0.1\nfiles:\n  - url: ${name}\n    sha512: ${sum}\n    size: ${installer.length}\npath: ${name}\nsha512: ${sum}\nreleaseDate: '2026-12-01T00:00:00.000Z'\n`;
   const server = http.createServer((req, res) => {
     const file = new URL(req.url, 'http://x').pathname;
-    if (file === '/latest.yml') res.end(yml);
+    if (/^\/latest(-mac|-linux)?\.yml$/.test(file)) res.end(yml); // electron-updater asks for the name of the system it runs on
     else if (file === `/${name}`) res.end(installer);
     else res.writeHead(404).end();
   });
@@ -81,7 +81,7 @@ async function setUp(t, { sha512 } = {}) {
     log: () => {},
     onChange: (s) => {
       kinds.push(s.state.kind);
-      if (s.state.kind === 'downloaded' || s.state.kind === 'error') settled(s.state);
+      if (s.state.kind !== 'checking' && s.state.kind !== 'available' && s.state.kind !== 'downloading') settled(s.state); // any end, so nothing waits forever
     },
   });
   return { controller, done, installs, kinds, quit: () => quitHandlers.forEach((f) => f(0)), quits: () => quits };
