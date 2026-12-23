@@ -38,6 +38,8 @@ function installBrowserStandIns() {
   };
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   globalThis.getComputedStyle ??= () => ({ getPropertyValue: () => '' });
+  globalThis.devicePixelRatio ??= 1; // uPlot reads it at load, and tells the window
+  globalThis.dispatchEvent ??= () => true;
   globalThis.addEventListener ??= () => {};
   globalThis.removeEventListener ??= () => {};
 }
@@ -54,6 +56,7 @@ before(async () => {
       contents: [
         `export { missingHint, missingTitle, TopicState } from ${src('src/widgets/basic/common.tsx')};`,
         `export { basicWidgets } from ${src('src/widgets/basic/index.ts')};`,
+        `export { TunerLive, FLYWHEEL_DEFAULTS } from ${src('src/widgets/special/TunerWidgets.tsx')};`,
         `export { WidgetEnvContext } from ${src('src/dashboard/widgetEnv.tsx')};`,
         `export { nextOpModeRan, useOpModeRan } from ${src('src/robot/opModeRan.ts')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
@@ -146,13 +149,29 @@ test('a missing topic is neutral until an OpMode has run, then amber with the to
 test('a boolean box of a flywheel whose target speed is 0 says Off, not a red No', () => {
   const def = M.basicWidgets.find((w) => w.type === 'boolean-box');
   const topic = (name, type) => ({ name, type, writable: false });
-  const show = (target) => {
+  const show = (target, ready = false) => {
     put(M.useRobot, {
       topics: { 'Shooter/AtSpeed': topic('Shooter/AtSpeed', 'boolean'), 'Shooter/TargetTps': topic('Shooter/TargetTps', 'double') },
-      values: { 'Shooter/AtSpeed': false, 'Shooter/TargetTps': target },
+      values: { 'Shooter/AtSpeed': ready, 'Shooter/TargetTps': target },
     });
     return M.renderToStaticMarkup(M.createElement(def.component, { config: { ...def.defaultConfig, topic: 'Shooter/AtSpeed' }, width: 200, height: 120, setConfig() {}, id: 'w' }));
   };
   assert.match(show(0), /bw-bool idle[\s\S]*Off/);
   assert.match(show(1500), /bw-bool off/);
+  assert.match(show(-800, true), /bw-bool on/, 'running in reverse');
+  assert.match(show(-800), /bw-bool off/);
+});
+
+test('the flywheel tuner of a mechanism running in reverse shows its error and its state, not Off', () => {
+  const topic = (name, type) => ({ name, type, writable: false });
+  const show = (target, actual, ready) => {
+    put(M.useRobot, {
+      topics: { 'Shooter/AtSpeed': topic('Shooter/AtSpeed', 'boolean'), 'Shooter/TargetTps': topic('Shooter/TargetTps', 'double'), 'Shooter/VelocityTps': topic('Shooter/VelocityTps', 'double') },
+      values: { 'Shooter/AtSpeed': ready, 'Shooter/TargetTps': target, 'Shooter/VelocityTps': actual },
+    });
+    return M.renderToStaticMarkup(M.createElement(M.TunerLive, { mode: 'flywheel', config: M.FLYWHEEL_DEFAULTS })).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  };
+  assert.match(show(-800, -795, true), /Error 5 ticks\/s ✓ At speed/);
+  assert.match(show(-800, -200, false), /Error 600 ticks\/s … Not ready/);
+  assert.match(show(0, 0, false), /Error – ticks\/s Off/);
 });

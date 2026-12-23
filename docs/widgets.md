@@ -15,7 +15,7 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 | **Text display** | Any value as text over a thin rule, with units. | States, short strings, any topic. |
 | **Large text** | One value in the biggest font that fits. | A number you read from across the shop. |
 | **Number** | A number with units and optional amber and red thresholds. | Speeds, distances, counts. |
-| **Boolean box** | Green with ✓ when true, red with ✕ when false (labels and colors are yours). The at-target value of a flywheel or roller reads **Off**, in a neutral color, while its target speed is 0. | At speed, target seen, connected. |
+| **Boolean box** | Green with ✓ when true, red with ✕ when false (labels and colors are yours). The at-target value of a flywheel or roller reads **Off**, in a neutral color, while its target speed is 0. A negative target is a mechanism running in reverse, not **Off**. | At speed, target seen, connected. |
 | **Indicator grid** | Several true/false topics as green ✓ and red ✕ cells. | A pre-match or pre-test checklist. |
 | **List** | An array topic as a numbered list. | Recorded shot rows, seen tag IDs. |
 | **Single color view** / **Multicolor view** | A `#RRGGBB` string, or a list of them as a gradient. | Color sensors, LEDs. |

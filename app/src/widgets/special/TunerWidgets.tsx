@@ -638,7 +638,7 @@ function MoreStats({ stats: s }: { stats: StepStats | null }) {
   );
 }
 
-function TunerLive({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerConfig }) {
+export function TunerLive({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerConfig }) {
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [atSpeed, spRaw, measRaw] = useTopicValues([config.atSpeedTopic || undefined, config.setpointTopic || undefined, config.measTopic || undefined]);
   const sp = spRaw as number | undefined;
