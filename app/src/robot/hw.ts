@@ -56,9 +56,28 @@ interface HwMonitorState {
   set(enabled: boolean, hz?: number): Promise<void>;
   /**
    * Adds, changes, or (with null) removes one consumer's request, then sends the merged request when it changed.
-   * Quiet: a request made while disconnected is sent after the next connection.
+   * Quiet: a request made while disconnected is sent after the next connection.  A removed request stays in force for
+   * REQUEST_LINGER_MS, so moving between pages that ask for the same readings does not switch the robot's monitor off
+   * and on again (the robot logs a line for each switch).
    */
   request(id: string, req: MonitorRequest | null): Promise<void>;
+}
+
+/** How long a removed request stays in force, unless the same consumer asks again first (ms). */
+export const REQUEST_LINGER_MS = 5000;
+/** The removals waiting out their linger, by request id. */
+const lingering = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Drops the requests that are only lingering (the connection is gone, so there is nothing to keep steady). */
+function dropLingering() {
+  if (!lingering.size) return;
+  const requests = { ...useHwMonitor.getState().requests };
+  for (const [id, t] of lingering) {
+    clearTimeout(t);
+    delete requests[id];
+  }
+  lingering.clear();
+  useHwMonitor.setState({ requests });
 }
 
 // one hwMonitor command at a time, in order
@@ -158,10 +177,23 @@ export const useHwMonitor = create<HwMonitorState>((setState, get) => ({
     }
   },
   request(id, req) {
-    const requests = { ...get().requests };
-    if (req) requests[id] = { scope: req.scope, hz: clampMonitorHz(req.hz) };
-    else delete requests[id];
-    setState({ requests });
+    const waiting = lingering.get(id);
+    if (!req) {
+      if (waiting != null || !get().requests[id]) return Promise.resolve();
+      const remove = () => {
+        lingering.delete(id);
+        const requests = { ...get().requests };
+        delete requests[id];
+        setState({ requests });
+        return sync();
+      };
+      if (useRobot.getState().status !== 'connected') return remove();
+      lingering.set(id, setTimeout(() => void remove(), REQUEST_LINGER_MS));
+      return Promise.resolve();
+    }
+    if (waiting != null) clearTimeout(waiting);
+    lingering.delete(id);
+    setState({ requests: { ...get().requests, [id]: { scope: req.scope, hz: clampMonitorHz(req.hz) } } });
     return sync();
   },
 }));
@@ -170,6 +202,7 @@ useRobot.subscribe((s, p) => {
   // forget the monitor state when the connection drops (the robot turns it off on disconnect)
   if (s.status !== p.status && s.status !== 'connected') {
     useHwMonitor.setState({ enabled: false, sent: null });
+    dropLingering();
     unsure = false;
     retries = 0;
     clearRetry();
