@@ -58,6 +58,8 @@ export interface NotifyOptions {
   page?: string;
   /** Closes it once this resolves: what it says is no longer true. */
   closeWhen?: Promise<unknown>;
+  /** While the same message is still up, it stays (its time starts over) instead of a second copy. */
+  once?: boolean;
 }
 
 const DEFAULT_MS = 5000;
@@ -116,8 +118,19 @@ function maxToasts(): number {
 }
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
-  const id = nextId++;
   const timeout = toastTimeout(kind, opts);
+  const up = opts.once ? useToasts.getState().toasts.find((t) => !t.leaving && t.kind === kind && t.title === opts.title && t.text === text) : undefined;
+  if (up) {
+    const t = timers.get(up.id);
+    if (t) {
+      stopTimer(up.id);
+      t.remaining = timeout;
+      startTimer(up.id);
+    }
+    closeOn(up.id, opts.closeWhen);
+    return up.id;
+  }
+  const id = nextId++;
   const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, keep: timeout <= 0, page: opts.page };
   useToasts.setState((s) => {
     // Over the cap, the oldest toast that would go away by itself goes first: one that stays (Undo) waits to be closed.
@@ -134,11 +147,15 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
     startTimer(id);
   }
-  opts.closeWhen?.then(
+  closeOn(id, opts.closeWhen);
+  return id;
+}
+
+function closeOn(id: number, when: Promise<unknown> | undefined) {
+  when?.then(
     () => dismissToast(id),
     () => undefined,
   );
-  return id;
 }
 
 export function dismissToast(id: number) {

@@ -37,6 +37,7 @@ export const robotNowMs = () => globalThis.__robotNow ?? 0;
 `,
   ],
   [/robot[\\/]recorder$/, `export const addMark = (mark, lt) => { globalThis.__marks.push({ ...mark, lt }); return true; };`],
+  [/lib[\\/]steadyInterval$/, `export const steadyInterval = (fn, ms) => { const id = setInterval(fn, ms); id.unref(); return () => clearInterval(id); };`],
   [/lib[\\/]season$/, `export const getSeasonTiming = () => globalThis.__timing;`],
   [
     /lib[\\/]appSettings$/,

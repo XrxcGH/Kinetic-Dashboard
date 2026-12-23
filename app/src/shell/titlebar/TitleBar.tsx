@@ -28,10 +28,9 @@ import { IS_MAC, isModOnly, shortcutLabel } from '../../lib/platform';
 import { syncTitleBarOverlay, useTheme } from '../../lib/theme';
 import { setUiScale, useUiScale } from '../../lib/uiScale';
 import { stepUiScale } from '../../lib/uiScaleMath';
-import { onEscStop } from '../../robot/autoStop';
+import { onEscStop, useEscStops } from '../../robot/autoStop';
 import { isKeyboardDriving } from '../../robot/drivingStore';
 import { useRecorder, useRecordToggle } from '../../robot/recorder';
-import { activeOpModeName } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { MenuBar, type MenuDef } from '../MenuBar';
 import { setNavCollapsed, useNarrowWindow, useNavCollapse } from '../navCollapse';
@@ -172,7 +171,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   const robotName = useRobot((s) => s.hello?.robot.name ?? null);
   const robotSim = useRobot((s) => !!s.hello?.robot.sim);
   const competition = useRobot((s) => s.competitionLocal);
-  const opActive = useRobot((s) => activeOpModeName(s.opModeState) != null);
+  const opActive = useEscStops();
   const recording = useRecorder((s) => s.recording);
   const record = useRecordToggle();
 

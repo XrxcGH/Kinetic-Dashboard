@@ -3,20 +3,38 @@
 // reports that no OpMode runs (robot/store.ts), a "STOP failed" message takes its place (robot/stopOpMode.ts), or the
 // person closes it.  It never says that the robot stopped, nor that a STOP with no answer did not arrive.
 //
+// A STOP that the robot accepted while the OpMode goes on says that too, until that run ends.  There is one STOP message:
+// a new one takes the place of the last, and a STOP sent again with the same result leaves it as it is.
+//
 // A link lost while an OpMode was in INIT or running says so too (showLostNotice), until Kinetic connects again or the
 // person presses Disconnect.  Only one of the two messages is up: the STOP one, which says more.
-import type { ResultMsg } from '@shared/protocol';
+import type { OpModeStateMsg, ResultMsg } from '@shared/protocol';
 import { notify } from '../components/toast';
 
 /** A robot that answers confirms STOP in well under a second, also after a lost packet or two. */
 export const STOP_CONFIRM_MS = 1500;
+/** An OpMode that goes on this long after the robot accepted STOP did not stop (the SDK gives it about a second). */
+export const STOP_EFFECT_MS = 2000;
 
-/** Closes the message that is up, if any. */
+/** Closes the message that is up, if any, and what it says. */
 let closeNotice: (() => void) | null = null;
+let said: { title: string; text: string } | null = null;
+/** The run (opModeState.ts) that the message says goes on after STOP. */
+let stillTs: number | null = null;
 
 export function clearStopNotice(): void {
   closeNotice?.();
   closeNotice = null;
+  said = null;
+  stillTs = null;
+}
+
+function say(title: string, text: string): void {
+  if (said?.title !== title || said.text !== text) clearStopNotice();
+  clearLostNotice();
+  said = { title, text };
+  const closeWhen = new Promise<void>((resolve) => (closeNotice = resolve));
+  notify(text, 'err', { title, timeoutMs: 0, once: true, closeWhen });
 }
 
 /** Closes the lost-link message that is up or about to be, if any. */
@@ -34,21 +52,31 @@ export function showLostNotice(name: string, running: boolean): void {
   const close = closeLost;
   // Not in this call: a STOP that the lost link took with it says so first.
   setTimeout(() => {
-    if (closeLost !== close || closeNotice) return;
+    if (closeLost !== close) return;
+    if (said) {
+      say(said.title, said.text); // the person may have closed it before the link was lost
+      return;
+    }
     const what = running ? `while ${name} was running. It may still be running.` : `while ${name} was in INIT. It may be running now.`;
     notify(`Lost the robot ${what} Use the Driver Station to stop it.`, 'err', { timeoutMs: 0, closeWhen });
   }, 0);
 }
 
-export function showStopNotice(text: string): void {
-  clearStopNotice();
-  clearLostNotice();
-  const closeWhen = new Promise<void>((resolve) => (closeNotice = resolve));
-  notify(`${text} Press STOP on the Driver Station now.`, 'err', { title: 'STOP not confirmed', timeoutMs: 0, closeWhen });
+export function showStopNotice(text: string, title = 'STOP not confirmed'): void {
+  say(title, `${text} Press STOP on the Driver Station now.`);
 }
 
-/** Watches one STOP that just went out.  `silent`: the robot was not responding when it did, so say so at once. */
-export function watchStop(answer: Promise<ResultMsg>, silent: boolean): void {
+/** The robot reported an OpMode state (`idle`: nothing runs), which can end what the STOP message says. */
+export function noteOpModeState(idle: boolean, ts: number): void {
+  if (idle || (stillTs != null && ts !== stillTs)) clearStopNotice();
+}
+
+/**
+ * Watches one STOP that just went out.  `silent`: the robot was not responding when it did, so say so at once.
+ * `active`: the OpMode in INIT or running by the robot's last report, or null.
+ */
+export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: () => OpModeStateMsg | null): void {
+  const aimed = active();
   // Not in this call: a STOP that could not go out at all is refused first, and its sender says that.
   const timer = setTimeout(
     () => showStopNotice(silent ? 'Kinetic sent STOP while the robot was not responding.' : 'Kinetic sent STOP, but the robot has not confirmed it.'),
@@ -56,9 +84,18 @@ export function watchStop(answer: Promise<ResultMsg>, silent: boolean): void {
   );
   const settled = () => clearTimeout(timer);
   answer.then(
-    () => {
+    (r) => {
       settled();
-      clearStopNotice();
+      if (!r.ok) return; // its sender says why
+      if (stillTs == null) clearStopNotice();
+      const run = aimed ?? active();
+      if (!run) return;
+      setTimeout(() => {
+        const now = active();
+        if (now?.ts !== run.ts) return;
+        showStopNotice(`${now.name} is still ${now.state === 'RUNNING' ? 'running' : 'in INIT'} after STOP.`, 'STOP did not work');
+        stillTs = now.ts;
+      }, STOP_EFFECT_MS);
     },
     settled, // no answer will come: a message that is up stays
   );

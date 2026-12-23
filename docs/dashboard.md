@@ -97,9 +97,10 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 
 | Robot | Tab shown |
 |---|---|
-| An **Autonomous** OpMode is in INIT or running | The tab set to Autonomous |
-| A **TeleOp** OpMode is in INIT or running | The tab set to TeleOp |
-| A test, tuner, or diagnostic OpMode is in INIT or running (see below) | The tab set to Testing |
+| An **Autonomous** OpMode is running | The tab set to Autonomous |
+| A **TeleOp** OpMode is running | The tab set to TeleOp |
+| A test, tuner, or diagnostic OpMode is running (see below) | The tab set to Testing |
+| Any OpMode is in **INIT** | The tab stays as it is, so **START** and the auto choices on the **Setup** tab stay in reach |
 | No OpMode | The tab set to **Setup (no OpMode)**, which is the **Setup** tab in the default layout |
 
 An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.

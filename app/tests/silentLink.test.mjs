@@ -77,6 +77,8 @@ function newRobot() {
     frozen: false,
     /** false: STOP reaches the robot and is not answered. */
     answers: true,
+    /** true: STOP is answered with an error. */
+    refuses: false,
     stops: 0,
     /** The INITs and STARTs that reached it. */
     starts: [],
@@ -84,7 +86,7 @@ function newRobot() {
       if (m.t === 'ping') sock.say({ t: 'pong', id: m.id, ts: 1 });
       else if (m.t === 'opmode' && m.action === 'stop') {
         this.stops++;
-        if (this.answers) sock.say({ t: 'result', re: m.req, ok: true });
+        if (this.answers) sock.say({ t: 'result', re: m.req, ok: !this.refuses, ...(this.refuses ? { error: 'busy' } : {}) });
       } else if (m.t === 'opmode') this.starts.push(m.action);
     },
     freeze() {
@@ -110,6 +112,8 @@ before(async () => {
         export { useLastOpMode } from ${src('src/robot/lastOpMode.ts')};
         export { sendStop } from ${src('src/robot/stopOpMode.ts')};
         export * as auto from ${src('src/robot/autoStop.ts')};
+        export { startPracticeMatch, abortPracticeMatch } from ${src('src/practice/clockStore.ts')};
+        import ${src('src/practice/matchRuntime.ts')};
         export { toasts } from ${src('src/components/toast')};`,
       resolveDir: APP,
       loader: 'ts',
@@ -133,6 +137,11 @@ before(async () => {
           b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
             contents: `export const toasts = [];
               export function notify(text, kind, o = {}) {
+                const up = o.once && toasts.find((x) => x.open && x.kind === kind && x.title === o.title && x.text === text);
+                if (up) {
+                  o.closeWhen?.then(() => (up.open = false));
+                  return toasts.indexOf(up) + 1;
+                }
                 const t = { text, kind, title: o.title, timeoutMs: o.timeoutMs, at: performance.now(), open: true };
                 toasts.push(t);
                 o.closeWhen?.then(() => (t.open = false));
@@ -892,4 +901,157 @@ test('a STOP the lost link took with it says so alone', async () => {
   assert.notEqual(st().status, 'connected');
   assert.deepEqual(lostToasts(), []);
   assert.deepEqual(M.toasts.filter((t) => t.open).map((t) => t.title), ['STOP not confirmed']);
+});
+
+// ------------------------------------------------------------------------------------------------ a STOP that changes nothing
+
+const said = () => M.toasts.filter((t) => t.kind === 'err');
+
+test('a STOP the robot accepted while the OpMode goes on says so once, until that run ends', async () => {
+  for (const [state, words] of [['RUNNING', 'Drive is still running after STOP.'], ['INIT', 'Drive is still in INIT after STOP.']]) {
+    M.toasts.length = 0;
+    connect();
+    last().say(LIST);
+    const ts = clock;
+    last().say(op(state, ts, 'Drive'));
+    for (let i = 0; i < 3; i++) {
+      void M.sendStop();
+      await run(4000);
+      assert.equal(said().length, 1, `STOP ${i + 1}`);
+      assert.deepEqual([said()[0].title, said()[0].timeoutMs, said()[0].open], ['STOP did not work', 0, true]);
+      assert.equal(said()[0].text, `${words} Press STOP on the Driver Station now.`);
+    }
+    // Idle, or another run: what it says is over.
+    last().say(state === 'INIT' ? op('RUNNING', clock, 'Drive') : op('STOPPED', clock));
+    await settle();
+    assert.equal(said()[0].open, false);
+    st().disconnect();
+    await run(100);
+  }
+});
+
+test('a STOP that works a moment later, and a new run after it, say nothing', async () => {
+  connect();
+  last().say(LIST);
+  last().say(op('RUNNING', clock, 'Drive'));
+  void M.sendStop();
+  await run(1200);
+  last().say(op('STOPPED', clock));
+  await run(300);
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(5000);
+  assert.deepEqual(said(), []);
+});
+
+test('STOPs the robot refuses again and again show one message, and one that is accepted closes it', async () => {
+  connect();
+  last().say(LIST);
+  last().say(op('RUNNING', clock, 'Drive'));
+  robot.refuses = true;
+  for (let i = 0; i < 4; i++) {
+    void M.sendStop();
+    await run(500);
+  }
+  assert.equal(said().length, 1);
+  assert.deepEqual([said()[0].title, said()[0].open], ['STOP failed', true]);
+  assert.equal(said()[0].text, 'Kinetic could not stop the OpMode (busy). Press STOP on the Driver Station now.');
+  robot.refuses = false;
+  void M.sendStop();
+  await run(100);
+  assert.equal(said()[0].open, false);
+});
+
+// ------------------------------------------------------------------------------------------------ Esc with no link
+
+const notConnected = () => M.toasts.filter((t) => /^Not connected to the robot\./.test(t.text));
+
+test('Esc again and again after a lost link shows one message; it can show again after that one closed', async () => {
+  connect();
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(500);
+  last().onclose();
+  for (let i = 0; i < 5; i++) {
+    esc();
+    await run(100);
+  }
+  assert.equal(notConnected().length, 1);
+  notConnected()[0].open = false;
+  esc();
+  assert.equal(notConnected().length, 2, 'Kinetic still tries to connect, and the OpMode may still run');
+});
+
+test('after Disconnect mid-run, Esc says it once, not at every dialog it closes', async () => {
+  connect();
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(500);
+  st().disconnect();
+  for (let i = 0; i < 3; i++) {
+    esc();
+    for (const t of notConnected()) t.open = false;
+    await run(100);
+  }
+  assert.equal(notConnected().length, 1);
+});
+
+// ------------------------------------------------------------------------------------------------ a practice match's STOPs
+
+test('a practice match sends its STOP again while that run goes on, at the end of AUTO and at 0:00, never to a newer run', async () => {
+  connect();
+  last().say(LIST);
+  robot.refuses = true;
+  last().say(op('RUNNING', clock));
+  assert.equal(M.startPracticeMatch(), true);
+  await run(29_000);
+  assert.equal(robot.stops, 0);
+  await run(6000);
+  between(robot.stops, 2, 4, 'STOPs after AUTO');
+  last().say(op('STOPPED', clock));
+  await run(2000);
+  const afterAuto = robot.stops;
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(20_000);
+  assert.equal(robot.stops, afterAuto, 'a newer run is left alone');
+  await run(110_000);
+  between(robot.stops - afterAuto, 2, 6, 'STOPs after 0:00');
+  last().say(op('STOPPED', clock));
+  last().say(op('RUNNING', clock + 1, 'Drive'));
+  const end = robot.stops;
+  await run(5000);
+  assert.equal(robot.stops, end);
+});
+
+// ------------------------------------------------------------------------------------------------ a minimized window
+
+test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO and of a practice match are on time', async () => {
+  // The desktop app: the page's own intervals run once a minute, and the main process answers window.wait on time.
+  globalThis.kineticNative = {
+    invoke: (channel, ms) => (channel === 'window.wait' ? new Promise((r) => setTimeout(r, ms)) : Promise.reject(new Error(channel))),
+    on: () => () => {},
+  };
+  try {
+    const req = createRequire(import.meta.url);
+    delete req.cache[req.resolve(bundle)];
+    M = req(bundle);
+    const every = globalThis.setInterval;
+    globalThis.setInterval = (f, ms, ...rest) => every(f, Math.max(ms, 60_000), ...rest);
+    for (const practice of [false, true]) {
+      robot = newRobot();
+      st().connect(HOST, 5810);
+      await settle(); // it asks the main process for a USB cable first
+      last().open();
+      last().say(LIST);
+      last().say(op('RUNNING', clock));
+      if (practice) assert.equal(M.startPracticeMatch(), true);
+      await run(29_500);
+      assert.equal(robot.stops, 0);
+      await run(3000);
+      assert.equal(robot.stops >= 1, true, practice ? 'practice match' : 'auto-stop');
+      M.abortPracticeMatch();
+      st().disconnect();
+      await run(3000);
+    }
+    globalThis.setInterval = every;
+  } finally {
+    delete globalThis.kineticNative;
+  }
 });

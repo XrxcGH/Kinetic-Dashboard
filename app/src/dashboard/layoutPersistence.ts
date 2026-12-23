@@ -13,9 +13,9 @@ import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } f
  */
 export const TAB_MODES: { mode: TabMode; label: string; hint: string }[] = [
   { mode: 'none', label: 'Never', hint: 'This tab is only opened by hand' },
-  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode is in INIT or running' },
-  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode is in INIT or running' },
-  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode is in INIT or running' },
+  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode starts' },
+  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode starts' },
+  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode starts' },
   { mode: 'disabled', label: 'Setup (no OpMode)', hint: 'Opens when no OpMode is running (before a match, between runs)' },
 ];
 
