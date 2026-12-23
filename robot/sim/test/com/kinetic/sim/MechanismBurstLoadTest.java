@@ -21,7 +21,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * BURST end to end on the mechanisms profile's launcher with {@code --physics-flywheel} (plan item 10 S20): the rig gives
+ * BURST end to end on the mechanisms profile's launcher with {@code --physics-flywheel}: the rig gives
  * the launcher a {@link FlywheelLoad}, {@link SimTuneIO} feeds it one ball each time BURST pulses the feeder motor, and
  * the encoder sees one speed dip per ball (without the flag the launcher has no load and BURST counts no dips). A feed jam
  * lets only the first ball in, so BURST counts fewer dips than it fed (what the Counted versus fed check reads).

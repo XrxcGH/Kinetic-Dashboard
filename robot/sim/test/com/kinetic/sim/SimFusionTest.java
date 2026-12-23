@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The simulator's pose estimator ({@link SimFusion}, VISION plan item 7c S24): with odometry drift the fused pose tracks
+ * The simulator's pose estimator ({@link SimFusion}): with odometry drift the fused pose tracks
  * the true pose ("Field/Truth") better than the drifted odometry ("Field/Robot"); without drift it stays near the
  * odometry; and in SHADOW nothing is applied (the sim robot and its odometry are exactly what they are without the
  * estimator). Run by robot/sim/run-sim-tests.ps1 (or .sh).

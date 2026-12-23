@@ -7,7 +7,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
- * The simulator's Road Runner part of {@code --interop-demo} (item 10 C11): a robot that follows an oval trajectory a
+ * The simulator's Road Runner part of {@code --interop-demo}: a robot that follows an oval trajectory a
  * little behind its target, published the way a team using Road Runner 1.0 would publish it, through
  * {@link KineticAdapters#roadRunnerPacket(Object, String)} on a packet shaped like FTC Dashboard's
  * {@code TelemetryPacket}. Topics: {@code Field/RoadRunner/Pose}, {@code RoadRunner/Error} (role poseError), and

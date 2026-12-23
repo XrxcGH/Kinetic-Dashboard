@@ -11,7 +11,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulated odometry error model (K12-23): its presets (Off first, the rest labeled as estimates), the localizer
+ * The simulated odometry error model: its presets (Off first, the rest labeled as estimates), the localizer
  * math with no error, a pod scale error that shows along the drive, an IMU scale error that shows in turns, error that
  * grows with driving rather than time, slip only on a measured acceleration, snapping to the truth on a placed pose,
  * and its own seeded generator. Run by robot/sim/run-sim-tests.ps1 (or .sh).

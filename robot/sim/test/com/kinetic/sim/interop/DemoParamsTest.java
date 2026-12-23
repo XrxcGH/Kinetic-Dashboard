@@ -14,7 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
 /**
- * The interop demo's nested-tunables part (INTEROP-SPEC §4.5, item 10 S6): {@link DemoParams#PARAMS} shows as nested
+ * The interop demo's nested-tunables part: {@link DemoParams#PARAMS} shows as nested
  * groups, the lift's {@code kG} comes from {@code Kinetic.tunableField}, and a tuned gain changes the published
  * feedforward.
  */

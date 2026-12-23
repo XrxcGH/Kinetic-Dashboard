@@ -23,7 +23,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * FixtureGen's mechanism section (plan item 10 S21): it reruns byte-identical with the same seed, and its Phase 2
+ * FixtureGen's mechanism section: it reruns byte-identical with the same seed, and its flywheel
  * fixtures carry what the app's flywheel tools and Measure automatically read: BURST with game pieces (and a feed jam),
  * a first-order STEP held to steady speed, MAX_SPEED, COAST, EXERCISE, and the lift and arm in both directions, run back
  * to back the way the panel runs them.

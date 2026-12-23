@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The simulator's sensors for the Robot Check (DIAGNOSTICS-SPEC §5 and §4.11, item 11 S19): the sim Device Tester's
+ * The simulator's sensors for the Robot Check: the sim Device Tester's
  * {@code watch} goes to the library's {@link TesterWatch} (the limit of 4, the 10 Hz gate, and the 2 s expiry: one
  * implementation with the robot), and this class reads the simulated sensors for it. Synthetic names only:
  * <ul>

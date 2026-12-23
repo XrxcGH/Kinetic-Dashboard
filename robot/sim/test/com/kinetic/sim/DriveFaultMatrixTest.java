@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The drive simulator faults (DRIVE-TUNING-SPEC §6, §8): each flag, set through the {@code simFault} handler, shows in
+ * The drive simulator faults: each flag, set through the {@code simFault} handler, shows in
  * the test that should catch it (a robot-side message, or the symptom in the result or samples the app diagnoses),
  * and the same test passes cleanly without it. Sim/Fault/brownout, from either the {@code simFault} command or the
  * simulated hubs' toggle, stops a running drive test through the power guard with the fault in testResult.

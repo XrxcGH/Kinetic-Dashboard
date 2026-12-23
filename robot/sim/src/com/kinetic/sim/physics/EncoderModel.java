@@ -2,7 +2,7 @@
 package com.kinetic.sim.physics;
 
 /**
- * A quadrature encoder read through a REV hub (MECHANISM-TOOLS-SPEC §5.1): whole counts, and the hub-style velocity the
+ * A quadrature encoder read through a REV hub: whole counts, and the hub-style velocity the
  * SDK's {@code getVelocity()} returns: the count change over a fixed window ({@link #DEFAULT_WINDOW_S}, 50 ms) divided by
  * that window, so it moves in steps of one count per window ({@link #DEFAULT_QUANTUM_CPS}, 20 counts/s), sent as a signed
  * 16-bit value that wraps past 32767 counts/s. Window, quantum, and wrap are UNVERIFIED against REV firmware; they are

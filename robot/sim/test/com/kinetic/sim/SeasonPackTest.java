@@ -19,7 +19,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The simulator's season pack reader (plan item 10 S52, PRACTICE-MATCH-SPEC §5): the shipped BIOBUZZ pack's values, a
+ * The simulator's season pack reader: the shipped BIOBUZZ pack's values, a
  * synthetic pack with a null tipThreshold (the CELL model off), --season-param overrides, and files it cannot use (one
  * plain line, no pack). The synthetic packs here are made up for the test and name no real team.
  */

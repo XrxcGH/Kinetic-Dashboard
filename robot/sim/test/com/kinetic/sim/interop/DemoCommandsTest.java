@@ -25,7 +25,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The foreign named commands part (item 10 S12): both commands register (again after an OpMode clears them) with an
+ * The foreign named commands part: both commands register (again after an OpMode clears them) with an
  * FTCLib source, the direct-mode one runs its own lifecycle and the proxy-mode one runs on the part's scheduler,
  * {@code Interop demo.kauto} is written once and never replaces a file, an auto checked while the commands were cleared
  * is reloaded without their warnings, and KineticAuto runs that auto to the end.

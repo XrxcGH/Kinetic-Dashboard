@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code --interop-demo} in {@link KineticSim} (plan item 10 S2): off by default; off, the OpMode list has no
+ * {@code --interop-demo} in {@link KineticSim}: off by default; off, the OpMode list has no
  * {@code autoTransition} and a step never runs the demo parts (so {@link LegacyTopicsTest}'s topics stay as they are);
  * on, one demo Autonomous names its TeleOp and each step runs the parts on the simulator clock.
  */

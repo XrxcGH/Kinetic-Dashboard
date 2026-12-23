@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * The simulator's demo scoring model with a season pack (plan item 10 S52, PRACTICE-MATCH-SPEC §4.12 and §5). It
+ * The simulator's demo scoring model with a season pack. It
  * publishes facts, never points: the app scores them with the pack.
  * <ul>
  *   <li>{@code Sim/Held} (role {@code heldCount}, meta {@code element} from the pack's preload): pieces the robot holds

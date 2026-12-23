@@ -8,7 +8,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Each mechanism SimFaults flag (MECHANISM-TOOLS-SPEC §5.1) changes the plants and SimMotor the way it says. */
+/** Each mechanism SimFaults flag changes the plants and SimMotor the way it says. */
 public class MechanismFaultsTest {
     private static final double MID = 0.4;
 

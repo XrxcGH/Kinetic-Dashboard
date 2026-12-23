@@ -16,7 +16,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The Phase 2 flywheel tests and checks end to end in the simulator (plan item 10 S18 and S19): MAX_SPEED and COAST
+ * The flywheel tests and checks end to end in the simulator: MAX_SPEED and COAST
  * through {@code KineticTestRunner.forMechanism} and {@link SimTuneIO} on the physics flywheel, FLOAT during COAST and
  * the team's zero-power behavior restored after, the Zero-power FLOAT check reading what the team's code left, the
  * current alert cleared after a test, and a feeder servo refused with a plain message (the simulator has none).

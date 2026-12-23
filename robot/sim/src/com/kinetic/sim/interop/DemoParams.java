@@ -4,7 +4,7 @@ package com.kinetic.sim.interop;
 import com.kinetic.Kinetic;
 
 /**
- * The simulator's nested-tunables part of {@code --interop-demo} (INTEROP-SPEC §4.5, item 10 S6): a generic
+ * The simulator's nested-tunables part of {@code --interop-demo}: a generic
  * {@code PARAMS}-style object, the way path-follower drive classes hold their constants, registered with
  * {@link Kinetic#tunables(Class[])}. The Tunables page then shows the group {@code DemoParams.PARAMS} with its fields
  * ({@code DemoParams.PARAMS.trackWidth}, ...) and the nested groups {@code DemoParams.PARAMS.feedforward} and

@@ -60,7 +60,7 @@ final class SimAuto {
     boolean intakeOn;
     double held = CAPACITY; // pieces in the robot (fractional while the intake pulls one in)
 
-    // --season (plan item 10 S52): the pack's possession max and preload; CAPACITY for both without a pack
+    // --season: the pack's possession max and preload; CAPACITY for both without a pack
     /** Pieces the robot can hold: the pack's possession max (G407 in BIOBUZZ), else {@link #CAPACITY}. */
     int capacity = CAPACITY;
     /** Pieces the robot starts every auto with: the pack's preload, else {@link #CAPACITY}. */

@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * A mechanism with one degree of freedom turned by one or more {@link SimMotor} ports (MECHANISM-TOOLS-SPEC §5.1):
+ * A mechanism with one degree of freedom turned by one or more {@link SimMotor} ports:
  * inertia, viscous and Coulomb friction, optional hard stops, and optional backlash. Used as is for a flywheel, turret,
  * roller, or horizontal slide, and as the base of {@link ElevatorPlant}, {@link ArmPlant}, and {@link KvKaPlant}.
  *

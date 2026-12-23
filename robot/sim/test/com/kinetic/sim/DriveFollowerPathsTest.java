@@ -20,9 +20,9 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The D12 team-follower paths on the simulated drive (item 10 S45), through {@link DriveHarness} as DriveLoopSimTest
+ * The team-follower paths on the simulated drive, through {@link DriveHarness} as DriveLoopSimTest
  * runs the Pedro 2.x tests: testRebuild builds a synthetic follower or drive, the simulator's DriveRig binds its link to
- * the rig's drive (no hand-made link here), and VALIDATE follows each D12 shape through it: Pedro Pathing 3 (the
+ * the rig's drive (no hand-made link here), and VALIDATE follows each shape through it: Pedro Pathing 3 (the
  * {@code PathFollower} stand-in) Line, Curve, Interpolation, and Hold; Pedro Pathing 2.x ({@code fakes/pedro2}) Circle
  * and Triangle; Road Runner 1.0 (the rr1 team drive) the RR spline; and FEEDBACK runs the rr1 drive out 64 in and
  * back, writing its six gains live.

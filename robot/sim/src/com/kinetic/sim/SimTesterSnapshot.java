@@ -5,7 +5,7 @@ import com.kinetic.core.TesterSnapshot;
 import com.kinetic.sim.physics.SimMotor;
 
 /**
- * The simulator's Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47), the mirror of
+ * The simulator's Device Tester settings snapshot, the mirror of
  * {@code KineticDeviceTester}'s {@code snapshot}: the request is checked on the server thread with the robot's text,
  * then the sim thread reads the device and publishes {@code Tester/Snapshot/<name>} once through the library's
  * {@link TesterSnapshot} (one JSON builder with the robot). Competition mode drops a queued request (R704).
@@ -56,7 +56,7 @@ final class SimTesterSnapshot {
         if (type == null) return null;
         TesterSnapshot snap = new TesterSnapshot(name, type, t);
         if ("DcMotor".equals(type)) {
-            SimMotor m = s.mechRig == null ? null : s.mechRig.snapshotPort(name); // --- m3-snap ---
+            SimMotor m = s.mechRig == null ? null : s.mechRig.snapshotPort(name);
             if (m != null) {
                 snap.mode(m.mode().name()).direction(m.direction().name()).zeroPower(m.zeroPowerBehavior().name());
             } else {
