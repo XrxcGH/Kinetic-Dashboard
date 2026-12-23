@@ -411,6 +411,15 @@ Problems on the [Controllers](controllers.md) page:
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
 
+## Kinetic does not open, or its window is frozen
+
+If a Kinetic that is already open does not answer, starting Kinetic again shows **Kinetic is open but not responding** after about 20 seconds. If the robot is running, press STOP on the Driver Station. If the window does not come back, end Kinetic in Task Manager (**Ctrl+Shift+Esc**), or on a Mac in Force Quit (**Option+Command+Esc**), then start it again.
+
+## Kinetic says the settings file was damaged or could not be read
+
+- **Damaged** (for example, the laptop lost power): Kinetic starts with a new `settings.json` and keeps the damaged file beside it as `settings.damaged-<date>-<time>.json`. Check your choices in **Settings**. **Settings > Developer > Open the app data folder** shows both files.
+- **Could not be read**: another program has the file open, or access is denied. Kinetic does not write over it. Close that program, then restart Kinetic.
+
 ## The title bar or window buttons look wrong
 
 Kinetic draws its own title bar (the top row of the window) with the Windows window buttons at its right end. If the window buttons are missing or drawn over the menus, the window will not drag, or Snap Layouts does not open, turn on **Use the Windows title bar** in **Settings > Appearance > Window** and click **Restart now**. Kinetic then uses the standard Windows frame, and its menus sit in their own row under it. While a Windows high-contrast theme is on, Kinetic uses the Windows title bar by itself. See [Window](settings.md#window).

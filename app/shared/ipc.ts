@@ -482,6 +482,8 @@ export interface KineticNativeApi {
      */
     getSettings(): Promise<Record<string, unknown>>;
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /** A sentence for the person when settings.json was damaged (said once) or cannot be read, else null. */
+    settingsProblem(): Promise<string | null>;
     checkInternet(): Promise<boolean>;
   };
   dialog: {
@@ -511,7 +513,7 @@ export interface KineticNativeApi {
     // --- fs.writeTemp --- (built in electron/ipc/files.ts)
     /**
      * Writes bytes to a temporary file named `name` (a plain file name: no folders and no path characters) under
-     * os.tmpdir()/kinetic and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
+     * os.tmpdir()/kinetic/<id of the data folder> and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
      * only, at most 64 MB.  Kinetic removes that folder when the app quits.
      */
     writeTemp(name: string, bytes: Uint8Array): Promise<string>;

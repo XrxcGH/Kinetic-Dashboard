@@ -1,5 +1,5 @@
 // dialog.*, fs.*, clipboard.*, and shell.* channels, and the file search used by source.*.
-import { BrowserWindow, clipboard, dialog, nativeImage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, nativeImage, session, shell } from 'electron';
 import type fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -262,9 +262,9 @@ export const fileHandlers = {
   'fs.mkdir': async (p) => {
     await fsp.mkdir(absPath(p, 'path'), { recursive: true });
   },
-  // A plain file name under os.tmpdir()/kinetic (lib/tempFiles.ts), removed when Kinetic quits (main.ts will-quit).
+  // A plain file name in this copy's folder under os.tmpdir()/kinetic (lib/tempFiles.ts), removed when Kinetic quits (main.ts will-quit).
   'fs.writeTemp': async (name, bytes) => {
-    const file = tempFilePath(name);
+    const file = tempFilePath(name, app.getPath('userData'));
     await writeAtomic(file, binaryData(bytes, 'bytes'));
     return file;
   },

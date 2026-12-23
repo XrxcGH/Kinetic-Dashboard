@@ -2,6 +2,15 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Recordings** in a browser: closing or reloading the page while a recording runs asks first. The recording was lost without a word.
+- **Recordings**: if Kinetic's page stops and restarts by itself, Kinetic says **Recording ended early** and names the file with what was recorded until then.
+- **Settings**: a damaged settings file is kept as a copy, and Kinetic says so. It was replaced with the defaults without a word. A settings file that another program has open is never written over, and a power loss during a save no longer leaves an empty file.
+- **Switching robots**: when a robot with another name answers at the same address, the values, telemetry, and battery of the first one are cleared. A short reconnect to the same robot keeps them.
+- **Open in AdvantageScope**: closing one Kinetic no longer deletes the temporary files of another Kinetic that uses a different data folder.
+- Starting Kinetic while an open Kinetic is frozen says **Kinetic is open but not responding** and what to do. Nothing visible happened before.
+
 ## 1.9.17
 
 - **Laptop gamepad**: when the robot has a library older than 1.9.14, Kinetic says that it can keep driving after the connection ends, what to do, and how to update. The message stays until you close it. Updating only the app does not fix this: update the robot library too.

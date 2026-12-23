@@ -85,11 +85,7 @@ function settingBool(key: string, fallback: boolean): boolean {
 }
 
 function saveSettings(patch: Record<string, unknown>) {
-  try {
-    setSettings(patch);
-  } catch (e) {
-    writeLog('warn', `Could not save update settings: ${errText(e)}`);
-  }
+  setSettings(patch).catch((e) => writeLog('warn', `Could not save update settings: ${errText(e)}`));
 }
 
 /** The override feed (an http(s) URL), or null. */

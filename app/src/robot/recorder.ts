@@ -410,6 +410,33 @@ export async function stopRecording(): Promise<void> {
 }
 
 /**
+ * Called once when the page starts.  A page that starts records nothing, so a file the desktop app still has open was
+ * left by the page before it, which crashed or was reloaded: it is closed, and the person is told.
+ */
+export async function finishLeftRecording(): Promise<void> {
+  if (!isElectron) return;
+  const r = await native.recorder.stop().catch(() => null);
+  if (!r) return;
+  await native.recorderVideo.close(r.file).catch(() => undefined);
+  useRecorder.setState((s) => ({ savedCount: s.savedCount + 1 }));
+  notify(`Kinetic restarted its page, and that ended the recording. What was recorded until then is saved in ${baseName(r.file)}. Press Record to start a new one.`, 'warn', {
+    title: 'Recording ended early',
+    timeoutMs: 0,
+    action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(r.file) },
+  });
+}
+
+// In a browser the recording is only in memory: leaving or reloading the page asks first.  Not in the desktop app, whose
+// question before closing (electron/main.ts) is about the Code Editor.
+if (!isElectron && typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (!useRecorder.getState().recording) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+}
+
+/**
  * React hook for a Record / Stop button: `toggle` starts or stops the recording and reports a failure; `busy` is true
  * while it runs.
  */
