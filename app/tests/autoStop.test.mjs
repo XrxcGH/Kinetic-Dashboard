@@ -471,13 +471,11 @@ test('run time: the old OpMode state sent again (a new hello) does not count as 
 });
 
 test('Esc: pressed while an input method composes text (the key reads "Process") counts, another key does not', () => {
-  assert.equal(A.isEscPress({ key: 'Escape', code: 'Escape' }), true);
-  assert.equal(A.isEscPress({ key: 'Process', code: 'Escape', isComposing: true }), true);
-  assert.equal(A.isEscPress({ key: 'Escape', code: 'CapsLock' }), true, 'a remapped key');
-  assert.equal(A.isEscPress({ key: 'CapsLock', code: 'Escape' }), false, 'the Esc key remapped to another');
-  assert.equal(A.isEscPress({ key: 'Process', code: 'KeyA', isComposing: true }), false);
   const r = liveRobot({ opModeState: running('Drive', 5) });
   try {
+    A.onEscStop({ key: 'Process', code: 'KeyA', isComposing: true, repeat: false });
+    A.onEscStop({ key: 'CapsLock', code: 'Escape', repeat: false });
+    assert.deepEqual(r.calls, [], 'the Esc key remapped to another key is not Esc');
     A.onEscStop({ key: 'Process', code: 'Escape', isComposing: true, repeat: false });
     assert.deepEqual(r.calls, ['stop']);
   } finally {

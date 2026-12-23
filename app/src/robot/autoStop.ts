@@ -26,6 +26,7 @@
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
 import type { OpModeStateMsg } from '@shared/protocol';
+import { isEscPress, type EscKey } from '@shared/escKey';
 import { onRobotMessage, robotNowMs, useRobot } from './store';
 import { sendStop } from './stopOpMode';
 import { isIdleOpMode, isIdleState } from './opMode';
@@ -238,14 +239,7 @@ export function tickAutoStop(now: number = performance.now()): void {
   }
 }
 
-type EscKey = Pick<KeyboardEvent, 'key'> & Partial<Pick<KeyboardEvent, 'code' | 'repeat' | 'isComposing'>>;
-
-/** The Esc key, also while an input method composes text (the key then reads "Process", and only the code says Esc). */
-export function isEscPress(e: EscKey): boolean {
-  return e.key === 'Escape' || (e.code === 'Escape' && (e.isComposing === true || e.key === 'Process'));
-}
-
-/** The Esc listener (App.tsx, capture phase).  Never prevents the key: the page and the focused field still get it. */
+/** The Esc listener (App.tsx, capture phase; TitleBar calls it for Esc pressed inside a robot web page).  Never prevents the key: the page and the focused field still get it. */
 export function onEscStop(e: EscKey): void {
   if (!isEscPress(e) || e.repeat) return;
   const r = useRobot.getState();
