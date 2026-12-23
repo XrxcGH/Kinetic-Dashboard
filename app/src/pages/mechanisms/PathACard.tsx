@@ -7,12 +7,9 @@
 // rules 4 and 7).  Only the files the map lists are written; Superstructure, Robot, and new fields are lines to paste.
 // A section whose class is gone is offered back with an exclusive create (rule 2).  ENABLED starts off: the student
 // turns the mechanism on.
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { TargetEdit, TargetEditResult } from '@shared/ipc';
-import catalogJson from '@shared/motorCatalog.json';
-import { parseMotorCatalog } from '@shared/motorCatalog';
 import { askConfirm } from '../../components/Modal';
-import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
@@ -37,23 +34,7 @@ import {
   type TemplateMapRead,
 } from '../../mechanisms/templateWriter';
 import type { KineticMechanism, MechOutput } from '../../mechanisms/types';
-
-const CATALOG_MOTORS = parseMotorCatalog(catalogJson).motors;
-
-type Level = 'ok' | 'warn' | 'block' | 'todo';
-const LEVEL_ICON: Record<Level, IconName> = { ok: 'check', warn: 'alert', block: 'stopSign', todo: 'clock' };
-const LEVEL_WORD: Record<Level, string> = { ok: 'Done:', warn: 'Check:', block: 'Blocked:', todo: 'To do:' };
-
-function Line({ level, children }: { level: Level; children: ReactNode }) {
-  return (
-    <li className={`mx-check-line mx-save-${level}`}>
-      <span className="mx-save-line-icon" role="img" aria-label={LEVEL_WORD[level]}>
-        <Icon name={LEVEL_ICON[level]} size={14} />
-      </span>
-      <span>{children}</span>
-    </li>
-  );
-}
+import { CATALOG_MOTORS, copyText, Line, type Level } from './saveParts';
 
 const STATUS: Record<PathARowStatus, { word: string; icon: IconName; level: Level }> = {
   ok: { word: 'Changes', icon: 'pencil', level: 'ok' },
@@ -66,17 +47,6 @@ const STATUS: Record<PathARowStatus, { word: string; icon: IconName; level: Leve
   invalid: { word: 'Out of range', icon: 'stopSign', level: 'block' },
   needsYou: { word: 'Type it yourself', icon: 'alert', level: 'warn' },
 };
-
-const errText = (e: unknown) => ipcErrorText(e);
-
-async function copyText(text: string, what: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    notify(`Copied ${what}.`, 'ok', { timeoutMs: 2500 });
-  } catch {
-    notify('Could not copy: the clipboard is not available here.', 'err');
-  }
-}
 
 interface Preview {
   edits: TargetEdit[];
@@ -171,7 +141,7 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
       }
       setPreview({ edits, results, enabledNow: enabledResult?.current?.trim() ?? null, git });
     } catch (e) {
-      setError(`Could not read your code: ${errText(e)}`);
+      setError(`Could not read your code: ${ipcErrorText(e)}`);
     } finally {
       setBusy(null);
     }
@@ -207,7 +177,7 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
       const keep: PathASaved = { section, templateVersion: read.templateVersion, file: match.constantsFile, lastWritten: w.lastWritten };
       await onWritten(pathAOutput(kinetic.output, keep), w.written.length ? [`${plural(w.written.length, 'value')} in RobotConstants.java`] : []);
     } catch (e) {
-      setError(`Could not write the values: ${errText(e)}`);
+      setError(`Could not write the values: ${ipcErrorText(e)}`);
     } finally {
       setBusy(null);
     }
@@ -226,7 +196,7 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
         setClsShown(false);
       }
     } catch (e) {
-      setError(`Could not create the file: ${errText(e)}`);
+      setError(`Could not create the file: ${ipcErrorText(e)}`);
     } finally {
       setBusy(null);
     }

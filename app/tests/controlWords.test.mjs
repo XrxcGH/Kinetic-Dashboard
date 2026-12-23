@@ -73,8 +73,8 @@ test('C2, C3: the Odometry card says Zero here, asks the same question, and keep
 });
 
 test("C3: the Mechanisms Save step's Zero here (a homing choice) is a different action and keeps its name", () => {
-  assert.match(read('src/pages/mechanisms/SaveStep.tsx'), /'Zero here'\}/);
-  assert.doesNotMatch(read('src/pages/mechanisms/SaveStep.tsx'), /ZERO_HERE_CONFIRM/);
+  assert.match(read('src/pages/mechanisms/SaveCards.tsx'), /'Zero here'\}/);
+  for (const f of ['SaveCards', 'SaveStep']) assert.doesNotMatch(read(`src/pages/mechanisms/${f}.tsx`), /ZERO_HERE_CONFIRM/);
 });
 
 // ------------------------------------------------------------------------------------------------ C6
