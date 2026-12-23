@@ -446,7 +446,7 @@ function combos(simOk, presets) {
     // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm.
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device Tester, and Settings
-    // with its Robot health card (DIAGNOSTICS plan T6 and T13).
+    // with its Robot health card.
     for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
     for (const size of ['s', 'm', 'l', 'xxl']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     // Theme colors: a low-chroma preset, and a light custom primary (ink title text, the strip pushed dark).
@@ -1696,7 +1696,7 @@ async function visitFieldExport(page, combo, p) {
 const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
 
 /**
- * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked (by the
+ * Drive Tuning: Setup with the Kinetic follower profile and the safety card checked (by the
  * real Practice stop, its run view counting and stopped; the checkbox with "Require holding the button"), the Run
  * tests step with the forward ramp's test card and its Space card (before and after "The space is clear"), then, through
  * the dev-only seed (src/pages/drivetuning/auditSeed.dev.ts: a made-up session, nothing sent to the robot), the result
@@ -2684,7 +2684,7 @@ const scrollToEl = (page, sel) =>
 const TESTER_CARD = 'section[aria-label="Device Tester"]';
 
 /**
- * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
+ * Hardware page, Robot health, in the deep combos: (1) the Hubs card, (2) the "Hub LED
  * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
  * when no fault latches), (4) the Loop time card, (5) the Device Tester on the simulator: started, the current limit
  * set to 0.1 A (its "free-spinning motor" hint), Practice stop (its run view counting and stopped), the first motor's
@@ -2876,12 +2876,12 @@ async function visitDeviceTester(page, combo, p) {
 }
 
 /**
- * Hardware page quick wins (item 7a A1, MECHANISM-TOOLS-SPEC §4.8 (a) to (c)), in the deep combos after visitHardware:
+ * Hardware page quick wins (a to c), in the deep combos after visitHardware:
  * (1) Copy device report (the clipboard holds the report; its toast), then on the simulator with the tester running
  * (one combo at a time, idle state, no other OpMode): (2) the first motor card in velocity mode with a catalog motor
  * (ticks/s and its RPM), (3) with "Other" and typed counts, (4) Identify on that motor, and (5) the one-line link to the
  * Mechanisms page.  The card goes back to power mode with no motor picked, and the tester is stopped.
- * Then the checks of item 7a A5 (§4.8 (d) to (g)): (6) the sign check on a motor card (the launcher when the simulator
+ * Then checks d to g: (6) the sign check on a motor card (the launcher when the simulator
  * runs --profile mechanisms, where it must read OK), (7) with the simulator's reversedEncoder fault it must read Reversed
  * (the fault is turned off again), (8) the paired-motor nudge (the lift pair when there is one, which must move
  * together), (9) the servo range finder on the first servo card (quick positions, Mark min and Mark max, the clamp line,
@@ -3900,7 +3900,7 @@ main().then(() => process.exit(0), (e) => {
 
 // ------------------------------------------------------------------------------------------------ Logs: recording events
 /**
- * Logs & Recordings, a recording with events (DIAGNOSTICS plan T7b), in the deep combos: opens the fixture recording
+ * Logs & Recordings, a recording with events in the deep combos: opens the fixture recording
  * app/tests/fixtures/logs/events-recording.jsonl through "Open file…" (the browser's file chooser), then (1) the viewer
  * with the Events list under the plot, (2) the Events list itself, and (3) the plot zoomed to an event after a click on
  * it (the clicked row selected).  Then the viewer is closed and the tab the page had is chosen again.
@@ -5207,7 +5207,7 @@ async function visitPathCForms(page, combo, p) {
  */
 export const VISION_TOOL_VISITS = [];
 
-// The tag map and accuracy test visits (item 7c plan S26 and the S3W11 v2-map carry)
+// The tag map and accuracy test visits
 VISION_TOOL_VISITS.push(
   { id: 'tagMap', state: 'Tool: Tag map', run: visitVisionTagMapTool },
   { id: 'accuracyTest', state: 'Tool: Accuracy test (made-up results)', run: visitVisionAccuracyTool },

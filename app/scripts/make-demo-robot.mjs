@@ -5,7 +5,7 @@
 //
 // Outputs (byte-for-byte the same on every run, so the generated files can be checked in and tested):
 // - demo-robot.glb: written by shared/cad/glbWrite.ts `writeGlb` (meters, positions quantized with
-//   KHR_mesh_quantization and buffers packed with EXT_meshopt_compression, item 8 C8). Static parts sit under the
+//   KHR_mesh_quantization and buffers packed with EXT_meshopt_compression). Static parts sit under the
 //   `Static parts` group, one node per part (each part has its own color, so every node keeps its part name); the
 //   turret and the shooter are components (their own top-level nodes) so articulation can turn them later.
 // - demo-robot3d.json: the sidecar (shared/robot3d.ts, format kinetic.robot3d/1, written with `robot3dToJson`): the part

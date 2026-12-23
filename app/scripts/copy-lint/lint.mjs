@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copy lint CLI (plan .claude/handoff/plans/item6-copy.md §2 and §3 S2). Walks the user-visible sources of
 // §2.1, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not excused by an
-// allow entry (allow/<area>.json, with a reason). Strict since item 6 S20: there are no baselines, so only an allow
+// allow entry (allow/<area>.json, with a reason). Strict: there are no baselines, so only an allow
 // entry excuses a finding. README.md next to this file explains the rules, the files, and the workflow.
 //
 //   node scripts/copy-lint/lint.mjs                    every area; exit 1 on a finding or a stale allow entry
@@ -341,7 +341,7 @@ function parseArgs(argv) {
       o.area = argv[++i];
       if (!o.area) throw new UsageError('--area needs an area id');
     } else if (a.startsWith('--area=')) o.area = a.slice(7);
-    else if (a === '--strict') continue; // every run is strict since item 6 S20; kept so old scripts still run
+    else if (a === '--strict') continue; // every run is strict; kept so old scripts still run
     else if (a === '--json') o.json = true;
     else if (a === '--write-baseline')
       throw new UsageError(
