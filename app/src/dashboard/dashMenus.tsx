@@ -138,7 +138,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         {
           label: 'Fit to window',
           text: 'Fit to window',
-          desc: 'Every layout is scaled to fill the window, with no scrolling',
+          desc: 'Scales every layout to fit the window, up to 1.35 times',
           checked: c.fitToWindow,
           onSelect: () => c.setFitToWindow(!c.fitToWindow),
         },

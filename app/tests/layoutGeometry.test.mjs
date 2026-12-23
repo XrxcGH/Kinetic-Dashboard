@@ -2,6 +2,7 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   FIT_MAX_SCALE,
   FIT_MIN_EXTENTS,
@@ -259,4 +260,10 @@ test('fitOffset: the scaled layout is centered across and top-aligned (user 2026
   assert.equal(ob.y, 0);
   assert.deepEqual(fitOffset(DESIGN, { w: 0, h: 0 }, 64, 10, 1), { x: 0, y: 0 });
   assert.deepEqual(fitOffset(DESIGN, { w: 500, h: 300 }, 64, 10, 1), { x: 0, y: 0 }, 'never negative');
+});
+
+test('the View menu and Settings name the limit of Fit to window', () => {
+  const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+  assert.ok(read('dashboard/dashMenus.tsx').includes(`fit the window, up to ${FIT_MAX_SCALE} times`));
+  assert.ok(read('pages/settings/AppearanceTab.tsx').includes(`scaled up (at most ${FIT_MAX_SCALE} times) or down`));
 });
