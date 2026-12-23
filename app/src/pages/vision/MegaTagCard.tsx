@@ -23,11 +23,13 @@ import {
   SLOT_SHORT,
   megaTagEmptyState,
   megaTagTopics,
+  combinedMapLabel,
   newErrorSamples,
   placeMapLabels,
   poseStateText,
   readMegaTag,
   type MegaTagReading,
+  type PlacedLabel,
   type PoseReading,
   type PoseSlot,
 } from './megaTag';
@@ -124,12 +126,20 @@ function MegaTagMap({ reading, S, tiles, near }: { reading: MegaTagReading; S: n
   const lines: number[] = [];
   for (let i = 1; i < tiles; i++) lines.push((S * i) / tiles);
   const at = drawn.map((p) => px(p.pose![0], p.pose![1]));
-  const words = drawn.map((p) => `${SLOT_SHORT[p.slot]}${p.leftover ? ' (old)' : ''}`);
-  // Labels clear of every marker and of each other (about 7.5 px per character of 12 px semibold text).
-  const spots = placeMapLabels(
-    drawn.map((p, i) => ({ x: at[i][0], y: at[i][1], w: Math.ceil(words[i].length * 7.5) + 2, prefer: LABEL_PREFER[p.slot] })),
+  // Poses within an inch of each other share one label, on the last drawn (odometry when there is one).
+  const combined = combinedMapLabel(drawn.map((p) => p.pose!));
+  const words = drawn.map((p, i) => (combined ? (i === drawn.length - 1 ? combined : '') : `${SLOT_SHORT[p.slot]}${p.leftover ? ' (old)' : ''}`));
+  // Labels clear of every marker and of each other (about 7.5 px per character of 12 px semibold text).  A combined
+  // label is placed first, so it keeps clear of every marker; the others have none.
+  const order = combined ? [drawn.length - 1, ...drawn.map((_, i) => i).slice(0, -1)] : drawn.map((_, i) => i);
+  const placedInOrder = placeMapLabels(
+    order.map((i) => ({ x: at[i][0], y: at[i][1], w: words[i] ? Math.ceil(words[i].length * 7.5) + 2 : 0, prefer: combined ? 1 : LABEL_PREFER[drawn[i].slot] })),
     side,
   );
+  const spots: (PlacedLabel | null)[] = drawn.map(() => null);
+  order.forEach((i, k) => {
+    if (words[i]) spots[i] = placedInOrder[k];
+  });
   const summary = drawn
     .map((p) => `${p.label} (${SHAPE_WORD[p.slot]})${p.errorIn != null ? `, ${p.errorIn.toFixed(1)} in from odometry` : ''}${p.state === 'stale' ? `, ${poseStateText(p).toLowerCase()}` : ''}`)
     .join('; ');

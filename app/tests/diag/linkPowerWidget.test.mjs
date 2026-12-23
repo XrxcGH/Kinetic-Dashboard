@@ -206,6 +206,15 @@ test('connected: the caption, both plot titles, and the readouts (page) or the o
   st.disconnect();
 });
 
+test('a short widget shows one plot and the summary, never two squeezed plots (1.9.13, L13)', () => {
+  assert.equal(M.LINK_SMALL_BELOW_PX, 220);
+  assert.deepEqual(M.linkPlotsFor(150, false), ['link'], 'a 4 x 3 card: the round trip only');
+  assert.deepEqual(M.linkPlotsFor(219, false), ['link']);
+  assert.deepEqual(M.linkPlotsFor(150, true), ['power'], 'a replay: the recorded power (the link is live only)');
+  assert.deepEqual(M.linkPlotsFor(220, false), ['link', 'power']);
+  assert.deepEqual(M.linkPlotsFor(0, false), ['link', 'power'], 'not measured yet');
+});
+
 test('the widget definition: 4 x 3, a 2-minute default, no topic fit', () => {
   const d = M.linkPowerWidget;
   assert.equal(d.type, 'linkPower');

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FIT_MAX_SCALE,
   FIT_MIN_EXTENTS,
   findFreeSpot,
   fitExtents,
@@ -185,13 +186,17 @@ test('layoutExtents: the widest and the tallest tab, counted separately', () => 
 // The default tabs' design grid: 24 x 13 cells of 64 px with a 10 px gap, 1546 x 842 px (plans/default-tabs-2).
 const DESIGN = { cols: 24, rows: 13 };
 
-test('fitScale: scales up to fill a larger area, bound by the tighter side (user 2026-12-18)', () => {
+test('fitScale: scales up to fill a larger area, bound by the tighter side, up to 1.35 (user 2026-12-21)', () => {
+  assert.equal(FIT_MAX_SCALE, 1.35);
   // 1920 x 1080: the dashboard area is 1674 x 899 (1920 - 224 nav - 20 padding - 2 border; 1080 - 181 chrome)
   assert.equal(fitScale(DESIGN, { w: 1674, h: 899 }, 64, 10), 1.067, 'height bound: 899 / 842');
-  // 2560 x 1440: 2314 x 1259
-  assert.equal(fitScale(DESIGN, { w: 2314, h: 1259 }, 64, 10), 1.495);
+  // 2560 x 1440: 2314 x 1259, which would be 1.495: capped, the spare room becomes gutters
+  assert.equal(fitScale(DESIGN, { w: 2314, h: 1259 }, 64, 10), 1.35);
   assert.equal(fitScale(DESIGN, { w: 1546, h: 842 }, 64, 10), 1, 'exactly the design size');
-  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 1000 }, 64, 10), 1.4, 'a smaller layout fills a larger view: 1000 / 714');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 1000 }, 64, 10), 1.35, 'a smaller layout in a larger view: 1000 / 714 is 1.4, capped');
+  assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 1900, h: 920 }, 64, 10), 1.288, 'under the cap: 920 / 714');
+  // 4K: the cap holds, so card text never dwarfs the text on other pages
+  assert.equal(fitScale(DESIGN, { w: 3594, h: 1979 }, 64, 10), 1.35);
 });
 
 test('fitScale: scales down to fit, rounded down to a thousandth, so the scaled layout fits', () => {
@@ -228,22 +233,30 @@ test('fitExtents: a layout smaller than FIT_MIN_EXTENTS counts as that size (one
   assert.deepEqual(fitExtents({ cols: 30, rows: 4 }, 64), { cols: 30, rows: 7 }, 'each side on its own');
   // in cells of another grid size: 12 x 7 cells of 64 px are 16 x 10 cells of 48 px (rounded up)
   assert.deepEqual(fitExtents({ cols: 0, rows: 0 }, 48), { cols: 16, rows: 10 });
-  assert.equal(fitScale(fitExtents({ cols: 3, rows: 2 }, 64), { w: 1674, h: 899 }, 64, 10), 1.962, 'one small card: 899 / 458, not 899 / 138');
+  assert.equal(fitScale(fitExtents({ cols: 3, rows: 2 }, 64), { w: 800, h: 500 }, 64, 10), 1.028, 'one small card: 800 / 778, not the cap');
 });
 
-test('fitOffset: the scaled layout is centered in the view', () => {
+test('fitOffset: the scaled layout is centered across and top-aligned (user 2026-12-21)', () => {
   const view = { w: 1674, h: 899 };
   const s = fitScale(DESIGN, view, 64, 10);
   const o = fitOffset(DESIGN, view, 64, 10, s);
-  // the spare room splits evenly: left + layout + right is the view
+  // the spare width splits evenly into two gutters: left + layout + right is the view
   assert.ok(Math.abs((2 * o.x + 1546) * s - view.w) < 0.01, `width ${(2 * o.x + 1546) * s}`);
-  assert.ok(o.y >= 0 && o.y < 1, 'the bound side has (almost) no spare room');
-  // a narrower view: bound by the width, the spare room is above and below
+  assert.equal(o.y, 0, 'top-aligned');
+  // a narrower view: bound by the width, the spare height stays under the layout
   const open = { w: 1360, h: 899 };
   const so = fitScale(DESIGN, open, 64, 10);
   const oo = fitOffset(DESIGN, open, 64, 10, so);
   assert.ok(oo.x < 1);
-  assert.ok(Math.abs((2 * oo.y + 842) * so - open.h) < 0.01);
+  assert.equal(oo.y, 0);
+  // past the cap: centered gutters on both sides, the layout still at the top
+  const big = { w: 2314, h: 1259 };
+  const sb = fitScale(DESIGN, big, 64, 10);
+  const ob = fitOffset(DESIGN, big, 64, 10, sb);
+  assert.equal(sb, FIT_MAX_SCALE);
+  assert.ok(Math.abs((2 * ob.x + 1546) * sb - big.w) < 0.01);
+  assert.ok(ob.x * sb > 100, `gutters of ${(ob.x * sb).toFixed(0)} px`);
+  assert.equal(ob.y, 0);
   assert.deepEqual(fitOffset(DESIGN, { w: 0, h: 0 }, 64, 10, 1), { x: 0, y: 0 });
   assert.deepEqual(fitOffset(DESIGN, { w: 500, h: 300 }, 64, 10, 1), { x: 0, y: 0 }, 'never negative');
 });

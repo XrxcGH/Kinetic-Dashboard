@@ -141,11 +141,23 @@ test('candidates: above, below, right, and left of the anchor first', () => {
   ]);
 });
 
+test('pose labels: a ghost within 2 in and 3 degrees of the robot has no label of its own', () => {
+  const rad = (d) => (d * Math.PI) / 180;
+  const at = (inches, deg) => ({ position: [1 + inches * WORLD_PER_INCH, 0, 1], yaw: rad(deg) });
+  const ids = (ghost, robotDeg = 0) =>
+    poseLabels([{ id: 'vision', label: 'Vision pose', world: ghost }, { id: 'robot', label: 'Robot', world: at(0, robotDeg) }], 6, () => '#fff').map((l) => l.id);
+  assert.deepEqual(ids(at(1.9, 2.9)), ['pose:robot']);
+  assert.deepEqual(ids(at(2.1, 0)), ['pose:vision', 'pose:robot'], 'farther away');
+  assert.deepEqual(ids(at(0, 3.1)), ['pose:vision', 'pose:robot'], 'turned');
+  assert.deepEqual(ids(at(0, -179), 179), ['pose:robot'], 'the heading wraps');
+  assert.equal(poseLabels([{ id: 'vision', label: 'Vision pose', world: at(0, 0) }], 6, () => '#fff').length, 1, 'no robot drawn: the ghost keeps its label');
+});
+
 test('pose labels: the name above the box top, the robot first and kept, faded ghosts left out', () => {
   const specs = [
-    { id: 'robot', label: 'Robot', world: { position: [0.1, 0, -0.2] } },
-    { id: 'vision', label: 'Vision pose', world: { position: [0.5, 0, 0.5] }, alpha: 0.6 },
-    { id: 'start', label: 'Start pose', world: { position: [1, 0, 1] }, alpha: 0 },
+    { id: 'robot', label: 'Robot', world: { position: [0.1, 0, -0.2], yaw: 0 } },
+    { id: 'vision', label: 'Vision pose', world: { position: [0.5, 0, 0.5], yaw: 0 }, alpha: 0.6 },
+    { id: 'start', label: 'Start pose', world: { position: [1, 0, 1], yaw: 0 }, alpha: 0 },
   ];
   const out = poseLabels(specs, 6, (id) => `color:${id}`);
   assert.equal(out.length, 2);

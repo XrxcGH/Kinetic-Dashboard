@@ -12,6 +12,7 @@
 //
 // Node-importable: no DOM, no three.js; relative runtime imports carry the .ts suffix.
 import type { BoxRect, LabelSpec } from '../fieldView.ts';
+import { samePose } from '../poseStyle.ts';
 import { WORLD_PER_INCH, type Vec3, type WorldPose } from './sceneFrame.ts';
 
 export type Mat4 = ArrayLike<number>;
@@ -246,7 +247,7 @@ export const POSE_LABEL_LIFT_IN = 3;
 export interface PoseLabelSource {
   id: string;
   label: string;
-  world: Pick<WorldPose, 'position'>;
+  world: Pick<WorldPose, 'position' | 'yaw'>;
   alpha?: number;
 }
 
@@ -255,15 +256,20 @@ export const POSE_LABEL_PRIO = { robot: 100, ghost: 80 } as const;
 
 /**
  * The labels of the placed pose objects: each one's name above its box (`heightIn` is the box top). A ghost that has
- * faded out (alpha 0) gets no label. `colorOf` gives the object's color (the robot's is the theme text color).
+ * faded out (alpha 0) gets no label, and neither does one lying on the robot (poseStyle's samePose: within 2 in and 3
+ * degrees), so the names do not stack over it. `colorOf` gives the object's color (the robot's is the theme text color).
  */
 export function poseLabels(specs: readonly PoseLabelSource[], heightIn: number, colorOf: (id: string) => string): SceneLabel[] {
   const lift = (heightIn + POSE_LABEL_LIFT_IN) * WORLD_PER_INCH;
   const out: SceneLabel[] = [];
+  // on the field floor in inches; world x and z are the two floor axes
+  const flat = (s: PoseLabelSource) => ({ x: s.world.position[0] / WORLD_PER_INCH, y: s.world.position[2] / WORLD_PER_INCH, h: s.world.yaw });
+  const main = specs.find((s) => s.id === 'robot');
   for (const s of specs) {
     if (s.alpha !== undefined && s.alpha <= 0) continue;
     const p = s.world.position;
     const robot = s.id === 'robot';
+    if (!robot && main && samePose(flat(s), flat(main))) continue;
     out.push({
       id: `pose:${s.id}`,
       kind: 'pose',
