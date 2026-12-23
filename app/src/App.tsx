@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pages, useNavPages } from './pages';
 import { TitleBar } from './shell/titlebar/TitleBar';
 import { useTitleBar } from './shell/titlebar/titlebarStore';
@@ -49,8 +49,9 @@ export default function App() {
   }, []);
 
   // Esc = STOP on every page while an OpMode may be running (robot/autoStop.ts).  Capture phase, so it runs first even
-  // in a text field, a dialog, or the Code Editor; it never prevents the key, so they still get it.
-  useEffect(() => {
+  // in a text field, a dialog, or the Code Editor; it never prevents the key, so they still get it.  A layout effect, so
+  // it is added before any page's own key listeners (a child's effect runs first), which may keep Esc to themselves.
+  useLayoutEffect(() => {
     window.addEventListener('keydown', onEscStop, true);
     return () => window.removeEventListener('keydown', onEscStop, true);
   }, []);

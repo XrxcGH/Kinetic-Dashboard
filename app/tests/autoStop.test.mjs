@@ -79,7 +79,7 @@ test('auto-stop: once per run, and a backup timer while the robot clock is not k
 // ------------------------------------------------------------------------------------------------ escStopAction
 
 const esc = (over = {}) =>
-  A.escStopAction({ source: 'live', connected: true, state: { name: 'Drive', state: 'RUNNING' }, sentAgoMs: null, lostWhileActive: false, ...over });
+  A.escStopAction({ source: 'live', connected: true, state: { name: 'Drive', state: 'RUNNING' }, sentAgoMs: null, startPending: false, lostWhileActive: false, ...over });
 
 test('Esc: STOP while an OpMode is INIT or RUNNING, nothing when it is known to be idle', () => {
   assert.equal(esc(), 'stop');
@@ -96,6 +96,7 @@ test('Esc: the fail-safe (an unknown state, and the 2 s after Kinetic sent INIT 
   assert.equal(esc({ state: idle, sentAgoMs: A.ESC_FRESH_MS - 1 }), 'stop');
   assert.equal(esc({ state: idle, sentAgoMs: A.ESC_FRESH_MS }), 'none');
   assert.equal(A.ESC_FRESH_MS, 2000);
+  assert.equal(esc({ state: idle, sentAgoMs: 9000, startPending: true }), 'stop', 'an INIT or START the robot has not reported yet');
 });
 
 test('Esc: a lost link says so only when an OpMode may have been running; a replay never acts', () => {
@@ -180,7 +181,7 @@ test('run time: one STOP per Autonomous run (backup timer), none for a TeleOp, a
     S.setState({ source: 'live', competitionLocal: true });
     A.tickAutoStop(performance.now() + 60_000);
     assert.deepEqual(r.calls, ['stop', 'stop']);
-    S.setState({ competitionLocal: false });
+    S.setState({ competitionLocal: false, opModeState: running('Left auto', 4000) });
     A.tickAutoStop(performance.now() + 60_000);
     assert.deepEqual(r.calls, ['stop', 'stop', 'stop'], 'the same run, once allowed again');
   } finally {
@@ -257,6 +258,169 @@ test('run time: a link lost while the robot was idle keeps Esc silent', () => {
   }
 });
 
+/** Runs `fn` with performance.now() moved ahead by `ms`. */
+async function later(ms, fn) {
+  const real = performance.now;
+  performance.now = () => real.call(performance) + ms;
+  try {
+    return await fn();
+  } finally {
+    performance.now = real;
+  }
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const esc1 = () => A.onEscStop({ key: 'Escape', repeat: false });
+const stopped = (ts) => ({ t: 'opmodeState', name: null, state: 'STOPPED', ts });
+
+test('run time: a STOP that did not end the run is sent again, and so is one lost with the link', async () => {
+  const r = liveRobot();
+  try {
+    S.setState({ opModeState: running('Left auto', 10_000) });
+    const t0 = performance.now();
+    A.tickAutoStop(t0 + 40_000);
+    assert.deepEqual(r.calls, ['stop']);
+    await settle();
+    A.tickAutoStop(performance.now() + A.AUTO_STOP_RESEND_MS - 100);
+    assert.deepEqual(r.calls, ['stop'], 'the robot gets a moment to report the end');
+    for (let i = 1; i <= A.AUTO_STOP_RESENDS + 3; i++) {
+      A.tickAutoStop(t0 + 50_000 + i * 10_000);
+      await settle();
+    }
+    assert.equal(r.calls.length, 1 + A.AUTO_STOP_RESENDS, 'still RUNNING: sent again, a limited number of times');
+
+    // the link drops and comes back while the same run still runs: STOP goes out again
+    S.setState({ status: 'reconnecting', opModeState: null });
+    S.setState({ status: 'connected' });
+    const before = r.calls.length;
+    S.setState({ opModeState: running('Left auto', 10_000) });
+    A.tickAutoStop(t0 + 200_000);
+    assert.equal(r.calls.length, before + 1);
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
+test('run time: a state kept from before a reconnect is unknown (no auto-stop on it, and Esc sends STOP)', async () => {
+  await later(20_000, async () => {
+    const r = liveRobot({ opModeState: running('Left auto', 20_000) });
+    try {
+      // Disconnect keeps the last state in the store; the robot moved on meanwhile
+      S.setState({ status: 'disconnected' });
+      S.setState({ status: 'connected' });
+      assert.equal(A.isCurrentOpModeState(S.getState().opModeState), false);
+      A.tickAutoStop(performance.now() + 90_000);
+      assert.deepEqual(r.calls, [], 'the old Autonomous may be long over: nothing is stopped');
+      S.setState({ opModeState: running('Drive', 90_000) });
+      A.tickAutoStop(performance.now() + 90_000);
+      assert.deepEqual(r.calls, [], 'a TeleOp runs now');
+
+      S.setState({ opModeState: stopped(91_000) });
+      S.setState({ status: 'disconnected' });
+      S.setState({ status: 'connected' });
+      esc1();
+      assert.deepEqual(r.calls, ['stop'], 'an old STOPPED is not "known idle"');
+      S.setState({ opModeState: stopped(91_000) });
+      esc1();
+      assert.deepEqual(r.calls, ['stop'], 'the robot said STOPPED: nothing');
+    } finally {
+      r.restore();
+      S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+    }
+  });
+});
+
+test('run time: an INIT a busy robot accepted but has not reported yet counts as running, a refused one does not', async () => {
+  const base = S.getState().request;
+  const inits = [];
+  let stops = 0;
+  const request = (m) => (m.action === 'stop' ? ((stops += 1), Promise.resolve({ ok: true })) : Promise.resolve({ ok: inits.shift() }));
+  const answer = async (ok) => {
+    inits.push(ok);
+    await S.getState().opMode('init', 'Drive');
+  };
+  S.setState({ status: 'connected', source: 'live', competitionLocal: false, opModes: OPMODES, opModeState: stopped(1), request });
+  try {
+    await later(60_000, async () => {
+      await answer(true);
+      S.setState({ opModeState: stopped(2) }); // the OpMode before it ends
+    });
+    await later(70_000, async () => {
+      esc1();
+      assert.equal(stops, 1, 'accepted 10 s ago, no INIT reported yet');
+      S.setState({ opModeState: { t: 'opmodeState', name: 'Drive', state: 'INIT', ts: 3 } });
+      S.setState({ opModeState: stopped(4) });
+      esc1();
+      assert.equal(stops, 1, 'reported, then stopped: known idle');
+      await answer(false);
+    });
+    await later(80_000, () => esc1());
+    assert.equal(stops, 1, 'refused: nothing started');
+  } finally {
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [], request: base });
+  }
+});
+
+test('run time: Esc after a link lost right after INIT, with the last state still STOPPED, is not silent', async () => {
+  await later(40_000, async () => {
+    const r = liveRobot({ opModeState: stopped(1) });
+    const pings = [];
+    const prevDispatch = globalThis.dispatchEvent;
+    globalThis.dispatchEvent = (e) => (pings.push(e.type), true);
+    try {
+      void S.getState().opMode('init', 'Drive').catch(() => undefined);
+      S.setState({ status: 'reconnecting', opModeState: null });
+      esc1();
+      assert.equal(pings.length, 1, 'the "Not connected" notice shows');
+    } finally {
+      r.restore();
+      globalThis.dispatchEvent = prevDispatch;
+      S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+    }
+  });
+});
+
+test('run time: Esc during a "Start in 5 s" run sends one STOP, by the run or, when it did not, by Esc itself', async () => {
+  // STOP goes through the module's own wrapper here (it counts the STOPs), so the robot link refuses it: count requests.
+  const base = S.getState();
+  let sends = 0;
+  S.setState({ status: 'connected', source: 'live', competitionLocal: false, opModes: OPMODES, opModeState: running('Left auto', 70_000), send: (m) => (m.t === 'opmode' && m.action === 'stop' && (sends += 1), false) });
+  const release = A.claimAutoStop();
+  try {
+    esc1();
+    void S.getState().opMode('stop').catch(() => undefined); // the run's own stop input, right after
+    await settle();
+    assert.equal(sends, 1, 'the run sent it');
+    esc1();
+    await settle();
+    assert.equal(sends, 2, 'the run did not: Esc sends it');
+  } finally {
+    release();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [], send: base.send });
+  }
+});
+
+test('run time: when a timed run or a practice match lets go, the auto-stop gives their STOP a moment', () => {
+  const r = liveRobot({ opModeState: running('Left auto', 80_000) });
+  try {
+    A.tickAutoStop();
+    const release = A.claimAutoStop();
+    release();
+    A.tickAutoStop(performance.now() + A.HANDOVER_MS - 200);
+    assert.deepEqual(r.calls, []);
+    const clock = P.getState().clock;
+    P.setState({ clock: { ...clock, status: 'running' } });
+    P.setState({ clock });
+    A.tickAutoStop(performance.now() + A.HANDOVER_MS - 200);
+    assert.deepEqual(r.calls, []);
+    A.tickAutoStop(performance.now() + 60_000);
+    assert.deepEqual(r.calls, ['stop']);
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ the setting
 
 test('setting: off in either old local copy means off, and nothing saved means the default (on)', () => {
@@ -277,6 +441,7 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
   const app = read('src/App.tsx');
   assert.match(app, /import \{ onEscStop \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
   assert.match(app, /window\.addEventListener\('keydown', onEscStop, true\)/, 'one capture-phase Esc listener');
+  assert.match(app, /useLayoutEffect\(\(\) => \{\s+window\.addEventListener\('keydown', onEscStop, true\)/, 'before any page adds its own');
   assert.match(app, /window\.removeEventListener\('keydown', onEscStop, true\)/);
 
   const ds = read('src/pages/DriverPage.tsx');
@@ -290,15 +455,18 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
   const opm = read('src/components/OpModeRunner.tsx');
   assert.match(opm, /const stopNow = effectiveStopAtZero\(timedLive\);/, 'the runner stops at 0 only for a timed run');
   assert.doesNotMatch(opm, /\.stopAtZero/, 'no runner-local auto-stop setting');
-  assert.match(opm, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
+  assert.match(opm, /const ownsStop = timedLive \|\| stopOwed;/);
+  assert.match(opm, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
   assert.match(opm, /checked=\{timedLive \|\| autoStopOn\} disabled=\{timedLive\} onChange=\{\(e\) => setAutoStopOn\(e\.target\.checked\)\}/);
 
   const tday = read('src/pages/testday/AutoCountdown.tsx');
-  assert.match(tday, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
+  assert.match(tday, /const ownsStop = timedLive \|\| stopOwed;/);
+  assert.match(tday, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
 
   // the module itself: one STOP per run through the one STOP path, and Esc never prevents the key
   const mod = read('src/robot/autoStop.ts');
   assert.match(mod, /void sendStop\(\);/);
+  assert.match(mod, /onRobotMessage\(\(\) => \{/, 'a minimized window still checks (its timers slow down)');
   assert.doesNotMatch(mod, /\.preventDefault\(|\.stopPropagation\(/);
-  assert.match(mod, /if \(action !== 'stop'\) sentAt = performance\.now\(\);/, "Kinetic's INIT and START are noted for the fail-safe");
+  assert.match(mod, /sentAt = performance\.now\(\);\s+const id = \+\+starts;/, "Kinetic's INIT and START are noted for the fail-safe");
 });

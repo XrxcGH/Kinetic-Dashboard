@@ -4,20 +4,26 @@
 //   Auto-stop  An AUTONOMOUS OpMode still RUNNING when the season's AUTO period ends (lib/season.ts getSeasonTiming)
 //              gets one STOP per run (its opModeState.ts), whether Kinetic or the real Driver Station started it.  The
 //              robot clock decides; a backup timer from when Kinetic first saw the run covers a clock offset that is
-//              not known yet.  Skipped for a replay, in competition mode (no connection), while a practice match runs
-//              (practice/matchRuntime.ts sends those STOPs), when the app setting `autoStopAuto` is off, and while a
-//              "Start in 5 s" run holds claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP,
-//              retries, and message, so a timed run never gets two STOPs or two toasts).
+//              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
+//              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
+//              robot's messages drive the check too, because a minimized window's timers slow to one a minute.  Skipped
+//              for a replay, in competition mode (no connection), while a practice match runs (practice/matchRuntime.ts
+//              sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
+//              claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP, retries, and message, so
+//              a timed run never gets two STOPs or two toasts).  When a claim or a practice match ends, the auto-stop
+//              waits HANDOVER_MS, so the STOP its owner just sent can take effect.
 //   Esc        onEscStop, a capture-phase keydown listener App.tsx registers: Esc sends STOP unless the robot is known
-//              to be idle.  An unknown OpMode state and the first 2 s after Kinetic sent INIT or START count as running
-//              (the fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
+//              to be idle.  An unknown OpMode state (also one kept from before a reconnect), an INIT or START
+//              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
+//              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
-//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent.  Drive Station's
-//              STOP button flashes on ESC_STOP_EVENT.
+//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent.  During a "Start in
+//              5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
+//              Station's STOP button flashes on ESC_STOP_EVENT.
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
 import type { OpModeStateMsg } from '@shared/protocol';
-import { robotNowMs, useRobot } from './store';
+import { onRobotMessage, robotNowMs, useRobot } from './store';
 import { sendStop } from './stopOpMode';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { notify } from '../components/toast';
@@ -27,6 +33,14 @@ import { usePracticeClock } from '../practice/clockStore';
 
 /** A backup to the robot clock: this long after the AUTO period should have ended (by the laptop's clock), STOP. */
 export const AUTO_STOP_BACKUP_MS = 2000;
+/** How often a running Autonomous is checked. */
+const TICK_MS = 100;
+/** The auto-stop's STOP is sent again this long after the last one was answered or failed, while the run still runs. */
+export const AUTO_STOP_RESEND_MS = 2000;
+/** How many times it is sent again per connection. */
+export const AUTO_STOP_RESENDS = 5;
+/** After a timed run or a practice match lets go, the auto-stop waits this long (their own STOP may be on its way). */
+export const HANDOVER_MS = 2000;
 /** Esc counts the OpMode as running this long after Kinetic sent INIT or START (its state may not have arrived yet). */
 export const ESC_FRESH_MS = 2000;
 /** Fired on window when Esc sent STOP or showed the "Not connected" notice (Drive Station flashes its STOP button). */
@@ -73,22 +87,30 @@ export interface EscInput {
   state: Pick<OpModeStateMsg, 'name' | 'state'> | null;
   /** Laptop ms since Kinetic sent INIT or START, or null when it never did. */
   sentAgoMs: number | null;
+  /** Kinetic sent an INIT or START that the robot has neither refused nor reported yet (a busy robot takes a while). */
+  startPending: boolean;
   /** The last thing known before the link dropped: an OpMode may have been running (INIT, RUNNING, or unknown). */
   lostWhileActive: boolean;
+}
+
+/** Whether an OpMode may be running: INIT, RUNNING, an unknown state, or an INIT or START just sent (the fail-safe). */
+export function mayBeActive(state: EscInput['state'], sentAgoMs: number | null, startPending: boolean): boolean {
+  if (startPending || (sentAgoMs != null && sentAgoMs >= 0 && sentAgoMs < ESC_FRESH_MS)) return true;
+  return state == null || (state.state !== 'STOPPED' && !isIdleOpMode(state.name));
 }
 
 /** What Esc does: send STOP, show the "Not connected" notice, or nothing (the robot is known to be idle). */
 export function escStopAction(i: EscInput): 'stop' | 'notice' | 'none' {
   if (i.source !== 'live') return 'none';
   if (!i.connected) return i.lostWhileActive ? 'notice' : 'none';
-  const fresh = i.sentAgoMs != null && i.sentAgoMs >= 0 && i.sentAgoMs < ESC_FRESH_MS;
-  const idle = i.state != null && (i.state.state === 'STOPPED' || isIdleOpMode(i.state.name));
-  return !idle || fresh ? 'stop' : 'none';
+  return mayBeActive(i.state, i.sentAgoMs, i.startPending) ? 'stop' : 'none';
 }
 
 // ------------------------------------------------------------------------------------------------ claims
 
 let claims = 0;
+/** The auto-stop holds off until this time (performance.now()) after a claim or a practice match ended. */
+let holdUntil = 0;
 
 /** Holds off the auto-stop while a timed run owns its STOP.  Returns the release (safe to call more than once). */
 export function claimAutoStop(): () => void {
@@ -98,48 +120,76 @@ export function claimAutoStop(): () => void {
     if (released) return;
     released = true;
     claims -= 1;
+    if (claims === 0) holdUntil = performance.now() + HANDOVER_MS;
     tickAutoStop();
   };
 }
 
 // ------------------------------------------------------------------------------------------------ run time
 
-let doneTs: number | null = null;
+/** The run the auto-stop sent STOP to, whether that STOP is still unanswered, and when it may be sent again. */
+let sent: { ts: number; busy: boolean; again: number; left: number } | null = null;
 let seen: { ts: number; at: number } | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+let lastTick = 0;
+/** When Kinetic last sent INIT or START, which one the robot has not reported yet (0: none), and how many STOPs went out. */
 let sentAt: number | null = null;
+let starts = 0;
+let unreported = 0;
+let stopsSent = 0;
 let lostWhileActive = false;
+/** The OpMode state kept from before this connection: it says nothing about the robot now. */
+let staleState: OpModeStateMsg | null = null;
 
-const linkLive = (r: ReturnType<typeof useRobot.getState>) => r.status === 'connected' && r.source === 'live' && !r.competitionLocal;
+type Robot = ReturnType<typeof useRobot.getState>;
+const linkUp = (r: Robot) => r.status === 'connected' && r.source === 'live';
+const linkLive = (r: Robot) => linkUp(r) && !r.competitionLocal;
+
+/** false for an OpMode state kept from before the current connection (the robot has not reported its state yet). */
+export function isCurrentOpModeState(st: OpModeStateMsg | null): boolean {
+  return st != null && st !== staleState;
+}
+const currentState = (r: Robot) => (isCurrentOpModeState(r.opModeState) ? r.opModeState : null);
+const sentAgo = () => (sentAt == null ? null : performance.now() - sentAt);
 
 /** One look at the robot: sends the auto-stop when it is due, and keeps the 10 Hz check running only while needed. */
 export function tickAutoStop(now: number = performance.now()): void {
+  lastTick = performance.now();
   const r = useRobot.getState();
-  const st = r.opModeState;
+  const st = currentState(r);
   const live = linkLive(r);
   if (live && st?.state === 'RUNNING' && seen?.ts !== st.ts) seen = { ts: st.ts, at: now };
   const flavor = st ? r.opModes.find((o) => o.name === st.name)?.flavor : undefined;
   const autoS = getSeasonTiming().autoS;
-  const due = autoStopDue({
-    enabled: peekAutoStopAuto(),
-    claimed: claims > 0,
-    practiceBusy: usePracticeClock.getState().clock.status === 'running',
-    linkLive: live,
-    state: st,
-    flavor,
-    autoS,
-    robotNow: robotNowMs(),
-    seenForMs: seen && st && seen.ts === st.ts ? now - seen.at : null,
-    doneTs,
-  });
+  const mine = sent && st && sent.ts === st.ts ? sent : null;
+  const again = !!mine && !mine.busy && mine.left > 0 && now >= mine.again;
+  const due =
+    now >= holdUntil &&
+    autoStopDue({
+      enabled: peekAutoStopAuto(),
+      claimed: claims > 0,
+      practiceBusy: usePracticeClock.getState().clock.status === 'running',
+      linkLive: live,
+      state: st,
+      flavor,
+      autoS,
+      robotNow: robotNowMs(),
+      seenForMs: seen && st && seen.ts === st.ts ? now - seen.at : null,
+      doneTs: mine && !again ? mine.ts : null,
+    });
   if (due && st) {
-    doneTs = st.ts;
-    notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
-    void sendStop();
+    const run = { ts: st.ts, busy: true, again: 0, left: mine ? mine.left - 1 : AUTO_STOP_RESENDS };
+    sent = run;
+    if (!mine) notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
+    // sendStop never throws, and it says so itself when STOP failed.
+    void sendStop().then(() => {
+      run.busy = false;
+      run.again = performance.now() + AUTO_STOP_RESEND_MS;
+    });
   }
-  const watch = live && st?.state === 'RUNNING' && flavor === 'AUTONOMOUS' && doneTs !== st.ts;
+  const watch = live && st?.state === 'RUNNING' && flavor === 'AUTONOMOUS';
   if (watch && timer == null) {
-    timer = setInterval(() => tickAutoStop(), 100);
+    timer = setInterval(() => tickAutoStop(), TICK_MS);
     (timer as unknown as { unref?: () => void }).unref?.();
   } else if (!watch && timer != null) {
     clearInterval(timer);
@@ -154,46 +204,77 @@ export function onEscStop(e: KeyboardEvent): void {
   const action = escStopAction({
     source: r.source,
     connected: r.status === 'connected',
-    state: r.opModeState,
-    sentAgoMs: sentAt == null ? null : performance.now() - sentAt,
+    state: currentState(r),
+    sentAgoMs: sentAgo(),
+    startPending: unreported > 0,
     lostWhileActive,
   });
   if (action === 'none') return;
-  // sendStop sends STOP, or (not connected) shows "Not connected to the robot. Use the Driver Station to stop the robot."
-  void sendStop();
+  if (claims > 0 && action === 'stop') {
+    // A "Start in 5 s" run answers Esc itself, after this listener: send STOP here only when it did not.
+    const before = stopsSent;
+    setTimeout(() => {
+      if (stopsSent === before) void sendStop();
+    }, 0);
+  } else {
+    // sendStop sends STOP, or (not connected) shows "Not connected to the robot. Use the Driver Station to stop the robot."
+    void sendStop();
+  }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent(ESC_STOP_EVENT));
   }
 }
 
-/** Notes what Esc needs while the live link is up: whether an OpMode may be running if the link drops now. */
-function noteLink(): void {
-  const r = useRobot.getState();
-  if (r.status !== 'connected' || r.source !== 'live') return;
-  const fresh = sentAt != null && performance.now() - sentAt < ESC_FRESH_MS;
-  lostWhileActive = r.opModeState == null || !isIdleState(r.opModeState) || fresh;
-}
-
-// Kinetic's own INIT and START (every page sends them through the store's opMode): Esc treats the next 2 s as running.
+// Every page sends its OpMode commands through the store's opMode: Esc treats an INIT or START as running until the robot
+// refuses it or reports an OpMode, and for 2 s after it was sent.
 const baseOpMode = useRobot.getState().opMode;
 if (typeof baseOpMode === 'function') {
   useRobot.setState({
     opMode: (action, name) => {
-      if (action !== 'stop') sentAt = performance.now();
-      return baseOpMode(action, name);
+      const answer = baseOpMode(action, name);
+      if (action === 'stop') {
+        stopsSent += 1;
+        return answer;
+      }
+      sentAt = performance.now();
+      const id = ++starts;
+      unreported = id;
+      // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
+      answer.then(
+        (r) => {
+          if (!r.ok && unreported === id) unreported = 0;
+        },
+        () => undefined,
+      );
+      return answer;
     },
   });
 }
 
 useRobot.subscribe((s, p) => {
-  if (s.status !== p.status || s.source !== p.source || s.opModeState !== p.opModeState) noteLink();
+  if (linkUp(s) !== linkUp(p)) {
+    if (linkUp(s)) {
+      // A state that did not arrive with this connection is the last one's: unknown until the robot reports its own.
+      staleState = s.opModeState === p.opModeState ? s.opModeState : null;
+      unreported = 0;
+      if (sent) sent = { ...sent, busy: false, again: 0, left: AUTO_STOP_RESENDS };
+    } else {
+      lostWhileActive = mayBeActive(currentState(p), sentAgo(), unreported > 0);
+    }
+  }
+  if (s.opModeState !== p.opModeState && s.opModeState && !isIdleState(s.opModeState)) unreported = 0;
   if (s.status !== p.status || s.source !== p.source || s.opModeState !== p.opModeState || s.opModes !== p.opModes || s.competitionLocal !== p.competitionLocal) {
     tickAutoStop();
   }
 });
+// A hidden window's timers slow down (to one a minute after five minutes); the robot's messages do not.
+onRobotMessage(() => {
+  if (timer != null && performance.now() - lastTick >= TICK_MS) tickAutoStop();
+});
 usePracticeClock.subscribe((s, p) => {
-  if (s.clock !== p.clock) tickAutoStop();
+  if (s.clock === p.clock) return;
+  if (p.clock.status === 'running' && s.clock.status !== 'running') holdUntil = performance.now() + HANDOVER_MS;
+  tickAutoStop();
 });
 void migrateAutoStopSetting();
-noteLink();
 tickAutoStop();

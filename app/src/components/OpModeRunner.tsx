@@ -21,7 +21,7 @@ import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
-import { claimAutoStop } from '../robot/autoStop';
+import { claimAutoStop, isCurrentOpModeState } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
@@ -225,8 +225,11 @@ export function OpModeRunner({
   timedRef.current = timed;
   const timedLive = !!timed && (timed.phase === 'starting' || timed.phase === 'running');
   const stopNow = effectiveStopAtZero(timedLive);
-  // While a timed run is live it owns its period STOP: the app-wide auto-stop holds off.
-  useEffect(() => (timedLive ? claimAutoStop() : undefined), [timedLive]);
+  /** The lost link left a timed run without its STOP: it is still owed when the robot reconnects (pendingStop below). */
+  const [stopOwed, setStopOwed] = useState(false);
+  // While a timed run is live, or owes a STOP, it owns that STOP: the app-wide auto-stop holds off.
+  const ownsStop = timedLive || stopOwed;
+  useEffect(() => (ownsStop ? claimAutoStop() : undefined), [ownsStop]);
   const lastKey = useRef<string | null>(null);
   const runSettings = useRunSettings();
   const practiced = useRunSession((s) => s.practicedThisSession);
@@ -333,6 +336,7 @@ export function OpModeRunner({
       // the store clears the OpMode state on a disconnect: the OpMode may still run, and the STOP may not have arrived
       pendingStop.current = t.name;
       endTimed('fault', OPMODE_CONNECTION_LOST);
+      setStopOwed(true);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
       const next: TimedRun = { ...t, phase: 'running' };
       timedRef.current = next;
@@ -351,8 +355,9 @@ export function OpModeRunner({
   // Reconnected after a timed run lost the connection: if that OpMode still runs, send STOP.
   useEffect(() => {
     const name = pendingStop.current;
-    if (!name || !connected || !state) return;
+    if (!name || !connected || !state || !isCurrentOpModeState(state)) return;
     pendingStop.current = null;
+    setStopOwed(false);
     if (state.name === name && state.state === 'RUNNING') {
       void act('stop');
       notify(`Reconnected while ${name} was still running: STOP sent.`, 'info');
