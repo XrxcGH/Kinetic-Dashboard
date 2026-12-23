@@ -415,7 +415,7 @@ Problems on the [Controllers](controllers.md) page:
 
 ## Kinetic does not open, or its window is frozen
 
-If a Kinetic that is already open does not answer, starting Kinetic again shows **Kinetic is open but not responding** after about 20 seconds. If the robot is running, press STOP on the Driver Station. If the window does not come back, end Kinetic in Task Manager (**Ctrl+Shift+Esc**), or on a Mac in Force Quit (**Option+Command+Esc**), then start it again.
+If a Kinetic that is already open does not answer, starting Kinetic again shows **Kinetic is open but not responding** after about 5 seconds, or about 20 seconds when the open one froze while it was starting or closing. If the robot is running, press STOP on the Driver Station. If the window does not come back, end Kinetic in Task Manager (**Ctrl+Shift+Esc**), or on a Mac in Force Quit (**Option+Command+Esc**), then start it again.
 
 ## Kinetic says the settings file was damaged or could not be read
 

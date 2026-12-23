@@ -9,6 +9,7 @@ import { killAll } from './ipc/proc';
 import { killSimulator } from './ipc/simulator';
 import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
+import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
 import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
@@ -30,16 +31,20 @@ const appPage = isDev ? (process.env.KINETIC_DEV_URL as string) : pathToFileURL(
 
 // Before anything opens the user data folder.  Not in the smoke check, and not in a development build, which shares the
 // installed app's data folder and must start beside it.
+const manyCopies = isSmokeRun() || !app.isPackaged;
+const answer = openCopyAnswer(app.getPath('userData'));
 const mayRun = claimSingleInstance(app, {
-  skip: isSmokeRun() || !app.isPackaged,
+  skip: manyCopies,
   window: getMainWindow,
   log: (line) => logLine(app.getPath('userData'), line),
+  silent: () => openCopyIsSilent(app.getPath('userData')),
   frozen: () =>
     dialog.showErrorBox(
       'Kinetic is open but not responding',
       `If the robot is running, press STOP on the Driver Station.\n\nIf the Kinetic window does not come back, end Kinetic in ${process.platform === 'darwin' ? 'Force Quit (⌥⌘Esc)' : 'Task Manager (Ctrl+Shift+Esc)'}, then start it again.`,
     ),
 });
+if (mayRun && !manyCopies) answer.stop(); // a promise that a crash left
 
 /*
  * <LOCAL_FILE_SCHEME>://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin)
@@ -295,9 +300,12 @@ function createWindow() {
 
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
+  // Not before the page is up: a slow start keeps the main thread busy and must not look frozen.
+  if (!manyCopies) win.webContents.once('did-finish-load', () => answer.start());
   // The page blocks the unload (beforeunload) while the Code Editor has unsaved changes or a recording is only in
   // memory: ask before closing or reloading.
   win.webContents.on('will-prevent-unload', (ev) => {
+    if (!manyCopies) answer.stop(); // the main thread waits in this question, so it cannot answer a second start
     const r = dialog.showMessageBoxSync(win, {
       type: 'warning',
       buttons: ['Leave without saving', 'Cancel'],
@@ -307,6 +315,7 @@ function createWindow() {
       title: PRODUCT,
       ...unloadQuestion(hasUnsavedRecording(), process.platform === 'darwin'),
     });
+    if (!manyCopies) answer.start();
     if (r === 0) ev.preventDefault();
     // Cancel ends a quit that may have been a Restart now: it must not relaunch on a later close.
     else cancelPendingRelaunch();
@@ -446,6 +455,7 @@ app.whenReady().then(() => {
 holdQuitFor(
   app,
   () => {
+    if (mayRun && !manyCopies) answer.stop(); // closing is not frozen
     killAll(); // builds, installs, clones
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
