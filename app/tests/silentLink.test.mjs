@@ -640,3 +640,43 @@ test('a STOP lost with the link never says it failed, and its message closes onc
     await run(100);
   }
 });
+
+test('while the robot is quiet, nothing that can start or keep motion is sent, everything that stops is, and nothing is kept for later', async () => {
+  const hw = (prop, value) => ({ t: 'hwSet', name: 'lift', prop, value });
+  const target = { kind: 'drive' };
+  const refused = [
+    { t: 'opmode', action: 'init', name: 'Drive' }, { t: 'opmode', action: 'start' },
+    hw('power', 0.3), hw('power', -0.3), hw('power'), hw('velocity', 200), hw('position', 0), hw('signCheck', 0.2), hw('pairNudge', 0.1),
+    hw('pwmEnable', 1), hw('pwmLow', 600), hw('pwmHigh', 2400), hw('servoMin', 0.1), hw('servoMax', 0.9), hw('clearFault'), hw('aNewerCommand', 0),
+    { t: 'testStart', test: 'DIRECTIONS', target, params: {} }, { t: 'testHeartbeat', held: true }, { t: 'testApply', target: { id: 'kP' }, value: 1 },
+    { t: 'testRebuild', factory: 'f' }, { t: 'testClearFault' },
+    { t: 'set', name: 'Arm/setpoint', value: 0 }, { t: 'set', name: 'Arm/go', value: true }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' },
+    { t: 'gamepad', slot: 1, enabled: true, state: {} },
+  ];
+  const sent = [
+    { t: 'opmode', action: 'stop' }, hw('stop'), hw('power', 0), hw('velocity', 0), hw('pwmEnable', 0), hw('watch', 1), hw('currentLimit', 5),
+    { t: 'testStop', reason: 'x' }, { t: 'testHeartbeat', held: false }, { t: 'set', name: 'Arm/go', value: false }, { t: 'tune', id: 'Arm.on', value: false },
+    { t: 'gamepad', slot: 1, enabled: false }, { t: 'competition', enabled: true },
+  ];
+  connect();
+  robot.freeze();
+  await run(3000);
+  assert.equal(st().notResponding, true);
+  const wire = () => last().sent.filter(({ m }) => m.t !== 'ping').length;
+  const n = wire();
+  for (const m of refused) {
+    const what = JSON.stringify(m);
+    assert.equal(st().send(m), false, what);
+    const r = await atOnce(st().request(m));
+    assert.equal(r?.ok, false, what);
+    assert.match(r.error, /^The robot is not responding, so .+ was not sent$/, what);
+  }
+  assert.equal(wire(), n, 'nothing refused is on the wire');
+  for (const m of sent) assert.equal(st().send(m), true, JSON.stringify(m));
+  assert.equal(wire(), n + sent.length);
+  robot.thaw();
+  await run(1500);
+  assert.equal(st().notResponding, false);
+  assert.deepEqual(last().sent.filter(({ m }) => m.t !== 'ping').slice(n + sent.length), [], 'nothing was kept for later');
+  assert.equal(st().send(hw('power', 0.3)), true, 'and it goes out again now');
+});

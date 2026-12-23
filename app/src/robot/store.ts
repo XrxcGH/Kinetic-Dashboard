@@ -44,6 +44,7 @@ import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact'
 import { createSilence, LOOK_MS } from './silence';
 import { clearStopNotice, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
+import { refusedWhileSilent } from './silentGate';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -108,7 +109,7 @@ export interface RobotStore {
    */
   portAuto: boolean;
   status: ConnStatus;
-  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts).  STOP still goes out, INIT and START do not. */
+  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts).  STOP still goes out; what can start or keep motion does not (robot/silentGate.ts). */
   notResponding: boolean;
   autoReconnect: boolean;
   lastError: string | null;
@@ -192,7 +193,7 @@ export interface RobotStore {
   tune(id: string, value: unknown): Promise<ResultMsg>;
   tuneSave(ids?: string[]): Promise<ResultMsg>;
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
-  /** STOP always goes out.  INIT and START are refused here while the robot is not responding. */
+  /** STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts). */
   opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
   clearLogs(): void;
   /** Sets competitionLocal (the app setting's mirror). */
@@ -1284,6 +1285,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      if (get().notResponding && refusedWhileSilent(msg)) return false;
       ws.send(JSON.stringify(msg));
       return true;
     },
@@ -1292,6 +1294,11 @@ export const useRobot = create<RobotStore>((set, get) => {
       return new Promise<ResultMsg>((resolve, reject) => {
         if (replayActive) {
           reject(new Error(REPLAY_BLOCKED_MESSAGE));
+          return;
+        }
+        const refused = get().status === 'connected' && get().notResponding ? refusedWhileSilent(msg) : null;
+        if (refused) {
+          resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${refused} was not sent` });
           return;
         }
         const req = reqCounter++;
@@ -1322,10 +1329,6 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     opMode(action, name) {
       const silent = get().notResponding;
-      if (silent && action !== 'stop') {
-        // It would wait in the dead link and move the robot when that comes back, with people near it.
-        return Promise.resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${action.toUpperCase()} was not sent` });
-      }
       const answer = get().request({ t: 'opmode', action, name }, 10000);
       if (action === 'stop') watchStop(answer, silent);
       return answer;
