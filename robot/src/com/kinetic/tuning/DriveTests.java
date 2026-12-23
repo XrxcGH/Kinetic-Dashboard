@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The drive side of the tuning engine (DRIVE-TUNING-SPEC §3.5, §4.3): builds one {@link TestProcedure} per drive test
+ * The drive side of the tuning engine: builds one {@link TestProcedure} per drive test
  * kind over a {@link DriveIO}, and answers the drive {@code testApply}, {@code testRead}, and {@code testRebuild}
  * commands through {@link TargetAccess} and {@link FollowerBridge}. The runner ({@code KineticTestRunner}) owns the
  * guards that are the same for every test (STOP, heartbeat, hold-to-run, its own time cap, and the {@code PowerGuard});
@@ -24,10 +24,10 @@ import java.util.Map;
  * guards, and streams. Internal: not a team API. Java 8, no lambdas.
  *
  * <p>Families (package-private): {@code DriveSetupTests} (IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS,
- * OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD, Phase 3), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL,
+ * OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL,
  * RAMP_ANGULAR), {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
  * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE), and {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and
- * CENTRIPETAL, Phase 2: Pedro Pathing 2.x).
+ * CENTRIPETAL: Pedro Pathing 2.x).
  *
  * <p><b>Motor order.</b> Mecanum: {@code fl, fr, bl, br} (the {@code KineticMecanum} order). Tank: the left side's
  * motors (or groups) first, then the right side's, half and half. A positive power drives that wheel forward.
@@ -42,7 +42,7 @@ import java.util.Map;
  * <p><b>Restore.</b> {@code start} calls {@link DriveIO#prepareForTest()}; the end of a test (done, fault, or
  * {@code stopOutputs}) zeroes the motors and calls {@link DriveIO#restore()} exactly once.
  *
- * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C; only when the testStart params carry {@code run}, which the app
+ * <p><b>Solo runs</b> (only when the testStart params carry {@code run}, which the app
  * sends to a robot with {@code hello.features.soloRun}): the base procedure adds the robot-side solo rules for every
  * drive test, so the ramp and loop families get them too. Without {@code run} nothing below applies.
  * <ul>
@@ -71,8 +71,7 @@ import java.util.Map;
  */
 public final class DriveTests {
     /**
-     * Test kinds this robot runs (protocol.ts {@code DriveTestKind}): Phase 1, then the Phase 2 Pedro 2.x kinds, then
-     * the Phase 3 OctoQuad calibration.
+     * Test kinds this robot runs (protocol.ts {@code DriveTestKind}): the shared kinds, then the Pedro 2.x kinds, then the OctoQuad calibration.
      */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
             "IMU", "DIRECTIONS", "PUSH_FORWARD", "PUSH_LATERAL", "SPIN_OFFSETS", "OTOS",
@@ -338,7 +337,7 @@ public final class DriveTests {
      */
     abstract static class Proc implements TestProcedure, KineticTestRunner.GuardFeed {
         static final int FENCE_NONE = 0, FENCE_X = 1, FENCE_Y = 2, FENCE_RADIAL = 3;
-        // solo rules (SOLO-TESTING-SPEC §5 Phase C)
+        // solo rules
         /** The hands-on fence: a hold loop or Confirm Hold stops past this far, or turned this much, from its start. */
         static final double HANDS_ON_IN = 18, HANDS_ON_RAD = Math.PI / 2;
         /** The power limit of a hold loop or Confirm Hold when the app sends no {@code limits.powerCap}. */
@@ -812,7 +811,7 @@ public final class DriveTests {
 
         /**
          * True when the test drives the motors, so the runner requires hold-to-run ({@code testHeartbeat.held}); hand
-         * tests (pushes and hand spins) keep the motors at zero and need no hold (DRIVE-TUNING-SPEC §9). Public so that
+         * tests (pushes and hand spins) keep the motors at zero and need no hold. Public so that
          * {@code TestProcedure} can declare it.
          */
         public boolean powered() {
@@ -823,7 +822,7 @@ public final class DriveTests {
             return started && state == RUNNING;
         }
 
-        // ---------------------------------------------------------------- solo rules (SOLO-TESTING-SPEC §5 Phase C)
+        // ---------------------------------------------------------------- solo rules
 
         @Override
         public double guardPower() {

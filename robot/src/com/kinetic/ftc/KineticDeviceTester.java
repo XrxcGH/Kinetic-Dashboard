@@ -47,7 +47,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * continuous servo stops when no power/velocity command arrived for it in the last second (the dashboard re-sends while
  * a control is held). Everything stops when the OpMode stops.
  *
- * <p>Guard (DIAGNOSTICS-SPEC §3.4): one {@link PowerGuard} per run, read through {@link KineticHooks#hubs()} (none
+ * <p>Guard: one {@link PowerGuard} per run, read through {@link KineticHooks#hubs()} (none
  * before an event loop attaches: then nothing is read and nothing trips). The first nonzero command of a hold runs
  * {@link PowerGuard#preRun} (no battery refuses; below 12 V is a telemetry warning only). At a motor's first nonzero
  * command its current alert is saved and set to the limit. While any motor or continuous servo has a nonzero command,
@@ -59,7 +59,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * {@code Tester/Fault} (the trip message; empty when none and after the OpMode stops), {@code Tester/<motor>/peakA},
  * {@code Tester/<motor>/meanA}, and {@code Tester/MinV} (the statistics of the current or last hold).
  *
- * <p>Checks and servo setup (MECHANISM-TOOLS-SPEC §4.8 (d), (e), (g)):
+ * <p>Checks and servo setup:
  * <ul>
  * <li>{@code signCheck} (value = power 0.15 to 0.25): runs one motor forward for {@link #SIGN_MS} and publishes
  * {@code Tester/<motor>/SignCheck}: {@code ok} (the encoder counted up), {@code reversed} (it counted down),
@@ -83,7 +83,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * {@code pairNudge}, {@code pwmLow}, {@code pwmHigh}, and {@code pwmEnable} 1 are refused with the trip message;
  * {@code servoMin}, {@code servoMax}, and {@code pwmEnable} 0 never are.
  *
- * <p>Robot Check (DIAGNOSTICS-SPEC §4.11): {@code watch} (value 1 to start or keep watching, 0 to stop) reads one
+ * <p>Robot Check: {@code watch} (value 1 to start or keep watching, 0 to stop) reads one
  * sensor of the active configuration: an IMU (yaw and yaw rate), a distance sensor, a touch sensor, a digital channel,
  * or a normalized color sensor. The app resends it every 500 ms; {@link TesterWatch} keeps at most 4 sensors, reads
  * each at most 10 times a second, and ends a watch 2 s after its last resend and when this OpMode stops. Sensors are
@@ -92,14 +92,14 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * published and is logged once as "Not reported by this SDK". A watch reads only: it drives no motor or servo and runs
  * no {@link PowerGuard} action.
  *
- * <p>Settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47): {@code snapshot} (the value is ignored) reads one motor,
+ * <p>Settings snapshot: {@code snapshot} (the value is ignored) reads one motor,
  * servo, or continuous servo on this OpMode's thread and publishes {@code Tester/Snapshot/<name>} once, a JSON string
  * built by {@link TesterSnapshot}: the run mode, direction, zero-power behavior, PIDF per run mode and the position
  * tolerance (DcMotorEx), and the PWM range (a servo with PwmControl). A setting this SDK does not report is left out.
  * A snapshot reads only: it drives nothing, runs while the OpMode is in INIT or running, and is never refused for a
  * latched trip or a running check.
  *
- * <p>Output cap (SOLO-TESTING-SPEC §5 Phase C, QB-G26): every command that powers a motor or continuous servo stays
+ * <p>Output cap: every command that powers a motor or continuous servo stays
  * within the team's output cap ({@code Kinetic.tuning.maxPower}, or the Kinetic default 0.6 when the team's code sets
  * none; {@link TuneLimits#teamMax()}), the same maximum the tuning tests use. {@code power}, the sign check, and the pair
  * nudge are clamped to it; {@code velocity} to the cap times the motor's rated top speed from its motor type in the
@@ -795,7 +795,7 @@ public class KineticDeviceTester extends LinearOpMode {
             }
             a.lastMs = now;
             if ("power".equals(c.prop)) {
-                double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
+                double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap
                 if (d instanceof DcMotor && velocityMode.remove(c.name)) {
                     ((DcMotor) d).setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                 }
@@ -856,7 +856,7 @@ public class KineticDeviceTester extends LinearOpMode {
             start[i] = motors[i].getCurrentPosition();
         }
         long now = System.currentTimeMillis();
-        double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
+        double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap
         for (int i = 0; i < names.length; i++) {
             motors[i].setPower(p);
             Active a = active.get(names[i]);

@@ -14,7 +14,7 @@ import java.util.Collection;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * NextFTC adapter (INTEROP-SPEC §4.8), experimental: NextFTC's telemetry shows in Kinetic, a NextFTC v2 OpMode can run
+ * NextFTC adapter, experimental: NextFTC's telemetry shows in Kinetic, a NextFTC v2 OpMode can run
  * Kinetic's per-loop adapters through an {@code OpModeHook}, and {@link #present()} says whether NextFTC is in the app.
  *
  * <pre>
@@ -40,13 +40,13 @@ public final class KineticNextFtc {
 
     /**
      * NextFTC v2's telemetry object (a Kotlin object with a static {@code getRegistry()}). UNVERIFIED: NextFTC v2 is
-     * pre-1.0, so this name is to be confirmed on a hub (H1).
+     * pre-1.0, so this name is to be confirmed on a hub.
      */
     static final String TELEMETRY = "dev.nextftc.telemetry.Telemetry";
-    /** NextFTC v2's OpMode hook interface. UNVERIFIED (H1). */
+    /** NextFTC v2's OpMode hook interface. UNVERIFIED. */
     static final String OPMODE_HOOK = "dev.nextftc.robot.opmode.OpModeHook";
     /**
-     * NextFTC member names Kinetic calls or answers, all UNVERIFIED (H1): the registry getter on {@link #TELEMETRY}
+     * NextFTC member names Kinetic calls or answers, all UNVERIFIED: the registry getter on {@link #TELEMETRY}
      * (static, or on the Kotlin object's {@code INSTANCE} field), the registry's {@code register(TelemetryBackend, String...)}, the backend's {@code entry(path, type, properties)}
      * and {@code close()}, and the prefix of every {@code TelemetryEntry} log method ({@code logDouble},
      * {@code logString}, ...). The backend and entry interfaces themselves are found from {@code register}'s first
@@ -55,7 +55,7 @@ public final class KineticNextFtc {
     static final String GET_REGISTRY = "getRegistry", INSTANCE = "INSTANCE", REGISTER = "register", ENTRY = "entry",
             CLOSE = "close", LOG_PREFIX = "log";
     /**
-     * {@link #OPMODE_HOOK} methods, UNVERIFIED (H1): the call after the OpMode is built (the cap on new keys restarts
+     * {@link #OPMODE_HOOK} methods, UNVERIFIED: the call after the OpMode is built (the cap on new keys restarts
      * there) and the calls after each loop, during INIT and after START (the hook's sources are published there).
      */
     static final String HOOK_CONSTRUCTED = "afterConstruction";

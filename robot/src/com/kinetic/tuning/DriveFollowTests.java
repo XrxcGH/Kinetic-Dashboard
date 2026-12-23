@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Feedforward and follower tests (DRIVE-TUNING-SPEC §3.5, §3.7): FF_CHECK (feedforward only, linear), FEEDBACK (the
+ * Feedforward and follower tests: FF_CHECK (feedforward only, linear), FEEDBACK (the
  * Kinetic follower, or with {@code params.follower} "rr1" the team's Road Runner 1.0 drive), and VALIDATE (Line,
  * Strafe, Square, and Turn through the Kinetic follower over the team's localizer, or with {@code params.follower}
- * "pedro3", "pedro2", or "rr1" the D12 runs through the team's own follower; {@link ByFollower} picks). Profiles are
+ * "pedro3", "pedro2", or "rr1" the runs through the team's own follower; {@link ByFollower} picks). Profiles are
  * trapezoids built here from {@code params.constraints} or the project's default constraints, in the frame of the
  * robot's start pose. The Kinetic FEEDBACK and VALIDATE use {@link KineticHolonomicController}
  * (gains from {@code params.project}, live through {@code Auto/Controller/...}) and {@link KineticMecanum}; FF_CHECK
@@ -34,7 +34,7 @@ final class DriveFollowTests {
      * VALIDATE's path name ("Line", "Hold", and so on): {@code params.run} when it is a string, as the app sends it. In
      * a solo run {@code params.run} is the run descriptor ({@code TestRunParams}: attend, countdownS, loopS), so the path
      * name comes from {@code params.path} there. Provisional: protocol.ts gives both the same key, and the contract
-     * owner settles the name (lane solo-c2a open question).
+     * owner settles the name.
      */
     static String pathName(Map<String, Object> params) {
         Object r = params == null ? null : params.get("run");
@@ -211,12 +211,12 @@ final class DriveFollowTests {
      * with {@code inPerTick}, kV and kA are per tick as RR keeps them). {@code livePrefix} reads kV, kA, and kStatic
      * every loop through {@code Kinetic.number(livePrefix + "kV", ...)} so sliders apply live. Gamepad1 Y pauses and
      * hands gamepad1 driving to the student to re-center (cap, geofence, and STOP stay active); B resumes with a new
-     * outbound pass. In a solo run (SOLO-TESTING-SPEC §5 Phase C) a person's Y (either gamepad) pauses and a person's
+     * outbound pass. In a solo run a person's Y (either gamepad) pauses and a person's
      * A resumes, since B stops the run there. Columns {@code pass, rv, ra, mv}: reference and measured forward velocity.
      * Result: RMS velocity error per pass.
      *
-     * <p><b>Turn variant</b> ({@code params.variant} "turn"; default "linear", the check above, unchanged; DRIVE-TUNING-SPEC
-     * §3.5 FF_CHECK, Phase 3): a profiled in-place turn of +180° then −180°, looping like the linear passes, from the
+     * <p><b>Turn variant</b> ({@code params.variant} "turn"; default "linear", the check above, unchanged):
+     * a profiled in-place turn of +180° then −180°, looping like the linear passes, from the
      * project's {@code maxAngVelDeg} and {@code maxAngAccDeg} ({@code params.constraints} overrides them). The peak turn
      * rate is held to {@link #TURN_SPEED_SHARE} of what the feedforward reaches under the power cap, and the speed-up to
      * at least {@link #TURN_MIN_RAMP_S}, so the overlay and the app's fit stay below saturation and clear of the lag. The
@@ -717,10 +717,10 @@ final class DriveFollowTests {
     // ------------------------------------------------------------------------------------------------ VALIDATE
 
     /**
-     * VALIDATE (§3.7, Phase 1): {@code run} = "Line" (out {@code distanceIn}, default 48 in, and back), "Strafe" (48 in
+     * VALIDATE: {@code run} = "Line" (out {@code distanceIn}, default 48 in, and back), "Strafe" (48 in
      * left and back), "Square" (24 in sides), or "Turn" (90°, 180°, and 360° in place, each and back), through the
      * Kinetic follower; then {@code settleS} (1 s) holding the end. Result per segment: the pose error at its planned
-     * end (start frame; heading in degrees), plus the run's error statistics. The app computes the §3.7 metrics.
+     * end (start frame; heading in degrees), plus the run's error statistics. The app computes the metrics.
      */
     static final class Validate extends Follow {
         String run;
@@ -933,7 +933,7 @@ final class DriveFollowTests {
     // ------------------------------------------------------------------------------------------------ team follower runs
 
     /**
-     * Shared glue for runs through the team's own follower or drive (D12): binds the follower that {@code testRebuild}
+     * Shared glue for runs through the team's own follower or drive: binds the follower that {@code testRebuild}
      * built ({@link DriveTests#follower()}), builds every path once at the start through {@link FollowerBridge.TeamPaths},
      * steps the follower once per loop, and measures each leg with Kinetic's localizer in the start frame. While the
      * follower drives, the base sends no power ({@link DriveTests.Proc#commandsMotors()}); every end zeroes the motors
@@ -941,9 +941,9 @@ final class DriveFollowTests {
      * with the bridge's one sentence (never a throw). Columns {@code leg, ex, ey, eh, cross}: the offset from the leg's
      * planned end (start frame: forward in, left in, heading deg) and the cross-track offset from its path (in, left
      * positive). Every Road Runner and Pedro member used is listed on {@link FollowerBridge.TeamPaths}; none is yet tested
-     * on a robot (H3).
+     * on a robot.
      *
-     * <p>In a solo run (SOLO-TESTING-SPEC §5 Phase C) the power limit (the output cap, or 0.5 for Confirm Hold) is held
+     * <p>In a solo run the power limit (the output cap, or 0.5 for Confirm Hold) is held
      * on the follower through its {@code setMaxPower(double)} and {@code getMaxPowerScaling()} (restored at the end); a
      * follower without them ends the run on its first loop with a sentence that says why. Outside a solo run a power
      * cap below 1 is refused, as before.
@@ -1179,7 +1179,7 @@ final class DriveFollowTests {
     }
 
     /**
-     * VALIDATE through the team's own follower (§3.7, D12): {@code run} = one of {@link FollowerBridge#runsFor} for
+     * VALIDATE through the team's own follower: {@code run} = one of {@link FollowerBridge#runsFor} for
      * {@code params.follower} (Pedro Pathing 3: Line, Curve, Interpolation, Hold; Pedro Pathing 2.x: Line, Hold,
      * Circle, Triangle; Road Runner 1.0: Line, RR spline), sized by {@code distanceIn} (default
      * {@link FollowerBridge#defaultSize}). Each leg's path is handed to the follower; when it ends, the end is held for
@@ -1188,7 +1188,7 @@ final class DriveFollowTests {
      * the peak and RMS cross-track
      * error, the overshoot past the end, the move time, and the settling time (from the leg's start until it stayed
      * within {@code settleIn} and {@code settleDeg} of the end); per push (Hold): the peak offset, the overshoot back,
-     * and the settle time. The app computes the §3.7 metrics and the before and after table.
+     * and the settle time. The app computes the metrics and the before and after table.
      */
     static final class TeamValidate extends TeamRun {
         String run;
@@ -1344,7 +1344,7 @@ final class DriveFollowTests {
     }
 
     /**
-     * FEEDBACK through the team's Road Runner 1.0 drive (§3.5, D12; Kinetic runs what RR's ManualFeedbackTuner does):
+     * FEEDBACK through the team's Road Runner 1.0 drive (Kinetic runs what RR's ManualFeedbackTuner does):
      * the drive follows lineToX({@code distanceIn}, default 64 in) and lineToX(0) from (0, 0, 0), out and back, looping
      * until STOP, {@code passes}, or the time cap (120 s; then done). Refused while the localizer's wheel positions are at
      * their defaults ({@link FollowerBridge#rrWheelDefaults}). The path gains are applied live on the drive's

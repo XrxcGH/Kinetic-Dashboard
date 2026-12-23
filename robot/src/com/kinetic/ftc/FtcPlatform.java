@@ -70,7 +70,7 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
 
     private final OpModeManagerImpl manager;
     private final KineticCore core;
-    /** Hub health: identity, readings, warnings, and the device-to-hub map (DIAGNOSTICS-SPEC section 3.3). */
+    /** Hub health: identity, readings, warnings, and the device-to-hub map. */
     private final FtcHubs hubs = new FtcHubs(this);
     private volatile String lastName;
     private volatile KineticTelemetry currentTelemetry;
@@ -80,13 +80,12 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     FtcPlatform(OpModeManagerImpl manager, KineticCore core) {
         this.manager = manager;
         this.core = core;
-        // --- i2-tun2 --- the app's classes for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
+        // the app's classes for Kinetic.tunablesFromAnnotations
         core.tunables().setAppClasses(DexClasses.INSTANCE);
-        // --- end i2-tun2 ---
         GamepadFeedback.setPlatform(this); // the newest event loop's platform reads and cues the gamepads
     }
 
-    // --- i2-tun2 --- class enumeration for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
+    // class enumeration for Kinetic.tunablesFromAnnotations
     /**
      * Lists the app's own classes from its dex, the route FTC Dashboard uses ({@code dalvik.system.DexFile} on the
      * app's package code path, by reflection, because the class is deprecated). Library packages are skipped
@@ -127,7 +126,6 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             return out;
         }
     }
-    // --- end i2-tun2 ---
 
     OpModeManagerImpl manager() {
         return manager;
@@ -167,7 +165,7 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         return out;
     }
 
-    // --- i2-tun3 --- autoTransition from the SDK's OpMode metadata (INTEROP-SPEC §4.6, item 10 C5)
+    // autoTransition from the SDK's OpMode metadata
     /** Marks {@link #autoTransitionField} as looked up (a missing field is looked up once, not on every list). */
     private static volatile boolean autoTransitionLooked;
     private static volatile Field autoTransitionField;
@@ -200,7 +198,6 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             return null;
         }
     }
-    // --- end i2-tun3 ---
 
     /** Re-reads the OpMode list in the background (waits for registration to finish) and publishes it. */
     void refreshOpModesAsync() {

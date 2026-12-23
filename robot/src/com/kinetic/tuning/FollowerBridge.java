@@ -11,11 +11,11 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * Reflective access to the team's follower or drive (DRIVE-TUNING-SPEC §4.3): builds it through the team's own factory,
+ * Reflective access to the team's follower or drive: builds it through the team's own factory,
  * calls its methods, and stops the drive directly. No library class is named here (Pedro, Road Runner, and the SDK are
  * reached by reflection from names the target map gives). Never throws. Internal: not a team API. Java 8, no lambdas.
  *
- * <p><b>Team paths (D12).</b> {@link TeamPaths} builds the §3.7 validation paths and the Road Runner FEEDBACK lines
+ * <p><b>Team paths.</b> {@link TeamPaths} builds the validation paths and the Road Runner FEEDBACK lines
  * through the team's own follower (Pedro Pathing 3 or 2.x) or drive (Road Runner 1.0), once at the start of a test, and
  * steps it once per loop with no allocation. {@link Leg} holds each path's shape in the robot's start frame, so Kinetic
  * measures it with its own localizer. {@link RrGains} reads and writes Road Runner's path gains live. A missing class or
@@ -163,7 +163,7 @@ public final class FollowerBridge {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ team paths (D12)
+    // ------------------------------------------------------------------------------------------------ team paths
 
     /** {@code params.follower} for a run through the team's Pedro Pathing 3 follower. */
     public static final String PEDRO3 = "pedro3";
@@ -185,7 +185,7 @@ public final class FollowerBridge {
         return String.valueOf(library);
     }
 
-    /** The validation runs (DRIVE-TUNING-SPEC §3.7) each library's follower takes through {@link TeamPaths}. */
+    /** The validation runs each library's follower takes through {@link TeamPaths}. */
     public static String[] runsFor(String library) {
         if (PEDRO3.equals(library)) return new String[]{"Line", "Curve", "Interpolation", "Hold"};
         if (PEDRO2.equals(library)) return new String[]{"Line", "Hold", "Circle", "Triangle"};
@@ -432,12 +432,12 @@ public final class FollowerBridge {
     }
 
     /**
-     * The team's follower or drive along prebuilt {@link Leg}s (DRIVE-TUNING-SPEC §3.7, D12). {@link #bind} finds every
+     * The team's follower or drive along prebuilt {@link Leg}s. {@link #bind} finds every
      * member once and builds every path at the start of a test; {@link #startLeg} hands one to the follower;
      * {@link #step} runs one follower loop with no allocation; {@link #stop} ends following. Never throws.
      *
-     * <p><b>Pedro Pathing 3</b> (member names checked against the 3.0.1 jar with javap; not yet tested on a robot,
-     * H3): {@code Follower.update()}, {@code isBusy()}, {@code pose()} (its return type is the pose class, read through
+     * <p><b>Pedro Pathing 3</b> (member names checked against the 3.0.1 jar with javap; not yet tested on a robot):
+     * {@code Follower.update()}, {@code isBusy()}, {@code pose()} (its return type is the pose class, read through
      * {@code x()}, {@code y()}, {@code heading()} or public fields), {@code follow(Path)}, {@code hold(Pose)}, and
      * {@code stop()}; the path class's {@code constant(double)}, {@code linear(double, double)}, {@code tangent()},
      * {@code reverseTangent()}, and {@code heading(Interpolator)}; the interpolator's static {@code tangent},
@@ -446,14 +446,14 @@ public final class FollowerBridge {
      * {@code Paths} beside the path class, else {@code <parent package>.api.Paths}. Paths are built in the follower's
      * frame from its pose at the start.
      *
-     * <p><b>Pedro Pathing 2.x</b> (not yet tested on a robot, H3; the names {@code DriveLoopTests} uses):
+     * <p><b>Pedro Pathing 2.x</b> (not yet tested on a robot; the names {@code DriveLoopTests} uses):
      * {@code update()}, {@code isBusy()}, {@code getPose()}, {@code followPath(Path)} (a path built from one curve),
      * {@code holdPoint(Pose)} or {@code holdPoint(Pose, boolean)}, {@code breakFollowing()}, the curve classes beside
      * the curve type ({@code BezierCurve}, {@code BezierLine}; or {@code names.curveClass}, {@code names.lineClass}),
      * and the path's {@code setConstantHeadingInterpolation(double)}, {@code setLinearHeadingInterpolation(double,
      * double)}, {@code setTangentHeadingInterpolation()}, and {@code reverseHeadingInterpolation()}.
      *
-     * <p><b>Road Runner 1.0</b> (the quickstart's names; no jar was checked; not yet tested on a robot, H3): the drive's
+     * <p><b>Road Runner 1.0</b> (the quickstart's names; no jar was checked; not yet tested on a robot): the drive's
      * {@code actionBuilder(Pose2d)}, the builder's {@code lineToX(double)}, {@code splineTo(Vector2d, double)}, and
      * {@code build()}, and the action's {@code run(TelemetryPacket)} (false when done). The drive's pose is put back
      * to (0, 0, 0) first (its public {@code pose} field, or {@code localizer.setPose(Pose2d)}), so the paths are built
@@ -950,10 +950,9 @@ public final class FollowerBridge {
     // ------------------------------------------------------------------------------------------------ Road Runner gains
 
     /**
-     * Road Runner 1.0's path gains (DRIVE-TUNING-SPEC §3.8) on the drive's static {@code PARAMS} object, read and written
+     * Road Runner 1.0's path gains on the drive's static {@code PARAMS} object, read and written
      * live through cached fields (the quickstart's drive reads them on every loop: {@code applies} immediate). Mecanum:
-     * the six {@link #MECANUM} gains; tank: the four {@link #TANK} ones. The names are the quickstart's (§3.8, team
-     * code, not a library jar); not yet tested on a robot (H3). Never throws.
+     * the six {@link #MECANUM} gains; tank: the four {@link #TANK} ones. The names are the quickstart's (team code, not a library jar); not yet tested on a robot. Never throws.
      */
     public static final class RrGains {
         public static final String[] MECANUM = {"axialGain", "lateralGain", "headingGain", "axialVelGain",
@@ -1044,9 +1043,9 @@ public final class FollowerBridge {
     /**
      * Road Runner refuses FEEDBACK while the drive's localizer still has its default wheel positions (two-wheel and
      * Pinpoint {@code parYTicks} and {@code perpXTicks} 0; three-wheel {@code par0YTicks} 0, {@code par1YTicks} 1, and
-     * {@code perpXTicks} 0; DRIVE-TUNING-SPEC §3.5). Reads the static {@code PARAMS} of the class of the drive's public
+     * {@code perpXTicks} 0). Reads the static {@code PARAMS} of the class of the drive's public
      * {@code localizer}. Returns the sentence when every wheel position found is at its default, else null (also when
-     * the localizer has none, as the drive-encoder one). The quickstart's names; not yet tested on a robot (H3). Never
+     * the localizer has none, as the drive-encoder one). The quickstart's names; not yet tested on a robot. Never
      * throws.
      */
     public static String rrWheelDefaults(Object drive) {

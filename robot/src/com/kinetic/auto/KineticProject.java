@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * kinetic.project.json (TS KProject): field, robot, default constraints, alliance flip, gains, and no-go areas. Lossless
- * (MECHANISM-TOOLS-SPEC T2): keys this version does not know, at the top level ({@link #extras}), in the controller
+ * Keys this version does not know, at the top level ({@link #extras}), in the controller
  * block ({@link Gains#extras}), in robot, and in each mechanism, are kept and written back after the known keys.
  */
 public final class KineticProject {

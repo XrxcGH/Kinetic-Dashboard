@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * The Device Tester's settings snapshot (MECHANISM-TOOLS-SPEC T25; item 11 S47): one device's settings as the SDK
+ * The Device Tester's settings snapshot: one device's settings as the SDK
  * reports them, published once on request as the JSON string topic {@code Tester/Snapshot/<device>} (protocol.ts
  * {@code TesterSnapshot}). Pure (no SDK types), so the robot's Device Tester and the simulator build the same JSON and
  * the library tests cover it.

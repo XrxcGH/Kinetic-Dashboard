@@ -16,7 +16,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import java.util.Map;
 
 /**
- * Built-in OpMode for the Kinetic Mechanisms page (MECHANISM-TOOLS-SPEC §3.6, task T6): while it is in INIT or running,
+ * Built-in OpMode for the Kinetic Mechanisms page: while it is in INIT or running,
  * the app's mechanism tests ({@code testStart} and the other {@code test*} commands for a {@code mechanism} target) run
  * on this robot. Modeled on {@link KineticDeviceTester} and {@link KineticDriveTuning}. Kinetic must be connected;
  * nothing moves until the app starts a test and holds its Run control, and every test stops when the app's heartbeat
@@ -38,7 +38,7 @@ import java.util.Map;
  * <p><b>Restore.</b> When this OpMode stops (finally block), the handler is removed (the running test stops and its
  * outputs go to zero), the runner zeroes the last test's motors, and the last devices are put back as they were.
  *
- * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C). While this OpMode runs, the solo stall rule can fall back on each
+ * <p><b>Solo runs</b>. While this OpMode runs, the solo stall rule can fall back on each
  * motor's rated top speed from the robot configuration's motor type ({@link MechanismTests#ratedSpeeds}).
  */
 @TeleOp(name = KineticCore.MECHANISM_TUNING_OPMODE, group = "Kinetic")
@@ -120,7 +120,7 @@ public class KineticMechanismTuning extends LinearOpMode {
     /**
      * The Driver Station lines: what the robot is doing, or why it refuses, and under it the output cap every test runs
      * within ("Output cap 0.8", or "Output cap 0.6 (Kinetic default)" when the team's code sets no
-     * {@code Kinetic.tuning.maxPower}; SOLO-TESTING-SPEC §5 Phase C). Max speed skips the Kinetic default (a cap the
+     * {@code Kinetic.tuning.maxPower}). Max speed skips the Kinetic default (a cap the
      * team's code sets still applies), and its start note says so. Competition mode shows only its own line.
      */
     private void showLine(boolean off, KineticTestRunner runner, FtcTuneIO.Devices devices) {

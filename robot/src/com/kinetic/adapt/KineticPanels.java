@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Panels adapter (INTEROP-SPEC §4.6): the fields a team already tunes in Panels ({@code @Configurable} classes) show
+ * Panels adapter: the fields a team already tunes in Panels ({@code @Configurable} classes) show
  * in Kinetic's Tunables page too, one tunable per field, with the source {@code panels}.
  *
  * <p>Call {@link #configurables()} once from an OpMode's {@code init}, after Panels has started:
@@ -38,7 +38,7 @@ public final class KineticPanels {
 
     /**
      * Panels' global configurables object (a Kotlin object with a static {@code INSTANCE}). UNVERIFIED: the package is
-     * to be confirmed on a hub (H1); members are matched by name, so only this constant may need to change.
+     * to be confirmed on a hub; members are matched by name, so only this constant may need to change.
      */
     static final String GLOBAL_CONFIGURABLES = "com.bylazar.configurables.GlobalConfigurables";
 

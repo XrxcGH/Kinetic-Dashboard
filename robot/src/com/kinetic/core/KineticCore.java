@@ -196,7 +196,7 @@ public final class KineticCore {
     private volatile WsClient testClient;
     private volatile String lastTestKind;
     private volatile String tuningAdvertised = "";
-    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold (SOLO-TESTING-SPEC §5 Phase C). */
+    /** Kinetic.tuning.requireHold: hello.features.soloRun.requireHold. */
     private volatile boolean soloRequireHold;
 
     // hello
@@ -1374,7 +1374,7 @@ public final class KineticCore {
         return buildInfo;
     }
 
-    // --- i3-prov (R35, QB-F16) --- the Driver Station line for a build with uncommitted changes
+    // the Driver Station line for a build with uncommitted changes
     /**
      * The Driver Station warning for a robot app built from a checkout with uncommitted changes ({@code dirty} in
      * {@code kinetic/build.json}), such as {@code "Built with uncommitted changes (main@abc1234)"}, or null for a clean
@@ -1398,7 +1398,6 @@ public final class KineticCore {
             return null;
         }
     }
-    // --- end i3-prov ---
 
     private boolean isSourceAvailable() {
         Boolean s = sourceAvailable;

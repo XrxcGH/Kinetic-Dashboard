@@ -11,12 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Setup and localizer tests (DRIVE-TUNING-SPEC §3.2, §3.3, §3.5): IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL,
- * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD (Phase 3). Each streams its readings; the app does the
+ * Setup and localizer tests: IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL,
+ * SPIN_OFFSETS, OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD. Each streams its readings; the app does the
  * math (axis and sign, ticks per inch, offsets, scalars, pass rules). Hand tests (pushes and hand spins) run the motors
  * at zero power and end when the robot was moved and then held still; a STOP also ends them, and the result then keeps
- * everything measured so far (with {@code stopped: true}). In a solo run ({@code params.run}, SOLO-TESTING-SPEC §5
- * Phase C) a push ends by the push end rule instead ({@link PushRule}), DIRECTIONS skips the stall and frozen-localizer
+ * everything measured so far (with {@code stopped: true}). In a solo run ({@code params.run}) a push ends by the push end rule instead ({@link PushRule}), DIRECTIONS skips the stall and frozen-localizer
  * rules (on blocks the wheels spin in the air), and LOCALIZATION takes its marks from a person's A. Package-private.
  */
 final class DriveSetupTests {
@@ -29,7 +28,7 @@ final class DriveSetupTests {
     static final double SPIN_ACCEPT_RAD = Math.toRadians(175);
 
     /**
-     * The push end rule of a solo run (SOLO-TESTING-SPEC §5 Phase C), for PUSH_FORWARD, PUSH_LATERAL, and the OTOS push
+     * The push end rule of a solo run, for PUSH_FORWARD, PUSH_LATERAL, and the OTOS push
      * modes: once the robot has moved, a person's A ("I'm at the mark") ends the push, or holding still for 2 s at 90% of
      * the tape or more, or for 10 s anywhere else. The D-pad adjusts the tape (up and down, 0.5 in a press, from 0.5 in
      * to twice the lane) when the robot did not stop exactly on it. Result: {@code tapeIn} and {@code endReason}
@@ -152,7 +151,7 @@ final class DriveSetupTests {
     // ------------------------------------------------------------------------------------------------ DIRECTIONS
 
     /**
-     * DIRECTIONS (§3.3): each motor alone at 0.25 power for 0.5 s (the others FLOAT at zero), then the chassis
+     * DIRECTIONS: each motor alone at 0.25 power for 0.5 s (the others FLOAT at zero), then the chassis
      * patterns forward, strafe left (mecanum), and turn counter-clockwise, 0.4 s each at 0.25 power, with 0.3 s to
      * settle after each. {@code blocks: true} (robot on blocks) skips the chassis patterns, as does a missing pose.
      * The localizer runs with FORWARD directions and zero offsets (restored after). Result: per motor the wheel and
@@ -737,7 +736,7 @@ final class DriveSetupTests {
     // ------------------------------------------------------------------------------------------------ OCTOQUAD
 
     /**
-     * OCTOQUAD (Phase 3, item 11 S43; not yet hub-tested with an OctoQuad): each OctoQuad pod's direction and ticks per
+     * OCTOQUAD (not yet hub-tested with an OctoQuad): each OctoQuad pod's direction and ticks per
      * inch from two hand pushes, with the motors at zero power (FLOAT; it drives no motor). The student pushes the robot
      * straight forward the lane distance ({@code distanceIn}, 48 in by default, measured with a tape) and holds it still,
      * then pushes it the same distance to its LEFT and holds it still. A tank drive, or {@code forwardOnly: true}, skips

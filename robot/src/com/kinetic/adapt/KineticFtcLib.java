@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Publishers for FTCLib and SolversLib motors, controllers, and odometry (INTEROP-SPEC §4.7), so a team keeps its own
+ * Publishers for FTCLib and SolversLib motors, controllers, and odometry, so a team keeps its own
  * {@code MotorEx}, {@code PIDFController}, and {@code Odometry} and still sees and tunes them in Kinetic. Call one per
  * loop, after the team's own control code:
  *
