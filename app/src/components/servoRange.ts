@@ -1,4 +1,4 @@
-// Servo range finder (MECHANISM-TOOLS-SPEC §4.8 (e), item 7a A5): the numbers behind components/ServoRangeFinder.tsx,
+// Servo range finder: the numbers behind components/ServoRangeFinder.tsx,
 // used by the Hardware page's servo cards and the Mechanisms wizard's Servo positions Calibrate step.  Fine jog (0.005
 // and 0.01), Mark min and Mark max, clamping to the marked range, named presets (uppercase Java constants, unique), the
 // optional PWM range of a ServoImplEx (500 to 2,500 µs; the SDK default is 600 to 2,400), analog feedback from a

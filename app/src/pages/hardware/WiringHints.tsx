@@ -1,4 +1,4 @@
-// Wiring hints, a Hardware page card (item 11 phase 3 S18): suggestions for the active
+// Wiring hints, a Hardware page card: suggestions for the active
 // configuration from robot/wiringHints.ts, grouped by hub, each with an icon and the word "Suggestion", the devices it
 // names, and the documentation page it comes from.  Dead-wheel encoder names come from Drive Tuning's Setup when the
 // student filled it in this session (pages/drivetuning/pageStore.ts); without them that rule is listed as not checked.

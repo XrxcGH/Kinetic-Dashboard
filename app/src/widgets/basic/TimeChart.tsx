@@ -4,7 +4,7 @@
 // thousands of samples stay smooth.  Used by the Graph, Sparkline, Battery, and other widgets.
 // Every color comes from the CSS tokens (read twice a second for all charts at once), so the chart follows the ink /
 // paper theme and the team color.
-// Optional overlays (DIAGNOSTICS plan P9): `guides` (dashed horizontal reference lines with labels) and `xMarks`
+// Optional overlays: `guides` (dashed horizontal reference lines with labels) and `xMarks`
 // (vertical ticks and shaded time spans in robot seconds, with labels).  Their labels go through the one collision-aware
 // label layout (robot/events.ts layoutMarkLabels): a label that has no room is left out, never drawn over another.
 // Without them the chart draws exactly as it always has.

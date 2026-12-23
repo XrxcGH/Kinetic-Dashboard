@@ -14,7 +14,7 @@
 //  - Choreo positions are meters from its field origin with headings in radians counterclockwise from +x; the field
 //    mapping (source field size, origin corner) is PathPlanner's (pathplanner.ts fieldMap), so the dialog asks the
 //    same two questions for both tools.
-//  - A `.traj` becomes either a read-only sampled path (item 11 plan C2: the samples, thinned to the tolerance, as
+//  - A `.traj` becomes either a read-only sampled path (the samples, thinned to the tolerance, as
 //    waypoints, every waypoint locked, plus `source: {tool: 'choreo', file, sampled: true}`) or a path re-fitted to as few
 //    editable anchors as the tolerance allows (refit.ts).  Either way the report states the largest distance between a
 //    Choreo sample and the Kinetic path.
@@ -45,7 +45,7 @@ export const RPM_PER_RAD_S = 60 / (2 * Math.PI);
 export const SAMPLED_TOLERANCE_IN = 0.1;
 /** Re-fit mode: the largest distance between a sample and the re-fitted path, inches. */
 export const REFIT_TOLERANCE_IN = DEFAULT_REFIT_TOLERANCE_IN;
-/** A sampled path keeps at most this many waypoints (item 11 plan risk 3); the tolerance grows until it fits. */
+/** A sampled path keeps at most this many waypoints; the tolerance grows until it fits. */
 export const MAX_SAMPLED_WAYPOINTS = 100;
 /** A re-fitted path keeps at most this many waypoints (the same cap); past it the report gives the larger deviation. */
 export const MAX_REFIT_WAYPOINTS = DEFAULT_MAX_REFIT_WAYPOINTS;

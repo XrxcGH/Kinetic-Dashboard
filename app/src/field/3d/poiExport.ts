@@ -11,7 +11,7 @@
 //    or Z, YAW, PITCH, and ROLL; RIGHT, BACK, and DOWN are the same axes negated. Units come from the field's metadata,
 //    else from a unit word in its name (IN, MM, CM, M, DEG, RAD), else inches or degrees, marked as assumed. Nothing is
 //    picked for the person: the page shows each suggestion as a row they tick. `hints` is the seam for the template
-//    map (kinetic.template.json targets that carry `poi`; item 9 S17c `templateTunableHints`): a
+//    map (kinetic.template.json targets that carry `poi`; `templateTunableHints`): a
 //    hint names the field and the point and wins over the name rules for that field, and its rows come first.
 // 3. Auto Builder mechanism points (`planMechanismPoints`, `applyMechanismPoints`): C10, frame-center point = POI +
 //    trackingOffset and heading = POI yaw. Height, pitch, and roll are dropped. A point updates the mechanism of the
@@ -21,7 +21,7 @@
 // A point on an articulated component (`Poi.component`) exports its offset at the component's zero (ROBOT3D-SPEC §2
 // KineticRobot.poi caveat, QB-G5); `COMPONENT_NOTE` says so in each preview.
 //
-// Layer rule (item 8 plan risk 7): pure and node-importable. It imports nothing from autobuilder/ or pages/; only
+// Layer rule: pure and node-importable. It imports nothing from autobuilder/ or pages/; only
 // type imports from protocol.ts, and the shared robot3d modules at run time.
 import type { KMechanism, TunableField, TunableGroup } from '../../../shared/protocol.ts';
 import { POI_TYPE_LABEL, type Poi, type PoiType } from '../../../shared/robot3d.ts';

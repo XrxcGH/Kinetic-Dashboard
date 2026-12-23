@@ -1755,7 +1755,7 @@ function capitalize(s: string): string {
 
 // ------------------------------------------------------------------------------------------------ entry
 
-/** BRAKE's guidance where it fails (item 7 S9 found it on the simulator's defaults). */
+/** BRAKE's guidance where it fails (found on the simulator's defaults). */
 export const BRAKE_ROOM_HINT =
   'A robot that coasts more than 24 in from a full-power strafe passes the overrun limit on the default settings, and the test stops with a fault. Give it a longer lane (raise the distance) or lower the first power, then run it again.';
 

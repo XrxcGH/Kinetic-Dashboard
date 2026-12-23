@@ -949,7 +949,7 @@
 .rec-plot .u-legend .u-value {
   font-family: var(--font-mono);
 }
-/* The plot column: the plot, and the Events list under it (DIAGNOSTICS plan T7b).  The list keeps a few rows in view
+/* The plot column: the plot, and the Events list under it.  The list keeps a few rows in view
    and scrolls; each row is a button (time, icon, text), plus an icon button to the robot log when the robot's clock was
    recorded.  Text wraps instead of clipping. */
 .rec-plot-col {

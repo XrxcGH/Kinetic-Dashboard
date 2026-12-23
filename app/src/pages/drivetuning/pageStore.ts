@@ -1,4 +1,4 @@
-// The Drive Tuning page's session state (item 7 plan S11a to S11d): the step on screen, how far the student got, the
+// The Drive Tuning page's session state: the step on screen, how far the student got, the
 // per-session acknowledgments, and the work of each step: the Setup (project read, profile, hardware names), the test
 // runs and the values accepted from them, what was applied live and written to the code, and the validation runs.
 // Kept in memory for this app session (leaving the page and coming back keeps it all); never stored, so a new session

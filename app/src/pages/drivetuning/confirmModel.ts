@@ -166,7 +166,7 @@ export interface HoldMetrics {
 
 export interface ValidationMetrics {
   run: ValidationRun;
-  /** Who drove it (absent in records kept before item 10 S46: the Kinetic follower). */
+  /** Who drove it (absent in older records: the Kinetic follower). */
   follower?: ValidationFollower;
   peakAlongIn: number;
   rmsAlongIn: number;
@@ -374,7 +374,7 @@ const M = {
   holdHeading: { label: 'Largest heading change', units: 'deg', get: (m) => nz(m.hold?.peakHeadingDeg) },
 } satisfies Record<string, Metric>;
 
-/** The six rows every path run had before item 10 S46 (compareRows). */
+/** The six rows every path run has (compareRows). */
 const BASE_ROWS: Metric[] = [M.rmsAlong, M.peakAlong, M.rmsCross, M.peakCross, M.rmsHeading, M.peakHeading];
 
 /** The rows of a path's table (§3.7 metrics: end pose error, cross-track, overshoot, settling time, and duration). */

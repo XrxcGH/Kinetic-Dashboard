@@ -16,7 +16,7 @@
 //   through autobuilder/io.ts saveProject. With no project open it offers to open one, and it never saves a default
 //   project into a folder nobody chose. Other unsaved project edits are named first, since the save writes them too.
 //
-// Layer rule (item 8 plan risk 7): this page file is the only one that imports autobuilder/ and tuning/ for the export;
+// Layer rule: this page file is the only one that imports autobuilder/ and tuning/ for the export;
 // field/3d/poiExport.ts imports neither. Audit states: exportAudit.ts, made-up values only, nothing saved.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';

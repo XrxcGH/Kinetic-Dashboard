@@ -3,7 +3,7 @@
 // segment as long as it stays within the tolerance) and locks every waypoint; "re-fit" places as few anchors as it can
 // (recursive splitting at the worst sample, Schneider's method, or the forward walk when that needs fewer) so the path
 // is editable.  refitPath turns a sampled
-// .kpath into an editable one later ("Make editable (re-fit)", item 11 S5).  Both report the largest distance between
+// .kpath into an editable one later ("Make editable (re-fit)").  Both report the largest distance between
 // a sample and the fitted curve.  Pure: no DOM, no I/O (node --test runs it by type stripping, so erasable TypeScript
 // only).
 //

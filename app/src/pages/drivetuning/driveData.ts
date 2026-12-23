@@ -1,4 +1,4 @@
-// Drive Tuning data helpers shared by the steps (item 7 plan S11b to S11d): reading the project folder for detection,
+// Drive Tuning data helpers shared by the steps: reading the project folder for detection,
 // the code preview (what the team's code holds for each target, with file and line), the resolved targets of the chosen
 // profile, the values earlier work already knows (from the code and from accepted results), and the analysis context.
 // Reads files only through the desktop app's native bridge; in a plain browser the page works without a project.

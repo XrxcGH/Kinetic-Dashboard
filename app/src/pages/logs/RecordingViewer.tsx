@@ -420,7 +420,7 @@ function eventTime(t: number): string {
 }
 
 /**
- * The Events list under the plot (DIAGNOSTICS plan T7b): time, icon plus text, one row per event in time order. A
+ * The Events list under the plot: time, icon plus text, one row per event in time order. A
  * click (or Enter or Space) zooms the plot to EVENT_ZOOM_HALF_S seconds either side of the event; double-click on the
  * plot still shows it all. When the recording has the robot's wall clock, each row also opens the robot log there.
  */
