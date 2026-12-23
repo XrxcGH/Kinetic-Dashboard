@@ -168,7 +168,7 @@ export interface FieldOverlay {
   canvas?: DashCanvasOp[];
 }
 /**
- * One FTC Dashboard canvas op (INTEROP-SPEC §4.3), keyed by `type` with FTC Dashboard's JSON field names.  Units are
+ * One FTC Dashboard canvas op, keyed by `type` with FTC Dashboard's JSON field names.  Units are
  * FTC Dashboard's: inches and radians.  State ops (stroke, fill, strokeWidth, alpha, translate, rotation, scale) change
  * how the ops after them draw.  Points are number arrays.  A `stroke` boolean on a shape means outline (true) or fill
  * (false).  `usePageFrame` true = page (screen) coordinates instead of field coordinates.
@@ -258,7 +258,7 @@ export interface CameraInfo {
   /** URL path on the robot server (e.g. "/camera/limelight") OR an absolute URL. */
   url: string;
   /**
-   * The robot's stream caps for a camera it serves itself (Kinetic.cameraStream, VISION-TOOLS-SPEC §3.5): frames per
+   * The robot's stream caps for a camera it serves itself (Kinetic.cameraStream): frames per
    * second, image width in pixels, and JPEG quality (1-100).  Absent = not reported (a URL proxy or an older robot).
    */
   stream?: CameraStreamCaps;
@@ -329,7 +329,7 @@ export interface OpModeInfo {
   group: string; // "$$$$$$$" (the SDK's default group) is sent as ""
   flavor: OpModeFlavor;
   source?: string; // ANDROID_STUDIO | BLOCKLY | ONBOTJAVA | EXTERNAL_LIBRARY
-  /** An Autonomous: the TeleOp it preselects when it ends (the SDK's OpMode metadata).  Absent = none (INTEROP-SPEC §4.6). */
+  /** An Autonomous: the TeleOp it preselects when it ends (the SDK's OpMode metadata).  Absent = none. */
   autoTransition?: string;
 }
 export interface OpModesMsg {
@@ -511,7 +511,7 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  * Diagnostics additions (hello.features.diag): 'currentLimit' (value 0 = off, or 0.1 to 15 A: the over-current trip of the
  * tester's PowerGuard), 'clearFault' (clears the latched Tester/Fault); `name` is ignored for both.  'watch' (a sensor for
  * the Robot Check) is refused until DIAGNOSTICS T24 adds it.
- * Checks and servo setup (MECHANISM-TOOLS-SPEC §4.8; limits in DEVICE_TESTER_CHECKS):
+ * Checks and servo setup (limits in DEVICE_TESTER_CHECKS):
  * - 'signCheck': value = power 0.15 to 0.25; runs the motor forward 300 ms, then testerTopic(name, 'SignCheck') is one of
  *   SIGN_CHECK_RESULTS (empty while it runs or when interrupted).
  * - 'pairNudge': name = pairNudgeName(a, b) (two motors joined by '\n'); value = power 0.05 to 0.4, either sign; runs both
@@ -522,7 +522,7 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  *   the OpMode stops.  'pwmEnable': 1 on, 0 off (the servo goes limp: the safe state).
  * A sign check or pair nudge runs only while nothing else moves.  While Tester/Fault is latched, 'signCheck', 'pairNudge',
  * 'pwmLow', 'pwmHigh', and 'pwmEnable' 1 are refused with the fault message ('servoMin', 'servoMax', 'pwmEnable' 0 never).
- * Settings snapshot (MECHANISM-TOOLS-SPEC T25): 'snapshot' (a motor, servo, or continuous servo; the value is ignored)
+ * Settings snapshot: 'snapshot' (a motor, servo, or continuous servo; the value is ignored)
  * reads the device's settings and publishes testerSnapshotTopic(name) once; it drives nothing.
  */
 export interface HwSetCmd {
@@ -712,7 +712,7 @@ export interface KAuto {
 
 /**
  * A named point on the robot (from the frame center; x forward, y left), e.g. intake, shooter, camera.  kinetic = the
- * mechanism tools' object (MECHANISM-TOOLS-SPEC §3.8): opaque to the Auto Builder, kept as is on every save.
+ * mechanism tools' object: opaque to the Auto Builder, kept as is on every save.
  */
 export interface KMechanism { name: string; xIn: number; yIn: number; headingDeg: number; kinetic?: unknown }
 export interface KRobotConfig {
@@ -734,14 +734,14 @@ export interface KRobotConfig {
   provenance?: Record<string, Provenance>;
   /**
    * Game pieces the robot starts with, overriding the season pack's preload count (drills that start with fewer).
-   * TypeScript only: the robot never reads it (PRACTICE-MATCH-SPEC §4.11).
+   * TypeScript only: the robot never reads it.
    */
   preload?: number;
-  /** The R105 expansion data (PRACTICE-MATCH-SPEC §4.14).  TypeScript only: the robot never reads it. */
+  /** The R105 expansion data.  TypeScript only: the robot never reads it. */
   envelope?: KRobotEnvelope;
 }
 /**
- * robot.envelope in kinetic.project.json (PRACTICE-MATCH-SPEC §4.14): which frame side is the long (24 in) axis, the
+ * robot.envelope in kinetic.project.json: which frame side is the long (24 in) axis, the
  * robot height, and the extensions that reach past the frame.
  */
 export interface KRobotEnvelope {
@@ -751,7 +751,7 @@ export interface KRobotEnvelope {
 }
 /**
  * One extension of KRobotEnvelope.  When `mechanism` names a robot.mechanisms[] entry, its reach comes from that entry's
- * `kinetic` config (MECHANISM-TOOLS-SPEC §3.8: the calibrated travel and limits.max, in its units), mapped to inches by
+ * `kinetic` config (the calibrated travel and limits.max, in its units), mapped to inches by
  * `inPerUnit` and `baseIn`; `mechanicalMaxIn` and `softwareMaxIn` are typed only for an extension with no mechanism.
  */
 export interface KEnvelopeExtension {
@@ -792,11 +792,11 @@ export interface KKeepOut {
 export interface KNamedCommandInfo {
   previewSeconds?: number;
   description?: string;
-  /** Game pieces the command takes in and puts out (PRACTICE-MATCH-SPEC §4.11).  TypeScript only. */
+  /** Game pieces the command takes in and puts out.  TypeScript only. */
   pieces?: KNamedCommandPieces;
-  /** The season pack achievement the command scores (PRACTICE-MATCH-SPEC §4.11).  TypeScript only. */
+  /** The season pack achievement the command scores.  TypeScript only. */
   scores?: KNamedCommandScores;
-  /** The mechanism goal the command drives to (MECHANISM-TOOLS-SPEC §3.8 and §4.11).  TypeScript only. */
+  /** The mechanism goal the command drives to.  TypeScript only. */
   mechanismGoal?: KMechanismGoal;
 }
 /** namedCommands.<name>.pieces: `in` = pieces taken in ('fill' = up to the possession max), `out` = pieces put out. */
@@ -811,7 +811,7 @@ export interface KNamedCommandScores {
   target?: string;
 }
 /**
- * namedCommands.<name>.mechanismGoal (MECHANISM-TOOLS-SPEC §3.8's goal entry, keyed by the command): the mechanism (a
+ * namedCommands.<name>.mechanismGoal (keyed by the command): the mechanism (a
  * robot.mechanisms[] name), its goal (a preset by name, or a position or velocity value in `units`), and whether the
  * auto waits at the goal before the next command.
  */
@@ -889,7 +889,7 @@ export type AutoRunStatus = 'idle' | 'ready' | 'running' | 'finished' | 'error';
 
 /**
  * string[] parallel to AUTO_TOPICS.commands (same order): the library each named command comes from, so the app can
- * badge commands registered from other libraries (INTEROP-SPEC §4.8).  Absent = every command is Kinetic's.
+ * badge commands registered from other libraries.  Absent = every command is Kinetic's.
  */
 export const AUTO_COMMAND_SOURCES_TOPIC = 'Kinetic/Auto/CommandSources';
 /** A value of AUTO_COMMAND_SOURCES_TOPIC.  The app shows a value it does not know as is. */
@@ -941,17 +941,17 @@ export const TOPIC_ROLES = [
   // vision (Kinetic.vision); 'visionPose' is a kind 'pose' topic
   'visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'targetRange', 'bearing', 'tagYaw', 'latencyMs', 'fps',
   'visionStatus', 'visionPose',
-  // vision details and pose fusion (VISION-TOOLS-SPEC §3.1): 'visionStdDevs' = [x, y, heading] trust; 'visionCaptureAge'
+  // vision details and pose fusion: 'visionStdDevs' = [x, y, heading] trust; 'visionCaptureAge'
   // = total frame age at publish, ms; 'pipelineIndex'; 'visionPoseAlt' = the camera pose the robot code did not pick
   // (kind 'pose'); 'fusedPose' = an odometry and vision estimate (kind 'pose'); 'visionDecision' = 'accepted' or a
   // rejection reason
   'visionStdDevs', 'visionCaptureAge', 'pipelineIndex', 'visionPoseAlt', 'fusedPose', 'visionDecision',
-  // a camera that moves on the robot (ROBOT3D-SPEC §2, a turret camera): 'cameraPose' = the camera's pose relative to
+  // a camera that moves on the robot (a turret camera): 'cameraPose' = the camera's pose relative to
   // the robot, in the robot frame (the robot3d.ts POI axes: origin at the tracking point, +X forward, +Y left, +Z up
   // from the floor), not a field pose; the app adds the robot pose to place the camera on the field for the 3D Field
   // Fixed Camera view and the camera check.  Its array layout and units are not fixed yet.
   'cameraPose',
-  // path following, field drawings, and commands (INTEROP-SPEC §4.3, §4.4, §4.7): 'targetPose' = the pose a follower
+  // path following, field drawings, and commands: 'targetPose' = the pose a follower
   // drives to (kind 'pose'); 'poseError' = [x, y, heading] target relative to the robot; 'fieldOverlay' = a FieldOverlay
   // with canvas ops; 'commandsRunning' = string[]; 'commandEvent' = the latest event text ("start <Name>")
   'targetPose', 'poseError', 'fieldOverlay', 'commandsRunning', 'commandEvent',
@@ -960,7 +960,7 @@ export const TOPIC_ROLES = [
   'batteryVolts', 'status', 'statusLevel', 'loopTime', 'hubWarnings',
   // game pieces: true while the robot holds one (a touch, distance, color, or beam-break sensor)
   'gamePiece',
-  // game counts (PRACTICE-MATCH-SPEC §3), scored by the app with the season pack: 'heldCount' = pieces held now (meta
+  // game counts, scored by the app with the season pack: 'heldCount' = pieces held now (meta
   // element); 'launchCount' and 'scoreCount' never go down during an OpMode (a decrease is ignored); 'scoreCount' needs
   // meta achievement (a pack achievement id) and may carry meta alliance
   'heldCount', 'launchCount', 'scoreCount',
@@ -1001,11 +1001,11 @@ export interface MechMeta {
   px?: number;
   py?: number;
   /**
-   * Wrist on an arm (MECHANISM-TOOLS-SPEC T25; item 11 S46): the name of the arm mechanism this one is mounted on; its
+   * Wrist on an arm: the name of the arm mechanism this one is mounted on; its
    * gravity term then adds the parent's angle each loop (KineticGains.gravityAngleOffset).
    */
   mountedOn?: string;
-  /** A servo with analog position feedback wired (item 11 S46): treated like a turret for checks. */
+  /** A servo with analog position feedback wired: treated like a turret for checks. */
   feedback?: 'analog';
 }
 /**
@@ -1192,7 +1192,7 @@ export interface TunableFieldMeta {
   whileRunning?: boolean;
   /**
    * Where the field was found: Kinetic's own registration, an FTC Dashboard @Config class, or a Panels @Configurable
-   * class (INTEROP-SPEC §4.5, §4.6).  Absent = 'kinetic'.
+   * class.  Absent = 'kinetic'.
    */
   source?: 'kinetic' | 'ftcDashboard' | 'panels';
 }
@@ -1255,7 +1255,7 @@ export interface HelloFeaturesExt {
   roles?: boolean; // the robot library sets meta.role (look up by role first, by name second)
   gamepadMonitor?: boolean; // the robot accepts GamepadMonitorCmd and publishes GAMEPAD_TOPICS
   controls?: boolean; // the robot library has Kinetic.controls (control maps under GAMEPAD_TOPICS.controlsPrefix)
-  /** Robot health (DIAGNOSTICS-SPEC): hub identity in devices, HwMonitorCmd.scope, the HwSetCmd diagnostics props, DIAG_TOPICS. */
+  /** Robot health: hub identity in devices, HwMonitorCmd.scope, the HwSetCmd diagnostics props, DIAG_TOPICS. */
   diag?: boolean;
   /** The robot serves HTTP_ENDPOINTS.robotLogFull, logsList, and logFile. */
   logsFull?: boolean;
@@ -1266,8 +1266,8 @@ export interface HelloFeaturesExt {
   /** Simulator only: the robot accepts SimDragCmd. */
   simDrag?: boolean;
   /**
-   * Solo testing on the robot (SOLO-TESTING-SPEC §5 Phase C): the robot reads TestRunParams (testStart params.run) and
-   * applies its own solo rules.  Absent on older robots: the app keeps the app-side model (SOLO-TESTING-SPEC §2).
+   * Solo testing on the robot: the robot reads TestRunParams (testStart params.run) and
+   * applies its own solo rules.  Absent on older robots: the app keeps the app-side model.
    */
   soloRun?: SoloRunFeature;
   /**
@@ -1287,7 +1287,7 @@ export interface SoloRunFeature {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Robot health (DIAGNOSTICS-SPEC §3.2, §3.4).  Topics published only while the server runs; none in competition mode.
+// Robot health.  Topics published only while the server runs; none in competition mode.
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Fixed diagnostics topic names (role hubWarnings on hubWarnings, role loopTime on loopMs). */
@@ -1333,7 +1333,7 @@ export const TESTER_WATCH_TTL_MS = 2000;
 /** The app resends each watch this often (ms). */
 export const TESTER_WATCH_RESEND_MS = 500;
 /**
- * What a watched sensor publishes (DIAGNOSTICS-SPEC §4.11).  IMU: yaw (deg) and angularVelocity (yaw rate, deg/s).
+ * What a watched sensor publishes.  IMU: yaw (deg) and angularVelocity (yaw rate, deg/s).
  * DistanceSensor: distance (mm).  TouchSensor and DigitalChannel: state (boolean: pressed, or the channel reads high).
  * NormalizedColorSensor: red, green, blue, alpha (normalized 0 to 1).
  */
@@ -1354,7 +1354,7 @@ export function testerSensorTopic(name: string, field: TesterSensorField): strin
   return `${TESTER_SENSOR_PREFIX}${name}/${field}`;
 }
 
-// Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25; item 11 S1 contract, built by item 11 S47).  On request the
+// Device Tester settings snapshot (item 11 S1 contract, built by item 11 S47).  On request the
 // Device Tester publishes Tester/Snapshot/<device> once: a JSON string of TesterSnapshot.  The app shows it with "Copy
 // as Java" and never stores it.
 
@@ -1391,7 +1391,7 @@ export interface TesterSnapshot {
 }
 
 /**
- * One latched PowerGuard trip (DIAGNOSTICS-SPEC §3.4), on TestProgressMsg and TestResultMsg.  what = the hub name
+ * One latched PowerGuard trip, on TestProgressMsg and TestResultMsg.  what = the hub name
  * (brownout, hubUnresponsive), the motor name (overCurrent, stall), the SDK warning (hubReset), or "".  value = the volts
  * or amps that tripped it (0 when there is none).  message = one sentence for the app.
  */
@@ -1431,7 +1431,7 @@ export type Applies = 'immediate' | 'nextInit' | 'rebuild' | 'deploy';
 export type Provenance = 'measured' | 'datasheet' | 'typed' | 'estimated';
 
 /**
- * Drive test kinds (DRIVE-TUNING-SPEC §3.5).  Phase 1: IMU to LOCALIZATION and VALIDATE (the §3.7 validation runs).
+ * Drive test kinds.  Phase 1: IMU to LOCALIZATION and VALIDATE (the §3.7 validation runs).
  * Reserved (a robot that does not know one refuses it with a message): PREDICTIVE_BRAKE, PIDF_LOOP, CENTRIPETAL
  * (Phase 2, Pedro 2.x) and OCTOQUAD (Phase 3).
  */
@@ -1446,13 +1446,13 @@ export interface DriveMotorSpec { name: string; direction: 'FORWARD' | 'REVERSE'
 /** A hub face, as RevHubOrientationOnRobot names it. */
 export type HubFacing = 'UP' | 'DOWN' | 'FORWARD' | 'BACKWARD' | 'LEFT' | 'RIGHT';
 /**
- * A localizer, by the ids the starter template's Localizer.TYPE also uses (TEMPLATE-SPEC C15).  `auto` is the
- * template's "use what the robot's configuration has" (FB-L5): the app resolves it to a concrete kind (the robot's last
+ * A localizer, by the ids the starter template's Localizer.TYPE also uses.  `auto` is the
+ * template's "use what the robot's configuration has": the app resolves it to a concrete kind (the robot's last
  * published resolution, else detection) before a drive test, so `auto` is never sent in DriveTestParams.
  */
 export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory' | 'auto';
 
-/** TestStartCmd.params for a drive target (DRIVE-TUNING-SPEC §4.4).  Distances in inches, angles in radians. */
+/** TestStartCmd.params for a drive target.  Distances in inches, angles in radians. */
 export interface DriveTestParams {
   /** Mecanum: the four wheels; tank: each side as a group. */
   motors:
@@ -1471,14 +1471,14 @@ export interface DriveTestParams {
   powers?: number[];
   distanceIn?: number;
   /**
-   * FF_CHECK only (DRIVE-TUNING-SPEC §3.5, D15; item 11 S44): 'linear' (default) is the profiled 64 in back-and-forth;
+   * FF_CHECK only: 'linear' (default) is the profiled 64 in back-and-forth;
    * 'turn' is a profiled in-place turn of ±180° from the measured angular limits, for angular kA and the MOI estimate.
    * The app sends 'turn' only to a library that has it (item 11 S44 decides how the app knows).
    */
   variant?: 'linear' | 'turn';
 }
 
-/** How TestValueTarget.path is reached on the robot (DRIVE-TUNING-SPEC §4.3 TargetAccess). */
+/** How TestValueTarget.path is reached on the robot. */
 export type TargetAccessKind = 'staticField' | 'nestedField' | 'configVar' | 'setter' | 'topic' | 'factory';
 /** One live value a test can apply and read back: an entry of the target map (or a mechanism gain). */
 export interface TestValueTarget {
@@ -1490,7 +1490,7 @@ export interface TestValueTarget {
 }
 
 /**
- * How the app's start control begins a run (SOLO-TESTING-SPEC §3 StartKind): 'read' = nothing moves; 'hand' = the
+ * How the app's start control begins a run: 'read' = nothing moves; 'hand' = the
  * student moves the robot or mechanism by hand; 'stand' = a powered run after a countdown with the student standing
  * back; 'walk' = a powered run after a longer countdown that gives the student time to walk up to the robot; 'hold' =
  * the hold-to-run control (TestHeartbeatCmd held).  'hold' wins whenever the run uses the hold-to-run control (kind
@@ -1499,11 +1499,11 @@ export interface TestValueTarget {
  */
 export type TestAttend = 'read' | 'hand' | 'stand' | 'walk' | 'hold';
 /**
- * testStart params.run (SOLO-TESTING-SPEC §5 Phase C), for drive and mechanism targets alike.  Sent only to a robot
+ * testStart params.run, for drive and mechanism targets alike.  Sent only to a robot
  * whose hello.features.soloRun is set; older robots never see it.  attend = how the run was started (TestAttend);
  * countdownS = the countdown the app ran before testStart (s; 0 = none); loopS = the finite run length of a loop test
  * (s; the robot asks for a check-in every 30 s on longer runs), absent for every other test.  limits.timeoutS, where
- * the app sends it (SOLO-TESTING-SPEC §2.5), stays the robot's hard cap whatever loopS says.
+ * the app sends it, stays the robot's hard cap whatever loopS says.
  */
 export interface TestRunParams {
   attend: TestAttend | (string & {});
@@ -1511,7 +1511,7 @@ export interface TestRunParams {
   loopS?: number;
 }
 
-/** Start one test.  test = a DriveTestKind for drive targets, or a mechanism test kind (MECHANISM-TOOLS-SPEC §3.6). */
+/** Start one test.  test = a DriveTestKind for drive targets, or a mechanism test kind. */
 export interface TestStartCmd {
   t: 'testStart';
   test: DriveTestKind | (string & {});

@@ -1,5 +1,5 @@
 /**
- * Quality presets and the triangle-budget simplifier (ROBOT3D-SPEC §1, item 8 S6).
+ * Quality presets and the triangle-budget simplifier.
  *
  * A robot model goes into the app at one of four presets (`robot3d.ts` `QUALITY_TRIANGLES`): Low 50,000, Medium 150,000
  * (the default), High 400,000, or Original (no simplifying). For a budget, `simplifyDoc` runs the loop of
@@ -36,7 +36,7 @@ export const ORIGINAL_MAX_TRIANGLES = 2_000_000;
 export const BUDGET_TOLERANCE = 0.08;
 /** The most simplify passes per model (`glb.mjs`). */
 export const MAX_TRIES = 6;
-/** The default preset (ROBOT3D-SPEC §1). */
+/** The default preset. */
 export const DEFAULT_PRESET: QualityPreset = 'medium';
 
 /** The triangle budget of a preset, or null for Original. */

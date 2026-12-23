@@ -1,4 +1,4 @@
-// "Alt alone" detection for the title bar menus (TITLEBAR-SPEC section 10): a pure reducer, used by the renderer's
+// "Alt alone" detection for the title bar menus: a pure reducer, used by the renderer's
 // window listener and by the main process for keys pressed inside robot web pages (<webview>).  No imports.
 //
 // Arm on an Alt keydown that is not a repeat, with Ctrl, Shift, and Meta up, not composing, not defaultPrevented, and no

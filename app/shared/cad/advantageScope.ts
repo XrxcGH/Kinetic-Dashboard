@@ -1,5 +1,5 @@
 /**
- * AdvantageScope robot asset folders (ROBOT3D-SPEC §3b, item 8 S25): the `config.json` of a `Robot_<Name>/` folder,
+ * AdvantageScope robot asset folders: the `config.json` of a `Robot_<Name>/` folder,
  * read tolerantly and written back, and the conversions between it and Kinetic's robot model sidecar (`robot3d.ts`).
  *
  * AdvantageScope’s convention (its custom assets documentation and its renderer’s source, read only, nothing copied):

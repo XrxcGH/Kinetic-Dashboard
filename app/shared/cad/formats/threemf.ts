@@ -1,5 +1,5 @@
 /**
- * 3MF reader (ROBOT3D-SPEC §1 "3MF if cheap", item 8 S5).
+ * 3MF reader (ROBOT3D-SPEC §1 "3MF if cheap").
  *
  * A 3MF file is a zip of XML parts. This module carries its own small zip reader (stored and deflate entries, no zip64,
  * no encryption) that inflates with the standard `DecompressionStream('deflate-raw')`, which current Node (Electron

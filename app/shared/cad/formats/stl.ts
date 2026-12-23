@@ -1,5 +1,5 @@
 /**
- * STL reader, ASCII and binary (ROBOT3D-SPEC §1, item 8 S5).
+ * STL reader, ASCII and binary.
  *
  * ASCII: every `solid ... endsolid` block becomes a part named after its solid (some CAD programs write one solid per
  * body); a loop with more than three vertices is split into a fan of triangles. Binary: one part, or one part per face
