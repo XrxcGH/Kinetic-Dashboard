@@ -1,7 +1,7 @@
 // Pure helpers of the tunable editors: value text, equality, parsing, and step sizes (no React; node-tested by
 // tests/tunableValues.test.mjs).
 import type { TunableField, TunableType } from '@shared/protocol';
-import { decimalPoint, parseDecimal } from '../../lib/num.ts';
+import { numberProblem, parseDecimal } from '../../lib/num.ts';
 
 export const INT_TYPES = new Set<string>(['int', 'long', 'short', 'byte']);
 export const INT_RANGE: Record<string, [number, number]> = {
@@ -75,7 +75,7 @@ export function scalarParser(elType: string): (text: string) => Parsed {
       const t = text.trim();
       if (!t) return { ok: false };
       const n = parseDecimal(t);
-      if (!Number.isFinite(n)) return { ok: false, error: decimalPoint(t) === null ? `"${t}" is not clear. Type it with no thousands separator.` : `"${t}" is not a number.` };
+      if (!Number.isFinite(n)) return { ok: false, error: numberProblem(t) };
       if (!isInt) return { ok: true, value: n };
       const r = Math.round(n);
       const [lo, hi] = INT_RANGE[elType] ?? INT_RANGE.long;

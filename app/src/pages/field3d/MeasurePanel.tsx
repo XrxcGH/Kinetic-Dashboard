@@ -51,7 +51,8 @@ import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { activeComponents, closeComponentsEditor } from './ComponentsPanel';
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
-import { parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal } from '../../lib/num';
+import { refuseNumber, useTypedValue } from '../../components/NumberBox';
 import './measure.css';
 
 export const MEASURE_PANEL_TEXT = {
@@ -156,10 +157,12 @@ const fmt = (v: number) => String(Math.round(v * 10) / 10 + 0);
 function NumField({ label, unit, unitWord, value, onCommit, data }: { label: string; unit: string; unitWord: string; value: number; onCommit: (v: number) => void; data: string }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const typed = useTypedValue(value, onCommit);
   const commitText = (text: string) => {
     setDraft(text);
     const n = parseDecimal(text);
-    if (Number.isFinite(n)) onCommit(n);
+    if (Number.isFinite(n)) typed.store(n);
+    else typed.refuse();
   };
   const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -167,6 +170,7 @@ function NumField({ label, unit, unitWord, value, onCommit, data }: { label: str
     const step = e.shiftKey ? 10 : 1;
     const v = Math.round((value + (e.key === 'ArrowUp' ? step : -step)) * 10) / 10;
     setDraft(null);
+    typed.end();
     onCommit(v);
   };
   return (
@@ -185,7 +189,12 @@ function NumField({ label, unit, unitWord, value, onCommit, data }: { label: str
         value={draft ?? fmt(value)}
         aria-invalid={draft !== null && !Number.isFinite(parseDecimal(draft)) ? true : undefined}
         onChange={(e) => commitText(e.currentTarget.value)}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          const why = numberProblem(draft ?? '');
+          if (why) refuseNumber(why);
+          setDraft(null);
+          typed.end();
+        }}
         onKeyDown={onKey}
         data-ms-num={data}
       />

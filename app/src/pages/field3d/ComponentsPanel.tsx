@@ -43,6 +43,7 @@ import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './
 import type { Field3dScene } from './Field3dView';
 import type { Field3dPanelContext } from './panels';
 import { parseDecimal } from '../../lib/num';
+import { useTypedValue } from '../../components/NumberBox';
 import './components.css';
 
 /** Words (sentence case, American English; the copy lint reads them). */
@@ -452,6 +453,9 @@ function ComponentEditor(p: {
   const parts = useModelStore((s) => s.sidecar?.parts ?? null);
   const owner = useComponentsView((s) => s.owner);
   const edit = (patch: Partial<Component>) => editComponent(c.name, patch);
+  // A scale of 0 has no sign, and typing 0.5 passes through 0: the direction from before it counts.
+  const reversed = useRef(false);
+  if (c.scale !== 0) reversed.current = componentReversed(c);
   const choices = parentChoices(list, c.name);
   const { role, other } = numberTopics(topics);
   const known = role.includes(c.topic) || other.includes(c.topic);
@@ -633,7 +637,7 @@ function ComponentEditor(p: {
               label="Scale"
               value={Math.abs(c.scale)}
               check={(v) => (v < 0 ? COMPONENTS_TEXT.scaleNegative : '')}
-              onCommit={(v) => edit({ scale: componentReversed(c) ? -v : v })}
+              onCommit={(v) => edit({ scale: reversed.current ? -v : v })}
               data="scale"
             />
             <NumField label="Offset" unit={componentUnitText(c.units).trim()} value={c.offset} onCommit={(v) => edit({ offset: v })} data="offset" />
@@ -806,7 +810,7 @@ function NameField({ value, others, onCommit }: { value: string; others: string[
   );
 }
 
-/** A number field: commits each valid number as it is typed; with `onClear`, an empty field means "none". */
+/** A number field: commits each valid number as it is typed, and the old one again when the text turns invalid; with `onClear`, an empty field means "none". */
 function NumField(p: {
   label: string;
   unit?: string;
@@ -821,6 +825,11 @@ function NumField(p: {
   const shown = (v: number | null) => (v === null ? '' : plain(v));
   const [text, setText] = useState(shown(p.value));
   const [problem, setProblem] = useState('');
+  const typed = useTypedValue(p.value, (v: number | null) => void (v === null ? p.onClear?.() : p.onCommit(v)));
+  const refuse = (why: string) => {
+    setProblem(why);
+    typed.refuse();
+  };
   const focused = useRef(false);
   useEffect(() => {
     if (!focused.current) setText(shown(p.value));
@@ -848,21 +857,22 @@ function NumField(p: {
           focused.current = false;
           setText(shown(p.value));
           setProblem('');
+          typed.end();
         }}
         onChange={(e) => {
           const v = e.currentTarget.value;
           setText(v);
           if (!v.trim() && p.onClear) {
             setProblem('');
-            p.onClear();
+            typed.store(null);
             return;
           }
           const n = parseDecimal(v);
-          if (!Number.isFinite(n)) return setProblem(COMPONENTS_TEXT.numberBad);
+          if (!Number.isFinite(n)) return refuse(COMPONENTS_TEXT.numberBad);
           const bad = p.check?.(n) ?? '';
-          if (bad) return setProblem(bad);
+          if (bad) return refuse(bad);
           setProblem('');
-          p.onCommit(n);
+          typed.store(n);
         }}
         data-cmp-num={p.data}
       />

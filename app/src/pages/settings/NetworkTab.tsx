@@ -21,7 +21,8 @@ import { ServerPortCard } from './ServerPortCard';
 import { SimulatorButton } from '../../components/SimulatorButton';
 import { notify } from '../../components/toast';
 import { isElectron } from '../../lib/ipc';
-import { parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal } from '../../lib/num';
+import { NumberBox, refuseNumber } from '../../components/NumberBox';
 
 export function NetworkTab() {
   return (
@@ -387,7 +388,8 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
     const n = parseDecimal(text);
-    if (!text.trim() || !Number.isFinite(n)) {
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(value));
       return;
     }
@@ -397,12 +399,13 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
   };
   return (
     <span className="settings-unit-wrap">
-      <input
+      <NumberBox
         id={id}
         className="input mono settings-period-input"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+        min={range.min}
+        max={range.max}
+        text={text}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
@@ -420,8 +423,9 @@ function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { i
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    const n = Math.round(Number(text));
-    if (!text.trim() || !Number.isFinite(n)) {
+    const n = Math.round(parseDecimal(text));
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(value));
       return;
     }
@@ -434,12 +438,13 @@ function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { i
     <div className="settings-period">
       <div className="settings-period-top">
         <span className="settings-unit-wrap">
-          <input
+          <NumberBox
             id={id}
             className="input mono settings-period-input"
-            inputMode="numeric"
-            value={text}
-            onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+            min={min}
+            max={max}
+            text={text}
+            onText={setText}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();

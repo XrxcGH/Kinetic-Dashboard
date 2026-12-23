@@ -55,7 +55,8 @@ import { monoFont, palette, prepCanvas, useElementSize, useStyleVersion } from '
 import { openTextFile, saveTextFile } from '../../lib/files';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON, writeJSON } from '../../lib/storage';
-import { parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal } from '../../lib/num';
+import { refuseNumber, useTypedValue } from '../../components/NumberBox';
 
 /** The Vision page's Tools entry, without `open` (tools.ts adds `open: openTagMapEditor`). */
 export const TAG_MAP_TOOL = {
@@ -347,11 +348,9 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
 // ------------------------------------------------------------------------------------------------ the tag form
 
 function NumField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange(v: number): void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => {
-    setText((t) => (parseDecimal(t) === value ? t : String(value)));
-  }, [value]);
-  const bad = !Number.isFinite(parseDecimal(text));
+  const [text, setText] = useState<string | null>(null);
+  const typed = useTypedValue(value, onChange);
+  const bad = text !== null && !Number.isFinite(parseDecimal(text));
   return (
     <div className="col" style={{ gap: 4, minWidth: 0 }}>
       <label className="label" htmlFor={id}>
@@ -361,13 +360,20 @@ function NumField({ id, label, value, onChange }: { id: string; label: string; v
         id={id}
         className="input small mono"
         inputMode="decimal"
-        value={text}
+        value={text ?? String(value)}
         aria-invalid={bad ? true : undefined}
         onChange={(e) => {
           const s = e.target.value;
           setText(s);
           const n = parseDecimal(s);
-          if (Number.isFinite(n)) onChange(n);
+          if (Number.isFinite(n)) typed.store(n);
+          else typed.refuse();
+        }}
+        onBlur={() => {
+          const why = numberProblem(text ?? '');
+          if (why) refuseNumber(why);
+          setText(null);
+          typed.end();
         }}
       />
     </div>
