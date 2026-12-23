@@ -70,7 +70,7 @@ export interface TemplatePreset {
   values: Record<string, TierValue>;
   /**
    * Values a later template version adds to their target (a choice its enumValues do not list yet, such as
-   * `driveEncoders` before lane fb-auto).  Not an error of the map, but a preset with any is never offered.
+   * `auto` for a localizer).  Not an error of the map, but a preset with any is never offered.
    */
   pending: Record<string, TierValue>;
   /** Keys the file gives that were refused (each named in TemplateProject.errors); a preset with any is never offered. */
