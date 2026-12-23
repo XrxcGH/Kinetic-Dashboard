@@ -205,7 +205,7 @@ The Hubs card's and the **Hub health** widget's once-a-second hub readings do no
 1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
 2. Motors: set a power or a velocity and press **Run 3 s**. After a 3 s countdown the motor runs for its run time, then stops (see [Running a motor by yourself](#running-a-motor-by-yourself)). It also stops if the laptop loses the connection for 1 s.
 3. Servos: set a position. Continuous-rotation servos run like motors, at a power.
-4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
+4. **STOP ALL** (red) stops every device at once, and the tester OpMode keeps running. **Esc** stops every device and ends the tester OpMode too: press **Start Device Tester** to go on.
 
 Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot. In competition mode the tester sends nothing.
 
@@ -215,7 +215,7 @@ One click runs a motor (or a continuous servo), so one person can step back and 
 
 - **Practice stop**: the first run in each app session waits until you practice stopping once. Until then the tester card shows **Practice stopping** under the safety banner, and the run buttons are disabled. A practice on another page counts too.
 - **Run 3 s** starts a 3 s countdown, and nothing is sent to the robot before 0. Then the motor runs at the card's power or velocity and stops by itself. Under **More** on each motor card, **Run time** sets the run from 1 to 10 s (3 s until you change it), and the button names it (for example **Run 5 s**). Each motor keeps its own.
-- The run view shows the countdown, the time used, and a large **STOP**. Any key (Space included), a click, or **STOP** stops the motor sooner, and **Esc** also stops every device. Switching to another window, leaving the page, a connection change, the tester OpMode stopping, or a guard fault stops it too.
+- The run view shows the countdown, the time used, and a large **STOP**. Any key (Space included), a click, or **STOP** stops the motor sooner. **Esc** stops every device and ends the tester OpMode too: press **Start Device Tester** to go on. Switching to another window, leaving the page, a connection change, the tester OpMode stopping, or a guard fault stops it too.
 - When the run ends, the view says **Done**, **Stopped**, or **Canceled** and closes by itself after 3 s. **Fault** and **Not started** stay with the reason (for example **Start the Device Tester first.** or **Click the Kinetic window first.**) until you close them.
 - In the desktop app, the laptop's display stays awake while the countdown or the run goes on with the robot connected.
 - **Require holding the button**, in **Run options** on any Drive Tuning or Mechanisms test card, brings back hold-to-run: a motor runs only while you hold its button, and the cards have no **Run time**.

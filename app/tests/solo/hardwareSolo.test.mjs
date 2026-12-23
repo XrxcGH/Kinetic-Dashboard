@@ -219,8 +219,8 @@ test('the Device Tester: hold-to-run only with Require holding the button; the t
   const src = read('src/pages/HardwarePage.tsx');
   assert.match(src, /if \(requireHold\) return <HoldButton /);
   assert.match(src, /resend\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/);
-  assert.match(src, /useCancelInputs\(phase === 'running', \(i\) => end\('stopped', opModeStopReason\(i\)\)\);/);
-  assert.match(src, /onInputAfterFire: \(i\) => end\('stopped', opModeStopReason\(i\)\)/);
+  assert.match(src, /useCancelInputs\(phase === 'running', \(i\) => end\('stopped', testerStopReason\(i\)\)\);/);
+  assert.match(src, /onInputAfterFire: \(i\) => end\('stopped', testerStopReason\(i\)\)/);
   assert.match(src, /seconds: TESTER_COUNTDOWN_S,/);
   assert.match(src, /!startFocusOk\(document\)\) return REFUSE_FOCUS;/);
   // unmount stops a run: the resend ends and 0 goes out twice
