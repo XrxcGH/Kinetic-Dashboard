@@ -2,7 +2,7 @@
 // older robot code publishes for one), a robot camera, or a Limelight; and whether the navigation lists the page
 // (pages/index.ts, useNavPages).  The pure parts take plain data, so node tests load this file with the store and the
 // camera list stubbed.
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRobot, robotRequestsBlocked, type RobotStore } from '../../robot/store';
 import { isLimelightCamera, useRobotCameras } from '../../widgets/special/CameraWidget';
 import { VISION_ROLES, type TopicMap } from '../../robot/roles';
@@ -50,10 +50,21 @@ export function visionPageRelevant(topics: TopicMap, cameras: readonly NamedCame
 
 /**
  * The navigation's answer: what the robot has while its topic list is in (`live` is not null), otherwise what the
- * last robot had on this laptop (`seen`), otherwise not listed.
+ * last robot had on this laptop (`seen`), otherwise listed: an entry that turns out not to apply leaves the menu, but
+ * none appears late and moves the ones below it.
  */
 export function visionRelevance(live: boolean | null, seen: boolean | null): boolean {
-  return live ?? seen ?? false;
+  return live ?? seen ?? true;
+}
+
+/**
+ * What a connected robot has, or null while that is not known: a vision-role topic or a camera is a yes at once, and a
+ * no needs the robot's answer about its cameras (`camerasRead`), since the hello can come before the robot code adds
+ * one.
+ */
+export function visionNow(live: boolean, roles: boolean, cameras: number, camerasRead: boolean): boolean | null {
+  if (!live) return null;
+  return roles || cameras > 0 ? true : camerasRead ? false : null;
 }
 
 // ------------------------------------------------------------------------------------------------ remembered
@@ -133,9 +144,15 @@ export function useVisionSources(watchCameras = false): VisionSources {
   const llTopics = useRobot((s) => (s.status === 'connected' && s.topicsListed ? limelightTopicsOf(s) : false));
   const detTopics = useRobot((s) => (s.status === 'connected' && s.topicsListed ? detectionsOf(s) : false));
   const blocked = useRobot(robotRequestsBlocked);
-  const cameras = useRobotCameras(watchCameras);
+  // The camera list is read once after each connection, also for the menu alone; useRobotCameras gives the hello's own
+  // list until then.
+  const helloCameras = useRobot((s) => s.hello?.cameras);
+  const [waiting, setWaiting] = useState(false);
+  const cameras = useRobotCameras(watchCameras || waiting);
+  const camerasRead = live && cameras !== helloCameras;
   const remembered = useSyncExternalStore(subscribeSeen, () => seen);
-  const now = live ? roles || cameras.length > 0 : null;
+  const now = visionNow(live, roles, cameras.length, camerasRead);
+  useEffect(() => setWaiting(live && now === null), [live, now]);
   useEffect(() => {
     if (now != null) setSeen(now);
   }, [now]);
