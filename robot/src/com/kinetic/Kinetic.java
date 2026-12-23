@@ -2290,6 +2290,22 @@ public final class Kinetic {
         return off();
     }
 
+    /**
+     * True while the laptop gamepad is turned on for this gamepad (1 or 2) and its values arrive. For code that checks
+     * whether a gamepad is connected: {@code gamepad1.getGamepadId()} is only about the Driver Station's gamepad, so it
+     * says {@code ID_UNASSOCIATED} when only the laptop drives. False soon after the laptop gamepad is turned off or its
+     * connection is lost (0.5 s), and always in competition mode. It stays true while a Driver Station gamepad in use
+     * overrides the laptop's.
+     */
+    public static boolean laptopGamepadActive(int gamepad) {
+        try {
+            return core().laptopGamepadActive(gamepad);
+        } catch (Throwable t) {
+            failOnce("laptopGamepadActive", "", t);
+            return false;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ units
 
     /**

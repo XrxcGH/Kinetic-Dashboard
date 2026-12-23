@@ -132,6 +132,42 @@ public class CompetitionModeTest {
         }
     }
 
+    @Test
+    public void robotCodeCanAskWhetherTheLaptopGamepadIsOn() throws Exception {
+        core.setGamepadSink(new HeldStick());
+        core.start(0, dir);
+        Client c = new Client().connect(core.port());
+        c.next("hello");
+        String on = "{\"t\":\"gamepad\",\"slot\":2,\"enabled\":true,\"state\":{}}";
+        assertFalse(core.laptopGamepadActive(2));
+
+        c.ws.sendText(on, true).get(5, TimeUnit.SECONDS);
+        waitForLaptopGamepad(true);
+        assertFalse("the other gamepad", core.laptopGamepadActive(1));
+        assertFalse("no such gamepad", core.laptopGamepadActive(0));
+        assertFalse("no such gamepad", core.laptopGamepadActive(3));
+        c.ws.sendText("{\"t\":\"gamepad\",\"slot\":2,\"enabled\":false}", true).get(5, TimeUnit.SECONDS);
+        waitForLaptopGamepad(false);
+
+        c.ws.sendText(on, true).get(5, TimeUnit.SECONDS);
+        waitForLaptopGamepad(true);
+        waitForLaptopGamepad(false); // nothing more arrives
+
+        c.ws.sendText(on, true).get(5, TimeUnit.SECONDS);
+        waitForLaptopGamepad(true);
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        assertFalse("competition mode, at once", core.laptopGamepadActive(2));
+    }
+
+    private void waitForLaptopGamepad(final boolean active) throws Exception {
+        waitFor("laptopGamepadActive to be " + active, new Check() {
+            @Override
+            public boolean ok() {
+                return core.laptopGamepadActive(2) == active;
+            }
+        });
+    }
+
     private Client holdStick(final double[] y) throws Exception {
         core.start(0, dir);
         Client c = new Client().connect(core.port());
