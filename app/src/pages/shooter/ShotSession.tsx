@@ -14,20 +14,20 @@
 // (meta element, so a robot that counts POLLEN and NECTAR on two topics gets one piece per row; `nectar:red` and
 // `nectar:blue` stay apart), and every shot reads the optional `predictedPiece` and `predictedMiss` topics at its mark.
 // The Piece and Predicted columns show only when a shot has one; the exports carry both at the end. Result words are
-// the pack's (a pack may name short, long, left, and right misses), so a new word needs no code change here.
+// the pack's, plus Short, Long, Left, and Right misses (the pack's own word where it names one).
 //
 // Every part works without a season pack, a pose, a battery topic, or a launch count: those columns then stay empty.
 // The pure helpers below are exported for app/tests/practice/shotSession.test.mjs.
 //
 // One person (SOLO-TESTING-SPEC §4.8): a "Distances" list set once (for example 36, 48, and 60 in); each new row
 // pre-fills the current distance as its taped distance, and "Next distance" moves on.  The launch-count rows are on by
-// default when the robot publishes a launch count (the switch still turns them off).  Large Made and Missed buttons rate
-// the oldest shot with no result, and the M and N keys do the same when the cursor is not in a field.  That shot's row is
-// highlighted.  The guide starts closed for someone who never opened or closed it.  At 1024 px and narrower, the Dip,
-// Battery, and Pose columns hide (shotSession.css), so the table never scrolls sideways.
+// default when the robot publishes a launch count (the switch still turns them off).  Large Made, Missed, Short, Long,
+// Left, and Right buttons rate the oldest shot with no result, and the M and N keys (Made and Missed) do the same when the
+// cursor is not in a field.  That shot's row is highlighted.  The guide starts closed for someone who never opened or
+// closed it.  At 1024 px and narrower, the Dip, Battery, and Pose columns hide (shotSession.css), so the table never scrolls sideways.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { resolveRoleTopic, type TopicInfo } from '@shared/protocol';
-import { resultsFor, type AllianceId, type ResultVocab, type SeasonPack } from '@shared/season';
+import { missWordsFor, resultsFor, type AllianceId, type ResultVocab, type SeasonPack } from '@shared/season';
 import { useRobot, onRobotMessage } from '../../robot/store';
 import { getSeries } from '../../robot/history';
 import { addMark } from '../../robot/recorder';
@@ -703,6 +703,8 @@ export function ShotSession({
   const distAt = distanceIndex(dists.values.length, distAtRaw);
   const nowDist = currentDistance(dists.values, distAt);
   const madeMissed = useMemo(() => madeMissedWords(results), [results]);
+  const missWords = useMemo(() => missWordsFor(results), [results]);
+  const offered = useMemo(() => [...results, ...missWords.filter((r) => !results.includes(r))], [results, missWords]);
   const distId = useId();
 
   useEffect(() => {
@@ -823,10 +825,9 @@ export function ShotSession({
     if (next.matchId) match?.onShot?.(next);
   }
 
-  /** Made or Missed: the oldest shot with no result gets the word; returns whether a shot was rated. */
-  function rate(kind: 'made' | 'missed'): boolean {
+  /** A rate button or key: the oldest shot with no result gets the word; returns whether a shot was rated. */
+  function rate(word: ResultVocab | null): boolean {
     const target = rateTarget(shots);
-    const word = kind === 'made' ? madeMissed.made : madeMissed.missed;
     if (!target || !word) return false;
     const next = applyResult(target, word.id, pack);
     update(target.id, { result: next.result, legal: next.legal, pending: next.pending });
@@ -834,8 +835,8 @@ export function ShotSession({
     if (next.matchId) match?.onShot?.(next);
     return true;
   }
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
+  const rateRef = useRef((kind: 'made' | 'missed') => rate(madeMissed[kind]));
+  rateRef.current = (kind) => rate(madeMissed[kind]);
 
   // M and N rate the next shot, unless the cursor is in a field, a dialog is open, or a test's run view shows.
   useEffect(() => {
@@ -994,7 +995,7 @@ export function ShotSession({
             type="button"
             className="btn ss-rate-btn"
             aria-disabled={!target || undefined}
-            onClick={() => rate('made')}
+            onClick={() => rate(made)}
             aria-keyshortcuts="M"
             title={target ? `Mark shot ${targetN} as ${made.label}` : 'Every shot has a result'}
           >
@@ -1008,7 +1009,7 @@ export function ShotSession({
               type="button"
               className="btn ss-rate-btn"
               aria-disabled={!target || undefined}
-              onClick={() => rate('missed')}
+              onClick={() => rate(missed)}
               aria-keyshortcuts="N"
               title={target ? `Mark shot ${targetN} as ${missed.label}` : 'Every shot has a result'}
             >
@@ -1018,6 +1019,23 @@ export function ShotSession({
               Missed (N)
             </button>
           )}
+          <div className="ss-rate">
+            {missWords.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className="btn ss-rate-btn ss-rate-miss"
+                aria-disabled={!target || undefined}
+                onClick={() => rate(r)}
+                title={target ? `Mark shot ${targetN} as ${r.label}` : 'Every shot has a result'}
+              >
+                <span className="ss-rate-sym text-warn" aria-hidden>
+                  {r.symbol}
+                </span>
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <details className="sp-details" open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
@@ -1026,7 +1044,7 @@ export function ShotSession({
           <li>Robot on the start place, 1 ball loaded, nobody behind the robot.</li>
           <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>
           <li>Find the lowest speed that scores, then press Record shot. The row starts with the current distance as Taped.</li>
-          <li>Press Made or Missed (M or N).</li>
+          <li>Press Made or Missed (M or N), or Short, Long, Left, or Right.</li>
           <li>Press Next distance and repeat, then Try (live), Keep on robot, and Write to code.</li>
         </ol>
       </details>
@@ -1074,7 +1092,7 @@ export function ShotSession({
                 const ev = evals.get(s.id)!;
                 const diff = s.tapedIn != null && s.rangeIn != null ? s.tapedIn - s.rangeIn : undefined;
                 // An older shot's generic word while a pack is active stays shown (pressed) so it can be cleared.
-                const words: readonly ResultVocab[] = ev.vocab && !results.some((r) => r.id === ev.vocab!.id) ? [...results, ev.vocab] : results;
+                const words: readonly ResultVocab[] = ev.vocab && !offered.some((r) => r.id === ev.vocab!.id) ? [...offered, ev.vocab] : offered;
                 const offerId = match?.addAchievement ? achievementOffer(s, ev) : null;
                 const statusCls = ev.status.kind === 'scored' ? 'badge ok' : ev.status.kind === 'penalized' ? 'badge warn' : ev.status.kind === 'notScored' ? 'badge err' : undefined;
                 return (

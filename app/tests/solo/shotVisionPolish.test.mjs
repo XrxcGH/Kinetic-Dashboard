@@ -65,7 +65,7 @@ test('Made and Missed are large buttons (M and N still work); they stay in place
   assert.match(src, /aria-keyshortcuts="N"/);
   assert.match(src, /Made \(M\)/);
   assert.match(src, /Missed \(N\)/);
-  assert.equal((src.match(/aria-disabled=\{!target \|\| undefined\}/g) ?? []).length, 2, 'off, not removed, so the table does not jump');
+  assert.equal((src.match(/aria-disabled=\{!target \|\| undefined\}/g) ?? []).length, 3, 'off, not removed, so the table does not jump');
   assert.doesNotMatch(src, /\sdisabled=\{!target\}/, 'aria-disabled, so a focused button keeps the focus after the last rating');
   assert.match(src, /if \(!target \|\| !word\) return false;/, 'with nothing to rate, a press does nothing');
   const offCss = read('src/pages/shooter/shotSession.css');

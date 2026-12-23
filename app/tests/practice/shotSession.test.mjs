@@ -411,7 +411,7 @@ test('predicted piece and miss: read by role at each shot mark, kept through sto
   // In words: a result id becomes its label, true and false read as Miss and No miss, other text as sent.
   const words = { ...ultimateGoal, results: [...ultimateGoal.results, { id: 'short', label: 'Short', symbol: '↓', tone: 'warn', hit: false }] };
   assert.equal(M.predictedText(s, words), 'Short');
-  assert.equal(M.predictedText(s, null), 'short');
+  assert.equal(M.predictedText(s, null), 'Short', 'a generic miss');
   assert.equal(M.predictedText({ predictedMiss: 'true' }, null), 'Miss');
   assert.equal(M.predictedText({ predictedMiss: 'false' }, null), 'No miss');
   assert.equal(M.predictedText({ predictedMiss: 'miss' }, null), 'Miss', 'a generic word');
@@ -420,8 +420,8 @@ test('predicted piece and miss: read by role at each shot mark, kept through sto
   const rated = M.applyResult(s, 'score', null);
   const row = M.toCsv([rated]).split('\n')[1];
   assert.match(row, /,score,.*,nectar:blue,short$/);
-  assert.match(M.toMarkdown([rated], ''), /\| nectar:blue \| short \|\n/);
-  assert.match(M.toMarkdown([rated], '', biobuzz), /\| blue NECTAR \| short \|\n/);
+  assert.match(M.toMarkdown([rated], ''), /\| nectar:blue \| Short \|\n/);
+  assert.match(M.toMarkdown([rated], '', biobuzz), /\| blue NECTAR \| Short \|\n/);
 });
 
 test('Markdown: make rate by piece once the session has more than one piece; red and blue NECTAR are two lines', () => {
@@ -444,4 +444,16 @@ test('a pack that names short, long, left, and right misses: rating, status, and
   // Made and Missed keep their words: Missed is still the pack's error word, not one of the new ones.
   assert.equal(M.madeMissedWords(pack.results).missed.id, M.madeMissedWords(ultimateGoal.results).missed.id);
   assert.match(M.toCsv([a], pack, zones).split('\n')[1], /,left,/);
+});
+
+test('generic misses with a pack that does not name them: status, reload, and both exports', () => {
+  const shots = ['intoCell', 'score', 'short', 'long', 'left', 'right'].map((r, i) => M.applyResult(shot({ id: i + 1, time: i + 1 }), r, biobuzz));
+  assert.deepEqual(M.normalizeShots(JSON.parse(JSON.stringify(shots))).map((s) => s.result), shots.map((s) => s.result));
+  assert.equal(M.statusText(M.evaluateShot(shots[2], biobuzz)), 'Short');
+  assert.equal(M.madeMissedWords(biobuzz.results).missed.id, 'missedHive', 'Missed keeps its word');
+  const col = M.CSV_HEADER.split(',').indexOf('result');
+  assert.deepEqual(M.toCsv(shots, biobuzz).split('\n').slice(1).map((l) => l.split(',')[col]), ['intoCell', 'score', 'short', 'long', 'left', 'right']);
+  const md = M.toMarkdown(shots, '', biobuzz);
+  for (const w of ['Short', 'Long', 'Left', 'Right']) assert.ok(md.includes(`| ${w} |`), w);
+  assert.match(md, /Make rate: 2 of 6 \(33%\)\./);
 });

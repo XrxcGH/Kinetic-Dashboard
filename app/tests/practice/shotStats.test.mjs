@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_BAND_V, DEFAULT_BIN_IN, makeRates, pieceLabel, rateGrid, rateText, ratesByPiece, resolveResult, shotAnalytics, shotDistance } from '../../src/practice/shotStats.ts';
-import { GENERIC_RESULTS, validateSeason } from '../../shared/season.ts';
+import { GENERIC_RESULTS, missWordsFor, validateSeason } from '../../shared/season.ts';
 
 const biobuzz = validateSeason(JSON.parse(readFileSync(new URL('../../shared/seasons/ftc-2026-biobuzz.season.json', import.meta.url), 'utf8'))).pack;
 
@@ -191,4 +191,44 @@ test('shotAnalytics bundles the overall rates, the grid, and the per-piece rates
   assert.deepEqual(a.grid, rateGrid(shots, { pack: biobuzz }));
   assert.deepEqual(a.byPiece, ratesByPiece(shots, { pack: biobuzz }));
   assert.deepEqual(a.grid.cells, [[{ n: 2, hits: 1, rate: 0.5 }]]);
+});
+
+// The generic misses (Short, Long, Left, and Right) next to any vocabulary (item 11 S28 follow-up).
+
+const OLD_LOG = ['score', 'score', 'high', 'low', 'miss', ''].map((result) => ({ result, rangeIn: 50 }));
+const NEW_LOG = ['intoCell', 'missedHive', 'short', 'long', 'left', 'right', 'right'].map((result) => ({ result, rangeIn: 50 }));
+
+test('an old log totals the same: no new word appears in its counts', () => {
+  const r = makeRates(OLD_LOG);
+  assert.deepEqual(r.overall, { n: 5, hits: 2, rate: 0.4 });
+  assert.deepEqual(r.counts.map((c) => [c.id, c.count]), [['score', 2], ['high', 1], ['low', 1], ['miss', 1]]);
+  assert.equal(r.unrated, 1);
+  assert.equal(r.unknown, 0);
+});
+
+test('a new log counts the generic misses as misses, with a pack and without one', () => {
+  const r = makeRates(NEW_LOG, { pack: biobuzz });
+  assert.deepEqual(r.overall, { n: 7, hits: 1, rate: 1 / 7 });
+  assert.equal(r.unknown, 0);
+  assert.deepEqual(
+    r.counts.filter((c) => c.count).map((c) => [c.label, c.count, c.generic]),
+    [['Into CELL', 1, false], ['Missed HIVE', 1, false], ['Short', 1, false], ['Long', 1, false], ['Left', 1, false], ['Right', 2, false]],
+  );
+  assert.deepEqual(makeRates([{ result: 'score' }, { result: 'short' }]).overall, { n: 2, hits: 1, rate: 0.5 });
+});
+
+test('a mixed season is the sum of its old and new logs', () => {
+  const r = makeRates([...OLD_LOG, ...NEW_LOG], { pack: biobuzz });
+  assert.deepEqual(r.overall, { n: 12, hits: 3, rate: 0.25 });
+  assert.equal(r.unknown, 0);
+  assert.equal(r.counts.reduce((n, c) => n + c.count, 0), 12);
+  assert.deepEqual(r.byDistance.map((b) => [b.n, b.hits]), [[12, 3]]);
+});
+
+test('a pack that has its own word for a direction keeps it', () => {
+  const own = { id: 'shortShot', label: 'Short', symbol: '✕', tone: 'err', hit: false };
+  const hit = { id: 'left', label: 'Left goal', symbol: '✓', tone: 'ok', hit: true };
+  assert.deepEqual(missWordsFor(GENERIC_RESULTS).map((r) => r.id), ['short', 'long', 'left', 'right']);
+  assert.deepEqual(missWordsFor([own, hit]).map((r) => r.id), ['shortShot', 'long', 'right']);
+  assert.equal(resolveResult('left', [own, hit]).vocab.hit, true);
 });

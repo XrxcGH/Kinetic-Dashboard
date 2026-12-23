@@ -14,6 +14,10 @@
   gap: 12px;
   font-size: 20px;
 }
+.btn.ss-rate-btn.ss-rate-miss {
+  min-width: 120px;
+  padding: 0 16px;
+}
 .ss-rate-sym {
   font-size: 24px;
   line-height: 1;
