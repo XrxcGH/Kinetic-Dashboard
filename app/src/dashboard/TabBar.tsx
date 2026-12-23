@@ -44,8 +44,9 @@ export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
 export const dashTabId = (id: string) => `dash-tab-${id}`;
 
 /**
- * How compact the tools at the right end of the strip are (0 = full).  1: Lock is icon-only.  2: Saved is an icon.
- * 3: Auto tabs keeps its switch and pause mark but no label.  Read it with useDashToolsLevel() inside `tools`.
+ * How compact the tools at the right end of the strip are (0 = full).  1: Lock is icon-only.  2: Saved is an icon
+ * ("Not saved" keeps its words).  3: Auto tabs keeps its switch and pause mark but no label.  Read it with
+ * useDashToolsLevel() inside `tools`.
  */
 export const DASH_TOOLS_MAX_LEVEL = 3;
 const DashToolsLevel = createContext(0);

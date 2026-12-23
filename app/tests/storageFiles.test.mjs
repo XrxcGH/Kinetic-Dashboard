@@ -73,6 +73,15 @@ test('a missing layout is null, and a saved one comes back', async () => {
   assert.deepEqual(fs.readdirSync(dir), ['Default.json'], 'no temporary file is left');
 });
 
+test('a layout whose file is in use is not deleted, and says why', async (t) => {
+  fs.writeFileSync(file('Pit.json'), JSON.stringify(layout('Mine')));
+  t.mock.method(fs.promises, 'rm', async () => {
+    throw busy();
+  });
+  await assert.rejects(S['layouts.remove']('Pit'), /^Error: Pit\.json could not be deleted: another program is using it, or access is denied\.$/);
+  assert.equal(tabOf('Pit.json'), 'Mine');
+});
+
 test('a damaged layout is kept under another name, reported, and not listed', async () => {
   for (const [name, text] of [['Half', '{"version":1,"tabs":[{"id"'], ['Empty', ''], ['Other', '{"a":1}']]) {
     fs.writeFileSync(file(`${name}.json`), text);

@@ -229,14 +229,9 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
   return readIndex().sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Deletes a layout and what the app keeps about it.  Throws, with nothing changed, when its file cannot be deleted. */
 export async function deleteLayout(name: string): Promise<void> {
-  if (isElectron) {
-    try {
-      await native.layouts.remove(name);
-    } catch {
-      /* fall through to localStorage cleanup */
-    }
-  }
+  if (isElectron) await native.layouts.remove(name);
   removeLS(LS_PREFIX + name);
   clearPending(name);
   removeLS(LS_AUTO + name);

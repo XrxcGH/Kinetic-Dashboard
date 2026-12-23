@@ -70,7 +70,10 @@ async function start(t, pc) {
       if (pc.full) throw new Error("Error invoking remote method 'layouts.save': Error: ENOSPC: no space left on device");
       pc.disk.set(n, structuredClone(d));
     },
-    remove: async (n) => void pc.disk.delete(n),
+    remove: async (n) => {
+      if (pc.locked === n) throw new Error(`Error invoking remote method 'layouts.remove': Error: ${n}.json could not be deleted: another program is using it, or access is denied.`);
+      pc.disk.delete(n);
+    },
   };
   g.kineticNative = { invoke: async (channel, ...args) => (channel.startsWith('layouts.') ? layouts[channel.slice(8)](...args) : null), on: () => () => {} };
   const req = createRequire(import.meta.url);
@@ -204,6 +207,52 @@ test('changes to a layout file that could not be read are not left behind by ope
   assert.equal(await k.M.switchLayout('Drive'), false);
   assert.deepEqual([k.st().name, k.tab(), k.st().dirty], ['Pit', 'New', true]);
   assert.equal(pc.ls.has('kinetic.layoutPending.Pit'), false);
+  // The header says that closing loses them, and saving under another name, which the warning suggests, keeps them.
+  assert.deepEqual([k.st().saveFailed, k.st().notKept], [true, true]);
+  pc.full = false;
+  await k.M.saveLayoutAs('Pit 2');
+  assert.deepEqual([k.st().dirty, onDisk(pc), onDisk(pc, 'Pit 2')], [false, 'Old', 'New']);
+});
+
+test('a layout whose changes are kept does not say that closing loses them', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  await k.after(800);
+  assert.deepEqual([k.st().saveFailed, k.st().notKept], [true, false]);
+});
+
+test('a rename never replaces another layout, also one whose name has other capitals', async (t) => {
+  for (const to of ['Drive', 'DRIVE', ' drive']) {
+    const pc = laptop({ Pit: layout('Pit tab'), Drive: layout('Drive tab'), Shop: layout('Shop tab') });
+    const k = await start(t, pc);
+    for (const from of ['Pit', 'Shop']) await assert.rejects(k.M.renameLayout(from, to), /has this name already/);
+    assert.deepEqual([[...pc.disk.keys()], onDisk(pc), onDisk(pc, 'Drive'), onDisk(pc, 'Shop'), k.st().name], [['Pit', 'Drive', 'Shop'], 'Pit tab', 'Drive tab', 'Shop tab', 'Pit']);
+  }
+});
+
+test('the taken names have the open layout once, and leave out the layout that is renamed', async (t) => {
+  const pc = laptop({ Pit: layout('Pit tab'), Drive: layout('Drive tab') });
+  const k = await start(t, pc);
+  assert.deepEqual(await k.M.takenLayoutNames(), ['Pit', 'Drive']);
+  assert.deepEqual(await k.M.takenLayoutNames('Pit'), ['Drive']);
+});
+
+test('a layout whose file cannot be deleted is not called deleted, and a rename of it changes nothing', async (t) => {
+  const pc = laptop({ Pit: layout('Pit tab'), Drive: layout('Drive tab') });
+  const k = await start(t, pc);
+  pc.locked = 'Drive';
+  await assert.rejects(k.M.deleteLayout('Drive'), /could not be deleted/);
+  await assert.rejects(k.M.renameLayout('Drive', 'Shop'), /could not be deleted/);
+  await assert.rejects(k.M.renameLayout('Drive', 'DRIVE'), /could not be deleted/);
+  assert.deepEqual([[...pc.disk.keys()], onDisk(pc, 'Drive')], [['Pit', 'Drive'], 'Drive tab']);
+});
+
+test('Settings > Layouts asks before it saves or adds a layout over another one', () => {
+  const tab = fs.readFileSync(path.join(APP, 'src/pages/settings/LayoutsTab.tsx'), 'utf8');
+  assert.equal(tab.match(/const name = typed && \(await nameToSave\(typed\)\);\s*if \(!name\) return;/g).length, 2, 'Save as, and Add from a file');
+  assert.match(tab, /const taken = await takenLayoutNames\(old\);[^;]*validate: \(v\) => layoutNameProblem\(v, taken\)/, 'Rename');
 });
 
 test('a rename that fails loses nothing, and one that works leaves no copy under the old name', async (t) => {
@@ -279,4 +328,5 @@ test('the header and the File menu say Not saved', () => {
   assert.match(menus, /!dirty \? 'Saved' : failed \? 'Not saved' : 'Saving…'/);
   assert.match(menus, /\$\{saveStateText\(dirty, failed\)\}/);
   assert.equal(page.match(/saveStateText\(/g).length, 2, 'the strip and the screen reader line');
+  assert.match(page, /const saveIconOnly = level >= 2 && !notSaved;/, 'its words stay in a narrow window');
 });

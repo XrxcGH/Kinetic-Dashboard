@@ -1,6 +1,6 @@
 // Settings > Layouts: named dashboard layouts and automatic tabs.
 import { useEffect, useState } from 'react';
-import { isElectron } from '../../lib/ipc';
+import { ipcErrorText, isElectron } from '../../lib/ipc';
 import { askConfirm, askText } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { fileStamp, openTextFile, saveTextFile } from '../../lib/files';
@@ -19,11 +19,13 @@ import {
   setAutoSwitch,
   storeLayout,
   switchLayout,
+  takenLayoutNames,
   useLayout,
   validateLayout,
   writeLayoutAutoRecord,
 } from '../../dashboard/layoutStore';
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
+import { layoutNameProblem } from '../../dashboard/layoutRev';
 import { noteLayoutFrom } from '../../dashboard/widgetFactory';
 import { Card, IC, Icon, Row, Toggle } from './blocks';
 
@@ -46,28 +48,47 @@ function LayoutsCard() {
   const reload = () => void listLayouts().then(setList, () => setList([]));
   useEffect(reload, [current, lastSavedAt]);
 
-  const validName = (v: string) => (!v.trim() ? 'Type a name.' : /[\\/:*?"<>|]/.test(v) ? 'Do not use \\ / : * ? " < > or |.' : null);
+  /**
+   * The name to save a layout under: `typed`, or the name of the layout that has it already (also in other capitals, which
+   * Windows takes for the same file) once the person agrees to replace that one.  Null when they do not.
+   */
+  const nameToSave = async (typed: string): Promise<string | null> => {
+    const name = typed.trim();
+    const taken = await takenLayoutNames();
+    const other = taken.includes(name) ? name : taken.find((n) => n.toLowerCase() === name.toLowerCase());
+    if (!other || other === current) return other ?? name;
+    const ok = await askConfirm({
+      title: `Replace the layout "${other}"?`,
+      message: 'A layout has this name already. Its tabs are replaced and cannot be brought back.',
+      okLabel: 'Replace',
+      danger: true,
+      focusCancel: true,
+    });
+    return ok ? other : null;
+  };
 
   const saveAs = async () => {
-    const name = await askText({ title: 'Save layout as', label: 'Layout name', initial: `${current} copy`, okLabel: 'Save', validate: validName });
+    const typed = await askText({ title: 'Save layout as', label: 'Layout name', initial: `${current} copy`, okLabel: 'Save', validate: (v) => layoutNameProblem(v) });
+    const name = typed && (await nameToSave(typed));
     if (!name) return;
     // The copy keeps where its layout came from (its origin, and the generation of default tabs it was drawn by), so
     // Fit to window and the setup prompts treat it as they treat the original; without the signature, it is never
     // redrawn as the untouched default tabs.
     const from = readLayoutAutoRecord(current);
-    if (from && name.trim() !== current) writeLayoutAutoRecord(name.trim(), { ...from, features: from.features.slice(), sig: null });
-    await saveLayoutAs(name.trim());
+    if (from && name !== current) writeLayoutAutoRecord(name, { ...from, features: from.features.slice(), sig: null });
+    await saveLayoutAs(name);
     reload();
   };
 
   const rename = async (old: string) => {
-    const name = await askText({ title: `Rename "${old}"`, label: 'New name', initial: old, okLabel: 'Rename', validate: validName });
+    const taken = await takenLayoutNames(old);
+    const name = await askText({ title: `Rename "${old}"`, label: 'New name', initial: old, okLabel: 'Rename', validate: (v) => layoutNameProblem(v, taken) });
     if (!name || name.trim() === old) return;
     try {
       await renameLayout(old, name.trim());
       notify(`Renamed to "${name.trim()}".`, 'ok');
     } catch (e) {
-      notifyError('Rename failed', e);
+      notifyError('Rename failed', ipcErrorText(e));
     }
     reload();
   };
@@ -75,8 +96,12 @@ function LayoutsCard() {
   const remove = async (name: string) => {
     const ok = await askConfirm({ title: `Delete the layout "${name}"?`, message: 'The file is deleted and cannot be brought back.', okLabel: 'Delete', danger: true });
     if (!ok) return;
-    await deleteLayout(name);
-    notify(`Deleted "${name}".`, 'ok');
+    try {
+      await deleteLayout(name);
+      notify(`Deleted "${name}".`, 'ok');
+    } catch (e) {
+      notifyError(`Could not delete "${name}"`, ipcErrorText(e));
+    }
     reload();
   };
 
@@ -97,17 +122,25 @@ function LayoutsCard() {
       if (!f) return;
       const layout = validateLayout(parseLayoutJson(f.text));
       const base = baseName(f.name).replace(/\.json$/i, '');
-      const name = await askText({ title: 'Add a layout from a file', label: 'Save it as', initial: base, okLabel: 'Add layout', validate: validName });
+      const typed = await askText({
+        title: 'Add a layout from a file',
+        label: 'Save it as',
+        initial: base,
+        okLabel: 'Add layout',
+        // The next change on the dashboard would write over a file stored under the open layout's name.
+        validate: (v) => layoutNameProblem(v) ?? (v.trim().toLowerCase() === current.toLowerCase() ? 'The layout in use has this name. Choose another one.' : null),
+      });
+      const name = typed && (await nameToSave(typed));
       if (!name) return;
-      await storeLayout(name.trim(), layout);
+      await storeLayout(name, layout);
       // From a file: the setup prompts wait until it is edited (as it shows once opened: fitLayout, like switchLayout).
-      noteLayoutFrom('file', { name: name.trim(), layout: fitLayout(layout).layout });
+      noteLayoutFrom('file', { name, layout: fitLayout(layout).layout });
       reload();
-      if (await askConfirm({ title: `Use "${name.trim()}" now?`, message: 'The dashboard switches to the layout you just added.', okLabel: 'Use it' })) {
-        if (await switchLayout(name.trim())) noteLayoutFrom('file');
+      if (await askConfirm({ title: `Use "${name}" now?`, message: 'The dashboard switches to the layout you just added.', okLabel: 'Use it' })) {
+        if (await switchLayout(name)) noteLayoutFrom('file');
       }
     } catch (e) {
-      notifyError('Could not add the layout', e);
+      notifyError('Could not add the layout', ipcErrorText(e));
     }
   };
 
