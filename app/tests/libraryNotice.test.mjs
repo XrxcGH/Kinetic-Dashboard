@@ -136,8 +136,8 @@ test('no notice for a new library, a simulator, a robot without the laptop gamep
 test('after an app update there is one library message, not two', async () => {
   await start({ project: 'C:\\robot', lib: { bundled: '1.9.17', project: '1.9.13' }, whatsNew: { version: '1.9.17', from: '1.9.13', notes: '', url: '' } });
   M.flushSync(() => M.useUpdate.setState({ status: { supported: true, currentVersion: '1.9.17', state: { kind: 'idle' }, whatsNew: updated } }));
-  await wait(100);
   const library = () => texts().filter((x) => /library/i.test(x));
+  for (let i = 0; i < 100 && !library().length; i++) await wait(50); // it reads the project first
   assert.match(library().join('|'), /^Warning: Robot libraryYour project has Kinetic 1\.9\.13; this app ships 1\.9\.17\.[^|]*$/);
   await connect(hello('1.9.13'));
   await wait(260);
