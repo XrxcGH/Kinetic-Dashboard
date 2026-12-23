@@ -1,6 +1,7 @@
 // Help: the app's markdown docs and the project's docs, rendered with marked.  Relative links open in place
 // (resolved against the doc's own folder), external links open in the browser, images load from disk.
-// navigate('docs', { path: '<absolute .md>', hash: 'heading-slug' }) opens any markdown file.
+// navigate('docs', { path: '<absolute .md>', hash: 'heading-slug' }) opens any markdown file; { home: true } (F1) opens
+// the index of Kinetic's own docs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
@@ -28,6 +29,12 @@ async function loadDocs(dir: string, group: DocEntry['group'], recursive: boolea
     }),
   );
   return out;
+}
+
+/** The doc Help opens on its own: the index with `home` (F1), else the last one open, else the index. */
+export function startDoc(home: boolean, last: string | null, appDocs: DocEntry[], exampleDocs: DocEntry[], projDocs: DocEntry[]): DocEntry | undefined {
+  const again = !home && last ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, last)) : undefined;
+  return again ?? appDocs[0] ?? projDocs[0];
 }
 
 export default function DocsPage() {
@@ -137,23 +144,27 @@ function DocsDesktop() {
     [],
   );
 
-  // Navigation params win; else the last doc; else the README.
+  // Navigation params win; else the last doc; else the README.  F1 opens the README each time it is pressed, and only
+  // then (homeDone: the project's docs arriving later must not take the user back to it).
+  const homeDone = useRef<unknown>(null);
   useEffect(() => {
     const p = typeof params.path === 'string' ? params.path : null;
     if (p) {
       void open(p, typeof params.hash === 'string' ? params.hash : undefined);
       return;
     }
-    if (current || !loaded) return;
+    const home = params.home === true;
+    if (!loaded || (home ? homeDone.current === params : current)) return;
     let last: string | null = null;
     try {
       last = localStorage.getItem(LAST_DOC_KEY);
     } catch {
       /* ignore */
     }
-    const all = [...appDocs, ...exampleDocs, ...projDocs];
-    const target = (last && all.find((d) => sameFile(d.path, last!))) || appDocs[0] || projDocs[0];
-    if (target) void open(target.path, undefined, false);
+    const target = startDoc(home, last, appDocs, exampleDocs, projDocs);
+    if (!target) return;
+    if (home) homeDone.current = params;
+    void open(target.path, undefined, home);
   }, [params, loaded, projDocs.length]);
 
   const rendered = useMemo(() => (current ? renderMarkdown(current.text, current.path) : null), [current]);

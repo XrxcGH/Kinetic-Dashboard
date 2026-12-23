@@ -1,5 +1,5 @@
 // Settings > Shortcuts: the keyboard shortcuts.  "Everywhere" lists the title bar and app-wide keys (TITLEBAR-SPEC section
-// 10); SHORTCUTS (dashboard/dialogs.tsx) stays the Dashboard list, so the card's "On the Dashboard, unless noted." holds.
+// 10), "Dashboard" is SHORTCUTS (dashboard/dialogs.tsx), and "Other pages" the keys of single pages.
 // Keys are written the Windows way and shown in the macOS form on a Mac (shortcutLabel in lib/platform.ts), where
 // Option never opens the menus (it types accented letters) and Control+Command+F is full screen.
 import { SHORTCUTS } from '../../dashboard/dialogs';
@@ -13,7 +13,7 @@ interface ShortcutRow {
 }
 
 /**
- * App-wide keys, before the Dashboard rows.  Only a bare F10 opens the menus: Shift+F10 stays the context-menu key
+ * App-wide keys, shown first.  Only a bare F10 opens the menus: Shift+F10 stays the context-menu key
  * (TabBar, TopicTree, WidgetFrame, and the Auto Builder).
  */
 const EVERYWHERE: ShortcutRow[] = [
@@ -27,7 +27,7 @@ const EVERYWHERE: ShortcutRow[] = [
         { keys: 'Alt+R', what: 'Open the Robot menu' },
         { keys: 'Alt+H', what: 'Open the Help menu' },
       ]),
-  { keys: 'Esc', what: 'Close a menu' },
+  { keys: 'Esc', what: 'Stop a running OpMode, and close a menu' },
   { keys: 'Ctrl+,', what: 'Open Settings' },
   { keys: 'F1', what: 'Open Help' },
   { keys: IS_MAC ? '⌃⌘F' : 'F11', what: 'Turn full screen on or off (desktop app)' },
@@ -36,9 +36,8 @@ const EVERYWHERE: ShortcutRow[] = [
   { keys: 'Ctrl+0', what: 'Set the UI scale back to 100%' },
 ];
 
-/** The Dashboard list, plus two keys of other pages (noted in their text). */
-const DASHBOARD: ShortcutRow[] = [
-  ...SHORTCUTS,
+/** Keys that work on one page each (named in their text). */
+const OTHER_PAGES: ShortcutRow[] = [
   { keys: 'Space', what: 'Play or pause a replay' },
   { keys: 'Ctrl+F', what: 'Search on the Tunables page' },
 ];
@@ -79,8 +78,8 @@ function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
 export function ShortcutsTab() {
   return (
     <div className="settings-cards">
-      <Card id="shortcuts" title="Keyboard shortcuts" sub="On the Dashboard, unless noted." icon={IC.keyboard} wide>
-        <div className="table-box settings-table-box">
+      <Card id="shortcuts" title="Keyboard shortcuts" sub="Grouped by where they work." icon={IC.keyboard} wide>
+        <div className="table-box">
           <table className="table settings-table">
             <thead>
               <tr>
@@ -89,7 +88,8 @@ export function ShortcutsTab() {
               </tr>
             </thead>
             <Group title="Everywhere" rows={EVERYWHERE} />
-            <Group title="Dashboard" rows={DASHBOARD} />
+            <Group title="Dashboard" rows={SHORTCUTS} />
+            <Group title="Other pages" rows={OTHER_PAGES} />
           </table>
         </div>
       </Card>

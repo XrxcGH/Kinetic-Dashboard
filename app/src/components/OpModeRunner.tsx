@@ -1,11 +1,14 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
-// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
+// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  The STOP at
+// the end of that period is the app-wide auto-stop (robot/autoStop.ts); "Send STOP when the time reaches 0" is a second
+// view of its one setting (autoStopAuto), and the runner sends its own period STOP only for a "Start in 5 s" run.  Also a
 // one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
 // queues when it ends), the runner says "Then TeleOp: <name>" (INTEROP-SPEC §6.4).
 //
 // One person (SOLO-TESTING-SPEC §4.9): where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
 // "Start in 5 s" under More sends START after a countdown (useCountdown: ticks, and any key, a click, blur, a hidden
-// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on, and the
+// window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on (the runner
+// sends it, with its retries and message, and holds claimAutoStop() so the app-wide auto-stop stays out of it), and the
 // run view (RunOverlay, legend "opmode") stays open: any key, a click, blur, a hidden window, leaving the page, or
 // unmount sends OpMode STOP (again on every later input while STOP is not confirmed).  Like a test card's first start, it
 // asks for the Practice stop drill once per app session, and it is off while "Require holding the button" is on.  A lost
@@ -17,7 +20,11 @@ import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
+import { useAutoStopAuto } from '../lib/appSettings';
+import { claimAutoStop, isCurrentOpModeState } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
+import { opModeButtonTitles } from '../robot/opMode';
+import { useCompetitionOffKind } from './notConnected';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
 import { Callout } from './pageKit';
@@ -128,9 +135,12 @@ export function timedStartOffered(countdownSec: number | null | undefined): bool
   return typeof countdownSec === 'number' && Number.isFinite(countdownSec) && countdownSec > 0;
 }
 
-/** The STOP at 0 applies: the checkbox, or always for a run started with "Start in 5 s". */
-export function effectiveStopAtZero(stopAtZero: boolean, timedRun: boolean): boolean {
-  return stopAtZero || timedRun;
+/**
+ * The runner sends its own STOP at 0 only for a run started with "Start in 5 s".  Every other Autonomous is stopped by
+ * the app-wide auto-stop (robot/autoStop.ts), on every page, so there is one STOP per run.
+ */
+export function effectiveStopAtZero(timedRun: boolean): boolean {
+  return timedRun;
 }
 
 /** Why a stop input ends a timed OpMode run: every input stops it (any key, a click, blur, hidden, leave, the pad). */
@@ -193,8 +203,11 @@ export function OpModeRunner({
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const [selected, setSelected] = usePersistentState<string>(storageKey, '');
-  const [stopAtZero, setStopAtZero] = usePersistentState<boolean>(storageKey + '.stopAtZero', true);
+  // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
+  const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
   const { busy, act } = useOpModeActions();
   const list = useMemo(() => opModes.filter((o) => !flavor || o.flavor === flavor), [opModes, flavor]);
   const groups = useMemo(() => opModeGroups(list), [list]);
@@ -215,7 +228,12 @@ export function OpModeRunner({
   const timedRef = useRef<TimedRun | null>(null);
   timedRef.current = timed;
   const timedLive = !!timed && (timed.phase === 'starting' || timed.phase === 'running');
-  const stopNow = effectiveStopAtZero(stopAtZero, timedLive);
+  const stopNow = effectiveStopAtZero(timedLive);
+  /** The lost link left a timed run without its STOP: it is still owed when the robot reconnects (pendingStop below). */
+  const [stopOwed, setStopOwed] = useState(false);
+  // While a timed run is live, or owes a STOP, it owns that STOP: the app-wide auto-stop holds off.
+  const ownsStop = timedLive || stopOwed;
+  useEffect(() => (ownsStop ? claimAutoStop() : undefined), [ownsStop]);
   const lastKey = useRef<string | null>(null);
   const runSettings = useRunSettings();
   const practiced = useRunSession((s) => s.practicedThisSession);
@@ -322,6 +340,7 @@ export function OpModeRunner({
       // the store clears the OpMode state on a disconnect: the OpMode may still run, and the STOP may not have arrived
       pendingStop.current = t.name;
       endTimed('fault', OPMODE_CONNECTION_LOST);
+      setStopOwed(true);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
       const next: TimedRun = { ...t, phase: 'running' };
       timedRef.current = next;
@@ -340,8 +359,9 @@ export function OpModeRunner({
   // Reconnected after a timed run lost the connection: if that OpMode still runs, send STOP.
   useEffect(() => {
     const name = pendingStop.current;
-    if (!name || !connected || !state) return;
+    if (!name || !connected || !state || !isCurrentOpModeState(state)) return;
     pendingStop.current = null;
+    setStopOwed(false);
     if (state.name === name && state.state === 'RUNNING') {
       void act('stop');
       notify(`Reconnected while ${name} was still running: STOP sent.`, 'info');
@@ -461,6 +481,14 @@ export function OpModeRunner({
   const transitionId = useId();
   const selTransition = autoTransitionOf(selInfo);
   const initSel = active?.state === 'INIT' && active.name === sel;
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: active?.state ?? 'STOPPED',
+    selected: sel || null,
+    inInit: initSel ? sel : null,
+  });
 
   const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
 
@@ -517,13 +545,13 @@ export function OpModeRunner({
       <div className="sp-runner-step">
         <span className="sp-step-num">Step 2 · INIT, then START</span>
         <div className="sp-steps" role="group" aria-label="OpMode controls">
-          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={sel ? `Initialize ${sel}` : 'Choose an OpMode first'}>
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={initSel ? `Start ${sel}` : 'INIT an OpMode first'}>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
-          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active || !!busy} onClick={() => act('stop')} title="Stop the OpMode now">
+          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
@@ -531,8 +559,8 @@ export function OpModeRunner({
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
       {countdownSec != null && (
-        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP when the ${countdownSec} s autonomous period ends`}>
-          <input type="checkbox" checked={stopNow} disabled={timedLive} onChange={(e) => setStopAtZero(e.target.checked)} /> Send STOP when the time reaches 0
+        <label className="checkbox hint" title={timedLive ? 'Always on for a run started with Start in 5 s' : `Send STOP to an Autonomous OpMode when the ${countdownSec} s period ends, on every page`}>
+          <input type="checkbox" checked={timedLive || autoStopOn} disabled={timedLive} onChange={(e) => setAutoStopOn(e.target.checked)} /> Send STOP when the time reaches 0
         </label>
       )}
       {lastEnd && !timed && (
@@ -558,7 +586,7 @@ export function OpModeRunner({
                   disabled={!initSel || !connected || !!busy || !!timed || !practiced}
                   onKeyDown={(e) => (lastKey.current = e.key)}
                   onClick={(e) => startTimed(sel, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-                  title={!practiced ? 'Practice stopping once first' : initSel ? `Start ${sel} after a ${TIMED_START_S} second countdown` : 'INIT an OpMode first'}
+                  title={!practiced ? 'Practice stopping once first' : initSel && connected ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
                 >
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>
@@ -608,10 +636,21 @@ export function OpModeRunner({
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
   const state = useRobot((s) => s.opModeState);
+  const connected = useRobot((s) => s.status === 'connected');
+  const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
+  const titles = opModeButtonTitles({
+    connected,
+    competition,
+    controlOn,
+    state: mine && state ? state.state : 'STOPPED',
+    selected: name,
+    inInit: mine ? name : null,
+  });
   return (
     <div className="sp-strip" style={{ gap: 8 }} role="group" aria-label={`Run ${name}`}>
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
@@ -619,13 +658,13 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       </span>
       {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={`Initialize ${name}`}>
+        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
         </button>
-        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

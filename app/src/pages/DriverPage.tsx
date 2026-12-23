@@ -1,21 +1,25 @@
 // Drive Station: the laptop version of the REV Driver Station screen.
 // Staged flow: 1 choose an OpMode (TeleOp / Autonomous, groups, search, recently used) -> 2 INIT -> 3 START, with STOP
-// always available (Esc = STOP anywhere on this page).  Shows the run state with elapsed time and an optional
-// Autonomous auto-stop at the end of the season's AUTO period (lib/season.ts), a large telemetry mirror, and the
-// virtual gamepad (on-screen controller, keyboard, or a controller plugged into the laptop).
+// always available (Esc = STOP on every page: robot/autoStop.ts, which flashes this page's STOP button).  Shows the run
+// state with elapsed time and the countdown of the app-wide Autonomous auto-stop at the end of the season's AUTO period
+// (lib/season.ts; its switch is the app setting autoStopAuto), a large telemetry mirror, and the virtual gamepad
+// (on-screen controller, keyboard, or a controller plugged into the laptop).
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
-import { notify, notifyError } from '../components/toast';
+import { notifyError } from '../components/toast';
 import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
 import { sendStop } from '../robot/stopOpMode';
+import { ESC_STOP_EVENT } from '../robot/autoStop';
+import { useAutoStopAuto } from '../lib/appSettings';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type CompetitionOff } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
+import { opModeButtonTitles } from '../robot/opMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
@@ -52,16 +56,11 @@ const Icon = (p: LineIconProps) => <LineIcon className="ds-ic" {...p} />;
 export default function DriverPage() {
   const [stopPing, setStopPing] = useState(0);
 
-  // Esc = STOP, anywhere on this page (even while typing in the search box).
+  // Esc = STOP is app-wide (robot/autoStop.ts, registered by App.tsx); here it only flashes the STOP button.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.repeat) return;
-      setStopPing((n) => n + 1);
-      void sendStop();
-    };
-    // Capture phase, so it runs even when a dialog handles Esc itself.
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    const onPing = () => setStopPing((n) => n + 1);
+    window.addEventListener(ESC_STOP_EVENT, onPing);
+    return () => window.removeEventListener(ESC_STOP_EVENT, onPing);
   }, []);
 
   return (
@@ -71,7 +70,7 @@ export default function DriverPage() {
         <span className="page-sub">Choose an OpMode, INIT it, then start and stop it from the laptop.</span>
         <div className="toolbar">
           <span className="ds-esc-hint">
-            <span className="kbd">Esc</span> stops the OpMode
+            <span className="kbd">Esc</span> stops the OpMode on every page
           </span>
         </div>
       </div>
@@ -126,6 +125,14 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const selectedInfo = opModes.find((o) => o.name === selected);
   const canInit = connected && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
   const canStart = connected && controlOn !== false && state === 'INIT';
+  const titles = opModeButtonTitles({
+    connected,
+    competition: !!competition,
+    controlOn,
+    state,
+    selected: selectedInfo?.name ?? null,
+    inInit: active,
+  });
 
   const why = !connected
     ? competition === 'local'
@@ -258,11 +265,11 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
           <div className="ds-actions">
             <button
-              className={`btn ds-btn ds-btn-init ${state === 'INIT' ? 'warn' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
+              className={`btn ds-btn ds-btn-init ${state === 'INIT' ? '' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
               disabled={!canInit}
               aria-busy={busy === 'init'}
               onClick={() => doInit()}
-              title={selected ? `Initialize ${selected}` : 'Choose an OpMode first'}
+              title={titles.init}
             >
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
@@ -273,7 +280,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
               disabled={!canStart}
               aria-busy={busy === 'start'}
               onClick={doStart}
-              title={canStart ? `Start ${active ?? selected}` : 'INIT an OpMode first'}
+              title={titles.start}
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
@@ -324,8 +331,8 @@ const RunStatus = memo(function RunStatus({
   const [, setTick] = useState(0);
   const { autoS } = useSeasonTiming();
   const autoMs = autoS * 1000;
-  const [autoStop, setAutoStopState] = useState(() => readLS('kinetic.driver.autoStop') !== '0');
-  const stoppedFor = useRef<number | null>(null);
+  // The app-wide auto-stop's setting (robot/autoStop.ts sends the STOP on every page); this card shows its countdown.
+  const [autoStop, setAutoStop] = useAutoStopAuto();
 
   const active = activeOpModeName(opState);
   const state = opState?.state ?? 'STOPPED';
@@ -348,20 +355,6 @@ const RunStatus = memo(function RunStatus({
   const elapsed = startLocal == null ? 0 : performance.now() - startLocal;
   const countdown = isAuto && state === 'RUNNING' && autoStop && autoS > 0;
   const remaining = Math.max(0, autoMs - elapsed);
-
-  // Autonomous auto-stop at the end of the AUTO period (once per run).
-  useEffect(() => {
-    if (!countdown || !opState || remaining > 0) return;
-    if (stoppedFor.current === opState.ts) return;
-    stoppedFor.current = opState.ts;
-    notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
-    void sendStop();
-  });
-
-  const setAutoStop = (on: boolean) => {
-    setAutoStopState(on);
-    writeLS('kinetic.driver.autoStop', on ? '1' : '0');
-  };
 
   const pill = !connected
     ? competition
@@ -395,7 +388,7 @@ const RunStatus = memo(function RunStatus({
         <div className="ds-status-right">
           <div className="label">{clockLabel}</div>
           <div className={`ds-clock num-big ${low ? 'low' : ''} ${connected && state !== 'STOPPED' ? 'live' : ''}`}>
-            {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '–:––'}
+            {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '0:00'}
           </div>
         </div>
       </div>
@@ -405,8 +398,8 @@ const RunStatus = memo(function RunStatus({
         </div>
       )}
       <div className="ds-autostop">
-        <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} title="Works while this page is open" />
-        <span className="hint">While this page is open.</span>
+        <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} />
+        <span className="hint">On every page, except during a practice match.</span>
       </div>
     </div>
   );

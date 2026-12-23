@@ -62,14 +62,15 @@ const at = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h }
 const bindTopic = (bind: SlotRoleBind['bind']): SlotRoleBind[] => [{ key: 'topic', bind }];
 
 /**
- * The Battery card: the volts with a Good, Low, or Replace word over a 4-13 V bar that turns amber and then red as the
- * battery runs down, and the last 5 minutes as a trend when the card is tall enough (graphs.tsx BATTERY_TREND_MIN_H).
+ * The Battery card: the volts with a Good, Low, or Replace word over a bar on the widget's own scale that turns amber
+ * and then red as the battery runs down, and the last 5 minutes as a trend when the card is tall enough (graphs.tsx
+ * BATTERY_TREND_MIN_H).
  */
 const batteryBar = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'battery',
   title: 'Battery',
-  config: { topic: '', min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN_V, errBelow: BATTERY_LOW_V },
+  config: { topic: '', units: 'V', precision: 2, warnBelow: BATTERY_WARN_V, errBelow: BATTERY_LOW_V },
   roles: bindTopic('battery'),
   ...r,
 });
@@ -213,7 +214,7 @@ export const AUTO_TAB: TabDef = {
   columns: [
     {
       id: 'Field',
-      slots: [fieldCard('auto.field', at(0, 0, 10, 11)), { slot: 'auto.timer', type: 'match-timer', title: 'Match time', ...at(0, 11, 10, 2) }],
+      slots: [fieldCard('auto.field', at(0, 0, 10, 11)), { slot: 'auto.timer', type: 'match-timer', title: 'Match time', config: { period: 'auto' }, ...at(0, 11, 10, 2) }],
     },
     {
       id: 'Details',
@@ -241,7 +242,7 @@ export const TELEOP_TAB: TabDef = {
   columns: [
     {
       id: 'Field',
-      slots: [fieldCard('teleop.field', at(0, 0, 10, 11)), { slot: 'teleop.timer', type: 'match-timer', title: 'Match time', ...at(0, 11, 10, 2) }],
+      slots: [fieldCard('teleop.field', at(0, 0, 10, 11)), { slot: 'teleop.timer', type: 'match-timer', title: 'Match time', config: { period: 'teleop' }, ...at(0, 11, 10, 2) }],
     },
     {
       id: 'Details',

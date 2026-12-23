@@ -43,6 +43,7 @@ import { getRunSettings, practicedThisSession, useRunSession, useRunSettings } f
 import { playCue } from '../../tuning/runCues';
 import { PracticeStop } from '../../tuning/PracticeStop';
 import { autoPeriodOver, periodOverText, timedAutoState } from './timedAutoStart';
+import { claimAutoStop, isCurrentOpModeState } from '../../robot/autoStop';
 
 type Phase = 'counting' | 'starting' | 'running' | 'ended';
 
@@ -124,6 +125,10 @@ export function TimedAutoHost() {
     if (t) setTimed({ ...t, ...p });
   };
   const timedLive = liveRun(timed);
+  /** The lost link left the run without its STOP: it is still owed when the robot reconnects (pendingStop below). */
+  const [stopOwed, setStopOwed] = useState(false);
+  const ownsStop = timedLive || stopOwed;
+  useEffect(() => (ownsStop ? claimAutoStop() : undefined), [ownsStop]); // this run owns its STOP (robot/autoStop.ts)
   const elapsed = useStateElapsed(timedLive);
   const stopInFlight = useRef(false);
   const periodSent = useRef(false);
@@ -178,6 +183,7 @@ export function TimedAutoHost() {
     if (liveRun(t) && !connected) {
       pendingStop.current = t.name;
       endTimed('fault', OPMODE_CONNECTION_LOST);
+      setStopOwed(true);
     } else if (t.phase === 'starting' && running && active?.name === t.name) {
       patch({ phase: 'running' });
     } else if (t.phase === 'starting' && !active) {
@@ -218,8 +224,9 @@ export function TimedAutoHost() {
   // Reconnected after the connection was lost mid-run: STOP if that OpMode still runs.
   useEffect(() => {
     const name = pendingStop.current;
-    if (!name || !connected || !state) return;
+    if (!name || !connected || !state || !isCurrentOpModeState(state)) return;
     pendingStop.current = null;
+    setStopOwed(false);
     if (state.name === name && state.state === 'RUNNING') void act('stop');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, state]);

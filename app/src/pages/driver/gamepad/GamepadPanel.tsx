@@ -443,14 +443,14 @@ export function GamepadPanel() {
           </div>
 
           <div className="ds-pad-field">
-            <div className="label">On the robot</div>
+            <div className="label">Laptop input</div>
             <div className="ds-pad-slots">
               {([1, 2] as const).map((n) => {
                 const inj = n === 1 ? gpStatus?.slot1.injecting : gpStatus?.slot2.injecting;
                 return (
                   <span key={n} className={`ds-pad-slot ${inj ? 'on' : ''}`}>
                     <span className={`dot ${inj ? 'ok' : 'off'}`} />
-                    <strong>gamepad{n}</strong> {inj ? 'Virtual' : 'Idle'}
+                    <strong>gamepad{n}</strong> {inj ? 'Sending' : 'Off'}
                   </span>
                 );
               })}

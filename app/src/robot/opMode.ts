@@ -25,3 +25,50 @@ export function opModeKind(state: OpModeStateMsg | null | undefined, opModes: re
   if (flavor === 'TELEOP') return 'teleop';
   return /auto/i.test(name) ? 'auto' : 'teleop';
 }
+
+export interface OpModeButtonInput {
+  connected: boolean;
+  /** Competition mode keeps Kinetic off the robot (the app's setting, or the robot's own). */
+  competition: boolean;
+  /** The robot's features.opmodeControl; only false turns the buttons off. */
+  controlOn?: boolean;
+  state: OpModeStateMsg['state'];
+  /** The chosen OpMode, when the robot has it. */
+  selected: string | null;
+  /** The OpMode START would start: the one in INIT (null: none, or INIT is for another one than this card's). */
+  inInit: string | null;
+  /** INIT is off while an OpMode is in INIT (the dashboard card). */
+  initOnce?: boolean;
+}
+
+/** The tooltips of INIT and START: what the button does, or why it is off. */
+export function opModeButtonTitles(i: OpModeButtonInput): { init: string; start: string } {
+  const off = !i.connected
+    ? i.competition
+      ? 'Competition mode is on'
+      : 'Connect to the robot first'
+    : i.controlOn === false
+      ? 'OpMode control is turned off on this robot'
+      : i.state === 'RUNNING'
+        ? 'Already running: press STOP first'
+        : null;
+  if (off) return { init: off, start: off };
+  const choose = 'Choose an OpMode first';
+  return {
+    init: i.initOnce && i.state === 'INIT' ? 'Already initialized: press START or STOP' : i.selected ? `Initialize ${i.selected}` : choose,
+    start: i.state === 'INIT' && i.inInit ? `Start ${i.inInit}` : i.selected ? 'Press INIT first' : choose,
+  };
+}
+
+/**
+ * The seconds a match timer counts from: the period of the OpMode in INIT or RUNNING, else the card's own period, else
+ * null (nothing runs and the card has no period, so there is no time to show).
+ */
+export function matchTimerTotal(
+  active: 'auto' | 'teleop' | null,
+  period: 'auto' | 'teleop' | undefined,
+  seconds: { auto: number; teleop: number },
+): number | null {
+  const p = active ?? period;
+  return p === 'auto' || p === 'teleop' ? Math.max(0, seconds[p]) : null;
+}
