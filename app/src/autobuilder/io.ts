@@ -54,7 +54,7 @@ import {
   type ImportSource,
 } from './interop/index';
 import { askSend } from './SendDialog';
-import { capitalsProblem, capped, nameOf, reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
+import { addsProject, capitalsProblem, capped, nameOf, reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
 import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sameButCapitals, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
@@ -466,12 +466,18 @@ function dirtyKeys(): HistoryKey[] {
 
 async function writeKeys(backend: Backend, keys: HistoryKey[]): Promise<number> {
   let n = 0;
-  for (const key of keys) {
-    const text = textOf(key);
-    if (text === null) continue;
-    const hash = await backend.write(relOf(key), text);
-    st().markSaved(key, text, hash);
-    n++;
+  try {
+    for (const key of keys) {
+      const text = textOf(key);
+      if (text === null) continue;
+      const hash = await backend.write(relOf(key), text);
+      st().markSaved(key, text, hash);
+      n++;
+    }
+  } finally {
+    // The saved copies are new ones: compare them with what the robot last listed.
+    const robot = st().robotFiles;
+    if (robot) markFromList(robot);
   }
   return n;
 }
@@ -568,20 +574,55 @@ function markAllRobotSame() {
   st().setRobotSyncMany(map);
 }
 
+/** This connection to a robot, '' when there is none: what a robot said counts only until this changes. */
+export const robotLinkKey = (r = useRobot.getState()): string => (r.status === 'connected' && r.source === 'live' ? `${r.host}:${r.port} ${r.connectedSince}` : '');
+
+/** Nothing is known about the robot's copies any more. */
+function forgetRobotFiles() {
+  const map: Partial<Record<HistoryKey, RobotSync>> = { project: 'unknown' };
+  for (const k of Object.keys(st().files) as FileKey[]) map[k] = 'unknown';
+  st().setRobotSyncMany(map);
+  st().setRobotFiles(null);
+}
+useRobot.subscribe((r, prev) => {
+  if (robotLinkKey(r) !== robotLinkKey(prev)) forgetRobotFiles();
+});
+
+let listRun = 0;
+/** Lists the robot's files and updates the marks from that list; without an answer, no mark stays. */
+async function listAndMark(): Promise<RobotAutoList> {
+  const run = ++listRun;
+  const link = robotLinkKey();
+  // An answer from an earlier connection, or one that a newer list has overtaken, says nothing about the robot now.
+  const current = () => run === listRun && link === robotLinkKey();
+  try {
+    const list = await robotList();
+    if (current()) {
+      st().setRobotFiles(list);
+      markFromList(list);
+    }
+    return list;
+  } catch (e) {
+    if (current()) forgetRobotFiles();
+    throw e;
+  }
+}
+
 /** Lists the robot's files and compares them with the saved local copies (conflicts, robot-only files). */
 export async function refreshRobot(opts: { quiet?: boolean } = {}): Promise<RobotAutoList | null> {
-  let list: RobotAutoList;
   try {
-    list = await robotList();
+    return await listAndMark();
   } catch (e) {
     if (!opts.quiet) notify(`Could not list the robot's autos: ${errText(e)}`, 'err');
     return null;
   }
+}
+
+function markFromList(list: RobotAutoList) {
   const s = st();
-  st().setRobotFiles(list);
   if (s.location.kind === 'robot') {
     markAllRobotSame();
-    return list;
+    return;
   }
   const keys: HistoryKey[] = ['project', ...(Object.keys(s.files) as FileKey[])];
   const robotHash = new Map(list.files.map((f) => [f.path, f.hash]));
@@ -599,7 +640,6 @@ export async function refreshRobot(opts: { quiet?: boolean } = {}): Promise<Robo
   const map: Partial<Record<HistoryKey, RobotSync>> = {};
   for (const k of keys) map[k] = sync[relOf(k)] ?? 'unknown';
   st().setRobotSyncMany(map);
-  return list;
 }
 
 /** Robot files that have no local file (shown in the browser with a "Get" action). */
@@ -710,13 +750,14 @@ async function checkRobot(
   kind: WriteKind,
   answered: string | null,
 ): Promise<{ review: SendReview | null; stamp: string; files: RobotAutoFile[]; problem?: string }> {
-  const { files } = await robotList();
+  const { files } = await listAndMark();
   const problem = capitalsProblem(sending.map((f) => f.rel), files);
   if (problem) return { review: null, stamp: '', files, problem };
   const stamp = JSON.stringify([robotAddress(), files.map((f) => [f.path, f.hash])]);
   if (stamp === answered) return { review: null, stamp, files };
+  const newProject = addsProject(sending, files.map((f) => f.path));
   // Every file is as it was opened here: the save holds only the user's own edits.
-  if (kind === 'save-opened' && files.every((f) => seenVersions.has(versionKey(f.path, f.hash)))) return { review: null, stamp, files };
+  if (kind === 'save-opened' && !newProject && files.every((f) => seenVersions.has(versionKey(f.path, f.hash)))) return { review: null, stamp, files };
   const hashes = new Map(files.map((f) => [f.path, f.hash]));
   const robotTexts: Record<string, string> = {};
   // A handful at a time, as in openLocation.
@@ -725,7 +766,7 @@ async function checkRobot(
       await Promise.all(rels.slice(i, i + 6).map(async (rel) => void (robotTexts[rel] = await (await robotFetch(rel)).text())));
   };
   await read(sending.filter((f) => hashes.has(f.rel) && hashes.get(f.rel) !== autoFileHash(f.text)).map((f) => f.rel));
-  if (Object.entries(robotTexts).every(([rel, text]) => sameMeaning(rel, text, sending.find((f) => f.rel === rel)!.text))) return { review: null, stamp, files };
+  if (!newProject && Object.entries(robotTexts).every(([rel, text]) => sameMeaning(rel, text, sending.find((f) => f.rel === rel)!.text))) return { review: null, stamp, files };
   // Something changes: which autos it reaches depends on the robot's other files.
   const sent = new Set(sending.map((f) => f.rel));
   await read([...hashes.keys()].filter((rel) => !sent.has(rel)));
