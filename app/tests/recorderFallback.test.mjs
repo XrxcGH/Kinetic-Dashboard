@@ -16,22 +16,26 @@ const downloads = (globalThis.__downloads = []);
 const rec = {};
 let tmp;
 let M;
+let out;
+const listeners = [];
+/** Recordings whose camera video files were closed. */
+const closed = [];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-rec-'));
-  const out = path.join(tmp, 'bundle.cjs');
+  out = path.join(tmp, 'bundle.cjs');
   const g = globalThis;
   const ls = new Map();
   g.window = g;
   g.localStorage = { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => void ls.set(k, String(v)), removeItem: (k) => void ls.delete(k) };
   g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  g.addEventListener = () => {};
+  g.addEventListener = (type, cb) => void listeners.push([type, cb]);
   g.removeEventListener = () => {};
   g.document ??= { addEventListener() {}, removeEventListener() {}, documentElement: { style: { setProperty() {} }, dataset: {} } };
   g.kineticNative = {
-    invoke: async (channel, ...args) => (channel.startsWith('recorder.') ? rec[channel.slice(9)](...args) : null),
+    invoke: async (channel, ...args) => (channel === 'recorderVideo.close' ? void closed.push(args[0]) : channel.startsWith('recorder.') ? rec[channel.slice(9)](...args) : null),
     on: () => () => {},
   };
   await build({
@@ -158,4 +162,42 @@ test('a recording that wrote every line is saved', async () => {
   await M.stopRecording();
   assert.equal(toasts.at(-1).title, 'Recording saved');
   assert.equal(downloads.length, 0);
+});
+
+test('a recording that a page left open is closed and reported when the page starts again', async () => {
+  rec.stop = async () => null;
+  await M.finishLeftRecording();
+  assert.equal(toasts.length, 0, 'an ordinary start says nothing');
+  const saves = M.useRecorder.getState().savedCount;
+  rec.stop = async () => ({ file: '/data/recordings/run.jsonl', bytes: 384117, lines: 900 });
+  await M.finishLeftRecording();
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].title, 'Recording ended early');
+  assert.match(toasts[0].text, /restarted.*run\.jsonl/);
+  assert.deepEqual(closed, ['/data/recordings/run.jsonl']);
+  assert.equal(M.useRecorder.getState().savedCount, saves + 1, 'the list of recordings refreshes');
+});
+
+test('in a browser, leaving the page asks first only while a recording runs', async () => {
+  const require = createRequire(import.meta.url);
+  const bridge = globalThis.kineticNative;
+  delete globalThis.kineticNative;
+  delete require.cache[require.resolve(out)];
+  listeners.length = 0;
+  try {
+    const B = require(out);
+    const leave = () => {
+      let asked = false;
+      for (const [type, cb] of listeners) if (type === 'beforeunload') cb({ preventDefault: () => (asked = true) });
+      return asked;
+    };
+    const asked = [leave()];
+    await B.startRecording('run');
+    asked.push(leave());
+    await B.stopRecording();
+    asked.push(leave());
+    assert.deepEqual(asked, [false, true, false]);
+  } finally {
+    globalThis.kineticNative = bridge;
+  }
 });

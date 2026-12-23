@@ -58,3 +58,45 @@ test("Restore rows: only when the rows differ from the code, after a question, a
   assert.equal(buttons(name).length, 0, 'a read-only table cannot be changed');
   await h.unmount();
 });
+
+test('Add row: the other columns follow the distance you type, and stay at the nearest row past the ends', async () => {
+  const { M } = D;
+  const table = [[24, 1000, 35.5, 0.25], [36, 1150, 40, 0.5], [48, 1300, 47, 0.75]];
+  const sent = [];
+  await M.act(async () =>
+    M.useRobot.setState({
+      status: 'connected',
+      tunableById: { [ID]: field({ value: table, defaultValue: table }) },
+      tune: async (_id, value) => {
+        sent.push(value);
+        return { ok: true };
+      },
+    }),
+  );
+  await M.act(async () => M.useShotDrafts.getState().reset(ID, table));
+  const h = await D.mount(M.createElement(M.ShotTableEditor, { config: { tunableId: null, showChart: false } }));
+  const distance = async (row, v) => {
+    const el = D.win.document.querySelector(`input[aria-label="Row ${row} distance (in)"]`);
+    await M.act(async () => {
+      Object.getOwnPropertyDescriptor(D.win.HTMLInputElement.prototype, 'value').set.call(el, String(v));
+      el.dispatchEvent(new D.win.Event('input', { bubbles: true }));
+      el.dispatchEvent(new D.win.FocusEvent('focusout', { bubbles: true }));
+      await D.flush();
+    });
+  };
+  for (const [d, out] of [[42, [43.5, 0.625]], [20, [35.5, 0.25]], [60, [47, 0.75]]]) {
+    await M.act(async () => M.useShotDrafts.getState().reset(ID, table));
+    await press(buttons('Add row')[0]);
+    await distance(4, d);
+    if (buttons('Sort by distance').length) await press(buttons('Sort by distance')[0]);
+    await press(buttons('Try (live)')[0]);
+    const value = sent.pop();
+    assert.deepEqual(value.find((r) => r[0] === d)?.slice(2), out, `at ${d} in`);
+    assert.deepEqual(value.filter((r) => r[0] !== d), table, 'the rows of the table keep their own values');
+  }
+  await M.act(async () => M.useShotDrafts.getState().reset(ID, table));
+  await distance(3, 50);
+  await press(buttons('Try (live)')[0]);
+  assert.deepEqual(sent.pop()[2], [50, 1300, 47, 0.75], 'a row of the table keeps its values at a new distance');
+  await h.unmount();
+});

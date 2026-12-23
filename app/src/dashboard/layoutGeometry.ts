@@ -195,6 +195,15 @@ export function fitScale(extents: { cols: number; rows: number }, view: { w: num
 }
 
 /**
+ * The height of the dashboard area as it is with no message open: `h` px plus the message lane's `lane` px.  Both are
+ * rounded, so while the lane slides their sum can differ by 1 px from `before`, which would redraw every card.
+ */
+export function heightWithoutLane(h: number, lane: number, before: number): number {
+  const sum = h + lane;
+  return lane > 0 && Math.abs(sum - before) <= 1 ? before : sum;
+}
+
+/**
  * Where the scaled layout starts: the spare room before it, in layout px (before the scale).  Centered across (the
  * spare width split evenly into two gutters) and top-aligned (the spare height stays under the layout), so every tab
  * starts at the top of the area.  The side the scale is bound by has (almost) no spare room.

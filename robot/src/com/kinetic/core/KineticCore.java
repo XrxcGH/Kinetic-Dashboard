@@ -48,7 +48,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.17";
+    public static final String VERSION = "1.9.18";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -274,14 +274,17 @@ public final class KineticCore {
     /** How many times the gamepad thread tries to zero a held slot after the server stopped (20 ms apart). */
     private static final int RELEASE_TRIES = 100;
 
+    /** A laptop gamepad that sent nothing for this long is released. */
+    private static final long GAMEPAD_TIMEOUT_MS = 500;
+
     private static final class Slot {
         final int n;
         /** Held around "read the slot, then apply", so a stopped server's thread and a new one never interleave. */
         final Object applyLock = new Object();
-        boolean enabled;
+        volatile boolean enabled; // volatile, like lastMs: laptopGamepadActive reads them without the lock
         boolean zeroPending;
         GamepadState state;
-        long lastMs;
+        volatile long lastMs;
 
         Slot(int n) {
             this.n = n;
@@ -2281,6 +2284,13 @@ public final class KineticCore {
         }
     }
 
+    /** See {@link com.kinetic.Kinetic#laptopGamepadActive}. A few volatile reads. */
+    public boolean laptopGamepadActive(int slot) {
+        if (off || !running || slot < 1 || slot > slots.length) return false;
+        Slot s = slots[slot - 1];
+        return s.enabled && monoMs() - s.lastMs <= GAMEPAD_TIMEOUT_MS;
+    }
+
     private void gamepadLoop(int gen) {
         try {
             while (running && gen == generation) {
@@ -2291,7 +2301,7 @@ public final class KineticCore {
                         boolean zero;
                         synchronized (s) {
                             if (s.enabled) {
-                                if (monoMs() - s.lastMs > 500) {
+                                if (monoMs() - s.lastMs > GAMEPAD_TIMEOUT_MS) {
                                     s.enabled = false;
                                     s.zeroPending = true;
                                     timedOut = true;

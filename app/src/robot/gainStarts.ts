@@ -10,20 +10,31 @@ import { create } from 'zustand';
 import type { TopicInfo } from '@shared/protocol';
 import { onRobotMessage, useRobot } from './store';
 
-export const useGainStarts = create<{ starts: Readonly<Record<string, number>> }>(() => ({ starts: {} }));
+export const useGainStarts = create<{
+  starts: Readonly<Record<string, number>>;
+  /** When (ms) a new connection last replaced the starts while a gain differed from its own: the page says so. */
+  retakenAt: number | null;
+}>(() => ({ starts: {}, retakenAt: null }));
 
-function forgetAll() {
-  if (Object.keys(useGainStarts.getState().starts).length) useGainStarts.setState({ starts: {} });
+type RobotState = ReturnType<typeof useRobot.getState>;
+
+/** `last` holds the topics and values of the connection that ended. */
+function forgetAll(last: RobotState) {
+  const { starts } = useGainStarts.getState();
+  if (!Object.keys(starts).length) return;
+  const gains = Object.values(last.topics).filter((t) => t.writable && t.meta?.role === 'gain');
+  const changed = modifiedGains(gains, last.values, starts).length > 0;
+  useGainStarts.setState({ starts: {}, ...(changed ? { retakenAt: Date.now() } : {}) });
 }
 
 // The last port tried is 'connected' as soon as its socket opens, before its hello.
 useRobot.subscribe((s, prev) => {
-  if ((s.status === 'connected' && prev.status !== 'connected') || s.source !== prev.source) forgetAll();
+  if ((s.status === 'connected' && prev.status !== 'connected') || s.source !== prev.source) forgetAll(prev);
 });
 
 onRobotMessage((msg) => {
   if (useRobot.getState().source === 'replay') return;
-  if (msg.t === 'hello') forgetAll();
+  if (msg.t === 'hello') forgetAll(useRobot.getState());
   else if (msg.t === 'unannounce') {
     const starts = { ...useGainStarts.getState().starts };
     let changed = false;

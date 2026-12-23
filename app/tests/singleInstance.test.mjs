@@ -5,14 +5,15 @@ import { readFileSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { claimSingleInstance } from '../electron/lib/singleInstance.ts';
 
-function setup({ lock = true, skip = false, minimized = false, open = true } = {}) {
+function setup({ lock = true, skip = false, minimized = false, open = true, waited = 5 } = {}) {
   const calls = [];
+  let clock = 0;
   const app = Object.assign(new EventEmitter(), {
-    requestSingleInstanceLock: () => (calls.push('lock'), lock),
+    requestSingleInstanceLock: () => ((clock += waited), calls.push('lock'), lock),
     exit: (c) => calls.push(`exit ${c}`),
   });
   const win = { isMinimized: () => minimized, restore: () => calls.push('restore'), focus: () => calls.push('focus') };
-  const runs = claimSingleInstance(app, { skip, window: () => (open ? win : null), log: () => calls.push('log') });
+  const runs = claimSingleInstance(app, { skip, window: () => (open ? win : null), log: () => calls.push('log'), frozen: () => calls.push('frozen'), now: () => clock });
   return { app, calls, runs };
 }
 
@@ -20,6 +21,12 @@ test('the second copy ends at once, without the quit cleanup', () => {
   const s = setup({ lock: false });
   assert.equal(s.runs, false);
   assert.deepEqual(s.calls, ['lock', 'log', 'exit 0']);
+});
+
+test('a first copy that does not answer is reported before the second one ends', () => {
+  const s = setup({ lock: false, waited: 20_000 });
+  assert.equal(s.runs, false);
+  assert.deepEqual(s.calls, ['lock', 'log', 'frozen', 'exit 0']);
 });
 
 test('the first copy comes to the front when a second one starts', () => {

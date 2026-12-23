@@ -70,7 +70,7 @@ Only the **Tuning** tab changes with your robot. When the robot sends one of the
 | The robot sends | Cards added on Tuning |
 |---|---|
 | A flywheel: a mechanism your code describes as `"flywheel"` (any name) or names like a shooter, `Shooter/VelocityTps`, or flywheel PIDF tunables (names with FLYWHEEL, SHOOTER, or LAUNCH) | The **Flywheel tuner**, in place of the PID tuner. |
-| A mechanism's at-target topic (the `atTarget` role, such as a shooter's at-speed flag) | **At speed**. |
+| A mechanism's at-target topic (the `atTarget` role, such as a shooter's at-speed flag) | **At speed**, titled with the mechanism it shows: your shooter, such as **Shooter: at speed**, or else your first mechanism, such as **Arm: at target**. |
 | A camera group or any `Limelight/` topic | The **Limelight** (vision target) card. |
 | A shot table tunable (a `double[][]` such as `SHOT_TABLE`) | The **Shot table**. |
 

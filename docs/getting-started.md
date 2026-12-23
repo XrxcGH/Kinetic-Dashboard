@@ -138,13 +138,19 @@ In the desktop app, press **Start the simulator**: on the setup card that a new 
 - It needs Java 8 or newer, preferably 17 (what FTC builds with). Android Studio includes one, and Kinetic finds it. With no Java, Kinetic says so and links to the download.
 - It uses port 5810, or 5812 when 5810 is taken.
 
-To run it with other options, use Kinetic's source code: on the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest), download **Source code (zip)** and unzip it (or clone the repository). Open PowerShell in its `robot/sim` folder and run:
+To run it with other options, use Kinetic's source code: on the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest), download **Source code (zip)** and unzip it (or clone the repository). On Windows, open PowerShell in its `robot/sim` folder and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File run-sim.ps1
 ```
 
 `-ExecutionPolicy Bypass` applies to this one command only. Without it, Windows may refuse to run a downloaded script.
+
+On a Mac or Linux, open Terminal in the same folder and run:
+
+```sh
+sh run-sim.sh
+```
 
 Then choose **Robot > Connect to > Simulator on this laptop**, or type `localhost` in the address box and press **Enter**. This way needs a JDK, because it builds the simulator first. It prints the one it uses, and with no JDK it stops and says what to install.
 

@@ -29,16 +29,21 @@ export function wheelRole(source: WheelSource): 'wheelPower' | 'wheelVelocity' {
   return source === 'velocity' ? 'wheelVelocity' : 'wheelPower';
 }
 
+/** The words of a configuration name in lower case: "leftFrontDrive" and "left_front_drive2" are left, front, and drive. */
+function nameWords(dev: string): string[] {
+  return dev
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+}
+
 /**
  * Which wheel a motor's configuration name means, or null: frontLeft, leftFront, front_left, leftFrontDrive, motorFL,
  * lf, rearRight, back_right, rb...  ("r" alone is never read as "rear", only as "right".)
  */
 export function wheelOfDevice(dev: string): Wheel | null {
-  const toks = dev
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter(Boolean);
+  const toks = nameWords(dev);
   for (const t of toks) {
     if (t === 'fl' || t === 'lf') return 'fl';
     if (t === 'fr' || t === 'rf') return 'fr';
@@ -51,6 +56,29 @@ export function wheelOfDevice(dev: string): Wheel | null {
   const right = toks.includes('right');
   if (front === back || left === right) return null;
   return front ? (left ? 'fl' : 'fr') : left ? 'bl' : 'br';
+}
+
+/** The words a side's motor name may hold besides "left" or "right": a leftIntake or a right_lift is no drive motor. */
+const SIDE_WORDS = new Set(['left', 'right', 'drive', 'motor', 'motors', 'wheel', 'wheels', 'side', 'chassis', 'base', 'drivetrain']);
+/** With one of these too, the motor is a third drive wheel. */
+const THIRD_WORDS = new Set(['front', 'back', 'rear', 'center', 'middle', 'strafe']);
+
+/**
+ * The left and right motor of a two-motor tank drive by configuration name (left_drive and right_drive, leftMotor and
+ * rightMotor, ...), or null: also when a motor names a corner or a third wheel, or when two motors name one side.
+ */
+export function hwSides(groups: ReadonlyMap<string, readonly string[]>): { left: string; right: string } | null {
+  const left: string[] = [];
+  const right: string[] = [];
+  for (const [dev, props] of groups) {
+    if (!props.includes('power') && !props.includes('velocity')) continue;
+    if (wheelOfDevice(dev)) return null;
+    const toks = nameWords(dev);
+    if (!toks.length || !toks.every((t) => SIDE_WORDS.has(t) || THIRD_WORDS.has(t))) continue;
+    if (toks.some((t) => THIRD_WORDS.has(t))) return null;
+    if (toks.includes('left') !== toks.includes('right')) (toks.includes('left') ? left : right).push(dev);
+  }
+  return left.length === 1 && right.length === 1 ? { left: left[0], right: right[0] } : null;
 }
 
 /** What the robot's drive topics say: four mecanum wheels, a two-sided (tank) drive, or nothing by role. */

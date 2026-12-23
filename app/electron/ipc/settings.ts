@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import type { AppInfo } from '../../shared/ipc';
+import { writeAtomic } from '../lib/atomicWrite';
+import { stamp } from './storage';
 import type { Handler } from './util';
 
 export function appInfo(): AppInfo {
@@ -20,32 +22,98 @@ export function appInfo(): AppInfo {
 }
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+/** What settings.json holds, with every change since; null until the file could be read. */
 let settingsCache: Record<string, unknown> | null = null;
+/** Changes made while the file could not be read.  They go on top of what is in it once it can be. */
+let waiting: Record<string, unknown> = {};
+/** The name a damaged file was kept under, until the page has said so. */
+let damagedCopy: string | null = null;
+/** A change is not on the disk yet. */
+let unsaved = false;
+let saving: Promise<void> = Promise.resolve();
 
-export function getSettings(): Record<string, unknown> {
-  if (settingsCache) return settingsCache;
-  try {
-    const v = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
-    settingsCache = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  } catch {
-    settingsCache = {};
-  }
-  return settingsCache!;
-}
+const NOT_READ = 'settings.json could not be read: another program is using it, or access is denied.';
 
-export function setSettings(patch: unknown): Record<string, unknown> {
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('settings patch must be an object');
-  const next = { ...getSettings() };
-  for (const [k, v] of Object.entries(patch as Record<string, unknown>)) {
+function patched(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) delete next[k];
     else next[k] = v;
   }
-  settingsCache = next;
-  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  const tmp = settingsFile() + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
-  fs.renameSync(tmp, settingsFile());
   return next;
+}
+
+/** The settings in the file, {} when there is none, or null when it must not be written over. */
+function readSettings(): Record<string, unknown> | null {
+  const file = settingsFile();
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null;
+  }
+  try {
+    const v = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    /* damaged, below */
+  }
+  try {
+    const kept = `settings.damaged-${stamp()}.json`;
+    fs.renameSync(file, path.join(path.dirname(file), kept));
+    damagedCopy = kept;
+    return {};
+  } catch {
+    return null;
+  }
+}
+
+export function getSettings(): Record<string, unknown> {
+  if (settingsCache) return settingsCache;
+  const read = readSettings();
+  if (!read) return patched({}, waiting);
+  settingsCache = patched(read, waiting);
+  waiting = {};
+  return settingsCache;
+}
+
+/** The changes count at once; the promise settles when they are on the disk. */
+export async function setSettings(patch: unknown): Promise<Record<string, unknown>> {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('settings patch must be an object');
+  getSettings();
+  if (settingsCache) settingsCache = patched(settingsCache, patch as Record<string, unknown>);
+  else waiting = { ...waiting, ...patch };
+  unsaved = true;
+  await flushSettings();
+  return getSettings();
+}
+
+/** Writes the changes that are not on the disk yet, after any save that is running. */
+export function flushSettings(): Promise<void> {
+  const p = saving.then(async () => {
+    if (!unsaved) return; // the save before this one wrote them too
+    const now = getSettings();
+    if (!settingsCache) throw new Error(`${NOT_READ} Kinetic did not write over it.`);
+    unsaved = false;
+    try {
+      await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
+    } catch (e) {
+      unsaved = true;
+      throw e;
+    }
+  });
+  saving = p.catch(() => undefined);
+  return p;
+}
+
+/** What went wrong with settings.json, for the person, or null.  A damaged file is reported once. */
+export function settingsProblem(): string | null {
+  getSettings();
+  if (!settingsCache) return `${NOT_READ} Some settings may be back to their defaults for now. Kinetic does not write over the file. Close the program that has it open, then restart Kinetic.`;
+  if (!damagedCopy) return null;
+  const kept = damagedCopy;
+  damagedCopy = null;
+  return `The settings file was damaged, so some settings are back to their defaults. Check them in Settings. The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
 }
 
 let internetCache: { at: number; ok: boolean } | null = null;
@@ -78,5 +146,6 @@ export const settingsHandlers = {
   'app.info': () => appInfo(),
   'app.getSettings': () => getSettings(),
   'app.setSettings': (patch) => setSettings(patch),
+  'app.settingsProblem': () => settingsProblem(),
   'app.checkInternet': () => checkInternet(),
 } satisfies Record<string, Handler>;

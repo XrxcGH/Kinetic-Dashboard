@@ -512,6 +512,17 @@
   overflow: clip;
   scrollbar-gutter: auto;
 }
+/* An open message takes the bottom of the area: the cards keep their size, and what is under the edge scrolls. */
+.grid-scroll.is-fit.under-message {
+  overflow: hidden auto;
+}
+/* Narrow enough for the gap beside the last card, which it would cover otherwise. */
+.grid-scroll.under-message::-webkit-scrollbar {
+  width: 6px;
+}
+.grid-scroll.under-message::-webkit-scrollbar-thumb {
+  border-width: 0;
+}
 .grid-wrap {
   position: relative;
   min-width: 100%;

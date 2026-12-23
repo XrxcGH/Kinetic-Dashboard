@@ -78,9 +78,13 @@ export function docTitle(text: string, path: string): string {
 /** A short text around the first match of `q` (plain text, for the search list). */
 export function snippet(text: string, q: string, radius = 50): string | null {
   const i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return null;
+  return i < 0 ? null : snippetAt(text, i, q.length, radius);
+}
+
+/** snippet() for a match at `i`, `length` characters long. */
+export function snippetAt(text: string, i: number, length: number, radius: number): string {
   const a = Math.max(0, i - radius);
-  const b = Math.min(text.length, i + q.length + radius);
+  const b = Math.min(text.length, i + length + radius);
   return (a > 0 ? '…' : '') + text.slice(a, b).replace(/[#*_`>|[\]()]|:?-{3,}:?/g, ' ').replace(/\s+/g, ' ').trim() + (b < text.length ? '…' : '');
 }
 

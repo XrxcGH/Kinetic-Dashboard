@@ -32,6 +32,7 @@ import { contact, useRobot } from '../robot/store';
 import { useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
+import { atTargetTitle } from './atTargetCard';
 import { pointCardAt } from './topicAlias';
 import { cardOldSince, colorIsData } from './staleCard';
 import { widgetTopics } from './widgetFactory';
@@ -349,7 +350,8 @@ function WidgetFrameImpl({
   );
 
   const Comp = def?.component;
-  const title = inst.title || def?.name || (isList ? 'List' : inst.type);
+  const foundTitle = useRobot((s) => atTargetTitle(inst, s.topics, shownConfig?.topic));
+  const title = foundTitle || inst.title || def?.name || (isList ? 'List' : inst.type);
   const pad = isList ? 0 : Math.max(0, def?.bodyPadding ?? DEFAULT_BODY_PADDING);
 
   const remove = () => removeWidgetsAnimated(tabId, [inst.id]);

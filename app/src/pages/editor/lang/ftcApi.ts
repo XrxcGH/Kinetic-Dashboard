@@ -726,6 +726,7 @@ const KINETIC_TYPES: ApiType[] = [
       m('static camera(String name, String upstreamMjpegUrl): void', 'Registers an MJPEG camera.'),
       m('static competitionMode(boolean on): void', 'Turns competition mode on or off (the server stops).'),
       m('static isCompetitionMode(): boolean', 'True while competition mode is on.'),
+      m('static laptopGamepadActive(int gamepad): boolean', 'True while the laptop gamepad is on for gamepad 1 or 2.'),
     ],
   },
   {
