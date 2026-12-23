@@ -1,0 +1,34 @@
+// One copy of Kinetic per user data folder.  Two copies each keep the whole layout and settings in memory, so the last
+// one to save silently undid the other's changes.  The lock belongs to the user data folder: a copy started with another
+// --user-data-dir runs beside this one.
+export interface InstanceApp {
+  requestSingleInstanceLock(): boolean;
+  on(event: 'second-instance', cb: () => void): unknown;
+  exit(code?: number): void;
+}
+
+export interface InstanceWindow {
+  isMinimized(): boolean;
+  restore(): void;
+  focus(): void;
+}
+
+/**
+ * True when this copy may run.  Otherwise the copy that is already open comes to the front, and this one ends at once:
+ * exit(), not quit(), because the will-quit cleanup deletes the temporary files that both copies share.
+ */
+export function claimSingleInstance(app: InstanceApp, o: { skip: boolean; window(): InstanceWindow | null; log(line: string): void }): boolean {
+  if (o.skip) return true;
+  if (!app.requestSingleInstanceLock()) {
+    o.log('Kinetic is already open with this data folder; this copy ended');
+    app.exit(0);
+    return false;
+  }
+  app.on('second-instance', () => {
+    const win = o.window();
+    if (!win) return; // still starting (its window comes by itself) or already quitting
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  return true;
+}

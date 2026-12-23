@@ -692,14 +692,17 @@ export interface KineticNativeApi {
   };
   layouts: {
     list(): Promise<LayoutFileInfo[]>;
+    /** null only when there is no such file.  Rejects when it cannot be read; a damaged file is kept under another name. */
     load(name: string): Promise<unknown | null>;
+    /** Atomic.  A file that load could not read is first kept under another name. */
     save(name: string, data: unknown): Promise<void>;
     remove(name: string): Promise<void>;
   };
   recorder: {
     start(name?: string): Promise<{ file: string }>;
-    append(lines: string[]): Promise<void>; // JSONL lines
-    stop(): Promise<{ file: string; bytes: number } | null>;
+    append(lines: string[]): Promise<void>; // JSONL lines; rejects when they could not be written
+    /** `lines`: the lines really written. */
+    stop(): Promise<{ file: string; bytes: number; lines: number } | null>;
     list(): Promise<RecordingInfo[]>;
     read(file: string): Promise<string>;
   };

@@ -7,19 +7,28 @@ import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
 import { logLine, recoverPage } from './lib/pageRecovery';
+import { claimSingleInstance } from './lib/singleInstance';
 import { removeTempRoot } from './lib/tempFiles';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
-import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
+import { getMainWindow, setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { GROUNDWORK_LINE, INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT, startupLogLine } from '../shared/names';
 import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
 import { trafficLightPosition, windowFrame } from '../shared/macos';
 import { WINDOW_MIN } from '../shared/windowFit';
-import { startSmokeWatch } from './smoke';
+import { isSmokeRun, startSmokeWatch } from './smoke';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
+
+// Before anything opens the user data folder.  Not in the smoke check, and not in a development build, which shares the
+// installed app's data folder and must start beside it.
+const mayRun = claimSingleInstance(app, {
+  skip: isSmokeRun() || !app.isPackaged,
+  window: getMainWindow,
+  log: (line) => logLine(app.getPath('userData'), line),
+});
 
 /*
  * <LOCAL_FILE_SCHEME>://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin)
@@ -380,6 +389,7 @@ app.on('web-contents-created', (_e, contents) => {
 
 app.whenReady().then(() => {
   console.log(startupLogLine(app.getVersion()));
+  if (!mayRun) return;
   registerLocalFileProtocol();
   // The Help page and the Code Editor preview (default session) render untrusted Markdown.  Whatever a README finds
   // to make the page load (an SVG animation, a filter url(), a future trick), a file: URL with a host (UNC,
