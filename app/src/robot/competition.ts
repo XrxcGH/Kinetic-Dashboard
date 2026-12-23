@@ -1,9 +1,14 @@
 // Competition mode in the app (API-DESIGN 8.6): the app setting `competitionMode` and its mirror in the robot store
 // (competitionLocal; while it is on, connect() refuses and robotRequestsBlocked() stops every robot HTTP request), and
-// the one command that asks the robot to turn its Kinetic server off.  No UI here: Settings > Network
-// (pages/settings/CompetitionCard.tsx) and the banner (shell/CompetitionBanner.tsx) call these.
-import { COMPETITION_SETTING_KEY } from '@shared/protocol';
+// the one command that asks the robot to turn its Kinetic server off.  Settings > Network
+// (pages/settings/CompetitionCard.tsx) and the banner (shell/CompetitionBanner.tsx) call these.  turnOnCompetitionMode
+// is the whole "turn it on" step with its question and its answer, shared by Settings, the Robot menu, and the
+// Controllers page.
+import { COMPETITION_OPMODE, COMPETITION_SETTING_KEY } from '@shared/protocol';
+import { askConfirm } from '../components/Modal';
+import { notify } from '../components/toast';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
+import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from './competitionStatus';
 import { rememberCompetitionHost, useRobot } from './store';
 
 /** Reads the saved setting (waits for the settings file) and mirrors it in the store.  Call before the first connect(). */
@@ -47,4 +52,26 @@ export async function askRobotForCompetition(): Promise<AskCompetitionResult> {
   // failed connect says "competition mode" instead of "unreachable" or "no library".
   if (sent) rememberCompetitionHost(s.host);
   return sent ? 'sent' : 'refused';
+}
+
+/** Turns competition mode on.  While connected it asks first, then tells the robot once; it says what happened. */
+export async function turnOnCompetitionMode(): Promise<void> {
+  const s = useRobot.getState();
+  if (s.status === 'connected' && s.source === 'live') {
+    const ok = await askConfirm({
+      title: 'Turn on competition mode?',
+      message: 'Kinetic tells the robot to turn its Kinetic server off, then disconnects. Only the Driver Station can turn it back on.',
+      okLabel: 'Turn on',
+    });
+    if (!ok) return;
+    const r = await askRobotForCompetition();
+    await setCompetitionSetting(true);
+    if (r === 'sent') notify(`The robot turned its Kinetic server off. The Driver Station OpMode "${COMPETITION_OPMODE}" turns it back on.`, 'ok');
+    else if (r === 'unsupported') notify(COMPETITION_UNSUPPORTED, 'warn');
+    else if (r === 'refused') notify(`The robot did not confirm. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}".`, 'warn');
+    else notify(COMPETITION_NOT_TOLD, 'info');
+    return;
+  }
+  await setCompetitionSetting(true);
+  notify(COMPETITION_NOT_TOLD, 'info');
 }

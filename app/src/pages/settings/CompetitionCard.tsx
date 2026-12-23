@@ -3,9 +3,7 @@
 // the banner under the connection bar says so.  Turning it on while connected asks first, then tells the robot once.
 import { COMPETITION_OPMODE, MATCH_RULES } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { askRobotForCompetition, setCompetitionSetting } from '../../robot/competition';
-import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from '../../robot/competitionStatus';
-import { askConfirm } from '../../components/Modal';
+import { setCompetitionSetting, turnOnCompetitionMode } from '../../robot/competition';
 import { notify } from '../../components/toast';
 import { openExternal } from '../../lib/ipc';
 import { Card, IC, Row, Toggle } from './blocks';
@@ -15,27 +13,6 @@ const MANUAL_URL = 'https://ftc-resources.firstinspires.org/ftc/game/manual';
 
 export function CompetitionCard() {
   const on = useRobot((s) => s.competitionLocal);
-
-  const turnOn = async () => {
-    const s = useRobot.getState();
-    if (s.status === 'connected' && s.source === 'live') {
-      const ok = await askConfirm({
-        title: 'Turn on competition mode?',
-        message: 'Kinetic tells the robot to turn its Kinetic server off, then disconnects. Only the Driver Station can turn it back on.',
-        okLabel: 'Turn on',
-      });
-      if (!ok) return;
-      const r = await askRobotForCompetition();
-      await setCompetitionSetting(true);
-      if (r === 'sent') notify(`The robot turned its Kinetic server off. The Driver Station OpMode "${COMPETITION_OPMODE}" turns it back on.`, 'ok');
-      else if (r === 'unsupported') notify(COMPETITION_UNSUPPORTED, 'warn');
-      else if (r === 'refused') notify(`The robot did not confirm. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}".`, 'warn');
-      else notify(COMPETITION_NOT_TOLD, 'info');
-      return;
-    }
-    await setCompetitionSetting(true);
-    notify(COMPETITION_NOT_TOLD, 'info');
-  };
 
   return (
     <Card
@@ -50,7 +27,7 @@ export function CompetitionCard() {
           label="Competition mode"
           hint="While it is on, Kinetic does not connect to the robot or open its web pages, and a banner says so. Replays of recordings still work."
         >
-          <Toggle name="Competition mode" checked={on} onChange={(v) => void (v ? turnOn() : setCompetitionSetting(false))} />
+          <Toggle name="Competition mode" checked={on} onChange={(v) => void (v ? turnOnCompetitionMode() : setCompetitionSetting(false))} />
         </Row>
       </div>
       <p className="hint settings-note">

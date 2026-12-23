@@ -13,10 +13,11 @@ import { navigate, openDoc } from '../../lib/nav';
 import { IS_MAC, redoKeys, shortcutLabel } from '../../lib/platform';
 import type { ThemeName } from '../../lib/theme';
 import { UI_SCALES } from '../../lib/uiScaleMath';
+import { turnOnCompetitionMode } from '../../robot/competition';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { sendStop } from '../../robot/stopOpMode';
 import { isConnecting, useRobot } from '../../robot/store';
-import type { MenuId } from './titlebarStore';
+import { MENU_ORDER, type MenuId } from './titlebarStore';
 
 export type TextCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll';
 
@@ -36,12 +37,19 @@ export interface AppMenuContext {
   narrowWindow: boolean;
   setNavCollapsed(on: boolean): void;
   robot: { status: string; source: string; host: string; opActive: boolean };
+  /** Competition mode is on in Settings (the Robot menu only turns it on). */
+  competition: boolean;
   recording: boolean;
   recordBusy: boolean;
   toggleRecording(): void;
   /** The text field the user came from (the return target), when it takes text; the Text group needs it. */
   textTarget: HTMLElement | null;
   runText(cmd: TextCommand): void;
+}
+
+/** The menus to show: Edit only while it has something to act on (the page's own Edit items, or a text field). */
+export function shownMenus(edit: boolean): typeof MENU_ORDER {
+  return edit ? MENU_ORDER : MENU_ORDER.filter((m) => m.id !== 'edit');
 }
 
 /** "90 %" for 0.9. */
@@ -157,12 +165,19 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
       }),
     ),
     { kind: 'sep' },
-    { label: 'Stop the OpMode', danger: true, disabled: replay || !c.robot.opActive, onSelect: () => void sendStop() },
+    { label: 'Stop the OpMode', shortcut: 'Esc', danger: true, disabled: replay || !c.robot.opActive, onSelect: () => void sendStop() },
     {
       label: c.recording ? 'Stop recording' : 'Start recording',
       disabled: c.recordBusy || (replay && !c.recording),
       desc: replay && !c.recording ? replayHint : undefined,
       onSelect: () => c.toggleRecording(),
+    },
+    {
+      label: 'Competition mode',
+      checked: c.competition,
+      disabled: c.competition,
+      desc: c.competition ? 'Turn it off in Settings > Network' : undefined,
+      onSelect: () => void turnOnCompetitionMode(),
     },
     { kind: 'sep' },
     { label: 'Robot Web Apps', onSelect: () => navigate('integrations') },
@@ -172,7 +187,7 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
 
 function helpItems(c: AppMenuContext): MenuEntry[] {
   return [
-    { label: 'Kinetic help', shortcut: 'F1', onSelect: () => navigate('docs') },
+    { label: 'Kinetic help', shortcut: 'F1', onSelect: () => navigate('docs', { home: true }) },
     { label: 'Getting started', onSelect: () => void openDoc('getting-started.md') },
     { label: 'Keyboard shortcuts', onSelect: () => navigate('settings', { section: 'shortcuts' }) },
     ...(c.desktop ? ([{ label: 'Check for updates', onSelect: () => void native.update.checkNow().catch(() => {}) }] as MenuEntry[]) : []),
