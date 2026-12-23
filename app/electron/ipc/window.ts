@@ -5,6 +5,7 @@
 import { app, nativeTheme, screen, systemPreferences, type BrowserWindow, type Event, type Input, type InputEvent, type WebContents } from 'electron';
 import type { WindowState } from '../../shared/ipc';
 import { altTracker, ALT_IDLE, type AltEvent, type AltState } from '../../shared/altKey';
+import { isPlainEscPress } from '../../shared/escKey';
 import { guestKeyAction, sanitizeTitleBarRequest, titleBarColors } from '../../shared/titlebar';
 import { macKeyInput, trafficLightPosition } from '../../shared/macos';
 import { fitBesideDsBounds, sanitizeDsFit } from '../../shared/windowFit';
@@ -143,6 +144,11 @@ export function handleInput(target: WebContents, event: Event, input: Input, isG
       metaKey: input.meta,
     });
     if (toggle) broadcast('window.key', { action: 'menus' });
+  }
+  // Esc stops the OpMode on every page (src/robot/autoStop.ts): the app page hears of it, and the robot page keeps the key.
+  if (isGuest && isPlainEscPress(input)) {
+    broadcast('window.key', { action: 'esc' });
+    return;
   }
   const action = guestKeyAction(isMac ? macKeyInput(input) : input, { isGuest, isPackaged: app.isPackaged });
   if (!action) return;

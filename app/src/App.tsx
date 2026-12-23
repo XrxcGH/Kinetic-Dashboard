@@ -22,7 +22,7 @@ import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
 import { startFieldBridge } from './autobuilder/fieldBridge';
 // The app-wide STOP rules: the Autonomous auto-stop runs from this import, and Esc = STOP is registered below.
-import { onEscStop } from './robot/autoStop';
+import { onEscKeyUp, onEscStop, resetEscKey } from './robot/autoStop';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
@@ -53,7 +53,13 @@ export default function App() {
   // it is added before any page's own key listeners (a child's effect runs first), which may keep Esc to themselves.
   useLayoutEffect(() => {
     window.addEventListener('keydown', onEscStop, true);
-    return () => window.removeEventListener('keydown', onEscStop, true);
+    window.addEventListener('keyup', onEscKeyUp, true);
+    window.addEventListener('focus', resetEscKey);
+    return () => {
+      window.removeEventListener('keydown', onEscStop, true);
+      window.removeEventListener('keyup', onEscKeyUp, true);
+      window.removeEventListener('focus', resetEscKey);
+    };
   }, []);
 
   useEffect(() => {

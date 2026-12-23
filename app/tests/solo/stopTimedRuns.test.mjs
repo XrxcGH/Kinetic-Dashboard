@@ -1,0 +1,233 @@
+// The STOPs of a "Start in 5 s" run (OpModeRunner on Autos & Field, and Test Day's TimedAutoHost), mounted for real with
+// the robot store, the app-wide auto-stop (robot/autoStop.ts), and a fake robot socket: one STOP per run however it ends
+// (the period, leaving the page, a minimized window), a STOP that did not end the run goes out again, a STOP lost with
+// the link follows that same run even after its page is gone, and no retry ever stops a newer run.  The clock runs five
+// times faster than real time.  Fixtures are generic; no team's names.
+// Run: npm test
+import { test, before, after, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { FakeSocket, setupDom } from './dom.mjs';
+
+const SPEED = 5;
+const realTimeout = globalThis.setTimeout;
+const realInterval = globalThis.setInterval;
+const realNow = performance.now.bind(performance);
+/** Waits this many ms of the test's fast clock. */
+const wait = (ms) => new Promise((r) => realTimeout(r, ms / SPEED));
+
+let D;
+let M;
+const NAME = 'Left auto';
+/** The robot clock is the laptop's plus this. */
+const AHEAD = 500_000;
+const robotNow = () => performance.now() + AHEAD;
+
+before(async () => {
+  D = await setupDom('stop-timed', [
+    `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
+    `export { TimedAutoHost, StartIn5 } from './src/pages/testday/AutoCountdown.tsx';`,
+    `export * as auto from './src/robot/autoStop.ts';`,
+    `export { markPracticed } from './src/tuning/runSettings.ts';`,
+    `export * as settings from './src/lib/appSettings.ts';`,
+  ]);
+  M = D.M;
+  performance.now = () => realNow() * SPEED;
+  for (const g of [globalThis, D.win]) {
+    g.setTimeout = (fn, ms = 0, ...a) => realTimeout(fn, ms / SPEED, ...a);
+    g.setInterval = (fn, ms = 0, ...a) => realInterval(fn, ms / SPEED, ...a);
+    g.clearTimeout = (h) => clearTimeoutReal(h);
+    g.clearInterval = (h) => clearIntervalReal(h);
+  }
+  D.win.document.hasFocus = () => true;
+  // A command still waiting when a test ends is rejected by its disconnect: that is not a failure here.
+  process.on('unhandledRejection', (e) => rejected.push(String(e)));
+  M.markPracticed();
+});
+const rejected = [];
+const clearTimeoutReal = globalThis.clearTimeout;
+const clearIntervalReal = globalThis.clearInterval;
+
+after(() => {
+  D?.cleanup();
+});
+
+const state = (st, ts, name = NAME) => ({ t: 'opmodeState', name, state: st, ts });
+const stops = (sock) => sock.of('opmode').filter((m) => m.action === 'stop');
+const starts = (sock) => sock.of('opmode').filter((m) => m.action === 'start').length;
+const inAct = (fn) => M.act(async () => void (await fn()));
+
+/** Connects (or reconnects) to the robot, in the order the library sends its first messages. */
+async function connect(first) {
+  let sock;
+  await inAct(() => {
+    const st = M.useRobot.getState();
+    st.connect('127.0.0.1', 8099);
+    sock = FakeSocket.all[FakeSocket.all.length - 1];
+    sock.open();
+    sock.deliver({ t: 'hello', protocol: 1, ts: robotNow(), features: { opmodeControl: true } });
+    sock.deliver({ t: 'opmodes', list: [{ name: NAME, group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
+    sock.deliver(first);
+  });
+  return sock;
+}
+const deliver = (sock, m) => inAct(() => sock.deliver(m));
+/** Answers every STOP and START not answered yet. */
+const answer = (sock, ok = true) =>
+  inAct(() => {
+    for (const m of sock.of('opmode')) {
+      if (m.answered) continue;
+      m.answered = true;
+      sock.deliver({ t: 'result', re: m.req, ok, ...(ok ? {} : { error: 'refused' }) });
+    }
+  });
+/** The link drops (the robot went out of range). */
+const drop = (sock) =>
+  inAct(() => {
+    sock.readyState = 3;
+    sock.onclose?.();
+  });
+
+const HOSTS = {
+  'Autos & Field': () => {
+    D.win.localStorage.setItem('kinetic.autos.opmode', JSON.stringify(NAME));
+    D.win.localStorage.setItem('kinetic.autos.opmode.more', 'true');
+    return M.createElement(M.OpModeRunner, { flavor: 'AUTONOMOUS', countdownSec: 30, storageKey: 'kinetic.autos.opmode' });
+  },
+  'Test Day': () =>
+    M.createElement('div', null, M.createElement(M.TimedAutoHost), M.createElement(M.StartIn5, { op: { name: NAME, flavor: 'AUTONOMOUS' } })),
+};
+
+const pages = [];
+/** A timed run that is RUNNING since `agoMs`: the page mounted, "Start in 5 s" clicked, START sent and answered. */
+async function timedRun(host, agoMs = 0) {
+  M.useNav.setState({ page: 'autos' });
+  const sock = await connect(state('INIT', robotNow()));
+  const page = await D.mount(HOSTS[host]());
+  const { unmount } = page;
+  page.unmount = async () => void (pages.includes(page) && pages.splice(pages.indexOf(page), 1), await unmount());
+  pages.push(page);
+  const b = [...page.host.querySelectorAll('button')].find((x) => /Start in 5 s/.test(x.textContent));
+  assert.equal(!!b && !b.disabled, true, 'Start in 5 s is ready');
+  // The robot answers START at once, so a slow computer never uses up the wait for the OpMode to start.
+  let ts;
+  const send = sock.send.bind(sock);
+  sock.send = (text) => {
+    send(text);
+    const m = sock.sent.at(-1);
+    if (m.t !== 'opmode' || m.action !== 'start' || ts != null) return;
+    ts = robotNow() - agoMs;
+    m.answered = true;
+    queueMicrotask(() => {
+      sock.deliver({ t: 'result', re: m.req, ok: true });
+      sock.deliver(state('RUNNING', ts));
+    });
+  };
+  await inAct(() => b.click());
+  for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
+  await inAct(() => undefined);
+  assert.deepEqual(sock.of('opmode').map((m) => m.action), ['start'], 'START at 0');
+  return { sock, page, ts };
+}
+afterEach(async () => {
+  for (const p of pages.splice(0)) await p.unmount();
+  await inAct(() => M.useRobot.getState().disconnect());
+  await inAct(() => wait(200));
+});
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: the period ends, one STOP`, async () => {
+    const { sock, page } = await timedRun(host, 29_000);
+    await inAct(() => wait(1500));
+    assert.equal(stops(sock).length, 1);
+    await answer(sock);
+    await deliver(sock, state('STOPPED', robotNow()));
+    await inAct(() => wait(6000));
+    assert.equal(stops(sock).length, 1);
+  });
+
+  test(`${host}: leaving the page sends one STOP`, async () => {
+    const { sock, page } = await timedRun(host);
+    await inAct(() => M.useNav.setState({ page: 'dashboard' }));
+    await page.unmount();
+    assert.equal(stops(sock).length, 1);
+  });
+
+  test(`${host}: a page that just goes away sends one STOP`, async () => {
+    const { sock, page } = await timedRun(host);
+    await page.unmount();
+    assert.equal(stops(sock).length, 1);
+  });
+
+  test(`${host}: minimizing (blur, then hidden once the first STOP was answered) sends one STOP`, async () => {
+    const { sock, page } = await timedRun(host);
+    await inAct(() => D.win.dispatchEvent(new D.win.Event('blur')));
+    await answer(sock);
+    Object.defineProperty(D.win.document, 'visibilityState', { value: 'hidden', configurable: true });
+    await inAct(() => D.win.document.dispatchEvent(new D.win.Event('visibilitychange')));
+    delete D.win.document.visibilityState;
+    assert.equal(stops(sock).length, 1);
+    await inAct(() => D.key('a'));
+    assert.equal(stops(sock).length, 2, 'a key the person presses while it still runs sends it again');
+    await deliver(sock, state('STOPPED', robotNow()));
+  });
+
+  test(`${host}: a period STOP that was answered but did not end the run goes out again`, async () => {
+    const { sock, page } = await timedRun(host, 29_500);
+    await inAct(() => wait(1000));
+    assert.equal(stops(sock).length, 1);
+    await answer(sock);
+    await inAct(() => wait(3500));
+    assert.equal(stops(sock).length, 2, 'sent once more, about 2 s after the answer');
+    await answer(sock);
+    await deliver(sock, state('STOPPED', robotNow()));
+    await inAct(() => wait(6000));
+    assert.equal(stops(sock).length, 2);
+  });
+
+  test(`${host}: a lost link, then the same run: one STOP; a newer run of the same OpMode: none`, async () => {
+    const a = await timedRun(host);
+    await drop(a.sock);
+    const s2 = await connect(state('RUNNING', a.ts));
+    await inAct(() => wait(1000));
+    assert.equal(stops(s2).length, 1, 'the run it owes a STOP');
+    await answer(s2);
+    await deliver(s2, state('STOPPED', robotNow()));
+
+    await a.page.unmount();
+    await inAct(() => M.useRobot.getState().disconnect());
+    const b = await timedRun(host);
+    await drop(b.sock);
+    const s3 = await connect(state('RUNNING', robotNow() - 100));
+    await inAct(() => wait(4000));
+    assert.equal(stops(s3).length, 0, 'the Driver Station started it again meanwhile');
+  });
+
+  test(`${host}: a lost link and its page gone (the auto-stop setting off): the STOP still follows the run`, async () => {
+    await inAct(() => M.settings.setAppSetting(M.settings.AUTO_STOP_AUTO_KEY, false));
+    const { sock, page, ts } = await timedRun(host);
+    await drop(sock);
+    await page.unmount();
+    const s2 = await connect(state('RUNNING', ts));
+    await inAct(() => wait(1000));
+    assert.equal(stops(s2).length, 1);
+    await inAct(() => M.settings.setAppSetting(M.settings.AUTO_STOP_AUTO_KEY, true));
+  });
+
+  test(`${host}: a STOP of an old run that fails late never stops the next run`, async () => {
+    const a = await timedRun(host, 29_500);
+    await inAct(() => wait(800));
+    const late = stops(a.sock)[0];
+    assert.equal(!!late, true);
+    late.answered = true;
+    await deliver(a.sock, state('STOPPED', robotNow()));
+    await inAct(() => wait(3200)); // the ended view closes
+    await deliver(a.sock, state('INIT', robotNow()));
+    await inAct(() => [...a.page.host.querySelectorAll('button')].find((x) => /Start in 5 s/.test(x.textContent)).click());
+    for (let i = 0; i < 100 && starts(a.sock) < 2; i++) await inAct(() => wait(200));
+    await answer(a.sock);
+    await deliver(a.sock, state('RUNNING', robotNow()));
+    await deliver(a.sock, { t: 'result', re: late.req, ok: false, error: 'late' });
+    await inAct(() => wait(3000));
+    assert.equal(stops(a.sock).length, 1, 'only the first run got its STOP');
+  });
+}

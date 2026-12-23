@@ -421,6 +421,95 @@ test('run time: when a timed run or a practice match lets go, the auto-stop give
   }
 });
 
+/** Answers every INIT, START, and STOP ok through the module's own wrapper; `stops()` counts the STOPs. */
+function okRobot(state) {
+  const base = S.getState().request;
+  let stops = 0;
+  S.setState({
+    status: 'connected', source: 'live', competitionLocal: false, opModes: OPMODES, opModeState: state,
+    request: (m) => ((stops += m.action === 'stop' ? 1 : 0), Promise.resolve({ ok: true })),
+  });
+  return { stops: () => stops, restore: () => S.setState({ status: 'disconnected', opModeState: null, opModes: [], request: base }) };
+}
+
+test('run time: STOP right after INIT, so the INIT is never reported: the robot is known idle again', async () => {
+  const r = okRobot(stopped(1));
+  try {
+    await later(100_000, async () => {
+      await S.getState().opMode('init', 'Drive');
+      await S.getState().opMode('stop');
+      await settle();
+    });
+    await later(103_000, () => esc1());
+    assert.equal(r.stops(), 1, 'only the first STOP');
+    // an INIT sent after a STOP still counts
+    await later(104_000, async () => {
+      await S.getState().opMode('stop');
+      await S.getState().opMode('init', 'Drive');
+      await settle();
+    });
+    await later(110_000, () => esc1());
+    assert.equal(r.stops(), 3);
+  } finally {
+    r.restore();
+  }
+});
+
+test('run time: the old OpMode state sent again (a new hello) does not count as the INIT just sent', async () => {
+  const r = okRobot(running('Drive', 5));
+  try {
+    await later(120_000, async () => {
+      await S.getState().opMode('init', 'Left auto');
+      S.setState({ opModeState: running('Drive', 5) });
+      S.setState({ opModeState: stopped(6) });
+    });
+    await later(125_000, () => esc1());
+    assert.equal(r.stops(), 1, 'the INIT is still on its way');
+  } finally {
+    r.restore();
+  }
+});
+
+test('Esc: pressed while an input method composes text (the key reads "Process") counts, another key does not', () => {
+  const r = liveRobot({ opModeState: running('Drive', 5) });
+  try {
+    A.onEscStop({ key: 'Process', code: 'KeyA', isComposing: true, repeat: false });
+    A.onEscStop({ key: 'CapsLock', code: 'Escape', repeat: false });
+    assert.deepEqual(r.calls, [], 'the Esc key remapped to another key is not Esc');
+    A.onEscStop({ key: 'Process', code: 'Escape', isComposing: true, repeat: false });
+    assert.deepEqual(r.calls, ['stop']);
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
+test('Esc: an open list keeps the key press, so its release on that list counts, once', () => {
+  const r = liveRobot({ opModeState: running('Drive', 5) });
+  const up = (tagName, key = 'Escape') => A.onEscKeyUp({ key, code: key, target: { tagName } });
+  try {
+    A.onEscStop({ key: 'Escape', repeat: false });
+    up('SELECT');
+    assert.deepEqual(r.calls, ['stop'], 'a press the page saw is not counted again');
+    r.calls.length = 0;
+    A.onEscStop({ key: 'Escape', repeat: true });
+    up('SELECT');
+    assert.deepEqual(r.calls, ['stop'], 'held: the list took the press, the page saw only its repeats');
+    r.calls.length = 0;
+    up('BODY');
+    up('SELECT', 'Enter');
+    assert.deepEqual(r.calls, [], 'a release with no list (Esc pressed in another window), or of another key');
+    A.onEscStop({ key: 'Escape', repeat: false });
+    r.calls.length = 0;
+    A.resetEscKey();
+    up('INPUT');
+    assert.deepEqual(r.calls, ['stop'], 'the last release was missed while the window was in the background');
+  } finally {
+    r.restore();
+    S.setState({ status: 'disconnected', opModeState: null, opModes: [] });
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ the setting
 
 test('setting: off in either old local copy means off, and nothing saved means the default (on)', () => {
@@ -439,10 +528,12 @@ test('setting: off in either old local copy means off, and nothing saved means t
 
 test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP of its own', () => {
   const app = read('src/App.tsx');
-  assert.match(app, /import \{ onEscStop \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
+  assert.match(app, /import \{ onEscKeyUp, onEscStop, resetEscKey \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
   assert.match(app, /window\.addEventListener\('keydown', onEscStop, true\)/, 'one capture-phase Esc listener');
   assert.match(app, /useLayoutEffect\(\(\) => \{\s+window\.addEventListener\('keydown', onEscStop, true\)/, 'before any page adds its own');
   assert.match(app, /window\.removeEventListener\('keydown', onEscStop, true\)/);
+  assert.match(app, /window\.addEventListener\('keyup', onEscKeyUp, true\)/);
+  assert.match(app, /window\.addEventListener\('focus', resetEscKey\)/);
 
   const ds = read('src/pages/DriverPage.tsx');
   assert.doesNotMatch(ds, /addEventListener\('keydown'/, 'Drive Station has no Esc listener of its own');
@@ -455,13 +546,11 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
   const opm = read('src/components/OpModeRunner.tsx');
   assert.match(opm, /const stopNow = effectiveStopAtZero\(timedLive\);/, 'the runner stops at 0 only for a timed run');
   assert.doesNotMatch(opm, /\.stopAtZero/, 'no runner-local auto-stop setting');
-  assert.match(opm, /const ownsStop = timedLive \|\| stopOwed;/);
-  assert.match(opm, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
+  assert.match(opm, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
   assert.match(opm, /checked=\{timedLive \|\| autoStopOn\} disabled=\{timedLive\} onChange=\{\(e\) => setAutoStopOn\(e\.target\.checked\)\}/);
 
   const tday = read('src/pages/testday/AutoCountdown.tsx');
-  assert.match(tday, /const ownsStop = timedLive \|\| stopOwed;/);
-  assert.match(tday, /useEffect\(\(\) => \(ownsStop \? claimAutoStop\(\) : undefined\), \[ownsStop\]\);/);
+  assert.match(tday, /useEffect\(\(\) => \(timedLive \? claimAutoStop\(\) : undefined\), \[timedLive\]\);/);
 
   // the module itself: one STOP per run through the one STOP path, and Esc never prevents the key
   const mod = read('src/robot/autoStop.ts');
