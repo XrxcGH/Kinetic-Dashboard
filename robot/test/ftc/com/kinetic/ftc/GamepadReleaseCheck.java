@@ -77,13 +77,13 @@ public final class GamepadReleaseCheck {
     }
 
     /** Without its constructor, which needs a running robot app. */
-    private static <T> T make(Class<T> c) throws Exception {
+    static <T> T make(Class<T> c) throws Exception {
         Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         f.setAccessible(true);
         return c.cast(((sun.misc.Unsafe) f.get(null)).allocateInstance(c));
     }
 
-    private static void set(Class<?> c, Object o, String field, Object v) throws Exception {
+    static void set(Class<?> c, Object o, String field, Object v) throws Exception {
         Field f = c.getDeclaredField(field);
         f.setAccessible(true);
         f.set(o, v);

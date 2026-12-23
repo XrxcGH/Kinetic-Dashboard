@@ -234,6 +234,7 @@ public final class KineticCore {
     /** When robot code last published "Robot/Battery" itself (Kinetic.battery). */
     private volatile long batteryFromCodeNanos;
     private volatile boolean batteryFromCodeSeen;
+    private volatile boolean batteryNeeded;
     private double lastTelemetrySent = -1e9;
 
     // gamepad + hardware monitor
@@ -1253,6 +1254,20 @@ public final class KineticCore {
     /** True when robot code published "Robot/Battery" in the last {@code ms} milliseconds. */
     public boolean batteryFromCodeWithin(long ms) {
         return batteryFromCodeSeen && System.nanoTime() - batteryFromCodeNanos < ms * 1000000L;
+    }
+
+    /** Robot code drives with "Robot/Battery" (volts mode of KineticMecanum), so it is read without a laptop too. */
+    public void needBattery() {
+        batteryNeeded = true;
+    }
+
+    /**
+     * True when the once-a-second battery reading may run: a command on the hub's bus, which the OpMode's own reads wait
+     * for. Only while an app shows it or robot code drives with it, never in competition mode (nothing is sent then), and
+     * not while robot code sends its own reading ({@link #noteBatteryFromCode}, for 3 s).
+     */
+    public boolean batteryReadAllowed() {
+        return !off && (batteryNeeded || diagPollAllowed()) && !batteryFromCodeWithin(3000);
     }
 
     public void putHardware(String name, double v) {
