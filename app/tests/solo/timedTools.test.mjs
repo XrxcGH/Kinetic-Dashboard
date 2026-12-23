@@ -282,7 +282,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.match(src, /if \(end !== 'cancelled'\) playCue\(/);
   assert.match(src, /\{lastEnd && !timed && \(/);
   assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\)\)/, 'a stop pressed at 0 is not lost');
-  assert.match(src, /if \(!stopInFlight\.current\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
+  assert.match(src, /if \(stopInFlight\.current !== 'any'\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));
