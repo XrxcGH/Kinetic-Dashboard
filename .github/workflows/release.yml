@@ -166,6 +166,7 @@ jobs:
             if (-not (Test-Path -LiteralPath $want)) { throw "electron-builder did not write $want (release has: $((Get-ChildItem -Name) -join ', '))." }
           }
           if (-not (Select-String -LiteralPath latest.yml -SimpleMatch "Kinetic-$env:VERSION-setup.exe" -Quiet)) { throw 'latest.yml does not name the installer.' }
+          if (-not (Test-Path win-unpacked/resources/simulator/kinetic-sim.jar)) { throw 'The app has no simulator (resources/simulator/kinetic-sim.jar).' }
 
       - name: Smoke test (the packaged app starts and loads its page)
         working-directory: app
@@ -269,8 +270,8 @@ jobs:
             sig="$(codesign --display --verbose=2 "$MAC_APP" 2>&1)"
             grep -q '^Authority=Developer ID Application:' <<<"$sig" || { echo '::error::CSC_LINK is set, but the Mac app is not Developer ID signed'; exit 1; }
           fi
-          # The robot library, the docs, and the update feed land in Contents/Resources, as in resources/ on Windows.
-          for res in robot-lib/kinetic.gradle robot-lib/src docs/getting-started.md app-update.yml app.asar; do
+          # The robot library, the docs, the simulator, and the update feed land in Contents/Resources, as in resources/ on Windows.
+          for res in robot-lib/kinetic.gradle robot-lib/src docs/getting-started.md simulator/kinetic-sim.jar app-update.yml app.asar; do
             [ -e "$MAC_APP/Contents/Resources/$res" ] || { echo "::error::Contents/Resources/$res is missing"; exit 1; }
           done
           # The DMG holds the app and a link to Applications.

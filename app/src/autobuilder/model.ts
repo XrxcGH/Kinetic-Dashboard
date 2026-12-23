@@ -73,6 +73,13 @@ export function defaultProject(): KProject {
   };
 }
 
+export const ALLIANCE_FLIP_LABELS: Record<AllianceFlip, string> = {
+  none: 'No flip (one alliance only)',
+  mirrorX: 'Mirror left to right',
+  mirrorY: 'Mirror front to back',
+  rotate180: 'Rotate 180°',
+};
+
 /** Physical caps: vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
 export function physicalLimits(project: KProject): { velIn: number; angVelDeg: number; radiusIn: number } {
   const r = project.robot;
@@ -155,6 +162,11 @@ export function isValidName(name: string): boolean {
 
 export function relPathFor(kind: FileKind, name: string): string {
   return kind === 'path' ? `paths/${name}.kpath` : `autos/${name}.kauto`;
+}
+
+/** Two different names (or relative paths) that are one file on Windows, macOS, and the robot's storage. */
+export function sameButCapitals(a: string, b: string): boolean {
+  return a !== b && a.toLowerCase() === b.toLowerCase();
 }
 
 /** { kind, name } for "paths/x.kpath" / "autos/x.kauto"; 'project' for kinetic.project.json; null otherwise. */

@@ -92,7 +92,7 @@ test('B11: the three prompts wait for an edit, and the robot cards can be asked 
   assert.match(read('src/dashboard/NewDefaultsDialog.tsx'), /if \(layoutRevAction\(rec, sig\) !== 'offer'\) return;[\s\S]{0,200}if \(loadedUntouched\(rec, sig\)\) return;\s*\/\/ At most once per layout name/, 'New default tabs, not marked as offered');
   const page = read('src/pages/DashboardPage.tsx');
   assert.match(page, /if \(currentLayoutLoadedUntouched\(\)\) \{/, 'Getting started');
-  assert.match(page, /if \(unseen && !locked\) showGettingStartedTip\(\);\s*\}, \[loaded, locked, layoutNow\]\);/);
+  assert.match(page, /if \(unseen && !locked\) showGettingStartedTip\(\);\s*\}, \[loaded, locked, layoutNow, settingUp\]\);/);
   const menus = read('src/dashboard/dashMenus.tsx');
   assert.match(menus, /label: 'Cards for this robot…'[^\n]*onSelect: offerCardsForRobot/);
 });

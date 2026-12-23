@@ -130,18 +130,10 @@ export function TemplateSummary({ info, onNew }: { info: TemplateInfo | null; on
     <>
       <p className="np-lead">A ready-to-build FTC project with your team number and robot name set, and the {PRODUCT} robot library in it.</p>
       {info && !available && <Callout kind="info">{TEMPLATE_MISSING_TEXT}</Callout>}
-      {available && (info.version || info.kineticVersion) && (
+      {available && info.version && (
         <dl className="cd-kv">
           <dt>Template</dt>
           <dd>{[info.name || 'Starter template', info.version].filter(Boolean).join(' ')}</dd>
-          {info.kineticVersion && (
-            <>
-              <dt>Made for</dt>
-              <dd>
-                {PRODUCT} {info.kineticVersion}
-              </dd>
-            </>
-          )}
         </dl>
       )}
       <div className="cd-actions">
@@ -172,6 +164,8 @@ export interface NewProjectDialogProps {
 
 /** The kit row's hint before a kit is picked. */
 const KIT_HINT = 'Optional. A kit fills in its drivetrain and drive motor.';
+/** The template cannot take the position from the drive motors' encoders yet, and a kit has no odometry sensor. */
+const KIT_NEEDS_SENSOR = 'For now, the robot also needs a Pinpoint, an OTOS, or dead wheels. Without one of them it stops at INIT, in TeleOp too.';
 
 const RUNNING_TITLE = 'Creating the project cannot be stopped partway, so this dialog stays open until it finishes';
 
@@ -413,6 +407,7 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                           </option>
                         ))}
                       </select>
+                      {kit && <Callout kind="warn">{KIT_NEEDS_SENSOR}</Callout>}
                     </div>
                   )}
                   <div className="cd-field np-field">

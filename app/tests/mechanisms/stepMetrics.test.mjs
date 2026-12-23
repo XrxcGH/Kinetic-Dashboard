@@ -163,3 +163,17 @@ test('repeated steps get a per-cycle table, oldest first, each window ending at 
   const last = computeStepStats(sp, meas, { bandFrac: 0.05, bandFloor: 10, minStep: 50, lookbackS: 1, now: 5.5 });
   assert.equal(last.cycles, undefined);
 });
+
+test('a flywheel running in reverse: a dip is a loss of speed, for a negative target too', () => {
+  const run = (dir) => {
+    const t = Array.from({ length: 60 }, (_, i) => i * 0.05);
+    const v = t.map((x) => dir * (x > 2 && x < 2.3 ? 600 : 800));
+    return computeStepStats({ t: [0], v: [dir * 800] }, { t, v }, { bandFrac: 0.05, bandFloor: 10, minStep: 50, lookbackS: 10, now: 3 });
+  };
+  const back = run(-1);
+  const forward = run(1);
+  assert.equal(forward.dips, 1);
+  assert.equal(back.dips, 1);
+  assert.equal(Math.round(back.dipPct), 25);
+  assert.deepEqual([back.dipPct, back.dipRecovery], [forward.dipPct, forward.dipRecovery]);
+});

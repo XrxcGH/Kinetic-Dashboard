@@ -8,6 +8,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
+import { parseDecimal } from '../../lib/num';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
@@ -36,6 +37,7 @@ import {
   shortName,
   tickLabel,
   useBinding,
+  useEnterEscHint,
   type Binding,
 } from './common';
 
@@ -296,6 +298,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const keys = useEnterEscHint(width);
   useEffect(() => {
     if (!editing) setText(Number.isFinite(value) ? String(value) : '');
   }, [value, editing]);
@@ -343,8 +346,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
             setText(e.target.value);
           }}
           onKeyDown={(e) => {
-            // An empty field is not 0 (Number('') is 0).
-            if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
+            if (e.key === 'Enter') void commit(parseDecimal(text));
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
             if (e.key === 'ArrowUp' && Number.isFinite(value)) {
               e.preventDefault();
@@ -362,7 +364,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
           </button>
         )}
       </div>
-      {hint && <span className="hint bw-input-hint truncate">{editing ? 'Enter sends, Esc cancels' : `Step ${formatNumber(step)}; type a value or use the arrow keys`}</span>}
+      {hint && <span className="hint bw-input-hint truncate">{editing ? keys.text : `Step ${formatNumber(step)}; type a value or use the arrow keys`}</span>}
       <Sending on={busy} />
     </div>
   );
@@ -501,6 +503,7 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
   const [busy, setBusy] = useState(false);
   // Hooks stay above the Unbound / Missing early returns.
   const [always] = useTextSendButton();
+  const keys = useEnterEscHint(width);
   const inputRef = useRef<HTMLInputElement>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -556,7 +559,7 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
           </button>
         )}
       </div>
-      {hint && <span className="hint bw-input-hint truncate">{dirty ? 'Not sent yet: Enter sends, Esc cancels' : 'Type, then press Enter to send'}</span>}
+      {hint && <span className="hint bw-input-hint truncate">{dirty ? (keys.stops ? keys.text : `Not sent yet: ${keys.text}`) : 'Type, then press Enter to send'}</span>}
     </div>
   );
 }

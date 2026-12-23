@@ -19,8 +19,9 @@
 // next to it (pathEdit.ts smoothJoin, one undo step), which selects the handle it changed.
 import { useMemo, useRef } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
-import { autoIssues, autoTimeline, pathIssues, pathJoinIssues, pathTrajectory, type CollisionIssue } from '../derived';
+import { autoIssues, autoTimeline, pathIssues, pathJoinIssues, pathTrajectory, pathWheelOverload, type CollisionIssue } from '../derived';
 import { joinIssueText } from '../math/joinLint';
+import { wheelOverloadText } from '../math/wheelLoad';
 import { smoothJoin } from '../pathEdit';
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
@@ -69,6 +70,17 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
       const path = files[key].doc as KPath;
       const res = pathTrajectory(path, project, null);
       if (res.error) rows.push({ id: 'traj', level: 'error', group: 'path', message: res.error, focus: { select: { kind: 'none' } } });
+      const load = pathWheelOverload(path, project);
+      if (load)
+        rows.push({
+          id: 'wheels',
+          level: 'warning',
+          group: 'path',
+          message: wheelOverloadText(load),
+          where: formatSeconds(load.timeS),
+          focus: { timeS: load.timeS },
+          note: 'Mecanum wheels turn faster on a diagonal, sideways, or while the robot turns. Lower the max velocity.',
+        });
       pathJoinIssues(path, project).forEach((j) =>
         rows.push({
           id: `join${j.waypoint}`,

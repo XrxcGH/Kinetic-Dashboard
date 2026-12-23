@@ -67,3 +67,11 @@ test('with only spots that cover labels, a kept label is still shown (the least 
   pl.flush();
   assert.ok(boxes.c, 'never dropped');
 });
+
+test('a legend corner with a name under it is more crowded than one with four dots', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  pl.label({ prio: 1, w: 40, h: 14, cands: [[10, 10]], keep: true, draw: () => {} });
+  for (const y of [10, 20, 30, 40]) pl.block(350, y, 3);
+  pl.flush();
+  assert.ok(pl.areaCost({ x: 0, y: 0, w: 80, h: 100 }) > pl.areaCost({ x: 320, y: 0, w: 80, h: 100 }));
+});

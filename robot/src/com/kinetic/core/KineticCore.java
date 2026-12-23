@@ -48,7 +48,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.15";
+    public static final String VERSION = "1.9.16";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -1634,7 +1634,7 @@ public final class KineticCore {
         }
         // a web page open on a laptop can reach the robot too; tools that are not browsers send no Origin
         String origin = req.header("origin");
-        if (origin != null && !HttpUtil.isAppSocketOrigin(origin)) {
+        if (origin != null && !HttpUtil.isAppOrigin(origin)) {
             HttpUtil.sendText(out, 403, "Only the Kinetic app can connect: this page's address is not the app's");
             s.close();
             return;
@@ -1716,6 +1716,12 @@ public final class KineticCore {
         boolean autoWrite = p.equals("/api/autos/file") && ("PUT".equals(req.method) || "DELETE".equals(req.method));
         if (!read && !autoWrite) {
             HttpUtil.sendText(out, 405, "Only GET is supported");
+            return;
+        }
+        String origin = req.header("origin");
+        if (autoWrite && origin != null && !HttpUtil.isAppOrigin(origin)) {
+            // the preflight already refuses other pages; this holds when a page gets around it
+            HttpUtil.sendText(out, 403, "Only the Kinetic app can change the robot's autos");
             return;
         }
         if (AutoFiles.handles(p)) {

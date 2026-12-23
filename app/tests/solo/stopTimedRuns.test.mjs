@@ -61,24 +61,52 @@ const inAct = (fn) => M.act(async () => void (await fn()));
 /** Connects (or reconnects) to the robot, in the order the library sends its first messages. */
 async function connect(first) {
   let sock;
-  await inAct(() => {
-    const st = M.useRobot.getState();
-    st.connect('127.0.0.1', 8099);
-    sock = FakeSocket.all[FakeSocket.all.length - 1];
-    // A robot that is there answers every ping (`silent`: it went silent).
-    const send = sock.send.bind(sock);
-    sock.send = (text) => {
-      send(text);
-      const m = sock.sent.at(-1);
-      if (m.t === 'ping') queueMicrotask(() => sock.silent || sock.readyState !== 1 || sock.deliver({ t: 'pong', id: m.id, ts: robotNow() }));
-    };
-    sock.open();
-    sock.deliver({ t: 'hello', protocol: 1, ts: robotNow(), features: { opmodeControl: true } });
-    sock.deliver({ t: 'opmodes', list: [{ name: NAME, group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
-    sock.deliver(first);
-  });
+  await inAct(async () => void (sock = await connectNow(first)));
   return sock;
 }
+async function connectNow(first, gap = () => undefined) {
+  const st = M.useRobot.getState();
+  st.connect('127.0.0.1', 8099);
+  const sock = FakeSocket.all[FakeSocket.all.length - 1];
+  // A robot that is there answers every ping (`silent`: it went silent).
+  const send = sock.send.bind(sock);
+  sock.send = (text) => {
+    send(text);
+    const m = sock.sent.at(-1);
+    if (m.t === 'ping') queueMicrotask(() => sock.silent || sock.readyState !== 1 || sock.deliver({ t: 'pong', id: m.id, ts: robotNow() }));
+  };
+  await gap();
+  sock.open();
+  sock.deliver({ t: 'hello', protocol: 1, ts: robotNow(), features: { opmodeControl: true } });
+  await gap();
+  sock.deliver({ t: 'opmodes', list: [{ name: NAME, group: '', flavor: 'AUTONOMOUS' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
+  sock.deliver(first);
+  return sock;
+}
+/** Runs `fn` without act(): React then commits as it does in the app, where other renders run before the ended view's. */
+async function asInTheApp(fn) {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    return await fn();
+  } finally {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+}
+/** The link drops, and the robot reports `next` on the reconnect a second later; returns the new socket after `ms`. */
+const relink = (old, next, ms) =>
+  asInTheApp(async () => {
+    old.readyState = 3;
+    // A browser runs the promises of a "close" event while window.event is still that event, which React reads: it
+    // renders what they change at once, before the updates of its effects.
+    Object.defineProperty(D.win, 'event', { value: new D.win.Event('close'), configurable: true });
+    old.onclose?.();
+    for (let i = 0; i < 50; i++) await null;
+    delete D.win.event;
+    await wait(1000);
+    const sock = await connectNow(next(), () => wait(50));
+    await wait(ms);
+    return sock;
+  });
 const deliver = (sock, m) => inAct(() => sock.deliver(m));
 /** Answers every STOP and START not answered yet. */
 const answer = (sock, ok = true) =>
@@ -134,7 +162,9 @@ async function timedRun(host, agoMs = 0) {
   await inAct(() => b.click());
   for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
   await inAct(() => undefined);
-  assert.deepEqual(sock.of('opmode').map((m) => m.action), ['start'], 'START at 0');
+  // A slow computer can reach the end of a nearly finished period before this line: then its STOP is right.
+  const sent = sock.of('opmode').map((m) => m.action);
+  assert.deepEqual(robotNow() - ts >= 30_000 ? sent.slice(0, 1) : sent, ['start'], 'START at 0');
   return { sock, page, ts };
 }
 afterEach(async () => {
@@ -215,6 +245,22 @@ for (const host of Object.keys(HOSTS)) {
     const s3 = await connect(state('RUNNING', robotNow() - 100));
     await inAct(() => wait(4000));
     assert.equal(stops(s3).length, 0, 'the Driver Station started it again meanwhile');
+  });
+
+  for (const next of ['Drive', NAME]) {
+    test(`${host}: a lost link, then a newer run of ${next}: it keeps running`, async () => {
+      const a = await timedRun(host);
+      const s2 = await relink(a.sock, () => state('RUNNING', robotNow() - 100, next), 4000);
+      assert.equal(stops(s2).length, 0);
+      await a.page.unmount();
+      assert.equal(stops(s2).length, 0, 'also when the page goes away');
+    });
+  }
+
+  test(`${host}: a lost link, then the same run, as React renders in the app: one STOP`, async () => {
+    const a = await timedRun(host);
+    const s2 = await relink(a.sock, () => state('RUNNING', a.ts), 1000);
+    assert.equal(stops(s2).length, 1);
   });
 
   test(`${host}: a lost link and its page gone (the auto-stop setting off): the STOP still follows the run`, async () => {

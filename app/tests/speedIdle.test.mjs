@@ -27,9 +27,14 @@ test('a position is never off, and other booleans have no target', () => {
   assert.equal(speedTargetFor(arm, 'Gone/Topic'), undefined);
 });
 
-test('off is a target of 0 or less; no value yet is not off', () => {
+test('off is a target of 0, or next to it; a negative speed is a mechanism running in reverse; no value yet is not off', () => {
   assert.equal(isOffSpeed(0), true);
-  assert.equal(isOffSpeed(-1), true);
+  assert.equal(isOffSpeed(-0), true);
+  assert.equal(isOffSpeed(0.001), true);
+  assert.equal(isOffSpeed(-0.001), true);
+  assert.equal(isOffSpeed(-800), false);
+  assert.equal(isOffSpeed(-1), false);
   assert.equal(isOffSpeed(1200), false);
+  assert.equal(isOffSpeed(NaN), false);
   assert.equal(isOffSpeed(undefined), false);
 });

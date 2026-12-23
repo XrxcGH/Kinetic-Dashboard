@@ -704,7 +704,7 @@ export class Placer {
       const o = this.hits[i];
       if (o.k === OB_SEG) continue;
       if (o.k === OB_BOX) {
-        if (r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y) cost += 2;
+        if (r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y) cost += o.lab ? 6 : 2; // a hidden name is worse than a few covered dots
       } else if (distToRect(o.x + o.w / 2, o.y + o.h / 2, r.x, r.y, r.w, r.h) < o.r) cost += o.k === OB_SOFT ? o.wt : 1;
     }
     return cost;

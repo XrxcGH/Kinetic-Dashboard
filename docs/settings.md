@@ -27,6 +27,7 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 | Setting | What it does |
 |---|---|
 | **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
+| **Simulator** | **Start the simulator** runs a demo robot on this laptop and connects to it. **Stop the simulator** ends it and brings your robot address back. Desktop app only; it needs Java. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot). |
 | **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot. Leave **Port** empty (it says **Automatic**): Kinetic tries 5810, then 5812, starting with the port that worked last time for that address. Type a port only if your robot uses another one; then only that port is tried. In the connection bar, `address:port` does the same. Press **Enter** or **Connect**. |
 | **Connect over** | **Automatic** (the default), **Wi-Fi**, or **USB cable**. See [Connect over](#connect-over). |
 | **USB devices** | The USB devices adb lists (not shown for **Wi-Fi**). Pick the robot here when more than one is plugged in. **Refresh** looks again. |

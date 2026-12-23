@@ -1085,6 +1085,8 @@ export interface KineticNativeEvents {
   // --- cad --- (events; item 8 S9)
   /** A stage of a cad.import, cad.reprocess, cad.export, or cad.importOfficialField job. */
   'cad.progress': CadProgressEvent;
+  /** The shipped simulator started, stopped, or failed (simulator.*). */
+  'simulator.status': SimulatorStatus;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1510,6 +1512,30 @@ export interface VideoSidecarInfo {
   indexFile: string;
   bytes: number;
   frames: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The simulator that ships with the app (simulator.*, electron/ipc/simulator.ts): a demo robot on this laptop, for a
+// team with no robot at hand.  One at a time; it stops when Kinetic quits.  No call takes an argument, so the page can
+// never choose what runs.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface SimulatorStatus {
+  state: 'off' | 'starting' | 'running';
+  /** The port on this laptop it answers on, while it runs. */
+  port: number | null;
+  /** Why the last start failed or the last run ended by itself, in plain words. */
+  error: { kind: 'noJava' | 'portBusy' | 'failed' | 'stopped'; text: string } | null;
+}
+
+export interface KineticNativeApi {
+  simulator: {
+    /** Starts it and resolves once it answers or has failed (see `error`).  While one runs, returns that one's status. */
+    start(): Promise<SimulatorStatus>;
+    /** Stops it and resolves once its process is gone. */
+    stop(): Promise<SimulatorStatus>;
+    status(): Promise<SimulatorStatus>;
+  };
 }
 
 // --- g47-play --- (G47 Run sim on the 3D Field page; electron/ipc/simRun.ts builds it, registered in ipc/index.ts)

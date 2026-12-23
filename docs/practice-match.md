@@ -30,7 +30,7 @@ With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 
 
 The page is one column in a narrow window and two columns in a wide one.
 
-**Full window** (in the page header) shows only the clock and the total, very large, for a pit display. **Exit full window** or **Escape** comes back.
+**Full window** (in the page header) shows only the clock and the total, very large, for a pit display. **Exit full window** comes back. **Escape** comes back too, but it also stops a running OpMode, as on every page.
 
 ## Start the match
 
@@ -245,7 +245,7 @@ The team number follows **Settings > Network**; change it on the panel, or in **
 
 ## Keyboard
 
-Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the countdown. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
+Every control can be reached with **Tab**. **Ready** has the focus when Setup opens, so **Enter** starts the countdown. **Abort** has it during the countdown, and **Abort match** once the match starts, unless you moved the focus elsewhere. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window and stops a running OpMode. No single-key shortcuts work while a text box has focus.
 
 ## Practice only
 

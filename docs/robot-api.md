@@ -1244,6 +1244,8 @@ Hardware cost is separate from Kinetic's own cost: `Kinetic.motor` and the motor
 
 Most teams already have a few lines that print, draw, or tune something. Each can become one Kinetic call that every Kinetic widget understands.
 
+Moving from another dashboard? See [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
+
 | Your code now | With Kinetic |
 |---|---|
 | `telemetry.addData("Flywheel", v)` only to watch it | Nothing to change: it is already `Telemetry/Flywheel`. For units, a stable name, and a role: `Kinetic.put("Shooter/Velocity", v, "ticks/s")` |

@@ -1,7 +1,8 @@
 // Runs before electron-builder: makes sure every extraResources source exists and the icons are there (Windows and
 // Mac), so packaging never fails because a source folder does not exist yet, and stops packaging when the build output
 // holds the official field CAD or the CAD import engine's wasm is missing (the Robot 3D guard below), or when the robot
-// template is missing or does not match its templateInfo.json (the template guard below).
+// template is missing or does not match its templateInfo.json (the template guard below).  It also builds the simulator
+// (build-sim.mjs).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
 const templateProblems = [];
 for (const r of pkg.build.extraResources ?? []) {
   const from = path.resolve(app, r.from);
+  // The simulator the app starts for a team with no robot: always built again, and packaging stops without a JDK.
+  if (r.to === 'simulator') {
+    (await import('./build-sim.mjs')).buildSim();
+    continue;
+  }
   // The robot template is never an empty folder: New project needs the zip npm run template:pack made.
   if (r.to === 'template') {
     templateProblems.push(...findTemplateProblems(from));

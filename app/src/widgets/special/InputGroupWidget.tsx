@@ -12,13 +12,14 @@ import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { useElementSize } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
+import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
 import { Switch } from '../../components/Switch';
 import { notify } from '../../components/toast';
 import { TopicListInput } from '../../components/pickers';
 import { tunableTitle, unitsOf } from '../../components/tunables/tunableMeta';
 import { RangeSlider, RobotButton, resolveSliderRange, type SliderRange } from '../basic/inputs';
-import { Check, Field, MissingState, WidgetState, lockedReason, shortName, useAliasAction, useBinding, useOpModeSeen, type Binding } from '../basic/common';
+import { Check, Field, MissingState, WidgetState, lockedReason, shortName, useAliasAction, useBinding, useEnterEscHint, useOpModeSeen, type Binding } from '../basic/common';
 import '../../components/panelKit.css';
 
 // ------------------------------------------------------------------------------------------------ config and rows
@@ -275,13 +276,14 @@ function ToggleRow({ row }: { row: Extract<InputRow, { kind: 'toggle' }> }) {
   );
 }
 
-/** A number input for a row without a range: Enter sends, Esc cancels, the arrow keys step. */
+/** A number input for a row without a range: Enter sends, Esc clears the draft (and stops the robot), the arrow keys step. */
 function NumberField({ binding, label, step }: { binding: Binding; label: string; step: number }) {
   const b = useBinding(binding);
   const value = typeof b.value === 'number' ? b.value : NaN;
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const keys = useEnterEscHint();
   useEffect(() => {
     if (!editing) setText(Number.isFinite(value) ? String(value) : '');
   }, [value, editing]);
@@ -305,7 +307,7 @@ function NumberField({ binding, label, step }: { binding: Binding; label: string
       disabled={!b.writable}
       inputMode="decimal"
       aria-label={label}
-      title={locked || `Step ${formatNumber(step)}: Enter sends, Esc cancels, arrow keys step`}
+      title={locked || `Step ${formatNumber(step)}: ${keys.text}, arrow keys step`}
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
@@ -317,8 +319,7 @@ function NumberField({ binding, label, step }: { binding: Binding; label: string
         setText(e.target.value);
       }}
       onKeyDown={(e) => {
-        // An empty field is not 0 (Number('') is 0).
-        if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
+        if (e.key === 'Enter') void commit(parseDecimal(text));
         if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
         if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && Number.isFinite(value)) {
           e.preventDefault();

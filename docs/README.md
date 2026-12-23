@@ -13,6 +13,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Getting started](getting-started.md) | You are opening Kinetic for the first time: install, connect, and a tour of the window and Kinetic's title bar. |
 | [Put Kinetic in your robot code](robot-setup.md) | Your robot code does not have the Kinetic library yet (any Android Studio FTC project; [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) too). |
 | [Without the Kinetic library](getting-started.md#without-the-kinetic-library) | You want to try Kinetic before changing your robot code. |
+| [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md) | Your code already uses FTC Dashboard or Panels. |
 | [Test Day](test-day.md) | You are about to run a checklist such as `docs/TEST_DAY.md`. |
 
 ## Using Kinetic

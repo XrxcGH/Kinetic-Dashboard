@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isConnecting, useRobot } from '../../robot/store';
-import { parseAddress } from '../../robot/portProbe';
+import { addressProblem, parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { DIAG_SETTING_DEFAULTS, MOTOR_WARN_AMPS_RANGE, setDiagSetting, TESTER_LIMIT_AMPS_RANGE, useAppSetting, useDiagSettings, useTeamIdentity } from '../../lib/appSettings';
 import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
@@ -18,6 +18,9 @@ import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
+import { SimulatorButton } from '../../components/SimulatorButton';
+import { notify } from '../../components/toast';
+import { isElectron } from '../../lib/ipc';
 import { parseDecimal } from '../../lib/num';
 
 export function NetworkTab() {
@@ -181,7 +184,11 @@ function ConnectionCard() {
   const fieldPort = p.trim() ? parseInt(p, 10) : NaN;
   const wantHost = typed.host || DEFAULT_ROBOT_HOST;
   const wantPort = Number.isInteger(fieldPort) && fieldPort >= 1 && fieldPort <= 65535 ? fieldPort : typed.port;
-  const connect = () => useRobot.getState().connect(wantHost, wantPort);
+  const connect = () => {
+    const problem = addressProblem(h);
+    if (problem) notify(problem, 'warn');
+    else useRobot.getState().connect(wantHost, wantPort);
+  };
   const active = customMode ? 'custom' : ROBOT_HOSTS.find((x) => x.addr === h.trim())?.id ?? 'custom';
   const presetIds = [...ROBOT_HOSTS.map((x) => x.id), 'custom'];
   const dirty = wantHost !== host || (wantPort == null ? !portAuto : portAuto || wantPort !== port);
@@ -243,6 +250,16 @@ function ConnectionCard() {
       </div>
 
       <div className="settings-rows">
+        <Row
+          label="Simulator"
+          hint={
+            isElectron
+              ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
+              : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
+          }
+        >
+          <SimulatorButton />
+        </Row>
         <Row label="Robot address" hint="An IP address or a host name. Over USB, Kinetic reaches the robot through the cable instead." htmlFor="set-host">
           <input
             id="set-host"

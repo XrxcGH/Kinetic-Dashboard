@@ -2,6 +2,32 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.16
+
+- **Robot library**: a web page open on a laptop can no longer change or delete the autos on the robot, or switch Limelight pipelines. In a test, a page from the same network could. This needs the robot library from this version.
+- **Simulator**: the desktop app now includes it. **Start the simulator** on the **Dashboard** or in **Settings > Network** runs a demo robot on this laptop and connects to it; stopping it brings your robot address back. It needs Java on the laptop. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot).
+- **Dashboard**: a new install shows a short setup card: **I have robot code**, **I have no code yet**, or **I have no robot**. Its steps check themselves off as you do them.
+- **Auto Builder**: **Send to robot** asks before it changes other autos on the robot, and lists them. It could replace the robot's project file without a word, so autos you did not send drove somewhere else. Saving on the robot, also from **Mechanisms**, asks when someone else changed the files, and deleting or renaming a path there names the autos that use it. Files you just sent are no longer marked **Robot copy differs**.
+- **Auto Builder**: **Issues** warns when a mecanum path needs more than the wheels' top speed, such as a fast diagonal.
+- **Update Kinetic in this project**: names the files in com/kinetic that are not part of the new version, and says first that your team's changes to the library are replaced.
+- **Field**: the legend picks a corner that does not hide a name on the field.
+- **Setup guides**: the first build now comes before joining the robot's Wi-Fi, because it needs internet.
+- **Help**: a new guide for teams that use another dashboard, [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
+- **Device Tester**: **Start Device Tester** starts only the tester. It could start another OpMode that somebody put in INIT within 5 s. Every **START** button now names its OpMode, so the robot refuses START for a different one.
+- **Autos & Field**: if the connection drops during **Start in 5 s**, the late STOP reaches only that run. It could stop a TeleOp or a new run started from the Driver Station meanwhile.
+- **Flywheels and rollers**: one that runs in reverse (a negative target) shows its error and **At speed** again, not **Off**. The **Flywheel tuner** counts its dips too.
+- **Missing data**: a card no longer offers **Use** with another mechanism's topic, such as the arm's target for a flywheel slider. The button always shows the topic's name, and the card takes its title, units, and range from the new topic.
+- **Trajectory**: a **Basket** opening with **Air drag** no longer recommends about 45 ticks/s. **Needed** says **Not reachable** when no speed works, also when the robot is too close for the ball to come down into the basket. **Calibrate from table** uses the same fix.
+- **Esc**: when it stops the robot from any page but **Drive Station**, a notice names the OpMode, such as **Esc stopped Drive.** While an OpMode may be running, the hint under a number or text card says **Esc stops the robot**, not **Esc cancels**.
+- **Address box**: it keeps what you type while Kinetic goes on trying the old address, and a click selects the old address, so typing or pasting replaces it. Kinetic refuses an address that cannot be one, such as **192.168.43.l**, and says what to type.
+- **Auto Builder**: renaming a path or an auto by its capitals alone, such as **Wave** to **wave**, keeps the file. It deleted the file and still said **Saved**.
+- **Auto Builder**: names that differ only by capitals count as the same name, because most laptops and the robot keep only one of them. An import gets a number instead of replacing your file, and **Send to robot** stops and says which file to rename.
+- **Competition mode**: turning it on in the app now lets go of the laptop gamepads first, with an older robot library too. With a library older than 1.9.14, the robot could keep driving on the last stick position. If the robot does not confirm, Kinetic says to press **STOP** on the Driver Station.
+- **Dashboard**: when a layout cannot be written to disk, the header says **Not saved**, and Kinetic tries again. It said **Saved**, and the changes were gone at the next start. They now come back.
+- **Number boxes**: a decimal comma now works in the last boxes too, such as gains, mechanism settings, and test inputs. On an English computer, **2,5** as a gain reached the robot as 25. An unclear number such as **1,000** is refused there too.
+- **INIT** and **START**: one pressed just as the connection drops could still reach the robot 4 to 14 s later and leave the OpMode running. Kinetic now sends a **STOP** right behind it, so the OpMode stops as soon as it starts. Press **STOP** on the Driver Station before you go near the robot.
+- **New project**: choosing a starter kit says that the robot also needs a Pinpoint, an OTOS, or dead wheels for now. Without one of them it stops at INIT, in TeleOp too.
+
 ## 1.9.15
 
 - **Code & Deploy**: **Overview** shows the Kinetic library version in your project, and **Update Kinetic in this project** when it is older than the one this app ships.

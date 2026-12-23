@@ -383,3 +383,11 @@ test('export plan: the choices pick the files; an empty project writes an open n
   const blue = JSON.parse(planPathPlannerExport(project, [p], { ...ALL, settings: false, navgrid: false, originCorner: 'blueFar' }, MOTORS).files[0].text);
   assert.notDeepEqual(red.waypoints[0].anchor, blue.waypoints[0].anchor);
 });
+
+test('export plan: of two paths whose names differ only by capitals, one is written and the other says why', () => {
+  const project = defaultProject();
+  const plan = planPathPlannerExport(project, [newPath('Wave', project), newPath('wave', project)], { ...ALL, settings: false, navgrid: false }, MOTORS);
+  assert.equal(plan.files.filter((x) => x.text !== null).length, 1);
+  assert.match(plan.files.find((x) => x.text === null).error, /only by capitals/);
+  assert.equal(plan.summary, '1 path');
+});

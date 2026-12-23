@@ -19,6 +19,7 @@ import { rrTuningHandlers } from './rrTuning';
 import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { simRunHandlers } from './simRun';
+import { simulatorHandlers } from './simulator';
 import { statsHandlers } from './stats';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
@@ -50,6 +51,7 @@ const handlers: Record<Channel, Handler> = {
   ...cadHandlers,
   ...templateHandlers,
   ...simRunHandlers,
+  ...simulatorHandlers,
   ...powerSaveHandlers,
   ...statsHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule

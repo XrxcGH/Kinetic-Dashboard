@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { isConnecting, useRobot } from '../robot/store';
-import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
+import { addressProblem, parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
   addrText,
@@ -31,6 +31,7 @@ import { useNow } from '../lib/hooks';
 import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
+import { notify } from '../components/toast';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
 import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
@@ -77,17 +78,24 @@ export function ConnectionBar() {
   // Connected, but the robot went silent: the bar says so, and what it still shows of the robot is old.
   const quiet = useNotResponding();
   const { theme, toggle } = useTheme();
-  // The field shows what the user typed: the host alone when Kinetic picks the port (5810, then 5812).
-  const [addr, setAddr] = useState(typedAddress(host, port, portAuto));
+  // The field shows the address as the user typed it (the host alone when Kinetic picks the port: 5810, then 5812), or
+  // the draft of a new one, which no retry touches.
+  const typedAddr = typedAddress(host, port, portAuto);
+  const [draft, setDraft] = useState<string | null>(null);
+  const addr = draft ?? typedAddr;
   const [recent, setRecent] = useState<string[]>([]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
+  const addrInputRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => setAddr(typedAddress(host, port, portAuto)), [host, port, portAuto]);
+  // Another address was chosen elsewhere (the Robot menu, Settings): a draft left in the box gives way.
+  useEffect(() => {
+    if (document.activeElement !== addrInputRef.current) setDraft(null);
+  }, [typedAddr]);
   // The match-wide alliance (the chip below): load the saved choice, keep it in step with the robot and Practice.
   useEffect(() => {
     startMatchAlliance();
@@ -110,8 +118,13 @@ export function ConnectionBar() {
 
   // No port typed: automatic (null), so Kinetic tries 5810, then 5812.
   const connectTo = (text: string) => {
+    const problem = addressProblem(text);
+    if (problem) {
+      notify(problem, 'warn');
+      return;
+    }
     const { host: h, port: p } = parseAddress(text, DEFAULT_PORT);
-    setAddr(p == null ? h : `${h}:${p}`);
+    setDraft(null);
     useRobot.getState().connect(h, p);
   };
 
@@ -305,9 +318,13 @@ export function ConnectionBar() {
             </span>
           )}
           <input
+            ref={addrInputRef}
             className="input mono"
             value={addr}
-            onChange={(e) => setAddr(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            // Connected: there is no Connect button to press, so the box goes back to the address in use.
+            onBlur={() => connected && setDraft(null)}
             onKeyDown={(e) => e.key === 'Enter' && connectTo(addr)}
             aria-label="Robot address"
             title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
