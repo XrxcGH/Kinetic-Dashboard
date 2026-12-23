@@ -28,6 +28,16 @@ Android Studio keeps working exactly as before: the same Gradle wrapper, the sam
 
 `kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: the **Robot** tab of the **Project** card on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
 
+## Update the library
+
+After you update Kinetic, update the copy of the library in your robot code too:
+
+1. Open **Settings > About**. **Robot library** shows the version this app ships, the one in your project folder, and the one on the connected robot.
+2. When the project's copy is older, click **Update Kinetic in this project**. It asks first, then copies the new library in.
+3. Click **Build & Deploy** on **Code & Deploy**. The robot keeps the old library until you deploy.
+
+If you added the library by hand, you can also replace `TeamCode/src/main/java/com/kinetic` with the new `robot/src/com/kinetic`, then build and deploy.
+
 ## What the laptop needs to build and deploy
 
 Building and deploying from Kinetic uses the same tools as Android Studio. Kinetic finds them by itself; press **Refresh** on **Code & Deploy** after installing one.

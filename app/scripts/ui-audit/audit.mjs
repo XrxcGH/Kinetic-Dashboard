@@ -82,7 +82,7 @@ const ONLY_PAGES = (opt('pages', '') || '').split(',').map((s) => s.trim()).filt
 const RUNNING = !flag('no-running');
 const HEADFUL = flag('headful');
 const SETTLE_MS = parseInt(opt('settle', QUICK ? '450' : '600'), 10);
-const STATE_TIMEOUT_MS = 25000;
+const STATE_TIMEOUT_MS = Math.max(1000, parseInt(opt('step-timeout', '25000'), 10) || 25000);
 const BROWSERS = [
   opt('browser', process.env.UI_AUDIT_BROWSER || ''),
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',

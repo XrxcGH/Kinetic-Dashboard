@@ -244,7 +244,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 
 - **Hub firmware (older, or different between hubs).** Press **Update with REV Hardware Client 2**, and follow its steps: connect the hub to the laptop by USB, update it in REV Hardware Client 2, power-cycle the hub, and reconnect Kinetic. Keep the hub powered during the update, and update an Expansion Hub through its own USB port, not the RS485 cable. If the button says **Download REV Hardware Client 2**, Kinetic did not find it on this laptop: install it from REV's page, then press the button again.
 - **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
-- **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Put Kinetic in your robot code](robot-setup.md)).
+- **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Update the library](robot-setup.md#update-the-library)).
 - **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
 - **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
 

@@ -39,6 +39,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Messages**: a message with a button now closes by itself after 15 s; errors, warnings, and **Undo** still stay until you close them. Dashboard tips close when you leave the Dashboard, and **Cancel** in a new card's settings removes the card.
 - **Shooter & Vision and Hardware**: with no camera chosen, the camera picture follows the readout, and the lowest hub input shows two decimals.
 - **Accessibility**: keyboard focus and selected states show in Windows high contrast, **Go to file** keeps the focus inside the dialog, and **Test Day** steps are named for screen readers.
+- Docs: how to start a robot project from the template, [update the library](robot-setup.md#update-the-library), and run the simulator when you installed Kinetic.
 - Docs: the Auto Builder, Logs & Recordings, Practice Match, Shooter & Vision, Tuning, and other guides describe the changes above.
 
 ## 1.9.13

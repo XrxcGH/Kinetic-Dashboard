@@ -2,7 +2,7 @@
 
 The **Hardware** page starts with **Robot health** (the Hubs, Link and power, and Loop time cards), then shows the devices of the robot's active configuration and lets you test each one.
 
-Robot health needs a Kinetic robot library with robot health (the one that ships with this app). With an older library, the cards say **No hub readings from this robot** or **No loop time from this robot**: update the library in your project, then build and deploy (see [Put Kinetic in your robot code](robot-setup.md)). Kinetic only reads the hubs; it never changes a hub setting, the hub LED, or the firmware.
+Robot health needs a Kinetic robot library with robot health (the one that ships with this app). With an older library, the cards say **No hub readings from this robot** or **No loop time from this robot**: update the library in your project, then build and deploy (see [Update the library](robot-setup.md#update-the-library)). Kinetic only reads the hubs; it never changes a hub setting, the hub LED, or the firmware.
 
 ## Robot health
 
