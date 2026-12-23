@@ -1807,7 +1807,7 @@ The **Target vs. actual** graph on **Testing** draws the first mechanism's setpo
 - The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device Tester](hardware.md#device-tester)).
 - The OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic") for the **Drive Tuning** page. It moves nothing until the laptop starts a test, and stops the drive when the laptop's link drops, on STOP, at each test's time limit, and when the OpMode stops. In competition mode it runs no tests (see [Drive Tuning](drive-tuning.md)).
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
-- The laptop gamepad (copied into `gamepad1` or `gamepad2`).
+- The laptop gamepad (copied into `gamepad1` or `gamepad2`), for OpModes with `loop()` and with `runOpMode()`. In `loop()`, the values stay the same until the next loop, as with a Driver Station gamepad. The SDK's "was pressed" and "was released" methods work with it too. Read `gamepad1` and `gamepad2` themselves, and do not put other `Gamepad` objects in their place. See [Laptop gamepad](drive-station.md#laptop-gamepad) for when both gamepads are in use.
 - The [gamepad monitor](#the-gamepad-monitor): the robot's real `gamepad1` and `gamepad2` for the Controllers page, sent only while that page asks.
 - With a Limelight 3A in the active configuration: the Limelight stream at `/camera/limelight`, and the Limelight web UI forwarded to `http://192.168.43.1:5801` (see [Cameras](#cameras)).
 

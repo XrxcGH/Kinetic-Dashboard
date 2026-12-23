@@ -51,7 +51,7 @@ try {
         & $javac -encoding UTF-8 -proc:none -nowarn '-XDignore.symbol.file' -cp $cp -d $checks $checkSources
         $code = $LASTEXITCODE
         if ($code -eq 0) {
-            foreach ($check in 'GamepadReleaseCheck', 'BatteryReadCheck') {
+            foreach ($check in 'GamepadReleaseCheck', 'GamepadLoopCheck', 'BatteryReadCheck') {
                 & $java -cp $cp "com.kinetic.ftc.$check"
                 if ($LASTEXITCODE -ne 0) { $code = 1 }
             }
