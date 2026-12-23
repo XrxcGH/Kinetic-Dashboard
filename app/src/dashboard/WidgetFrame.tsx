@@ -117,15 +117,12 @@ function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { widt
   return [ref, size];
 }
 
-/** true while a part of the card that scrolls has more below its bottom edge (moreBelow.ts). */
-function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): boolean {
-  const [more, setMore] = useState(false);
+/** Marks the parts of the card that scroll and have more below their bottom edge, for the fade (moreBelow.ts). */
+function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): void {
   useEffect(() => {
     const card = content.current;
-    if (card && on) return watchMoreBelow(card, setMore);
-    setMore(false);
+    if (card && on) return watchMoreBelow(card);
   }, [content, on]);
-  return more;
 }
 
 // ------------------------------------------------------------------------------------------------ old values
@@ -284,8 +281,7 @@ function WidgetFrameImpl({
   const def = isList ? undefined : widgetDef(inst.type);
   const nested = !!parentId;
   const [contentRef, size] = useContentBoxSize<HTMLDivElement>();
-  const moreBelow = useMoreBelow(contentRef, !isList);
-  const showMore = moreBelow && editing;
+  useMoreBelow(contentRef, !isList);
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedTimer = useRef<number | null>(null);
@@ -494,7 +490,6 @@ function WidgetFrameImpl({
         drop ? `drop-${drop}` : '',
         isList ? 'wf-list' : '',
         nested ? 'wf-nested' : '',
-        showMore ? 'wf-more' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -613,11 +608,6 @@ function WidgetFrameImpl({
           {body}
         </div>
       </div>
-      {showMore && (
-        <div className="wf-more-hint">
-          More below<span className="wf-more-do">: make the card taller</span>
-        </div>
-      )}
       {drop && dropLabel && (
         <div className={`wf-drop-tag ${drop}`} aria-hidden>
           {drop === 'accept' ? '✓' : '✕'} {dropLabel}

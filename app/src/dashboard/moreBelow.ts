@@ -1,5 +1,5 @@
-// Which parts of a card have more below their bottom edge.  WidgetFrame.tsx says so on the card ("More below"), and
-// components/panelKit.css fades the edge of each such part ([data-more-below]) while the layout is locked.
+// Which parts of a card have more below their bottom edge.  WidgetFrame.tsx watches each card, and
+// components/panelKit.css fades the edge of each such part ([data-more-below]).
 
 /** Less than this below the edge is padding, not content. */
 const MORE_BELOW_PX = 6;
@@ -22,20 +22,17 @@ export function hasMoreBelow(el: HTMLElement): boolean {
 }
 
 /**
- * Calls `onChange` when a card starts or stops having a part with more below, and marks each such part with
- * data-more-below.  Watched with observers and the scroll event, so a card at rest costs nothing.  Returns the stop.
+ * Marks each part of a card that has more below with data-more-below.  Watched with observers and the scroll event, so a
+ * card at rest costs nothing.  Returns the stop.
  */
-export function watchMoreBelow(card: HTMLElement, onChange: (more: boolean) => void): () => void {
+export function watchMoreBelow(card: HTMLElement): () => void {
   let parts: HTMLElement[] = [];
   let timer: number | undefined;
   const check = () => {
-    let more = false;
     for (const el of parts) {
       const below = hasMoreBelow(el);
       if (el.hasAttribute('data-more-below') !== below) el.toggleAttribute('data-more-below', below);
-      more ||= below;
     }
-    onChange(more);
   };
   const ro = new ResizeObserver((entries) => {
     check();

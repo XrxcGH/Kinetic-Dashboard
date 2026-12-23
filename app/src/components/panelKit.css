@@ -46,29 +46,11 @@
   width: calc(100% + 8px);
   height: calc(100% + 8px);
 }
-/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): locked, the edge fades, so a cut row reads as
-   "scroll" and not as a broken card; unlocked, a line says what to do. */
-.wf.locked [data-more-below] {
+/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): the edge fades, so a cut row reads as
+   "scroll" and not as a broken card. */
+[data-more-below] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-}
-.wf-more-hint {
-  flex: none;
-  box-sizing: border-box;
-  height: var(--wf-more-h);
-  padding: 0 8px;
-  border-top: 1px solid var(--border-strong, var(--border));
-  background: var(--panel-2);
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: calc(var(--wf-more-h) - 1px);
-  text-align: center;
-  white-space: nowrap;
-}
-@container (max-width: 230px) {
-  .wf-more-do {
-    display: none;
-  }
 }
 .sp-abs {
   position: absolute;
