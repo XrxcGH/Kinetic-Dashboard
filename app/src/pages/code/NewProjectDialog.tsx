@@ -160,6 +160,8 @@ export interface NewProjectDialogProps {
 
 /** The kit row's hint before a kit is picked. */
 const KIT_HINT = 'Optional. A kit fills in its drivetrain and drive motor.';
+/** The template cannot take the position from the drive motors' encoders yet, and a kit has no odometry sensor. */
+const KIT_NEEDS_SENSOR = 'For now, the robot also needs a Pinpoint, an OTOS, or dead wheels. Without one of them it stops at INIT, in TeleOp too.';
 
 const RUNNING_TITLE = 'Creating the project cannot be stopped partway, so this dialog stays open until it finishes';
 
@@ -412,6 +414,7 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                           </option>
                         ))}
                       </select>
+                      {kit && <Callout kind="warn">{KIT_NEEDS_SENSOR}</Callout>}
                     </div>
                   )}
                   <div className="cd-field np-field">
