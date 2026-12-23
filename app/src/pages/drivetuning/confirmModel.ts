@@ -16,7 +16,8 @@
 import type { ValidationRun } from '../../tuning/drive/order.ts';
 import { validationRuns } from '../../tuning/drive/order.ts';
 import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
-import { column, fmtValue, type TestRun } from './analyze.ts';
+import type { TestRun } from './analysisTypes.ts';
+import { column, fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ checklist
 

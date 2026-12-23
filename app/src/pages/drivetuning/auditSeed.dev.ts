@@ -10,7 +10,8 @@
 // Apply, and Confirm in every window size and theme without moving a robot; the real flow is walked on the simulator.
 // Nothing is sent to a robot and nothing is written; generic names only.
 import type { DriveTestKind } from '@shared/protocol';
-import { analyzeRun, type TestRun } from './analyze';
+import type { TestRun } from './analysisTypes';
+import { analyzeRun } from './analyze';
 import { validationMetrics } from './confirmModel';
 import type { DriveStepId } from './pageState';
 import { drivePage, useDrivePage } from './pageStore';

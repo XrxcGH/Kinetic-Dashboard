@@ -59,7 +59,9 @@ import {
   writerShape,
 } from '../../src/pages/drivetuning/applyModel.ts';
 import { alignTraces, beforeAfter, compareRows, confirmChecklist, metricsSummary, validationMetrics } from '../../src/pages/drivetuning/confirmModel.ts';
-import { analyzeRun, BRAKE_ROOM_HINT, NO_TARGET_NOTE, samplesCsv } from '../../src/pages/drivetuning/analyze.ts';
+import { NO_TARGET_NOTE } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { BRAKE_ROOM_HINT } from '../../src/pages/drivetuning/analyzeMotion.ts';
+import { analyzeRun, samplesCsv } from '../../src/pages/drivetuning/analyze.ts';
 import { detectProfile, GRADLE_FILES } from '../../src/tuning/drive/detect.ts';
 import { TARGET_MAPS } from '../../src/tuning/drive/profiles/index.ts';
 import { resolveTargets, targetsFor } from '../../src/tuning/drive/targetMap.ts';

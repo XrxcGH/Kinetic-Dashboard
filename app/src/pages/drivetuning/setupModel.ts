@@ -352,7 +352,7 @@ const posNum = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  *    width in the profile's own meaning: Road Runner (1.0 and 0.5.x) turns a mecanum or X-drive wheel at ω × trackWidth
  *    (2r = 2 × trackWidth) and a tank wheel at ω × trackWidth / 2 (2r = trackWidth); Kinetic turns mecanum at
  *    ω × (trackWidth + wheelbase) / 2 (2r = trackWidth + wheelbase), an X-drive about its half diagonal
- *    (KineticProject.effectiveRadiusIn, analyze.ts RAMP_ANGULAR: 2r = √(trackWidth² + wheelbase²)), both needing the
+ *    (KineticProject.effectiveRadiusIn, analyzeRamp.ts RAMP_ANGULAR: 2r = √(trackWidth² + wheelbase²)), both needing the
  *    project's wheelbase, and tank at ω × trackWidth / 2 (2r = trackWidth).
  *  - `parSeparationIn`, three dead wheels only: the parallel pods' lateral separation (`known.parSeparationIn`, from
  *    the team's pod positions or RAMP_ANGULAR).

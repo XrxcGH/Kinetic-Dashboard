@@ -23,7 +23,8 @@ import {
   AUTO, DERIVED_TICKS, deriveTicks, driveCatalogRef, driveMotorProjectValues, effectiveTicks, MOTOR_CUSTOM, MOTOR_SDK, motorSelectorProblems,
   motorSelectors, parseSetupTopics, POD_TICKS_PER_IN, selectorValue, setupTargetIds, templateCodeValues, TEMPLATE_SELECTORS,
 } from '../../src/lib/templateSetup.ts';
-import { analyzeRun, catalogCheckText } from '../../src/pages/drivetuning/analyze.ts';
+import { catalogCheckText } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { resolveLocalizer, templateLocalizerKind } from '../../src/pages/drivetuning/setupModel.ts';
 import { selectorProjectWrite, tunableSetupValues, withDerivedNotes } from '../../src/pages/tunables/templateMap.ts';
 import { pickPathPlannerMotor } from '../../src/autobuilder/interop/pathplannerExport.ts';

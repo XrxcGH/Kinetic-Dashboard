@@ -218,7 +218,7 @@ export interface PodOffsets {
  *
  * Pedro's own two-wheel tuner (Quickstart `TwoWheelTuner`, `TwoWheelOffsets`) returns (−y/2, −x/2) of the apparent
  * displacement, the Pinpoint formula, so it shows +forwardPodLateral: the opposite of what its two-wheel localizer
- * needs. Kinetic writes what the localizer needs and says so on the card (analyze.ts SPIN_OFFSETS).
+ * needs. Kinetic writes what the localizer needs and says so on the card (analyzeOdometry.ts SPIN_OFFSETS).
  */
 export function pedroPodOffsets(o: PodOffsets, localizer: string | null | undefined): { xPodOffset: number; yPodOffset: number } {
   return { xPodOffset: pedroForwardPodSign(localizer) * o.forwardPodLateral, yPodOffset: o.strafePodForward };

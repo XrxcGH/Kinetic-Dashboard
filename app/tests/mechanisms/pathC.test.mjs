@@ -19,7 +19,8 @@ import {
   presetMaxTicks,
 } from '../../src/mechanisms/pathC.ts';
 import { pathCTargetEdits } from '../../src/mechanisms/codegen.ts';
-import { applyTargetEdits, checkTargetEdits } from '../../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../../electron/lib/javaPatternShapes.ts';
+import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
 import { exampleArm, exampleFlywheel, exampleLift } from './codegenExamples.mjs';
 
 const names = (form, i = 0) => form.calls[i].args.map((a) => a.name);

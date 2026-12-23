@@ -12,7 +12,7 @@
 // Units are Road Runner 0.5.x's: feedforward in motor power (kV per in/s, kA per in/s², kStatic), lengths in inches,
 // and GEAR_RATIO as wheel speed over motor speed.  The result keys ("rr05.<id>") are this profile's own, because the
 // numbers differ from the Kinetic follower's and Road Runner 1.0's; rr05Values turns the canonical values a test keeps
-// (analyze.ts TestAnalysis.canon: volts, inches, and 1.0-style inches per tick) into them, including the §3.9
+// (analysisTypes.ts TestAnalysis.canon: volts, inches, and 1.0-style inches per tick) into them, including the §3.9
 // LATERAL_MULTIPLIER mapping (inPerTick / lateralInPerTick).
 // Data and pure conversions only: no I/O, no writer calls.
 import { deadWheelTrackFactor } from '../rrFits.ts';
@@ -273,7 +273,7 @@ export function rr05LateralFromCanon(canon: Readonly<Record<string, number>>): n
 }
 
 /**
- * Road Runner 0.5.x values from the canonical values the tests keep (analyze.ts TestAnalysis.canon), keyed by the
+ * Road Runner 0.5.x values from the canonical values the tests keep (analysisTypes.ts TestAnalysis.canon), keyed by the
  * targets' result keys.  Only values that can be worked out are returned:
  * - kV, kA, and kStatic in power units: volts / the battery voltage ("kV.Vin", "kA.Vin2", "kS.V");
  * - TRACK_WIDTH from the turn radius: × 1 on mecanum (the quickstart passes TRACK_WIDTH as the wheelbase too, so the

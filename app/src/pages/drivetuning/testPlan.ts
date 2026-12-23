@@ -9,7 +9,7 @@
 import type { DriveTestKind } from '@shared/protocol';
 import { holonomicDrive, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
-import { BRAKE_ROOM_HINT } from './analyze.ts';
+import { BRAKE_ROOM_HINT } from './analyzeMotion.ts';
 
 /** One way to run a test (DECEL forward or left, SPIN_OFFSETS powered or by hand, OTOS angular or linear). */
 export interface TestVariant {

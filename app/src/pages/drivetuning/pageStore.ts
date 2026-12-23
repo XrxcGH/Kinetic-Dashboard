@@ -12,7 +12,7 @@ import type { DetectResult } from '../../tuning/drive/detect';
 import type { ProfileId } from '../../tuning/drive/targetMap';
 import type { ResultKey } from '../../tuning/drive/order';
 import type { TestStartSpec } from '../../robot/testSessionCore';
-import type { TestAnalysis, TestRun } from './analyze';
+import type { TestAnalysis, TestRun } from './analysisTypes';
 import type { DriveSetup } from './setupModel';
 import type { ValidationRecord } from './confirmModel';
 import { ackSpace, NO_ACKS, settleStep, stepLockReason, type DriveAcks, type DriveStepFacts, type DriveStepId } from './pageState';
@@ -131,7 +131,7 @@ export interface DrivePageState {
   doneTests: DriveTestKind[];
   /** Variants accepted per test (DECEL forward and left). */
   acceptedVariants: Record<string, string[]>;
-  /** Inch and volt values later tests reuse (analyze.ts TestAnalysis.canon). */
+  /** Inch and volt values later tests reuse (analysisTypes.ts TestAnalysis.canon). */
   canon: Record<string, number>;
   armed: ArmedTest | null;
   /**

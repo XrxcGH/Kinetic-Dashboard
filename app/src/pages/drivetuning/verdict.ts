@@ -6,7 +6,7 @@
 // Flagged when: the analysis gives nothing to accept, the robot did not finish the run, a warning was raised, the trials
 // spread more than SPREAD_LIMIT, or a fit's R² is below R2_LIMIT.
 // Pure module (node tests import it).
-import type { TestAnalysis } from './analyze.ts';
+import type { TestAnalysis } from './analysisTypes.ts';
 
 export type VerdictTone = 'good' | 'check' | 'none';
 

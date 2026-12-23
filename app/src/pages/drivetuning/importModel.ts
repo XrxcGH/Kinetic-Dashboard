@@ -7,7 +7,7 @@
 //
 // Units: Road Runner's own, as RR's tuning page writes them: kS in volts, kV in volts per tick/s, lateralInPerTick in
 // inches per tick, trackWidthTicks and the wheel positions in ticks.  kS and kV from an earlier result or the code are
-// carried in Kinetic's canonical inch units (analyze.ts canon "kS.V" and "kV.Vin") and turned into ticks with inPerTick.
+// carried in Kinetic's canonical inch units (TestAnalysis.canon "kS.V" and "kV.Vin") and turned into ticks with inPerTick.
 //
 // Never trusts the fetch result: it may be missing, malformed, or echo a kind that is not an RrTuningKind (the main
 // process echoes what it was asked), so the kind the panel asked for is the one used.  Every error is one plain
@@ -44,7 +44,8 @@ import {
   type RrLateralRampFile,
   type RrRampFile,
 } from '../../tuning/drive/rrImport.ts';
-import { fmtValue, type MeasuredValue, type TestAnalysis } from './analyze.ts';
+import type { MeasuredValue, TestAnalysis } from './analysisTypes.ts';
+import { fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -459,7 +460,7 @@ export function lateralAnalysis(fit: LateralRampResult | null): TestAnalysis | n
   );
 }
 
-/** Wheel position labels by RR field (the same words as analyze.ts). */
+/** Wheel position labels by RR field (the same words as analyzeRamp.ts). */
 const WHEEL_LABEL: Record<string, [string, string]> = {
   par0YTicks: ['Parallel wheel 0 y', 'Parallel wheel 0 y'],
   par1YTicks: ['Parallel wheel 1 y', 'Parallel wheel 1 y'],

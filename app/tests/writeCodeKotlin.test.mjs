@@ -22,7 +22,8 @@ import {
   listKotlinProps,
   tokenizeKotlin,
 } from '../electron/lib/kotlinSource.ts';
-import { applyTargetEdits, checkTargetEdits } from '../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../electron/lib/javaPatternShapes.ts';
+import { applyTargetEdits } from '../electron/lib/javaPatterns.ts';
 import { applyTunablesToSource } from '../electron/lib/javaSource.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -24,7 +24,8 @@ import { errorText } from '../../lib/text';
 import { RC_CONSOLE_PORT, robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import type { RrAngularRampFile, RrForwardRampFile, RrLateralRampFile } from '../../tuning/drive/rrImport';
-import { fmtValue, type TestAnalysis } from './analyze';
+import type { TestAnalysis } from './analysisTypes';
+import { fmtValue } from './analysisHelpers';
 import { changeText, targetKey, valueText } from './applyModel';
 import { knownFromCode, useTargets } from './driveData';
 import {

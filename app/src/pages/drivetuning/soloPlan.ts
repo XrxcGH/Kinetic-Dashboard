@@ -307,7 +307,7 @@ export function soloWatch(test: TestName, inPerTick?: number | null, localizer?:
   const ramp = test === 'RAMP_FORWARD' || test === 'RAMP_LATERAL' || test === 'RAMP_ANGULAR';
   const w: FrozenPoseOptions = { needsPose: needsPose(test), armAfterMotion: ramp };
   // The encoder rule reads the drive-wheel columns, so it needs inches per drive-wheel tick: with any other localizer
-  // the measured value is per pod tick (analyze.ts), and the rule is left out rather than trip on the wrong scale.
+  // the measured value is per pod tick (analyzeOdometry.ts), and the rule is left out rather than trip on the wrong scale.
   const wheelTicks = localizer == null || localizer === 'driveEncoders';
   if (wheelTicks && typeof inPerTick === 'number' && Number.isFinite(inPerTick) && inPerTick > 0) w.inPerTick = inPerTick;
   return w;

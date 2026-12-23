@@ -7,7 +7,9 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, column, standstillLimit, standstillMask } from '../../src/pages/drivetuning/analyze.ts';
+import { column } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { standstillLimit, standstillMask } from '../../src/pages/drivetuning/analyzeRamp.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { validationTurnGeometry, KINETIC_DEFAULT_WHEELBASE_IN } from '../../src/pages/drivetuning/confirmModel.ts';
 import { baseParams, blankSetup, headingLengths, localizerKnowns } from '../../src/pages/drivetuning/setupModel.ts';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';

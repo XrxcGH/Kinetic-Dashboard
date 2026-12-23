@@ -1,7 +1,7 @@
 // Path C library forms: which argument of each SolversLib and
 // FTCLib feedforward and PIDF form holds which of the mechanism's volt gains, the unit conversions, the form labels with
 // units, a sample line per form, and the InterpLUT `lut.add` export note.  Kinetic writes numbers only; the writer
-// shapes are INTEROP T25's (app/electron/lib/javaPatterns.ts, FTCLIB_PATTERNS), and codegen.ts turns a form built here
+// shapes come from FTCLIB_PATTERNS (app/electron/lib/ftclibPatterns.ts), and codegen.ts turns a form built here
 // into those TargetEdits.  Pure and test-importable (node --test, erasable TypeScript): no React, no IPC.
 //
 // Sources read for the argument orders (released sources, read only; nothing copied):
@@ -73,7 +73,7 @@ export type PathCOutput = 'volts' | 'power';
 /** Which position the team's code passes: the mechanism's unit (inches, degrees, ...) or raw encoder ticks. */
 export type PathCMeasure = 'units' | 'ticks';
 
-/** The FTCLib and SolversLib writer pattern a call maps to (javaPatterns.ts FtcLibPatternId), when there is one. */
+/** The FTCLib and SolversLib writer pattern a call maps to (ftclibPatterns.ts FtcLibPatternId), when there is one. */
 export type PathCPattern = 'setVeloCoefficients' | 'setFeedforwardCoefficients' | 'setPositionCoefficient' | 'pidfController';
 
 export interface PathCArg {

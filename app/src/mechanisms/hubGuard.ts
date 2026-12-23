@@ -2,7 +2,7 @@
 // motors in RUN_WITHOUT_ENCODER with volts gains.  When the team's code already runs one of those motors with the hub's
 // own velocity loop (DcMotorEx.setVelocity, setVelocityPIDFCoefficients, setPIDFCoefficients(RUN_USING_ENCODER, ...), or
 // setMode(RUN_USING_ENCODER)), the two controllers fight.  This module:
-//   - decides which source files to read and turns the scanner's calls (electron/lib/javaPatterns.ts
+//   - decides which source files to read and turns the scanner's calls (electron/lib/hubVelocityUse.ts
 //     findHubVelocityUse) into hits with the project-relative file;
 //   - adds what the robot already reported: the Check step's Run mode reading (a motor left in RUN_USING_ENCODER), with
 //     no new library reads;
@@ -14,7 +14,7 @@
 //     the hub's units and loop rate are not measured yet); that is the one recipe that gives the hub's F and P.
 // Pure (no fs, no React): the Save step reads the files and the card runs and calls this.  Tests:
 // tests/mechanisms/hubGuard.test.mjs.
-import { findHubVelocityUse, type HubVelocityCall, type HubVelocityUse } from '../../electron/lib/javaPatterns.ts';
+import { findHubVelocityUse, type HubVelocityCall, type HubVelocityUse } from '../../electron/lib/hubVelocityUse.ts';
 import { hubPidfFromMaxSpeed, maxSpeedTps, type HubPidf, type MaxSpeedResult } from '../tuning/burst.ts';
 import { javaNumber, packageForPath } from './codegen.ts';
 import { folderOrDefault, folderProblem, normalizePath } from './ownership.ts';
