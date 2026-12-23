@@ -301,7 +301,8 @@ export function OpModeRunner({
       stopSent.current = true;
       markPeriodStop();
       sendTimedStop();
-      notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
+      // a timed run's view says it itself
+      if (!liveTimed()) notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, stopNow, countdownSec]);
