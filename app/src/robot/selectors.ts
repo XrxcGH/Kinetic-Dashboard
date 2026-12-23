@@ -6,7 +6,7 @@ import { useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { batteryTopic } from './roles';
 import { toNumber } from './history';
-import type { BatteryLevel } from './powerLimits';
+import { batteryLevelTracker, batteryStatus, type BatteryLevel, type BatteryStatus } from './powerLimits';
 
 export { batteryTopic } from './roles';
 
@@ -57,15 +57,14 @@ export {
   HUB_MIN_INPUT_V,
   HUB_LED_ORANGE_V,
   HUB_GAP_V,
+  BATTERY_TEXT,
+  BATTERY_LIMITS,
+  batteryStatus,
+  isDefaultBatteryLimits,
   type BatteryLevel,
+  type BatteryLimits,
+  type BatteryStatus,
 } from './powerLimits';
-
-/** Icon, words, and badge tone for each battery level. */
-export const BATTERY: Record<BatteryLevel, { icon: string; word: string; badge: string }> = {
-  low: { icon: '✕', word: 'low: charge it', badge: 'err' },
-  warn: { icon: '!', word: 'getting low', badge: 'warn' },
-  good: { icon: '✓', word: 'good', badge: 'ok' },
-};
 
 // batteryTopic per topic map (the map changes only when topics are announced or removed, not on every value batch)
 const batteryTopicCache = new WeakMap<object, string>();
@@ -85,6 +84,32 @@ export function useBatteryVolts(): number | undefined {
     const v = typeof raw === 'number' || typeof raw === 'string' ? toNumber(raw) : NaN;
     return Number.isFinite(v) ? v : undefined;
   });
+}
+
+/**
+ * The one battery level of the robot's battery (the app's limits, with hysteresis), shared by the status bar, the
+ * Battery card, and Test Day, so they never disagree.  It moves on only at rest: while an OpMode runs the battery sags
+ * under load and the badges say so instead (batteryStatus).
+ */
+const sharedLevel = batteryLevelTracker();
+
+/** The shared level for a reading of the robot's battery (moves the shared level on unless `opRunning`). */
+export function sharedBatteryLevel(volts: number, opRunning: boolean): BatteryLevel {
+  return opRunning ? (sharedLevel.peek() ?? sharedLevel.level(volts)) : sharedLevel.level(volts);
+}
+
+/** true while an OpMode is in INIT or running (the battery is under load). */
+export function useOpRunning(): boolean {
+  return useRobot((s) => activeOpModeName(s.opModeState) != null);
+}
+
+/** The robot's battery: volts, the shared level, and what its badge shows; undefined while none is published. */
+export function useBatteryStatus(): { volts: number; level: BatteryLevel; status: BatteryStatus } | undefined {
+  const volts = useBatteryVolts();
+  const running = useOpRunning();
+  if (volts === undefined) return undefined;
+  const level = sharedBatteryLevel(volts, running);
+  return { volts, level, status: batteryStatus(volts, running, level) };
 }
 
 // ------------------------------------------------------------------------------------------------ competition mode

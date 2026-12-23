@@ -116,7 +116,7 @@ test('battery-rest: 12.6 V passes, 12.0 V up to 12.6 V warns, below 12.0 V fails
   assert.match(at12.evidence, /below 12\.6 V/);
   const low = ev('battery-rest', { batteryV: 11.99 });
   assert.equal(low.verdict, 'fail');
-  assert.equal(low.text, '11.99 V, charge it');
+  assert.equal(low.text, '11.99 V, low: charge it', 'the words of the app battery table (BATTERY_TEXT)');
   assert.match(low.evidence, /below 12\.0 V/);
 });
 
@@ -131,7 +131,7 @@ test('battery-rest: no reading, a running OpMode, and USB power only', () => {
   assert.equal(ev('battery-rest', { batteryV: 0.4 }).text, 'No 12 V battery reading');
   assert.equal(ev('battery-rest', { batteryV: 0.5 }).text, 'No 12 V battery reading', '0.5 V is still USB power only');
   assert.match(ev('battery-rest', { batteryV: 0.5 }).evidence, /USB power only/);
-  assert.deepEqual(ev('battery-rest', { batteryV: 0.51 }), { verdict: 'fail', text: '0.51 V, charge it', evidence: 'Battery at rest: 0.51 V (below 12.0 V)' });
+  assert.deepEqual(ev('battery-rest', { batteryV: 0.51 }), { verdict: 'fail', text: '0.51 V, low: charge it', evidence: 'Battery at rest: 0.51 V (below 12.0 V)' });
 });
 
 // ------------------------------------------------------------------------------------------------ versions

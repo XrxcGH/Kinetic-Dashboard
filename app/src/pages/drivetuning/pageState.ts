@@ -7,7 +7,7 @@
 // Pure module (node tests import it): no React, no zustand, no @shared runtime imports; runtime imports use .ts suffixes.
 import type { DriveTestKind } from '@shared/protocol';
 import { DRIVE_TUNING_OPMODE } from '../../../shared/protocol.ts';
-import { BATTERY_LOW } from '../../robot/powerLimits.ts';
+import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN } from '../../robot/powerLimits.ts';
 import { BLOCKED_COMPETITION, BLOCKED_REPLAY, initFirstText } from '../../robot/testSessionCore.ts';
 import { competitionWaysBack } from '../../robot/competitionStatus.ts';
 
@@ -223,7 +223,7 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
       'simNoDrive',
       'info',
       'The simulator is not running its drive robot',
-      'The simulator runs drive tests only with its drive robot. Restart it with --profile drive (robot/README.md, Simulator).',
+      'The simulator runs drive tests only with its drive robot. Restart the simulator with its drive robot: see Drive Tuning in Help.',
     );
   }
   if (f.opModesKnown && !f.driveOpModeListed) {
@@ -258,7 +258,10 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
 
 /** Drive tests do not start below this many volts (DRIVE-TUNING-SPEC §9 "Battery"). */
 export const DRIVE_BATTERY_BLOCK_V = BATTERY_LOW;
-/** Below this many volts the page warns that results drift with a tired battery. */
+/**
+ * Below this many volts the page warns that results drift with a tired battery (DRIVE-TUNING-SPEC §9: a test
+ * repeatability limit, not the match limit).  From here up to BATTERY_WARN the battery is "OK for tests".
+ */
 export const DRIVE_BATTERY_WARN_V = 12.5;
 
 export interface BatteryNote {
@@ -271,16 +274,22 @@ export function batteryNote(volts: number | undefined): BatteryNote {
   if (volts == null || !Number.isFinite(volts)) {
     return { level: 'unknown', text: 'Battery voltage unknown: the robot is not sending it. Check the battery before each test.' };
   }
-  // One decimal, or two when one would round up to a limit the reading is below ("11.95 V", never "12.0 V: charge it").
+  // One decimal, or two when one would round up to a limit the reading is below ("11.95 V", never "12.0 V: charge it";
+  // "12.58 V", never "12.6 V" below the 12.6 V match limit).
   const near = (limit: number) => volts < limit && Number(volts.toFixed(1)) >= limit;
-  const v = near(DRIVE_BATTERY_BLOCK_V) || near(DRIVE_BATTERY_WARN_V) ? volts.toFixed(2) : volts.toFixed(1);
+  const v = near(DRIVE_BATTERY_BLOCK_V) || near(DRIVE_BATTERY_WARN_V) || near(BATTERY_WARN) ? volts.toFixed(2) : volts.toFixed(1);
+  // The words of the app's battery table (robot/powerLimits.ts BATTERY_TEXT), lower case after the colon.
+  const word = (k: 'warn' | 'good') => BATTERY_TEXT[k].word.toLowerCase();
   if (volts < DRIVE_BATTERY_BLOCK_V) {
     return { level: 'block', text: `Battery ${v} V: charge or swap it. Tests need at least ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.` };
   }
   if (volts < DRIVE_BATTERY_WARN_V) {
-    return { level: 'warn', text: `Battery ${v} V: getting low. Results are more repeatable above ${DRIVE_BATTERY_WARN_V.toFixed(1)} V.` };
+    return { level: 'warn', text: `Battery ${v} V: ${word('warn')}. Results are more repeatable above ${DRIVE_BATTERY_WARN_V.toFixed(1)} V.` };
   }
-  return { level: 'ok', text: `Battery ${v} V: good.` };
+  if (volts < BATTERY_WARN) {
+    return { level: 'ok', text: `Battery ${v} V: OK for tests (below ${BATTERY_WARN.toFixed(1)} V for a match).` };
+  }
+  return { level: 'ok', text: `Battery ${v} V: ${word('good')}.` };
 }
 
 // ------------------------------------------------------------------------------------------------ start gate (§5.8)
