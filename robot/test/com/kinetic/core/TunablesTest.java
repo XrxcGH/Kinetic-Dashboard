@@ -171,7 +171,7 @@ public class TunablesTest {
         assertTrue(heard.contains("TunFixtureB.SPEED=1500"));
         List<String> saved = t.save(null); // every modified field
         assertEquals(3, saved.size());
-        Map<String, Object> file = Json.parseObject(Tunables.readFile(new File(dir, Tunables.FILE_NAME)));
+        Map<String, Object> file = Json.parseObject(Io.readFile(new File(dir, Tunables.FILE_NAME)));
         assertEquals(1500L, file.get("TunFixtureB.SPEED"));
         assertEquals(0.05, file.get("TunFixtureB.KP"));
         assertEquals(true, t.fieldJson("TunFixtureB.SPEED").get("saved"));
@@ -180,7 +180,7 @@ public class TunablesTest {
         // revert one: back to the compiled default and forgotten in the file
         t.revert(Collections.singletonList("TunFixtureB.KP"));
         assertEquals(0.02, TunFixtureB.KP, 0);
-        assertFalse(Json.parseObject(Tunables.readFile(new File(dir, Tunables.FILE_NAME))).containsKey("TunFixtureB.KP"));
+        assertFalse(Json.parseObject(Io.readFile(new File(dir, Tunables.FILE_NAME))).containsKey("TunFixtureB.KP"));
         assertEquals(false, t.fieldJson("TunFixtureB.KP").get("saved"));
 
         // "restart": put compiled defaults back, register again in a new core -> saved overrides are applied
@@ -201,7 +201,7 @@ public class TunablesTest {
         core2.tunables().revert(null);
         assertEquals(1150, TunFixtureB.SPEED);
         assertArrayEquals(new double[]{24, 1000}, TunFixtureB.TABLE[0], 0);
-        assertTrue(Json.parseObject(Tunables.readFile(new File(dir, Tunables.FILE_NAME))).isEmpty());
+        assertTrue(Json.parseObject(Io.readFile(new File(dir, Tunables.FILE_NAME))).isEmpty());
         assertEquals(0, core2.tunables().savedActiveCount());
     }
 
@@ -225,7 +225,7 @@ public class TunablesTest {
             assertEquals(2, core.tunables().savedActiveCount());
             // unknown ids stay in the file when saving
             core.tunables().save(null);
-            assertTrue(Json.parseObject(Tunables.readFile(new File(dir, Tunables.FILE_NAME))).containsKey("Other.X"));
+            assertTrue(Json.parseObject(Io.readFile(new File(dir, Tunables.FILE_NAME))).containsKey("Other.X"));
         } finally {
             core.stop();
         }

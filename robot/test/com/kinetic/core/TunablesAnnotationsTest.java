@@ -148,7 +148,7 @@ public class TunablesAnnotationsTest {
 
     @Test
     public void registersOnlyConfigClassesWithSourceFtcDashboard() {
-        assertEquals(2, t.registerConfigClasses(allFixtures(), FAKE));
+        assertEquals(2, t.scan.registerConfigClasses(allFixtures(), FAKE));
         Tunables.Entry kp = t.entry("DriveConstants.kP");
         assertNotNull(kp);
         assertEquals(Tunables.SOURCE_FTC_DASHBOARD, kp.source);
@@ -173,14 +173,14 @@ public class TunablesAnnotationsTest {
     @Test
     public void matchesFtcDashboardsConfigByNameOnly() {
         assertEquals("com.acmerobotics.dashboard.config.Config", Tunables.FTC_DASHBOARD_CONFIG);
-        assertEquals(0, t.registerConfigClasses(allFixtures(), Tunables.FTC_DASHBOARD_CONFIG));
+        assertEquals(0, t.scan.registerConfigClasses(allFixtures(), Tunables.FTC_DASHBOARD_CONFIG));
         assertEquals(0, t.size());
         assertEquals(1, logsContaining("Found no FTC Dashboard @Config classes"));
     }
 
     @Test
     public void tunedValuesReachTheFields() {
-        t.registerConfigClasses(allFixtures(), FAKE);
+        t.scan.registerConfigClasses(allFixtures(), FAKE);
         t.set("DriveConstants.kP", 0.25);
         assertEquals(0.25, DriveConstants.kP, 0);
         t.set("DriveConstants.PARAMS.inPerTick", 0.75);
@@ -195,13 +195,13 @@ public class TunablesAnnotationsTest {
     @Test
     public void aFieldReachedTwiceRegistersOnce() throws Exception {
         t.registerField("Mine", null, DriveConstants.class.getField("kP"), null, Tunables.SOURCE_KINETIC);
-        t.registerConfigClasses(allFixtures(), FAKE);
+        t.scan.registerConfigClasses(allFixtures(), FAKE);
         assertNotNull(t.entry("Mine.kP"));
         assertEquals(Tunables.SOURCE_KINETIC, t.entry("Mine.kP").source);
         assertNull("the first registration keeps its name", t.entry("DriveConstants.kP"));
         assertEquals(1, logsContaining("is already the tunable Mine.kP"));
         int n = t.size();
-        t.registerConfigClasses(allFixtures(), FAKE);
+        t.scan.registerConfigClasses(allFixtures(), FAKE);
         assertEquals("a second search adds nothing", n, t.size());
         assertEquals("a second registration is logged once", 1, logsContaining("is already the tunable Mine.kP"));
     }
@@ -209,7 +209,7 @@ public class TunablesAnnotationsTest {
     @Test
     public void aClassGivenToTunablesIsSkippedWithOneLine() {
         t.register(ArmConfig.class);
-        t.registerConfigClasses(allFixtures(), FAKE);
+        t.scan.registerConfigClasses(allFixtures(), FAKE);
         assertNotNull(t.entry("TunablesAnnotationsTest.ArmConfig.kG"));
         assertEquals(Tunables.SOURCE_KINETIC, t.entry("TunablesAnnotationsTest.ArmConfig.kG").source);
         assertNull(t.entry("Arm tuning.kG"));
@@ -220,7 +220,7 @@ public class TunablesAnnotationsTest {
     public void aNestedClassOfAClassGivenToTunablesIsSkippedWithOneLine() {
         t.register(Holder.class);
         int n = t.size();
-        t.registerConfigClasses(Collections.<Class<?>>singletonList(Holder.Inner.class), FAKE);
+        t.scan.registerConfigClasses(Collections.<Class<?>>singletonList(Holder.Inner.class), FAKE);
         assertEquals("the class walk already registered the nested class", n, t.size());
         assertEquals(Tunables.SOURCE_KINETIC, t.entry("TunablesAnnotationsTest.Holder.Inner.kI").source);
         assertNull(t.entry("Inner.kI"));
@@ -235,7 +235,7 @@ public class TunablesAnnotationsTest {
         out.write("{\"DriveConstants.kP\": 0.7, \"DriveConstants.PARAMS.inPerTick\": 0.6}".getBytes("UTF-8"));
         out.close();
         t.setStorageDir(dir);
-        t.registerConfigClasses(allFixtures(), FAKE);
+        t.scan.registerConfigClasses(allFixtures(), FAKE);
         assertEquals(0.7, DriveConstants.kP, 0);
         assertEquals(0.6, DriveConstants.PARAMS.inPerTick, 0);
     }
@@ -246,7 +246,7 @@ public class TunablesAnnotationsTest {
         final CountDownLatch entered = new CountDownLatch(1);
         final AtomicReference<Thread> listedOn = new AtomicReference<Thread>();
         final AtomicInteger calls = new AtomicInteger();
-        t.useConfigAnnotation(FAKE);
+        t.scan.useConfigAnnotation(FAKE);
         Tunables.AppClasses source = new Tunables.AppClasses() {
             @Override
             public Iterable<Class<?>> list() throws Exception {
@@ -258,30 +258,30 @@ public class TunablesAnnotationsTest {
             }
         };
         t.setAppClasses(source);
-        assertNull("nothing runs before the search is asked for", t.scanThread());
+        assertNull("nothing runs before the search is asked for", t.scan.scanThread());
         t.scanAnnotationsAsync(); // returns while the listing is still blocked
         assertTrue(entered.await(10, TimeUnit.SECONDS));
         assertEquals("the caller is not held up by the search", 0, t.size());
         t.scanAnnotationsAsync();
         t.setAppClasses(source);
         release.countDown();
-        Thread scan = t.scanThread();
+        Thread scan = t.scan.scanThread();
         assertNotNull(scan);
         scan.join(10000);
         assertFalse(scan.isAlive());
         assertNotSame(Thread.currentThread(), listedOn.get());
-        assertEquals(Tunables.SCAN_THREAD_NAME, listedOn.get().getName());
+        assertEquals(ConfigClassScan.SCAN_THREAD_NAME, listedOn.get().getName());
         assertTrue("the search thread never keeps the app alive", scan.isDaemon());
         assertEquals("one search per process", 1, calls.get());
         assertNotNull(t.entry("DriveConstants.kP"));
-        assertSame("a second request starts no second thread", scan, t.scanThread());
+        assertSame("a second request starts no second thread", scan, t.scan.scanThread());
     }
 
     @Test
     public void aRequestBeforeTheListingStartsWhenItArrives() throws Exception {
-        t.useConfigAnnotation(FAKE);
+        t.scan.useConfigAnnotation(FAKE);
         t.scanAnnotationsAsync();
-        assertNull(t.scanThread());
+        assertNull(t.scan.scanThread());
         assertEquals(1, logsContaining("FTC Dashboard @Config classes are added once the Robot Controller app lists"));
         t.setAppClasses(new Tunables.AppClasses() {
             @Override
@@ -289,7 +289,7 @@ public class TunablesAnnotationsTest {
                 return allFixtures();
             }
         });
-        Thread scan = t.scanThread();
+        Thread scan = t.scan.scanThread();
         assertNotNull(scan);
         scan.join(10000);
         assertNotNull(t.entry("Arm tuning.kG"));
@@ -297,7 +297,7 @@ public class TunablesAnnotationsTest {
 
     @Test
     public void aListingFailureLogsOneWarningAndAddsNothing() throws Exception {
-        t.useConfigAnnotation(FAKE);
+        t.scan.useConfigAnnotation(FAKE);
         t.setAppClasses(new Tunables.AppClasses() {
             @Override
             public Iterable<Class<?>> list() throws Exception {
@@ -305,19 +305,19 @@ public class TunablesAnnotationsTest {
             }
         });
         t.scanAnnotationsAsync();
-        t.scanThread().join(10000);
+        t.scan.scanThread().join(10000);
         assertEquals(0, t.size());
         assertEquals(1, logsContaining("Cannot list the app's classes to find FTC Dashboard @Config classes"));
     }
 
     @Test
     public void oddInputsNeverThrow() {
-        assertEquals(0, t.registerConfigClasses(null, FAKE));
-        assertEquals(0, t.registerConfigClasses(allFixtures(), null));
+        assertEquals(0, t.scan.registerConfigClasses(null, FAKE));
+        assertEquals(0, t.scan.registerConfigClasses(allFixtures(), null));
         List<Class<?>> withNull = new ArrayList<Class<?>>();
         withNull.add(null);
         withNull.add(ArmConfig.class);
-        assertEquals(1, t.registerConfigClasses(withNull, FAKE));
+        assertEquals(1, t.scan.registerConfigClasses(withNull, FAKE));
         Iterable<Class<?>> breaks = new Iterable<Class<?>>() {
             @Override
             public Iterator<Class<?>> iterator() {
@@ -342,7 +342,7 @@ public class TunablesAnnotationsTest {
                 };
             }
         };
-        assertEquals(1, t.registerConfigClasses(breaks, FAKE));
+        assertEquals(1, t.scan.registerConfigClasses(breaks, FAKE));
         assertNotNull(t.entry("DriveConstants.kP"));
         assertEquals(1, logsContaining("The search for FTC Dashboard @Config classes stopped"));
         t.setAppClasses(null);

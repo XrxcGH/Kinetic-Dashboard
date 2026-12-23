@@ -2,6 +2,8 @@
 package com.kinetic.core;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -24,5 +26,15 @@ final class Io {
         Thread t = new Thread(r, name);
         t.setDaemon(true);
         t.start();
+    }
+
+    /** The file as UTF-8 text. */
+    static String readFile(File f) throws IOException {
+        InputStream in = new FileInputStream(f);
+        try {
+            return new String(readAll(in), WsCodec.UTF8);
+        } finally {
+            in.close();
+        }
     }
 }

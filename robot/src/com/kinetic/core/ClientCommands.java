@@ -144,8 +144,8 @@ final class ClientCommands {
                 double min = lo instanceof Number ? ((Number) lo).doubleValue() : Double.NEGATIVE_INFINITY;
                 double max = hi instanceof Number ? ((Number) hi).doubleValue() : Double.POSITIVE_INFINITY;
                 if (d < min || d > max) {
-                    String rule = Tunables.ruleText(lo instanceof Number, min, hi instanceof Number, max);
-                    throw new IllegalArgumentException(name + " must be " + rule + ", not " + Tunables.fmt(d));
+                    String rule = TunableRules.ruleText(lo instanceof Number, min, hi instanceof Number, max);
+                    throw new IllegalArgumentException(name + " must be " + rule + ", not " + TunableRules.fmt(d));
                 }
             }
             conv = d;

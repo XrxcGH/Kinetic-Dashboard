@@ -176,7 +176,7 @@ public class ServerConfigTest {
         File f = c.write(dir);
         assertEquals(new File(dir, ServerConfig.FILE_NAME), f);
         assertFalse(new File(dir, ServerConfig.FILE_NAME + ".tmp").exists());
-        String text = Tunables.readFile(f);
+        String text = Io.readFile(f);
         assertTrue(text, text.contains("\n  \"port\": 6000,\n"));
         ServerConfig back = ServerConfig.read(dir, core);
         assertEquals(6000, back.port);

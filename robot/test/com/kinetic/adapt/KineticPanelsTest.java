@@ -189,9 +189,12 @@ public class KineticPanelsTest {
 
     /** Runs the FTC Dashboard {@code @Config} registration (package-private in core) with the synthetic annotation. */
     private static void registerConfig(Tunables t, Class<?>... classes) throws Exception {
-        Method m = Tunables.class.getDeclaredMethod("registerConfigClasses", Iterable.class, String.class);
+        Field f = Tunables.class.getDeclaredField("scan");
+        f.setAccessible(true);
+        Object scan = f.get(t);
+        Method m = scan.getClass().getDeclaredMethod("registerConfigClasses", Iterable.class, String.class);
         m.setAccessible(true);
-        m.invoke(t, Arrays.<Class<?>>asList(classes), Config.class.getName());
+        m.invoke(scan, Arrays.<Class<?>>asList(classes), Config.class.getName());
     }
 
     @Test
