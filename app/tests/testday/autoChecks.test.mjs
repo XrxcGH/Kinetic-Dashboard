@@ -372,8 +372,8 @@ test('nameCheck: the code scan reads TeamCode through the file access it is give
 });
 
 test('the Hardware page imports the name check instead of keeping its own copy', () => {
-  const src = read('src/pages/HardwarePage.tsx');
-  assert.match(src, /import \{ checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDeviceNames \} from '\.\.\/robot\/nameCheck';/);
+  const src = read('src/pages/hardware/ExpectedNames.tsx');
+  assert.match(src, /import \{ checkExpectedNames, EXPECTED_NAMES_KEY, pickExpectedNames, scanCodeDeviceNames \} from '\.\.\/\.\.\/robot\/nameCheck';/);
   assert.doesNotMatch(src, /const HW_CALL/);
   assert.doesNotMatch(src, /closestName\(/);
   assert.match(src, /scanCodeDeviceNames\(projectDir, native\.fs\)/);

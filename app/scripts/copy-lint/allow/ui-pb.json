@@ -48,7 +48,7 @@
     "reason": "Score Calculator is the name of FIRST's official tool on the FTC event portal (other software keeps its own case, item 6 C13); the guides write it the same way"
   },
   {
-    "file": "app/src/pages/HardwarePage.tsx",
+    "file": "app/src/pages/hardware/ServoCard.tsx",
     "rule": "sentence-case",
     "text": "X Servo",
     "reason": "Not one label: a servo card's header: the device name and its Servo badge, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Servo starts its own label on screen"

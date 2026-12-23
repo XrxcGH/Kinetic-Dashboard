@@ -19,7 +19,8 @@ let D;
 let M;
 before(async () => {
   D = await setupDom('hardware-solo', [
-    `export { DeviceTester, testerRunSeconds, testerDoneText, TESTER_COUNTDOWN_S, TESTER_RUN_S } from './src/pages/HardwarePage.tsx';`,
+    `export { DeviceTester } from './src/pages/hardware/DeviceTester.tsx';`,
+    `export { testerRunSeconds, testerDoneText, TESTER_COUNTDOWN_S, TESTER_RUN_S } from './src/pages/hardware/TesterRun.tsx';`,
     `export { soloLeftMs, soloTestEnds, soloSeen, soloResult, SOLO_WAIT_MS, HANDS_ON_TESTS } from './src/pages/hardware/RobotCheckCard.tsx';`,
     `export { useRunSession } from './src/tuning/runSettings.ts';`,
   ]);
@@ -216,7 +217,7 @@ test('a refusal from the robot ends the run as a fault with its reason, and 0 is
 // ------------------------------------------------------------------------------------------------ source wiring
 
 test('the Device Tester: hold-to-run only with Require holding the button; the timed run keeps the robot dead-man', () => {
-  const src = read('src/pages/HardwarePage.tsx');
+  const src = read('src/pages/hardware/TesterRun.tsx');
   assert.match(src, /if \(requireHold\) return <HoldButton /);
   assert.match(src, /resend\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/);
   assert.match(src, /useCancelInputs\(phase === 'running', \(i\) => end\('stopped', testerStopReason\(i\)\)\);/);
@@ -226,7 +227,7 @@ test('the Device Tester: hold-to-run only with Require holding the button; the t
   // unmount stops a run: the resend ends and 0 goes out twice
   const unmount = src.slice(src.indexOf('// unmount (leaving the page)'), src.indexOf('const view: RunViewState'));
   assert.match(unmount, /clearTimers\(\);\s+const p = propRef\.current;\s+sendSet\(name, p, 0\);\s+window\.setTimeout\(\(\) => sendSet\(name, p, 0\), 120\);/);
-  assert.match(src, /kinetic\.hw\.runSeconds\.\$\{d\.name\}/);
+  assert.match(read('src/pages/hardware/MotorCard.tsx'), /kinetic\.hw\.runSeconds\.\$\{d\.name\}/);
 });
 
 test('the Robot check loop uses the solo rules, ticks for each reading seen, and chimes at the end', () => {
