@@ -1,6 +1,6 @@
 # 3D Field
 
-The **3D Field** page (under **Tune** in the side menu) draws the field, your robot, its routes, and what the robot reports in 3D: live from the robot or the simulator, or from a recording. It also turns your robot's CAD model into measured points that your robot code can read, so camera and intake offsets come from the model instead of a tape measure.
+The **3D Field** page (under **Autos & Field** in the side menu) draws the field, your robot, its routes, and what the robot reports in 3D: live from the robot or the simulator, or from a recording. It also turns your robot's CAD model into measured points that your robot code can read, so camera and intake offsets come from the model instead of a tape measure.
 
 The page is for practice, test days, and the pit only: no laptop on robot Wi-Fi during matches (see [Match rules](controllers.md#match-rules)). The note at the bottom of the page and the page's **Help** say so too.
 
@@ -94,10 +94,12 @@ The header's **Data source** chips say their state in words:
 
 | Chip | What it does | States |
 |---|---|---|
-| **Robot** | Connects to the robot address (the one in the connection bar, else the last robot, else the hub's address). | Connected, Connecting, Not found, Not connected |
+| **Robot** | Connects to the robot address (the one in the connection bar, else the last robot, else the hub's address). | Connected, Connecting, Using the simulator, Not found, Not connected |
 | **Sim** | Connects to a simulator running on this laptop. It finds one by itself. | Connected, Connecting, Found, Looking, Not found |
 | **Log…** | Opens a `.wpilog` file or a Kinetic recording (`.jsonl`) and plays it on this page. Nothing else closes, and the camera stays where it is. After a sim run, its menu has **Open a file…** and **Last sim run**. | Playing |
 | **Hub logs…** | Lists the hub's data logs over a USB cable, newest first, with a match's AUTO and TELEOP files as one row, and plays the one you open on this page (see [USB: device files](logs-replay.md#usb-device-files)). | |
+
+The chips go by what answered, not by the address, so a robot over USB reads as the robot. While Kinetic is connected to a simulator, **Robot** reads **Using the simulator**, and clicking it switches to the robot.
 
 In competition mode, **Robot** and **Sim** read **Competition mode** and are off.
 
@@ -127,7 +129,7 @@ The **Main pose** button above the view picks which pose the main robot follows.
 
 When you pick a pose, the pose **Automatic** would use becomes the ghost: a dimmed copy of the robot model. A choice the source does not have reads **Not in this source, so Automatic applies**. The choice is kept per project folder.
 
-While a ghost is drawn, the **Robot poses** legend says which is which in words. When the true pose is the main robot, it shows **Actual** and **Estimate** with the error (for example **Error: 2.4 in, 3.1°**); otherwise it shows **Main** and **Ghost**, each with the pose it follows. The same rule draws the actual and estimated position on every field view: see [Actual and estimated position](widgets.md#actual-and-estimated-position).
+A ghost's name label is left out while it lies on the robot (within 2 in and 3 degrees). While a ghost is drawn, the **Robot poses** legend says which is which in words. When the true pose is the main robot, it shows **Actual** and **Estimate** with the error (for example **Error: 2.4 in, 3.1°**); otherwise it shows **Main** and **Ghost**, each with the pose it follows. The same rule draws the actual and estimated position on every field view: see [Actual and estimated position](widgets.md#actual-and-estimated-position).
 
 ## Logs and playback
 

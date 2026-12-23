@@ -1,6 +1,6 @@
 # Controllers
 
-The **Controllers** page tests controllers and labels what each button does. Open it from **Controllers** in the left menu (under **Robot**, after **Drive Station**), or with **Test on Controllers** under the laptop gamepad on the Drive Station page.
+The **Controllers** page tests controllers and labels what each button does. Open it from **Controllers** in the left menu (under **Drive**, after **Drive Station**), or with **Test on Controllers** under the laptop gamepad on the Drive Station page.
 
 Use it to:
 
@@ -256,7 +256,7 @@ Section 5.3 (rules E301 and E302) also limits Wi-Fi and Bluetooth in the venue.
 
 **Controllers.** The 2026-2027 manual has no list of allowed gamepad models. During a match, controllers must be plugged into the Driver Station with a cable (R904): Bluetooth is fine for bench tests on this page, not in matches. Kinetic never calls a controller "legal"; the list of SDK-supported controllers under [Controller types](#controller-types) is about what the SDK knows, not about the rules.
 
-**What the app says.** The note under the Controllers page's source bar (Robot source) quotes the same rule (the app keeps its rule numbers in one place, `MATCH_RULES`, which matches this section): "Kinetic must not be used during matches (R704); turn on competition mode before matches." Kinetic does not turn itself off for a match: turn on competition mode yourself, from the Driver Station, a flag file, or your code. See [At competitions](getting-started.md#at-competitions) for the steps and [Competition mode](robot-api.md#competition-mode) for the details.
+**What the app says.** The note under the Controllers page's source bar (Robot source), with its **Turn on competition mode** button, quotes the same rule (the app keeps its rule numbers in one place, `MATCH_RULES`, which matches this section): "Kinetic must not be used during matches (R704); turn on competition mode before matches." Kinetic does not turn itself off for a match: turn on competition mode yourself, from the Driver Station, a flag file, or your code. See [At competitions](getting-started.md#at-competitions) for the steps and [Competition mode](robot-api.md#competition-mode) for the details.
 
 ## When something does not work
 

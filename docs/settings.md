@@ -78,7 +78,7 @@ One Wi-Fi adapter joins one network at a time, so the laptop's built-in Wi-Fi ca
 
 | Setting | What it does |
 |---|---|
-| **Competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
+| **Competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. You can also turn it on with **Robot > Competition mode** or on the **Controllers** page; turn it off here or on the banner. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
 
 **Robot health** sets the Hubs card and the Device Tester on the **Hardware** page, and the **Hub health** widget (see [Robot health](hardware.md#robot-health)).
 
@@ -106,10 +106,11 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **Mode** | **Dark** (the default) or **Light**. Every theme has both. The mode button in the connection bar and **View > Mode** switch it too. |
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
+| **Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera or vision topics, and until a robot has connected. **Always** and **Never** override that. |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the widgets. **Automatic** shows them while you build a new layout, until you first lock it. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
-| **Fit to window** | On (the default): every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
+| **Fit to window** | On (the default): every layout, text included, is scaled up (at most 1.35 times) or down to fit the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
 | **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
@@ -223,7 +224,7 @@ Advanced settings. The defaults are right for most teams.
 
 ## Shortcuts and about
 
-**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot. Kinetic is a Groundwork Robotics project: the line at the foot of **About** opens groundworkrobotics.org in your browser.
+**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); **Dashboard** is the same list as **?** on the Dashboard, and **Other pages** has the keys of single pages. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot. Kinetic is a Groundwork Robotics project: the line at the foot of **About** opens groundworkrobotics.org in your browser.
 
 ### Updates
 

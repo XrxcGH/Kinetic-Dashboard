@@ -60,7 +60,7 @@ Changing the frame later converts the no-go areas and linked waypoints. Each pat
 
 ## The page
 
-Open it from **Auto Builder** in the left menu (under **Tune**, after **Autos & Field**), or with the **Auto Builder** button on the **Planned route** card of the Autos & Field page.
+Open it from **Auto Builder** in the left menu (under **Autos & Field**, after the **Autos & Field** page), or with the **Auto Builder** button on the **Planned route** card of the Autos & Field page.
 
 | Area | What it holds |
 |---|---|

@@ -60,6 +60,8 @@ Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./grad
 | **Wi-Fi** (Control Hub) | Join the robot's Wi-Fi and click **Connect** (runs `adb connect 192.168.43.1:5555`). |
 | **USB** | Plug the laptop into the Control Hub's USB-C port. It appears in the list by itself. A Mac needs no USB driver. |
 
+With **USB** chosen, the list is read again every 3 seconds. If it has no USB device while Kinetic is connected to the robot over Wi-Fi, a note says **No USB device found. The robot is connected over Wi-Fi.** with a **Use Wi-Fi** button; Kinetic never switches by itself. While Kinetic is connected to a simulator, the note says that Deploy installs on a real Control Hub.
+
 **Install last build** installs the APK from the last build without building again, and **Install an .apk…** installs any APK file you choose. With **Restart the robot app after install** on, Kinetic restarts the Robot Controller app so the new code runs.
 
 ## Build & Deploy in one click

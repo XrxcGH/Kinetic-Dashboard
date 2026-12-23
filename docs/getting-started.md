@@ -63,7 +63,7 @@ From top to bottom, the window has:
 | Part | What it is |
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
-| **Side menu** (left) | The pages below. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
+| **Side menu** (left) | The pages below, in the groups **Drive**, **Robot**, **Autos & Field**, **Code**, and **App**. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
 | **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
 | **Page** | The page you opened. |
 | **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), an update chip when a new version is ready, and the app version, on every page. The connection bar above shows the robot, its OpMode, the latency, and the battery, so the status bar does not repeat them. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
@@ -73,13 +73,16 @@ From top to bottom, the window has:
 | **Dashboard** | Tabs of widget cards: graphs, green/red indicators, the field, the camera, the match timer. Drag a card by its title bar, resize it from any edge, and add more from the side panel. It switches tabs by itself between Setup, Autonomous, TeleOp, and Testing. See [Dashboard and widgets](dashboard.md). |
 | **Drive Station** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
-| **Test Day** | Run your Markdown checklist with live values, notes, and a report. |
+| **Practice Match** | A practice match against the clock, with scoring from your season rules. See [Practice Match](practice-match.md). |
 | **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and the Device Tester. See [Hardware](hardware.md). |
+| **Test Day** | Run your Markdown checklist with live values, notes, and a report. |
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
+| **Mechanisms** | Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step. See [Mechanisms](mechanisms.md). |
+| **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
 | **Shooter & Vision** | For robots with a camera or a shooter: the camera and aim readout, shot table, flywheel tuning, and trajectory. It is in the menu only when your robot has one of them (see [Shooter & Vision](shooter-vision.md#when-the-page-appears)). |
+| **Vision** | For robots with a camera: the cameras, the Limelight's pipelines, detections, and vision tools. See [Vision](vision.md#the-vision-page). |
 | **Autos & Field** | Pick a route, run the auto, and watch the robot on the field. |
 | **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
-| **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
 | **3D Field** | The field, the robot, and its routes in 3D, live, from the simulator, or from a recording; import the robot's CAD model and measure points on it that your code reads. See [3D Field](field-3d.md). |
 | **Code Editor** | Edit your robot code in Kinetic: Java with suggestions and wavy error lines, a compile Check, Markdown as a document (and PDF), and images. See [Code Editor](code-editor.md). |
 | **Code & Deploy** | Get code (GitHub, a folder, or the robot), switch branches or test an older commit, build, and deploy (Android Studio projects). See [Code & Deploy](code-deploy.md). |
@@ -95,10 +98,10 @@ The top row of the window is Kinetic's own title bar. It is the same on every pa
 | Menu | What is in it |
 |---|---|
 | **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4; on a Mac, **Quit Kinetic**, Command+Q). |
-| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box. |
+| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box, and a page's own editing items. The menu shows only when it has one of these. |
 | **View** | **Mode** (**Dark mode** or **Light mode**), **Theme colors…**, **UI scale** (Ctrl+0 for 100%), **Collapse the side menu**, **Full screen** (F11, or Control+Command+F on a Mac), and **Fit beside the Driver Station**. |
-| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode**, **Start recording** or **Stop recording**, **Robot Web Apps**, and **Hardware and device check**. |
-| **Help** | **Kinetic help** (F1), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
+| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode** (Esc), **Start recording** or **Stop recording**, **Competition mode** (turns it on), **Robot Web Apps**, and **Hardware and device check**. |
+| **Help** | **Kinetic help** (F1, the home page of these guides), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
 
 Some pages add their own items at the top of a menu, under the page's name. The Dashboard adds its layout, editing, and view items; see [Menus](dashboard.md#menus).
 
@@ -115,7 +118,7 @@ Drag the title bar to move the window; Snap Layouts and the window buttons work 
 
 Faster: open the **Topics** tab (press **T**) and drag a robot value straight onto the grid. When you are done arranging, click **Lock layout** (or press **L**) so nothing moves by accident.
 
-A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (for example **AtSpeed isn't published yet** for `Shooter/AtSpeed`) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**Appears when an OpMode runs**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 ## 5. Try it without a robot
 
@@ -165,7 +168,7 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 1. Check the tuned values saved on the robot: they still apply in competition mode. On the **Tunables** page, filter **Saved on robot**, write the ones you keep into your code (**Write to code**, then deploy), and **Revert** the rest. (INIT of **Kinetic Competition Mode** also lists them.)
 2. Turn on **competition mode** on the robot. The simplest way: on the Driver Station, INIT the OpMode **Kinetic Competition Mode** (group "Kinetic"), read the state it shows, and press START. Kinetic's server then stays off, even across restarts, until you run the same OpMode again. With it off, every Kinetic call in your code does nothing, and your OpModes run exactly as before. Other ways: the flag file `/sdcard/FIRST/kinetic.competition` (`adb shell touch /sdcard/FIRST/kinetic.competition`), or `Kinetic.competitionMode(true)` in your code. See [Competition mode](robot-api.md#competition-mode).
-   You can also do this from the laptop: while Kinetic is connected, turn on **Competition mode** in **Settings > Network**. Kinetic tells the robot to turn its server off, then disconnects.
+   You can also do this from the laptop: while Kinetic is connected, turn on **Competition mode** in **Settings > Network** (or with **Robot > Competition mode**). Kinetic tells the robot to turn its server off, then disconnects.
 3. Turn on **Competition mode** in Kinetic too (**Settings > Network**), on every laptop the team brings. While it is on, Kinetic does not connect to the robot or open its web pages, and a banner under the connection bar says so. Replays of recordings still work.
 4. If your code also uses FTC Dashboard, Panels, or NextFTC, turn them off or check them too: see [Before an event](integrations.md#before-an-event). Kinetic's competition mode does not turn other tools off.
 5. Keep the laptop off the robot's Wi-Fi network during matches. Use the Driver Station for everything on the field.
@@ -176,4 +179,4 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 ## Keyboard shortcuts
 
-On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. Some pages have their own keys: **Esc** on the Drive Station page stops the running OpMode; **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step; and the **Code Editor** has its own (see [Shortcuts](code-editor.md#shortcuts)). On the Dashboard, press **?** for the full list (it is also in **Settings > Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
+On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. **Esc** stops the running OpMode on every page (see [Drive Station](drive-station.md)). Some pages have their own keys: **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step; and the **Code Editor** has its own (see [Shortcuts](code-editor.md#shortcuts)). On the Dashboard, press **?** for the full list (it is also in **Settings > Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
