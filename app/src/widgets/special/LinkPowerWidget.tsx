@@ -399,7 +399,7 @@ export const linkPowerWidget: WidgetDefinition<LinkPowerConfig> = {
   description: "The laptop's link to Kinetic (round trip, missed pongs, and lost links) and the battery and hub input voltage on one time axis.",
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 4, h: 3 },
-  icon: '📶',
+  icon: 'wifi',
   defaultConfig: () => ({ ...LINK_POWER_DEFAULTS }),
   component: LinkPowerWidget,
   settings: LinkPowerSettings,

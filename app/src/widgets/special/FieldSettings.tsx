@@ -255,13 +255,13 @@ export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSe
         </div>
       </Row>
       {card && (
-        <Row label="Tools" hint="Edit button keeps the tools behind one button. Measure, Marker, Zero here, Clear, and Export PNG are only on the tools.">
+        <Row label="Tools" hint="Tools button keeps the tools in one menu. Measure, Marker, Zero here, Clear, and Export PNG are only on the tools.">
           <Seg
             ariaLabel="Tools"
             value={fieldToolsMode(config.tools)}
             onChange={(v: FieldToolsMode) => setConfig({ tools: v })}
             options={[
-              { value: 'edit', label: 'Edit button' },
+              { value: 'edit', label: 'Tools button' },
               { value: 'always', label: 'Always' },
               { value: 'unlocked', label: 'While unlocked' },
               { value: 'off', label: 'Off' },

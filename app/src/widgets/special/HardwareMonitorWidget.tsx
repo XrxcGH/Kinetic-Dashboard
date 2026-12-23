@@ -160,7 +160,7 @@ export const hardwareMonitorWidget: WidgetDefinition<HwMonitorConfig> = {
   description: 'Live power, position, velocity, and current of every device (HW/ topics), with the monitor switch.',
   defaultSize: { w: 6, h: 4 },
   minSize: { w: 3, h: 3 },
-  icon: '🔌',
+  icon: 'cpu',
   defaultConfig(topic) {
     if (topic?.name.startsWith(HW_PREFIX)) return { ...HW_MONITOR_DEFAULTS, filter: topic.name.split('/')[1] ?? '' };
     return { ...HW_MONITOR_DEFAULTS };

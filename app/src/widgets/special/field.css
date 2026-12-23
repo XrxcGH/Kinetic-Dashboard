@@ -127,7 +127,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: max(24px, calc(24px / var(--fit-scale, 1)));
   padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm, 8px);

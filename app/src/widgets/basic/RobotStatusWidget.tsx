@@ -512,7 +512,7 @@ export const robotStatus: WidgetDefinition<RobotStatusConfig> = {
   name: 'Robot status',
   category: 'Robot',
   description: "The connection, the OpMode, the loop time, and the robot's status line in one card, with the one next step to take.",
-  icon: '📶',
+  icon: 'robot',
   defaultSize: { w: 4, h: 4 },
   minSize: { w: 3, h: 3 },
   defaultConfig: () => robotStatusDefaults(),

@@ -525,7 +525,7 @@ export const hubHealthWidget: WidgetDefinition<HubHealthConfig> = {
   description: 'Each REV hub: input voltage with a plain verdict, current, temperature, and state. Optional motor current.',
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 3, h: 3 },
-  icon: '🔋',
+  icon: 'cpu',
   defaultConfig: () => ({ ...HUB_HEALTH_DEFAULTS }),
   fit: (t) => (/^HW\/[^/]+\/(inputV|minInputV|currentA|tempC|notResponding)$/.test(t.name) ? 3 : 0),
   component: HubHealthWidget,

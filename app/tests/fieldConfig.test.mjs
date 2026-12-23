@@ -49,7 +49,7 @@ const {
   tilesOf,
   topicFrameOf,
 } = await import('../src/widgets/special/fieldConfig.ts');
-const { splitTools } = await import('../src/widgets/special/fieldToolbar.ts');
+const { chipPx, menuTools, splitTools } = await import('../src/widgets/special/fieldToolbar.ts');
 const { rankPoseTopics } = await import('../src/robot/poseRank.ts');
 const { DEFAULT_FIELD_PRESET, FIELD_PRESETS } = await import('../src/field/presets/index.ts');
 
@@ -376,7 +376,7 @@ test('B1: tools, text readout, and pose box default to today (always, on, on), a
   // A saved choice is kept.
   const off = resolveFieldConfig({ tools: 'off', showReadout: false, showPoseBox: false }, {});
   assert.deepEqual([off.tools, off.showReadout, off.showPoseBox], ['off', false, false]);
-  // New cards and the default tabs keep their tools behind one Edit chip.
+  // New cards and the default tabs keep their tools behind the Tools button.
   assert.equal(NEW_FIELD_TOOLS, 'edit');
   // Details start closed.
   assert.ok(!r.showDetails);
@@ -405,17 +405,37 @@ test('the status line: the pose, its source (or its topic), and its error when t
   assert.equal(fieldStatusLine(at, '', 'Field/Robot', ''), 'x 12.3, y -5.0, 90.0° · Field/Robot');
 });
 
-test('the tools: icons only below 700 px, Edit always in view, and Zero here among the first to move to More tools', () => {
+test('the tools: icons only below 700 px, Measure always in view, and Zero here among the first to move to More tools', () => {
   const tool = (key) => ({ key, icon: 'x', label: key, title: key, onClick() {} });
   const more = tool('more');
-  const all = ['edit', 'measure', 'marker', 'trail', 'zero', 'rotate'].map(tool);
+  const all = ['measure', 'marker', 'trail', 'zero', 'legend', 'rotate'].map(tool);
   assert.equal(splitTools(690, 500, all, more).plan.iconOnly, true);
   assert.equal(splitTools(1200, 500, all, more).plan.iconOnly, false);
-  // one chip (Edit, closed) keeps its word
-  assert.equal(splitTools(690, 500, [tool('edit')], more).plan.iconOnly, false);
   const tight = splitTools(150, 150, all, more);
-  assert.ok(tight.direct.some((t) => t.key === 'edit'));
+  assert.ok(tight.direct.some((t) => t.key === 'measure'));
   assert.ok(tight.overflow.some((t) => t.key === 'zero'));
+});
+
+test('the Tools button: every tool is in its menu, and the active one also shows beside it with its word', () => {
+  const tool = (key, extra) => ({ key, icon: 'x', label: key, title: key, onClick() {}, ...extra });
+  const button = tool('more');
+  const idle = [tool('measure', { pressed: false }), tool('legend', { pressed: true, checkable: true }), tool('export')];
+  const closed = menuTools(420, 420, idle, button);
+  assert.deepEqual(closed.direct.map((t) => t.key), ['more'], 'a view switch that is on is not an active tool');
+  assert.deepEqual(closed.overflow.map((t) => t.key), ['measure', 'legend', 'export']);
+  assert.equal(closed.plan.iconOnly, false);
+  const measuring = menuTools(420, 420, [tool('measure', { pressed: true }), ...idle.slice(1)], button);
+  assert.deepEqual(measuring.direct.map((t) => t.key), ['more', 'measure']);
+  assert.equal(measuring.overflow.length, 3);
+  assert.equal(measuring.plan.iconOnly, false);
+});
+
+test('the tools are at least 24 px on screen at any card scale', () => {
+  for (const scale of [1.35, 1, 0.8, 0.7, 0.55, 0.4]) assert.ok(chipPx(scale) * scale >= 24, String(scale));
+  assert.equal(chipPx(1), 30);
+  const tool = (key) => ({ key, icon: 'x', label: key, title: key, onClick() {} });
+  const field = (chip) => menuTools(300, 400, [tool('a')], tool('more'), chip).plan.field;
+  assert.ok(field(60) <= field(30), 'the plan counts the larger button');
 });
 
 test('B1: the settings list every announced overlay layer, plus hidden ones the robot does not announce now', () => {

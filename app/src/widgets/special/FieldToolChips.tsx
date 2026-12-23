@@ -1,23 +1,23 @@
 // The field's tool chips: a bar over the field or a rail beside it (fieldToolbar.ts splitTools plans which).
-import type { RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { Tool } from '../../components/panelKit';
-import { CHIP, type splitTools } from './fieldToolbar';
+import type { splitTools } from './fieldToolbar';
 
-export function FieldToolChips({ direct, plan, moreRef, moreOpen, layersRef, layersOpen, editOpen }: Pick<ReturnType<typeof splitTools>, 'direct' | 'plan'> & {
-  /** The "More tools" and "Overlays" chips, which open menus. */
+export function FieldToolChips({ direct, plan, moreRef, moreOpen, layersRef, layersOpen, chipSize }: Pick<ReturnType<typeof splitTools>, 'direct' | 'plan'> & {
+  /** The "Tools" (or "More tools") and "Overlays" chips, which open menus. */
   moreRef: RefObject<HTMLButtonElement>;
   moreOpen: boolean;
   layersRef: RefObject<HTMLButtonElement>;
   layersOpen: boolean;
-  /** The Edit chip is on. */
-  editOpen: boolean;
+  /** The size of a chip (fieldToolbar.ts chipPx). */
+  chipSize: number;
 }) {
   return (
     <div
       className={`sp-tools ${plan.side ? 'rail' : ''}`}
       role="group"
       aria-label="Field tools"
-      style={plan.side ? { gridTemplateRows: `repeat(${plan.rows}, ${CHIP}px)` } : undefined}
+      style={{ '--chip': `${chipSize}px`, ...(plan.side ? { gridTemplateRows: `repeat(${plan.rows}, ${chipSize}px)` } : null) } as CSSProperties}
     >
       {direct.map((t) =>
         t.key === 'more' ? (
@@ -54,12 +54,15 @@ export function FieldToolChips({ direct, plan, moreRef, moreOpen, layersRef, lay
             title={t.title}
             note={t.note}
             aria-label={t.ariaLabel}
-            aria-pressed={t.key === 'edit' ? undefined : t.pressed}
-            aria-expanded={t.key === 'edit' ? editOpen : undefined}
+            aria-pressed={t.pressed}
             on={!!t.pressed}
             iconOnly={plan.iconOnly}
             disabled={t.disabled}
-            onClick={t.onClick}
+            onClick={() => {
+              t.onClick();
+              // Beside the Tools button only the active tool shows, and it goes away when it stops: keep the focus.
+              if (direct[0].key === 'more') moreRef.current?.focus();
+            }}
           />
         ),
       )}

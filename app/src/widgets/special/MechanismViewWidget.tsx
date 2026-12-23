@@ -1014,7 +1014,7 @@ export const mechanismViewWidget: WidgetDefinition<MechanismViewConfig> = {
   name: 'Mechanism view',
   category: 'Robot',
   description: 'Draws each mechanism: a lift, arm, turret, flywheel, roller, or servo, or a mechanism view from the robot code, with its target, error, and soft limits.',
-  icon: '🦾',
+  icon: 'gear',
   defaultSize: { w: 6, h: 6 },
   minSize: { w: 3, h: 3 },
   defaultConfig: (t) => {

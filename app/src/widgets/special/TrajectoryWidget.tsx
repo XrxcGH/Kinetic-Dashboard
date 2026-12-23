@@ -461,7 +461,7 @@ export const trajectoryWidget: WidgetDefinition<TrajectoryConfig> = {
   description: 'Ball flight estimate for a flywheel shooter: speed needed for a distance and the shot table rows. An estimate, not the truth.',
   defaultSize: { w: 8, h: 7 },
   minSize: { w: 4, h: 4 },
-  icon: '🏹',
+  icon: 'arc',
   defaultConfig: () => ({ ...TRAJECTORY_DEFAULTS }),
   component: TrajectoryWidget,
   settings: TrajectorySettings,
