@@ -4,6 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Robot Web Apps**: a link that opens a new window opens in your web browser. It did nothing. A page that sets no background is white, so its black text is readable in dark mode.
 - **Robot library**: the dashboard stays connected when the Driver Station sets the Control Hub's clock. A jump forward of more than 30 s disconnected every dashboard, and a jump back could stop the data for a while.
 - **STOP**: every press sends STOP again, also while Kinetic waits for the robot's answer. A second click on the button in the connection bar, on the OpMode cards, on **Autos & Field**, or on **Test Day**, or a second key during a timed run, did nothing until then. When Kinetic itself sends STOP again after a timed run, it stops only that run, never a later one.
 - **Recordings**: when a recording could not be written to a file and is only in memory, closing Kinetic, **Restart now**, and **Restart and update** ask first. It was lost without a word.

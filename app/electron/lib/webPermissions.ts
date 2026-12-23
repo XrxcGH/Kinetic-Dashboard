@@ -55,6 +55,19 @@ export function isRobotPageUrl(url: string): boolean {
   }
 }
 
+/**
+ * For a link of a robot web page that opens a new window: whether the system browser may open it.  Web pages only, and
+ * at most one per second, so a page cannot fill the browser with tabs.
+ */
+export function popupGate(now: () => number = Date.now): (url: string) => boolean {
+  let last = -Infinity;
+  return (url) => {
+    if (!isRobotPageUrl(url) || Math.abs(now() - last) < 1000) return false;
+    last = now();
+    return true;
+  };
+}
+
 /** Whether a <webview> may be attached: only a robot web page, in the session of the robot web pages. */
 export function mayAttachWebview(params: Record<string, string | undefined>): boolean {
   return params.partition === ROBOT_PAGES_PARTITION && isRobotPageUrl(params.src ?? '');

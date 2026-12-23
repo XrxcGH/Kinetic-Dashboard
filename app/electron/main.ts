@@ -10,7 +10,7 @@ import { killSimulator } from './ipc/simulator';
 import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
-import { isRobotPageUrl, mayAttachWebview, restrictPermissions } from './lib/webPermissions';
+import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { unloadQuestion } from './lib/unloadQuestion';
 import { flushSettings, getSettings, setSettings } from './ipc/settings';
@@ -392,8 +392,9 @@ app.on('web-contents-created', (_e, contents) => {
     webPreferences.sandbox = true;
   });
   if (contents.getType() === 'webview') {
+    const mayOpen = popupGate();
     contents.setWindowOpenHandler(({ url }) => {
-      openExternalSafe(url);
+      if (mayOpen(url)) openExternalSafe(url);
       return { action: 'deny' };
     });
     const webOnly = (e: Electron.Event, url: string) => {
