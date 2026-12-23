@@ -45,6 +45,7 @@ import { placeTab, type TabDef } from './layoutPack';
 import { CARD_MIN, DEFAULT_GRID, DEFAULT_TAB_DEFS, TESTING_GRAPH_AREA } from './defaultTabDefs';
 import { presetCard, presetKeyLine, responseGroups } from '../widgets/basic/graphPresets';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction, loadedUntouched, type LayoutOrigin } from './layoutRev';
+import { AT_SPEED_TEXT, AT_SPEED_TITLE } from './atTargetCard';
 import { ALL_FEATURES, knownFeatures, mechanismNoun, topicFeatures, type RobotFeature } from './robotFeatures';
 
 export { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
@@ -299,7 +300,8 @@ interface DefaultTab {
   specs: Spec[];
 }
 
-/** The At speed card's bind: the first mechanism group with an at-target topic. */
+/** The At speed card's bind: the shooter's group, else the first mechanism group with an at-target topic.  The card
+ *  shows that mechanism's name and its words (atTargetCard.ts). */
 const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', role: 'atTarget', group: '$first' }];
 
 /**
@@ -366,8 +368,8 @@ function defaultTabs(f: FeatureSet): DefaultTab[] {
   // ---- Tuning cards
   // At speed finds its topic by role; it counts as shown when the layout already shows the topic it resolves to.
   const atName = resolveRoles({ topics: useRobot.getState().topics }, AT_SPEED_ROLES).get('topic')?.value;
-  const atSpeed = card('boolean-box', 'At speed', {
-    config: { topic: '', trueText: 'AT SPEED', falseText: 'NOT READY' },
+  const atSpeed = card('boolean-box', AT_SPEED_TITLE, {
+    config: { topic: '', trueText: AT_SPEED_TEXT, falseText: 'NOT READY' },
     roles: AT_SPEED_ROLES.map((r) => ({ ...r })),
     feature: 'atSpeed',
     covers: typeof atName === 'string' && atName ? [atName] : [],

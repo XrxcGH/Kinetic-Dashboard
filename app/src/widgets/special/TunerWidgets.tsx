@@ -9,6 +9,7 @@
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import { roleMetaOf } from '@shared/protocol';
 import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
@@ -150,6 +151,19 @@ export const PID_DEFAULTS: TunerConfig = {
   stepPeriod: 3,
   units: '',
 };
+
+/**
+ * The units the tuner writes beside its numbers, and nothing else: no value it reads or sends is converted. The unit the
+ * robot sends with the measured speed (or its target) wins while the setting is still the default one.
+ */
+export function tunerUnits(topics: TopicMap, t: { setpointTopic: string; measTopic: string }, configured: string, builtIn: string): string {
+  if (configured.trim() !== builtIn) return configured;
+  for (const name of [t.measTopic, t.setpointTopic]) {
+    const u = roleMetaOf(topics[name]).units;
+    if (typeof u === 'string' && u.trim()) return u.trim();
+  }
+  return configured;
+}
 
 function statsLine(s: StepStats, units: string): string {
   const parts: string[] = [];
@@ -305,6 +319,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const config = { ...merged, setpointTopic: topics.setpointTopic, measTopic: topics.measTopic, outputTopic: topics.outputTopic, atSpeedTopic: topics.atSpeedTopic };
   const byId = useRobot((s) => s.tunableById);
   const topicMap = useRobot((s) => s.topics);
+  config.units = tunerUnits(topicMap, topics, merged.units, (mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS).units);
   const autoIds = useMemo(
     () => (mode === 'flywheel' || topics.gainGroup ? findGains(byId, topicMap, topics.gainGroup, { flywheel: mode === 'flywheel' }) : []),
     [mode, byId, topicMap, topics.gainGroup],
@@ -747,6 +762,9 @@ export function MechanismRow({
 export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywheel' | 'pid' } & WidgetSettingsProps<TunerConfig>) {
   const config = { ...(mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS), ...raw };
   const [adding, setAdding] = useState<string | null>(null);
+  const found = useTunerTopics(mode, config);
+  const builtInUnits = (mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS).units;
+  const units = useRobot((s) => tunerUnits(s.topics, found, config.units, builtInUnits));
   const ids = config.gainIds ?? [];
   const fly = mode === 'flywheel';
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
@@ -780,8 +798,8 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
           <NumberInput value={config.bandFloor} onChange={(v) => setConfig({ bandFloor: v })} min={0} width={80} ariaLabel="Band floor" />
         </div>
       </Row>
-      <Row label="Units">
-        <input className="input" value={config.units} onChange={(e) => setConfig({ units: e.target.value })} style={{ width: 140 }} aria-label="Units" />
+      <Row label="Units" hint={units !== config.units ? `The card shows the unit your robot sends, ${units}. To show another one, type it here.` : undefined}>
+        <input className="input" value={config.units} placeholder={units} onChange={(e) => setConfig({ units: e.target.value })} style={{ width: 140 }} aria-label="Units" />
       </Row>
       <Row
         label="Gains"

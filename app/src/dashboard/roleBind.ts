@@ -20,7 +20,7 @@ import {
   type TopicType,
   type TunableField,
 } from '../../shared/protocol.ts';
-import { VISION_ROLES, topicGroup } from '../robot/roles.ts';
+import { VISION_ROLES, atTargetGroup, topicGroup } from '../robot/roles.ts';
 import { mainPoseTopic } from '../robot/poseRank.ts';
 import type { Binding as WidgetBinding } from '../widgets/basic/binding.tsx';
 
@@ -50,7 +50,8 @@ export interface RoleBind {
   bind: BindId;
   /** Picks one role of a multi-role entry: mechanism 'measured' | 'setpoint' | 'atTarget'; status 'status' | 'statusLevel'. */
   role?: string;
-  /** meta.group to match (case-insensitive); '$first' = the first group (sorted) that has the bind's roles. */
+  /** meta.group to match (case-insensitive); '$first' = the first group (sorted) that has the bind's roles
+   *  (for 'atTarget', the shooter's group first). */
   group?: string;
   /** Use the group of the topic found (or chosen) for that key; resolved after the key it names. */
   sameGroupAs?: RoleKey;
@@ -395,10 +396,11 @@ function groupOfValue(src: RoleSource, v: unknown): string | undefined {
 
 /**
  * The first group for '$first': the first (sorted) meta.group of a topic with one of `roles`, else the name folder
- * of the first published older name of those roles ("Shooter" when Shooter/VelocityTps is published).
+ * of the first published older name of those roles ("Shooter" when Shooter/VelocityTps is published).  For 'atTarget'
+ * alone the shooter's group comes first: beside a flywheel tuner, "at speed" means the shooter.
  */
 function firstGroup(topics: TopicMap, entry: BindEntry, roles: readonly string[]): string | undefined {
-  const g = roleGroups(topics, roles)[0];
+  const g = roles.length === 1 && roles[0] === 'atTarget' ? atTargetGroup(topics) : roleGroups(topics, roles)[0];
   if (g) return g;
   const fallbacks = ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>;
   for (const role of roles) {

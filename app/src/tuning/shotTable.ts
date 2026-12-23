@@ -18,6 +18,8 @@ export interface ShotRow {
   v: number; // flywheel speed (ticks/s)
   /** The table's other columns (such as a hood angle), kept as they are. */
   out?: number[];
+  /** A new row, not on the robot yet: its other columns follow its distance. */
+  added?: boolean;
 }
 
 /** double[][] tunable value -> rows (bad rows are kept as NaN so the editor can flag them). */
@@ -30,11 +32,18 @@ export function rowsToValue(rows: ShotRow[]): number[][] {
 }
 
 /** Gives rows without the table's other columns (a new row, a draft from an older version) the values between their
- *  neighbors in `from`; the same distance takes that row's values. */
+ *  neighbors in `from`; the same distance takes that row's values, and past the ends the nearest row's. */
 export function fillOutputs(rows: ShotRow[], from: ShotRow[]): ShotRow[] {
-  const known = sortRows(from.filter((r) => r.out && Number.isFinite(r.d)));
+  const known = sortRows(from.filter((r) => r.out && !r.added && Number.isFinite(r.d)));
   if (!outputCount(known)) return rows;
-  return rows.map((r) => (r.out || !Number.isFinite(r.d) ? r : { ...r, out: outputsAt(known, r.d).out }));
+  return rows.map((r) => ((r.out && !r.added) || !Number.isFinite(r.d) ? r : { ...r, out: outputsAt(known, r.d).out, added: true }));
+}
+
+/** A draft's rows with the other columns of its new rows at their distances now. A draft with none of the table's own
+ *  rows left takes them from the robot's rows. */
+export function draftRows(rows: ShotRow[], robotValue: unknown): ShotRow[] {
+  if (!outputCount(rows.filter((r) => !r.added))) return fillOutputs(rows, parseRows(robotValue));
+  return rows.some((r) => r.added) ? rows.map((r) => (r.added ? fillOutputs([r], rows)[0] : r)) : rows;
 }
 
 export function sortRows(rows: ShotRow[]): ShotRow[] {
@@ -118,11 +127,11 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
   let replaced = false;
   if (near >= 0 && best <= replaceWithin) {
     if (rows[near].out) row.out = rows[near].out;
+    if (rows[near].added) row.added = true;
     next = rows.map((r, i) => (i === near ? row : r));
     replaced = true;
   } else {
-    const [{ out }] = fillOutputs([row], rows);
-    if (out) row.out = out;
+    Object.assign(row, fillOutputs([row], rows)[0]);
     next = [...rows, row];
   }
   next = sortRows(next);
@@ -271,11 +280,7 @@ export function useShotTable(raw: ShotTableConfig) {
   useEffect(() => {
     if (id && field) useShotDrafts.getState().sync(id, robotValue);
   }, [id, field, robotValue]);
-  // A draft with none of the robot table's other columns (every row was replaced) gets them back from the robot's rows.
-  const rows = useMemo(() => {
-    const list = draft?.rows ?? [];
-    return outputCount(list) ? list : fillOutputs(list, parseRows(robotValue));
-  }, [draft?.rows, robotValue]);
+  const rows = useMemo(() => draftRows(draft?.rows ?? [], robotValue), [draft?.rows, robotValue]);
   const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
   const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
   const hasErrors = problems.some((p) => p.level === 'err');

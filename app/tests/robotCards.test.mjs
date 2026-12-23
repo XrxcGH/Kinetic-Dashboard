@@ -156,7 +156,7 @@ test('K43: the notes name the mechanism that was found, each once', () => {
   const nouns = (tp) => at(SIZE, live(tp), () => M.featureNouns([...M.detectRobotFeatures()].filter((f) => f === 'atSpeed' || f === 'flywheel' || f.startsWith('mechanism:'))));
   assert.deepEqual(nouns(ARM), ['Arm']);
   assert.deepEqual(nouns(LANZADOR), ['Lanzador']);
-  assert.deepEqual(nouns(topics([...mechanism('Arm', 'arm'), ...mechanism('Launcher')])), ['Arm', 'Launcher']);
+  assert.deepEqual(nouns(topics([...mechanism('Arm', 'arm'), ...mechanism('Launcher')])), ['Launcher'], 'the at-target card is about the shooter');
   assert.deepEqual(nouns(topics([['Shooter/VelocityTps', 'double'], ['Shooter/AtSpeed', 'boolean']])), ['shooter'], 'the older names');
   assert.equal(mechanismNoun(topics([['ready', 'boolean', { role: 'atTarget' }]]), 'atSpeed'), 'mechanism');
   assert.equal(mechanismNoun({}, 'flywheel'), 'shooter', 'found by its gains');
@@ -202,6 +202,53 @@ test('K48: a mecanum robot keeps the mecanum picture', () => {
   const tp = topics(wheels.map((w) => [`Drive/${w}`, 'double', { role: 'wheelPower', group: 'Drive', wheel: w }]));
   const values = Object.fromEntries(wheels.map((w) => [`Drive/${w}`, 0.5]));
   assert.match(render(live(tp, values), M.MecanumView, { config: {}, width: 420, height: 200 }), /aria-label="Mecanum drive, forward/);
+});
+
+// ------------------------------------------------------------------------------------------------ the drive type
+
+const FOUR = topics(['fl', 'fr', 'bl', 'br'].map((w) => [`Drive/${w}`, 'double', { role: 'wheelPower', group: 'Drive', wheel: w }]));
+const fourAt = (fl, fr, bl, br) => live(FOUR, { 'Drive/fl': fl, 'Drive/fr': fr, 'Drive/bl': bl, 'Drive/br': br });
+const drive = (state, config = {}) => render(state, M.MecanumView, { config, width: 420, height: 320 });
+
+test('four wheels of an unknown drive type: the verdict says that it reads them as a mecanum drive', () => {
+  assert.match(drive(fourAt(0.5, 0.5, 0.5, 0.5)), /As a mecanum drive: all four wheels agree \(forward\)\./);
+  assert.match(drive(fourAt(0.5, 0.5, 0.5, 0.1)), /As a mecanum drive: back right is barely turning/);
+  // one reversed wheel looks like a mix of motions, which cannot be judged
+  const mixed = drive(fourAt(0.5, 0.5, 0.5, -0.5), { drive: 'mecanum' });
+  assert.match(mixed, />The wheels add up to forward, strafing left, and turning clockwise\./);
+  assert.doesNotMatch(mixed, /agree/);
+});
+
+test('the verdict names the whole motion, not only the largest part', () => {
+  assert.match(drive(fourAt(0.6, 0.2, 0.6, 0.2), { drive: 'mecanum' }), />All four wheels agree \(forward and turning clockwise\)\./);
+});
+
+test('a tank or swerve drive shows its wheel powers without rollers, a direction, or a verdict', () => {
+  const html = drive(fourAt(0.5, 0.5, 0.5, 0.5), { drive: 'other' });
+  assert.match(html, /aria-label="Four-wheel drive\. Wheels: front left 0\.50/);
+  assert.doesNotMatch(html, /sp-mec-roller|sp-mec-chassis-arrow|sp-mec-turn|>Strafe<|agree/);
+  assert.match(html, /Each wheel&#x27;s power only/);
+  const against = drive(fourAt(0.5, 0.5, 0.5, -0.5), { drive: 'other' });
+  assert.doesNotMatch(against, /wrong way|role="alert"/);
+});
+
+const motors = (names, value = 0.5) => {
+  const rows = names.map((n) => [`HW/${n}/power`, 'double']);
+  return live(topics(rows), Object.fromEntries(rows.map(([n]) => [n, value])));
+};
+
+test('a tank robot with the FTC sample motor names gets its two sides', () => {
+  for (const pair of [['left_drive', 'right_drive'], ['leftDrive', 'rightDrive'], ['left', 'right'], ['motorLeft', 'motorRight']])
+    assert.match(drive(motors([...pair, 'left_arm'])), /aria-label="Tank drive wheel vectors/, pair.join());
+});
+
+test('other motors are not taken for a tank drive, and the card says what it can draw', () => {
+  for (const names of [['leftIntake', 'rightIntake'], ['leftMotor', 'rightMotor', 'backMotor'], ['left_drive', 'arm']]) {
+    const html = drive(motors(names));
+    assert.doesNotMatch(html, /Tank drive/, names.join());
+    assert.match(html, /This card draws two or four drive motors/);
+    assert.doesNotMatch(html, /Pick the four drive motors/);
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ K26

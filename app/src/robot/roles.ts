@@ -66,6 +66,13 @@ export function shooterGroup(topics: TopicMap): string | undefined {
   return flywheels.find(named) ?? flywheels[0] ?? groups.find((g) => named(g) && !POSITION_TYPES.includes(typeOf(g)));
 }
 
+/** The mechanism an automatic at-target card is about: the shooter's group when it sends one, else the first (sorted). */
+export function atTargetGroup(topics: TopicMap): string | undefined {
+  const groups = roleGroups(topics, ['atTarget']);
+  const shooter = shooterGroup(topics)?.toLowerCase();
+  return groups.find((g) => g.toLowerCase() === shooter) ?? groups[0];
+}
+
 /** A topic-name prefix as a group: "Limelight/" becomes "Limelight"; "" (or only slashes) becomes undefined. */
 export function groupOfPrefix(prefix: string | null | undefined): string | undefined {
   const g = (prefix ?? '').trim().replace(/\/+$/, '').trim();
