@@ -24,7 +24,8 @@ test('names code files the new version does not have, in any folder, and nothing
   assert.deepEqual(await libLeftovers(lib, path.join(project, 'missing')), []);
 });
 
-test('the text names up to five files', () => {
+test('the text names up to ten files', () => {
   assert.match(leftoversText(['A.java']), /^1 file in com\/kinetic is not part of this version: A\.java\. /);
-  assert.match(leftoversText(['A', 'B', 'C', 'D', 'E', 'F', 'G']), /^7 files .* are not .*: A, B, C, D, E, and 2 more\. /);
+  assert.match(leftoversText(['A', 'B', 'C', 'D', 'E', 'F', 'G']), /^7 files .* are not .*: A, B, C, D, E, F, G\. /);
+  assert.match(leftoversText(Array.from({ length: 13 }, (_, i) => `F${i}`)), /F9, and 3 more\. /);
 });

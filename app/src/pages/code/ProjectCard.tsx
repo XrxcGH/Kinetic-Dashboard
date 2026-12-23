@@ -119,7 +119,7 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
     });
     if (!ok) return;
     const r = await native.project.installKinetic(dir);
-    if (r.ok) notify(r.stdout, 'ok', { title: `${PRODUCT} installed` });
+    if (r.ok) notify(r.stdout, 'ok', { title: `${PRODUCT} installed`, keep: /not part of this version/.test(r.stdout) });
     else notify(`${r.stderr}\n${r.stdout}`.trim(), 'err', { title: 'Install failed' });
     ctx.reload();
   };

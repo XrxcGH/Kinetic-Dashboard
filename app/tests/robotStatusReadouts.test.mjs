@@ -266,7 +266,8 @@ test('coverageLine before an OpMode has run: not sent yet, without the warning t
 test('nextStep while not connected: the simulator, an attempt under way, else how to connect', () => {
   const f = { competition: false, live: false, noLibrary: false, opModeSeen: false, coverage: M.summarizeCoverage([]) };
   assert.equal(M.nextStep({ ...f, connecting: true, host: '192.168.43.1' }).text, 'Connecting to 192.168.43.1…');
-  assert.equal(M.nextStep({ ...f, connecting: true, host: 'localhost' }).text, 'Start the simulator on this laptop.');
+  assert.equal(M.nextStep({ ...f, connecting: true, host: 'localhost', desktop: true }).text, 'Start the simulator on this laptop.');
+  assert.match(M.nextStep({ ...f, host: 'localhost' }).text, /only in the desktop app/, 'the browser version has no button for it');
   assert.equal(M.nextStep({ ...f, host: '192.168.43.1' }).text, M.nextStep(f).text);
 });
 

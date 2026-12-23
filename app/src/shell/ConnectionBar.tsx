@@ -94,6 +94,8 @@ export function ConnectionBar() {
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
   const addrInputRef = useRef<HTMLInputElement>(null);
+  /** Enter was pressed and nothing typed since: the box still has the focus, and the next click selects the address as the first one did. */
+  const entered = useRef(false);
   const detailsRef = useRef<HTMLButtonElement>(null);
 
   // Another address was chosen elsewhere (the Robot menu, Settings): a draft left in the box gives way.
@@ -328,11 +330,23 @@ export function ConnectionBar() {
             ref={addrInputRef}
             className="input mono"
             value={addr}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              entered.current = false;
+              setDraft(e.target.value);
+            }}
+            onClick={(e) => {
+              if (entered.current) e.currentTarget.select();
+              entered.current = false;
+            }}
             onFocus={(e) => e.currentTarget.select()}
             // Connected: there is no Connect button to press, so the box goes back to the address in use.
             onBlur={() => connected && setDraft(null)}
-            onKeyDown={(e) => e.key === 'Enter' && connectTo(addr)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              connectTo(addr);
+              entered.current = true;
+              e.currentTarget.select();
+            }}
             aria-label="Robot address"
             title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
             spellCheck={false}

@@ -5,7 +5,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { plural } from '../../shared/plural.ts';
 
-const SHOWN = 5;
+/** Named one by one; the message stays open until it is closed, so it has room for more than a glance. */
+const SHOWN = 10;
 
 async function codeFiles(root: string, sub = ''): Promise<string[]> {
   const out: string[] = [];
