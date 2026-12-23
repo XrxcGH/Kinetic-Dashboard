@@ -93,7 +93,8 @@ test("the robot library's drive mode names, role, and wire words match the app's
   assert.match(java, /public static final String DRIVE_MODE_REQUEST_TOPIC = "Drive\/Mode request";/);
   assert.match(java, /public static final String RESET_HEADING_TOPIC = "Drive\/Reset heading";/);
   assert.match(java, /FIELD\("field"\), ROBOT\("robot"\);/);
-  assert.match(java, /"request", DRIVE_MODE_REQUEST_TOPIC, "reset", RESET_HEADING_TOPIC/);
+  const match = read('../robot/src/com/kinetic/MatchState.java');
+  assert.match(match, /"request", Kinetic\.DRIVE_MODE_REQUEST_TOPIC, "reset", Kinetic\.RESET_HEADING_TOPIC/);
   const roles = read('../robot/src/com/kinetic/KineticRoles.java');
   assert.match(roles, /public static final String DRIVE_MODE = "driveMode";/);
 });

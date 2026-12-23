@@ -29,7 +29,7 @@ final class KineticTestSupport {
         if (c.off()) c.setCompetitionVote(KineticCore.VOTE_CODE | KineticCore.VOTE_FILE | KineticCore.VOTE_APP, false);
         if (c.isRunning()) c.stop();
         CoreTestAccess.clear(c.topics());
-        Kinetic.resetMatchForTests();
+        MatchState.resetMatchForTests();
     }
 
     static Topic topic(String name) {

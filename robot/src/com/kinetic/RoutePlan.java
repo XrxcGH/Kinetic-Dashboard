@@ -233,7 +233,7 @@ public final class RoutePlan {
     /** Publishes the plan as topic "Field/&lt;name&gt;" (kind "route"). */
     public void send() {
         try {
-            Kinetic.sendRoute(topicName, toJson());
+            FieldTopics.sendRoute(topicName, toJson());
         } catch (Throwable ignored) {
             // never throw into robot code
         }

@@ -29,13 +29,13 @@ public class KineticControlsTest {
     @Before
     public void setUp() {
         KineticTestSupport.reset();
-        Kinetic.clearControls();
+        Handles.clearControls();
     }
 
     @After
     public void tearDown() {
         Kinetic.competitionMode(false);
-        Kinetic.clearControls();
+        Handles.clearControls();
         KineticTestSupport.reset();
     }
 
@@ -204,7 +204,7 @@ public class KineticControlsTest {
 
         // the same binding with other modifiers waits for the next call, lookup, or broadcaster cycle
         Kinetic.controls("ReInit").driver("a", "Shoot").toggle();
-        Kinetic.flushControls();
+        Handles.flushControls();
         Map<String, Object> v = drain();
         assertTrue(v.containsKey("Kinetic/Controls/ReInit"));
         Map<String, Object> shoot = map(bindings("ReInit").get(1));
