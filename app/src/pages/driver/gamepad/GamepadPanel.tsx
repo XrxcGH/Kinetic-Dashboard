@@ -1,10 +1,12 @@
 // Virtual gamepad panel for the Drive Station page.
 // Source: on-screen controller, laptop keyboard, or a physical controller plugged into the laptop (browser Gamepad API).
 // While enabled it sends a GamepadCmd at 30 Hz; it sends enabled:false when turned off, on unmount, on window blur,
-// and when the source or slot changes (the robot also zeroes the gamepad if nothing arrives for 500 ms).
+// when the source or slot changes, and when the robot stops responding (the robot also zeroes the gamepad if nothing arrives for 500 ms).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { useRobot } from '../../../robot/store';
+import { OFF_NOT_RESPONDING } from '../../../robot/opMode';
+import { useNotResponding } from '../../../robot/reach';
 import { setKeyboardDriving } from '../../../robot/drivingStore';
 import { Switch } from '../../../components/Switch';
 import { notify } from '../../../components/toast';
@@ -28,6 +30,7 @@ const SOURCES: Array<{ id: GamepadSource; label: string; title: string }> = [
 
 export function GamepadPanel() {
   const status = useRobot((s) => s.status);
+  const quiet = useNotResponding();
   const featureOn = useRobot((s) => s.hello?.features.gamepad);
   const gpStatus = useRobot((s) => s.gamepadStatus);
 
@@ -183,6 +186,15 @@ export function GamepadPanel() {
     }
   }, [status, setEnabled]);
 
+  // The robot times a frame by when it arrives, so frames held in a dead link drive it for half a second once the link is
+  // back.  Off now puts "stop injecting" right behind them, and the person turns it on again.
+  useEffect(() => {
+    if (quiet && enabledRef.current) {
+      setEnabled(false);
+      notify('Virtual gamepad turned off: the robot is not responding.', 'warn');
+    }
+  }, [quiet, setEnabled]);
+
   // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
   useEffect(() => {
     setKeyboardDriving(source === 'keyboard' && enabled);
@@ -289,9 +301,11 @@ export function GamepadPanel() {
   // ------------------------------------------------------------------ status text
   const connected = status === 'connected';
   const injecting = slot === 1 ? gpStatus?.slot1.injecting : gpStatus?.slot2.injecting;
-  const canEnable = connected && featureOn !== false && (source !== 'physical' || padIndex != null);
+  const canEnable = connected && !quiet && featureOn !== false && (source !== 'physical' || padIndex != null);
   const enableWhy = !connected
     ? 'Connect to the robot first.'
+    : quiet
+      ? `${OFF_NOT_RESPONDING}.`
     : featureOn === false
       ? "This robot's Kinetic server has the virtual gamepad turned off."
       : source === 'physical' && padIndex == null

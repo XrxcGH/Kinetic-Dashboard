@@ -3,7 +3,8 @@
 //   const phase = useTestSession((s) => s.phase);   testSession.start(spec, { holdToRun: true });   testSession.stop();
 // The store routes testProgress, testResult, and testSamples here (onTestMessage); this sets driveTuningActive while a
 // drive test runs (UPDATER-SPEC "no pop-up mid-run"), and ends the session when the connection drops, a replay starts,
-// or competition mode turns on (the robot zeroes its outputs once the heartbeat stops).
+// or competition mode turns on (the robot zeroes its outputs once the heartbeat stops); a robot that stops responding
+// gets STOP.
 // Recording marks (MECHANISM-TOOLS-SPEC §4.6.4, item 10 plan S30): every gain change sent with testApply gets a `gain` mark
 // ("kP 0.010 → 0.020") and every test start and end a `test` mark, from this session's own commands (no robot call),
 // written through recorder.addMark and into the live tuning mark source (robot/events.ts). Gain writes that do not go
@@ -11,6 +12,7 @@
 import { create } from 'zustand';
 import type { DriveTestKind, TestTarget } from '@shared/protocol';
 import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot, type RobotStore } from './store';
+import { OFF_NOT_RESPONDING } from './opMode';
 import { addMark } from './recorder';
 import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';
 import { TEST_LABELS } from '../tuning/drive/order';
@@ -19,6 +21,7 @@ import {
   BLOCKED_COMPETITION,
   createTestSession,
   isDriveTestActive,
+  isTestActive,
   testBlockedReason,
   type TestClock,
   type TestSession,
@@ -58,6 +61,7 @@ const transport: TestTransport = {
   request: (msg, timeoutMs) =>
     robotRequestsBlocked() ? Promise.reject(new Error(BLOCKED_COMPETITION)) : useRobot.getState().request(msg, timeoutMs),
   blockedReason: (kind) => testGateReason(useRobot.getState(), kind),
+  silentReason: () => (useRobot.getState().notResponding ? `${OFF_NOT_RESPONDING}.` : null),
   // testStart params.run goes only to a robot whose library reads it (SOLO-TESTING-SPEC §5 Phase C; tuning/soloRun.ts)
   soloLevel: () => soloRunLevel(useRobot.getState().hello),
 };
@@ -161,12 +165,18 @@ useRobot.subscribe((s, prev) => {
   if (s.competitionLocal && !prev.competitionLocal) testSession.connectionLost('Competition mode turned on, so the test stopped.');
   else if (s.source === 'replay' && prev.source !== 'replay') testSession.connectionLost('A replay started, so the test stopped.');
   else if (s.status !== 'connected' && prev.status === 'connected') testSession.connectionLost('Connection lost: the robot stopped the test.');
+  else if (s.notResponding && !prev.notResponding && isTestActive(testSession.getState())) {
+    // The robot ends a test without heartbeats, but a start still in the dead link would run once it comes back, and the
+    // heartbeats would keep it going: STOP goes in behind it.
+    testSession.stop(`${OFF_NOT_RESPONDING}, so Kinetic ended the test.`);
+  }
 });
 
 /** Why a test of this kind cannot start now; re-renders when the robot state or the session changes. */
 export function useTestStartBlocked(kind: TestTarget['kind']): string | null {
   // Subscribe to what the reason depends on, then ask the session (it also checks the fault latch and a running test).
   useRobot((s) => testGateReason(s, kind));
+  useRobot((s) => s.notResponding);
   useTestSession((s) => `${s.phase}|${s.fault ? 1 : 0}|${s.rebuilding ? 1 : 0}`);
   return testSession.startBlockedReason(kind);
 }

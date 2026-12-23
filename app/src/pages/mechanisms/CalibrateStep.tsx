@@ -813,8 +813,8 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
       faulted,
     };
   return {
-    reason: null,
-    text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
+    reason: quiet ? OFF_NOT_RESPONDING : null,
+    text: quiet ? `${OFF_NOT_RESPONDING}, so the servo cannot be moved until it answers.` : `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
     action: (
       <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => void act('stop')} data-mech-tester-stop>
         <Icon name="stop" size={14} /> Stop the Device Tester

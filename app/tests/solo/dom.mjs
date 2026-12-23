@@ -60,6 +60,7 @@ export async function setupDom(name, lines, { dev = false } = {}) {
   globalThis.window = win;
   globalThis.document = win.document;
   Object.defineProperty(globalThis, 'navigator', { value: win.navigator, configurable: true });
+  Object.defineProperty(globalThis, 'CustomEvent', { value: win.CustomEvent, configurable: true, writable: true });
   for (const k of ['HTMLElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'localStorage']) globalThis[k] = win[k];
   for (const k of ['getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) globalThis[k] = win[k].bind(win);
   win.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
@@ -107,6 +108,13 @@ export async function setupDom(name, lines, { dev = false } = {}) {
     st.setCompetitionLocal(false);
     st.connect('127.0.0.1', 8099);
     const sock = FakeSocket.all[FakeSocket.all.length - 1];
+    // A robot that is there answers every ping; one that does not is not responding after 2.5 s (robot/silence.ts).
+    const send = sock.send.bind(sock);
+    sock.send = (text) => {
+      send(text);
+      const m = sock.sent.at(-1);
+      if (m.t === 'ping') queueMicrotask(() => sock.readyState === 1 && sock.deliver({ t: 'pong', id: m.id, ts: HELLO.ts }));
+    };
     sock.open();
     sock.deliver({ ...HELLO, protocol: st.hello?.protocol ?? HELLO.protocol });
     return sock;

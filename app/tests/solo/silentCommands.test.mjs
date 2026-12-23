@@ -1,0 +1,275 @@
+// The robot stops responding while the app could move it (robot/silentGate.ts): the buttons that start motion are off and
+// say why, a run that resends by itself (hold to run, the tester's timed run, a tuning test, the step test, the virtual
+// gamepad) ends with its stop on the wire and does not go on when the robot is back, and STOP can be pressed while START
+// still waits.  Generic device names only.  Never pass a DOM node to assert.equal (tests/solo/dom.mjs).
+// Run: npm test
+import { test, before, after, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupDom } from './dom.mjs';
+
+const TESTER = 'Kinetic Device Tester';
+const DRIVE = 'Kinetic Drive Tuning';
+const MECH = 'Kinetic Mechanism Tuning';
+const WHY = 'The robot is not responding';
+const DEVICES = [
+  { name: 'lift', type: 'DcMotor', className: 'x.Motor' },
+  { name: 'claw', type: 'Servo', className: 'x.Servo' },
+];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let D;
+let M;
+before(async () => {
+  globalThis.devicePixelRatio = 1; // the graphs read it when they load
+  D = await setupDom('silent-commands', [
+    `export { DeviceTester } from './src/pages/HardwarePage.tsx';`,
+    `export { CalibrateStep } from './src/pages/mechanisms/CalibrateStep.tsx';`,
+    `export { default as MechanismsPage, useMechPage } from './src/pages/MechanismsPage.tsx';`,
+    `export { default as DriveTuningPage } from './src/pages/DriveTuningPage.tsx';`,
+    `export { OpModesMenu } from './src/pages/shooter/OpModesMenu.tsx';`,
+    `export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';`,
+    `export { ControlTuner, PID_DEFAULTS } from './src/widgets/special/TunerWidgets.tsx';`,
+    `export { DialogHost } from './src/components/Modal.tsx';`,
+    `export { newMechanism } from './src/mechanisms/types.ts';`,
+    `export { useRunSession, setRunSettings } from './src/tuning/runSettings.ts';`,
+  ]);
+  M = D.M;
+  D.win.document.hasFocus = () => true;
+  globalThis.MutationObserver = D.win.MutationObserver;
+  // A browser has one set of timers; here window.setInterval is jsdom's (a number) and clearInterval alone is node's.
+  for (const k of ['clearInterval', 'clearTimeout']) {
+    const own = globalThis[k];
+    globalThis[k] = (h) => (typeof h === 'number' ? D.win[k](h) : own(h));
+  }
+});
+after(() => D?.cleanup());
+
+const pages = [];
+afterEach(async () => {
+  for (const p of pages.splice(0)) await p.unmount();
+  await M.act(async () => M.useRobot.getState().disconnect());
+});
+async function mount(el) {
+  const p = await D.mount(el);
+  pages.push(p);
+  return p;
+}
+const opmode = (name, state = 'RUNNING') => ({ t: 'opmodeState', name, state, ts: 1000 });
+function connect(...msgs) {
+  const sock = D.connect();
+  sock.deliver({ t: 'opmodes', list: [TESTER, DRIVE, MECH, 'Shooter tuner'].map((name) => ({ name, group: 'Kinetic', flavor: 'TELEOP' })) });
+  sock.deliver({ t: 'devices', devices: DEVICES, configName: 'Test robot' });
+  for (const m of msgs) sock.deliver(m);
+  return sock;
+}
+const quiet = (on) => M.act(async () => M.useRobot.setState({ notResponding: on }));
+const button = (host, re) => [...host.querySelectorAll('button')].find((b) => re.test(b.textContent.trim()));
+const isOff = (b, name) => {
+  assert.ok(b, `${name}: there`);
+  assert.equal(b.disabled, true, `${name}: off`);
+  assert.equal(b.title, WHY, `${name}: says why`);
+};
+const click = (b) => M.act(async () => b.click());
+const point = (b, type) => M.act(async () => b.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true })));
+/** What a button does while busy: .btn.busy takes no clicks (styles/theme.css). */
+const takesClicks = (b) => !b.disabled && !b.classList.contains('busy');
+
+function servoStep() {
+  const kinetic = servo();
+  const noop = () => {};
+  return M.createElement(M.CalibrateStep, {
+    name: 'Claw', kinetic, session: { directionsConfirmed: false, sweeps: [], setpointsRun: [], applied: {} }, issues: [], onBlocks: true, dispatch: noop, onEndGesture: noop, footer: null,
+  });
+}
+const servo = () => ({ ...M.newMechanism('servo'), servo: 'claw' });
+const menu = () => M.createElement(M.OpModesMenu, { names: ['Shooter tuner'], onChoose() {} });
+
+// ------------------------------------------------------------------------------------------------ off, with the reason
+
+test('the INIT buttons of Mechanisms, Drive Tuning, Hardware, Calibrate, and Shooter are off with the reason', async () => {
+  const cases = {
+    Mechanisms: [() => M.createElement(M.MechanismsPage), /^INIT Mechanism Tuning$/],
+    'Drive Tuning': [() => M.createElement(M.DriveTuningPage), /^INIT Drive Tuning$/, { tuning: [] }],
+    Hardware: [() => M.createElement(M.DeviceTester, { devices: DEVICES }), /^Start Device Tester$/],
+    Calibrate: [servoStep, /^INIT the Device Tester$/],
+    Shooter: [menu, /^INIT$/],
+  };
+  for (const [name, [el, re, features]] of Object.entries(cases)) {
+    connect(opmode('', 'STOPPED'));
+    if (features) await M.act(async () => M.useRobot.setState((s) => ({ hello: { ...s.hello, features: { ...s.hello.features, ...features } } })));
+    const page = await mount(el());
+    if (name === 'Shooter') await click(button(page.host, /OpModes/));
+    if (name === 'Mechanisms') await M.act(async () => M.useMechPage.setState((s) => ({ mech: { ...s.mech, entries: [{ name: 'Claw', kinetic: servo(), warnings: [], dirty: false, session: { directionsConfirmed: false, sweeps: [], setpointsRun: [], applied: {} } }], selected: 'Claw' } })));
+    const b = () => button(D.win.document.body, re);
+    assert.equal(b()?.disabled, false, `${name}: on while the robot answers`);
+    await quiet(true);
+    isOff(b(), name);
+    await quiet(false);
+    assert.equal(b().disabled, false, `${name}: on again`);
+    await pages.pop().unmount();
+    await M.act(async () => M.useRobot.getState().disconnect());
+  }
+});
+
+test('Shooter menu: START is off with the reason, STOP is on', async () => {
+  const sock = connect(opmode('Shooter tuner', 'INIT'));
+  const page = await mount(menu());
+  await click(button(page.host, /^OpModes/));
+  await quiet(true);
+  isOff(button(page.host, /^START$/), 'START');
+  const stop = button(page.host, /^STOP$/);
+  assert.equal(takesClicks(stop), true);
+  await click(stop);
+  assert.deepEqual(sock.of('opmode').map((m) => m.action), ['stop']);
+});
+
+test('Device Tester: the run, Identify, and servo buttons are off with the reason; STOP ALL and Go limp still go out', async () => {
+  M.useRunSession.setState({ practicedThisSession: true });
+  const sock = connect(opmode(TESTER));
+  const page = await mount(M.createElement(M.DeviceTester, { devices: DEVICES }));
+  await quiet(true);
+  isOff(page.host.querySelector('button.sp-hold'), 'Run');
+  isOff(page.host.querySelector('[aria-label="Identify lift"]'), 'Identify');
+  isOff(page.host.querySelector('[aria-label^="Jog claw"]'), 'jog');
+  await click(page.host.querySelector('[aria-label="Stop all devices"]'));
+  await click(page.host.querySelector('[data-srf-limp]'));
+  assert.deepEqual(sock.of('hwSet').filter((m) => m.prop === 'stop' || m.prop === 'pwmEnable').map((m) => [m.prop, m.value ?? null]), [['stop', null], ['pwmEnable', 0]]);
+});
+
+test('Calibrate: the servo buttons are off and the card says why', async () => {
+  connect(opmode(TESTER));
+  const page = await mount(servoStep());
+  await quiet(true);
+  isOff(page.host.querySelector('[aria-label^="Jog claw"]'), 'jog');
+  assert.match(page.host.textContent, /The robot is not responding, so the servo cannot be moved until it answers\./);
+});
+
+// ------------------------------------------------------------------------------------------------ STOP while START waits
+
+test('STOP can be pressed while START waits: Shooter menu, Device Tester, and Calibrate', async () => {
+  const cases = {
+    Shooter: [menu, 'Shooter tuner', /^START$/, /^STOP$/],
+    // these two have no button of their own that stays while the first command waits: INIT is unanswered, then the robot reports INIT
+    'Device Tester': [() => M.createElement(M.DeviceTester, { devices: DEVICES }), TESTER, /^Start Device Tester$/, /^Stop the tester OpMode$/],
+    Calibrate: [servoStep, TESTER, /^INIT the Device Tester$/, /^Stop the Device Tester$/],
+  };
+  for (const [name, [el, op, go, stopRe]] of Object.entries(cases)) {
+    const sock = connect(name === 'Shooter' ? opmode(op, 'INIT') : opmode('', 'STOPPED'));
+    const page = await mount(el());
+    if (name === 'Shooter') await click(button(page.host, /^OpModes/));
+    await click(button(page.host, go));
+    assert.equal(sock.of('opmode').length, 1, `${name}: the first command waits`);
+    if (name !== 'Shooter') await M.act(async () => sock.deliver(opmode(op, 'INIT')));
+    const stop = button(page.host, stopRe);
+    assert.ok(stop, name);
+    assert.equal(takesClicks(stop), true, `${name}: STOP takes clicks`);
+    await click(stop);
+    assert.equal(sock.of('opmode').at(-1).action, 'stop', name);
+    await pages.pop().unmount();
+    await M.act(async () => M.useRobot.getState().disconnect());
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ runs that resend by themselves
+
+const powers = (sock) => sock.of('hwSet').filter((m) => m.prop === 'power').map((m) => m.value);
+
+test('hold to run: silence lets go, 0 goes out, and holding on does not start it again when the robot is back', async () => {
+  M.useRunSession.setState({ practicedThisSession: true });
+  await M.act(async () => M.setRunSettings({ requireHold: true }));
+  try {
+    const sock = connect(opmode(TESTER));
+    const page = await mount(M.createElement(M.DeviceTester, { devices: DEVICES }));
+    const hold = () => page.host.querySelector('button.sp-hold');
+    await point(hold(), 'pointerdown');
+    await M.act(async () => sleep(450));
+    assert.ok(powers(sock).filter((v) => v !== 0).length >= 2, 'it resends while held');
+    await quiet(true);
+    const n = powers(sock).filter((v) => v !== 0).length;
+    assert.equal(powers(sock).at(-1), 0);
+    await M.act(async () => sleep(450));
+    await quiet(false);
+    await M.act(async () => sleep(450));
+    assert.equal(powers(sock).filter((v) => v !== 0).length, n);
+    assert.equal(powers(sock).at(-1), 0);
+  } finally {
+    await M.act(async () => M.setRunSettings({ requireHold: false }));
+  }
+});
+
+test('the timed tester run: silence ends it with 0 on the wire, and it says why', async () => {
+  M.useRunSession.setState({ practicedThisSession: true });
+  D.win.localStorage.setItem('kinetic.hw.runSeconds.lift', '10');
+  const sock = connect(opmode(TESTER));
+  const page = await mount(M.createElement(M.DeviceTester, { devices: DEVICES }));
+  await click(page.host.querySelector('button.sp-hold'));
+  for (let i = 0; i < 50 && !powers(sock).length; i++) await M.act(async () => sleep(100));
+  await M.act(async () => sleep(300));
+  assert.ok(powers(sock).length >= 1);
+  await quiet(true);
+  const n = powers(sock).filter((v) => v !== 0).length;
+  assert.equal(powers(sock).at(-1), 0);
+  assert.match(D.win.document.body.textContent, /The robot is not responding, so Kinetic ended the run\./);
+  await quiet(false);
+  await M.act(async () => sleep(450));
+  assert.equal(powers(sock).filter((v) => v !== 0).length, n);
+});
+
+test('a tuning test: silence sends STOP behind it, no held heartbeat goes out after, and no test starts while quiet', async () => {
+  const sock = connect(opmode(DRIVE, 'INIT'));
+  const spec = { test: 'DIRECTIONS', target: { kind: 'drive' }, params: {} };
+  const started = M.testSession.start(spec, { holdToRun: true, latch: true });
+  started.catch(() => undefined);
+  assert.equal(sock.of('testStart').length, 1);
+  await quiet(true);
+  assert.equal(sock.of('testStop').length, 1);
+  assert.equal(M.testSession.getState().stopReason, 'The robot is not responding, so Kinetic ended the test.');
+  const held = sock.of('testHeartbeat').filter((m) => m.held).length;
+  assert.equal(sock.of('testHeartbeat').at(-1).held, false);
+  await M.act(async () => sleep(300));
+  await quiet(false);
+  await M.act(async () => sleep(2500));
+  assert.equal(sock.of('testHeartbeat').filter((m) => m.held).length, held);
+  await quiet(true);
+  assert.equal(M.testSession.startBlockedReason('drive'), 'The robot is not responding.');
+  await assert.rejects(M.testSession.start(spec), /not responding/);
+  assert.equal(sock.of('testStart').length, 1);
+});
+
+test('the virtual gamepad: silence turns it off with "stop injecting" behind the old frames, and it stays off', async () => {
+  const sock = connect(opmode('Drive'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  await click(box());
+  await M.act(async () => sleep(200));
+  assert.ok(sock.of('gamepad').filter((m) => m.enabled).length >= 2);
+  await quiet(true);
+  const n = sock.of('gamepad').length;
+  assert.equal(sock.of('gamepad').at(-1).enabled, false);
+  assert.equal(box().disabled, true);
+  assert.match(page.host.textContent, /The robot is not responding\./);
+  await quiet(false);
+  await M.act(async () => sleep(200));
+  assert.equal(sock.of('gamepad').length, n);
+});
+
+test('the step test: silence ends it, and the setpoint does not move again when the robot is back', async () => {
+  const sock = connect(
+    opmode('Arm test'),
+    { t: 'topics', topics: [{ id: 1, name: 'Arm/setpoint', type: 'double', writable: true }] },
+  );
+  const cfg = { ...M.PID_DEFAULTS, setpointTopic: 'Arm/setpoint', measTopic: 'Arm/pos', stepA: 0, stepB: 10, stepPeriod: 0.5 };
+  await mount(M.createElement(M.DialogHost));
+  const page = await mount(M.createElement(M.ControlTuner, { mode: 'pid', config: cfg, setConfig() {} }));
+  await click(button(page.host, /^Start step test$/));
+  await M.act(async () => sleep(50));
+  await click([...D.win.document.querySelectorAll('button')].filter((b) => /^Start step test$/.test(b.textContent.trim())).at(-1));
+  await M.act(async () => sleep(700));
+  assert.ok(sock.of('set').length >= 2);
+  await quiet(true);
+  const n = sock.of('set').length;
+  isOff(button(page.host, /^Start step test$/), 'Start step test');
+  await quiet(false);
+  await M.act(async () => sleep(700));
+  assert.equal(sock.of('set').length, n);
+});

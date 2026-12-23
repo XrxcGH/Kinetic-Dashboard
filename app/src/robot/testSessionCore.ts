@@ -87,6 +87,8 @@ export interface TestTransport {
   request(msg: ClientMsg, timeoutMs?: number): Promise<ResultMsg>;
   /** testBlockedReason for the current robot state. */
   blockedReason(kind?: TestTarget['kind']): string | null;
+  /** Why no test starts though the connection is up: the robot is not responding.  STOP still goes out. */
+  silentReason?(): string | null;
   /** What the robot's library does with testStart params.run (tuning/soloRun.ts); absent: 'none'. */
   soloLevel?(): SoloRunLevel;
 }
@@ -649,6 +651,8 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
     startBlockedReason(kind) {
       const blocked = transport.blockedReason(kind);
       if (blocked) return blocked;
+      const silent = transport.silentReason?.();
+      if (silent) return silent;
       if (state.fault) return 'Clear the fault first.';
       if (isTestActive(state)) return 'A test is already running.';
       if (state.rebuilding) return 'Wait for the rebuild to finish.';
