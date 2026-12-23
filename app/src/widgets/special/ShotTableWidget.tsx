@@ -1062,7 +1062,7 @@ export function ShotChart({
     const L = 54;
     const R = 12;
     const T = 12;
-    const B = 34;
+    const B = 36;
     const X = (d: number) => L + ((d - d0) / (d1 - d0)) * (w - L - R);
     const Y = (v: number) => T + (1 - (v - v0) / (v1 - v0)) * (h - T - B);
     // rounded plot area, then grid + axes
