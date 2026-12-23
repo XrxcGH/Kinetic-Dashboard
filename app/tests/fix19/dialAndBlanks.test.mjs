@@ -95,11 +95,11 @@ test('1: the dial status is the Mechanism view status: at target, moving, idle, 
   assert.deepEqual(W.dialStatus(lift, false, 4, 12, r, null).kind, 'moving', 'a replay (age not known) is never stale');
 });
 
-test('1: a wheel is Idle when stopped with a zero target, and stale when its speed stops changing', () => {
+test('1: a wheel is Off when stopped with a zero target, and stale when its speed stops changing', () => {
   const wheel = { kind: 'flywheel' };
   const r = { lo: 0, hi: 2000 };
-  assert.deepEqual(W.dialStatus(wheel, false, 0, 0, r, 30), { kind: 'idle', icon: '–', text: 'Idle' });
-  assert.deepEqual(W.dialStatus(wheel, undefined, 10, 0, r, 30), { kind: 'idle', icon: '–', text: 'Idle' }, 'under 2% of the range is stopped');
+  assert.deepEqual(W.dialStatus(wheel, false, 0, 0, r, 30), { kind: 'idle', icon: '–', text: 'Off' });
+  assert.deepEqual(W.dialStatus(wheel, undefined, 10, 0, r, 30), { kind: 'idle', icon: '–', text: 'Off' }, 'under 2% of the range is stopped');
   assert.deepEqual(W.dialStatus(wheel, true, 1500, 1500, r, 4), { kind: 'stale', icon: '⏸', text: 'No new values for 4 s' });
   assert.deepEqual(W.dialStatus(wheel, true, 1500, 1500, r, 1), { kind: 'at', icon: '✓', text: 'At target' });
 });

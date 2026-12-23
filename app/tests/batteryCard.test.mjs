@@ -209,9 +209,10 @@ test('the bar runs 11 to 13.5 V by default, and a saved 4 to 13 V range (the old
   assert.match(M.voltage.description, /11 to 13\.5 V by default/);
 });
 
-test('while an OpMode runs: a neutral Under load badge, red only at a brownout (9 V)', () => {
+test('while an OpMode runs: a neutral Under load badge when it was good at rest, red at a brownout (9 V)', () => {
   const WIDE = { width: 300, height: 58 };
   const running = { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 0 };
+  render(OLD, 12.9, WIDE);
   const load = render(OLD, 11.6, WIDE, running);
   assert.match(load, /class="bw-battery off"/);
   assert.match(load, /<span class="badge off">• Under load<\/span>/);
@@ -220,6 +221,9 @@ test('while an OpMode runs: a neutral Under load badge, red only at a brownout (
   const brown = render(OLD, 9, WIDE, running);
   assert.match(brown, /class="bw-battery err"/);
   assert.match(brown, /<span class="badge err">✕ Possible brownout<\/span>/);
+  // Low at rest: INIT and a run do not take the warning away.
+  render(OLD, 11.4, WIDE);
+  for (const st of ['INIT', 'RUNNING']) assert.match(render(OLD, 11.3, WIDE, { ...running, state: st }), /✕ Low: charge it/, st);
   // Stopped: the resting words again.
   assert.match(render(OLD, 12.8, WIDE, { ...running, state: 'STOPPED' }), /✓ Good/);
 });
@@ -230,7 +234,7 @@ test('a card with its own limits keeps its own last level (hysteresis), apart fr
   // source, and the shared level through the default limits.
   const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
   assert.match(src, /const ownLevel = useRef<BatteryLevel \| null>\(null\);/);
-  assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, running\);/);
+  assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, atRest\);/);
   assert.match(src, /else level = ownLevel\.current = batteryLevel\(n, ownLevel\.current, limits\);/);
   assert.match(render(CUSTOM, 12.95, { width: 300, height: 58 }), /Getting low/);
   // The shared level: 12.58 V (Getting low), then 12.61 V stays Getting low, and 12.65 V is Good again.

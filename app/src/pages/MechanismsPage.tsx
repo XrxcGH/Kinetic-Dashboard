@@ -20,7 +20,7 @@ import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared
 import { useAutoBuilder } from '../autobuilder/store';
 import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
-import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { activeOpModeName, useBatteryStatus, useBatteryVolts } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
@@ -554,13 +554,13 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const competition = useRobot((s) => robotRequestsBlocked(s));
   const replay = useRobot((s) => s.source === 'replay') || isReplaying();
-  const volts = useBatteryVolts();
+  const power = useBatteryStatus();
   const op = useTuningOpMode();
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const testsBlocked = useTestStartBlocked('mechanism');
   const onBlocks = useMechPage((s) => (name ? !!s.onBlocks[name] : false));
-  const battery = batteryNote(connected ? volts : undefined);
+  const battery = batteryNote(connected ? power?.volts : undefined, power?.status);
   const position = kinetic ? isPositionType(kinetic.type) : false;
   const limits = kinetic?.limits ?? null;
   // The gamepad remote's chip lives here, on the status column, never on a test card.

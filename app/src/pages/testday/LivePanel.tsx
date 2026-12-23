@@ -128,7 +128,7 @@ export function LivePanel() {
         </span>
         {battery && (
           // The app's one battery level (the status bar and the Battery card agree); while an OpMode runs, a neutral
-          // "under load" badge, red only at a brownout.
+          // "under load" badge (a battery that was low at rest keeps its word), red at a brownout.
           <span className={`badge ${BATTERY_TEXT[battery.status].tone}`} title={`Battery ${formatVolts(battery.volts)} (${BATTERY_TEXT[battery.status].word})`}>
             <span aria-hidden>{BATTERY_TEXT[battery.status].icon}</span> <span className="mono">{formatVolts(battery.volts)}</span>
             {battery.status === 'load' ? ' under load' : ''}

@@ -244,6 +244,11 @@ test('battery: blocks below 12.0 V, warns below 12.5 V, unknown is a note', () =
   assert.equal(batteryNote(12.58).text, 'Battery 12.58 V: OK for tests (below 12.6 V for a match).');
   assert.equal(batteryNote(12.58).level, 'ok');
   assert.equal(batteryNote(12.6).text, 'Battery 12.6 V: good.');
+  // The word of the battery badge everywhere else (useBatteryStatus), with the start limit as its own sentence.
+  assert.deepEqual(batteryNote(12.98, 'load'), { level: 'ok', text: 'Battery 13.0 V: under load. Tests need at least 12.0 V.' });
+  assert.equal(batteryNote(12.3, 'load').text, 'Battery 12.3 V: under load. Results are more repeatable above 12.5 V.');
+  assert.equal(batteryNote(12.62, 'warn').text, 'Battery 12.6 V: getting low.', 'inside the hysteresis, like the badge');
+  assert.equal(batteryNote(11.4, 'load').level, 'block', 'the start limit counts under load too');
   assert.equal(batteryNote(undefined).level, 'unknown');
   assert.equal(batteryNote(Number.NaN).level, 'unknown');
 });

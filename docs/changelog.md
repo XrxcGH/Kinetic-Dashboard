@@ -11,6 +11,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Drive Tuning**: a sideways push without a measured forward push no longer records a strafe multiplier of 1. It says nothing until both are measured.
 - **Graphs**: a value that stands still is a level line up to now, and a sudden change is a step. A steady battery gave an empty graph, and a new target was drawn as a long ramp. A line stops where the connection was lost.
 - **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. **More below** also appears on cards where only a part scrolls, such as the **Flywheel tuner**.
+- **Battery**: a battery that is low before INIT keeps its warning while an OpMode runs, and losing the connection during a run no longer turns a good battery red. **Drive Tuning** and **Mechanisms** say **under load** when the status bar does.
+- **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
 
 ## 1.9.16
 

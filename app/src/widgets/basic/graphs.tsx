@@ -16,6 +16,7 @@ import {
   batteryTopic,
   isDefaultBatteryLimits,
   sharedBatteryLevel,
+  useBatteryAtRest,
   useOpRunning,
   type BatteryLevel,
   type BatteryStatus,
@@ -993,12 +994,13 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
   const topics = useRobot((s) => s.topics);
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
   const running = useOpRunning();
+  const atRest = useBatteryAtRest();
   const ownLevel = useRef<BatteryLevel | null>(null);
   // The robot's battery with the app's limits says what the status bar and the Battery card say (also Under load); a
   // bar with its own limits or another topic keeps its own last level, and its limits also count while an OpMode runs.
   const statusOf = (n: number): BatteryStatus => {
     const limits = { warnBelow, errBelow };
-    if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, running));
+    if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, atRest));
     return (ownLevel.current = batteryLevel(n, ownLevel.current, limits));
   };
   return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={statusOf} />;
@@ -1255,6 +1257,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const raw = useThrottledTopic(topic);
   const st = useTopicState(topic, raw !== undefined);
   const running = useOpRunning();
+  const atRest = useBatteryAtRest();
   // This card's last level, for the hysteresis of a card with its own limits or another topic.
   const ownLevel = useRef<BatteryLevel | null>(null);
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
@@ -1264,10 +1267,10 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const limits = { warnBelow: config.warnBelow ?? BATTERY_WARN, errBelow: config.errBelow ?? BATTERY_LOW };
   const { warnBelow, errBelow } = limits;
   // One battery rule set: the robot's battery with the app's limits shares the status bar's level (with hysteresis);
-  // a card with its own limits or another topic keeps its own last level.  While an OpMode runs: Under load.
-  let level: BatteryLevel;
-  if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, running);
-  else if (running && ownLevel.current) level = ownLevel.current;
+  // a card with its own limits or another topic keeps its own last level.  Both move on only at rest.
+  let level: BatteryLevel | null;
+  if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, atRest);
+  else if (!atRest) level = ownLevel.current;
   else level = ownLevel.current = batteryLevel(n, ownLevel.current, limits);
   const shown = batteryStatus(n, running, level, limits);
   const text = BATTERY_TEXT[shown];
@@ -1350,7 +1353,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   type: 'battery',
   name: 'Battery',
   category: 'Robot',
-  description: 'Battery voltage on a bar with a scale and a word: Good, Getting low, or Low: charge it, and Under load while an OpMode runs. A taller card adds the last 5 minutes as a trend.',
+  description: 'Battery voltage on a bar with a scale and a word: Good, Getting low, or Low: charge it, and Under load while an OpMode runs on a battery that was good at rest. A taller card adds the last 5 minutes as a trend.',
   icon: '🔋',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
@@ -1367,7 +1370,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
       <>
         <Field
           label="Topic"
-          hint={`${BATTERY_TEXT.good.word} at ${warn} V or more, ${BATTERY_TEXT.warn.word} below ${warn} V, and ${BATTERY_TEXT.low.word} below ${err} V. While an OpMode runs: ${BATTERY_TEXT.load.word}.`}
+          hint={`${BATTERY_TEXT.good.word} at ${warn} V or more, ${BATTERY_TEXT.warn.word} below ${warn} V, and ${BATTERY_TEXT.low.word} below ${err} V. While an OpMode runs, a battery that was good at rest says ${BATTERY_TEXT.load.word}.`}
         >
           <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
         </Field>

@@ -7,7 +7,7 @@
 // Pure module (node tests import it): no React, no zustand, no @shared runtime imports; runtime imports use .ts suffixes.
 import type { DriveTestKind } from '@shared/protocol';
 import { DRIVE_TUNING_OPMODE } from '../../../shared/protocol.ts';
-import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN } from '../../robot/powerLimits.ts';
+import { BATTERY_LOW, BATTERY_TEXT, BATTERY_WARN, type BatteryStatus } from '../../robot/powerLimits.ts';
 import { BLOCKED_COMPETITION, BLOCKED_REPLAY, initFirstText } from '../../robot/testSessionCore.ts';
 import { competitionWaysBack } from '../../robot/competitionStatus.ts';
 
@@ -264,13 +264,16 @@ export const DRIVE_BATTERY_BLOCK_V = BATTERY_LOW;
  */
 export const DRIVE_BATTERY_WARN_V = 12.5;
 
+/** The start limit, as its own sentence. */
+export const BATTERY_START_LIMIT = `Tests need at least ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.`;
+
 export interface BatteryNote {
   level: 'block' | 'warn' | 'ok' | 'unknown';
   text: string;
 }
 
-/** The battery line of the start gate. */
-export function batteryNote(volts: number | undefined): BatteryNote {
+/** The battery line of the start gate, with the word of the app's battery badge (`status`, useBatteryStatus). */
+export function batteryNote(volts: number | undefined, status?: BatteryStatus): BatteryNote {
   if (volts == null || !Number.isFinite(volts)) {
     return { level: 'unknown', text: 'Battery voltage unknown: the robot is not sending it. Check the battery before each test.' };
   }
@@ -279,13 +282,14 @@ export function batteryNote(volts: number | undefined): BatteryNote {
   const near = (limit: number) => volts < limit && Number(volts.toFixed(1)) >= limit;
   const v = near(DRIVE_BATTERY_BLOCK_V) || near(DRIVE_BATTERY_WARN_V) || near(BATTERY_WARN) ? volts.toFixed(2) : volts.toFixed(1);
   // The words of the app's battery table (robot/powerLimits.ts BATTERY_TEXT), lower case after the colon.
-  const word = (k: 'warn' | 'good') => BATTERY_TEXT[k].word.toLowerCase();
+  const word = (k: BatteryStatus) => (status === 'low' ? 'charge or swap it' : BATTERY_TEXT[status ?? k].word.toLowerCase());
   if (volts < DRIVE_BATTERY_BLOCK_V) {
-    return { level: 'block', text: `Battery ${v} V: charge or swap it. Tests need at least ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.` };
+    return { level: 'block', text: `Battery ${v} V: charge or swap it. ${BATTERY_START_LIMIT}` };
   }
   if (volts < DRIVE_BATTERY_WARN_V) {
     return { level: 'warn', text: `Battery ${v} V: ${word('warn')}. Results are more repeatable above ${DRIVE_BATTERY_WARN_V.toFixed(1)} V.` };
   }
+  if (status === 'load') return { level: 'ok', text: `Battery ${v} V: ${word('load')}. ${BATTERY_START_LIMIT}` };
   if (volts < BATTERY_WARN) {
     return { level: 'ok', text: `Battery ${v} V: OK for tests (below ${BATTERY_WARN.toFixed(1)} V for a match).` };
   }

@@ -16,7 +16,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { DRIVE_TUNING_OPMODE, type DriveTestKind } from '@shared/protocol';
 import { useRobot, robotRequestsBlocked, isReplaying } from '../robot/store';
-import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
+import { activeOpModeName, useBatteryStatus, useBatteryVolts } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
 import { useNotResponding } from '../robot/reach';
 import { testSession, useTestSession } from '../robot/testSession';
@@ -288,10 +288,10 @@ const BATTERY_ICON = { block: LINE_ICONS.warn, warn: LINE_ICONS.warn, ok: LINE_I
 
 /** The status rail: what blocks a test, the gamepad remote, and the page STOP (each card has its own Start and STOP). */
 function SafetyColumn({ gate, remote }: { gate: DriveGate; remote: { ready: boolean; chip: string | null } }) {
-  const volts = useBatteryVolts();
+  const power = useBatteryStatus();
   // Only a live robot's battery counts: not while disconnected, replaying, in competition mode, or before its hello.
   const showBattery = !(['disconnected', 'replay', 'competition', 'noLibrary', 'waiting'] as DriveGate['kind'][]).includes(gate.kind);
-  const battery = batteryNote(showBattery ? volts : undefined);
+  const battery = batteryNote(showBattery ? power?.volts : undefined, power?.status);
   const competition = gate.kind === 'competition';
   return (
     <aside className="dt-safety panel" aria-labelledby="dt-safety-title">
