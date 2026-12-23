@@ -30,6 +30,9 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Logs**: the plot of a recording draws a value level until it changes, as the **Dashboard** graphs do, up to the end of the recording. It drew a slanted line between two values. Exported files are the same as before.
 - **Tuning graphs**: each time under the graph shows once, as **-2 s** and **Now**. A short graph showed the same second twice.
 - **New robot project**: **Open START_HERE.md** opens the new project and shows its guide on the **Help** page, no longer in another program.
+- **New robot project**: a project from a starter kit now passes INIT without an odometry sensor. It takes the position from the drive motors' encoders and the hub's IMU. A kit project you already have does not get this by itself: make a new project with the same kit and copy your own code into it, or add a sensor. See [A kit project from an older Kinetic](code-deploy.md#a-kit-project-from-an-older-kinetic).
+- **New robot project**: a new question, **Where the robot's position comes from**, sets the localizer. The answer stays when you change the drive motor or the drivetrain.
+- **Drive Tuning**: with the Kinetic follower or the starter template, drive motor encoders no longer ask for **Spin for offsets**, because they have no pods. A tank drive with one motor on each side can run the tests: leave both back motor names empty.
 
 ## 1.9.16
 
