@@ -21,7 +21,7 @@ import type {
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
 import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
-import { clearHistory, pushSample, shiftSeries, toNumber } from './history';
+import { clearHistory, getSeries, pushSample, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
@@ -42,7 +42,7 @@ import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
 import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
-import { clearStopNotice, watchStop } from './stopNotice';
+import { clearLostNotice, clearStopNotice, showLostNotice, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
 
@@ -304,6 +304,15 @@ export const contact = createContact();
 const CLOCK_JUMP_MS = 2000;
 /** The robot clock offset (robot ms - performance.now()) the link record's robot times are on; null before a live hello. */
 let linkClockOffset: number | null = null;
+/** A hello this much (ms) later by the laptop's clock than the last one is a restart, not a slow link (a link silent for LOST_MS is closed). */
+const RESTART_MS = 10_000;
+/** The server the live data in the store came from: its port, its newest time (ms), and the clock offset of its last hello.  null: no live data. */
+let dataFrom: { port: number; ts: number; offset: number } | null = null;
+
+/** Whether this hello is from another server than the data in the store: another port, or a clock that went back (the robot restarted). */
+function isNewServer(port: number, ts: number, offset: number): boolean {
+  return !!dataFrom && (port !== dataFrom.port || ts < dataFrom.ts - CLOCK_JUMP_MS || dataFrom.offset - offset > RESTART_MS);
+}
 
 /** Now on the link record's three clocks (robot NaN before the first hello: no robot clock yet). */
 function linkNow(): LinkTime {
@@ -520,16 +529,26 @@ export const useRobot = create<RobotStore>((set, get) => {
         if (msg.protocol !== PROTOCOL_VERSION) {
           apply({ lastError: `The robot speaks protocol ${msg.protocol}, and this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
         }
-        clockOffset = msg.ts - performance.now();
+        const offset = msg.ts - performance.now();
         if (!replayActive && !draft) {
           // The robot restarted its clock (its app restarted): the laptop link record moves onto the new clock with it.
-          if (linkClockOffset != null && Math.abs(clockOffset - linkClockOffset) > CLOCK_JUMP_MS) {
-            const dt = (clockOffset - linkClockOffset) / 1000;
+          if (linkClockOffset != null && Math.abs(offset - linkClockOffset) > CLOCK_JUMP_MS) {
+            const dt = (offset - linkClockOffset) / 1000;
             linkStats.rebase(dt);
             shiftSeries(LINK_LATENCY_KEY, dt);
           }
-          linkClockOffset = clockOffset;
+          linkClockOffset = offset;
+          const { port } = get();
+          if (isNewServer(port, msg.ts, offset)) {
+            // What the last server said is over; the laptop's own latency series stays.
+            const link = getSeries(LINK_LATENCY_KEY);
+            resetRobotData({ hello: msg });
+            link?.t.forEach((t, i) => pushSample(LINK_LATENCY_KEY, t, link.v[i], false));
+            contact.message(get().host, contact.at()); // this hello
+          }
+          dataFrom = { port, ts: msg.ts, offset };
         }
+        clockOffset = offset;
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
         stampLive(LOGS);
@@ -560,7 +579,10 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'values': {
-        if (!replayActive && !draft) linkStats.values(performance.now());
+        if (!replayActive && !draft) {
+          linkStats.values(performance.now());
+          if (dataFrom && msg.ts > dataFrom.ts) dataFrom.ts = msg.ts;
+        }
         pendingAt = contact.at();
         const off = msg.ts - performance.now();
         if (clockOffset == null || off > clockOffset) clockOffset = off;
@@ -864,11 +886,12 @@ export const useRobot = create<RobotStore>((set, get) => {
     cleanupSocket();
   }
 
-  /** Forgets everything the robot (or a replay) told us. */
-  function resetRobotData() {
+  /** Forgets everything the robot (or a replay) told us.  `also` changes in the same step. */
+  function resetRobotData(also: Partial<RobotStore> = {}) {
     pendingValues = null;
     pendingTs = null;
     clockOffset = null;
+    dataFrom = null;
     contact.reset();
     clearHistory();
     set({
@@ -887,6 +910,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       devices: null,
       gamepadStatus: null,
       latencyMs: null,
+      ...also,
     });
   }
 
@@ -898,6 +922,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
     set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    clearLostNotice();
     // Another robot address starts the link record over; the same robot keeps it, so a lost link shows as one.
     // Its clock is not the last robot's either, so its first hello is not read as a clock restart.
     if (linkHost != null && linkHost !== h) {
@@ -929,6 +954,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     ws = null;
     linkStats.disconnected(linkNow());
     cleanupSocket();
+    const { opModeState: op, competitionRobot } = get();
+    // A robot that turned competition mode on closed the link on purpose.
+    if (op?.name && !isIdleState(op) && !competitionRobot) showLostNotice(op.name, op.state === 'RUNNING');
     set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
   }
 
@@ -1194,11 +1222,14 @@ export const useRobot = create<RobotStore>((set, get) => {
       const typed = auto ? null : (port ?? get().port);
       const ports = portCandidates(typed, rememberedPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h), DEFAULT_PORT, FALLBACK_PORT);
       const p = ports[0];
+      const moved = h !== get().host;
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
         saveConnection(h, p, auto);
-        if (h !== get().host) set({ noLibrary: false, competitionRobot: null });
-        set({ host: h, port: p, portAuto: auto });
+        const to = { host: h, port: p, portAuto: auto };
+        if (!moved) set(to);
+        else if (replayActive) set({ ...to, noLibrary: false, competitionRobot: null });
+        else resetRobotData({ ...to, noLibrary: false, competitionRobot: null });
         if (!replayActive) {
           closeSocketQuietly();
           set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
@@ -1219,11 +1250,13 @@ export const useRobot = create<RobotStore>((set, get) => {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (h !== get().host) set({ noLibrary: false });
       // Every try clears the robot's competition message: the loop's tries too, since the loop pauses after that message
       // until the user presses Connect.
       const status: ConnStatus = retry ? 'reconnecting' : 'connecting';
-      set({ host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null });
+      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null };
+      // Another robot: nothing the last one said is true of it.  One step, so nobody sees the new address with the old data.
+      if (moved) resetRobotData({ ...next, noLibrary: false, lastError: null });
+      else set(next);
       startLink(h, ports);
     },
 
@@ -1260,7 +1293,9 @@ export const useRobot = create<RobotStore>((set, get) => {
         s.close();
       }
       cleanupSocket();
-      set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, topicsListed: false });
+      clearLostNotice();
+      // Nobody watches the OpMode any more: its state is unknown, as after a lost link.
+      set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
     },
 
     setAutoReconnect(on) {

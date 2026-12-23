@@ -2,6 +2,9 @@
 // The robot may still be moving, so the message names the Driver Station and stays until the robot answers a STOP or
 // reports that no OpMode runs (robot/store.ts), a "STOP failed" message takes its place (robot/stopOpMode.ts), or the
 // person closes it.  It never says that the robot stopped, nor that a STOP with no answer did not arrive.
+//
+// A link lost while an OpMode was in INIT or running says so too (showLostNotice), until Kinetic connects again or the
+// person presses Disconnect.  Only one of the two messages is up: the STOP one, which says more.
 import type { ResultMsg } from '@shared/protocol';
 import { notify } from '../components/toast';
 
@@ -16,8 +19,30 @@ export function clearStopNotice(): void {
   closeNotice = null;
 }
 
+/** Closes the lost-link message that is up or about to be, if any. */
+let closeLost: (() => void) | null = null;
+
+export function clearLostNotice(): void {
+  closeLost?.();
+  closeLost = null;
+}
+
+/** The link was lost while `name` was running, or else in INIT. */
+export function showLostNotice(name: string, running: boolean): void {
+  clearLostNotice();
+  const closeWhen = new Promise<void>((resolve) => (closeLost = resolve));
+  const close = closeLost;
+  // Not in this call: a STOP that the lost link took with it says so first.
+  setTimeout(() => {
+    if (closeLost !== close || closeNotice) return;
+    const what = running ? `while ${name} was running. It may still be running.` : `while ${name} was in INIT. It may be running now.`;
+    notify(`Lost the robot ${what} Use the Driver Station to stop it.`, 'err', { timeoutMs: 0, closeWhen });
+  }, 0);
+}
+
 export function showStopNotice(text: string): void {
   clearStopNotice();
+  clearLostNotice();
   const closeWhen = new Promise<void>((resolve) => (closeNotice = resolve));
   notify(`${text} Press STOP on the Driver Station now.`, 'err', { title: 'STOP not confirmed', timeoutMs: 0, closeWhen });
 }
