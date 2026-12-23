@@ -383,29 +383,29 @@ function defaultTabs(f: FeatureSet): DefaultTab[] {
   const pidTuner = card('pidTuner', 'PID tuner');
 
   // ---- Tuning: one fixed arrangement on the design grid for every feature combination (a taller tab would shrink
-  // every tab, since Fit to window uses one scale per layout).  The tuner across the top left (17 x 7, so its graph and
-  // controls sit side by side), the shot table or a graph under it, and a right column of At speed, the Limelight,
-  // and telemetry for the rows left.  The generic tab is the PID tuner (any setpoint and measurement), a graph, and
-  // telemetry; a robot with a flywheel gets the flywheel tuner instead of the PID tuner.
+  // every tab, since Fit to window uses one scale per layout).  The tuner down the whole left side (10 x 13, so its
+  // graph, numbers, and gains all show), the shot table or a graph beside it, and under that the Limelight, At speed,
+  // and telemetry.  The generic tab is the PID tuner (any setpoint and measurement), a graph, and telemetry; a robot
+  // with a flywheel gets the flywheel tuner instead of the PID tuner.
   const COLS = DEFAULT_GRID.cols;
   const ROWS = DEFAULT_GRID.rows;
-  const side = 7;
-  const main = COLS - side;
-  const tunerH = 7;
+  const left = 10;
+  const top = 6;
   const tuning: Spec[] = [
-    (has('flywheel') ? flywheelTuner : pidTuner)(0, 0, main, tunerH),
-    (has('shotTable') ? shotTable : graph)(0, tunerH, main, ROWS - tunerH),
+    (has('flywheel') ? flywheelTuner : pidTuner)(0, 0, left, ROWS),
+    (has('shotTable') ? shotTable : graph)(left, 0, COLS - left, top),
   ];
-  let y = 0;
+  let x = left;
+  if (has('limelight')) {
+    tuning.push(limelight(x, top, 7, ROWS - top));
+    x += 7;
+  }
+  let y = top;
   if (has('atSpeed')) {
-    tuning.push(atSpeed(main, y, side, 2));
+    tuning.push(atSpeed(x, y, COLS - x, 2));
     y += 2;
   }
-  if (has('limelight')) {
-    tuning.push(limelight(main, y, side, 6));
-    y += 6;
-  }
-  tuning.push(telemetry(main, y, side, ROWS - y));
+  tuning.push(telemetry(x, y, COLS - x, ROWS - y));
 
   return [
     ...DEFAULT_TAB_DEFS.map((def): DefaultTab => {
@@ -624,11 +624,12 @@ function addCards(additions: Addition[]) {
 /**
  * Called (debounced) when the robot's topics, cameras, or tunables change.  When the robot sends a feature the
  * layout has no cards for yet:
- *   - the layout is the untouched current default (layoutRevAction 'follow', and unlocked): it is drawn again with the
- *     new feature, which only adds Tuning cards (nothing the user made is lost; Ctrl+Z undoes it).  When that changes
+ *   - the layout is the untouched current default (layoutRevAction 'follow', unlocked, and with today's card sizes): it
+ *     is drawn again with the new feature, which only adds Tuning cards (nothing the user made is lost; Ctrl+Z undoes
+ *     it).  When that changes
  *     nothing on screen (most features own no card in generation 2: the slot tabs find their data by role), the
  *     feature is only recorded, with no note;
- *   - otherwise (the user's layout, or one an older generation drew) a note offers to add the missing cards to free
+ *   - otherwise (the user's layout, or one an older version drew) a note offers to add the missing cards to free
  *     cells of the matching tabs, or the feature is recorded silently when it has no missing card.
  * Each feature is handled once per layout, so the note never comes back for it.  Cards are never removed because a
  * robot does not send something: many robots publish their mechanism topics only while an OpMode runs.
@@ -648,12 +649,14 @@ export function adaptLayoutToRobot() {
   // Feature names this app version does not know (a newer version wrote them) stay in the record.
   const features = Array.from(new Set<string>([...(rec?.features ?? []), ...all]));
 
-  if (!l.locked && layoutRevAction(rec, layoutSignature(l.layout)) === 'follow') {
-    const cv = canvasFor();
+  const cv = canvasFor();
+  // A default layout an earlier version drew with other card sizes is not redrawn: its cards would move.
+  const asDrawnToday = layoutShape(l.layout) === layoutShape(buildDefaultLayout(known, cv));
+  if (!l.locked && asDrawnToday && layoutRevAction(rec, layoutSignature(l.layout)) === 'follow') {
     const drawn = buildDefaultLayout(all, cv);
     // No card to add (the same layout with and without the new features, or exactly the one on screen): remember the
     // features, so they are not checked again, and say nothing.
-    if (layoutShape(drawn) === layoutShape(l.layout) || layoutShape(drawn) === layoutShape(buildDefaultLayout(known, cv))) {
+    if (layoutShape(drawn) === layoutShape(l.layout)) {
       patchLayoutAutoRecord(l.name, { features });
       return;
     }

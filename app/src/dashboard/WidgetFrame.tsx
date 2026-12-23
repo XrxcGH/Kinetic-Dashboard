@@ -35,6 +35,7 @@ import { SlotState } from './SlotState';
 import { pointCardAt } from './topicAlias';
 import { cardOldSince, colorIsData } from './staleCard';
 import { widgetTopics } from './widgetFactory';
+import { watchMoreBelow } from './moreBelow';
 import { notify } from '../components/toast';
 import { Age } from '../components/Age';
 
@@ -116,48 +117,16 @@ function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { widt
   return [ref, size];
 }
 
-/**
- * true while a card that scrolls as a whole (a .sp-bleed root, components/panelKit.css) has more below its bottom edge.
- * Watched with observers and the scroll event, so a card that fits costs nothing after it mounts.
- */
+/** true while a part of the card that scrolls has more below its bottom edge (moreBelow.ts). */
 function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): boolean {
   const [more, setMore] = useState(false);
   useEffect(() => {
-    const host = content.current;
-    if (!host || !on) {
-      setMore(false);
-      return;
-    }
-    let box: HTMLElement | null = null;
-    const check = () => setMore(!!box && box.scrollHeight - box.clientHeight - box.scrollTop > MORE_BELOW_PX);
-    const ro = new ResizeObserver(check);
-    // The widget mounts after its first measurement, and may swap its root (an empty state for the values).
-    const attach = () => {
-      const next = host.querySelector<HTMLElement>(':scope > .sp-bleed, :scope > * > .sp-bleed');
-      if (next !== box) box?.removeEventListener('scroll', check);
-      box = next;
-      ro.disconnect();
-      if (box) {
-        box.addEventListener('scroll', check, { passive: true });
-        ro.observe(box);
-        for (const c of box.children) ro.observe(c);
-      }
-      check();
-    };
-    const mo = new MutationObserver(attach);
-    mo.observe(host, { childList: true });
-    attach();
-    return () => {
-      mo.disconnect();
-      ro.disconnect();
-      box?.removeEventListener('scroll', check);
-    };
+    const card = content.current;
+    if (card && on) return watchMoreBelow(card, setMore);
+    setMore(false);
   }, [content, on]);
   return more;
 }
-
-/** Less than this below the edge is padding, not content. */
-const MORE_BELOW_PX = 6;
 
 // ------------------------------------------------------------------------------------------------ old values
 
@@ -636,7 +605,7 @@ function WidgetFrameImpl({
         </span>
       </div>
       <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
-        <div className={`wf-content${moreBelow ? ' wf-more' : ''}`} ref={contentRef}>
+        <div className="wf-content" ref={contentRef}>
           {body}
         </div>
         {moreBelow && editing && <div className="wf-more-hint">More below: make the card taller</div>}
