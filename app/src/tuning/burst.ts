@@ -58,7 +58,7 @@ export interface BandSuggestion {
   floor: number;
 }
 
-/** A BURST testResult's values (MechanismTests.Burst.addResult). */
+/** A BURST testResult's values (MechanismBurst.addResult). */
 export interface BurstResult {
   units: string;
   /** The shot speed (units/s) and the same in encoder ticks/s; negative for a wheel that shoots in reverse. */
@@ -163,7 +163,7 @@ export interface BurstTrace {
   endS: number;
 }
 
-/** BURST's spin-down phase in aux1 (MechanismTests.Burst.SPIN_DOWN). */
+/** BURST's spin-down phase in aux1 (MechanismBurst.SPIN_DOWN). */
 const BURST_SPIN_DOWN = 4;
 
 /** The burst's samples as a trace, or null without the time and velocity columns or with fewer than three rows. */
@@ -422,7 +422,7 @@ export function dipValue(cal: DipCalibration, setting: DipSetting, form: DipValu
 
 // ------------------------------------------------------------------------------------------------ MAX SPEED and hub PIDF
 
-/** A MAX_SPEED result's values (MechanismTests.MaxSpeed). */
+/** A MAX_SPEED result's values (MechanismMaxSpeed). */
 export interface MaxSpeedResult {
   power: number | null;
   peakTps: number;

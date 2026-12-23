@@ -677,7 +677,7 @@ public final class KineticTestRunner implements TestHandler {
 
     /** True for a test the Kinetic default output cap does not apply to (Max speed; user decision 2026-12-14). */
     private static boolean exemptFromDefaultCap(TestProcedure p) {
-        return p instanceof MechanismTests.Proc && ((MechanismTests.Proc) p).exemptFromDefaultCap();
+        return p instanceof MechanismProc && ((MechanismProc) p).exemptFromDefaultCap();
     }
 
     /**
