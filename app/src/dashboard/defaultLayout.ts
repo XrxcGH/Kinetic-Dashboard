@@ -3,7 +3,7 @@
 //
 // Default tabs 2 (user 2026-12-18; plans/default-tabs-2): every tab is a fixed arrangement on one 24 x 13 grid of
 // 64 px cells (defaultTabDefs.ts DEFAULT_GRID), designed for the dashboard area of a 1920 x 1080 window.  Fit to window
-// scales the whole layout to any window (Grid.tsx, layoutGeometry.fitScale), so the tabs are never redrawn for the
+// scales the whole layout to any window (Grid.tsx, layoutGeometry.cardScale), so the tabs are never redrawn for the
 // window.  Setup, Autonomous, TeleOp, and Testing are data (defaultTabDefs.ts); their cards find their data by role,
 // so they are the same for every robot.  Only Tuning is feature-driven, in one fixed arrangement.  Which layouts may be
 // redrawn for the robot is decided by layoutRevAction() (layoutRev.ts): only the untouched current default, never a
@@ -447,7 +447,7 @@ function buildDefaultLayout(f: FeatureSet, cv: Canvas): DashboardLayout {
  * features the robot sends later are added by adaptLayoutToRobot().
  *
  * Every tab fills the 24 x 13 design grid (DEFAULT_GRID, 64 px cells) exactly, the same for every window: Fit to window
- * scales the whole layout to the dashboard area (1.07 at 1920 x 1080, 0.70 on a 1366 x 768 laptop), so nothing is
+ * scales the whole layout to the dashboard area (1.07 at 1920 x 1080; a 1366 x 768 laptop scrolls), so nothing is
  * redrawn when the window or the side panel changes size.  Another grid size maps the cells (a 48 px grid draws each
  * 64 px cell as 1.33 cells).
  *

@@ -1,6 +1,6 @@
 // The shape of the generated default tabs (default tabs 2, user 2026-12-18): every tab is a fixed arrangement on one
 // 24 x 13 grid of 64 px cells, designed for the dashboard area of a 1920 x 1080 window.  Fit to window scales the
-// whole grid to any window (layoutGeometry.fitScale), so the tabs are never packed or redrawn for a window size.  A
+// whole grid to any window (layoutGeometry.cardScale), so the tabs are never packed or redrawn for a window size.  A
 // tab is data (defaultTabDefs.ts): columns of slots, each slot a card at a fixed cell rectangle.  placeTab() turns a
 // tab into its cards; gridHoles() checks that cards tile a grid exactly.
 //
