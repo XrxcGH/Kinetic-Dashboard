@@ -421,6 +421,55 @@ test('run time: when a timed run or a practice match lets go, the auto-stop give
   }
 });
 
+/** Answers every INIT, START, and STOP ok through the module's own wrapper; `stops()` counts the STOPs. */
+function okRobot(state) {
+  const base = S.getState().request;
+  let stops = 0;
+  S.setState({
+    status: 'connected', source: 'live', competitionLocal: false, opModes: OPMODES, opModeState: state,
+    request: (m) => ((stops += m.action === 'stop' ? 1 : 0), Promise.resolve({ ok: true })),
+  });
+  return { stops: () => stops, restore: () => S.setState({ status: 'disconnected', opModeState: null, opModes: [], request: base }) };
+}
+
+test('run time: STOP right after INIT, so the INIT is never reported: the robot is known idle again', async () => {
+  const r = okRobot(stopped(1));
+  try {
+    await later(100_000, async () => {
+      await S.getState().opMode('init', 'Drive');
+      await S.getState().opMode('stop');
+      await settle();
+    });
+    await later(103_000, () => esc1());
+    assert.equal(r.stops(), 1, 'only the first STOP');
+    // an INIT sent after a STOP still counts
+    await later(104_000, async () => {
+      await S.getState().opMode('stop');
+      await S.getState().opMode('init', 'Drive');
+      await settle();
+    });
+    await later(110_000, () => esc1());
+    assert.equal(r.stops(), 3);
+  } finally {
+    r.restore();
+  }
+});
+
+test('run time: the old OpMode state sent again (a new hello) does not count as the INIT just sent', async () => {
+  const r = okRobot(running('Drive', 5));
+  try {
+    await later(120_000, async () => {
+      await S.getState().opMode('init', 'Left auto');
+      S.setState({ opModeState: running('Drive', 5) });
+      S.setState({ opModeState: stopped(6) });
+    });
+    await later(125_000, () => esc1());
+    assert.equal(r.stops(), 1, 'the INIT is still on its way');
+  } finally {
+    r.restore();
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ the setting
 
 test('setting: off in either old local copy means off, and nothing saved means the default (on)', () => {

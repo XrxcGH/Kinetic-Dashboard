@@ -164,6 +164,8 @@ let lastTick = 0;
 let sentAt: number | null = null;
 let starts = 0;
 let unreported = 0;
+/** The opModeState.ts when that INIT or START was sent: the same state sent again (a new hello) is not its report. */
+let unreportedAt: number | undefined;
 let stopsSent = 0;
 let lostWhileActive = false;
 /** The OpMode state kept from before this connection: it says nothing about the robot now. */
@@ -273,11 +275,20 @@ if (typeof baseOpMode === 'function') {
       const answer = baseOpMode(action, name);
       if (action === 'stop') {
         stopsSent += 1;
+        // Accepted: it ends an INIT or START sent before it, also one the robot then never reports.
+        const before = starts;
+        answer.then(
+          (r) => {
+            if (r.ok && unreported <= before) unreported = 0;
+          },
+          () => undefined,
+        );
         return answer;
       }
       sentAt = performance.now();
       const id = ++starts;
       unreported = id;
+      unreportedAt = useRobot.getState().opModeState?.ts;
       // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
       answer.then(
         (r) => {
@@ -302,7 +313,7 @@ useRobot.subscribe((s, p) => {
       lostWhileActive = mayBeActive(currentState(p), sentAgo(), unreported > 0);
     }
   }
-  if (s.opModeState !== p.opModeState && s.opModeState && !isIdleState(s.opModeState)) unreported = 0;
+  if (s.opModeState !== p.opModeState && s.opModeState && !isIdleState(s.opModeState) && s.opModeState.ts !== unreportedAt) unreported = 0;
   if (s.status !== p.status || s.source !== p.source || s.opModeState !== p.opModeState || s.opModes !== p.opModes || s.competitionLocal !== p.competitionLocal) {
     tickAutoStop();
   }
