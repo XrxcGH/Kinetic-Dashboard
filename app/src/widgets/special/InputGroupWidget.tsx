@@ -18,7 +18,7 @@ import { notify } from '../../components/toast';
 import { TopicListInput } from '../../components/pickers';
 import { tunableTitle, unitsOf } from '../../components/tunables/tunableMeta';
 import { RangeSlider, RobotButton, resolveSliderRange, type SliderRange } from '../basic/inputs';
-import { Check, Field, WidgetState, lockedReason, shortName, useBinding, useOpModeSeen, type Binding } from '../basic/common';
+import { Check, Field, MissingState, WidgetState, lockedReason, shortName, useAliasAction, useBinding, useOpModeSeen, type Binding } from '../basic/common';
 import '../../components/panelKit.css';
 
 // ------------------------------------------------------------------------------------------------ config and rows
@@ -375,13 +375,19 @@ function TunableRow({ row, width }: { row: Extract<InputRow, { kind: 'tunable' }
 }
 
 function MissingRow({ row, listed }: { row: Extract<InputRow, { kind: 'missing' }>; listed: boolean }) {
-  const title =
-    row.reason === 'notInput' ? `${row.label} isn't a robot input` : listed ? `${row.label} isn't published` : `Looking for ${row.label}`;
-  const hint =
-    row.reason === 'notInput'
-      ? `${row.topic} is not a button, toggle, or number the robot accepts. Change this card's topics in its settings.`
-      : `${row.topic} appears when the robot code creates it, usually once an OpMode runs.`;
-  return <WidgetState kind={row.reason === 'notInput' || listed ? 'missing' : 'waiting'} compact title={title} hint={hint} action={null} />;
+  const alias = useAliasAction(row.reason === 'notInput' ? undefined : row.topic, true);
+  if (row.reason === 'notInput')
+    return (
+      <WidgetState
+        kind="missing"
+        compact
+        title={`${row.label} isn't a robot input`}
+        hint={`${row.topic} is not a button, toggle, or number the robot accepts. Change this card's topics in its settings.`}
+        action={null}
+      />
+    );
+  if (!listed) return <WidgetState kind="waiting" compact title={`Looking for ${row.label}`} hint={`Connected. Waiting for ${row.topic}.`} action={null} />;
+  return <MissingState topic={row.topic} name={row.label} writable row compact action={alias} />;
 }
 
 function InputList({ rows, connected, listed }: { rows: InputRow[]; connected: boolean; listed: boolean }) {

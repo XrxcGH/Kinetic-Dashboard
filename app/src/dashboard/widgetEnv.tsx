@@ -18,6 +18,13 @@ export interface WidgetEnv {
    * a dashboard card (special pages), so callers must treat it as optional.  WidgetState uses it for "Choose topic".
    */
   openSettings?: () => void;
+  /** The card's title when it has its own (undefined outside a dashboard card), for "No Loop time from the robot yet". */
+  title?: string;
+  /**
+   * Points this card at another topic everywhere it names `from` (one undoable change, dashboard/topicAlias.ts).  Set
+   * by WidgetFrame while the layout is unlocked; undefined while it is locked and outside a dashboard card.
+   */
+  replaceTopic?: (from: string, to: string) => void;
 }
 
 export const DEFAULT_UPDATE_PERIOD_MS = 50;

@@ -1,9 +1,10 @@
 // Vision target widget (Limelight or any vision code): target valid, big tx with an aim bar (green inside the
-// tolerance) over a tick scale, ty, ta, fps, latency, range, and AprilTag chips, with an optional small camera.  It reads
+// tolerance) over a tick scale, ty, ta, fps, latency, tag distance, and AprilTag chips, with an optional small camera.  It reads
 // the camera named by its prefix (default "Limelight/"): each value by role in that group, else "<prefix>tx" and the
 // other old names (visionTopics.ts).  Where the card has room it adds a row for each published camera pose (MegaTag 2
 // and MegaTag 1, "Field/<camera>" and "Field/<camera> MT1") and one for the std devs (x, y, heading); each row hides
-// while its topic is absent.  With the built-in prefix and no Limelight, it finds the robot's other camera.
+// while its topic is absent.  Poses show in the dashboard's field frame (limelightPose.ts).  With the built-in prefix
+// and no Limelight, it finds the robot's other camera.
 // With nothing to read it shows the shared WidgetState.
 import { Fragment, useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -16,6 +17,8 @@ import { Stat } from '../../components/panelKit';
 import { useRobot } from '../../robot/store';
 import { groupOfPrefix, tagIdList } from '../../robot/roles';
 import { autoVisionPrefix, BUILTIN_VISION_PREFIX, megaTagPair, visionLeafTopics, visionSourceGroups, type MegaTagNumber } from './visionTopics';
+import { convertPose, frameLabel, posePartsText, rawPoseText } from './limelightPose';
+import { useDisplayFrame } from './useDisplayFrame';
 import '../../components/panelKit.css';
 import './limelight.css';
 
@@ -40,21 +43,6 @@ function numbers(v: unknown): number[] | null {
   if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null;
   const out = Array.from(v as ArrayLike<unknown>, (x) => Number(x));
   return out.length >= 2 && out.every((x) => Number.isFinite(x)) ? out : null;
-}
-
-/** "−12.3" with a real minus sign, one decimal. */
-function signed(v: number): string {
-  const r = Math.round(v * 10) / 10;
-  return `${r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}`;
-}
-
-/** A pose row's value, in parts joined by " · ": "x 12.3", "y −45.6 in", "90.0°" (the topic's own frame), or a dash. */
-function poseRowParts(v: unknown): string[] {
-  const p = numbers(v);
-  if (!p) return ['—'];
-  const parts = [`x ${signed(p[0])}`, `y ${signed(p[1])} in`];
-  if (p.length > 2) parts.push(`${signed((p[2] * 180) / Math.PI)}°`);
-  return parts;
 }
 
 /** The std devs row's value, in parts: "x 1.2", "y 1.3 in", "heading 2.0°" (inches and radians published), or a dash. */
@@ -185,11 +173,20 @@ export function LimelightReadout({
   // The pose and std-dev rows: one per published topic (MegaTag names from the other pose's name, megaTagPair).
   const hasAlt = topics[leaf.altPose] !== undefined;
   const pair = megaTagPair(hasAlt ? leaf.altPose : undefined);
-  const poseRows: { key: string; label: string; topic: string; parts: string[] }[] = [];
+  // Poses show in the dashboard's field frame, named once in a row of its own; the tooltip has the pose as it was sent.
+  const display = useDisplayFrame();
+  const poseRow = (key: string, label: string, topic: string, raw: unknown) => {
+    const pose = numbers(raw);
+    const from = display.frameOf(topics[topic]);
+    const parts = posePartsText(pose && convertPose(pose.slice(0, 3), from, display.frame, display.size));
+    return { key, label, topic, parts, note: rawPoseText(pose && pose.slice(0, 3), from) };
+  };
+  const poseRows: { key: string; label: string; topic: string; parts: string[]; note?: string }[] = [];
   // Muted, as last values, only while the camera says it has no target (a robot without a valid topic never mutes them).
   const rowsOld = known && !valid;
-  if (topics[leaf.pose] !== undefined) poseRows.push({ key: 'pose', label: poseLabel(pair.main, false), topic: leaf.pose, parts: poseRowParts(poseRaw) });
-  if (hasAlt) poseRows.push({ key: 'alt', label: poseLabel(pair.alt, true), topic: leaf.altPose, parts: poseRowParts(altRaw) });
+  if (topics[leaf.pose] !== undefined) poseRows.push(poseRow('pose', poseLabel(pair.main, false), leaf.pose, poseRaw));
+  if (hasAlt) poseRows.push(poseRow('alt', poseLabel(pair.alt, true), leaf.altPose, altRaw));
+  if (poseRows.length) poseRows.push({ key: 'frame', label: 'Frame', topic: '', parts: [frameLabel(display.frame)] });
   if (topics[leaf.stdDevs] !== undefined) poseRows.push({ key: 'std', label: 'Std devs', topic: leaf.stdDevs, parts: stdDevsRowParts(stdRaw) });
 
   // density: how much fits in the card (the camera takes the rest when it is on)
@@ -206,7 +203,8 @@ export function LimelightReadout({
   // counts at its own length.
   const labelW = Math.ceil(Math.max(0, ...poseRows.map((r) => r.label.length)) * 7.92) + 10;
   const rowChars = Math.max(1, Math.floor((w - labelW) / 7.2));
-  const budget = (r: (typeof poseRows)[number]) => ROW_BUDGET[r.key === 'std' ? 'std' : 'pose'].map((b, i) => ((r.parts[i] ?? '').length > b.length ? r.parts[i] : b));
+  const budget = (r: (typeof poseRows)[number]) =>
+    r.key === 'frame' ? r.parts : ROW_BUDGET[r.key === 'std' ? 'std' : 'pose'].map((b, i) => ((r.parts[i] ?? '').length > b.length ? r.parts[i] : b));
   const rowsH = poseRows.length ? poseRows.reduce((sum, r) => sum + rowLines(budget(r), rowChars) * 18 + 2, 8) : 0;
   const showRows = rowsH > 0 && baseRoom - rowsH >= 236;
   const room = showRows ? baseRoom - rowsH : baseRoom;
@@ -216,8 +214,10 @@ export function LimelightReadout({
   // the big number grows with the spare height, as far as the width allows ("+12.3°" is six characters)
   const widthCap = Math.floor((w - 56) / 3.75);
   const txSize = big ? 56 : !showScale ? 26 : Math.round(clamp(Math.min(full ? room - 184 : room - 124, widthCap), 26, 56));
-  const info = w < 200 ? `ty ${fx(ty)}° · ${fx(range)} in` : `ty ${fx(ty)}° · ta ${fx(ta, 2)}% · ${fx(range)} in`;
   const infoInline = !full && w >= 380;
+  // The target area leaves first where the line is short (about 7.2 px a character); beside tx it has what tx leaves.
+  const infoW = infoInline ? w - txSize * 3.75 - 40 : w;
+  const info = `ty ${fx(ty)}°${infoW < 250 ? '' : ` · ta ${fx(ta, 2)}%`} · tag ${fx(range)} in`;
   // Latency next to fps, only where the second badge also fits beside both (never at the card's minimum size).
   const showLatency = latency != null && w >= 340;
   // The small camera: the camera group read now (a vision source), else the Limelight as before (a prefix of old names).
@@ -281,7 +281,7 @@ export function LimelightReadout({
           {tx != null ? `${tx >= 0 ? '+' : '−'}${Math.abs(tx).toFixed(1)}°` : '—'}
         </span>
         {infoInline && (
-          <span className="mono muted sp-ellipsis" style={{ fontSize: 12, marginLeft: 'auto' }} title="ty, target area, and range">
+          <span className="mono muted sp-ellipsis" style={{ fontSize: 12, marginLeft: 'auto' }} title={`ty, target area (ta ${fx(ta, 2)}%), and the distance from the camera to the tag`}>
             {info}
           </span>
         )}
@@ -306,7 +306,7 @@ export function LimelightReadout({
         )}
       </div>
       {!full && !infoInline && (
-        <div className="mono muted sp-ellipsis" style={{ fontSize: 12, lineHeight: '16px' }} title="ty, target area, and range">
+        <div className="mono muted sp-ellipsis" style={{ fontSize: 12, lineHeight: '16px' }} title={`ty, target area (ta ${fx(ta, 2)}%), and the distance from the camera to the tag`}>
           {info}
         </div>
       )}
@@ -314,7 +314,7 @@ export function LimelightReadout({
         <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
           <Stat label="ty">{fx(ty)}°</Stat>
           <Stat label="Area">{fx(ta, 2)}%</Stat>
-          <Stat label="Range">
+          <Stat label={w < 260 ? 'Tag' : 'Tag distance'} title="From the camera to the tag, not the distance to the goal">
             {fx(range)}
             <span className="u">in</span>
           </Stat>
@@ -325,7 +325,11 @@ export function LimelightReadout({
           {poseRows.map((r) => (
             <div key={r.key} className={`sp-ll-row ${rowsOld ? 'muted' : ''}`}>
               <dt className="label">{r.label}</dt>
-              <dd className="mono" title={`${r.topic}${rowsOld ? ' (last value; no target now)' : ''}`}>
+              <dd className="mono" title={
+                  r.key === 'frame'
+                    ? 'The field frame of the poses above, the same as the Field card'
+                    : `${r.topic}${rowsOld ? ' (last value; no target now)' : ''}${r.note ? `\n${r.note}` : ''}`
+                }>
                 {r.parts.map((part, i) => (
                   <Fragment key={i}>
                     {i > 0 && ' '}
@@ -419,7 +423,7 @@ export const limelightWidget: WidgetDefinition<LimelightConfig> = {
   type: 'limelight',
   name: 'Vision target (Limelight)',
   category: 'Field & Vision',
-  description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, range, AprilTag IDs, and the MegaTag poses and std devs, from the vision topics of any camera (Limelight/ by default).',
+  description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, tag distance, AprilTag IDs, and the MegaTag poses and std devs, from the vision topics of any camera (Limelight/ by default).',
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 3 },
   icon: '🎯',

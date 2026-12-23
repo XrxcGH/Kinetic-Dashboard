@@ -127,7 +127,7 @@ export function StateIcon({ name, size = 16, className }: { name: StateIconName;
 /**
  * offline  the app is not connected to a robot and not replaying     "Waiting for the robot"
  * waiting  connected, the topic exists (or may still come), no value  "No value yet" (shown after 300 ms)
- * missing  connected, the full topic list arrived, topic not in it   "<name> isn't published"
+ * missing  connected, the full topic list arrived, topic not in it   "No data from the robot yet"
  * unbound  no topic chosen                                            "Choose a topic"
  * empty    a list with nothing in it yet                              "No messages yet"
  * clear    a good empty (no alerts)                                   "All clear"
@@ -181,7 +181,7 @@ export interface WidgetStateProps {
 const STATE_TITLE: Record<WidgetStateKind, string> = {
   offline: 'Waiting for the robot',
   waiting: 'No value yet',
-  missing: "This topic isn't published",
+  missing: 'No data from the robot yet',
   unbound: 'Choose a topic',
   empty: 'Nothing here yet',
   clear: 'All clear',

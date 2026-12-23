@@ -44,6 +44,8 @@ import {
   writeRestoreSetting,
   type PipelineGuard,
 } from './pipelineGuard';
+import { convertPose, frameLabel, posePartsText, rawPoseText } from '../../widgets/special/limelightPose';
+import { useDisplayFrame } from '../../widgets/special/useDisplayFrame';
 import './vision.css';
 
 /** How often the card reads the status and the results while it is on screen, milliseconds. */
@@ -129,6 +131,17 @@ function RestoreCheck({ pipeline, initial, onChange }: { pipeline: number; initi
       />
       {restoreLabel(pipeline)}
     </label>
+  );
+}
+
+/** The Limelight's robot pose (always in the FTC frame) in the dashboard's field frame, named; as sent in the tooltip. */
+function LimelightPose({ pose }: { pose: { xIn: number; yIn: number; headingDeg: number } }) {
+  const { frame, size } = useDisplayFrame();
+  const raw = [pose.xIn, pose.yIn, (pose.headingDeg * Math.PI) / 180];
+  return (
+    <p className="hint vp-ll-note" title={rawPoseText(raw, 'ftc')}>
+      Robot pose from the Limelight ({frameLabel(frame)} frame): {posePartsText(convertPose(raw, 'ftc', frame, size)).join(', ')}
+    </p>
   );
 }
 
@@ -398,12 +411,7 @@ export default function LimelightCard() {
                     {fmt(results.latencyMs, 0, ' ms')}
                   </Stat>
                 </div>
-                {results.robotPose && (
-                  <p className="hint vp-ll-note">
-                    Robot pose from the Limelight: x {results.robotPose.xIn.toFixed(1)} in, y {results.robotPose.yIn.toFixed(1)} in, heading{' '}
-                    {results.robotPose.headingDeg.toFixed(1)}°
-                  </p>
-                )}
+                {results.robotPose && <LimelightPose pose={results.robotPose} />}
                 {results.tags.length ? (
                   <div className="table-box vp-table-box">
                     <table className="table vp-table">

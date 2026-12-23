@@ -22,6 +22,7 @@ import {
   SCALE_H_TICKS,
   TickScale,
   TopicPicker,
+  MissingState,
   TunablePicker,
   Unbound,
   WidgetState,
@@ -35,7 +36,6 @@ import {
   shortName,
   tickLabel,
   useBinding,
-  useOpModeSeen,
   type Binding,
 } from './common';
 
@@ -53,18 +53,13 @@ function Missing({ binding }: { binding: Binding }) {
   const topicsListed = useRobot((s) => s.topicsListed);
   const tunablesListed = useRobot((s) => s.tunables.length > 0);
   const openSettings = useOpenSettings();
-  const opModeSeen = useOpModeSeen();
   const name = bindingLabel(binding);
   const full = binding.kind === 'topic' ? binding.name : binding.id;
   if (!connected) return <WidgetState kind="offline" hint={`Connect to the robot, or replay a recording, to use ${name}.`} />;
   const listed = binding.kind === 'topic' ? topicsListed : tunablesListed;
   if (!listed) return <WidgetState kind="waiting" hint={`Connected. ${name} shows here as soon as the robot lists it.`} />;
   return binding.kind === 'topic' ? (
-    <WidgetState
-      kind="missing"
-      title={opModeSeen ? `${shortName(name)} isn't published` : `${shortName(name)} isn't published yet`}
-      hint={`${full} appears when the robot code creates it, usually once an OpMode runs. Choose another topic, or remove this card.`}
-    />
+    <MissingState topic={full} writable />
   ) : (
     <WidgetState
       kind="missing"

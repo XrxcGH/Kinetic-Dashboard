@@ -17,13 +17,14 @@ import { ResponseGraph } from '../../tuning/ResponseGraph';
 import { computeStepStats, type StepStats } from '../../tuning/stepResponse';
 import { GainEditor, gainLabel, gainValue, isTunableGain, topicGainName, tuneValue } from '../../tuning/GainEditor';
 import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pickers';
-import { useTopicValues } from '../../dashboard/widgetEnv';
+import { useThrottledRobot, useTopicValues } from '../../dashboard/widgetEnv';
 import { useElementSize } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { clamp, fx } from '../../lib/num';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { Icon, Stat } from '../../components/panelKit';
-import { shortName, Unbound, useOpModeSeen, useTopicState, WidgetState } from '../basic/common';
+import { isOffSpeed } from '../basic/speedIdle';
+import { MissingState, shortName, Unbound, useTopicState, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
 import { presetOverlay } from '../basic/graphPresets';
 import '../../components/panelKit.css';
@@ -231,6 +232,7 @@ function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | '
     }
     return out;
   };
+  const off = useFlywheelOff(mode, config.setpointTopic);
   if (state)
     return (
       <div className="sp-plot ws-host" style={{ flex: '1 1 auto', minHeight: 140 }}>
@@ -243,22 +245,26 @@ function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | '
       measTopic={config.measTopic}
       outputTopic={config.outputTopic || undefined}
       windowSec={config.windowSec}
-      bandFrac={config.bandFrac}
-      bandFloor={config.bandFloor}
+      bandFrac={off ? undefined : config.bandFrac}
+      bandFloor={off ? undefined : config.bandFloor}
       showError={mode === 'pid'}
       setpointLabel={mode === 'flywheel' ? 'Target' : 'Setpoint'}
       measLabel={mode === 'flywheel' ? 'Actual' : 'Measured'}
       units={config.units}
-      overlay={mode === 'flywheel' ? { voltsTopic, model: 'simple', current } : undefined}
+      overlay={mode === 'flywheel' && !off ? { voltsTopic, model: 'simple', current } : undefined}
     />
   );
+}
+
+/** true while a flywheel's target speed is 0: its error, its band, and "at speed" mean nothing then. */
+function useFlywheelOff(mode: 'flywheel' | 'pid', setpointTopic: string): boolean {
+  return useThrottledRobot((s) => mode === 'flywheel' && !!setpointTopic && isOffSpeed(s.values[setpointTopic]));
 }
 
 /** What the graph box shows when there is nothing to graph (null = the graph).  A hook: call it on every render. */
 function useTunerGraphState(mode: 'flywheel' | 'pid', setpointTopic: string, measTopic: string): ReactNode {
   const hasValue = useRobot((s) => (!!setpointTopic && s.values[setpointTopic] !== undefined) || (!!measTopic && s.values[measTopic] !== undefined));
   const st = useTopicState([setpointTopic, measTopic], hasValue);
-  const opModeSeen = useOpModeSeen();
   const fly = mode === 'flywheel';
   const spWord = fly ? 'target' : 'setpoint';
   const measWord = fly ? 'actual' : 'measurement';
@@ -269,13 +275,7 @@ function useTunerGraphState(mode: 'flywheel' | 'pid', setpointTopic: string, mea
   if (!st) return null;
   if (st === 'missing')
     return (
-      <WidgetState
-        kind="missing"
-        overlay
-        icon="chart"
-        title={`${fly ? 'Flywheel topics' : 'These topics'} aren't published${opModeSeen ? '' : ' yet'}`}
-        hint={`No ${setpointTopic} or ${measTopic} on this robot${opModeSeen ? '' : ' yet'}. Choose your ${spWord} and ${measWord} topics.`}
-      />
+      <MissingState topic={[setpointTopic, measTopic]} name={fly ? 'Flywheel speed' : 'Setpoint or measurement'} overlay icon="chart" />
     );
   if (st === 'offline') return <WidgetState kind="offline" overlay hint={`Connect to the robot, or replay a recording, to graph ${shortName(setpointTopic)} and ${shortName(measTopic)}.`} />;
   return <WidgetState kind="waiting" overlay hint={`Connected. The graph starts as soon as the robot sends ${shortName(setpointTopic)} and ${shortName(measTopic)}, usually once an OpMode runs.`} />;
@@ -380,6 +380,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   }
 
   const s = stats;
+  const off = useFlywheelOff(mode, config.setpointTopic);
   // tunables (saved on the robot, written to code) and gain topics (live only) that the robot has
   const fields = gainIds.filter(isTunableGain).map((id) => byId[id]).filter(Boolean);
   const topicGains = gainIds.filter((id) => {
@@ -415,7 +416,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                 {s?.settlingTime != null ? `${s.settlingTime.toFixed(2)} s` : dash}
               </Stat>
               <Stat label="Steady error" title="Average error once settled (measured minus setpoint)">
-                {s?.steadyErr != null ? `${s.steadyErr.toFixed(mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${s.steadyErrPct.toFixed(1)}%)` : ''}` : dash}
+                {!off && s?.steadyErr != null ? `${s.steadyErr.toFixed(mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${s.steadyErrPct.toFixed(1)}%)` : ''}` : dash}
               </Stat>
               {mode === 'flywheel' && (
                 <>
@@ -638,6 +639,7 @@ function TunerLive({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerCo
   const isAt = atSpeed === true || atSpeed === 1;
   const err = typeof sp === 'number' && typeof meas === 'number' ? meas - sp : undefined;
   const d = mode === 'flywheel' ? 0 : 2;
+  const off = mode === 'flywheel' && isOffSpeed(sp);
   return (
     <div className="sp-strip" aria-label="Live values">
       <span className="kv1">
@@ -647,9 +649,14 @@ function TunerLive({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerCo
         {mode === 'flywheel' ? 'Actual' : 'Measured'} <b>{fx(typeof meas === 'number' ? meas : undefined, d)}</b>
       </span>
       <span className="kv1">
-        Error <b>{fx(err, d)}</b> {config.units}
+        Error <b>{off ? '–' : fx(err, d)}</b> {config.units}
       </span>
-      {mode === 'flywheel' && atSpeedKnown && (
+      {off && (
+        <span className="badge off" style={{ marginLeft: 'auto' }} title="The target speed is 0">
+          Off
+        </span>
+      )}
+      {mode === 'flywheel' && !off && atSpeedKnown && (
         <span className={`badge ${isAt ? 'ok' : 'warn'}`} style={{ marginLeft: 'auto' }} aria-live="polite">
           {isAt ? '✓ At speed' : '… Not ready'}
         </span>

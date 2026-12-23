@@ -1,8 +1,9 @@
 // "What's missing?" (DEFAULT-TABS-SPEC §2.5): one entry per discovery point of the current layout, across all tabs,
 // and whether the robot sends it.  Discovery points are every role bind of every card (deduplicated by bind and role,
 // so the Battery on four tabs counts once; statusLevel only colors a glyph and is not counted) plus the cards that
-// list what the robot sends (Robot inputs, Mechanisms, Tunables, Camera, Auto choices, Drive, and Field).  The Robot
-// status card shows the summary ("Dashboard data: 9 of 13 found") and the help dialog lists the missing entries.
+// list what the robot sends (Robot inputs, Mechanisms, Tunables, Camera, Auto choices, Drive, and Field), plus every
+// topic a card names itself, unless a bind of any card already finds that topic.  The Robot status card shows the
+// summary ("Dashboard data: 9 of 13 found") and the help dialog lists the missing entries.
 //
 // Pure (no React, no store, no DOM), so tests/slotCoverage.test.mjs runs it in node: keep the runtime imports
 // relative, with the .ts suffix.  The React side (useCoverage) is in SlotHelpDialog.tsx.
@@ -12,14 +13,17 @@
 import { ROLE_FALLBACK_NAMES, roleMetaOf, type TopicInfo, type TunableField } from '../../shared/protocol.ts';
 import { mechanismGroups } from '../robot/roles.ts';
 import { mainPoseTopic } from '../robot/poseRank.ts';
-import { effectiveConfig, readKey, readRoles, isEmptyValue, type BindId, type RoleBind } from './roleBind.ts';
+import { configTopics, effectiveConfig, readKey, readRoles, isEmptyValue, type BindId, type RoleBind } from './roleBind.ts';
 import { SLOT_HELP, type HelpId } from './slotHelp.ts';
 
 /** true, false, or 'checking' while the robot's full topic list has not arrived yet. */
 export type CoverageFound = boolean | 'checking';
 
 export interface CoverageEntry {
-  /** Deduplication key: the help id, plus ':' and the role when a bind names one ('mechanism:measured'). */
+  /**
+   * Deduplication key: the help id, plus ':' and the role when a bind names one ('mechanism:measured'), or 'topic:' and
+   * the name for a topic the card names itself.
+   */
   key: string;
   /** The slotHelp.ts entry with the words and the snippet (helpFor(help)). */
   help: HelpId;
@@ -27,6 +31,8 @@ export interface CoverageEntry {
   bind?: BindId;
   /** The bind's role, when it names one. */
   role?: string;
+  /** The topic, for a card that names it itself (help 'pinnedTopic'). */
+  topic?: string;
   /** Where the first card that needs it is (for "Go to card"). */
   tabId: string;
   tabName: string;
@@ -79,6 +85,11 @@ export interface CoverageSummary {
   missing: CoverageEntry[];
   /** Distinct cards (by card id) that the missing entries point at: the Robot status card's "{n} cards are waiting". */
   missingCards: number;
+  /**
+   * How many of the missing entries may still come: all of them until an OpMode has run on this connection (many topics
+   * appear only then), else absent.
+   */
+  notSentYet?: number;
 }
 
 // ------------------------------------------------------------------------------------------------ cards without binds
@@ -227,6 +238,13 @@ function chosenFound(value: unknown, robot: CoverageRobot): boolean {
   return false;
 }
 
+/** The topic name a key's value holds (a plain name, or a topic binding), else ''. */
+function topicNameOf(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const b = value as { kind?: unknown; name?: unknown } | null | undefined;
+  return b && typeof b === 'object' && b.kind !== 'tunable' && typeof b.name === 'string' ? b.name : '';
+}
+
 function bindKey(b: RoleBind): string {
   return b.role ? `${b.bind}:${b.role}` : b.bind;
 }
@@ -252,8 +270,26 @@ export function coverageOf(layout: CoverageLayout, robot: CoverageRobot, counter
     out.push(entry);
   };
 
+  // Every topic a bind of any card found (or was given): a card that names the same topic itself adds no second entry.
+  const covered = new Set<string>();
+  const cover = (w: CoverageWidget) => {
+    const config = (w.config ?? {}) as Record<string, unknown>;
+    const binds = readRoles(config);
+    if (binds.length) {
+      const eff = effectiveConfig(config, src);
+      for (const b of binds) {
+        const value = readKey(config, b.key);
+        const name = topicNameOf(isEmptyValue(b.key, value) ? eff.resolved.get(b.key)?.value : value);
+        if (name) covered.add(name);
+      }
+    }
+    for (const c of w.children ?? []) cover(c);
+  };
+  for (const tab of layout.tabs ?? []) for (const w of tab.widgets ?? []) cover(w);
+
   const visit = (tab: CoverageLayout['tabs'][number], w: CoverageWidget) => {
     const config = (w.config ?? {}) as Record<string, unknown>;
+    const pinned = configTopics(config);
     const slot = typeof config.slot === 'string' && config.slot ? config.slot : undefined;
     const where = { tabId: tab.id, tabName: tab.name, cardId: w.id, cardTitle: w.title || w.type, ...(slot ? { slot } : {}) };
     const binds = readRoles(config);
@@ -267,9 +303,13 @@ export function coverageOf(layout: CoverageLayout, robot: CoverageRobot, counter
       }
     }
     const rule = CARD_RULES[w.type];
-    if (rule) {
+    // An input card with its own list of topics needs those, not "any robot button".
+    if (rule && !(w.type === 'input-group' && pinned.length)) {
       const help = rule.help(config);
       add({ key: keyOfHelp(help), help, ...where }, rule.found(config, robot, counters));
+    }
+    for (const name of pinned) {
+      if (!covered.has(name)) add({ key: `topic:${name}`, help: 'pinnedTopic', topic: name, ...where }, !!robot.topics?.[name]);
     }
     for (const c of w.children ?? []) visit(tab, c);
   };
@@ -278,10 +318,13 @@ export function coverageOf(layout: CoverageLayout, robot: CoverageRobot, counter
   return out;
 }
 
-/** The numbers for "Dashboard data: 9 of 13 found" and the list behind "What's missing?". */
-export function summarizeCoverage(entries: readonly CoverageEntry[]): CoverageSummary {
+/**
+ * The numbers for "Dashboard data: 9 of 13 found" and the list behind "What's missing?".  `opModeSeen`: an OpMode has run
+ * on this connection, so what is missing now is really missing.
+ */
+export function summarizeCoverage(entries: readonly CoverageEntry[], opModeSeen = true): CoverageSummary {
   const checking = entries.some((e) => e.found === 'checking');
   const found = entries.filter((e) => e.found === true).length;
   const missing = checking ? [] : entries.filter((e) => e.found === false);
-  return { found, total: entries.length, checking, missing, missingCards: new Set(missing.map((e) => e.cardId)).size };
+  return { found, total: entries.length, checking, missing, missingCards: new Set(missing.map((e) => e.cardId)).size, ...(!opModeSeen && missing.length ? { notSentYet: missing.length } : {}) };
 }

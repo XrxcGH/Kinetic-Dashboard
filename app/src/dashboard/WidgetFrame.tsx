@@ -16,6 +16,7 @@ import {
   setSelection,
   setWidgetConfig,
   toggleSelected,
+  undo,
   updateWidget,
   useGridSize,
   useLayout,
@@ -30,6 +31,8 @@ import { WidgetState } from '../widgets/basic/common';
 import { useRobot } from '../robot/store';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
+import { replaceTopicIn } from './topicAlias';
+import { notify } from '../components/toast';
 
 /** What a keyboard move or resize that did not happen is announced as. */
 const REFUSAL_TEXT: Record<NudgeRefusal, string> = {
@@ -108,6 +111,49 @@ function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { widt
   }, []);
   return [ref, size];
 }
+
+/**
+ * true while a card that scrolls as a whole (a .sp-bleed root, components/panelKit.css) has more below its bottom edge.
+ * Watched with observers and the scroll event, so a card that fits costs nothing after it mounts.
+ */
+function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const host = content.current;
+    if (!host || !on) {
+      setMore(false);
+      return;
+    }
+    let box: HTMLElement | null = null;
+    const check = () => setMore(!!box && box.scrollHeight - box.clientHeight - box.scrollTop > MORE_BELOW_PX);
+    const ro = new ResizeObserver(check);
+    // The widget mounts after its first measurement, and may swap its root (an empty state for the values).
+    const attach = () => {
+      const next = host.querySelector<HTMLElement>(':scope > .sp-bleed, :scope > * > .sp-bleed');
+      if (next !== box) box?.removeEventListener('scroll', check);
+      box = next;
+      ro.disconnect();
+      if (box) {
+        box.addEventListener('scroll', check, { passive: true });
+        ro.observe(box);
+        for (const c of box.children) ro.observe(c);
+      }
+      check();
+    };
+    const mo = new MutationObserver(attach);
+    mo.observe(host, { childList: true });
+    attach();
+    return () => {
+      mo.disconnect();
+      ro.disconnect();
+      box?.removeEventListener('scroll', check);
+    };
+  }, [content, on]);
+  return more;
+}
+
+/** Less than this below the edge is padding, not content. */
+const MORE_BELOW_PX = 6;
 
 // ------------------------------------------------------------------------------------------------ role binds
 
@@ -227,6 +273,7 @@ function WidgetFrameImpl({
   const def = isList ? undefined : widgetDef(inst.type);
   const nested = !!parentId;
   const [contentRef, size] = useContentBoxSize<HTMLDivElement>();
+  const moreBelow = useMoreBelow(contentRef, !isList);
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedTimer = useRef<number | null>(null);
@@ -273,9 +320,16 @@ function WidgetFrameImpl({
   // current instance, so a config change does not re-render every widget through a new env.
   const openSettings = useStableCallback(() => onSettings(inst));
   const period = inst.updatePeriodMs ?? defaultPeriod;
+  // "Use Drive/HeadingDeg" on a card whose topic the robot does not send: one undoable change, only while unlocked.
+  const replaceTopic = useStableCallback((from: string, to: string) => {
+    const config = replaceTopicIn(inst.config ?? {}, from, to);
+    if (config === inst.config) return;
+    updateWidget(tabId, inst.id, { config });
+    notify(`${inst.title || def?.name || 'The card'} now shows ${to}.`, 'ok', { action: { label: 'Undo', onClick: () => undo() } });
+  });
   const env = useMemo<WidgetEnv>(
-    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings }),
-    [inst.id, period, editing, live, openSettings],
+    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings, title: inst.title, ...(editing ? { replaceTopic } : {}) }),
+    [inst.id, period, editing, live, openSettings, inst.title, replaceTopic],
   );
 
   const Comp = def?.component;
@@ -521,9 +575,10 @@ function WidgetFrameImpl({
         </span>
       </div>
       <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
-        <div className="wf-content" ref={contentRef}>
+        <div className={`wf-content${moreBelow ? ' wf-more' : ''}`} ref={contentRef}>
           {body}
         </div>
+        {moreBelow && editing && <div className="wf-more-hint">More below: make the card taller</div>}
       </div>
       {drop && dropLabel && (
         <div className={`wf-drop-tag ${drop}`} aria-hidden>

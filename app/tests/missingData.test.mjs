@@ -1,0 +1,158 @@
+// Unit tests for how a card says that the robot does not send its data: the words (widgets/basic/common.tsx missingTitle),
+// the neutral state before an OpMode and the amber one after (MissingState), what counts as "an OpMode has run"
+// (robot/opModeRan.ts), and the neutral "Off" of a stopped flywheel (values.tsx).  Bundled with esbuild as
+// robotStatusReadouts.test.mjs does.
+// Run: npm test
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Server rendering needs no real DOM; a permissive stand-in answers the browser calls some modules make at load. */
+function installBrowserStandIns() {
+  const anything = () =>
+    new Proxy(function () {}, {
+      get: (_t, k) => (k === Symbol.toPrimitive ? () => '' : anything()),
+      apply: () => anything(),
+      construct: () => anything(),
+      set: () => true,
+    });
+  const store = new Map();
+  globalThis.window ??= globalThis;
+  globalThis.document ??= anything();
+  globalThis.localStorage ??= {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear(),
+    key: (i) => [...store.keys()][i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  globalThis.getComputedStyle ??= () => ({ getPropertyValue: () => '' });
+  globalThis.addEventListener ??= () => {};
+  globalThis.removeEventListener ??= () => {};
+}
+
+let M;
+let tmp;
+
+before(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-missing-data-'));
+  const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
+  const out = path.join(tmp, 'bundle.cjs');
+  await build({
+    stdin: {
+      contents: [
+        `export { missingHint, missingTitle, TopicState } from ${src('src/widgets/basic/common.tsx')};`,
+        `export { basicWidgets } from ${src('src/widgets/basic/index.ts')};`,
+        `export { WidgetEnvContext } from ${src('src/dashboard/widgetEnv.tsx')};`,
+        `export { nextOpModeRan, useOpModeRan } from ${src('src/robot/opModeRan.ts')};`,
+        `export { useRobot } from ${src('src/robot/store.ts')};`,
+        `export { createElement } from 'react';`,
+        `export { renderToStaticMarkup } from 'react-dom/server';`,
+      ].join('\n'),
+      resolveDir: APP,
+      loader: 'ts',
+      sourcefile: 'missingData.entry.ts',
+    },
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile: out,
+    jsx: 'automatic',
+    loader: { '.css': 'empty' },
+    alias: { '@shared': path.join(APP, 'shared'), '@': path.join(APP, 'src') },
+    define: { 'import.meta.env.DEV': 'false', 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'error',
+    absWorkingDir: APP,
+    // The font watcher has no server snapshot (the app never renders on a server), so give it one here.
+    plugins: [
+      {
+        name: 'fonts-on-the-server',
+        setup(b) {
+          b.onLoad({ filter: /[\\/]textFit\.ts$/ }, (a) => ({
+            contents: fs.readFileSync(a.path, 'utf8').replace('useSyncExternalStore(subscribeFonts, () => fontsVersion)', 'useSyncExternalStore(subscribeFonts, () => fontsVersion, () => fontsVersion)'),
+            loader: 'ts',
+          }));
+        },
+      },
+    ],
+  });
+  installBrowserStandIns();
+  M = createRequire(import.meta.url)(out);
+});
+
+after(() => {
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** zustand renders a store's initial state on the server, so the markup needs the patch there too. */
+function put(store, patch) {
+  Object.assign(store.getInitialState(), patch);
+  store.setState(patch);
+}
+
+test('missingTitle: one wording, before and after an OpMode', () => {
+  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time'), 'Appears when an OpMode runs');
+  assert.equal(M.missingTitle('Robot/LoopMs', false, 'Loop time', true), 'Loop time: appears when an OpMode runs');
+  assert.equal(M.missingTitle('Robot/LoopMs', true, 'Loop time'), 'No Loop time from the robot yet');
+  assert.equal(M.missingTitle('Robot/LoopMs', true), 'No "Robot/LoopMs" from the robot yet');
+  assert.equal(M.missingTitle(['A/b', 'A/c'], true), 'No data from the robot yet');
+  assert.match(M.missingHint(['A/b', 'A/c'], true), /"A\/b" and "A\/c"/, 'the hint has the full paths');
+});
+
+const run = { name: 'TeleOp' };
+const hello = {};
+const at = (o = {}) => ({ status: 'connected', source: 'live', hello, opModeState: null, ...o });
+
+test('nextOpModeRan: set by an OpMode, kept after STOP, cleared by a disconnect or a new hello', () => {
+  assert.equal(M.nextOpModeRan(false, at(), at()), false);
+  assert.equal(M.nextOpModeRan(false, at({ opModeState: run }), at()), true);
+  assert.equal(M.nextOpModeRan(true, at(), at({ opModeState: run })), true);
+  assert.equal(M.nextOpModeRan(true, at({ status: 'disconnected' }), at()), false);
+  assert.equal(M.nextOpModeRan(true, at({ hello: {} }), at()), false);
+  assert.equal(M.nextOpModeRan(true, at({ hello: {}, opModeState: run }), at()), true);
+});
+
+function card(env, topic = 'Robot/HeadingDeg') {
+  const value = { id: 'w', updatePeriodMs: 100, editing: true, connected: true, title: 'Heading', openSettings() {}, ...env };
+  return M.renderToStaticMarkup(M.createElement(M.WidgetEnvContext.Provider, { value }, M.createElement(M.TopicState, { kind: 'missing', topic })));
+}
+
+test('a missing topic is neutral until an OpMode has run, then amber with the topic that stands in for it', () => {
+  put(M.useRobot, { status: 'connected', source: 'live', topicsListed: true, topics: { 'Drive/HeadingDeg': { name: 'Drive/HeadingDeg', type: 'double', writable: false } } });
+  const before = card({ replaceTopic() {} });
+  assert.doesNotMatch(before, /ws-missing/);
+  assert.doesNotMatch(before, /Use Drive/);
+
+  put(M.useOpModeRan, { ran: true });
+  const after = card({ replaceTopic() {} });
+  assert.match(after, /ws-missing/);
+  assert.match(after, /No Heading from the robot yet/);
+  assert.match(after, /Use Drive\/HeadingDeg/);
+  assert.doesNotMatch(card({}), /Use Drive/, 'a locked card has no replaceTopic, so nothing is offered');
+  put(M.useOpModeRan, { ran: false });
+});
+
+test('a boolean box of a flywheel whose target speed is 0 says Off, not a red No', () => {
+  const def = M.basicWidgets.find((w) => w.type === 'boolean-box');
+  const topic = (name, type) => ({ name, type, writable: false });
+  const show = (target) => {
+    put(M.useRobot, {
+      topics: { 'Shooter/AtSpeed': topic('Shooter/AtSpeed', 'boolean'), 'Shooter/TargetTps': topic('Shooter/TargetTps', 'double') },
+      values: { 'Shooter/AtSpeed': false, 'Shooter/TargetTps': target },
+    });
+    return M.renderToStaticMarkup(M.createElement(def.component, { config: { ...def.defaultConfig, topic: 'Shooter/AtSpeed' }, width: 200, height: 120, setConfig() {}, id: 'w' }));
+  };
+  assert.match(show(0), /bw-bool idle[\s\S]*Off/);
+  assert.match(show(1500), /bw-bool off/);
+});

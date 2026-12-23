@@ -10,7 +10,7 @@ import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import { Row, TopicListInput } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
-import { shortName, useOpModeSeen, WidgetState } from '../basic/common';
+import { MissingState, shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
 import './chooser.css';
 
@@ -45,7 +45,7 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
             {title}
           </span>
         </div>
-        <WidgetState kind="missing" compact title={`${shortName(name)} isn't published`} hint={`The robot code publishes no chooser named ${name}.`} />
+        <MissingState topic={name} name={title} row compact action={null} />
       </div>
     );
   return (

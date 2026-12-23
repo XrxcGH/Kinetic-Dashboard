@@ -14,6 +14,9 @@
 //      The kinds it returns:  'unbound' (no topic chosen)  'offline' (no robot and no replay)
 //      'waiting' (connected, no value yet; shown only after 300 ms)  'missing' (the robot's full topic list arrived
 //      and this topic is not in it).  'missing' and 'unbound' get a "Choose topic" button that opens the settings.
+//      TopicState draws 'missing' with MissingState: neutral until an OpMode has run on this connection (many topics
+//      appear only then), then amber, with a one-click "Use Drive/HeadingDeg" when one topic clearly stands in for it.
+//      A widget with its own words for a missing topic takes them from missingTitle and missingHint.
 //   2. Anything else uses WidgetState directly:
 //        <WidgetState kind="empty" title="No messages yet" hint="..." icon="list" />
 //        <WidgetState kind="clear" title="All clear" />            <WidgetState kind="error" title="Camera not available" />
@@ -29,14 +32,17 @@
 //      dropped from view (fitStateHint; read out and in the tooltip).  Do not add your own padding around it.
 //   Unbound is the 'unbound' state with the usual words and a "Choose topic" button.
 // ---------------------------------------------------------------------------------------------------------------
-import { useLayoutEffect, useRef } from 'react';
-import type { WidgetStateKind, WidgetStateProps } from '../../components/WidgetState';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { WidgetStateAction, WidgetStateKind, WidgetStateProps } from '../../components/WidgetState';
 import { WidgetState as BaseWidgetState } from '../../components/WidgetState';
 import { useRobot } from '../../robot/store';
+import { useOpModeRan } from '../../robot/opModeRan';
 import { useRobotLive } from '../../robot/selectors';
 import { isIdleOpMode } from '../../robot/opMode';
-import { useOpenSettings } from '../../dashboard/widgetEnv';
+import { aliasFor } from '../../dashboard/topicAlias';
+import { useOpenSettings, useWidgetEnv } from '../../dashboard/widgetEnv';
 import { leafName } from '../../lib/format';
+import { listText } from '../../lib/text';
 // panelKit.css loads before basic.css, the stylesheet order the widgets were tested with (it used to come in through
 // components/pickers).
 import '../../components/panelKit.css';
@@ -133,27 +139,91 @@ export function useTopicState(topics: string | readonly (string | undefined)[] |
 }
 
 /**
- * true while an OpMode is active or after one ran on this connection.  Many topics only appear once an OpMode creates
- * them, so before that a missing topic is "not published yet" rather than "not published".
+ * true while an OpMode is active or after one ran on this connection (robot/opModeRan.ts), and in a replay, whose topic
+ * list is complete from the start.  Many topics only appear once an OpMode creates them, so before that a missing topic
+ * is nothing to act on.
  */
 export function useOpModeSeen(): boolean {
-  return useRobot((s) => !isIdleOpMode(s.opModeState?.name));
+  const ran = useOpModeRan((s) => s.ran);
+  const now = useRobot((s) => s.source === 'replay' || !isIdleOpMode(s.opModeState?.name));
+  return ran || now;
+}
+
+const quoted = (topic: string | readonly string[] | undefined): string[] =>
+  (typeof topic === 'string' ? [topic] : (topic ?? [])).filter(Boolean).map((n) => `"${n}"`);
+
+/**
+ * The title for data the robot does not send, one wording everywhere: "Appears when an OpMode runs" until an OpMode has
+ * run on this connection, then "No Loop time from the robot yet".  `name` is what the user calls it (the card's title,
+ * a row's or a line's label); without one, the full topic path in quotes.  `row`: one of several rows on a card, so the
+ * first form names it too ("Speed: appears when an OpMode runs").
+ */
+export function missingTitle(topic: string | readonly string[] | undefined, opModeSeen: boolean, name?: string, row = false): string {
+  const names = quoted(topic);
+  const what = name?.trim() || (names.length > 1 ? 'data' : (names[0] ?? 'data'));
+  if (opModeSeen) return `No ${what} from the robot yet`;
+  return row ? `${what}: appears when an OpMode runs` : 'Appears when an OpMode runs';
+}
+
+/** The sentence that goes with missingTitle (the tooltip on a small card): the full topic path, and what to do. */
+export function missingHint(topic: string | readonly string[] | undefined, opModeSeen: boolean): string {
+  const names = quoted(topic);
+  const what = names.length ? listText(names) : 'this topic';
+  if (!opModeSeen) return `The robot does not send ${what} yet. Many robots send it only while an OpMode runs.`;
+  return `The robot does not send ${what}. Choose another topic, or remove this card.`;
+}
+
+/**
+ * The one-click "Use Drive/HeadingDeg" for a missing topic: only on an unlocked dashboard card, once an OpMode has run
+ * (before that the topic itself may still come), and when exactly one topic stands in for it (topicAlias.ts).
+ * `writable`: the card sends its value, so only a topic that takes one is offered.  null = nothing to offer.
+ */
+export function useAliasAction(topic: string | undefined, writable = false): WidgetStateAction | null {
+  const { replaceTopic } = useWidgetEnv();
+  const opModeSeen = useOpModeSeen();
+  // The topic map changes only when topics are announced, so this stays cheap at the data rate.
+  const topics = useRobot((s) => (s.topicsListed ? s.topics : null));
+  const wanted = replaceTopic && opModeSeen ? topic : undefined;
+  const alias = useMemo(() => (wanted && topics ? aliasFor(wanted, topics, writable) : null), [wanted, topics, writable]);
+  if (!alias || !topic || !replaceTopic) return null;
+  return { label: `Use ${alias}`, icon: 'refresh', setup: true, onClick: () => replaceTopic(topic, alias) };
+}
+
+/**
+ * The state of a card whose topic (or topics) the robot does not send: neutral until an OpMode has run on this
+ * connection, then amber.  `name` defaults to the card's title.  The button is the alias when there is one, else the
+ * `action` given, else Choose topic.
+ */
+export function MissingState({
+  topic,
+  name,
+  writable,
+  row,
+  action,
+  ...rest
+}: { topic: string | readonly string[] | undefined; name?: string; writable?: boolean; row?: boolean } & Omit<WidgetStateProps, 'kind'>) {
+  const opModeSeen = useOpModeSeen();
+  const { title: cardTitle, openSettings } = useWidgetEnv();
+  const single = typeof topic === 'string' ? topic : topic?.length === 1 ? topic[0] : undefined;
+  const alias = useAliasAction(single, writable);
+  const choose: WidgetStateAction | null = openSettings ? { label: 'Choose topic', onClick: openSettings, icon: 'gear' } : null;
+  return (
+    <WidgetState
+      kind={opModeSeen ? 'missing' : 'waiting'}
+      title={missingTitle(topic, opModeSeen, name ?? cardTitle, row)}
+      hint={missingHint(topic, opModeSeen)}
+      {...rest}
+      className={['ws-absent', rest.className].filter(Boolean).join(' ')}
+      action={alias ?? (action === undefined ? choose : action)}
+    />
+  );
 }
 
 /** WidgetState for a topic-based widget, with the topic's name in the words. */
 export function TopicState({ kind, topic, ...rest }: { kind: WidgetStateKind; topic?: string } & Omit<WidgetStateProps, 'kind'>) {
-  const opModeSeen = useOpModeSeen();
   const short = shortName(topic) || 'This topic';
   if (kind === 'unbound') return <Unbound {...rest} />;
-  if (kind === 'missing')
-    return (
-      <WidgetState
-        kind="missing"
-        title={opModeSeen ? `${short} isn't published` : `${short} isn't published yet`}
-        hint={`${topic ?? 'This topic'} appears when the robot code publishes it, usually once an OpMode runs. Choose another topic, or remove this card.`}
-        {...rest}
-      />
-    );
+  if (kind === 'missing') return <MissingState topic={topic} {...rest} />;
   if (kind === 'waiting')
     return <WidgetState kind="waiting" hint={`Connected. ${short} shows here as soon as the robot sends it, usually once an OpMode runs.`} {...rest} />;
   if (kind === 'offline') return <WidgetState kind="offline" hint={`Connect to the robot, or replay a recording, to see ${short}.`} {...rest} />;
