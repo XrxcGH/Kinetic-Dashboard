@@ -20,7 +20,7 @@ After that, Kinetic opens like any other app. You never need to turn off Gatekee
 
 ### After you install
 
-Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and it installs the next time you quit Kinetic. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
+Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and nothing installs; Kinetic asks again the next time it starts. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
 
 To build and deploy code from Kinetic you also need what Android Studio needs: a **JDK 17** (Kinetic finds Adoptium, Microsoft, and Android Studio JDKs by itself) and the **Android SDK platform tools** (`adb`). If Android Studio already builds your project on this laptop, you have both.
 

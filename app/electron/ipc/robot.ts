@@ -2,10 +2,11 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { HTTP_ENDPOINTS, type BuildInfo } from '../../shared/protocol';
+import { renameRetrying } from '../lib/atomicWrite';
 import { projectPathForZipEntry, robotCodeFolderName } from '../lib/robotCode';
-import { readZip, safeEntryPath } from '../lib/zip';
+import { readZip, safeEntryPath, type ZipEntry } from '../lib/zip';
 import { isFtcProject } from './project';
-import { absPath, exists, PRODUCT, str } from './util';
+import { absPath, errText, exists, PRODUCT, str } from './util';
 
 function base(hostArg: unknown, portArg: unknown): string {
   const host = str(hostArg, 'host').trim();
@@ -69,7 +70,32 @@ function uniqueDir(dir: string): string {
   for (let i = 2; ; i++) if (!exists(`${dir}-${i}`)) return `${dir}-${i}`;
 }
 
-export async function downloadSource(hostArg: unknown, portArg: unknown, destArg: unknown, rcPortRaw?: unknown): Promise<{ dir: string; build: BuildInfo | null }> {
+/** Reads the snapshot (all of it, so a damaged one is found before anything is written). */
+function snapshotFiles(buf: Buffer): { rel: string; data: Buffer }[] {
+  try {
+    const entries: ZipEntry[] = readZip(buf);
+    const names = entries.map((e) => e.name);
+    return entries.flatMap((e) => {
+      const safe = e.dir ? null : safeEntryPath(e.name); // zip-slip protection
+      return safe ? [{ rel: projectPathForZipEntry(safe, names), data: e.read() }] : [];
+    });
+  } catch (e) {
+    throw new Error(`The copy of the code from the robot is damaged, so nothing was saved: ${errText(e)}. Download it again. If it fails again, build and deploy once.`);
+  }
+}
+
+export function downloadSource(host: unknown, port: unknown, dest: unknown, rcPortRaw?: unknown) {
+  return fetchSource(host, port, dest, rcPortRaw);
+}
+
+/** `finish` completes the project before the folder gets its real name. */
+async function fetchSource(
+  hostArg: unknown,
+  portArg: unknown,
+  destArg: unknown,
+  rcPortRaw: unknown,
+  finish?: (dir: string) => Promise<void>,
+): Promise<{ dir: string; build: BuildInfo | null }> {
   const b = base(hostArg, portArg);
   const dest = absPath(destArg, 'destDir');
   const build = await fetchBuild(b);
@@ -78,25 +104,27 @@ export async function downloadSource(hostArg: unknown, portArg: unknown, destArg
     throw new Error(`The code on this robot has no source snapshot. Install ${PRODUCT} into the project (Code & Deploy page), then build and deploy once.`);
   }
   if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.sourceZip}: HTTP ${r.status}`);
-  const buf = Buffer.from(await r.arrayBuffer());
-  const entries = readZip(buf);
-  const names = entries.map((e) => e.name);
+  const files = snapshotFiles(Buffer.from(await r.arrayBuffer()));
+  if (!files.length) throw new Error('The robot sent an empty source snapshot.');
   const dir = uniqueDir(path.join(dest, robotCodeFolderName(build)));
-  await fsp.mkdir(dir, { recursive: true });
-  let files = 0;
-  for (const e of entries) {
-    if (e.dir) continue;
-    const safe = safeEntryPath(e.name);
-    if (!safe) continue; // zip-slip protection
-    const rel = projectPathForZipEntry(safe, names);
-    const out = path.join(dir, ...rel.split('/'));
-    if (!out.startsWith(dir + path.sep)) continue;
-    await fsp.mkdir(path.dirname(out), { recursive: true });
-    await fsp.writeFile(out, e.read());
-    files++;
+  await fsp.mkdir(dest, { recursive: true });
+  // Built under another name in the same folder, so a download that fails never leaves a folder that looks complete.
+  const tmp = `${dir}.partial-${Math.random().toString(36).slice(2, 8)}`;
+  await fsp.mkdir(tmp);
+  try {
+    for (const f of files) {
+      const out = path.join(tmp, ...f.rel.split('/'));
+      if (!out.startsWith(tmp + path.sep)) continue;
+      await fsp.mkdir(path.dirname(out), { recursive: true });
+      await fsp.writeFile(out, f.data);
+    }
+    if (build && !exists(path.join(tmp, 'build.json'))) await fsp.writeFile(path.join(tmp, 'build.json'), JSON.stringify(build, null, 2));
+    await finish?.(tmp);
+    await renameRetrying(tmp, dir);
+  } catch (e) {
+    await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
   }
-  if (build && !exists(path.join(dir, 'build.json'))) await fsp.writeFile(path.join(dir, 'build.json'), JSON.stringify(build, null, 2));
-  if (!files) throw new Error('The robot sent an empty source snapshot.');
   return { dir, build };
 }
 
@@ -118,11 +146,11 @@ async function copySkeleton(from: string, to: string, rel = ''): Promise<void> {
 
 export async function downloadSourceAsProject(host: unknown, port: unknown, dest: unknown, templateArg: unknown, rcPortRaw?: unknown) {
   const template = absPath(templateArg, 'templateProjectDir');
-  const res = await downloadSource(host, port, dest, rcPortRaw);
-  if (!isFtcProject(res.dir)) {
+  const res = await fetchSource(host, port, dest, rcPortRaw, async (dir) => {
+    if (isFtcProject(dir)) return;
     if (!isFtcProject(template)) throw new Error(`${template} is not an FTC project, so it cannot provide the Gradle files.`);
-    await copySkeleton(template, res.dir);
-  }
+    await copySkeleton(template, dir);
+  });
   return { ...res, buildable: isFtcProject(res.dir) };
 }
 

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FileFilter } from '../../shared/ipc';
 import { binaryData, pngData, replaceFile, writeAtomic, writeBinaryFile } from '../lib/atomicWrite';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
+import { decodeSource, encodeSource } from '../lib/sourceText';
 import { tempFilePath } from '../lib/tempFiles';
 import { absPath, optStr, str, type Handler } from './util';
 
@@ -178,14 +179,15 @@ export const fileHandlers = {
 
   // readText, exists, stat, listDir, findFiles, and readBinary go through localOrRefuse: none of them follows a link
   // to a share (indexing, search, and the editor's stat run before any read the user asked for).
-  'fs.readText': async (p) => fsp.readFile(await localOrRefuse(p), 'utf8'),
-  'fs.writeText': async (p, text) => {
+  'fs.readText': async (p) => decodeSource(await fsp.readFile(await localOrRefuse(p))),
+  'fs.writeText': async (p, text, keepEncoding) => {
     const asked = absPath(p, 'path');
     const data = str(text, 'text');
     // Through a symbolic link to the file it names, so the save never replaces the link itself.
     const link = await fsp.lstat(asked).then((st) => st.isSymbolicLink(), () => false);
     const file = !link ? asked : isLocalDrivePath(asked) ? await localOrRefuse(asked) : await fsp.realpath(asked);
-    await replaceFile(file, data);
+    const old = keepEncoding === true ? await fsp.readFile(file).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e))) : null;
+    await replaceFile(file, old ? encodeSource(data, old, file) : data);
   },
   'fs.exists': async (p) => {
     const file = absPath(p, 'path');

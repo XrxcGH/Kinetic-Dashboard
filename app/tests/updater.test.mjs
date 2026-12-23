@@ -57,6 +57,10 @@ class FakeUpdater extends EventEmitter {
     this.emit('update-downloaded', { version: '1.0.1', releaseNotes: 'Notes', releaseDate: '2026-12-01T00:00:00Z' });
     return ['file'];
   }
+  /** Closing Kinetic: electron-updater starts the installer when autoInstallOnAppQuit is on. */
+  quit() {
+    if (this.autoInstallOnAppQuit) this.installed = { onQuit: true };
+  }
   quitAndInstall(isSilent, isForceRunAfter) {
     this.installed = { isSilent, isForceRunAfter };
   }
@@ -92,7 +96,6 @@ test('controller: settings are applied; downgrades are never allowed', () => {
   assert.equal(u.autoDownload, false);
   assert.equal(u.allowPrerelease, true);
   assert.equal(u.allowDowngrade, false);
-  assert.equal(u.autoInstallOnAppQuit, true);
   const s = c.setOptions(true, false);
   assert.equal(s.autoDownload, true);
   assert.equal(s.allowPrerelease, false);
@@ -116,6 +119,20 @@ test('controller: available -> downloading -> downloaded -> restart', async () =
   // No more checks once an update waits for the restart.
   await c.check(false);
   assert.equal(u.checks, 1);
+  assert.equal(c.restartAndInstall(), true);
+  assert.deepEqual(u.installed, { isSilent: true, isForceRunAfter: true });
+});
+
+test('controller: closing Kinetic never installs a downloaded update; Restart and update does', async () => {
+  const { u, c } = make();
+  u.next = (up) => {
+    up.emit('update-available', { version: '1.0.1' });
+    return { downloadPromise: up.downloadUpdate() };
+  };
+  assert.equal((await c.check(false)).state.kind, 'downloaded');
+  c.setOptions(true, true);
+  u.quit();
+  assert.equal(u.installed, null);
   assert.equal(c.restartAndInstall(), true);
   assert.deepEqual(u.installed, { isSilent: true, isForceRunAfter: true });
 });

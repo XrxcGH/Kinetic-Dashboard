@@ -2,6 +2,14 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Write to code** and **Code Editor**: accented letters stay as they were in a file that is not saved as UTF-8. A save replaced each one with a question mark sign.
+- **Code & Deploy**: a download of the robot's code that fails leaves no half-filled folder, and a damaged copy is refused with the name of the damaged file.
+- **Install Kinetic into this project**: works in a project with `TeamCode/build.gradle.kts`. When the build file is missing or read-only, Kinetic says so before it copies anything.
+- **Updates**: quitting Kinetic no longer installs a downloaded update, so none starts between matches. An update installs only when you choose **Restart and update**; after **Later**, Kinetic asks again the next time it starts.
+- **Drive Tuning**: a sideways push without a measured forward push no longer records a strafe multiplier of 1. It says nothing until both are measured.
+
 ## 1.9.16
 
 - **Robot library**: a web page open on a laptop can no longer change or delete the autos on the robot, or switch Limelight pipelines. In a test, a page from the same network could. This needs the robot library from this version.

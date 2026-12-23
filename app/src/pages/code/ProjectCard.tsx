@@ -108,7 +108,8 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
               APK).
             </li>
             <li>
-              Adds one line, <code className="chip">apply from: '{LIB_GRADLE}'</code>, to <code className="chip">TeamCode/build.gradle</code>.
+              Adds one line, <code className="chip">apply from: '{LIB_GRADLE}'</code>, to <code className="chip">TeamCode/build.gradle</code> (or its Kotlin form
+              to <code className="chip">build.gradle.kts</code>).
             </li>
           </ol>
           <span className="hint">Android Studio keeps working with the project as before.</span>
