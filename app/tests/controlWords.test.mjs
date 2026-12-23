@@ -97,7 +97,7 @@ test('C7: the paused Auto tabs chip shows Resume, which follows the robot again 
   assert.match(tools, /autoRef\.current\?\.querySelector\('input'\)\?\.focus\(\);/, 'the focus moves to the switch, not to the page');
   const resume = slice(tsx, '  const resumeAutoTabs = () => {', '\n  };\n');
   assert.match(resume, /useLayout\.setState\(\{ autoSwitchPausedKey: null \}\);/);
-  assert.match(resume, /modeForOpMode\(r\.opModeState, r\.opModes\)/);
+  assert.match(resume, /autoTabMode\(r\)/);
   assert.match(resume, /selectTab\(target\.id, false\);/, 'an automatic pick, so it does not pause again');
   assert.doesNotMatch(resume, /setAutoSwitch/, 'the Auto tabs setting itself is not written');
   assert.match(tsx, /onResumeAuto=\{resumeAutoTabs\}/);

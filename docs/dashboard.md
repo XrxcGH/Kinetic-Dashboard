@@ -104,6 +104,8 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 
 An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
 
+If the connection drops while an OpMode runs, the current tab stays open, with its last values marked as old. After the reconnect, Kinetic changes tabs only if the robot now runs a different OpMode, or none.
+
 Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · Paused**). Click **Resume** beside it to turn switching back on at once: Kinetic opens the tab for the robot's state now. Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 
 ## Widgets

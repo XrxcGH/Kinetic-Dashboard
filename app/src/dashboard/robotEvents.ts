@@ -7,7 +7,7 @@
 //   - default cards for what the robot sends (widgetFactory.adaptLayoutToRobot), checked when its topics change.
 // startRobotEvents() is called once by App.
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
-import { robotNowMs, useRobot } from '../robot/store';
+import { robotNowMs, useRobot, type RobotStore } from '../robot/store';
 import { activeOpModeName } from '../robot/selectors';
 import { opModeKind } from '../robot/opMode';
 import { addRobotLogMarks } from '../robot/events';
@@ -89,12 +89,29 @@ export function opModeKey(state: OpModeStateMsg | null): string | null {
   return activeOpModeName(state);
 }
 
+/**
+ * True from a lost link until the robot reports its OpMode again, when an OpMode was in INIT or running at the last
+ * report (`lastKey`).  Null is "unknown" then, not "no OpMode", so Auto tabs stay on the tab with the last values.
+ */
+export function holdsTab(s: Pick<RobotStore, 'source' | 'opModeState'>, lastKey: string | null): boolean {
+  return s.source === 'live' && s.opModeState == null && lastKey != null;
+}
+
+/** The last OpMode the tabs followed (opModeKey); kept while the link is lost. */
+let lastKey: string | null = null;
+
+/** The tab mode the robot asks for now, or null to stay on the current tab (holdsTab). */
+export function autoTabMode(s: Pick<RobotStore, 'source' | 'opModeState' | 'opModes'>): TabMode | null {
+  return holdsTab(s, lastKey) ? null : modeForOpMode(s.opModeState, s.opModes);
+}
+
 function applyAutoSwitch(force: boolean) {
   const l = useLayout.getState();
   if (!l.autoSwitch || !l.loaded) return;
   const r = useRobot.getState();
   if (!force && l.autoSwitchPausedKey != null) return;
-  const mode = modeForOpMode(r.opModeState, r.opModes);
+  const mode = autoTabMode(r);
+  if (mode == null) return;
   const tab = l.layout.tabs.find((t) => t.mode === mode);
   if (tab && tab.id !== l.activeTabId) selectTab(tab.id, false);
 }
@@ -150,7 +167,7 @@ export function startRobotEvents() {
     if (p && Array.isArray(p.groups) && Array.isArray(p.names)) patterns = p;
   });
 
-  let lastKey = opModeKey(useRobot.getState().opModeState);
+  lastKey = opModeKey(useRobot.getState().opModeState);
   let lastOpModes = useRobot.getState().opModes;
   let lastLog: LogMsg | undefined = useRobot.getState().logs[useRobot.getState().logs.length - 1];
   // What the robot sends (topics, cameras, tunables): new mechanisms get their default cards (widgetFactory).
@@ -163,8 +180,8 @@ export function startRobotEvents() {
       scheduleLayoutAdaptation();
     }
 
-    // OpMode changes -> tab switching.
-    const key = opModeKey(s.opModeState);
+    // OpMode changes -> tab switching.  A lost link is not a change: the next report is compared with the last one.
+    const key = holdsTab(s, lastKey) ? lastKey : opModeKey(s.opModeState);
     if (key !== lastKey) {
       lastKey = key;
       lastOpModes = s.opModes;
@@ -217,5 +234,6 @@ function featureInputs(s: ReturnType<typeof useRobot.getState>): unknown[] {
 
 /** Key to pass to selectTab() for a manual tab pick (pauses auto switching while this OpMode runs). */
 export function currentOpModeKey(): string | null {
-  return opModeKey(useRobot.getState().opModeState);
+  const s = useRobot.getState();
+  return holdsTab(s, lastKey) ? lastKey : opModeKey(s.opModeState);
 }

@@ -5,7 +5,7 @@
 //   canvas     the purple tab strip (tabs, then the tools: Auto tabs, Lock, Saved, and the side-panel toggle) on top
 //              of the widget grid
 //   side panel Topics and Widgets tabs (hideable, resizable)
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
 import { widgetDef } from '../dashboard/registry';
 import {
@@ -55,7 +55,7 @@ import {
   widgetTopics,
 } from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
-import { modeForOpMode } from '../dashboard/robotEvents';
+import { autoTabMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
@@ -561,14 +561,14 @@ export default function DashboardPage() {
   useDashShortcuts(live);
 
   // ---------------------------------------------------------------------------------------- auto switch status
-  const opState = useRobot((s) => s.opModeState);
-  const opModes = useRobot((s) => s.opModes);
-  const wantMode = modeForOpMode(opState, opModes);
+  const wantMode = useRobot(autoTabMode);
   const autoTarget = tabs.find((t) => t.mode === wantMode);
   const autoTitle = !autoSwitch
     ? 'Off: tabs change only when you pick one.'
     : pausedKey
       ? 'Paused: you picked a tab by hand. Tabs follow the robot again with Resume, or when the next OpMode starts or stops.'
+      : wantMode == null
+        ? 'On: this tab stays open until the robot reports its OpMode again.'
       : autoTarget
         ? `On: the "${autoTarget.name}" tab opens for the current robot state.`
         : 'On: right-click a tab to choose when it opens (Autonomous, TeleOp, Testing, or Setup).';
@@ -581,7 +581,7 @@ export default function DashboardPage() {
     useLayout.setState({ autoSwitchPausedKey: null });
     const r = useRobot.getState();
     const l = useLayout.getState();
-    const target = l.layout.tabs.find((t) => t.mode === modeForOpMode(r.opModeState, r.opModes));
+    const target = l.layout.tabs.find((t) => t.mode === autoTabMode(r));
     if (target && target.id !== l.activeTabId) selectTab(target.id, false);
   };
 
@@ -602,7 +602,7 @@ export default function DashboardPage() {
       <span className="sr-only" role="status">
         {dirty ? 'Saving…' : 'Saved'}
       </span>
-      <div className="dash-body">
+      <div className="dash-body" style={panelShown ? ({ '--dash-panel-w': `${panelWidth}px` } as CSSProperties) : undefined}>
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
             toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
