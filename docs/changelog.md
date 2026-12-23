@@ -8,6 +8,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Model check**: a gain that is far off now changes the verdict and is named in the row, such as **kG looks off**. The row said **The model matches** while **Show why** named the gain.
 - **Tuning** tab: the **At speed** card names its mechanism, such as **Shooter: at speed**. On a robot with an arm and a shooter it shows the shooter, no longer the arm. An arm or a lift reads **At target**. Your saved tabs get this too, and a title or text you typed stays.
 - **Flywheel tuner**: it shows the unit your robot sends, such as rpm, as the **Mechanisms** card does. It always said ticks/s. Only the label changes: the numbers it shows and sends are the same.
+- **Drive** card: a new **Drive type** setting. With **Tank or swerve** it shows each wheel's value, without rollers, a direction, or a check. On **Automatic**, the card says that it reads four wheels as a mecanum drive. It no longer says that all wheels agree while the robot mixes motions, and it names the whole motion.
+- **Drive** and **Wheel vectors** cards: a tank robot with two motors named like `left_drive` and `right_drive` gets its left and right sides, also without `Kinetic.drive`. The **Drive** card asked for four motors.
 
 ## 1.9.17
 

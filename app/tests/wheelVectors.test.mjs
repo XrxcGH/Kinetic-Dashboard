@@ -119,6 +119,16 @@ test('no roles: the hardware monitor topics by motor name, published ones only',
   assert.deepEqual(f.measured, { fl: 'HW/leftFront/velocity' });
 });
 
+test('no roles and no corner motors: a left and right pair is a tank drive', () => {
+  const hwNames = ['HW/left_drive/power', 'HW/right_drive/power', 'HW/left_drive/velocity', 'HW/arm/power'];
+  const groups = new Map([['left_drive', ['power', 'velocity']], ['right_drive', ['power']], ['arm', ['power']]]);
+  const f = wheelVectorTopics(topics(hwNames.map((n) => [n, 'double'])), hwNames, groups);
+  assert.equal(f?.kind, 'tank');
+  assert.equal(f.via, 'monitor');
+  assert.deepEqual(f.commanded, { l: 'HW/left_drive/power', r: 'HW/right_drive/power' });
+  assert.deepEqual(f.measured, { l: 'HW/left_drive/velocity' });
+});
+
 test('nothing by role or by motor name: null', () => {
   assert.equal(wheelVectorTopics(topics([['Shooter/Velocity', 'double']])), null);
   assert.equal(wheelVectorTopics({}, ['HW/arm/power'], new Map([['arm', ['power']]])), null);
