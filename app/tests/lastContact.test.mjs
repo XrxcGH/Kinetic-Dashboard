@@ -67,7 +67,11 @@ before(async () => {
         export { useRobot, contact } from ${src('src/robot/store.ts')};
         export { isUnreachable, cantReachText, reachChecks, REACH_LIMIT_MS } from ${src('src/robot/reach.ts')};
         export { cardOldSince } from ${src('src/dashboard/staleCard.ts')};
-        export { toastTimeout } from ${src('src/components/toast.tsx')};`,
+        export { toastTimeout } from ${src('src/components/toast.tsx')};
+        export { NotConnected } from ${src('src/components/notConnected.tsx')};
+        export { createElement } from 'react';
+        export { createRoot } from 'react-dom/client';
+        export { flushSync } from 'react-dom';`,
       resolveDir: APP,
       loader: 'ts',
       sourcefile: 'contact.entry.ts',
@@ -221,6 +225,33 @@ test('reach: "can\'t reach" after 8 s of tries, not reset by the tries, gone at 
     mock.timers.tick(20000);
     assert.equal(M.isUnreachable(), false);
   } finally {
+    mock.timers.reset();
+  }
+});
+
+test('reach: the pages stop saying "Connecting" too, and say what to check', () => {
+  const { M, st } = fresh();
+  globalThis.HTMLIFrameElement ??= class {}; // React asks where the focus is
+  const box = new JSDOM('<div></div>').window.document.querySelector('div');
+  const root = M.createRoot(box);
+  const words = () => {
+    const el = box.cloneNode(true);
+    for (const g of el.querySelectorAll('.nc-ghost')) g.remove();
+    return el.textContent;
+  };
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    st().connect(HOST, 5810);
+    M.flushSync(() => root.render(M.createElement(M.NotConnected, { what: 'its OpModes', loader: false })));
+    assert.match(words(), /Connecting to the robot/);
+    M.flushSync(() => mock.timers.tick(M.REACH_LIMIT_MS));
+    assert.match(words(), /Can't reach the robot/);
+    assert.match(words(), /on the robot's Wi-Fi\. Kinetic keeps trying\./);
+    assert.doesNotMatch(words(), /Connecting/);
+    M.flushSync(() => st().disconnect());
+    assert.match(words(), /Not connected/);
+  } finally {
+    M.flushSync(() => root.unmount());
     mock.timers.reset();
   }
 });

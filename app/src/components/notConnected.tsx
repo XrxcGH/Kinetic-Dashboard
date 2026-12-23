@@ -13,13 +13,15 @@
 //   - connecting (a connection is being tried, or the reconnect loop runs; robot/connStatus.ts): "Connecting to the
 //     robot", with the full Kinetic loader in the icon tile (it shows after its 300 ms wait, in the same box, so
 //     nothing moves).  The words and the setup button keep the plain case's places (each of the two cases holds the
-//     other's words, hidden, so the box is the same height in both);
+//     other's words, hidden, so the box is the same height in both).  After a while with no answer (robot/reach.ts) the
+//     words say that Kinetic can't reach the robot and what to check, as on the connection bar;
 //   - not reachable: "Not connected", connect from the top bar, and the robot code needs the Kinetic library.
 // A robot that has the library (and connects) never sees the no-library case.
 import type { ReactNode } from 'react';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { isConnecting, useRobot } from '../robot/store';
 import { competitionWaysBack } from '../robot/competitionStatus';
+import { reachChecks, useUnreachable } from '../robot/reach';
 import { Icon, type IconName } from './icons';
 import { KineticLoader } from './brand/KineticMark';
 import { LINE_ICONS, LineIcon } from './LineIcon';
@@ -67,6 +69,9 @@ export function connectingHint(what: string): string {
   return `${PRODUCT} shows ${what} as soon as the robot answers.`;
 }
 
+/** The connecting case's title once the robot has not answered for a while. */
+export const UNREACHABLE_TITLE = "Can't reach the robot";
+
 /** The plain case's title. */
 export const NOT_CONNECTED_TITLE = 'Not connected';
 
@@ -79,6 +84,8 @@ export function notConnectedHint(what: string): string {
 export function useNotConnectedText(what: string): NotConnectedText {
   const competition = useCompetitionOffKind();
   const host = useRobot((s) => s.host);
+  const link = useRobot((s) => s.link);
+  const unreachable = useUnreachable();
   const noLibrary = useRobot((s) => s.noLibrary && s.status !== 'connected' && s.source !== 'replay') && !competition;
   const connecting = useRobot((s) => isConnecting(s.status) && s.source !== 'replay') && !competition && !noLibrary;
   if (competition === 'local')
@@ -99,6 +106,7 @@ export function useNotConnectedText(what: string): NotConnectedText {
       title: 'Competition mode is on',
       hint: `The robot turned ${PRODUCT} off for competition mode, so ${what} can't show here. ${competitionWaysBack(host)} Then press Connect.`,
     };
+  if (connecting && unreachable) return { noLibrary, competition, connecting, title: UNREACHABLE_TITLE, hint: `${reachChecks(host, link)} ${PRODUCT} keeps trying.` };
   if (connecting) return { noLibrary, competition, connecting, title: CONNECTING_TITLE, hint: connectingHint(what) };
   return noLibrary
     ? {
