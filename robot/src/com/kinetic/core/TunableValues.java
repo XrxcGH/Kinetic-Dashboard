@@ -21,6 +21,18 @@ final class TunableValues {
         }
     }
 
+    /** False while the field cannot be read: an object that holds it is null, or its OpenCV members cannot be read. */
+    static boolean readable(Tunables.Entry e) {
+        try {
+            Object h = e.holder();
+            if (h == null && !e.isStatic) return false;
+            Object v = e.field.get(h);
+            return v == null || deepCopy(v) != null;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     /**
      * Writes a parsed JSON value to the field, with the lock of {@link Tunables} held. Throws IllegalArgumentException
      * with a readable message.

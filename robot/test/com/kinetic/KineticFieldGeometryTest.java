@@ -277,6 +277,26 @@ public class KineticFieldGeometryTest {
     }
 
     @Test
+    public void targetPoseWithoutAFrameDropsTheFrameOfAnEarlierPose() {
+        Kinetic.setFieldFrame("pedro");
+        Kinetic.pose("LastCall", 1, 2, 0, -1, "ftc");
+        Kinetic.targetPose("LastCall", 1, 2, 0);
+        assertEquals("pedro", meta("Field/LastCall", "frame"));
+        Kinetic.setRobotSize(15, 16);
+        assertEquals("pedro", meta("Field/LastCall", "frame"));
+        // again, now that the target pose is known, and with the frames the other way around
+        Kinetic.pose("LastCall", 1, 2, 0, -1, "ftc");
+        Kinetic.targetPose("LastCall", 1, 2, 0);
+        assertEquals("pedro", meta("Field/LastCall", "frame"));
+        Kinetic.targetPose("LastCall", 1, 2, 0, "ftc");
+        Kinetic.pose("LastCall", 1, 2, 0);
+        Kinetic.targetPose("LastCall", 1, 2, 0, "ftc");
+        assertEquals("ftc", meta("Field/LastCall", "frame"));
+        Kinetic.setRobotSize(17, 18);
+        assertEquals("ftc", meta("Field/LastCall", "frame"));
+    }
+
+    @Test
     public void competitionModeTargetPoseDoesNothing() {
         Kinetic.competitionMode(true);
         Kinetic.targetPose(1, 2, 3);

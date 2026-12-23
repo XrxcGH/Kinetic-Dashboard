@@ -177,15 +177,15 @@ final class FieldMeta {
     /**
      * Records the frame of one "Field/&lt;name&gt;" topic (null = follow setFieldFrame), so setFieldFrame keeps it. For
      * library code that defines its own field topics (builders and adapters); the public frame overloads call it too.
+     * True when the record changed.
      */
-    static void topicFrame(String fullName, String frame) {
-        if (fullName == null) return;
+    static boolean topicFrame(String fullName, String frame) {
+        if (fullName == null) return false;
         String f = normFrame(frame);
-        if (f == null) {
-            if (!OWN_FRAMES.isEmpty()) OWN_FRAMES.remove(fullName);
-        } else if (!f.equals(OWN_FRAMES.get(fullName))) {
-            OWN_FRAMES.put(fullName, f);
-        }
+        if (f == null) return !OWN_FRAMES.isEmpty() && OWN_FRAMES.remove(fullName) != null;
+        if (f.equals(OWN_FRAMES.get(fullName))) return false;
+        OWN_FRAMES.put(fullName, f);
+        return true;
     }
 
     /** {@link #topicFrame} for "Field/&lt;name&gt;"; builds no name when there is nothing to record (the per-loop case). */

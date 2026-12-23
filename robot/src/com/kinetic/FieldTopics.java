@@ -42,7 +42,9 @@ final class FieldTopics {
                 if (p == null) p = np;
             }
             synchronized (p) {
-                if (p.frame(frame)) FieldMeta.topicFrame(p.name(), frame);
+                p.frame(frame);
+                // also when this pose's frame is the same: pose() may have named another one for the topic meanwhile
+                if (FieldMeta.topicFrame(p.name(), frame)) p.redefine();
                 p.send(xIn, yIn, headingRad, -1);
             }
         } catch (Throwable e) {

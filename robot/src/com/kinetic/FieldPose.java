@@ -54,6 +54,11 @@ final class FieldPose {
         return false;
     }
 
+    /** Defines the topic again at the next send: something else changed its frame. */
+    void redefine() {
+        dirty = true;
+    }
+
     /** Writes [x, y, h] (tags &lt; 0) or [x, y, h, tags]; no allocation when unchanged. */
     void send(double x, double y, double h, int tags) {
         TopicStore s = Kinetic.store();

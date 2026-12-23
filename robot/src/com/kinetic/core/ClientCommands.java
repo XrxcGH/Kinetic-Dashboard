@@ -2,7 +2,6 @@
 package com.kinetic.core;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -257,15 +256,7 @@ final class ClientCommands {
         if (!m.containsKey("layout")) throw new IllegalArgumentException("layoutPut needs a layout");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
         File f = new File(dir, KineticCore.LAYOUT_FILE);
-        File tmp = new File(dir, KineticCore.LAYOUT_FILE + ".tmp");
-        FileOutputStream fo = new FileOutputStream(tmp);
-        try {
-            fo.write(Json.write(m.get("layout")).getBytes(WsCodec.UTF8));
-        } finally {
-            fo.close();
-        }
-        if (f.exists() && !f.delete()) throw new IOException("Cannot replace " + f);
-        if (!tmp.renameTo(f)) throw new IOException("Cannot write " + f);
+        Io.writeSaved(f, Json.write(m.get("layout")));
         core.logInternal("info", "Dashboard layout saved on the robot");
     }
 
