@@ -1,4 +1,4 @@
-// Shot analytics (item 11 S28, PRACTICE-MATCH-SPEC T25): what the shot session measured, on the Shooter & Vision page.
+// Shot analytics: what the shot session measured, on the Shooter & Vision page.
 // Make rates overall, by distance, by battery band, by distance and battery together, by game piece (Queen Bee G6), and
 // by result word, plus cycle times from THE cycle detector (`detectCycles` in practice/value.ts, the same one the game
 // value card uses).  The math is practice/shotStats.ts; nothing here computes a rate.

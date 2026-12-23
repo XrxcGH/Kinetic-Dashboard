@@ -1,4 +1,4 @@
-/* 3D Field page, Components panel (item 8 plan S24; ComponentsPanel.tsx). Theme tokens only, so both modes and custom
+/* 3D Field page, Components panel (ComponentsPanel.tsx). Theme tokens only, so both modes and custom
    theme colors follow; long names and topics wrap (never clipped) in the 272 px side column and full width under the
    view. Values are words and numbers; color is never the only sign. */
 .cmp {

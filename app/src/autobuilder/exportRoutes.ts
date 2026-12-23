@@ -1,4 +1,4 @@
-// Auto Builder files as route sheets (CONTROLLERS-SPEC section 8.3 and 8.4, plan P14): a .kauto (or a .kpath on its own,
+// Auto Builder files as route sheets: a .kauto (or a .kpath on its own,
 // for "Include paths") becomes a RoutePlan with buildTimeline + routePlanFor, the same plan the robot publishes and the
 // editor draws, for either alliance.  The sources come from the open Auto Builder project (its store, unsaved edits
 // included: the Auto Builder menu) or from the project folder on disk (Settings > Project folder: the Autos & Field

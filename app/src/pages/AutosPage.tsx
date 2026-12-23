@@ -2,10 +2,10 @@
 // countdown of the season's AUTO period (lib/season.ts), the live pose and its distance from the start pose ("ends
 // within 1-2 in of its start"), and the telemetry lines with READY / REFUSED / PROBLEM highlighted, and the planned
 // route (topic kind 'route') step by step.
-// The Field card's Export PNG button saves a route sheet (CONTROLLERS-SPEC 8.1): the main part and "Save PNG…" export
+// The Field card's Export PNG button saves a route sheet: the main part and "Save PNG…" export
 // the route chosen in its options (the first route by default, as in the Planned route card), and "All routes…" saves
 // every live route and every auto of the project folder at once.
-// The Field card's Shot map button (item 11 S28) draws the shot session's shots where the robot stood: a filled circle
+// The Field card's Shot map button draws the shot session's shots where the robot stood: a filled circle
 // for makes, a cross for misses, and "made/shots" per square (pages/shooter/ShotAnalytics.tsx), with a key under the field.
 import { useCallback, useMemo, useState } from 'react';
 import { useRobot } from '../robot/store';

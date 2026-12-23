@@ -1,4 +1,4 @@
-// Drive Tuning result analysis (item 7 plan S11c; DRIVE-TUNING-SPEC §3.5, §3.6, §3.13): turns one test's testResult
+// Drive Tuning result analysis: turns one test's testResult
 // values and its sample rows into the values the student can accept, each with its units, the estimator that produced
 // it ("Road Runner's fit, written", "Pedro's estimator, written", "Kinetic's fit"), its confidence (R², spread over
 // trials), and a Kinetic check in words.  The robot only drives, guards, and streams; every fit happens here, through
@@ -10,16 +10,16 @@
 // Pedro Pathing 3 and 2.x their own (in/s, in/s², power per in; Pedro 2.x's zero-power accelerations are signed, so
 // negative).  `canon` carries the inch and volt values later tests reuse.
 //
-// Phase 2 (item 10 S46): Road Runner 1.0's FEEDBACK is a run through the team's drive (DriveFollowTests.TeamFeedback),
+// Phase 2: Road Runner 1.0's FEEDBACK is a run through the team's drive (DriveFollowTests.TeamFeedback),
 // whose result carries the gains in effect at the end; Pedro Pathing 2.x's PIDF_LOOP, PREDICTIVE_BRAKE, and CENTRIPETAL
-// (DriveLoopTests) report what they measured without a writable value until the 2.x library is checked (H3).
+// (DriveLoopTests) report what they measured without a writable value until the 2.x library is checked.
 //
-// Phase 3 (item 11 S43): OCTOQUAD (DriveSetupTests.OctoQuadPods) gives each OctoQuad pod's direction and ticks per inch
+// Phase 3: OCTOQUAD (DriveSetupTests.OctoQuadPods) gives each OctoQuad pod's direction and ticks per inch
 // from a push forward and a push to the left, through push.ts podPush as the pushes do.  Pedro Pathing 3's
-// OctoQuadConfig targets stay at phase 3 until a robot run checks them (held, 11 §6), so it reports without a writable
+// OctoQuadConfig targets stay at phase 3 until a robot run checks them (held), so it reports without a writable
 // value, as the Pedro 2.x kinds do.  Not yet hub-tested with an OctoQuad.
 //
-// Phase 3 (item 11 S44): FF_CHECK's turn variant (DriveFollowTests.FfCheck, params.variant "turn") regresses the turn's
+// Phase 3: FF_CHECK's turn variant (DriveFollowTests.FfCheck, params.variant "turn") regresses the turn's
 // residual volts on the reference wheel-surface angular acceleration for angular kA, and turns it with the linear kA
 // and the robot's mass into robot.moiLbIn2 (estimators.ts moiEstimate).  The Pedro Foresight α values come from the
 // team's tuner copy (estimators.ts resolveFollowerConstants), and HEADING_ID says α and ζ in words.  Not yet
@@ -109,7 +109,7 @@ export interface TestAnalysis {
 
 /**
  * A measured value beside the value Kinetic's motor catalog (or the SDK's pod data) gives for the selected hardware
- * (DRIVE-TUNING-SPEC §3.5 "Kinetic thresholds"; FTC backends design FB-L5, KR 19).
+ * (DRIVE-TUNING-SPEC §3.5 "Kinetic thresholds", KR 19).
  */
 export interface CatalogCheck {
   label: string;
@@ -261,7 +261,7 @@ export const PEDRO2_READ_ONLY_NOTE =
 
 /**
  * Along-track error through Road Runner's own drive: Road Runner follows a time-based reference that Kinetic cannot see,
- * so it measures only the offset from the path (d2-follow's spec gap, item 10 S46).
+ * so it measures only the offset from the path (d2-follow's spec gap).
  */
 export const ALONG_NOT_MEASURED = 'Along the path: not measured, because Road Runner follows a time-based target Kinetic cannot see.';
 
@@ -706,7 +706,7 @@ export const STANDSTILL_MIN_IN_S = 0.5;
 export const STANDSTILL_FRACTION = 0.02;
 
 /**
- * Ramp points where the robot was not moving yet (DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD): a forward speed at or below
+ * Ramp points where the robot was not moving yet: a forward speed at or below
  * max(0.5 in/s, 2% of the run's top speed), or not a number. Before the power passes kS the robot stands still at any
  * voltage up to kS, so those points sit on the voltage axis below the line and tilt the fit (kV about 6% high on the
  * simulator).
@@ -1056,7 +1056,7 @@ function rms(xs: readonly number[]): number {
 }
 
 /**
- * FF_CHECK turn variant (§3.5, §3.6 "Angular kA, MOI"): the residual volts V − kS·sgn(ω) − kV·(ω × lever), with V the
+ * FF_CHECK turn variant (§3.6 "Angular kA, MOI"): the residual volts V − kS·sgn(ω) − kV·(ω × lever), with V the
  * turn command times the battery, regressed through the origin on the reference wheel-surface angular acceleration
  * (α × lever), as the linear check fits kA.  The RMS angular velocity error is shown before (as run) and after (with the
  * fitted kA in place of the one applied, estimated as (kA fit − kA applied)·α / kV).  The MOI follows from the linear
@@ -1152,7 +1152,7 @@ function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     if (vf > 0) values.push({ key: 'maxAchievableForwardVelocity', label: 'Max forward velocity', value: vf, units: 'in/s', estimator: PEDRO });
     if (vl > 0) values.push({ key: 'maxAchievableStrafeVelocity', label: 'Max strafe velocity', value: vl, units: 'in/s', estimator: PEDRO });
   } else if (ctx.profile === 'pedro2') {
-    // Pedro Pathing 2.x MecanumConstants .xVelocity(v) and .yVelocity(v) (§3.11): the same last-10 estimator.
+    // Pedro Pathing 2.x MecanumConstants .xVelocity(v) and .yVelocity(v): the same last-10 estimator.
     if (vf > 0) values.push({ key: 'xVelocity', label: 'Forward top speed', value: vf, units: 'in/s', estimator: PEDRO });
     if (vl > 0) values.push({ key: 'yVelocity', label: 'Strafe top speed', value: vl, units: 'in/s', estimator: PEDRO });
     if (vf > 0 && !(vl > 0) && holonomicDrive(ctx.drive)) notes.push('Run it again forward, then left, for the strafe top speed.');
@@ -1194,7 +1194,7 @@ function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
 }
 
 /**
- * Pedro Pathing 2.x zero-power accelerations (§3.5 DECEL, §3.11): the mean finite-difference acceleration of each
+ * Pedro Pathing 2.x zero-power accelerations (§3.5 DECEL): the mean finite-difference acceleration of each
  * trial's coast along its travel, signed (estimators.ts DecelMode 'pedro2', so negative), averaged over the trials.
  * Each trial's coast is read from the samples (phase 1, robot-frame vx forward or vy left, times the trial's sign);
  * without samples, the speed lost over the coast time ((cutoff − 1 in/s) / coast time) stands in, negated.
@@ -1314,7 +1314,7 @@ function analyzeHeadingId(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const values: MeasuredValue[] = [];
   if (ctx.profile === 'pedro3') values.push({ key: 'headingFeedback.kP', label: 'Heading kP', value: r.headingKp, units: 'power per rad', estimator: PEDRO, r2: r.modelR2 });
   const notes = [`K ${fmtValue(r.K, 4)} rad/s per power, τ ${fmtValue(r.tau, 3)} s; Kinetic check: the fitted curve matches with R² ${fmtValue(r.modelR2, 4)}.`];
-  // α and ζ in words (§3.6), and on Pedro Pathing 3 the note when Kinetic could not identify the team's tuner copy.
+  // α and ζ in words, and on Pedro Pathing 3 the note when Kinetic could not identify the team's tuner copy.
   if (ctx.profile === 'pedro3') {
     notes.push(headingAlphaText(fc.headingAlpha, r.tau, fc.by === 'unmatched' ? undefined : fc.file?.replace(/\.java$/i, '')));
     if (fc.note) notes.push(fc.note);
@@ -1433,7 +1433,7 @@ function rrPassEndOffset(p: Record<string, unknown>): number {
 }
 
 /**
- * Road Runner 1.0 FEEDBACK through the team's own drive (DriveFollowTests.TeamFeedback, item 10 S46): per pass the end
+ * Road Runner 1.0 FEEDBACK through the team's own drive (DriveFollowTests.TeamFeedback): per pass the end
  * offset along the line, the peak and RMS cross-track and heading error, the overshoot, and the settle time; the
  * accepted values are the gains in effect at the end (`gains`, applied live, applies immediate), else the ones typed.
  * Road Runner's along-track error is not measured (ALONG_NOT_MEASURED).
@@ -1633,10 +1633,10 @@ const POD_AGREE = 0.05;
 /** Within this fraction of a goBILDA preset, the note names the pod type. */
 const PRESET_MATCH = 0.02;
 
-/** OCTOQUAD's values are shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held, 11 §6). */
+/** OCTOQUAD's values are shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held). */
 export const OCTOQUAD_READ_ONLY_NOTE =
   "Shown, not written: Kinetic has not checked these settings against Pedro Pathing's OctoQuadConfig on a robot yet. Set the pod directions and the ticks per unit in your code by hand.";
-/** The step's status until the held robot run (11 §6). */
+/** The step's status until the held robot run. */
 export const OCTOQUAD_NOT_HUB_TESTED = 'Not yet hub-tested with an OctoQuad.';
 /** The OctoQuad keeps the encoder directions it was last given; the test reads the counts through them. */
 export const OCTOQUAD_DIRECTION_NOTE =
@@ -1676,7 +1676,7 @@ function presetWords(tpi: number): string {
 }
 
 /**
- * OCTOQUAD (item 11 S43): the forward (x) pod and the strafe (y) pod, each with its direction and ticks per inch, over
+ * OCTOQUAD: the forward (x) pod and the strafe (y) pod, each with its direction and ticks per inch, over
  * the tape distance when one was typed, else the lane distance the robot used.  Read-only: Pedro's OctoQuadConfig
  * targets stay at phase 3 (no value to accept); `canon` keeps podDirection.x and podDirection.y (1 FORWARD, −1 REVERSE)
  * and ticksPerInch.x and ticksPerInch.y for later.

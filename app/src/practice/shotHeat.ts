@@ -1,5 +1,5 @@
 /**
- * Shot heat map (item 11 S27, PRACTICE-MATCH-SPEC T25): shots binned by where the robot stood, and the field ops that
+ * Shot heat map: shots binned by where the robot stood, and the field ops that
  * draw them on the Autos & Field view. Makes and misses are distinct shapes (a filled circle and a cross) and every cell
  * carries its count as text, so the map never relies on color alone.
  *

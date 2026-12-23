@@ -1,13 +1,13 @@
-// PathPlanner export converters (INTEROP-SPEC §6.7 and Q6, item 11 S6): the Kinetic robot block, a `.kpath`, and the
+// PathPlanner export converters: the Kinetic robot block, a `.kpath`, and the
 // keep-outs to PathPlanner's `settings.json`, a `.path`, and `navgrid.json`, each with a report of what was converted,
 // approximated, and dropped.  No `.auto` export (INTEROP Q6 default: it waits until someone asks).  Kept apart from
-// the importer (item 11 plan C4); it shares the importer's units, motor facts, and field mapping, so an export loads
+// the importer; it shares the importer's units, motor facts, and field mapping, so an export loads
 // back through pathplanner.ts within rounding.  Pure: no DOM, no I/O, no JSON import (the caller passes the motor
 // catalog, as motorCatalog.ts asks); erasable TypeScript only.
 //
 // driveMotorType: PathPlannerLib's settings loader throws on any name but its 8 (PATHPLANNER_MOTORS, read from its
 // released source), and an FTC robot never has one of those FRC motors.  The exporter takes the robot's FTC motor from
-// app/shared/motorCatalog.json: the starter template's drive motor id (Setup.DRIVE_MOTOR, FB-L5) when the caller
+// app/shared/motorCatalog.json: the starter template's drive motor id (Setup.DRIVE_MOTOR) when the caller
 // passes one the catalog has, else the closest free speed to robot.motor.rpm.  It takes that bare motor (free speed ×
 // gearbox ratio, stall torque ÷ gearbox ratio), and picks the PathPlanner motor closest in log free speed and log stall torque.
 // It then sets driveGearing so the free wheel speed matches Kinetic's, and driveCurrentLimit so the wheel's stall

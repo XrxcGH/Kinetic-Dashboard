@@ -1,4 +1,4 @@
-// "Export for SysId" (MECHANISM-TOOLS-SPEC §4.4.5; plan item 10 S25): one WPILOG file per Measure automatically run,
+// "Export for SysId": one WPILOG file per Measure automatically run,
 // written with lib/wpilog.ts, for WPILib's SysId app.  Pure module (no React, no store, no DOM), tested in node.
 //
 //   What goes in: every sample of the run's recordings (the quasistatic ramp each way and the dynamic steps, with the
@@ -18,16 +18,16 @@
 //     ends, so the three runs never overlap in one file.
 //   Name sets: 'advantagekit' (ships): the string entry /RealOutputs/SysIdTestState (AdvantageKit's verified
 //     SysIdTestState key, under the RealOutputs table as AdvantageKit logs outputs) and the doubles
-//     /RealOutputs/<mechanism>/Voltage, /Position, and /Velocity.  'wpilib' (UNVERIFIED, MECHANISM-TOOLS-SPEC Run D): the
+//     /RealOutputs/<mechanism>/Voltage, /Position, and /Velocity.  'wpilib' (UNVERIFIED): the
 //     string sysid-test-state-<mechanism> and the doubles voltage-<motor>-<mechanism>, position-<motor>-<mechanism>, and
 //     velocity-<motor>-<mechanism>.  The WPILib set stays behind the developer flag SYSID_WPILIB_NAMES_FLAG (off, never
-//     shown in the app) until a person loads both files in the real SysId app (plan item 10 S61 H2).
+//     shown in the app) until a person loads both files in the real SysId app.
 //   Metadata: each entry's is a JSON object {"source":"kinetic", "units"?} ("V", "m", "rad", "m/s", or "rad/s").
 import { WpilogWriter } from '../../lib/wpilog.ts';
 import type { MechanismType, MechanismUnits } from '../../mechanisms/types';
 import { unitsPerRadian, type CharPart, type PreparedRecording } from './preprocess.ts';
 
-/** The test-state strings SysId reads (§4.4.5). */
+/** The test-state strings SysId reads. */
 export const SYSID_STATES = ['quasistatic-forward', 'quasistatic-reverse', 'dynamic-forward', 'dynamic-reverse', 'none'] as const;
 export type SysIdState = (typeof SYSID_STATES)[number];
 

@@ -1,4 +1,4 @@
-// The Shooter header's OpModes menu (SOLO-TESTING-SPEC §4.8 Phase B): the pure rules.  The menu itself is OpModesMenu.tsx.
+// The Shooter header's OpModes menu: the pure rules.  The menu itself is OpModesMenu.tsx.
 //
 // Pure module (node tests import it): no imports.
 

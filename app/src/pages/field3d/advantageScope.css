@@ -1,4 +1,4 @@
-/* 3D Field page, AdvantageScope panel and its dialogs (item 8 plan S25; AdvantageScopeDialog.tsx). Theme tokens only,
+/* 3D Field page, AdvantageScope panel and its dialogs (AdvantageScopeDialog.tsx). Theme tokens only,
    so both modes and custom theme colors follow. The panel fits the 272 px side column (the buttons stack full width and
    their words wrap); in the dialogs every name, path, and message wraps, never clipped. States are an icon and words,
    never color alone. The spinner is the theme's (it stops under reduced motion). */

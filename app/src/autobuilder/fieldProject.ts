@@ -1,7 +1,7 @@
 // An Auto Builder project as the field layer sees it (field/projectInfo.ts): the robot size with bumpers and the
 // no-go areas in Pedro inches, plus the frame, bumpers, tracking offset, and mechanism points for the 3D field.  Pure
 // and node-tested (tests/autobuilder/fieldProject.test.mjs), so relative runtime imports keep their .ts extension and
-// the rest is import type.  The robot's expansion check (item 10 plan S55) comes from practice/legality.ts
+// the rest is import type.  The robot's expansion check comes from practice/legality.ts
 // envelopeCheck, the one R105 function, with the envelope read through model.ts robotEnvelope.
 import type { KMechanism, KProject } from '@shared/protocol';
 import type { FieldKeepOut, FieldMechanism, FieldProject, FieldProjectSource } from '../field/projectInfo.ts';
@@ -38,7 +38,7 @@ export function projectToField(project: KProject, source: FieldProjectSource, la
     keepOuts,
     defaultAlliance: project.defaultAlliance,
     fieldSizeIn: S,
-    // the robot configuration in more detail, for the 3D field (item 8 C11)
+    // the robot configuration in more detail, for the 3D field
     frameIn: { w: r.widthIn, l: r.lengthIn },
     bumperIn: bumper,
   };

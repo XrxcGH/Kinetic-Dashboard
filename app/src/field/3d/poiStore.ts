@@ -1,8 +1,8 @@
-// The points of interest (POIs) of the robot model on the 3D Field page (ROBOT3D-SPEC §2; item 8 plan S17): a zustand
+// The points of interest (POIs) of the robot model on the 3D Field page: a zustand
 // store with the POIs in shared/robot3d.ts's `Poi` and `PoiCamera` shapes (keys exactly as `robot3dToJson` writes
-// them), add, edit, delete, and undo, and `updatePoi(name, patch)` for the camera-pose helper (VISION V21) to call.
+// them), add, edit, delete, and undo, and `updatePoi(name, patch)` for the camera-pose helper to call.
 //
-// Persistence (amendments W14-g and W16-f): while a model is shown that the model store (modelStore.ts, item 8 S16)
+// Persistence (amendments W14-g and W16-f): while a model is shown that the model store (modelStore.ts)
 // holds, its POIs live in that model's sidecar (robot3d.json): they load from it and each change goes back into it, and
 // once the model is saved they are written into the saved robot3d.json. Until the model is first saved they are also
 // kept in localStorage, as every other model's are, so a reload loses nothing; a model's points from localStorage come
@@ -298,7 +298,7 @@ export function poiPatchProblems(poi: Poi, patch: PoiPatch, others: readonly Poi
 export const POI_UNDO_LIMIT = 100;
 
 /**
- * "Place on the model" (item 8 S18, amendment W17-e): the Points of interest panel turns it on and picks the point it
+ * "Place on the model" (amendment W17-e): the Points of interest panel turns it on and picks the point it
  * places; the 3D view (Field3dView.tsx, field/3d/picking.ts) then places and aims that point with the pointer and the
  * keys, through `edit` (a drag is one undo step: its edits share one `coalesce` key), and writes what it did in `note`.
  */
@@ -349,13 +349,13 @@ export interface PoiStoreState {
    * a row are one undo step (typing in one field).
    */
   edit(id: string, patch: PoiPatch, coalesce?: string): PoiEditResult;
-  /** Changes the POI with this name (or id), for the camera-pose helper (VISION V21). Same checks as `edit`. */
+  /** Changes the POI with this name (or id), for the camera-pose helper. Same checks as `edit`. */
   updatePoi(name: string, patch: PoiPatch): PoiEditResult;
   /** Deletes a POI; undo brings it back. */
   remove(id: string): boolean;
   /** Goes back one step; false when there is nothing to undo. */
   undo(): boolean;
-  /** "Place on the model" (8 S18): on or off, the point it places, snapping, and its status line. */
+  /** "Place on the model": on or off, the point it places, snapping, and its status line. */
   place: PoiPlaceState;
   /** Changes the place state (only the fields given). */
   setPlace(patch: Partial<PoiPlaceState>): void;

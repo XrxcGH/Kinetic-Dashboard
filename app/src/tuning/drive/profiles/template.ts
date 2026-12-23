@@ -1,4 +1,4 @@
-// Kinetic starter template profile (DRIVE-TUNING-SPEC D14; item 9 S16).  The template drives with the Kinetic follower,
+// Kinetic starter template profile.  The template drives with the Kinetic follower,
 // so it runs the Kinetic profile's tests, order, and analysis (targetMap.ts kineticFollower); its targets come from the
 // project's kinetic.template.json (lib/templateProject.ts), not from data here.  The template names its files and class
 // chains in full, so no anchors are needed.  Data and pure helpers only.

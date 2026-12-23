@@ -324,7 +324,7 @@ function ConnectionCard() {
   );
 }
 
-// Robot health (DIAGNOSTICS-SPEC §4.1, §4.5, §10 Q2, Q3): hub-only readings at 1 Hz while a Hubs card or Hub health
+// Robot health: hub-only readings at 1 Hz while a Hubs card or Hub health
 // widget is on screen, the current above which a motor is flagged (the Motor current marker and the app-side
 // over-current fault), and the current limit the Device Tester starts each session with (the tester's own field changes
 // it for that session only).  App settings diag.autoHubSampling, diag.motorWarnAmps, and diag.testerLimitAmps.

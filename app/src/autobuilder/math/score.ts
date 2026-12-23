@@ -1,4 +1,4 @@
-// The Auto Builder's AUTO estimate and its Rules rows (PRACTICE-MATCH-SPEC §4.11; item 10 plan S50).  Pure and
+// The Auto Builder's AUTO estimate and its Rules rows.  Pure and
 // test-importable: type-only imports from @shared and the store, runtime imports with the .ts suffix.  The UI (the
 // estimate chip, the held-count line, and the "Rules" group of the Issues panel) is S51; the envelope row is S55, which
 // adds it to `autoRuleRows` (amendment W16-j).
@@ -122,7 +122,7 @@ interface ZonePoly {
 }
 
 /**
- * A season zone as a Pedro polygon, from the pack's field preset (zones resolve from the pack, §4.4); null when the pack
+ * A season zone as a Pedro polygon, from the pack's field preset (zones resolve from the pack); null when the pack
  * names no preset or the preset has no such zone. The project is only read for its frame elsewhere.
  */
 function zoneFor(pack: SeasonPack | null, id: string, alliance: AllianceColor): ZonePoly | null {
@@ -450,7 +450,7 @@ function pctText(rate: number): string {
 }
 
 /**
- * LEAVE and AUTO PARK judged from one robot pose (PRACTICE-MATCH-SPEC §4.11 and §4.12): the pack's `leave` and `park`
+ * LEAVE and AUTO PARK judged from one robot pose: the pack's `leave` and `park`
  * achievements, from the footprint (bumpers included) against the `perimeter` and own `loading` zones of the pack's
  * field preset.  `pose` is in the project's frame and inches (as `poseAtTime` gives it); null when it is not known.  The
  * one judge: `autoEstimate` (the planned pose at min(auto length, AUTO)) and the Practice page's Sim match
@@ -479,7 +479,7 @@ export function poseAchievementParts(
   return parts;
 }
 
-/** The AUTO estimate of one auto for one alliance (PRACTICE-MATCH-SPEC §4.11). Null without a season pack. */
+/** The AUTO estimate of one auto for one alliance. Null without a season pack. */
 export function autoEstimate(input: AutoEstimateInput): AutoEstimate | null {
   const { pack, project, timeline: tl, alliance } = input;
   if (!pack) return null;
@@ -616,7 +616,7 @@ export function estimateText(e: AutoEstimate): string {
 
 // ------------------------------------------------------------------------------------------------ Rules rows
 
-/** What a Rules row checks. 'envelope' is S55's (the expansion box after the start, R105). */
+/** What a Rules row checks. 'envelope' is S55's (the expansion box after the start). */
 export type RuleRowKind = 'possession' | 'preload' | 'autoSide' | 'startPose' | 'startBox' | 'autoTime' | 'envelope';
 
 /** One row of the Issues panel's "Rules" group (S51 shows them; same focus targets as today's rows). */
@@ -645,7 +645,7 @@ function ruleId(pack: SeasonPack | null, kind: RuleCheck['kind'], fallback?: str
 }
 
 /**
- * The "Rules" rows of an auto (PRACTICE-MATCH-SPEC §4.11 lint rows): held count above the possession limit, a preload
+ * The "Rules" rows of an auto: held count above the possession limit, a preload
  * other than the pack's, crossing into the opponent's half during AUTO, the start pose (own half, touching the wall,
  * not in the own loading zone), the robot larger than the start box, the robot's expansion check (S55: one row per
  * practice/legality.ts envelopeCheck issue, ids "rules:envelope:<n>", fixed in Project settings > Extensions), and an
@@ -659,7 +659,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
   const allianceOf = (a: AllianceColor) => (a === project.defaultAlliance ? null : a);
 
   if (pack && drawn) {
-    // ---- possession (G407)
+    // ---- possession
     const walk = heldWalk(pack, project, drawn.timeline);
     if (walk.over && walk.limit) {
       const { held, timeS, event } = walk.over;
@@ -675,7 +675,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
       });
     }
 
-    // ---- preload (G304)
+    // ---- preload
     if (walk.startSource === 'robot' && walk.packPreload !== null && walk.start !== walk.packPreload) {
       const rule = ruleId(pack, 'preload', pack.staging?.preload.rule);
       const el = walk.preloadElement;
@@ -690,7 +690,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
       });
     }
 
-    // ---- crossing into the opponent's half during AUTO (G402)
+    // ---- crossing into the opponent's half during AUTO
     const sideRule = ruleId(pack, 'autoSide');
     if (sideRule) {
       for (const { alliance, timeline: tl } of input.timelines) {
@@ -723,7 +723,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
       }
     }
 
-    // ---- the start pose (G304)
+    // ---- the start pose
     const poseRule = ruleId(pack, 'startPose');
     if (poseRule) {
       for (const { alliance, timeline: tl } of input.timelines) {
@@ -749,7 +749,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
       }
     }
 
-    // ---- the start box (R102)
+    // ---- the start box
     const box = rulesWith(pack, 'startBox')[0];
     if (box && box.check.kind === 'startBox') {
       const r = project.robot;
@@ -771,7 +771,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
     }
   }
 
-  // ---- S55: the envelope rows (R105 after the start; PRACTICE-MATCH-SPEC §4.14).  practice/legality.ts envelopeCheck is
+  // ---- S55: the envelope rows (R105 after the start).  practice/legality.ts envelopeCheck is
   // the one R105 function: one row per issue it lists (a side or the height over the box, a reach only a software stop
   // limits, a reach it cannot read), each fixed in Project settings > Extensions (the Issues panel opens it there from
   // the "rules:envelope" id, so the focus moves nothing on the field).  No envelope (status 'none') adds nothing; a

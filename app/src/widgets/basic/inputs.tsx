@@ -98,7 +98,7 @@ const finiteNum = (n: unknown): n is number => typeof n === 'number' && Number.i
 const positive = (n: unknown): n is number => finiteNum(n) && n > 0;
 
 /**
- * The range of a number slider (DEFAULT-TABS-SPEC §6.11).  Each bound comes from the first source that has it: the
+ * The range of a number slider.  Each bound comes from the first source that has it: the
  * card's config, then the bound tunable (its declared @KineticTunable range only), then the topic's meta.min / max.
  * The step: the config's step, then its divisions, then the tunable's declared step (1 for a declared whole number),
  * then meta.step, else 1/100 of the range.  null when no source gives both bounds with max above min.
@@ -207,7 +207,7 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
   );
 }
 
-/** A number slider: the bound input's range from the config, the tunable, or the topic (§6.11), else "No range". */
+/** A number slider: the bound input's range from the config, the tunable, or the topic, else "No range". */
 function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
   const b = useBinding(config.binding);
   const openSettings = useOpenSettings();

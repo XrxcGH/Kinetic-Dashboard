@@ -1,4 +1,4 @@
-// Frame runs (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs" and V27; item 11 plan S32): a Vision tool dialog that runs a
+// Frame runs (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs" and V27): a Vision tool dialog that runs a
 // color threshold on saved frames, in TypeScript on the laptop (lib/visionColor.ts runFrame): the threshold (HSV with
 // hue 0 to 180, or YCrCb; red can use two ranges), the region of interest (cropped first, as the SDK does), opening and
 // closing with a 3 x 3 square, and the blob stats the SDK's color blob locator reports (contour area, density, box-fit

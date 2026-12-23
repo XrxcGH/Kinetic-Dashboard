@@ -1,4 +1,4 @@
-// The 3D view's labels (ROBOT3D-SPEC §3, the UI row "AA for all text; no clipping"; item 8 plan S14, C14). Every label
+// The 3D view's labels (the UI row "AA for all text; no clipping"). Every label
 // of the 3D field is a DOM element, never text drawn in WebGL: its anchor (a world point) is projected through the
 // camera to view pixels, `field/fieldView.ts`'s collision-aware `Placer` puts its chip at the best free spot near the
 // anchor (or drops it), and `readableInk` moves the thing's color toward the theme text color until it reads at 4.5:1

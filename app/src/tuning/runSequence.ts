@@ -1,4 +1,4 @@
-// A bounded sequence of runs from one click (SOLO-TESTING-SPEC §2.2, §3): Mechanisms' "Measure automatically" (a slow
+// A bounded sequence of runs from one click: Mechanisms' "Measure automatically" (a slow
 // ramp, then a quick step each way).  It starts run 1 through its card's startRef (the same path as a click), waits for
 // its end, and starts the next run only when the previous one ended DONE; any other end (STOPPED from any stop, the
 // heartbeat timeout, FAULT including a time cap, the watchdog, a refused start, a cancelled countdown) cancels the rest

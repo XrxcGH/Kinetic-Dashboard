@@ -1,4 +1,4 @@
-// Roving focus for the controller diagram's callouts and the compact list (CONTROLLERS-SPEC section 4.2): one Tab stop
+// Roving focus for the controller diagram's callouts and the compact list: one Tab stop
 // per set, the same keys as lib/a11y.ts rovingKeyDown (Left / Up = previous, Right / Down = next, wrapping; Home / End =
 // first / last), plus Enter and Space to open the editor.  rovingKeyDown only focuses role="radio" or role="tab"
 // children; these items are role="button" (SVG <g> callouts and list buttons), marked with data-roving-item, so this

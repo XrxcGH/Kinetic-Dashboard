@@ -1,4 +1,4 @@
-// The title bar's center text and the window title (TITLEBAR-SPEC section 3.4).  Pure: `node --test` loads it.
+// The title bar's center text and the window title.  Pure: `node --test` loads it.
 //   center          Kinetic │ <page> · <layout (Dashboard only)> · <robot>
 //   document.title  "<page>[ · <layout>] — Kinetic", never truncated and never with the robot (the taskbar and
 //                   Alt+Tab show it)

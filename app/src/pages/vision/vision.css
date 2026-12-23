@@ -150,7 +150,7 @@
   }
 }
 
-/* Tools card: at the top of the page, across the full width (SOLO-TESTING-SPEC §4.7) */
+/* Tools card: at the top of the page, across the full width */
 .vp-tools-top {
   display: flex;
   flex-direction: column;
@@ -176,7 +176,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Cameras, Detections, and Health cards (item 7c S17) */
+/* Cameras, Detections, and Health cards */
 .vp-col {
   display: flex;
   flex-direction: column;
@@ -303,7 +303,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Accuracy test dialog (item 7c S26; AccuracyTest.tsx) */
+/* Accuracy test dialog (AccuracyTest.tsx) */
 .vp-acc {
   display: flex;
   flex-direction: column;

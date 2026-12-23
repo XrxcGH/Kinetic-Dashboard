@@ -1,7 +1,7 @@
-// Test Day auto-checks (DIAGNOSTICS-SPEC §4.8): the check ids a checklist step names with an indented
+// Test Day auto-checks: the check ids a checklist step names with an indented
 // "<!-- kinetic-check: <id> -->" line (parse.ts), the snapshot of live data they read (CheckInput), and one evaluator
 // per id that suggests a verdict with a short reason and the evidence line Accept saves as a capture.  A suggestion
-// never marks a step by itself: the page shows it, and the team clicks Accept (G9).  Pure: the only runtime imports are
+// never marks a step by itself: the page shows it, and the team clicks Accept.  Pure: the only runtime imports are
 // .ts-suffixed pure modules, so node tests can load this file.  The snapshot is built elsewhere (from the robot store,
 // the season pack, the team identity setting, and robot/nameCheck.ts); every value in it may be missing, and a missing
 // value gives "unknown", never a guess.
@@ -77,7 +77,7 @@ export interface CheckInput {
   robot?: { name?: string; sdk?: string; rcApp?: string } | null;
   /** The teamIdentity setting (only the number is read). */
   team?: TeamIdentity | null;
-  /** The loaded season pack's minVersions (PRACTICE-MATCH-SPEC §4.1), when it has the key. */
+  /** The loaded season pack's minVersions, when it has the key. */
   minVersions?: MinVersions | null;
   /** The pack's source line (season.ts sourceLine), shown with a pack minimum. */
   minVersionsSource?: string | null;
@@ -302,7 +302,7 @@ function noFaults(input: CheckInput): CheckResult {
 }
 
 function robotCheck(input: CheckInput): CheckResult {
-  // the Hardware page's Robot check card (§4.11) keeps the session's last report; none ran yet: nothing to suggest
+  // the Hardware page's Robot check card keeps the session's last report; none ran yet: nothing to suggest
   return robotCheckSuggestion(input.robotCheck) ?? unknown('Not run this session');
 }
 

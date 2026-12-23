@@ -795,7 +795,7 @@
   box-shadow: inset 3px 0 var(--stop);
 }
 
-/* ================================================================ New robot project (item 9 S15): the Project card's
+/* ================================================================ New robot project: the Project card's
    Template tab and the New project dialog (NewProjectDialog.tsx).  One form, Advanced folded away, and the plan as a
    plain list under a hairline (no box inside the dialog's box). */
 .np-lead {
@@ -841,7 +841,7 @@
   width: 100%;
   min-width: 0;
 }
-/* The drivetrain's segmented control keeps its own width (FB-L7). */
+/* The drivetrain's segmented control keeps its own width. */
 .np-seg {
   display: flex;
   min-width: 0;

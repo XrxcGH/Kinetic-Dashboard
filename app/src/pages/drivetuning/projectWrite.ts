@@ -1,4 +1,4 @@
-// Writes Kinetic follower values to kinetic.project.json through the Auto Builder's project API (item 7 plan R5, S11d):
+// Writes Kinetic follower values to kinetic.project.json through the Auto Builder's project API:
 // the Auto Builder opens the project's folder (assets/kinetic) if it is not open there, the values are set as one
 // undoable project edit (robot values also get robot.provenance = "measured"), and the project is saved.  It refuses
 // while the Auto Builder has unsaved work, so Drive Tuning never saves someone's half-finished paths along with it.

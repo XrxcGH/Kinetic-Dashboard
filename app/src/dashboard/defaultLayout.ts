@@ -9,7 +9,7 @@
 // redrawn for the robot is decided by layoutRevAction() (layoutRev.ts): only the untouched current default, never a
 // layout the user changed or one an older generation drew.
 //
-// Item 7a A2b (MECHANISM-TOOLS-SPEC §4.6.1): when the robot has a second mechanism group, the Testing tab's graph area
+// Item 7a A2b: when the robot has a second mechanism group, the Testing tab's graph area
 // holds two graphs: "Target vs. actual" (the first group) on top, and that group's graph (the mechanismResponse
 // preset, graphPresets.ts) under it.  More groups get no graph on the tab (the Mechanisms page shows every group).  The
 // groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the layout is the same for
@@ -299,11 +299,11 @@ interface DefaultTab {
   specs: Spec[];
 }
 
-/** The At speed card's bind: the first mechanism group with an at-target topic (DEFAULT-TABS-SPEC §4.5). */
+/** The At speed card's bind: the first mechanism group with an at-target topic. */
 const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', role: 'atTarget', group: '$first' }];
 
 /**
- * The Testing tab's graph area with mechanism groups after the first (MECHANISM-TOOLS-SPEC §4.6.1): with none,
+ * The Testing tab's graph area with mechanism groups after the first: with none,
  * "Target vs. actual" fills it; with one or more, "Target vs. actual" takes its top half and the first of those groups
  * (sorted) its bottom half, as the mechanismResponse preset bound by role to the group (graphPresets.presetCard), so it
  * finds the group's setpoint, goal, measured, and applied volts on any robot.  The tab holds at most these two graphs
@@ -351,7 +351,7 @@ function slotSpecs(def: TabDef): Spec[] {
 /**
  * The tabs of the default layout, in 64 px units on the 24 x 13 design grid.  Setup, Autonomous, TeleOp, and Testing
  * are the fixed slot tabs (defaultTabDefs.ts): the same for every robot, since each card finds its data by role and
- * says what it needs when the robot does not send it.  Tuning is feature-driven (§4.5): with no features it is the PID
+ * says what it needs when the robot does not send it.  Tuning is feature-driven: with no features it is the PID
  * tuner, a graph, and telemetry; a flywheel, a shooter's at-speed topic, a Limelight, and a shot table add their cards.
  */
 function defaultTabs(f: FeatureSet): DefaultTab[] {

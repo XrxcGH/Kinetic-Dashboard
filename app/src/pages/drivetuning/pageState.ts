@@ -1,4 +1,4 @@
-// Drive Tuning page state (item 7 plan S11a; DRIVE-TUNING-SPEC §5.2, §5.8, §9): the four steps and when each can open,
+// Drive Tuning page state: the four steps and when each can open,
 // the robot gate (connection, competition mode, replay, a library with tuning tests, and the "Kinetic Drive Tuning"
 // OpMode in INIT or running), the §5.8 start gate for one test (battery, prerequisites, and the Space card), the
 // per-session acknowledgments (Space card per test, full power once), and the leave-the-page confirmation text.
@@ -23,7 +23,7 @@ export interface DriveStepDef {
   hint: string;
 }
 
-/** The page's steps, in order (DRIVE-TUNING-SPEC §5.2). */
+/** The page's steps, in order. */
 export const DRIVE_STEPS: readonly DriveStepDef[] = [
   { id: 'setup', label: 'Setup', hint: 'Pick the drive library, check the code, the hardware names, and the safety card.' },
   { id: 'run', label: 'Run tests', hint: 'Run the tests in order; each one says what it needs and how much space.' },
@@ -171,7 +171,7 @@ export const GATE_NOT_RUNNING_TITLE = 'No Drive Tuning OpMode is running';
 
 /**
  * Whether drive tests can reach the robot now, and if not, why and what to do, in words.  Competition mode comes first:
- * then Kinetic sends no test commands at all (R704, R904; API-DESIGN 8.6).  Ready only when the robot lists "drive" in
+ * then Kinetic sends no test commands at all (API-DESIGN 8.6).  Ready only when the robot lists "drive" in
  * hello.features.tuning (the "Kinetic Drive Tuning" OpMode in INIT or running, or the simulator's drive handler).
  */
 export function driveRobotGate(f: DriveRobotFacts): DriveGate {
@@ -292,7 +292,7 @@ export function batteryNote(volts: number | undefined): BatteryNote {
   return { level: 'ok', text: `Battery ${v} V: ${word('good')}.` };
 }
 
-// ------------------------------------------------------------------------------------------------ start gate (§5.8)
+// ------------------------------------------------------------------------------------------------ start gate
 
 export interface DriveStartFacts {
   gate: DriveGate;
@@ -313,7 +313,7 @@ export const START_NEEDS_SPACE = 'Read the space card for this test and confirm 
 export const START_NEEDS_FULL_POWER = 'This test runs at full power: confirm it once for this session first.';
 
 /**
- * Why a drive test cannot start, or null when it can (DRIVE-TUNING-SPEC §5.8): connected, the Drive Tuning OpMode in
+ * Why a drive test cannot start, or null when it can: connected, the Drive Tuning OpMode in
  * INIT or running, competition mode off, battery at least 12.0 V, the prerequisites done, and the Space card
  * acknowledged.  The robot enforces its own guards; this keeps the Start control honest.
  */

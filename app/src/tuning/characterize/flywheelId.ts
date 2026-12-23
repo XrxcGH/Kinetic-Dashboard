@@ -1,4 +1,4 @@
-// Flywheel first-order ID and coast-down (MECHANISM-TOOLS-SPEC §4.4.4; plan item 10 S24).  Pure module, tested in node.
+// Flywheel first-order ID and coast-down.  Pure module, tested in node.
 //   First-order ID from a STEP or MAX_SPEED run: the drive phase (aux1 = 1) of the testSamples table, speed in mechanism
 //     units per second, and the step's input = the mean applied volts less kS (the plant's steady speed is K per volt
 //     above kS).  firstOrder.ts finds K and τ (a log-linear fit over 10 to 80% of K, with its guards: at least two samples

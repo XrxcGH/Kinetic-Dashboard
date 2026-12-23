@@ -3,9 +3,9 @@
 // are found by ROLE in a mechanism group (Kinetic.mechanism / Kinetic.pidf): the flywheel tuner's automatic group is
 // the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand, or the robot's only
 // mechanism while nothing is chosen).
-// Add to tried sets (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
+// Add to tried sets (both tuners) keeps the gains with the step stats they gave,
 // so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
-// to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay (§4.6.3): the RMS speed error over
+// to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay: the RMS speed error over
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';

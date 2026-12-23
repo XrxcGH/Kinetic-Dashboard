@@ -1,4 +1,4 @@
-// "Controllers on this laptop" (CONTROLLERS-SPEC section 4.1 item 6, source This laptop only): every connected pad
+// "Controllers on this laptop" (source This laptop only): every connected pad
 // with its index, id, mapping, and detected family; "Show as gamepad 1" and "Show as gamepad 2"; and, for a pad
 // without the standard mapping, a raw view of every button and axis (updated per frame through refs, no React render).
 import { useId, useRef } from 'react';

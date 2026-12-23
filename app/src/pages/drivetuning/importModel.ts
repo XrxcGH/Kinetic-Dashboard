@@ -1,4 +1,4 @@
-// Road Runner import, the model (item 10 S42b; DRIVE-TUNING-SPEC §5.4): the state of the Import panel (which ramp kind
+// Road Runner import, the model: the state of the Import panel (which ramp kind
 // the student picked, the files fetched from the robot or opened, a failed fetch's sentence, the angular group choice,
 // and the scatter exclusions), the fits of each file through rrFits.ts (kS and kV carried from the forward ramp into
 // the lateral and dead-wheel angular fits, through rrImport.ts rrFeedforward and rrFeedInputs), the plots, and the
@@ -76,7 +76,7 @@ export const IMPORT_TEST: Record<RrTuningKind, DriveTestKind> = {
 
 /** The sentence a failed fetch, or a build without the fetch, shows above Open a file (rrTuning.ts FETCH_FALLBACK). */
 export const IMPORT_FETCH_FALLBACK = "Download the file from the robot's /tuning page and open it here.";
-/** Competition mode: nothing goes to the robot (R704, R904). */
+/** Competition mode: nothing goes to the robot. */
 export const IMPORT_COMPETITION = 'Competition mode is on, so Kinetic does not fetch from the robot. Open a file you downloaded instead.';
 /** The estimator named next to each imported value. */
 export const IMPORT_ESTIMATOR = "Road Runner's fit, from the imported file";

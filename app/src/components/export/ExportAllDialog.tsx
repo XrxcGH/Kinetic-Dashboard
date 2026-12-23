@@ -1,4 +1,4 @@
-// "Export all routes" (CONTROLLERS-SPEC section 8.4): a picker of every route this view can export (live route topics
+// "Export all routes": a picker of every route this view can export (live route topics
 // and the project's .kauto files merged by name, the .kauto winning and marked "Also live on the robot"; paths on their
 // own with "Include paths"), checked by default, with the alliance (Red, Blue, or Both = two images for an auto that
 // flips), an optional contact sheet (index.png, 3 per row), and the shared options.  Save draws one PNG per route and

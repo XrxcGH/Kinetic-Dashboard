@@ -1,4 +1,4 @@
-// Callout layout (CONTROLLERS-SPEC section 4.4), shared by the on-screen SVG and the PNG sheet.  Two label columns
+// Callout layout, shared by the on-screen SVG and the PNG sheet.  Two label columns
 // beside the controller body; each label is placed as close to its control's height as it can be without overlapping
 // another, and its leader runs label edge → a 12-unit horizontal stub → straight to the control's anchor.
 // Contract (tests/controllers/layout.test.mjs): no two boxes overlap (gap included), no leader crosses another leader

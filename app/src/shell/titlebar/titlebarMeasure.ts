@@ -1,4 +1,4 @@
-// The title bar's measured height, caption reserve, and overlay offset (TITLEBAR-SPEC sections 5 and 7), as a pure
+// The title bar's measured height, caption reserve, and overlay offset, as a pure
 // function so node tests can check it.  TitleBar.tsx reads navigator.windowControlsOverlay and writes the result on
 // :root as --titlebar-h, --titlebar-reserve-right, and --titlebar-offset.  The one import has its .ts suffix, so node
 // tests can load this file directly.

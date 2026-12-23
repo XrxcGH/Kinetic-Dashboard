@@ -1,4 +1,4 @@
-// The 3D Field page's further object types (ROBOT3D-SPEC §3b "Object list UX"; item 8 plan S27, QB-G2, QB-G44): the
+// The 3D Field page's further object types (ROBOT3D-SPEC §3b "Object list UX"): the
 // drawers of vision target lines, AprilTags from a tag-pose topic, game pieces, a floor heatmap, axes, and a 3D
 // trajectory, the pure readers they draw from, and small functions G47's automatic binding calls. The types themselves
 // (their ids, the data each expects, and the topic check) are in `objectTypes.ts` OBJECT_TYPE_LIST, so a saved list keeps
@@ -359,7 +359,7 @@ export interface PieceModel {
 
 const goodDiameter = (d: unknown): d is number => isNum(d) && d >= PIECE_DIAMETER_RANGE_IN.min && d <= PIECE_DIAMETER_RANGE_IN.max;
 
-/** The season element with an id, in any case (G47: `Field/Pieces/<elementId>` is case-insensitive), or null. */
+/** The season element with an id, in any case (`Field/Pieces/<elementId>` is case-insensitive), or null. */
 export function findElement(elements: readonly PieceElement[], id: string | null | undefined): PieceElement | null {
   if (!id) return null;
   const want = id.toLowerCase();
@@ -367,7 +367,7 @@ export function findElement(elements: readonly PieceElement[], id: string | null
 }
 
 /**
- * A piece object's model: its own `piece` (G47), else the Objects list's settings for it (while it reads the same
+ * A piece object's model: its own `piece`, else the Objects list's settings for it (while it reads the same
  * topic), else the element the topic names; the diameter the object's, else the element's, else the default.
  */
 export function resolvePieceModel(entry: Pick<PieceObjectEntry, 'id' | 'topic' | 'piece'>, ctx: ExtraObjectContext): PieceModel {

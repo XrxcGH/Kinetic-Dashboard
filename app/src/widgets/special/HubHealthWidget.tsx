@@ -1,9 +1,9 @@
-// Hub health (DIAGNOSTICS-SPEC §4.2, §4.10): one row per REV hub with its input voltage and verdict, current, 5 V rail,
+// Hub health: one row per REV hub with its input voltage and verdict, current, 5 V rail,
 // temperature, bulk read mode, firmware, and how it is connected (HubTable), and the Motor current bars
 // (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
 // input, current, temperature, state), a firmware note with the "Update with REV Hardware Client 2" hand-off when a hub
-// is below 1.8.2 or the hubs differ (DIAGNOSTICS-SPEC §4.9), and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
-// (components/diag/useHubSampling.ts); the widget's one control is Live hub readings, hub readings only (C8).
+// is below 1.8.2 or the hubs differ, and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
+// (components/diag/useHubSampling.ts); the widget's one control is Live hub readings, hub readings only.
 // Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
@@ -368,7 +368,7 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
 
 // ------------------------------------------------------------------------------------------------ motor current
 
-/** The highest monitor rate at which the robot still reads each motor's current (§3.2). */
+/** The highest monitor rate at which the robot still reads each motor's current. */
 const MOTOR_CURRENT_MAX_HZ = 5;
 
 /**

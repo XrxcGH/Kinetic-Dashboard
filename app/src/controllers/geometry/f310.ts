@@ -1,4 +1,4 @@
-// Logitech F310-style geometry (CONTROLLERS-SPEC section 3.2): D-pad high left, face buttons high right, and both sticks
+// Logitech F310-style geometry: D-pad high left, face buttons high right, and both sticks
 // low and centered, like a DualShock.  The Mode button has no SDK field, so it is decoration only.
 import type { FamilyGeom } from './shapes.ts';
 import { bumper, circle, dpad, dpadHub, faceButtons, guide, padBody, pill, stick, trigger } from './shapes.ts';

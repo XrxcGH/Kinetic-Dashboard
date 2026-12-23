@@ -1,4 +1,4 @@
-/* 3D Field page, Measure panel (item 8 plan S19; MeasurePanel.tsx). Theme tokens only, so both modes and custom theme
+/* 3D Field page, Measure panel (MeasurePanel.tsx). Theme tokens only, so both modes and custom theme
    colors follow. The table fits the 272 px side column: a header word never breaks, and every name, note, and value
    wraps (never clipped). The row drawn in the 3D view says so with its eye icon and its pressed state, not color alone. */
 .ms {

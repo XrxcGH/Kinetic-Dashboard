@@ -6,7 +6,7 @@
 //
 // This module holds the pure parts the Save step's path A card (pages/mechanisms/PathACard.tsx) shows and acts on: the
 // map as path A reads it (over lib/templateProject.ts, the one loader for every page that reads a template project), the
-// Devices step's names from the map's hardware roles (templateDevices, item 9 S17c), the section match, the wizard-value to template-member table, the unit conversions (exact factors only; anything else is
+// Devices step's names from the map's hardware roles (templateDevices), the section match, the wizard-value to template-member table, the unit conversions (exact factors only; anything else is
 // a "needs a manual edit" row), the writer's TargetEdits, the lines to paste, the missing-class plan (codegen.ts
 // generateTemplateClass), and the `output.pathA` state.  Pure and test-importable (node --test): no React, no IPC.
 import type { TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
@@ -38,7 +38,7 @@ export const SECTION_FOR_TYPE: Record<MechanismType, TemplateSection> = {
   servo: 'Claw',
 };
 
-/** A target-map entry as the template writes it (the in-app extras `mechanism`, `group`, and `poi`, TEMPLATE-SPEC C2). */
+/** A target-map entry as the template writes it (the in-app extras `mechanism`, `group`, and `poi`). */
 export type TemplateEntry = TemplateTarget;
 
 /** The starter template's map as path A uses it. */
@@ -125,7 +125,7 @@ export function matchSection(name: string, m: Pick<AnyKineticMechanism, 'type' |
   return { ok: true, match: { section, entries, constantsFile, files } };
 }
 
-// ------------------------------------------------------------------------------------------------ device names (S17c)
+// ------------------------------------------------------------------------------------------------ device names
 
 /**
  * The `hardware` roles (`<Section>.<device>`) the Devices step fills, in its order: the motors (the first one's encoder
@@ -150,7 +150,7 @@ export interface TemplateDevices {
 }
 
 /**
- * The device names the starter template's map gives a mechanism (item 9 S17c): its `hardware` roles
+ * The device names the starter template's map gives a mechanism: its `hardware` roles
  * `<Section>.<device>` (lib/templateProject.ts mechanismHardware), for a mechanism that matches a section the way path A
  * does (the section's name in any case, a type that fits it, not a wrist).  The patch only fills what is empty: no
  * motors yet (the map's motors, directions forward for the Check step to confirm), a motor with no name, no limit
@@ -601,7 +601,7 @@ export function pathAPreviewRows(plan: ValuePlan, edits: readonly TargetEdit[], 
     else if (status === 'manual' || status === 'reference') message = r?.manualText ? `Type it yourself: ${r.manualText}` : (r?.error ?? 'Type it yourself.');
     else if (status === 'stale') message = 'The file changed since the preview.';
     else if (status === 'ok' && e.id && isDerivedTicks(e.id) && Number(r?.current?.trim().replace(/[dDfF]$/, '')) === 0) {
-      // A ticks field at 0 means "derive" in the starter template (FB-L5): a measured value replaces the derived one.
+      // A ticks field at 0 means "derive" in the starter template: a measured value replaces the derived one.
       message = 'Your code derives this from the selected motor (0). Kinetic writes the measured value, which then wins.';
     }
     out.push({

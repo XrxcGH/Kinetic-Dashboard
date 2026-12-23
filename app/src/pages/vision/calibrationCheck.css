@@ -1,4 +1,4 @@
-/* Calibration check dialog (pages/vision/CalibrationCheck.tsx, item 11 S34).  It reuses the color tuner's groups, notes,
+/* Calibration check dialog (pages/vision/CalibrationCheck.tsx).  It reuses the color tuner's groups, notes,
    chips, and tables (colorTuner.css).  Here: the input (the file text and the typed boxes) beside the results (the
    checks, the values, and the SDK entry), stacked when narrow.  Text wraps instead of clipping; the entry wraps its long
    lines; every check shows an icon and words. */

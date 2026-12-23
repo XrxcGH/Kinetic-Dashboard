@@ -1,4 +1,4 @@
-/* Project settings > Extensions (robot.envelope; PRACTICE-MATCH-SPEC §4.14, item 10 plan S55).  Theme tokens only, so
+/* Project settings > Extensions (robot.envelope).  Theme tokens only, so
    both themes keep AA; states carry an icon and words, never color alone; long names and numbers wrap, never clip. */
 .ab-env {
   display: flex;

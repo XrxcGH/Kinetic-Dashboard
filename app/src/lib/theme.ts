@@ -94,8 +94,8 @@ export function registerTitleBarColors(getter: TitleBarColorsGetter | null) {
 
 /**
  * Tells the Electron main process the title bar's mode, overlay height (DIPs, from the UI scale), and the theme's
- * derived bar colors (THEME-SPEC 2.8; omitted for the default, when main uses TITLEBAR_COLORS), so the native window
- * buttons match the bar (TITLEBAR-SPEC section 5).  Called on every mode and theme change and by the title bar on mount
+ * derived bar colors (omitted for the default, when main uses TITLEBAR_COLORS), so the native window
+ * buttons match the bar.  Called on every mode and theme change and by the title bar on mount
  * and on every UI scale change.  Resolves (never rejects) after main applied it; does nothing in a plain browser.
  */
 export function syncTitleBarOverlay(): Promise<void> {

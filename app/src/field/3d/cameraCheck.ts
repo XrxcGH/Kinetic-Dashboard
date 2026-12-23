@@ -1,11 +1,11 @@
-// The Camera check of the 3D Field page (ROBOT3D-SPEC §2 "Camera check"; item 8 plan S20, C5): for a camera point of
+// The Camera check of the 3D Field page (ROBOT3D-SPEC §2 "Camera check"): for a camera point of
 // interest (a POI with `camera`: field of view and resolution, `@shared/robot3d.ts` PoiCamera) on the robot at its
 // pose, which AprilTags are in the camera's view, the tx and ty the camera should report for each (predicted), the tx
 // and ty the robot reports (measured), the difference, and a plain-words hint when a difference is large. When nothing
 // can be compared, the result says why in words (no camera point, no pose, no tag in view, no measured values, or
 // several tags in view and the measured angles fit none of them for sure).
 //
-// - One camera model (C5, VISION-TOOLS-SPEC §4.2): every angle comes from `field/cameraModel.ts` `predictTxTy` in the
+// - One camera model: every angle comes from `field/cameraModel.ts` `predictTxTy` in the
 //   'sim' convention (KineticSim's Limelight block), with the camera pose from `cameraPoseFromPose3` and the image from
 //   `intrinsicsFromCameraSpec`. Which convention a real Limelight matches is open (VISION V2(g)), so the panel says
 //   "Not yet checked against a real Limelight".
@@ -201,7 +201,7 @@ export interface PredictedTag {
   rangeIn: number;
 }
 
-/** The tags in the camera's view, nearest first, each with its predicted tx and ty (the 'sim' convention, C5). */
+/** The tags in the camera's view, nearest first, each with its predicted tx and ty (the 'sim' convention). */
 export function predictVisibleTags(camera: CameraModel, tags: readonly CheckTag[]): PredictedTag[] {
   const out: PredictedTag[] = [];
   const p = camera.pose;

@@ -6,7 +6,7 @@
 // dots, footprints, opaque boxes) and asks for its labels with a priority; the placer puts each label at the best free
 // spot near its anchor (or drops it), so tile letters, field text, robot labels, and route badges never collide.
 //
-// Colors are inputs (CONTROLLERS-SPEC 8.3): every helper takes a Palette (and drawOp a token reader for topic colors),
+// Colors are inputs: every helper takes a Palette (and drawOp a token reader for topic colors),
 // so the same code draws the screen (paletteFrom(cssVar, ...)) and an export (exportPalette(theme, accent)).  Nothing
 // here reads the document's styles; only speedColor (live trails and the Auto Builder) looks at the theme.
 import type { DashCanvasOp, FieldOp } from '@shared/protocol';
@@ -468,7 +468,7 @@ export function drawChipText(ctx: CanvasRenderingContext2D, text: string, box: B
   ctx.restore();
 }
 
-/** A label the placer placed, for the parity check (CONTROLLERS-SPEC 8.3): its box and, when drawn as a chip, its text. */
+/** A label the placer placed, for the parity check: its box and, when drawn as a chip, its text. */
 export interface PlacedBox {
   /** The audit name of the chip (drawChipText's src), else the label's group. */
   src: string;
@@ -1294,7 +1294,7 @@ export interface RobotStyle {
    */
   labelOptional?: boolean;
   /**
-   * A follower's target pose (role targetPose, INTEROP-SPEC §4.4): a long-dashed outline with no fill, a heavier dashed
+   * A follower's target pose (role targetPose): a long-dashed outline with no fill, a heavier dashed
    * front edge, and a cross at the center instead of the dot, so it reads as "where the robot should be" by its shape
    * and its "Target" legend entry, never by color alone (WCAG 1.4.1).
    */
@@ -1455,7 +1455,7 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
 }
 
 /**
- * A follower's target pose (role targetPose, INTEROP-SPEC §4.4) at (x, y, h) in pedro inches and radians: drawRobot's
+ * A follower's target pose (role targetPose) at (x, y, h) in pedro inches and radians: drawRobot's
  * `target` outline (long dashes, no fill, heavier dashed front edge, a cross at the center) with its label on a chip.
  */
 export function drawTargetPose(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, h: number, st: Omit<RobotStyle, 'target' | 'ghost' | 'dash'>) {
@@ -1513,7 +1513,7 @@ export function legendStackBox(
 }
 
 /**
- * The "Target" legend entry of the Field widget (target poses, INTEROP-SPEC §4.4): a one-row box styled like the route
+ * The "Target" legend entry of the Field widget (target poses): a one-row box styled like the route
  * legend (field/routeDraw.ts drawLegend: 11 px text, 18 px row, 7 px padding) with a small dashed robot outline in `ink`
  * and the word.  It is stacked on the route legend's box `main` (as wide as it) or, without one, put in the least
  * crowded field corner; registered in the placer; nothing is drawn (null) when it cannot fit.
@@ -1780,7 +1780,7 @@ function canvasInk(ctx: CanvasRenderingContext2D, color: string, alpha: number, 
 }
 
 /**
- * Draws an FTC Dashboard canvas (FieldOverlay.canvas, INTEROP-SPEC §6.3) on the view.  The ops go through the state
+ * Draws an FTC Dashboard canvas (FieldOverlay.canvas) on the view.  The ops go through the state
  * machine in canvasOps.ts (stroke, fill, width, alpha, and a transform whose parts replace each other; page-frame
  * mapping; stroke: false fills; splines at 32 samples); shapes are in the overlay's `frame`, page-frame shapes in the
  * FTC frame.  Lines and outlines hold 3:1 against the field (drawn opaque, their alpha folded into the color), fills keep

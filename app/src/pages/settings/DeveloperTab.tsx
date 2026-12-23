@@ -165,7 +165,7 @@ function DataFolderCard() {
 const DEVTOOLS_ICON = 'M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5zM7 9.5l3 2.5-3 2.5M12.5 15H17';
 
 /**
- * Open developer tools (TITLEBAR-SPEC section 12): Chromium's tools for Kinetic's own page, also in an installed build,
+ * Open developer tools: Chromium's tools for Kinetic's own page, also in an installed build,
  * which has no Ctrl+Shift+I because the default menu is gone.  The same button closes them again.
  */
 function DevToolsCard() {

@@ -1,4 +1,4 @@
-// WPILib struct values in WPILOG files (INTEROP-SPEC §6.6; G47 simple 3D playback; the decode half of R37 S11a): the
+// WPILib struct values in WPILOG files (G47 simple 3D playback; the decode half of R37 S11a): the
 // fixed-layout decoders for the WPILib geometry types, and the check of a file's `.schema/struct:<Name>` entries
 // against those layouts. Written from WPILib's published struct schemas only (no code from WPILib or AdvantageScope).
 //

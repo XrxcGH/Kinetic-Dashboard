@@ -1,4 +1,4 @@
-// The Mechanisms wizard's Save step (MECHANISM-TOOLS-SPEC §4.2, §4.2.5, §4.10; item 7a plan A4b).  It works from the
+// The Mechanisms wizard's Save step.  It works from the
 // mechanism's stored setup, so it reads honestly before Tune exists (gains may still be the defaults).
 //
 // - First save: path B, one new `<Name>Mechanism.java` in a folder the student picks (default
@@ -11,7 +11,7 @@
 // - Before an applied gain is written, it is read back from the robot (testRead); a value that changed there is shown
 //   with Kinetic's and the student picks.  output.lastWritten is kept in kinetic.project.json through the Auto Builder's
 //   project file (the page's saveProject), never a second writer.
-// - Path A (item 11 S56): when the project folder holds the starter template's map and the mechanism matches one of its
+// - Path A: when the project folder holds the starter template's map and the mechanism matches one of its
 //   sections, a "Starter template" choice writes the values into RobotConstants.Mechanisms.<Section> in place
 //   (PathACard.tsx, mechanisms/templateWriter.ts).  No map, a map Kinetic cannot read, or no matching section: path B
 //   and path C exactly as before, with one line saying why.
@@ -1447,7 +1447,7 @@ function nextFtcOverride(): boolean {
 }
 
 /**
- * Path C (MECHANISM-TOOLS-SPEC §4.2.3, T34): the mechanism's values in the form the team's own code uses.  A library
+ * Path C: the mechanism's values in the form the team's own code uses.  A library
  * and form picker, the units each form expects, the conversions (ArmFeedforward in radians, the Motor coefficients
  * through the MotorEx's max ticks/s), a sample line with a copy button, and a write into the team's file through the
  * shared writer (codegen.ts pathCTargetEdits): a preview first, the read-back from the robot, a backup copy, and a
@@ -1963,7 +1963,7 @@ function PathCCard({
   );
 }
 
-// ------------------------------------------------------------------------------------------------ after saving (§4.10)
+// ------------------------------------------------------------------------------------------------ after saving
 
 function AfterSave({
   name,

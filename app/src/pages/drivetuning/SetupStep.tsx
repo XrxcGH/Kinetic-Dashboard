@@ -1,10 +1,10 @@
-// Drive Tuning, step 1: Setup (item 7 plan S11b; DRIVE-TUNING-SPEC §5.1, §5.2).  Kinetic reads the project folder from
+// Drive Tuning, step 1: Setup.  Kinetic reads the project folder from
 // Code & Deploy, detects the drive library with its evidence, and shows what the team's code holds for each value it can
 // tune (file and line).  The student checks the drive, the localizer, the hardware names (against the robot's
 // configuration), the hub firmware, and the IMU orientation, then reads the safety card.  Works without a project folder
 // (a plain browser, or a team that only measures): the library is then picked by hand.
 //
-// One screen (SOLO-TESTING-SPEC §4.3): the detected library is picked already (one line per library, the evidence under
+// One screen: the detected library is picked already (one line per library, the evidence under
 // More), "How much clear floor ahead?" sets the lane distance of every test once (setupModel.ts laneDistanceFor), only
 // the names that need a fix show (the full list and the four Direction dropdowns sit under More, since the Directions
 // test finds them), and "Next: Run tests" stays at the bottom of the view.  With a detected project that is at most five
@@ -94,7 +94,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   // The full name list is open under More: the names that need a fix are then edited there, not twice.
   const [namesOpen, setNamesOpen] = useState(false);
   const formId = useId();
-  // A starter template whose Localizer.TYPE is `auto` (FB-L5): the robot's configuration decides, so say what was used.
+  // A starter template whose Localizer.TYPE is `auto`: the robot's configuration decides, so say what was used.
   const published = useSetupResolution(project?.dir);
   const reported = published?.[TEMPLATE_SELECTORS.localizer];
   const autoNote =
@@ -652,7 +652,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   );
 }
 
-/** What each library's Apply writes (shown under More; DRIVE-TUNING-SPEC §5.1). */
+/** What each library's Apply writes (shown under More). */
 const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = {
   pedro3: 'Writes your Constants (Foresight, drivetrain, and localizer configs).',
   pedro2: 'Shows the builder calls for your Constants (follower, drivetrain, and localizer); loop gains stay read-only for now.',

@@ -1,4 +1,4 @@
-// Theme colors for exported images (THEME-SPEC section 2.9): the export themes (Dark, Light, Print), the token table of
+// Theme colors for exported images: the export themes (Dark, Light, Print), the token table of
 // an export theme for a theme's colors (exportThemeTokens, read by lib/exportPalette.ts), and the three export-only
 // accent tokens (exportAccent).  Pure: the runtime imports are the shared color math, the theme engine, the theme
 // model, and the export tables, so `node --test` loads it (tests/export-contrast.test.mjs and the sheet tests).

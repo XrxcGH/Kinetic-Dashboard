@@ -1,4 +1,4 @@
-// The shared start and stop model for tests and tunes run by one person (SOLO-TESTING-SPEC §2 and §3, "attended start").
+// The shared start and stop model for tests and tunes run by one person ("attended start").
 // Every test has exactly one start kind; the user never picks one:
 //   read   nothing moves (the robot may still call it powered): one click, no countdown, a latched run
 //   hand   the robot is unpowered and the person moves it: one click, no countdown, not latched
@@ -66,7 +66,7 @@ export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
 
 /**
  * The legend to show: it names gamepad X only when X really stops the run (`pad`), and "X or B" when the robot reads B
- * as a stop too (`b`: the robot's solo rules, SOLO-TESTING-SPEC §2.7 graft 9 and §5 Phase C).
+ * as a stop too (`b`: the robot's solo rules).
  */
 export function legendText(kind: LegendKind, pad: boolean, b = false): string {
   if (!pad) return LEGENDS_NO_PAD[kind];
@@ -104,7 +104,7 @@ export function usesHoldPath(kind: StartKind, requireHold: boolean): boolean {
   return kind === 'hold' || (requireHold && isPoweredKind(kind));
 }
 
-/** Countdown before the robot gets testStart (§2.2): read, hand, and hold 0; stand 3, 5, or 10; walk 5 to 15 (3 from the gamepad). */
+/** Countdown before the robot gets testStart: read, hand, and hold 0; stand 3, 5, or 10; walk 5 to 15 (3 from the gamepad). */
 export function countdownSeconds(kind: StartKind, source: StartSource, s: Pick<RunSettings, 'standBackS' | 'walkUpS'>): number {
   if (kind === 'stand') return Math.max(3, finiteOr(s.standBackS, 3));
   if (kind === 'walk') return source === 'gamepad' ? 3 : Math.min(15, Math.max(5, finiteOr(s.walkUpS, 10)));
@@ -132,7 +132,7 @@ export function isEscKey(key: string): boolean {
 }
 
 /**
- * Whether a key stops the run that shows (§2.4): during a powered run any non-modifier key, Space included; during a hand
+ * Whether a key stops the run that shows: during a powered run any non-modifier key, Space included; during a hand
  * run or a band-view (live edit) run only Esc.  The run view never calls preventDefault on Space.
  */
 export function isRunStopKey(
@@ -156,7 +156,7 @@ const ACK_LABELS: Record<Exclude<Ack, null>, string> = {
 
 /**
  * The Start button's label: the pending acknowledgment's words, else the card's own label, else Start (Hold to run on
- * the hold path).  The card's label is shown as given (the page owns its words, §6), except that a label written for
+ * the hold path).  The card's label is shown as given (the page owns its words), except that a label written for
  * the hold path never says "Hold" on a one-click button: the generic "Hold to run" reads "Start", and "Hold to ramp"
  * reads "Ramp".
  */
@@ -186,7 +186,7 @@ export function ackRefusal(ack: Exclude<Ack, null>): string {
 /** CHECKS entries that only read the robot (MechanismTests runMode and countedVsFed): a spec of only these is Read. */
 export const READ_KIND_CHECKS: ReadonlySet<string> = new Set(['runMode', 'countedVsFed']);
 
-/** A CHECKS spec whose every check only reads (§2.2); any other CHECKS list, or any other test, is not Read. */
+/** A CHECKS spec whose every check only reads; any other CHECKS list, or any other test, is not Read. */
 export function isReadKindSpec(spec: { test: string; params?: unknown }): boolean {
   if (spec.test !== 'CHECKS') return false;
   const p = spec.params;
@@ -246,7 +246,7 @@ export function runStateAnnounce(state: RunViewState): string {
 }
 
 /**
- * The robot's phase text in plain words for the run view (§2.8): "waiting for a push" gives "Push the robot now" and the
+ * The robot's phase text in plain words for the run view: "waiting for a push" gives "Push the robot now" and the
  * push view; "hold still" gives "Hold still".  Anything else keeps the robot's own sentence, starting with a capital
  * ("ramping forward" reads "Ramping forward").
  */

@@ -1,4 +1,4 @@
-// The one-line verdict that opens a Run tests result (SOLO-TESTING-SPEC §4.1.5): "Good: 3 trials agree within 2%." or
+// The one-line verdict that opens a Run tests result: "Good: 3 trials agree within 2%." or
 // "Check it: the trials differ by 9%. Run it again."  The numbers behind it (R², spread, n, the estimator, the scatter)
 // sit under Details.  A flagged result is never accepted by itself (soloPlan.ts autoAccepts); the person reads it and
 // presses "Accept anyway" or runs the test again.

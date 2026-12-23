@@ -1,4 +1,4 @@
-// Road Runner 1.0 target map (DRIVE-TUNING-SPEC §3.8; directions §3.3; setup §3.2).
+// Road Runner 1.0 target map (directions §3.3; setup §3.2).
 // MecanumDrive and TankDrive are @Config classes with a nested non-static Params class and `public static Params PARAMS`;
 // Params fields are instance fields with initializers, reached at run time as <Drive>.PARAMS.<field>.  Every localizer
 // class has its own PARAMS with overlapping names, so ids carry the class ("PinpointLocalizer.parYTicks").
@@ -7,8 +7,8 @@
 // reads the team's names from source.  Tank motor directions are a manual edit with the exact line (the tank
 // quickstart sets them on motor lists).
 // The path gains (six for mecanum, four for tank) are measured by FEEDBACK, a Kinetic run through the team's own drive
-// (item 10 S46; DriveFollowTests.TeamFeedback writes them live on <Drive>.PARAMS, applies "immediate", §3.8).
-// Data only (item 7 plan R5): no I/O, no writer calls.
+// (DriveFollowTests.TeamFeedback writes them live on <Drive>.PARAMS, applies "immediate").
+// Data only: no I/O, no writer calls.
 import type { DriveKind, DriveTarget, TargetMap } from '../targetMap.ts';
 
 const HUB_FACES = ['UP', 'DOWN', 'FORWARD', 'BACKWARD', 'LEFT', 'RIGHT'];
@@ -297,7 +297,7 @@ export const rr1Targets: DriveTarget[] = [
     }),
   ),
 
-  // Directions (§3.3): source only.
+  // Directions: source only.
   ...MOTORS.map(([m, k]) =>
     directionStatement(`MecanumDrive.${m}.direction`, ['{MecanumDrive}'], m, `direction.${k}`, {
       label: `${m} motor direction`,
@@ -343,7 +343,7 @@ export const rr1Targets: DriveTarget[] = [
     when: { localizer: ['pinpoint' as const] },
   })),
 
-  // Setup (§3.2): source only.
+  // Setup: source only.
   ...(
     [
       ['MecanumDrive', 'mecanum'],
@@ -383,7 +383,7 @@ export const rr1Map: TargetMap = { profile: 'rr1', targets: rr1Targets };
 
 /**
  * Wheel-position targets and their Road Runner defaults per localizer: FEEDBACK is refused while every one of them is
- * still at its default (RR's own check, which skips Pinpoint; Kinetic checks Pinpoint too, DRIVE-TUNING-SPEC §3.5).
+ * still at its default (RR's own check, which skips Pinpoint; Kinetic checks Pinpoint too).
  */
 export const RR_WHEEL_POSITION_DEFAULTS: Partial<Record<'deadWheels2' | 'deadWheels3' | 'pinpoint', Record<string, number>>> = {
   deadWheels2: { 'TwoDeadWheelLocalizer.parYTicks': 0, 'TwoDeadWheelLocalizer.perpXTicks': 0 },

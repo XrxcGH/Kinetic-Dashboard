@@ -39,7 +39,7 @@
 }
 
 /* ---------------------------------------------------------------- menu bar (shell/MenuBar's "dashboard" variant)
-   No page uses the variant since the Dashboard's menus moved to the title bar (item 4 S7); the rules stay while
+   No page uses the variant since the Dashboard's menus moved to the title bar; the rules stay while
    shell/MenuBar.tsx still renders these classes for it. */
 .dash-menus {
   display: flex;
@@ -84,7 +84,7 @@
   transform: rotate(180deg);
 }
 
-/* ---------------------------------------------------------------- tab-strip tools (TITLEBAR-SPEC 4.3)
+/* ---------------------------------------------------------------- tab-strip tools
    They sit ON the purple strip, so they use the --tabstrip-tool-* tokens (brand.css), which follow a team-derived
    strip: text and icons -text; borders and the off switch -line; hover -hover; on / pressed -on with -on-thumb or
    -on-text; the paused icon -warn (never the only cue).  The focus ring is the tabs' own: strip gap, then

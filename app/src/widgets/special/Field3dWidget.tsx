@@ -1,4 +1,4 @@
-// The 3D Field card (ROBOT3D-SPEC §3, "optional dashboard widget"; item 8 plan S30): the 3D Field page's view in a
+// The 3D Field card ("optional dashboard widget"): the 3D Field page's view in a
 // dashboard card, with a camera view menu and a compact layer menu.
 //
 // - The same view as the page: the page's scene (`pages/field3d/Field3dView.tsx` Field3dScene), so the field, the robot

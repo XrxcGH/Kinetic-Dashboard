@@ -1,4 +1,4 @@
-// The starter template's hardware selection in the app (FTC backends design FB-L5; TEMPLATE-SPEC "Amendment FB-L6").
+// The starter template's hardware selection in the app (TEMPLATE-SPEC "Amendment FB-L6").
 // The template picks each backend with one selector (Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, Localizer.TYPE, ...), a
 // selector may be `auto` (the robot's configuration decides), and 7 ticks fields ship as 0, which means "derive" (from
 // the selected motor or pod and the typed geometry).  The robot publishes what it resolved as `Setup/<target id>`
@@ -14,7 +14,7 @@ import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 import { GOBILDA_POD_TICKS_PER_IN } from '../tuning/drive/push.ts';
 import { sourceFieldValue, type TemplateProject } from './templateProject.ts';
 
-/** The topic group the robot publishes its resolved selection under: `Setup/<target id>` (TEMPLATE-SPEC FB-L6). */
+/** The topic group the robot publishes its resolved selection under: `Setup/<target id>`. */
 export const SETUP_TOPIC_PREFIX = 'Setup/';
 
 /** The template's selectors by role (target ids). */

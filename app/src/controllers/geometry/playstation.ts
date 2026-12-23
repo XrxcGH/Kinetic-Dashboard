@@ -1,4 +1,4 @@
-// PlayStation-style geometry (CONTROLLERS-SPEC section 3.2): symmetric sticks low in the middle, D-pad high left, face
+// PlayStation-style geometry: symmetric sticks low in the middle, D-pad high left, face
 // buttons high right drawn as plain shapes (cross, circle, square, triangle; no brand colors), and the touchpad.  Used by
 // DualShock 4, DualSense, and PS4-compatible pads.
 import type { FamilyGeom } from './shapes.ts';

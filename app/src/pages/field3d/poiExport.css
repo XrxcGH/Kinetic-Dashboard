@@ -1,4 +1,4 @@
-/* 3D Field page, Export points section and its dialogs (item 8 plan S22; PoiExportDialog.tsx). Theme tokens only, so
+/* 3D Field page, Export points section and its dialogs (PoiExportDialog.tsx). Theme tokens only, so
    both modes and custom theme colors follow. The section fits the 272 px side column (the buttons stack full width and
    their words wrap); in the dialogs every name, path, and value wraps, never clipped, and the code preview wraps its
    long lines and scrolls only when taller than the dialog allows. States are an icon and words, never color alone. */

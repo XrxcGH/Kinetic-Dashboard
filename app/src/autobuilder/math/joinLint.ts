@@ -1,9 +1,9 @@
-// Join lint and the curvature strip's data (R23; K12-07, trimmed: no raw jerk plot).  Pure and test-importable.
+// Join lint and the curvature strip's data (trimmed: no raw jerk plot).  Pure and test-importable.
 //
 // At a smooth interior waypoint (the tangent does not break there, so the robot drives through without stopping) the
 // curvature on both sides should match, or the sideways acceleration v²·κ jumps at once as the robot passes it.  A
 // jump the robot feels (at least JOIN_JUMP_FRACTION of the sideways limit there, and at least JOIN_JUMP_MIN_IN) is a
-// lint row.  "Smooth join" changes ONE handle length of that waypoint so both curvatures match (G2): the handle keeps
+// lint row.  "Smooth join" changes ONE handle length of that waypoint so both curvatures match: the handle keeps
 // its direction, so the path stays G1.  That change also moves the curvature at the far end of the same segment; this
 // is accepted (a full C2 rule would ripple through every handle of the path).
 //

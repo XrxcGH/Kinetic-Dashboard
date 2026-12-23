@@ -1,12 +1,12 @@
 // The Recordings tab: the recorder, the list of recordings, and the recording viewer. "Open file…" opens a Kinetic
-// recording (.jsonl) or a WPILOG file (.wpilog, item 10 S16), which is read into an in-memory recording.
-// The 3D Field page (G47) opens files through the same helpers (pickRecordingFile, parseRecordingFile) and replays
+// recording (.jsonl) or a WPILOG file (.wpilog), which is read into an in-memory recording.
+// The 3D Field page opens files through the same helpers (pickRecordingFile, parseRecordingFile) and replays
 // them where it is: beginReplay takes the page to show (the Logs page keeps going to the dashboard). Every replay also
 // sets its phase marks (field/3d/phaseSource.ts: practice marks, else Match/Phase, else the OpMode runs and the season
 // timing) for the replay bar's bands and phase jumps.
-// Each listed recording can also open in AdvantageScope (item 11 S11, desktop app only): advantageScope.ts writes it
+// Each listed recording can also open in AdvantageScope (desktop app only): advantageScope.ts writes it
 // as a temporary .wpilog and opens it with the OS when AdvantageScope is installed, or shows the file in its folder.
-// The recorder's "Record camera video" switch (item 7c S32, off by default) and the list's Video badges read the
+// The recorder's "Record camera video" switch (off by default) and the list's Video badges read the
 // recording's camera video sidecar (robot/videoSidecar.ts, recorderVideo.*); the list hides the sidecar index files.
 import { useEffect, useState } from 'react';
 import { VIDEO_SIDECAR_MAX_FPS, VIDEO_SIDECAR_MAX_WIDTH, type RecordingInfo } from '@shared/ipc';

@@ -1,11 +1,11 @@
-// Test Day's "Start in 5 s" for Autonomous OpModes (SOLO-TESTING-SPEC §4.5 Phase B, following §4.9 exactly): a 5 s
+// Test Day's "Start in 5 s" for Autonomous OpModes (following §4.9 exactly): a 5 s
 // countdown with ticks (useCountdown; any key, a click, gamepad input, blur, a hidden window, leaving the page, or a
 // connection change cancels it, and nothing is sent before 0), then START and the run view (RunOverlay, legend
 // "opmode").  While START is on its way or the OpMode runs, any key, a click, blur, a hidden window, leaving the page, or
 // unmount sends OpMode STOP, and STOP is forced when the season's Autonomous period ends (useSeasonTiming().autoS, never
 // a fixed number; a backup timer covers a robot clock that is not known yet).  It is offered only for an Autonomous in
 // INIT, never with "Require holding the button" or in competition mode, and after the Practice stop drill once per app
-// session.  TeleOp shows no "Start in 5 s", and START stays instant everywhere (§4.10).
+// session.  TeleOp shows no "Start in 5 s", and START stays instant everywhere.
 //
 // One timed run at a time: TimedAutoHost (mounted once, by the side panel) owns the countdown, the run, and the view;
 // each StartIn5 button asks it through the small store below.  OpModeRunner.tsx's exported helpers and words are reused.

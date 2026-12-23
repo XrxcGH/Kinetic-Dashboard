@@ -1,5 +1,5 @@
 /**
- * Custom season editor, the pure half (PRACTICE-MATCH-SPEC §4.1 and T22; item 11 plan S25): copy a pack under a new
+ * Custom season editor, the pure half: copy a pack under a new
  * id, read and set a value at a validator path (`rankingPoints[0].threshold.default`), list the values the editor
  * offers, and check the edited pack again with `validateSeason`.  `SeasonEditor.tsx` is the dialog; it saves through
  * `seasons.write` (lib/season.ts `saveImportedSeason`), so a shipped pack is never written: an edit is always a copy.

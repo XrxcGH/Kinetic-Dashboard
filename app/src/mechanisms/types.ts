@@ -1,5 +1,5 @@
 // Mechanism setup data: the `kinetic` object the Mechanisms wizard keeps on each `robot.mechanisms[]` entry of
-// kinetic.project.json (MECHANISM-TOOLS-SPEC §3.8), with factories and a tolerant parser.  The Auto Builder owns the
+// kinetic.project.json, with factories and a tolerant parser.  The Auto Builder owns the
 // entry's name, xIn, yIn, and headingDeg; the wizard owns only this object.  Version 2 adds the physics block (each
 // value tagged with where it came from); version 1 files (no physics) load unchanged.
 // Pure and test-importable (node --test): no runtime imports outside this folder, which keeps it free of React and IPC.
@@ -27,7 +27,7 @@ export const isMechanismType = (s: unknown): s is MechanismType =>
   typeof s === 'string' && (MECHANISM_TYPES as readonly string[]).includes(s);
 export const isPositionType = (t: MechanismType): boolean => POSITION_TYPES.includes(t);
 export const isMotorType = (t: MechanismType): boolean => MOTOR_TYPES.includes(t);
-/** Types that may be mounted on an arm (a wrist, item 11 S46): an arm (a motor wrist) or servo positions. */
+/** Types that may be mounted on an arm (a wrist): an arm (a motor wrist) or servo positions. */
 export const WRIST_TYPES: readonly MechanismType[] = ['arm', 'servo'];
 export const canMountOnArm = (t: MechanismType): boolean => WRIST_TYPES.includes(t);
 
@@ -189,11 +189,11 @@ export interface KineticMechanism {
   editedAt?: string | null;
   savedAt?: string | null;
   /**
-   * Wrist on an arm (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): the name of the arm this arm or servo rides on; absent or
+   * Wrist on an arm: the name of the arm this arm or servo rides on; absent or
    * null when it sits on the robot.  An arm wrist's cosine gravity then adds the parent arm's angle every loop.
    */
   mountedOn?: string | null;
-  /** Servo positions: an analog-feedback servo (item 11 S46), checked like a turret (its position is measured). */
+  /** Servo positions: an analog-feedback servo, checked like a turret (its position is measured). */
   hasFeedback?: boolean;
   /** The analog input the feedback servo's position wire is plugged into (Robot Controller configuration name). */
   feedbackInput?: string | null;
@@ -206,7 +206,7 @@ export type KineticMechanismV1 = Omit<KineticMechanism, 'version' | 'physics'> &
 export type AnyKineticMechanism = KineticMechanism | KineticMechanismV1;
 
 /**
- * What the robot's HOLD PROBE reports (computed on the robot, MECHANISM-TOOLS-SPEC §3.6; the app only presents it).
+ * What the robot's HOLD PROBE reports (computed on the robot; the app only presents it).
  * upVolts: the open-loop volts where upward motion began; downVolts: where downward motion began, or null when it never
  * fell.  kG is the midpoint and kS half the band.  checks: the repeats at 25% and 75% of travel.
  */
@@ -310,7 +310,7 @@ export function deviceNames(m: AnyKineticMechanism): string[] {
   return out.filter((n) => n.length > 0);
 }
 
-/** True for servo positions with analog position feedback (item 11 S46). */
+/** True for servo positions with analog position feedback. */
 export function hasServoFeedback(m: Pick<AnyKineticMechanism, 'type' | 'hasFeedback'>): boolean {
   return m.type === 'servo' && m.hasFeedback === true;
 }
@@ -469,7 +469,7 @@ export function parseKinetic(raw: unknown): KineticParse {
   for (const k of ['servo', 'feed', 'checkedAt', 'editedAt', 'savedAt', 'mountedOn', 'feedbackInput'] as const) {
     if (raw[k] !== undefined) opt[k] = str(raw[k], k);
   }
-  // item 11 S46: absent stays absent, so an older file saves unchanged
+  // Absent stays absent, so an older file saves unchanged
   if (raw.hasFeedback !== undefined) {
     opt.hasFeedback = raw.hasFeedback === true;
     if (typeof raw.hasFeedback !== 'boolean') warn('hasFeedback');

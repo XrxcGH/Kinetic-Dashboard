@@ -1,4 +1,4 @@
-// The Vision page cards' pure math (VISION-TOOLS-SPEC §4.5; item 7c plan S17, correction C11): the camera list as
+// The Vision page cards' pure math (correction C11): the camera list as
 // /api/info sends it (name, url, the stream caps, and the live counters), the kbps total and its 2 Mbps warning, the
 // per-detection rows of the Detections card, and the USB, exposure, and gain hints of the Health card.  Pure: no DOM,
 // no store, and only type imports, so node tests load this file directly.

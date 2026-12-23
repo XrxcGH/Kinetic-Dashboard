@@ -1,4 +1,4 @@
-// The Vision page's MegaTag card (VISION-TOOLS-SPEC §4.5; item 7c plan S14): a field mini-map with the MegaTag 1,
+// The Vision page's MegaTag card: a field mini-map with the MegaTag 1,
 // MegaTag 2, odometry, and (when the robot has one) fused poses, each with a text label and its own marker shape, and a
 // time chart of each pose's position error against odometry.  It says "MegaTag 2 needs the robot heading every frame"
 // when MegaTag 2 is missing while MegaTag 1 publishes.  With no camera pose from the robot (for example robot code that

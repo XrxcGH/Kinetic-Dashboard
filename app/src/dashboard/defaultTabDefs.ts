@@ -108,7 +108,7 @@ const fieldCard = (slot: string, r: Rect): SlotDef => ({
   slot,
   type: 'field',
   title: 'Field',
-  // The field finds the robot's main pose by itself (VISION V3), so it needs no binds.  The tools stay
+  // The field finds the robot's main pose by itself, so it needs no binds.  The tools stay
   // behind the card's Edit chip, also in run mode, like a new card's (NEW_FIELD_TOOLS).  The slot config is applied over the widget's defaultConfig (defaultLayout.ts build).
   config: { tools: 'edit' },
   ...r,
@@ -253,7 +253,7 @@ export const TELEOP_TAB: TabDef = {
         batteryBar('teleop.battery', at(17, 2, 7, 5)),
         // Field-centric or robot-centric, and Reset heading (Kinetic.driveMode, found by role driveMode), over the drive.
         { slot: 'teleop.driveMode', type: 'driveMode', title: 'Drive mode', ...at(10, 7, 7, 2) },
-        // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names (§6.9), and draws a
+        // The drive card finds the wheels by role (wheelPower and meta.wheel), then by device names, and draws a
         // two-sided drive too, so one card fits every robot.
         { slot: 'teleop.drive', type: 'mecanum', title: 'Drive', ...at(10, 9, 7, 4) },
         // Every mechanism group the robot sends.

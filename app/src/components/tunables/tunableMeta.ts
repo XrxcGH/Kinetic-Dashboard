@@ -201,7 +201,7 @@ export function tunableSnapshot(groups: readonly { fields: readonly Pick<Tunable
 
 // ------------------------------------------------------------------------------------------------ source badge
 
-/** Where a tunable field was found (the field's `source` key, INTEROP-SPEC §4.5 and §6.4). */
+/** Where a tunable field was found (the field's `source` key). */
 export type TunableSource = 'kinetic' | 'ftcDashboard' | 'panels';
 
 /** The badge text of each source. */

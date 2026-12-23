@@ -1,4 +1,4 @@
-// Drive Tuning: the Road Runner import panel (item 10 S42b; DRIVE-TUNING-SPEC §5.4).  For the "Road Runner 1.0" profile
+// Drive Tuning: the Road Runner import panel.  For the "Road Runner 1.0" profile
 // (rr1) only, and only when the student opens it from Run tests: Kinetic's own tests stay the default path (ImportOffer
 // in RunStep.tsx).  For teams who ran Road Runner's own ramp loggers:
 //

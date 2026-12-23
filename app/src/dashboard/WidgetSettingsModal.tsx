@@ -1,7 +1,7 @@
 // The widget settings dialog: title, "Show as", size, update period, the data source of a role-bound card, the
 // widget's own options, and a list layout's children (reorder, remove, and each child's own settings).
 //
-// Role-bound cards (DEFAULT-TABS-SPEC §2.2, §2.3): the dialog edits the config the card shows (its automatic keys
+// Role-bound cards: the dialog edits the config the card shows (its automatic keys
 // filled with what was found when the dialog opened), so the widget's own pickers show the found topic.  Save settles
 // it again (settleRoles): a key still equal to what was found goes back to empty, so a save never bakes a found name
 // into the layout; a key the user changed keeps its value, and the store drops its bind.  Show as carries the binds

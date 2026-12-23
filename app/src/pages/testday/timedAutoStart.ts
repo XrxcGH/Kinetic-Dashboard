@@ -1,5 +1,5 @@
-// Test Day's "Start in 5 s" for Autonomous OpModes (SOLO-TESTING-SPEC §4.5 Phase B, with the §4.9 rules): the pure
-// rules.  The countdown, the run view, and the stops are in AutoCountdown.tsx; plain START stays instant (§4.10).
+// Test Day's "Start in 5 s" for Autonomous OpModes (with the §4.9 rules): the pure
+// rules.  The countdown, the run view, and the stops are in AutoCountdown.tsx; plain START stays instant.
 //
 // Pure module (node tests import it): no imports.
 

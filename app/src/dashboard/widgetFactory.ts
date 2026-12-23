@@ -168,7 +168,7 @@ export function makeListLayout(pos: Partial<WidgetInstance> = {}): WidgetInstanc
  * Topic names a widget shows: its definition's topicsOf, else the common config keys (configTopics in roleBind.ts:
  * topic, name, topics, series, items, and a topic binding).
  *
- * Two forms, and their callers must stay distinct (DEFAULT-TABS-SPEC §2.2):
+ * Two forms, and their callers must stay distinct:
  * - widgetTopics(w) reads the RAW saved config.  layoutSignature() and widgetSig() use it, so a role-bound card (its
  *   keys saved empty) has the same signature before and after the robot's topics arrive, and an untouched generated
  *   layout keeps following the window.

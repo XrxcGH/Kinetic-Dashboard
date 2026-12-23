@@ -1,4 +1,4 @@
-// Code & Deploy, "New robot project from the Kinetic template" (item 9 S15, TPL-10 UI): the Project card's Template tab
+// Code & Deploy, "New robot project from the Kinetic template" (TPL-10 UI): the Project card's Template tab
 // body (TemplateSummary) and the New project dialog.  The dialog fills in a TemplateCreateRequest (newProjectModel.ts:
 // defaults, inline problems with the main process's own sentences, and the "What Kinetic will do" list), calls
 // native.template.create once (one call, no progress events, and no cancel: Close and Escape wait while it runs), and

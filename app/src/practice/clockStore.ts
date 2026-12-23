@@ -1,4 +1,4 @@
-// The practice clock at run time (PRACTICE-MATCH-SPEC 4.6, item 7b plan S5): one clock for the whole app, so the
+// The practice clock at run time: one clock for the whole app, so the
 // Practice page, a Dashboard Match timer in `practice` mode, and the shot log's match link all show the same match.
 //
 //   Clock      practice/clock.ts (pure) driven by `performance.now()`, the recorder's clock, ticked every 100 ms while

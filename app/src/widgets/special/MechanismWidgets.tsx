@@ -1,4 +1,4 @@
-// The Mechanisms card (DEFAULT-TABS-SPEC §6.5): one dial per mechanism the robot sends (role measured or setpoint, by
+// The Mechanisms card: one dial per mechanism the robot sends (role measured or setpoint, by
 // meta.group, then the older Shooter/... names), with the measured value, a notch at the setpoint, and the status the
 // Mechanism view card shows (mechanismView.ts mechStatus: "✓ At target", "… Moving", "– Idle", or "⏸ No new values for
 // 12 s"), on the range it uses (groupRange: meta.min and meta.max, else the soft limits in meta.mech).  As many dials as

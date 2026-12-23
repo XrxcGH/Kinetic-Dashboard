@@ -1,4 +1,4 @@
-// Test Day's Mechanism checks card (MECHANISM-TOOLS-SPEC §4.5, T17; item 10 S34): runs the mechanism CHECKS suite on one
+// Test Day's Mechanism checks card: runs the mechanism CHECKS suite on one
 // of the project's set-up mechanisms with the Mechanisms page's own runner (pages/mechanisms/TestCard, the same card key
 // as the Check step, so a run shows on both pages) and its result list and labels (CheckStep's CheckList, CHECK_LABELS),
 // then adds the report and the final gains to a checklist step as evidence (Test Day's appendCapture).
@@ -172,7 +172,7 @@ export interface MechanismChecksProps {
 
 export function MechanismChecks({ steps, selected = null, defaultOpen, onEvidence, style }: MechanismChecksProps) {
   useRestoreProject();
-  // Leaving Test Day stops a running check (SOLO-TESTING-SPEC §4.5); Test Day has no gamepad remote.
+  // Leaving Test Day stops a running check; Test Day has no gamepad remote.
   useStopOnLeave('mechanism');
   const titleId = useId();
   const bodyId = useId();

@@ -1,4 +1,4 @@
-// The title bar's shared state (TITLEBAR-SPEC section 4.1): the active page's contribution (its own menu items, the Add
+// The title bar's shared state: the active page's contribution (its own menu items, the Add
 // widget action, and the center "layout" segment), whether a title bar menu is open (the whole bar stops being a drag
 // region then), the window state, and the return target (where the focus goes back to from the menus).
 import { useEffect, useRef } from 'react';

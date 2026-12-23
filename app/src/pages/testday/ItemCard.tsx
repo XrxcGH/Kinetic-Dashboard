@@ -1,5 +1,5 @@
 // One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, captures, and
-// for a step with auto-checks, Kinetic's suggestion chip with Accept (DIAGNOSTICS-SPEC §4.8; never marked without a click).
+// for a step with auto-checks, Kinetic's suggestion chip with Accept (never marked without a click).
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import type { ItemResult, ItemStatus } from './session';

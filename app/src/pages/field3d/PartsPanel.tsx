@@ -1,10 +1,10 @@
-// The parts of the robot model on the 3D Field page (ROBOT3D-SPEC §1 "Downscaling"; item 8 plan S16): the parts (GLB
+// The parts of the robot model on the 3D Field page (ROBOT3D-SPEC §1 "Downscaling"): the parts (GLB
 // nodes: one per color, plus each NOSIMPLIFY part and each moving part) with a Show switch, their triangles, and a tag for
 // a part kept as it is (NOSIMPLIFY), and "Hide parts smaller than" to drop the small hardware from the view. Hidden parts
 // are recorded in robot3d.json (`PartInfo.hidden`); the view and AdvantageScope's export skip them. The changes go into
 // the model store (field/3d/modelStore.ts), so Save writes them. States are an icon and words, never color alone.
 //
-// Grouped by color here, at render time (K12-04, item 8 S24): the parts that never move are listed one row per color,
+// Grouped by color here, at render time: the parts that never move are listed one row per color,
 // whatever the file holds (a GLB written by Kinetic already joins them; another may keep many nodes of one color), and
 // that row's switch shows or hides every part of the color, so hiding one color always works. A NOSIMPLIFY part keeps
 // its own row and switch where it shows (it is its own node, like a camera). The moving parts (those a component names,

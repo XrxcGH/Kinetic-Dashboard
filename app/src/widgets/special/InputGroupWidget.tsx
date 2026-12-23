@@ -1,4 +1,4 @@
-// Robot inputs ('input-group', DEFAULT-TABS-SPEC §6.3): the robot's buttons, toggles, and numbers in one scrolling
+// Robot inputs ('input-group'): the robot's buttons, toggles, and numbers in one scrolling
 // card, plus setpoint tunables as sliders.  Buttons sit in a wrapping grid (RobotButton), toggles are switches, and
 // numbers are slider rows when a range is known (RangeSlider, range by §6.11) or a number input otherwise.  It finds
 // its rows by topic kind (every writable button / toggle / number topic, optionally of one group), from a list the user

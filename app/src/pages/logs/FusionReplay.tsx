@@ -280,7 +280,7 @@ function Summary({ rf, starting, whatIf, config }: { rf: RecordedFusion; startin
       const a = rms(positionErrors(starting.fused, rf.truth));
       const b = rms(positionErrors(whatIf.fused, rf.truth));
       out.push(`Position error against the actual pose (RMS): odometry only ${inches(odo)}, starting ${inches(a)}, what-if ${inches(b)}.`);
-      // R40: NEES is for simulator recordings only (an actual pose there is exact)
+      // NEES is for simulator recordings only (an actual pose there is exact)
       const na = rf.sim ? nees(rf, starting, rf.starting) : null;
       const nb = rf.sim ? nees(rf, whatIf, config) : null;
       if (na?.mean != null && nb?.mean != null) {

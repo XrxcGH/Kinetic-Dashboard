@@ -1,4 +1,4 @@
-// Feedforward overlay math (MECHANISM-TOOLS-SPEC §4.6.3, plan item 10 S28; Road Runner's manual feedforward idea):
+// Feedforward overlay math (Road Runner's manual feedforward idea):
 // target against measured velocity, the RMS velocity error over the visible window, and "Suggest kV and kA", which fits
 // the feedforward from the visible data through the shared fitting path (`characterize/preprocess.ts` for velocity and
 // acceleration over at least 50 ms from timestamped position, `characterize/mechanismFit.ts` over `characterize/fit.ts`

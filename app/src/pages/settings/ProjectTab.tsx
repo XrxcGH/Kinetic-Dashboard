@@ -1,6 +1,6 @@
 // Settings > Project: the FTC project folder, the field and robot defaults, and the Season rules (the season pack
 // that sets match timing and scoring everywhere in the app; lib/season.ts).  The Project folder card also holds the
-// project's sim command and log folder for Run sim on the 3D Field page (G47; field3d/SourceBar.tsx SimCommandSetting).
+// project's sim command and log folder for Run sim on the 3D Field page (field3d/SourceBar.tsx SimCommandSetting).
 import { useEffect, useState } from 'react';
 import type { SeasonError, SeasonPack } from '@shared/season';
 import { seasonTiming, sourceLine } from '../../../shared/season.ts';

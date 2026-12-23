@@ -1,4 +1,4 @@
-/* The color picker and its preview chips (THEME-SPEC 3.2 and 3.6).  Imported by ColorPicker.tsx and SwatchPreview.tsx.
+/* The color picker and its preview chips.  Imported by ColorPicker.tsx and SwatchPreview.tsx.
 
    Layout: label and hint, the saturation and brightness square (3 / 2, at most 280 px wide), the hue strip (16 px
    tall, 24 px pointer target), the swatch + HEX box + eyedropper row, the preview slot, and the reset button.  The

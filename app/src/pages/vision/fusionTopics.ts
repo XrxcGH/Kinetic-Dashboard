@@ -1,4 +1,4 @@
-// The Fusion card's data (VISION-TOOLS-SPEC §3.4 and §4.5; item 7c plan S25, amendment W14-e): every pose estimator the
+// The Fusion card's data (amendment W14-e): every pose estimator the
 // robot publishes, found by role, and each one's mode, latest decision, counts per reason, would-be correction, and std
 // devs; plus the timeline of accepted and rejected frames, built from the growth of the counts.  Pure: the only runtime
 // import is shared/protocol.ts (with its .ts suffix), so node tests load this file; FusionCard.tsx reads the store.

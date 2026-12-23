@@ -1,4 +1,4 @@
-// The 3D Field page's Measure panel (item 8 plan S19): the distance along the floor, the bearing from the robot's
+// The 3D Field page's Measure panel: the distance along the floor, the bearing from the robot's
 // heading, and the elevation from level, from a point on the robot (a point of interest, or the tracking point) to the
 // field's targets: its aim points, the nearest AprilTag, the nearest no-go area edge, and the robot's other points.
 // The math is field/3d/measure.ts (pure); this panel gathers its inputs and shows the readout table.

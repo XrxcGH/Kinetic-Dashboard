@@ -586,7 +586,7 @@ export function uniqueName(s: AutoBuilderState, kind: FileKind, base: string): s
 }
 
 /**
- * A read-only sampled path (item 11 plan C2: a Choreo trajectory's samples, `source.sampled`) refuses edits; only a
+ * A read-only sampled path (a Choreo trajectory's samples, `source.sampled`) refuses edits; only a
  * move to another folder and "Make editable (re-fit)" (which clears `sampled`) go through.
  */
 export function refusedSampledEdit(cur: KPath, next: KPath): boolean {

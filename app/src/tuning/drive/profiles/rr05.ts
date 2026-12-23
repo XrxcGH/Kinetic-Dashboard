@@ -1,4 +1,4 @@
-// Road Runner 0.5.x (legacy quickstart) target map (DRIVE-TUNING-SPEC §3.9; item 11 S41, D15a).
+// Road Runner 0.5.x (legacy quickstart) target map.
 // The quickstart keeps its constants in `public static` fields of three @Config classes, found in the team's own package
 // (anchors, targetMap.ts): DriveConstants (wheel, feedforward, path limits, and hub orientation), SampleMecanumDrive
 // (path follower PIDs, LATERAL_MULTIPLIER, and the drive power weights), and StandardTrackingWheelLocalizer (the three
@@ -14,7 +14,7 @@
 // numbers differ from the Kinetic follower's and Road Runner 1.0's; rr05Values turns the canonical values a test keeps
 // (analyze.ts TestAnalysis.canon: volts, inches, and 1.0-style inches per tick) into them, including the §3.9
 // LATERAL_MULTIPLIER mapping (inPerTick / lateralInPerTick).
-// Data and pure conversions only (item 7 plan R5): no I/O, no writer calls.
+// Data and pure conversions only: no I/O, no writer calls.
 import { deadWheelTrackFactor } from '../rrFits.ts';
 import type { DriveKind, DriveTarget, TargetMap } from '../targetMap.ts';
 import { NOMINAL_VOLTS, rr05LateralMultiplier, voltsToPower } from '../units.ts';
@@ -266,7 +266,7 @@ export interface Rr05ValueOptions {
 const pos = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
 const fin = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
-/** LATERAL_MULTIPLIER (§3.9): 1.0's inPerTick / lateralInPerTick, else the strafe multiplier itself; NaN without either. */
+/** LATERAL_MULTIPLIER: 1.0's inPerTick / lateralInPerTick, else the strafe multiplier itself; NaN without either. */
 export function rr05LateralFromCanon(canon: Readonly<Record<string, number>>): number {
   if (pos(canon.inPerTick) && pos(canon.lateralInPerTick)) return rr05LateralMultiplier(canon.inPerTick, canon.lateralInPerTick);
   return pos(canon.strafeMultiplier) ? canon.strafeMultiplier : NaN;

@@ -1,4 +1,4 @@
-// The 3D Field page's Camera view panel (ROBOT3D-SPEC §2 "Camera view"; item 8 plan S21, C5): what a camera point of
+// The 3D Field page's Camera view panel (ROBOT3D-SPEC §2 "Camera view"): what a camera point of
 // interest on the robot would see on the 3D field from the robot's pose, and, with "Overlay on the camera feed", the
 // same view over the robot camera's live feed, with the field's AprilTags and elements outlined on top.
 //

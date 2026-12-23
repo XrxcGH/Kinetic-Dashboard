@@ -1,4 +1,4 @@
-// Graph presets (MECHANISM-TOOLS-SPEC §4.6.1, D17; item 7a plan A2b): one graph setup per kind of plot, for any team's
+// Graph presets: one graph setup per kind of plot, for any team's
 // mechanism.  A preset is a function of the robot's topic list and a mechanism group that returns a Graph card config
 // (GraphCfg, graphs.tsx).  Every line is found by ROLE (resolveRoleTopic, roleGroups), never by a name the app guesses:
 // a team's Kinetic.mechanism("Lift") and Kinetic.mechanism("Launcher") get the same graphs.  The older built-in names
@@ -44,7 +44,7 @@ export interface PresetLine {
   axis?: 'right';
   /** The preset's key line: without it the graph has nothing to show (a card says so). */
   key?: boolean;
-  /** The line's part in the feedforward overlay (MECHANISM-TOOLS-SPEC §4.6.3): the target speed, the measured speed
+  /** The line's part in the feedforward overlay: the target speed, the measured speed
    *  compared with it (the RMS velocity error), or the applied volts that "Suggest kV and kA" fits from. Only presets
    *  whose measured line is a speed flag lines. */
   overlay?: OverlayRole;
@@ -55,7 +55,7 @@ export type OverlayRole = 'target' | 'measured' | 'volts';
 
 const SETPOINT: PresetLine = { role: 'setpoint', label: 'Setpoint', dashed: true, stepped: true };
 
-/** Each preset's lines, in legend order (MECHANISM-TOOLS-SPEC §4.6.1). */
+/** Each preset's lines, in legend order. */
 export const PRESET_LINES: Readonly<Record<PresetId, readonly PresetLine[]>> = {
   /** Lift, arm, turret: setpoint, goal, and measured; applied volts on the right axis. */
   mechanismResponse: [

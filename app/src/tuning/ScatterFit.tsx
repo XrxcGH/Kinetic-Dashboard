@@ -1,4 +1,4 @@
-// Scatter plus fitted line for the characterization fits (DRIVE-TUNING-SPEC §5.5; MECHANISM-TOOLS-SPEC §4.4.3): drag a
+// Scatter plus fitted line for the characterization fits: drag a
 // box on the plot, then Exclude (key E) or Include (key I) the points inside it, with on-screen buttons for both; the
 // fit reruns on every change.  Points beyond 3 sigma of the first fit start excluded and ringed ("pre-marked"), and a
 // residual view plots y minus the fit.  Same chart stack as the other graphs (uPlot, theme palette).  The keys work

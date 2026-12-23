@@ -47,7 +47,7 @@ export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: 
   { leaf: 'status', role: 'visionStatus', names: ['status'] },
   // KineticVision's leaf is latencyMs; the simulator renames it to ageMs.
   { leaf: 'latency', role: 'latencyMs', names: ['latencyMs', 'ageMs'] },
-  // KineticVision's detail leaves (VISION-TOOLS-SPEC §3.1): std devs [x, y, heading] (in, in, rad), the total frame age
+  // KineticVision's detail leaves: std devs [x, y, heading] (in, in, rad), the total frame age
   // (ms), and the active pipeline index.
   { leaf: 'stdDevs', role: 'visionStdDevs', names: ['stdDevs'] },
   { leaf: 'captureAge', role: 'visionCaptureAge', names: ['captureAgeMs'] },

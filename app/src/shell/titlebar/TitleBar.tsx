@@ -1,4 +1,4 @@
-// Kinetic's title bar (TITLEBAR-SPEC sections 1, 3, 4, 5, and 7 to 10): one neutral row above everything else with
+// Kinetic's title bar (3, 4, 5, and 7 to 10): one neutral row above everything else with
 // the mark, the menus (File, Edit, View, Robot, and Help), the context text centered in the window, and the quick
 // actions (Add widget, Settings).  On Windows the native window buttons sit over its right end (Window Controls
 // Overlay); on macOS the traffic lights sit over its left end (titleBarStyle 'hidden'), and the bar leaves room for
@@ -83,7 +83,7 @@ function isEditable(el: Element | null): el is HTMLElement {
 }
 
 /**
- * Writes the measured height, the caption reserve, and the overlay offset on :root (TITLEBAR-SPEC sections 5 and 7).
+ * Writes the measured height, the caption reserve, and the overlay offset on :root.
  * The Window Controls Overlay rectangle is used only while caption buttons are drawn: in the app, out of full screen,
  * with the overlay visible.  In a browser and in the native frame `visible` is false; in full screen Electron keeps it
  * true although no caption buttons are drawn, so full screen is checked on its own.  In all three the bar is 40 px with

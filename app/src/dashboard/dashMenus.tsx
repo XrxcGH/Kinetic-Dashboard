@@ -1,4 +1,4 @@
-// The Dashboard page's items in the title bar menus (TITLEBAR-SPEC section 4.3): File (the layout), Edit, View, and
+// The Dashboard page's items in the title bar menus: File (the layout), Edit, View, and
 // Help.  The page registers them with useTitleBarContribution; each menu builds its items when it opens, from the
 // page's state on its latest render.  The title bar puts them first, under their heading, above the app-wide items.
 import type { DashboardTab } from './types';

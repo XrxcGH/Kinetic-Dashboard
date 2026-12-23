@@ -1,4 +1,4 @@
-// Sounds and spoken steps for tests and tunes (SOLO-TESTING-SPEC §2.9).  Each event has its own rhythm as well as its own
+// Sounds and spoken steps for tests and tunes.  Each event has its own rhythm as well as its own
 // pitch, and a cue never carries information alone: the run view always shows the same thing in words.  Sounds are on
 // by default for tests (the `tests.run` setting, separate from the Practice page's `practice.tones`); "Say the steps out
 // loud" (off by default) speaks a fixed phrase per event and falls back to the tones when no voice is installed.

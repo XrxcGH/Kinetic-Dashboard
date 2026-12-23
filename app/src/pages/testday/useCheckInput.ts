@@ -1,4 +1,4 @@
-// The live data behind Test Day's suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15): gathers the robot store
+// The live data behind Test Day's suggestion chips: gathers the robot store
 // (connection, hello versions and names, OpMode state, devices, the battery, hub readings, and Robot/HubWarnings),
 // robot/diagFaults.ts, the active season pack's minVersions (lib/season.ts), the teamIdentity setting
 // (lib/teamIdentity.ts through lib/appSettings.ts), the expected device names (robot/nameCheck.ts, with the same

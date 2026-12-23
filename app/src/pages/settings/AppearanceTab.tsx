@@ -137,7 +137,7 @@ function forcedColors(): boolean {
 }
 
 /**
- * Restart now (TITLEBAR-SPEC section 12): asks first when a build, install, or clone is running or a recording is in
+ * Restart now: asks first when a build, install, or clone is running or a recording is in
  * progress, saves the recording, writes the batched settings (main reads titleBarStyle at start), then relaunches.
  */
 async function restartKinetic(): Promise<void> {
@@ -272,7 +272,7 @@ function fitResultText(r: FitResult, side: DsSide): string {
 }
 
 /**
- * Fit beside the Driver Station (REFRESH-SPEC section 8.4.1): the switch (fitBesideDs), the side (dsDockSide), the space
+ * Fit beside the Driver Station: the switch (fitBesideDs), the side (dsDockSide), the space
  * to leave (dsDockSize), and Fit now.  Fit now and turning the switch on pass { side, size } explicitly, because the
  * settings write is batched.  Kinetic never looks for or moves the other window.
  */

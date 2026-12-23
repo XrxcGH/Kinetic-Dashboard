@@ -1,6 +1,6 @@
-// Mechanism setup validation (MECHANISM-TOOLS-SPEC §4.2.1): names, devices, calibration, soft limits, setpoints, gains,
+// Mechanism setup validation: names, devices, calibration, soft limits, setpoints, gains,
 // and the motion profile against what the motor can do at 10 V in the worst direction.  The achievable-limit math uses
-// the same formulas as the library's KineticGains (§3.1).  Pure and test-importable (node --test).
+// the same formulas as the library's KineticGains.  Pure and test-importable (node --test).
 import {
   GAIN_KEYS, GRAVITY_BY_TYPE, MECHANISM_TYPE_LABELS, UNIT_NAMES, canMountOnArm, deviceNames, hasServoFeedback,
   isMechanismType, isMotorType, isPositionType, parentArm, radiansPerUnit, ticksToUnits, travelUnits,
@@ -26,7 +26,7 @@ export interface ValidateContext {
   supplyVolts?: number;
 }
 
-/** Volts budget for the profile check (§4.2.1: "within achievable limits at 10 V, worst direction"). */
+/** Volts budget for the profile check ("within achievable limits at 10 V, worst direction"). */
 export const PROFILE_SUPPLY_VOLTS = 10;
 /** Soft limits are proposed this fraction of travel inside each end stop. */
 export const SOFT_LIMIT_MARGIN = 0.03;
@@ -83,7 +83,7 @@ export function maxAbsCos(a: number, b: number): number {
 /**
  * Worst-case gravity volts (KineticGains.worstGravityVolts): 0 for NONE, kG for STATIC (a lift moving up), and
  * kG·max|cos θ| over the soft limits for COSINE.  An arm without a horizontal mark or in non-angle units gets kG, and
- * so does a wrist on an arm (item 11 S46: the arm's angle is added every loop, so it can meet any angle).
+ * so does a wrist on an arm (the arm's angle is added every loop, so it can meet any angle).
  */
 export function worstGravityVolts(m: AnyKineticMechanism): number {
   const g = m.gains;
@@ -185,7 +185,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
     err('name', `Another mechanism is already named "${name}" (names must differ by more than capital letters).`);
   }
 
-  // wrist on an arm (item 11 S46): shown on the Type step, so its problems use the field 'type'
+  // wrist on an arm: shown on the Type step, so its problems use the field 'type'
   mountProblems(name, m, ctx, err);
 
   // devices
@@ -233,7 +233,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
   if (m.type === 'servo') {
     if (!m.servo) err('servo', 'Pick the servo.');
     else checkDevice('servo', m.servo, live?.servos, 'servo');
-    // an analog-feedback servo (item 11 S46): the live list has no analog inputs, so only the name is checked
+    // an analog-feedback servo: the live list has no analog inputs, so only the name is checked
     if (hasServoFeedback(m)) {
       if (!m.feedbackInput) err('servoFeedback', 'Type the analog input the servo\'s feedback wire is plugged into, or turn off "Has position feedback."');
       else checkDevice('servoFeedback', m.feedbackInput, undefined, 'analog input');
@@ -376,7 +376,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
 }
 
 /**
- * The "Mounted on" checks (item 11 S46): only an arm or a servo rides on an arm, never on itself, and with the project's
+ * The "Mounted on" checks: only an arm or a servo rides on an arm, never on itself, and with the project's
  * other mechanisms known (ctx.others), the parent is an existing arm and the chain of parents never comes back to it.
  */
 function mountProblems(name: string, m: AnyKineticMechanism, ctx: ValidateContext, err: (field: string, message: string) => void): void {

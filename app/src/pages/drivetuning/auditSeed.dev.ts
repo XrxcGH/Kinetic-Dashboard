@@ -1,9 +1,9 @@
-// Dev-only layout hook for the UI audit (item 7 plan S11d; scripts/ui-audit/audit.mjs visitDriveTuning).  Loaded only in
+// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitDriveTuning).  Loaded only in
 // dev builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit).  window.__kineticDriveTuningSeed(step) fills the page's session with one made-up
 // session on the Kinetic follower profile: a forward ramp run (synthetic samples from a simple drivetrain model, analyzed
 // by analyze.ts like a real run), its values accepted and applied live, and a Line validation run before and after the
-// apply.  Then it opens `step`.  Confirm (item 10 S46) gets a Pedro Pathing 3 session instead, so the path picker shows
+// apply.  Then it opens `step`.  Confirm gets a Pedro Pathing 3 session instead, so the path picker shows
 // the team's own follower: a top-speed run accepted and applied, a Kinetic-follower Line run before and after, and a
 // team-follower Curve run before and after (TeamValidate-shaped results, so the along-track and heading rows read "Not
 // measured"); the Curve is the latest run, so Confirm opens on it.  The audit uses it to lay out the result card,
@@ -184,7 +184,6 @@ function seed(step: DriveStepId): string {
   return 'ok';
 }
 
-// --- d2-refine (item 10 S47; audit.mjs visitDriveResults) ---
 // window.__kineticDriveResultsSeed(state) lays out the FEEDBACK and Pedro Pathing 2.x result cards and the gain history
 // on Run tests, from made-up runs (nothing is sent to a robot): "rr1-feedback", Road Runner 1.0's FEEDBACK through the
 // team's drive (TeamFeedback-shaped results, along-track "Not measured") with three trials and the refine's proposal;
@@ -286,7 +285,6 @@ function seedResults(state: ResultsSeedState): string {
   if (reason) useDrivePage.setState({ step: 'run' });
   return 'ok';
 }
-// --- end d2-refine ---
 
 const G = globalThis as typeof globalThis & {
   __kineticAudit?: unknown;

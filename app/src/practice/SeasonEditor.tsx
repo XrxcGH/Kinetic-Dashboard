@@ -1,4 +1,4 @@
-// Custom season editor (PRACTICE-MATCH-SPEC §4.1 and T22; item 11 plan S25): a dialog that edits a copy of a season
+// Custom season editor: a dialog that edits a copy of a season
 // pack's values (match timing, achievement points, ranking point thresholds, fouls, and the pack's name, id, and rules
 // date), checks the copy with the validator on every change (errors listed with their paths, and shown at their
 // fields), and saves it through seasons.write as one of the user's packs.  A shipped pack is never written: Edit a

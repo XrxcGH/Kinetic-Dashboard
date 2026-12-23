@@ -1,4 +1,4 @@
-// The Space card (item 7 plan S11b and S11c; DRIVE-TUNING-SPEC §5.2, §9 "Space"; SOLO-TESTING-SPEC §2.11): before a
+// The Space card (§9 "Space"): before a
 // test can start, the student reads how much clear floor it needs, in tiles and inches, drawn to scale on 24 in tiles,
 // and confirms the space is clear, once per test this session.  In click mode the test card's Start confirms it ("Space
 // is clear: start"), so this card shows no button of its own (`ackOnStart`); "Require holding the button" keeps the

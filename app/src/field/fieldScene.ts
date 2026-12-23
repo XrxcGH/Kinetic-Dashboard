@@ -1,4 +1,4 @@
-// The static layers of a field drawing, in one place for every view that draws them (CONTROLLERS-SPEC 8.3): the tile
+// The static layers of a field drawing, in one place for every view that draws them: the tile
 // field, the field preset's drawing, the Auto Builder project's no-go areas, the robot's field overlays, paths, and
 // planned routes, in the screen's order and with the screen's label priorities.  The Field widget (and the Autos &
 // Field page, which shows the same FieldView) draws these, then its live layers (hover, markers, trails, robots,

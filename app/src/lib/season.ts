@@ -1,4 +1,4 @@
-// Season rules (PRACTICE-MATCH-SPEC 4.4 and 4.5; item 7b plan S3): which season pack is active, the one timing source
+// Season rules: which season pack is active, the one timing source
 // for the app (`useSeasonTiming()` in components, `getSeasonTiming()` outside React), the team's pack params, and the
 // packs themselves.
 //
@@ -357,7 +357,7 @@ export function useActiveSeason(): ActiveSeason {
   );
 }
 
-/** React hook: the one timing source (PRACTICE-MATCH-SPEC 4.5). "None" gives NO_SEASON_TIMING. */
+/** React hook: the one timing source. "None" gives NO_SEASON_TIMING. */
 export function useSeasonTiming(): SeasonTiming {
   return seasonTiming(useActiveSeason().pack);
 }

@@ -1,4 +1,4 @@
-// Dev-only layout hook for the UI audit (item 10 S42b; scripts/ui-audit/audit.mjs visitDriveImport).  Loaded only in dev
+// Dev-only layout hook for the UI audit (scripts/ui-audit/audit.mjs visitDriveImport).  Loaded only in dev
 // builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit), like auditSeed.dev.ts and bridgeAuditSeed.dev.ts.  The browser audit has no IPC and no
 // robot files, so window.__kineticDriveImportSeed(state) builds synthetic Road Runner ramp logs here (made-up plant

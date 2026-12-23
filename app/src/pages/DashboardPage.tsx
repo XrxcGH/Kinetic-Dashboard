@@ -684,7 +684,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* The one-time "New default tabs" offer for a layout an older Kinetic made (DEFAULT-TABS-SPEC §8). */}
+      {/* The one-time "New default tabs" offer for a layout an older Kinetic made. */}
       <NewDefaultsOffer onReset={resetDefault} />
       {settingsFor && (
         <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} onCancel={cancelSettings} />

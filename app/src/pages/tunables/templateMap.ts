@@ -1,4 +1,4 @@
-// The Tunables page and the Kinetic starter template's map (item 9 S17a; TEMPLATE-SPEC C2).  A tunable field the map
+// The Tunables page and the Kinetic starter template's map.  A tunable field the map
 // lists is written to the file the map names, through the target writer (source.writeTargets), with no search of the
 // project; every other field keeps the class search of source.writeTunables.  The map's label and units fill in for a
 // field whose robot code sends none.  Nothing here names one template id: a template may add, rename, or drop entries.
@@ -100,7 +100,7 @@ export function changeKey(c: Pick<TunableChange, 'className' | 'field'>): string
   return `${c.className}#${c.field}`;
 }
 
-// ------------------------------------------------------------------------------------------------ the selection (FB-L5)
+// ------------------------------------------------------------------------------------------------ the selection
 
 /** The live values of the template's mapped fields, by target id (the robot sends its selectors as tunables). */
 export function tunableSetupValues(groups: readonly TunableGroup[], project: TemplateProject | null | undefined): Record<string, SetupValue> {

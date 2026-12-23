@@ -1,6 +1,6 @@
 // Project settings (kinetic.project.json): robot configuration with a live top-view diagram, global movement
 // constraints with physical cap warnings and the battery-safe scale, field frame / preset / alliance flip, controller
-// defaults and named commands, the robot's extensions (S55: robot.envelope, after the named commands), and the no-go
+// defaults and named commands, the robot's extensions (robot.envelope, after the named commands), and the no-go
 // areas.  Every change goes through store.editProject (undoable).
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
@@ -572,7 +572,7 @@ function ControllerTab() {
   const project = useAutoBuilder((s) => s.project);
   const { edit, done } = useProjectEditor();
   const c = project.controller;
-  // controller.feedforward.units: 'power' (the default) or 'volts' (plan P13: the hint and the kStatic cap follow it)
+  // controller.feedforward.units: 'power' (the default) or 'volts' (the hint and the kStatic cap follow it)
   const volts = c.feedforward.units === 'volts';
   const named = project.namedCommands ?? {};
   const pack = useActiveSeason().pack;
@@ -835,8 +835,8 @@ function NamedCommandItem({
   );
 }
 
-// ------------------------------------------------------------------------------------------------ extensions (S55)
-// robot.envelope (PRACTICE-MATCH-SPEC §4.14; item 10 plan S55): which way the box's long side points, the robot height,
+// ------------------------------------------------------------------------------------------------ extensions
+// robot.envelope: which way the box's long side points, the robot height,
 // and the parts that reach out of the robot after the start.  A part's reach comes from a robot.mechanisms[] entry (its
 // calibration and soft limit, read only here: nothing is copied) or from typed mechanical and software reaches.  The
 // live result under the list is practice/legality.ts envelopeCheck, the one R105 function, with the envelope read

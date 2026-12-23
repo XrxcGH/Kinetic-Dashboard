@@ -1,10 +1,10 @@
-// Practice stop (SOLO-TESTING-SPEC §2.11): replaces "I read the safety card, and a teammate knows where STOP is." in
+// Practice stop: replaces "I read the safety card, and a teammate knows where STOP is." in
 // click mode, once per app session, shared by every page.  A dry countdown starts (nothing is sent to the robot); it
 // passes only when the person stops it with a real stop input (a key, a click, STOP, or gamepad X), and says which one.
 // If it reaches 0 it fails.  Passing sets practicedThisSession, which gates the first click-mode powered start on every
 // page (never safetyChecked, which Hold mode's checkbox can set); onPass lets the Safety card tick its own check.
 // The UI audit (dev builds only, globalThis.__kineticAudit) also gets the page's old checkbox, passed in as
-// auditCheckbox, because the audit script ticks [data-safety-check] (SOLO-TESTING-SPEC §2.11, removed in Phase B).
+// auditCheckbox, because the audit script ticks [data-safety-check] (removed in Phase B).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
 import { withEscNote } from './escStop';

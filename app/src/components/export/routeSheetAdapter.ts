@@ -1,4 +1,4 @@
-// The route sheet's SheetAdapter (CONTROLLERS-SPEC section 8.1 to 8.4, plan P14): the Field widget (Dashboard and the
+// The route sheet's SheetAdapter: the Field widget (Dashboard and the
 // Autos & Field card), the Autos & Field header button, and the Auto Builder all export through it.  Each caller hands
 // it a getter for its sources (live route topics, or .kauto and .kpath files turned into plans by
 // autobuilder/exportRoutes.ts); the sheet itself is drawn by field/fieldSheet.ts from a ready plan.  Options are saved

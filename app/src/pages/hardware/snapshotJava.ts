@@ -1,4 +1,4 @@
-// Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25; item 11 S47): the robot publishes Tester/Snapshot/<device>
+// Device Tester settings snapshot: the robot publishes Tester/Snapshot/<device>
 // once on request, a JSON string of TesterSnapshot.  This module reads that value, lists its settings for the card, and
 // writes them as Java setter lines for "Copy as Java".  Only what the robot reported is listed or written: a setting it
 // left out stays out.  The Java uses the device's own configuration name as the hardwareMap key and invents no class.

@@ -1,4 +1,4 @@
-// Route sheet PNG (CONTROLLERS-SPEC section 8.2 and 8.4, plan 3 S11): renderRouteSheet draws one route from a ready
+// Route sheet PNG: renderRouteSheet draws one route from a ready
 // RoutePlan (a live route topic, or a .kauto turned into a plan by autobuilder/exportRoutes.ts) on a canvas, with the
 // pure layout of fieldSheetLayout.ts; renderContactSheet draws the optional index.png of "Export all".
 //
@@ -12,7 +12,7 @@
 // scene's own drawKeepOutAreas (field/keepOutDraw.ts: hatched and outlined where they apply, dashed where they do not,
 // each named on a chip placed by the sheet's Placer), and the legend lists "No-go area" whenever the sheet draws one.
 //
-// Layer rule (plan P14): field/ imports nothing from autobuilder/ or components/; the SheetAdapter that wraps this is
+// Layer rule: field/ imports nothing from autobuilder/ or components/; the SheetAdapter that wraps this is
 // components/export/routeSheetAdapter.ts.
 import { exportMode, type ExportColors, type ExportTheme } from '../lib/accent';
 import { auditDot, auditFrame, auditText } from '../lib/canvasAudit';

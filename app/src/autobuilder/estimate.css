@@ -1,4 +1,4 @@
-/* The Auto Builder's AUTO estimate (item 10 plan S51): the "Estimated AUTO" chip and its popover (EstimateChip.tsx),
+/* The Auto Builder's AUTO estimate: the "Estimated AUTO" chip and its popover (EstimateChip.tsx),
    and the held-count strip of the Timeline (Timeline.tsx).  Tokens only (brand.css); both themes; states are an icon
    plus words, never color alone; no motion, so nothing changes under prefers-reduced-motion. */
 

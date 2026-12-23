@@ -1,4 +1,4 @@
-// The title bar's app-wide menu items (TITLEBAR-SPEC section 4.2): File, Edit (the text commands), View, Robot (the FTC
+// The title bar's app-wide menu items: File, Edit (the text commands), View, Robot (the FTC
 // part that makes the row Kinetic's own; it only calls existing actions), and Help.  The active page adds its own items
 // above these (mergeMenu.ts).  "Desktop" items are left out of the browser build.  Every Settings link navigates with
 // { section }, which SettingsPage routes through SECTION_TAB (a `tab` param is ignored).  Shortcuts are written the

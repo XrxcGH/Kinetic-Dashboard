@@ -1,6 +1,6 @@
 // Auto Builder header toolbar: location menu, the open file's name with its unsaved and robot states, undo/redo,
 // editing tools, alliance preview and view options, project settings, Save, and Send to robot.  The location menu also
-// exports route sheets (CONTROLLERS-SPEC 8.1): the open auto or path as a PNG, and every auto of the project at once;
+// exports route sheets: the open auto or path as a PNG, and every auto of the project at once;
 // and it opens "Export for PathPlanner" (INTEROP Q6).
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';

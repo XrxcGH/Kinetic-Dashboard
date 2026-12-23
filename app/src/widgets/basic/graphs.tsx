@@ -969,7 +969,7 @@ function NumberBar(props: WidgetProps<BarCfg>) {
 
 /**
  * The bar's range when the card does not set one, for the Battery card and the voltage view: from below the 12 V Low
- * limit to above a fresh pack (audit L39, Q2a), so Good, Getting low, and Low read clearly apart.
+ * limit to above a fresh pack (audit L39), so Good, Getting low, and Low read clearly apart.
  */
 export const BATTERY_MIN_V = 11;
 export const BATTERY_MAX_V = 13.5;

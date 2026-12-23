@@ -202,7 +202,7 @@ function useOldSince(inst: WidgetInstance, config: Record<string, unknown> | und
 const NO_TOPICS: Record<string, never> = {};
 
 /**
- * The config a card renders with (DEFAULT-TABS-SPEC §2.2): its empty role-bound keys filled from the robot's topics
+ * The config a card renders with: its empty role-bound keys filled from the robot's topics
  * (effectiveConfig in roleBind.ts), memoized on the store's topics (and tunables, only when a bind reads them) and the
  * saved config.  null for a card without binds, which costs one Array.isArray check and no store subscription.
  */

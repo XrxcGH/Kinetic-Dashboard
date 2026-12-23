@@ -1,11 +1,11 @@
-// The Vision page's Cameras card (VISION-TOOLS-SPEC §4.5; item 7c plan S17, correction C11): every robot camera
+// The Vision page's Cameras card (correction C11): every robot camera
 // (useRobotCameras) with its stream caps and its live frame rate, data rate, and viewers (CameraInfo.live: the hello's
 // snapshot, then the shared camera poller reads /api/info every 2 s while the card is on screen; "Not reported" by an
 // older robot or for a camera the robot does not serve itself), the streams' total with a warning above 2 Mbps, the
 // practice-only line while an OpMode is active, and the one-viewer advice when the robot code also has FTC Dashboard or
-// Panels (hello.coexist; INTEROP-SPEC T19 owns the docs version of that sentence).  Vision code whose webcam has no
+// Panels (hello.coexist).  Vision code whose webcam has no
 // stream says "No webcam image yet": a webcam streams through the robot only once the camera stream bridge ships
-// (VISION-TOOLS-SPEC §3.5, held).  Nothing is requested in competition mode (robotRequestsBlocked) or during a replay.
+// (held).  Nothing is requested in competition mode (robotRequestsBlocked) or during a replay.
 import { useMemo } from 'react';
 import type { CameraInfo } from '@shared/protocol';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';

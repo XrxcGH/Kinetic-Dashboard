@@ -1,4 +1,4 @@
-// Controllers page data model (CONTROLLERS-SPEC sections 3.2 to 3.4): live input, bindings (action labels), profiles,
+// Controllers page data model: live input, bindings (action labels), profiles,
 // the app setting `controls`, and the project copy controls.json.  Type-only: no runtime code, so every pure module
 // and node test can import it.
 import type { ControlId } from '@shared/protocol';

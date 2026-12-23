@@ -3,18 +3,18 @@
 // the AUTO limit (the season's AUTO period from lib/season.ts).  Each row is a button that moves the preview (and the
 // selection) to the problem.
 //
-// Autos also get the "Rules" group (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51), from math/score.ts autoRuleRows
+// Autos also get the "Rules" group, from math/score.ts autoRuleRows
 // through useAutoEstimate.ts: holding more pieces than the season allows, a preload other than the season's, crossing to
 // the opponent's side during AUTO, the start pose, the start box, and an auto longer than AUTO.  That last row replaces
 // the Timing group's row for autos, so the same problem is never listed twice (paths keep their Timing row).  The robot's
-// expansion check (S55) adds its rows there too, and selecting one opens Project settings at Extensions.  Rows say
+// expansion check adds its rows there too, and selecting one opens Project settings at Extensions.  Rows say
 // "risk of", never "legal".
 //
-// Autos also check their mechanism goals (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38): mechanisms/goals.ts reads each
+// Autos also check their mechanism goals: mechanisms/goals.ts reads each
 // named command's mechanismGoal against the robot's mechanisms and times it against the AUTO time left, and its rows
 // join the Commands group (ids that start with "goal:"), each selecting the step that runs the command.
 //
-// Paths also get the join lint (R23; math/joinLint.ts) in the Path group: a smooth waypoint where the curve changes so
+// Paths also get the join lint (math/joinLint.ts) in the Path group: a smooth waypoint where the curve changes so
 // suddenly that the sideways acceleration jumps.  When one handle length can fix it, the row has a "Smooth join" button
 // next to it (pathEdit.ts smoothJoin, one undo step), which selects the handle it changed.
 import { useMemo, useRef } from 'react';
@@ -46,7 +46,7 @@ export interface IssueRow {
   message: string;
   where?: string;
   focus: { timeS?: number; alliance?: AllianceColor | null; select?: Selection };
-  /** A fix next to the row: "Smooth join" sets one handle length of a path waypoint (R23). */
+  /** A fix next to the row: "Smooth join" sets one handle length of a path waypoint. */
   action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number };
   /** A short hint under the row (a join that one handle length cannot fix). */
   note?: string;
@@ -132,10 +132,10 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     // active season pack, and the same AUTO period as the Timing row it replaces ("auto longer than AUTO").
     const timelineFor = (a: AllianceColor | null) => (a === null || a === project.defaultAlliance ? tl : a === tlOtherAlliance ? tlOther : autoTimeline(auto, paths, project, a));
     rows.push(...autoRulesRows({ pack, project, auto, timelineFor, alliance: null }));
-    // S55: the envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
+    // The envelope row (built: autoRuleRows' "rules:envelope:<n>" rows, one per practice/legality.ts envelopeCheck
     // issue, are already in the Rules group above, so the same problem is never listed twice; a click opens Project
     // settings at Extensions, see focus below).
-    // S38: the goal rows, after the Rules rows (the panel lists them in the Commands group): a goal the mechanism
+    // The goal rows, after the Rules rows (the panel lists them in the Commands group): a goal the mechanism
     // cannot reach (soft limits, servo range, or top speed), one it cannot reach in the AUTO time left, or one that
     // names a mechanism, preset, or units the robot does not have.
     rows.push(...goalRows({ namedCommands: project.namedCommands, mechanisms: project.robot.mechanisms, uses: goalUses(tl), autoS, catalog: MOTOR_CATALOG }));
@@ -170,7 +170,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
     rootRef.current?.focus({ preventScroll: true });
   };
   const focus = (r: IssueRow) => {
-    // S55: an envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
+    // An envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
     if (r.id.startsWith('rules:envelope')) {
       navigate('autobuilder', { projectSettings: 'extensions' });
       setDialog({ kind: 'project', tab: 'controller' });

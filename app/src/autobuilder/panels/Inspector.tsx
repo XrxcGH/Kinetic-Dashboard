@@ -1,6 +1,6 @@
 // Right column of the Auto Builder: switches on the active file and the selection.
 //   path: selection editor (waypoint, list item, no-go area), path settings, the four lists, no-go areas, issues; a
-//         read-only sampled path (item 11 plan C2) shows why it is read-only and "Make editable (re-fit)" instead of the
+//         read-only sampled path shows why it is read-only and "Make editable (re-fit)" instead of the
 //         selection editor, and its settings and lists cannot be changed
 //   auto: selection editor (starting pose, no-go area), auto settings, command tree, no-go areas, issues
 //   none: project summary with Project settings and the no-go areas

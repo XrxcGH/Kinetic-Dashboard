@@ -1,4 +1,4 @@
-// Controller PNG sheet layout (CONTROLLERS-SPEC section 7.3), pure: node --test loads it with a fake measure.
+// Controller PNG sheet layout, pure: node --test loads it with a fake measure.
 //   sheetInput     the export options and the page's data → what the sheet shows (pads, title, subtitle)
 //   layoutSheet    every band of the sheet in logical units: the header (title, subtitle, accent rule), one panel per
 //                  pad (role heading, the diagram from buildDiagramScene with screen: false, notes, the binding table),

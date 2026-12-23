@@ -1,5 +1,5 @@
-// Localizer push, spin, and OTOS math (DRIVE-TUNING-SPEC §3.5 PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS, OTOS, OCTOQUAD).
-// Convention everywhere: x forward, y left, heading counter-clockwise positive (§3.3). Each library's own formula is kept
+// Localizer push, spin, and OTOS math (PUSH_LATERAL, SPIN_OFFSETS, OTOS, OCTOQUAD).
+// Convention everywhere: x forward, y left, heading counter-clockwise positive. Each library's own formula is kept
 // so the written value means what that library expects:
 //   - RR: inPerTick = distance / mean forward ticks; lateralInPerTick = distance / (0.25 × (−lf + lb − rb + rf)).
 //   - Pedro 3: Pinpoint custom ticksPerUnit = abs(x with ticksPerUnit 1) / distance; three-wheel forward ticks per inch =

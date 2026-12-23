@@ -7,11 +7,11 @@
 //                (source: simulator) and no chip shows.  At the end of the match, each gauge (a number topic with meta
 //                `achievement`) offers its last value as the at-rest count (the simulator's is applied).  Counts for
 //                the other alliance, or for an achievement that is not a counter, are not offered (a note says why).
-//   Held         `heldCount` topics: "Held 3 of 4 (G407)" against the pack's possession rule, with the words "risk of
+//   Held         `heldCount` topics: "Held 3 of 4" against the pack's possession rule, with the words "risk of
 //                G407" above the limit (never color alone).  Shown on the Practice page and on Shooter & Vision.
 //   Launches     `launchCount` rises during a running match feed the tip assist (`useRobotLaunchFeeds`); the page
 //                shows whichever is larger, the robot's count or the shot log's, so a launch logged in both counts once.
-//   Off          In competition mode (R704 and R904) nothing is read from the robot: no chips, no held readout, and
+//   Off          In competition mode nothing is read from the robot: no chips, no held readout, and
 //                no launches.  Nothing is ever sent to the robot from here.
 //
 // The watcher starts when this module loads (`connectRobotEvents`, idempotent), so a match that Follow the robot starts
@@ -267,7 +267,7 @@ export function useHeldReadout(pack: SeasonPack | null): { text: string; over: b
 
 // ------------------------------------------------------------------------------------------------ views
 
-/** "Held 3 of 4 (G407)": the robot's held count against the pack's possession rule (warning words above the limit). */
+/** "Held 3 of 4": the robot's held count against the pack's possession rule (warning words above the limit). */
 export function HeldReadout({ pack, className }: { pack: SeasonPack | null; className?: string }) {
   const r = useHeldReadout(pack);
   const sample = useRobotReports((s) => s.sample);

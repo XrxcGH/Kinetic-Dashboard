@@ -1,10 +1,10 @@
-// The color picker's math (THEME-SPEC 3.7).  Pure: no React, no DOM, no imports, so node tests load it directly.
+// The color picker's math.  Pure: no React, no DOM, no imports, so node tests load it directly.
 //
 // The picker works in HSV with integer steps: hue 0..359 degrees, saturation and brightness (value) 0..100 percent.
 // The hex is always computed from those integers, so a commit after only arrow keys is deterministic.  A hex that comes
 // from outside (the saved setting, the HEX box, the eyedropper) is kept exactly as given; its HSV is only used to place
 // the handles, so the nearest integer HSV is picked (hexToHsv) and the hue and saturation are kept through gray and
-// black (hue retention, THEME-SPEC 3.5).
+// black (hue retention).
 
 export interface Hsv {
   /** Hue, integer degrees 0..359. */
@@ -133,7 +133,7 @@ export function hexToHsv(hex: string, prev?: Hsv): Hsv | null {
   return { h, s, v };
 }
 
-/** Keys the square handles (THEME-SPEC 3.3).  Returns the new HSV (clamped, never wrapped), or null for other keys. */
+/** Keys the square handles.  Returns the new HSV (clamped, never wrapped), or null for other keys. */
 export function stepSv(c: Hsv, key: string, shift = false): Hsv | null {
   const cur = clampHsv(c);
   const n = shift ? 10 : 1;
@@ -169,7 +169,7 @@ export function stepSv(c: Hsv, key: string, shift = false): Hsv | null {
   return { h: cur.h, s: clamp(s, 0, SV_MAX), v: clamp(v, 0, SV_MAX) };
 }
 
-/** Keys the hue strip handles (THEME-SPEC 3.3).  Returns the new hue 0..359 (clamped, never wrapped), or null. */
+/** Keys the hue strip handles.  Returns the new hue 0..359 (clamped, never wrapped), or null. */
 export function stepHue(h: number, key: string, shift = false): number | null {
   const cur = clampInt(h, 0, HUE_MAX);
   const n = shift ? 10 : 1;
@@ -225,7 +225,7 @@ export function hueToPoint(h: number): number {
   return clamp(h, 0, 360) / 360;
 }
 
-/** A plain hue name for screen readers (THEME-SPEC 3.5 boundaries; half-open ranges). */
+/** A plain hue name for screen readers (half-open ranges). */
 export function hueName(h: number): string {
   const d = ((Math.round(Number.isFinite(h) ? h : 0) % 360) + 360) % 360;
   if (d < 15) return 'red';
@@ -293,7 +293,7 @@ export interface SwatchPart<K extends string = string> {
 }
 
 /**
- * previewSwatches(input) (THEME-SPEC 2.5) to SwatchPreview items: every dark chip, then every light chip, in the order
+ * previewSwatches(input) to SwatchPreview items: every dark chip, then every light chip, in the order
  * of `parts`.  A part missing from a mode is skipped.
  *   swatchItems(previewSwatches(t), [{ key: 'head', label: 'title bar' }, { key: 'strip', label: 'tab strip' }])
  */

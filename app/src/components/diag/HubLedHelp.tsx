@@ -1,4 +1,4 @@
-// Hub LED codes and the hub's electrical limits (DIAGNOSTICS-SPEC §4.7), in Kinetic's own words with links to REV's
+// Hub LED codes and the hub's electrical limits, in Kinetic's own words with links to REV's
 // pages and ftc-docs.  HubLedHelpButton opens them in a dialog (components/Modal: focus stays inside, Esc closes, the
 // focus goes back to the button).  Used by the Hubs card, a hub row that stopped responding, and the Hub health widget.
 // Kinetic never changes the LED (it reads the hubs only).
@@ -22,7 +22,7 @@ export interface LedCode {
   todo: string;
 }
 
-/** What each hub LED pattern means and what to do (§4.7). */
+/** What each hub LED pattern means and what to do. */
 export const LED_CODES: readonly LedCode[] = [
   { led: 'Solid green', meaning: 'The hub is talking to the Robot Controller.', todo: 'Nothing.' },
   {
@@ -67,7 +67,7 @@ export interface HubLimit {
   limit: string;
 }
 
-/** The hub's electrical limits (§1.3, REV Control Hub basics), in Kinetic's words. */
+/** The hub's electrical limits (REV Control Hub basics), in Kinetic's words. */
 export const HUB_LIMITS: readonly HubLimit[] = [
   { what: 'Battery input', limit: '8 V minimum, 12 V typical, 15 V maximum. The LED blinks orange below 7 V.' },
   { what: 'Motor ports', limit: '10 A continuous each, 20 A at most (fuse limited). The outputs protect themselves near their heat limit.' },

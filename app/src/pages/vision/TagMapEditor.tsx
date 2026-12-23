@@ -1,4 +1,4 @@
-// Tag map editor (VISION-TOOLS-SPEC §4.4 and §4.6 V22; item 7c S28): view an AprilTag layout on a field drawing, add
+// Tag map editor: view an AprilTag layout on a field drawing, add
 // and edit the tags a team measured on its own field, check them, and export the result as a Java AprilTagLibrary
 // builder (inches; copy to the clipboard or save a file; nothing is uploaded).
 //

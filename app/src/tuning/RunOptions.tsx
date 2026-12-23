@@ -1,8 +1,8 @@
-// "Run options" on a test card (SOLO-TESTING-SPEC §2.10): the app setting `tests.run`, so no Settings page edit is
+// "Run options" on a test card: the app setting `tests.run`, so no Settings page edit is
 // needed.  A disclosure button opens a small panel in place (no floating layer, so nothing clips).  It is disabled while
 // a countdown or a run is active, so nothing can change the kind of a run under way.  When the robot's code calls
 // Kinetic.tuning.requireHold(true), "Require holding the button" shows on and locked with one line saying why; the stored
-// setting stays as it was (SOLO-TESTING-SPEC §5 Phase C).
+// setting stays as it was.
 import { useId, useState } from 'react';
 import { RUN_DEFAULTS, STAND_BACK_CHOICES, WALK_UP_RANGE, setRunSettings, useRobotHoldRequired, useStoredRunSettings, type RunSettings } from './runSettings';
 import { prepareCues } from './runCues';

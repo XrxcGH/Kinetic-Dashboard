@@ -1,4 +1,4 @@
-// The Robot check (DIAGNOSTICS-SPEC §4.11; item 11 S20): sensor self-tests the student runs by hand while the Kinetic
+// The Robot check: sensor self-tests the student runs by hand while the Kinetic
 // Device Tester OpMode reads the sensors (hwSet watch; Tester/Sensor/<name>/<field>, app/shared/protocol.ts).  This file
 // is the pure part, shared by the Hardware page's card (pages/hardware/RobotCheckCard.tsx) and Test Day's robot-check
 // step (pages/testday/autoChecks.ts):
@@ -150,7 +150,7 @@ export type RobotCheckStatus = 'pass' | 'warn' | 'fail' | 'info';
 /** A running test's verdict so far: a result, or still waiting for what the student does. */
 export type LiveStatus = RobotCheckStatus | 'waiting';
 
-/** The limits of the tests (DIAGNOSTICS-SPEC §4.11). */
+/** The limits of the tests. */
 export const ROBOT_CHECK_LIMITS = Object.freeze({
   /** The IMU sign test passes when yaw rises by this much (degrees) ... */
   signMinDeg: 60,
@@ -559,7 +559,7 @@ export function reportText(report: RobotCheckReport): string {
 }
 
 /**
- * The Test Day robot-check suggestion (DIAGNOSTICS-SPEC §4.8) from the session's last report: pass when no test failed
+ * The Test Day robot-check suggestion from the session's last report: pass when no test failed
  * or needs a retry, warn when one needs a retry, fail when one failed (the items listed); null when none ran.
  */
 export function robotCheckSuggestion(report: RobotCheckReport | null | undefined): { verdict: 'pass' | 'warn' | 'fail'; text: string; evidence: string } | null {

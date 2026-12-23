@@ -1,4 +1,4 @@
-// The object types of the 3D Field page's Objects list (ROBOT3D-SPEC §3b "Object list UX"; item 8 plan S26): what each
+// The object types of the 3D Field page's Objects list (ROBOT3D-SPEC §3b "Object list UX"): what each
 // kind of object draws, the robot data it reads, and a plain check of whether a topic fits it.
 //
 // - Robot and ghost read a pose topic: [x, y, heading], with x and y in inches and the heading in radians, in the
@@ -14,14 +14,14 @@
 //
 // `checkObjectTopic` says in words why a topic does not fit ("Field/Auto is a route plan, and a robot needs a pose
 // topic: ..."), so the list refuses it with that reason. Registration point: `OBJECT_TYPE_LIST` below, one entry per
-// type. 8 S27 (and QB-G2, G44) appends six types there, so a saved list keeps them on load; their drawers, the pure
+// type. 8 S27 appends six types there, so a saved list keeps them on load; their drawers, the pure
 // readers they draw from, and the functions G47's automatic binding calls are in `extraObjects.ts`, which registers the
 // drawers through `objectObjects.ts` `registerObjectDrawer` when it loads:
 // - Vision target lines read the ids of the AprilTags a camera sees (a number list, the `tagIds` role of a Kinetic
 //   vision group) and draw a line from the robot's camera point to each of the field's tags with that id.
 // - AprilTags read a tag-pose topic: eight numbers per tag, [id, x, y, z, qw, qx, qy, qz], inches and the FTC SDK tag
 //   quaternion (the Tag map's convention: x right, y down, z into the tag), in the topic's frame.
-// - Game pieces read three numbers per piece ([x, y, z], the piece's center in inches, QB-G2) or seven ([x, y, z, qw,
+// - Game pieces read three numbers per piece ([x, y, z], the piece's center in inches) or seven ([x, y, z, qw,
 //   qx, qy, qz], QB-G44), in the topic's frame. `pieceStride` says which: meta.stride (3 or 7) or a struct name in the
 //   topic's type or meta.struct (Pose3d is 7, Translation3d is 3) first; else the length (a multiple of only one of 3
 //   and 7 is that stride); a multiple of both (21, 42, …) is 7 only when every quaternion is a unit one, else 3.
@@ -193,7 +193,7 @@ export function componentPoses(value: unknown): ComponentPose[] {
   return out;
 }
 
-/** Numbers per piece of a game-piece list: a position (QB-G2), or a position and a quaternion w, x, y, z (QB-G44). */
+/** Numbers per piece of a game-piece list: a position, or a position and a quaternion w, x, y, z. */
 export type PieceStride = 3 | 7;
 
 /** Numbers per tag of an AprilTags topic: the id, the position, and the SDK quaternion w, x, y, z. */

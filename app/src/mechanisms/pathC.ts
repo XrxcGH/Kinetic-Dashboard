@@ -1,4 +1,4 @@
-// Path C library forms (MECHANISM-TOOLS-SPEC §4.2.3, T34; item 10 plan S37): which argument of each SolversLib and
+// Path C library forms: which argument of each SolversLib and
 // FTCLib feedforward and PIDF form holds which of the mechanism's volt gains, the unit conversions, the form labels with
 // units, a sample line per form, and the InterpLUT `lut.add` export note.  Kinetic writes numbers only; the writer
 // shapes are INTEROP T25's (app/electron/lib/javaPatterns.ts, FTCLIB_PATTERNS), and codegen.ts turns a form built here
@@ -602,7 +602,7 @@ export function pathCCopyText(name: string, form: PathCForm): string {
 // ------------------------------------------------------------------------------------------------ InterpLUT
 
 /**
- * The export note for a shot table in an FTCLib or SolversLib InterpLUT (§4.2.3, §4.7.4).  The rows and the clamped
+ * The export note for a shot table in an FTCLib or SolversLib InterpLUT.  The rows and the clamped
  * lookup themselves come from tuning/shotFit.ts lutExport; this note only says how the table goes in.
  */
 export const LUT_EXPORT_NOTE =

@@ -1,15 +1,15 @@
-// The Robot check, a Hardware page card under the Device Tester (DIAGNOSTICS-SPEC §4.11; item 11 S20): sensor self-tests
+// The Robot check, a Hardware page card under the Device Tester: sensor self-tests
 // the student runs by hand while the Kinetic Device Tester OpMode reads the sensors on its OpMode thread.  The sensors
 // come from the active configuration, the team's expected names first (robot/nameCheck.ts, with the Hardware page's
 // precedence); never a built-in name.  At most TESTER_WATCH_MAX are watched at once: each watched sensor is resent as
 // hwSet {name, prop: 'watch', value: 1} every TESTER_WATCH_RESEND_MS, only while the tester runs, the connection is live,
-// and competition mode is off (the tester's own guards, R704), and read from Tester/Sensor/<name>/<field>.  Each test
+// and competition mode is off (the tester's own guards), and read from Tester/Sensor/<name>/<field>.  Each test
 // has a step-by-step guide and its result as an icon and a word (robot/robotCheck.ts has the verdicts); the session's
 // last report is kept for Test Day's robot-check step, and "Save to Test Day" adds it as evidence to the open checklist's
 // robot-check step (testday/session.ts appendCapture).  Links: the sign check (the Device Tester's motor cards), each
 // mechanism's Checks (Mechanisms), and Drive Tuning's Setup (IMU orientation and odometry pods).  Drives no motor or
-// servo.  Shows "Not yet hub-tested" until the on-robot Robot check with a team (DIAGNOSTICS-SPEC §7).
-// Solo timing (SOLO-TESTING-SPEC §4.6): one click starts a test, and a hands-on test then waits at least SOLO_WAIT_MS for
+// servo.  Shows "Not yet hub-tested" until the on-robot Robot check with a team.
+// Solo timing: one click starts a test, and a hands-on test then waits at least SOLO_WAIT_MS for
 // the person to walk to the robot; a timed window (the switch "both ways within 10 s") starts at the first change, not
 // at the click.  A tick plays when each expected reading is seen, and the done chime (or the fault cue) at the end.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -64,7 +64,7 @@ import { appendCapture } from '../testday/session';
 import { getRunSettings } from '../../tuning/runSettings';
 import { playCue, prepareCues } from '../../tuning/runCues';
 
-/** Shown until the on-robot Robot check with a team (DIAGNOSTICS-SPEC §7) confirms the sensor reads on a hub. */
+/** Shown until the on-robot Robot check with a team confirms the sensor reads on a hub. */
 export const ROBOT_CHECK_NOT_HUB_TESTED = 'Not yet hub-tested: the sensor reads are checked on the simulator so far, so a result on a real robot may need a second look.';
 
 /**
@@ -426,7 +426,7 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
   const live = useRobot((s) => s.source === 'live');
   const competitionOff = useCompetitionOff();
   const active = state?.name === DEVICE_TESTER_OPMODE && (state.state === 'INIT' || state.state === 'RUNNING');
-  // R704: never a robot request in competition mode (the tester's own guard)
+  // Never a robot request in competition mode (the tester's own guard)
   const canSend = connected && live && !competitionOff;
   const allowed = active && canSend;
   const statusId = useId();

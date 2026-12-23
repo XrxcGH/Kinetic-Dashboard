@@ -1,4 +1,4 @@
-// Flywheel tools math (MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5 "Counted versus fed"; plan item 10 S26).
+// Flywheel tools math (§4.5 "Counted versus fed").
 //   readBurst: a BURST testResult's values (the robot measures every burst number; the app only presents them).
 //   burstTrace / ballDips: the burst's samples (testSamples) as speed over time with the per-ball markers aux2 carries
 //     (+k when feed k starts, −k when dip k starts), and each feed's own dip measured from the samples.
@@ -318,7 +318,7 @@ export interface DipCalibration extends DipCounterSettings {
 }
 
 /**
- * The dip auto-calibration from a BURST (MECHANISM-TOOLS-SPEC §4.7.3): a threshold of about half the median per-ball
+ * The dip auto-calibration from a BURST: a threshold of about half the median per-ball
  * dip, a refractory time of about 0.7 × the feed interval, and an ignore window during spin-up of 1.5 × the time to the
  * band (at least 0.2 s, and ending before the first feed).  The per-ball dips come from the samples (one per feed that
  * made a dip, so a loop that counted one ball twice does not skew them), else from the robot's table.  Null when no
@@ -482,7 +482,7 @@ export interface CountedVsFed {
 }
 
 /**
- * The BURST's Counted versus fed reading, with the robot check's rule (§4.5): the team's counter decides when it moved
+ * The BURST's Counted versus fed reading, with the robot check's rule: the team's counter decides when it moved
  * (equal passes, else fails); otherwise Kinetic's dip count stands in, and a match only warns because the team's own
  * counter was not checked.
  */

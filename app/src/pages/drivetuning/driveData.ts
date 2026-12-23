@@ -28,7 +28,7 @@ import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocali
 const MOTORS = parseMotorCatalog(catalogJson).motors;
 
 /**
- * The robot's resolved selection for this project (FB-L5): the live `Setup/` topics, else the last one saved for the
+ * The robot's resolved selection for this project: the live `Setup/` topics, else the last one saved for the
  * folder (lib/setupResolution.ts).  Read now, outside React.
  */
 export function currentSetupResolution(dir: string | null | undefined): Record<string, SetupValue> | null {
@@ -133,7 +133,7 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
 export function resolvedTargets(profile: ProfileId | null, setup: DriveSetup | null, read: ProjectRead | null): { targets: DriveTarget[]; unresolved: number } {
   const all = profileTargets(profile, setup, read?.template);
   if (!all.length) return { targets: [], unresolved: 0 };
-  // A starter template's drive motor and pod selectors pick its custom-only fields (`when.driveMotor`, FB-L6).
+  // A starter template's drive motor and pod selectors pick its custom-only fields (`when.driveMotor`).
   const code = profile === 'template' ? read?.templateValues : undefined;
   const pub = code ? currentSetupResolution(read?.dir) : null;
   const list = targetsFor(all, {

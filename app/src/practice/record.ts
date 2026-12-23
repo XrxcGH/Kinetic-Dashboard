@@ -1,5 +1,5 @@
 /**
- * The practice log record (PRACTICE-MATCH-SPEC 4.8, item 7b plan S8): one saved practice match (`kinetic.practice/1`),
+ * The practice log record: one saved practice match (`kinetic.practice/1`),
  * its Markdown, CSV, and JSON exports, the session view's numbers, the Test Day summary, and the browser fallback store.
  *
  *   Record     `buildPracticeMatch` turns the Practice page's sheet into a `PracticeMatch`: the pack it was scored with

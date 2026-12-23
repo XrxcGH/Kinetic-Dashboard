@@ -1,4 +1,4 @@
-// Latched robot health faults (DIAGNOSTICS-SPEC §4.1): a possible brownout, an over-current motor, a hub that stopped
+// Latched robot health faults: a possible brownout, an over-current motor, a hub that stopped
 // responding (app-side, from robot/hubs.ts detectFaults), and the Device Tester's latched trip (Tester/Fault).  A fault
 // stays until the user clears it (the StatusBar chip, the Hubs card, and the Test Day `no-faults` check read this list),
 // and the list starts over when the app connects to a different robot address.  The app's faults are display only:

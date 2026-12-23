@@ -1,9 +1,9 @@
-// Pure color math of the Vision page's color tuner (VISION-TOOLS-SPEC V23; item 7c plan S30): RGB to HSV on OpenCV's
+// Pure color math of the Vision page's color tuner: RGB to HSV on OpenCV's
 // 8-bit scale (hue 0 to 180, saturation and value 0 to 255), RGB to YCrCb (OpenCV's formula), min and max bounds from
 // picked pixels with a margin (red's hue wraps at 0/180, so its picks give two ranges), a mask from an image and the
 // bounds (inside a region of interest), opening and closing with a 3 x 3 square, and the region-of-interest conversions
 // (an OpenCV Rect: x, y, width, and height in image pixels; or a unity-center double[4]: left, top, right, and bottom
-// from -1 to 1 with y up) to and from image pixels.  The recorded-frame runs (V27; item 11 plan S31) add the blob stats
+// from -1 to 1 with y up) to and from image pixels.  The recorded-frame runs add the blob stats
 // the SDK's ColorBlobLocatorProcessor reports (outer contours, contour area, density, box-fit aspect, and circularity)
 // and one run of a frame: threshold, then opening and closing, then the blobs.
 // No React and no DOM: node-tested by tests/vision/visionColor.test.mjs and tests/vision/frameRuns.test.mjs (type

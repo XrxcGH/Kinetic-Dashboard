@@ -135,7 +135,7 @@ export interface DrivePageState {
   canon: Record<string, number>;
   armed: ArmedTest | null;
   /**
-   * The gamepad chord target (SOLO-TESTING-SPEC §2.7): the test (or `VALIDATE:<run>`) the person last picked or started
+   * The gamepad chord target: the test (or `VALIDATE:<run>`) the person last picked or started
    * at the laptop.  "Next" and step changes clear it, so a chord never starts a test the laptop only moved to.
    */
   chordKey: string | null;
@@ -144,7 +144,7 @@ export interface DrivePageState {
   /** Per run id: what its automatic accept replaced, for Undo. */
   autoUndo: Record<number, AcceptSnapshot>;
   /**
-   * The FEEDBACK refine the student started (item 10 S47; tuning/drive/feedbackSearch.ts): it starts from the best
+   * The FEEDBACK refine the student started (tuning/drive/feedbackSearch.ts): it starts from the best
    * trial up to run `startAfterId`; the gain history itself is the FEEDBACK runs above.  Null: not refining.
    */
   refine: { startAfterId: number } | null;
@@ -275,7 +275,7 @@ export const drivePage = {
     useDrivePage.setState((s) => ({ runs: s.runs.map((r) => (r.id === id ? { ...r, run } : r)) }));
   },
   /**
-   * Drops a run the person discarded on the gamepad (SOLO-TESTING-SPEC §5 Phase C review), and its validation record
+   * Drops a run the person discarded on the gamepad, and its validation record
    * when it added one; it is marked decided, so it is never accepted by itself.  Returns what was dropped, for Undo.
    */
   discardRun(id: number, validation: ValidationRecord | null): { run: RunRecord; validation: ValidationRecord | null } | null {
@@ -344,7 +344,7 @@ export const drivePage = {
     drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length }, testActive);
   },
   /**
-   * Accepts a powered run's values by itself (D4), keeping what they replaced for Undo.  Decided once per run: a run whose
+   * Accepts a powered run's values by itself, keeping what they replaced for Undo.  Decided once per run: a run whose
    * automatic accept was already decided is left alone.  Returns whether it accepted.
    */
   autoAccept(runId: number, a: TestAnalysis, variant: string, required: readonly string[], testActive: boolean): boolean {

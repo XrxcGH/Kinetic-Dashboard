@@ -183,7 +183,7 @@ function isOverlay(ov: unknown): ov is FieldOverlay {
 /** Topics with an overlay layer of their own (role fieldOverlay and a prefix): each prefix gets a toggle. */
 const isOverlayLayerTopic = (t: TopicInfo) => !!overlayPrefixOf(t);
 
-/** A follower's target pose (kind pose, role targetPose, INTEROP-SPEC §4.4): drawn as a dashed outline, never as a robot. */
+/** A follower's target pose (kind pose, role targetPose): drawn as a dashed outline, never as a robot. */
 const isTargetPoseTopic = (t: TopicInfo) => t.kind === 'pose' && roleMetaOf(t).role === 'targetPose';
 /** A follower's pose error (role poseError: [x, y, heading] of the target, relative to the robot): a readout row. */
 const isPoseErrorTopic = (t: TopicInfo) => roleMetaOf(t).role === 'poseError';
@@ -228,7 +228,7 @@ interface CanvasDraw {
 }
 
 /**
- * What this view shows now, as route sheets (CONTROLLERS-SPEC 8.1): its field (preset, size, rotation, mirror, frame,
+ * What this view shows now, as route sheets: its field (preset, size, rotation, mirror, frame,
  * robot size), its overlays and paths, and one source per route it shows, with the robot's pose and the route progress
  * at click time (drawn only when the export options include them), and the project's no-go areas exactly as this view
  * draws them (its "No-go areas" setting, the field size check, the alliance, and the match period; the export's own
@@ -430,7 +430,7 @@ export function FieldView({
   const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
   const overlayLayers = useMemo(() => overlayLayerPrefixes(layerGroups), [layerGroups]);
   const autoRoutes = useTopicNamesOfKind('route');
-  // target poses and pose errors (INTEROP-SPEC §4.4): a target is drawn as a dashed outline, so it is never one of the
+  // target poses and pose errors: a target is drawn as a dashed outline, so it is never one of the
   // robots, even in a typed pose list
   const targetTopics = useTopicNames(isTargetPoseTopic);
   const errorTopics = useTopicNames(isPoseErrorTopic);
@@ -525,7 +525,7 @@ export function FieldView({
     if (compareTopic) trackPose(compareTopic);
   }, [compareTopic]);
 
-  // --- v2-fuse --- fused poses (7c S23): the estimators' outputs this view does not draw as a robot or the ghost, each
+  // Fused poses: the estimators' outputs this view does not draw as a robot or the ghost, each
   // drawn as its own labeled trace and marker (fusedTrace.ts); trailed even when a robot sends one without kind 'pose'
   const fusedTopics = fusedTraceTopics(topicMap, poseTopics, compareTopic);
   const fusedKey = fusedTopics.join();
@@ -534,7 +534,6 @@ export function FieldView({
   useEffect(() => {
     for (const n of fusedRef.current) trackPose(n);
   }, [fusedKey]);
-  // --- end v2-fuse ---
 
   const mainTopic = poseTopics[0];
 
@@ -621,7 +620,7 @@ export function FieldView({
       const ov = entry.ov;
       if (!ov) continue;
       if (Array.isArray(ov.ops) && ov.ops.length) overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
-      // an FTC Dashboard canvas is in the FTC frame unless the overlay names another (INTEROP-SPEC §5)
+      // an FTC Dashboard canvas is in the FTC frame unless the overlay names another
       if (Array.isArray(ov.canvas) && ov.canvas.length) canvasDraws.push({ ops: ov.canvas, frame: asFieldFrame(ov.frame) ?? 'ftc' });
     }
 
@@ -1036,7 +1035,7 @@ export function FieldView({
         const gs = small ? 7 : 9;
         tagGlyph(ctx, rsx + halfDiag * v.scale * 0.72 + gs * 0.3, rsy + halfDiag * v.scale * 0.72 + gs * 0.3, gs, drawColor, P.panel, P.bg);
       }
-      // S55: the open project's expansion check (PRACTICE-MATCH-SPEC §4.14, FieldProject.envelope from practice/legality.ts
+      // The open project's expansion check (PRACTICE-MATCH-SPEC §4.14, FieldProject.envelope from practice/legality.ts
       // envelopeCheck): while it says "risk", a dashed outline of the extensions' reach around this robot with a "!" badge
       // and the check's words (field/envelopeDraw.ts draws nothing for inside, unknown, or none).
       const env = projectRef.current?.envelope;
@@ -1071,7 +1070,7 @@ export function FieldView({
       if (err) info.push({ text: estimateErrorText(err), color: P.text });
     }
 
-    // --- v2-fuse --- fused poses (7c S23, VISION §3.4): each estimator output as a dotted trace (the robots' trail
+    // Fused poses: each estimator output as a dotted trace (the robots' trail
     // window and fade) and a diamond marker with a heading tick, labeled "Fused" ("Fused (<name>)" when more than one),
     // so line style, shape, and words tell it from the robots, the ghost, and targets, not color alone.  Text ink by
     // default (a topic's meta.color wins, as for robots); each topic's meta.frame converts it like every other pose.
@@ -1144,9 +1143,8 @@ export function FieldView({
         });
       }
     });
-    // --- end v2-fuse ---
 
-    // the vision ghost (VISION V3): the vision pose, dashed, with its distance to the main robot.  It fades with its age
+    // the vision ghost: the vision pose, dashed, with its distance to the main robot.  It fades with its age
     // and hides 1 s after the last pose, or at once when its camera says it sees no target (ghostState).
     let ghostOn = false;
     let ghostLine = '';
@@ -1500,7 +1498,7 @@ export function FieldView({
       rows.push(poseErrorText(topicGroupOf(name, t), e, t));
       if (!error) error = poseErrorShort(topicGroupOf(name, t), e, t);
     }
-    // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
+    // the vision ghost while it shows, with its age: a row under the field and in the accessible name, at
     // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
     // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
     // time the camera finds or loses its tags.
@@ -1521,7 +1519,7 @@ export function FieldView({
       }
       setPairLegend((was) => (was?.measured === next?.measured && was?.error === next?.error ? was : next));
     }
-    // --- v2-fuse --- up to two fused poses, with their distance to the main robot (fusedTrace.ts)
+    // Up to two fused poses, with their distance to the main robot (fusedTrace.ts)
     {
       const S = fieldSizeOf(cfgRef.current);
       const mp = mainName ? fusedMarker(st.values[mainName], frameOf(st.topics[mainName]), S) : null;
@@ -1531,7 +1529,6 @@ export function FieldView({
         if (row) rows.push(row);
       }
     }
-    // --- end v2-fuse ---
     full.push(...rows);
     if (pairError) full.push(pairError);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {

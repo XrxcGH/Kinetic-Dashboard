@@ -1,4 +1,4 @@
-// The robot's solo rules, app side (SOLO-TESTING-SPEC §5 Phase C, lane solo-c3).  The robot enforces every rule itself;
+// The robot's solo rules, app side (lane solo-c3).  The robot enforces every rule itself;
 // the app only says how a run was started (testStart params.run, TestRunParams) and mirrors what the robot says.
 //
 //   Level      what the robot's library does with params.run (soloRunLevel): 'none' (no hello.features.soloRun: the

@@ -1,4 +1,4 @@
-// The practice match sheet (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): what the Practice Match page records for one
+// The practice match sheet: what the Practice Match page records for one
 // match, as pure functions so node tests can check them.
 //
 //   Sheet     Per-achievement values (switches per robot, levels, pattern slots, stacks, and at-rest counts), counter
@@ -233,7 +233,7 @@ export function unlockRule(pack: SeasonPack, a: Achievement): string | null {
   return a.rule ?? null;
 }
 
-/** "FLOWER unlocks at 1:00 left in TELEOP (G410)", or null when the achievement has no unlock. */
+/** "FLOWER unlocks at 1:00 left in TELEOP", or null when the achievement has no unlock. */
 export function unlockReason(pack: SeasonPack, a: Achievement): string | null {
   const u = a.unlock;
   if (!u) return null;
@@ -603,7 +603,7 @@ export function assistParams(pack: SeasonPack, achievement: string): { first: Se
 export type ShotFeeds = Record<string, { matchS: number; achievement: string }>;
 
 /**
- * The tip assist (§4.7): launches into the CELL since the last tip, against the measured count for the first tip and
+ * The tip assist: launches into the CELL since the last tip, against the measured count for the first tip and
  * for every tip after it.  It never adds a tip by itself.  Null when no shot-log word feeds an achievement.
  */
 export function tipAssist(pack: SeasonPack, sheet: MatchSheet, feeds: ShotFeeds, params: Record<string, number | null>, result: ScoreResult): TipAssist | null {

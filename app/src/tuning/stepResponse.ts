@@ -1,6 +1,6 @@
 // Step-response statistics from topic history (setpoint vs measurement): rise time, overshoot, settling time,
 // steady-state error, and dips (a flywheel slowing down when a ball is fed).
-// MECHANISM-TOOLS-SPEC §4.6.2 (plan item 10 S28) adds optional fields that keep the existing ones as they were: the
+// MECHANISM-TOOLS-SPEC §4.6.2 adds optional fields that keep the existing ones as they were: the
 // 10-to-90% rise time, dead time, peak time, settling time to 2% and 5%, ITAE, and a per-cycle table for repeated steps
 // (`stepMetrics`, `findSteps`, `stepCycles`). Node-importable (the type import is erased; num.ts has the .ts extension).
 import type { Series } from '../robot/history';
@@ -19,7 +19,7 @@ export interface StepStats {
   dipRecovery: number | null; // s, from leaving the band to coming back
   dips: number;
   band: number;
-  // ---- optional (§4.6.2): filled when a step was found; null when the response never got there
+  // ---- optional: filled when a step was found; null when the response never got there
   /** s, from 10% to 90% of the change. */
   rise1090?: number | null;
   /** s, from the step until the measurement first moves `DEAD_TIME_FRAC` of the change toward the new setpoint. */

@@ -1,4 +1,4 @@
-// The 3D field's layer registry (ROBOT3D-SPEC §3, the UI row and the expansion box note; item 8 plan S12, C12).
+// The 3D field's layer registry (the UI row and the expansion box note).
 //
 // A layer is {id, label, defaultOn, build, update, dispose}: the layers panel lists them in this order with a switch
 // each, and the view builds a layer the first time it is shown, hides it (no rebuild) when it is switched off, calls

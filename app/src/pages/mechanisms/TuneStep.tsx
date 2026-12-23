@@ -1,10 +1,10 @@
-// Mechanisms wizard, step 5 (MECHANISM-TOOLS-SPEC §4.1, §4.3, §3.6; item 7a plan A3c): the gains, feedforward first.
+// Mechanisms wizard, step 5: the gains, feedforward first.
 //   Lift and arm: HOLD PROBE gives kG and a starting kS (an optional STEP estimates kV), then SETPOINT RUN steps between
 //     two positions with live gains (kP until it overshoots, then kD), then the motion profile and the setpoints.
 //   Turret: kS from a nudge's breakaway, then kP and kD with SETPOINT RUN, profile, and setpoints.
 //   Flywheel: a RAMP fitted through tuning/characterize/fit.ts (ScatterFit) gives kS and kV, then kP with speed steps.
 //   Roller: direction and stall only.  Servo positions: named positions inside the range.
-//   Lift, arm, turret, and flywheel also get "Measure automatically" (CharacterizePanel, §4.4): quasistatic and dynamic
+//   Lift, arm, turret, and flywheel also get "Measure automatically" (CharacterizePanel): quasistatic and dynamic
 //     runs fitted together for kS, kV, kA, and kG, after the first card.
 // Live gains go to the robot's tuning session with testApply and are read back with testRead (tuning/GainEditor, test
 // source) before the graph is trusted; each one is kept in the project and badged "Not saved" until the Save step.
@@ -106,7 +106,7 @@ export function TuneStep(p: MechStepProps) {
   );
 }
 
-/** The Tune step's first line (SOLO-TESTING-SPEC §4.4.8): the action first; the formula is under "How it works". */
+/** The Tune step's first line: the action first; the formula is under "How it works". */
 export const FEEDFORWARD_ACTION = 'Find the feedforward: 3 short runs, about 30 s.';
 export const FEEDFORWARD_WHERE = 'They are under Measure automatically below.';
 
@@ -664,7 +664,7 @@ function PositionTune(p: MechStepProps) {
 
 function DirectionChoice({ dir, setDir, up, down }: { dir: 1 | -1; setDir(d: 1 | -1): void; up: string; down: string }) {
   const id = useId();
-  // a countdown or a run under way keeps the direction it started with (SOLO-TESTING-SPEC §2.4)
+  // a countdown or a run under way keeps the direction it started with
   const busy = useRunBusy();
   return (
     <fieldset className="mx-inline-choice" disabled={busy}>

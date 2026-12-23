@@ -1,4 +1,4 @@
-// Mechanisms (MECHANISM-TOOLS-SPEC §4.1, §8.3; item 7a plan A3b): set up, check, and tune a lift, arm, turret,
+// Mechanisms: set up, check, and tune a lift, arm, turret,
 // flywheel, roller, or servo positions, step by step, for any team.
 //
 // The page shell: the project bar (where the mechanisms are kept, Save), the mechanism cards (status per mechanism:
@@ -6,7 +6,7 @@
 // an icon and words: done, needs attention, blocked, to do, skipped, locked), the step body, and the right column with
 // the safety card (robot gate, power cap, soft limits, "Robot on blocks / mechanism free"), the always-visible STOP with
 // the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).  The
-// Mechanism view slot (T13) stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
+// Mechanism view slot stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
 // Save) lives in pages/mechanisms/; tests start only from those steps' cards, never from this shell.
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
@@ -271,7 +271,7 @@ async function removeSetup(name: string) {
 // are left alone; with nothing open yet it asks where to put the project, as the Auto Builder's Save does), then brings
 // the robot sync up to date.  The Save step uses the same call after it writes the code.
 
-/** Rule 10 (MECHANISM-TOOLS-SPEC §4.2.5): leaving the page with gains applied on the robot and not saved asks first. */
+/** Rule 10: leaving the page with gains applied on the robot and not saved asks first. */
 installUnsavedLeaveGuard(() => unsavedApplied(useMechPage.getState().mech.entries));
 
 /** Opens the last project folder once per app session, as the Auto Builder does (never over unsaved work). */
@@ -636,7 +636,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
       </section>
       <TestControls />
       {kinetic && <Readout name={name} kinetic={kinetic} />}
-      {/* The Mechanism view (MECHANISM-TOOLS-SPEC §4.9, T13) goes here in Phase 2. */}
+      {/* The Mechanism view goes here in Phase 2. */}
     </aside>
   );
 }
@@ -737,7 +737,7 @@ export default function MechanismsPage() {
   const page = useMechPage((s) => s);
   const live = useLiveDevices();
   useRestoreProject();
-  // One person (SOLO-TESTING-SPEC §2.7, §4.4.9): the gamepad remote (one lease for the page), and leaving the page stops
+  // One person: the gamepad remote (one lease for the page), and leaving the page stops
   // a running mechanism test.
   useGamepadRemote();
   useStopOnLeave('mechanism');

@@ -1,4 +1,4 @@
-/* 3D Field card (item 8 plan S30, widgets/special/Field3dWidget.tsx). A toolbar row (camera view and the layer menu)
+/* 3D Field card (widgets/special/Field3dWidget.tsx). A toolbar row (camera view and the layer menu)
    over the 3D view, which fills the rest of the card; the layer menu and the notes sit over the view. The label chips
    repeat the page's .f3-label rules (pages/field3d/field3d.css loads only with the page). Theme tokens only, so both
    modes and custom theme colors follow. */

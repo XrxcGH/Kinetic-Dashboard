@@ -1,4 +1,4 @@
-// The Replay what-if's data (VISION-TOOLS-SPEC §4.6 and §9 V30; item 11 S37; PS3 amendment R40): reads a recording's
+// The Replay what-if's data (PS3 amendment R40): reads a recording's
 // odometry pose, camera pose, and camera readings into the stream tuning/poseFusion.ts replays, works out the starting
 // settings the recording shows, and compares two replays (the fused path, the decision counts with JUMP recovery, the
 // position error against the actual pose, and the sim-only NEES).  FusionReplay.tsx draws it.  Pure: node tests load
@@ -22,7 +22,7 @@
 //     ("<estimator>/maxJumpIn" and the rest; min area stays off without a recorded target area), and for the Kinetic
 //     simulator's estimator ("Fused"), its field bounds.
 //
-// NEES (R40, sim only): with the actual pose ("Field/Truth"), e = actual minus fused after each loop, and
+// NEES (sim only): with the actual pose ("Field/Truth"), e = actual minus fused after each loop, and
 // NEES = Σ e² / q over x, y, and heading, where q = odometryStd² × (1 + seconds since the last accepted capture), the
 // estimator's own model of how far its pose may have drifted.  When that model is right, NEES averages about 3 (3
 // degrees of freedom); well above means the estimator is surer of its pose than its error shows.
@@ -481,7 +481,7 @@ export interface NeesResult {
 }
 
 /**
- * The sim-only NEES of a replay (R40): Σ e² / q over x, y, and heading after each row, e = actual minus fused, q the
+ * The sim-only NEES of a replay: Σ e² / q over x, y, and heading after each row, e = actual minus fused, q the
  * odometry variance the estimator assumed at that time (odometryStd² × (1 + seconds since the last accepted capture)).
  */
 export function nees(rf: RecordedFusion, replay: FusionReplay, config: FusionConfigInput): NeesResult {

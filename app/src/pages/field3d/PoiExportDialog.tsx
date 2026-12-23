@@ -1,4 +1,4 @@
-// The 3D Field page's Export points section (item 8 plan S22; ROBOT3D-SPEC §2 "Export"): the points of interest of the
+// The 3D Field page's Export points section (ROBOT3D-SPEC §2 "Export"): the points of interest of the
 // robot model shown, used in team code three ways. Each action opens one dialog with a preview first; the math is
 // field/3d/poiExport.ts (pure).
 //
@@ -8,10 +8,10 @@
 //   suggested rows start unticked; the person ticks each one, can change its point axis, sign, and units, and then
 //   tuning/writeCode.tsx shows the dry-run diff and applies it through source.writeTunables. Without a robot, without a
 //   match, or in the browser, the dialog says why in plain words and offers Copy as Java. In a project made from the
-//   Kinetic starter template (item 9 S17c), the map's entries with `poi` (lib/useTemplateProject.ts) hint their fields,
+//   Kinetic starter template, the map's entries with `poi` (lib/useTemplateProject.ts) hint their fields,
 //   and those rows come first with the entry's note.
 // - Publish mechanism points: the open Auto Builder project's robot.mechanisms, previewed as a before and after table
-//   (C10: frame-center point = POI + the project's trackingOffset, heading = POI yaw; height, pitch, and roll dropped).
+//   (frame-center point = POI + the project's trackingOffset, heading = POI yaw; height, pitch, and roll dropped).
 //   Matching entries update xIn, yIn, and headingDeg only; a point with no entry is added only when ticked. Saved
 //   through autobuilder/io.ts saveProject. With no project open it offers to open one, and it never saves a default
 //   project into a folder nobody chose. Other unsaved project edits are named first, since the save writes them too.

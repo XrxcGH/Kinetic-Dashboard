@@ -1,4 +1,4 @@
-// Mechanism view widget, the pure part (MECHANISM-TOOLS-SPEC §4.9.1; plan item 10 S32): which mechanisms a card shows,
+// Mechanism view widget, the pure part: which mechanisms a card shows,
 // the drawing of each one as plain shapes in a pixel box, error statistics over a time window, and "Copy as Java"
 // (KineticMechanismView builder code).  MechanismViewWidget.tsx draws the shapes and holds the React state.
 //

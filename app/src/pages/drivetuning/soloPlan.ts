@@ -1,9 +1,9 @@
-// Drive Tuning for one person (SOLO-TESTING-SPEC §2.2, §2.5, §2.6, §4.1, §4.2): every table the Run tests and Confirm
+// Drive Tuning for one person: every table the Run tests and Confirm
 // cards need to start a test from one click.  Each test has exactly one start kind (the person never picks one): Hand
 // for every variant the person moves by hand, Walk-up for the tests whose hands go on a powered robot (the Pedro
 // Pathing 2.x hold loops, Localization, and Confirm's Hold), and Stand-back for every other powered test.
 //
-// Limits (§2.5): a solo time budget (`limits.timeoutS`) goes only to FEEDBACK, PIDF_LOOP, CENTRIPETAL, FF_CHECK, and
+// Limits: a solo time budget (`limits.timeoutS`) goes only to FEEDBACK, PIDF_LOOP, CENTRIPETAL, FF_CHECK, and
 // LOCALIZATION; every other test omits the key, so the robot's own default or its computed, run-specific cap applies
 // (sending any value would replace a shorter computed cap).  The 0.5 power limit goes only to the PIDF hold loops, and
 // "Run without the 0.5 limit" lifts it for one laptop start only.  Hand tests get `params.stillS` 4 s so a re-grip or a
@@ -25,7 +25,7 @@ type TestName = DriveTestKind | (string & {});
 
 // ------------------------------------------------------------------------------------------------ kinds
 
-/** Variants whose hands go on a powered robot (§2.2): the Pedro Pathing 2.x hold loops. */
+/** Variants whose hands go on a powered robot: the Pedro Pathing 2.x hold loops. */
 const WALK_UP_VARIANTS: Readonly<Record<string, readonly string[]>> = {
   PIDF_LOOP: ['translational', 'heading'],
 };
@@ -41,7 +41,7 @@ function variantOf(test: TestName, variantId?: string): { id: string; hand: bool
 }
 
 /**
- * The start kind of a Run tests card (§2.2): Hand for a variant the person moves by hand, Walk-up for the hold loops
+ * The start kind of a Run tests card: Hand for a variant the person moves by hand, Walk-up for the hold loops
  * and Localization, Stand-back for every other powered test.  A test this table does not know (a kind added later)
  * follows its variant: by hand gives Hand, otherwise Stand-back.
  */
@@ -54,12 +54,12 @@ export function soloKind(test: TestName, variantId?: string): StartKind {
   return 'stand';
 }
 
-/** The start kind of a Confirm run (§4.2): Hold is Walk-up (the person pushes it), every route is Stand-back. */
+/** The start kind of a Confirm run: Hold is Walk-up (the person pushes it), every route is Stand-back. */
 export function confirmKind(run: ValidationRun | string): StartKind {
   return run === 'Hold' ? 'walk' : 'stand';
 }
 
-/** The variant a card opens on when the person has not picked one (§4.1.3): SPIN_OFFSETS opens on "Turn by hand". */
+/** The variant a card opens on when the person has not picked one: SPIN_OFFSETS opens on "Turn by hand". */
 export function soloDefaultVariant(test: TestName): string | undefined {
   return test === 'SPIN_OFFSETS' ? 'hand' : undefined;
 }
@@ -71,7 +71,7 @@ export function initialVariant(test: TestName, offered: readonly { id: string }[
   return offered[0]?.id ?? 'default';
 }
 
-// ------------------------------------------------------------------------------------------------ limits (§2.5)
+// ------------------------------------------------------------------------------------------------ limits
 
 /** The solo time budgets, in seconds; only these five tests get `limits.timeoutS`. */
 export const SOLO_BUDGET_S: Readonly<Partial<Record<DriveTestKind, number>>> = Object.freeze({
@@ -125,7 +125,7 @@ export function confirmCapS(run: ValidationRun | string): number | undefined {
   return run === 'Hold' ? CONFIRM_HOLD_CAP_S : undefined;
 }
 
-/** The walk-up power limit (D5). */
+/** The walk-up power limit. */
 export const WALK_UP_CAP = 0.5;
 
 /** Whether this test runs under the walk-up power limit in click mode: the PIDF hold loops only. */
@@ -182,7 +182,7 @@ export function soloOptions(i: SoloOptionsInput): Pick<TestOptions, 'timeoutS' |
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ pushes (§2.6)
+// ------------------------------------------------------------------------------------------------ pushes
 
 /** The lane a push covers (the "Push it about 48 in" of the card), in inches; null for tests that are not pushes. */
 export const PUSH_LANE_IN = 48;
@@ -298,7 +298,7 @@ export function needsPose(test: TestName): boolean {
 }
 
 /**
- * The frozen-position watchdog options for a powered drive run (§2.5): DIRECTIONS is exempt (it barely moves, or its
+ * The frozen-position watchdog options for a powered drive run: DIRECTIONS is exempt (it barely moves, or its
  * wheels are off the floor); the ramps arm the power rule only after the robot first moves; the encoder rule uses the
  * inches per tick when the pushes already measured it.  Hand tests are not powered, so they need none.
  */
@@ -366,7 +366,7 @@ export function runFinished(test: TestName, variantId: string | undefined, runOk
   return endsByPersonStop(test, variantId) && isPersonStop(stopReason);
 }
 
-// ------------------------------------------------------------------------------------------------ accepting (§2.11, D4)
+// ------------------------------------------------------------------------------------------------ accepting
 
 export interface AutoAcceptFacts {
   kind: StartKind;
@@ -383,8 +383,8 @@ export interface AutoAcceptFacts {
 }
 
 /**
- * Whether a result is accepted by itself, with Undo (D4): a finished, unflagged result of a powered run.  Hand results
- * are never accepted by themselves (the tape value must be confirmed at Accept, §2.6), nor are flagged ones, nor runs
+ * Whether a result is accepted by itself, with Undo: a finished, unflagged result of a powered run.  Hand results
+ * are never accepted by themselves (the tape value must be confirmed at Accept), nor are flagged ones, nor runs
  * whose typed gains the person judges, nor anything in "Require holding the button" mode (it keeps the manual Accept).
  * Nothing reaches the code until the Apply step's confirmation.
  */

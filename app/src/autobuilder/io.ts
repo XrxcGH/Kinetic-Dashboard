@@ -875,7 +875,7 @@ export function applyImport(sources: readonly ImportSource[], choice: ImportFiel
  * Imports the picked files: Kinetic files (.kpath, .kauto, kinetic.project.json) one by one as before; PathPlanner
  * files (.path, .auto, settings.json, navgrid.json) and Choreo files (.chor, .traj) together through the import dialog,
  * which asks how the source field sits on the project's (and how Choreo trajectories come in) and shows what each file
- * becomes before anything changes (INTEROP-SPEC §6.7).  A PathPlanner auto with choreoAuto: true needs its .traj files
+ * becomes before anything changes.  A PathPlanner auto with choreoAuto: true needs its .traj files
  * in the same import.
  */
 export async function importFile(): Promise<void> {

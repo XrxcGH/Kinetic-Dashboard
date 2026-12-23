@@ -1,5 +1,5 @@
 /**
- * Shot legality (PRACTICE-MATCH-SPEC §4.10, item 7b plan S9): was the robot's footprint inside a launch area of the
+ * Shot legality: was the robot's footprint inside a launch area of the
  * season pack when it launched? `legal` is `true`, `false`, or `null` (no launch-area rule, no pose, no robot size, no
  * alliance for `own` areas, or an area that is not on the field), plus the shot-log status words ("Scored", "Scored but
  * penalized", or the result's own label).
@@ -7,7 +7,7 @@
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  * Layer exception (item 7b plan risk 2, CLEANUP §3.3 table style): `practice/` imports the footprint and polygon helpers
  * of `autobuilder/math/collision.ts` (a lateral import; that module is pure and small) instead of copying them.
- * `envelopeCheck` (PRACTICE-MATCH-SPEC §4.14, item 10 plan S54) is the one R105 function: the expansion box after the
+ * `envelopeCheck` is the one R105 function: the expansion box after the
  * start, from `robot.envelope` and the mechanisms' calibration (see its own comment, below the shot functions).
  */
 import type { KEnvelopeExtension, KKeepOutShape, KMechanism, KPoint, KRobotConfig, KRobotEnvelope } from '@shared/protocol';
@@ -212,7 +212,7 @@ export interface ShotStatus {
 }
 
 /**
- * The shot log's status column (§4.10): a hit that is not illegal is "Scored"; a hit from outside the launch area is
+ * The shot log's status column: a hit that is not illegal is "Scored"; a hit from outside the launch area is
  * "Scored but penalized" when the rule keeps the points (never a miss), else "Not scored"; a miss shows its own label.
  */
 export function shotStatus(vocab: ResultVocab | null | undefined, legality: Pick<ShotLegality, 'legal' | 'rule'> | null, pack?: SeasonPack | null): ShotStatus {
@@ -228,7 +228,7 @@ export function shotStatus(vocab: ResultVocab | null | undefined, legality: Pick
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Expansion box (R105 after the start; PRACTICE-MATCH-SPEC §4.14, item 10 plan S54)
+// Expansion box (R105 after the start)
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -338,8 +338,8 @@ function wordList(items: readonly string[]): string {
 }
 
 /**
- * The reach of one extension. A mechanism extension reads the named robot.mechanisms[] entry's `kinetic` config
- * (MECHANISM-TOOLS-SPEC §3.8): the travel between the hard stops, |topTicks - zeroTicks| / ticksPerUnit, and the software
+ * The reach of one extension. A mechanism extension reads the named robot.mechanisms[] entry's `kinetic` config:
+ * the travel between the hard stops, |topTicks - zeroTicks| / ticksPerUnit, and the software
  * limit `limits.max`, both in its `units`, mapped to inches as `baseIn + value * inPerUnit` (`inPerUnit` defaults to 1
  * for units of "in"; `baseIn` to 0). Nothing is copied into the envelope. A typed extension uses `mechanicalMaxIn` and
  * `softwareMaxIn` as they are.
@@ -399,7 +399,7 @@ export function extensionReach(
 }
 
 /**
- * The one R105 check (PRACTICE-MATCH-SPEC §4.14). Front to back and side to side are the frame plus bumpers plus the
+ * The one R105 check. Front to back and side to side are the frame plus bumpers plus the
  * longest known reach on each side; opposite sides add, and extensions on the same side do not. They are held to the
  * box's long side along `envelope.longAxis` and its short side across it. The height is the larger of `heightIn` and
  * every `up` reach (from the floor), held to the box's height. A size at the limit is inside.

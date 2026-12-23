@@ -1055,7 +1055,7 @@
   flex: none;
   margin-right: 2px;
 }
-/* Marks on the plot (item 7b plan S7b): the Events head's "Export marks" button, and the legend under the head, one
+/* Marks on the plot: the Events head's "Export marks" button, and the legend under the head, one
    toggle button per event kind in the recording (pressed = drawn on the plot and listed): a swatch of its plot tick (a
    dashed line in the kind's color, 3:1 on the panel in both themes), its icon, its name, and its count.  "Match phases"
    has a shaded swatch with an accent edge, like the bands.  Buttons wrap to more lines instead of clipping. */
@@ -1207,7 +1207,7 @@
     grid-column: 1 / -1;
   }
 }
-/* The recorder's "Record camera video" switch (item 7c S32): label and switch on one line, the hint under it. */
+/* The recorder's "Record camera video" switch: label and switch on one line, the hint under it. */
 .rec-video {
   display: flex;
   flex-direction: column;
@@ -1249,7 +1249,7 @@
   margin-left: 8px;
   gap: 4px;
 }
-/* The recording viewer's camera video (item 7c S33): the frame nearest the plot's cursor beside its controls (Time, the
+/* The recording viewer's camera video: the frame nearest the plot's cursor beside its controls (Time, the
    sync offset, the camera when several were recorded); stacked when the viewer is narrow.  A recording without video
    keeps only the heading and one line. */
 .rec-vid {

@@ -3,9 +3,9 @@
 // the end of that period is the app-wide auto-stop (robot/autoStop.ts); "Send STOP when the time reaches 0" is a second
 // view of its one setting (autoStopAuto), and the runner sends its own period STOP only for a "Start in 5 s" run.  Also a
 // one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
-// queues when it ends), the runner says "Then TeleOp: <name>" (INTEROP-SPEC §6.4).
+// queues when it ends), the runner says "Then TeleOp: <name>".
 //
-// One person (SOLO-TESTING-SPEC §4.9): where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
+// One person: where the runner has an automatic STOP (`countdownSec`, the Autonomous page),
 // "Start in 5 s" under More sends START after a countdown (useCountdown: ticks, and any key, a click, blur, a hidden
 // window, or leaving the page cancels it; nothing is sent before 0).  For that run the STOP at 0 is forced on (the runner
 // sends it, with its retries and message, and holds claimAutoStop() so the app-wide auto-stop stays out of it), and the
@@ -109,7 +109,7 @@ export function useStateElapsed(active: boolean): number {
 
 // ------------------------------------------------------------------------------------------------ timed start (one person)
 
-/** "Start in 5 s": the countdown before START (SOLO-TESTING-SPEC §4.9). */
+/** "Start in 5 s": the countdown before START. */
 export const TIMED_START_S = 5;
 /** The run view stays this long after the OpMode ended, then closes by itself (any key or click closes it sooner). */
 export const TIMED_LINGER_MS = 3000;

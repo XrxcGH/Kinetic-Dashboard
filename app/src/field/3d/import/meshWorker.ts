@@ -1,9 +1,9 @@
-// The browser's CAD import worker (Robot 3D, item 8 plan S15, C1). In a browser (the dev server, `npm run web`) the
+// The browser's CAD import worker (Robot 3D). In a browser (the dev server, `npm run web`) the
 // import runs in this module Web Worker, so a large mesh never blocks the page and Cancel terminates the worker. It
 // reads STL, OBJ (with its .mtl files), glTF and GLB (with their .bin files), and 3MF through shared/cad's readers,
 // then prepares, simplifies, and writes the GLB and its robot3d.json the way the desktop app's import process does
 // (electron/cad/cadWorker.ts: the same readers, prepareMeshDoc, simplifyDoc, alignModel, and writeGlb). STEP and IGES
-// are refused: their reader needs the desktop app's import process (C1).
+// are refused: their reader needs the desktop app's import process.
 //
 // Protocol (one job per worker; importClient.ts starts a new worker for each job):
 //   page -> worker  { type: 'import', jobId, name, bytes: ArrayBuffer, resources: { [name]: ArrayBuffer }, quality }

@@ -1,4 +1,4 @@
-/* 3D Field page, Camera check panel (item 8 plan S20; CameraCheckPanel.tsx). Theme tokens only, so both modes and custom
+/* 3D Field page, Camera check panel (CameraCheckPanel.tsx). Theme tokens only, so both modes and custom
    theme colors follow. The table fits the 272 px side column: the columns take the room their words need (a header
    word never breaks), and every value, message, hint, and topic name wraps (never clipped). A large difference is the
    alert icon and the word "Large", never color alone. */

@@ -1,4 +1,4 @@
-// The Field widget's extension outline (PRACTICE-MATCH-SPEC §4.14; item 10 plan S55): when the open project's expansion
+// The Field widget's extension outline: when the open project's expansion
 // check (practice/legality.ts envelopeCheck, published through field/projectInfo.ts as FieldProject.envelope) says
 // "risk", a dashed outline of how far the extensions reach past the bumpers, around the live robot pose, with a "!"
 // badge and the check's words, so the state never rests on color alone.  Nothing is drawn when the check says inside,

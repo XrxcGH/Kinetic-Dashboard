@@ -1,4 +1,4 @@
-// The Kinetic starter template's project loader (item 9 S16; TEMPLATE-SPEC C2, DRIVE-TUNING-SPEC D14).  One loader for
+// The Kinetic starter template's project loader.  One loader for
 // every page that reads a template project: Drive Tuning's template profile, Tunables and Settings, the Mechanisms
 // wizard, and 3D's points of interest.  It reads TeamCode/src/main/assets/kinetic/kinetic.template.json, validates the
 // targets with targetMap.ts loadTemplateTargetMap (invalid entries are left out with a message, the rest load), and
@@ -15,7 +15,7 @@ import { compareVersions, extractVersion } from '../../shared/semver.ts';
 /** Where the template's map sits in a project (TA/kinetic.template.json in TEMPLATE-SPEC). */
 export const TEMPLATE_MAP_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
 
-/** A target-map entry with the template's own extras (TEMPLATE-SPEC C2). */
+/** A target-map entry with the template's own extras. */
 export interface TemplateTarget extends DriveTarget {
   /** The RobotConstants section or "Project" (kinetic.project.json), e.g. "Drive", "Localizer", "Mechanisms". */
   group?: string;
@@ -47,11 +47,11 @@ export interface TemplateProject {
   byMechanism: Record<string, TemplateTarget[]>;
   byPoi: Record<string, TemplateTarget[]>;
   /**
-   * The tier presets (TEMPLATE-SPEC FB-L6 `tiers`) by name, in file order.  Only values valid for their target are kept;
+   * The tier presets by name, in file order.  Only values valid for their target are kept;
    * the rest are named in `errors`, except a value its target does not list yet (`pending`).  Empty when the file has none.
    */
   tiers: Record<string, TemplatePreset>;
-  /** The chassis presets (TEMPLATE-SPEC FB-L6 `chassisPresets`) by name, in file order, read like `tiers`. */
+  /** The chassis presets by name, in file order, read like `tiers`. */
   chassisPresets: Record<string, ChassisPreset>;
   /** One sentence per problem in the file (from loadTemplateTargetMap, then the presets); empty when it is all valid. */
   errors: string[];
@@ -60,7 +60,7 @@ export interface TemplateProject {
 /** A literal a kit preset writes. */
 export type TierValue = string | number | boolean;
 
-/** One kit preset: its text and the literals it writes once, as New project applies it (FB-L7). */
+/** One kit preset: its text and the literals it writes once, as New project applies it. */
 export interface TemplatePreset {
   /** The preset's `label`, or its name when it has none. */
   label: string;
@@ -84,7 +84,7 @@ export interface ChassisPreset extends TemplatePreset {
 
 /** The preset keys that are text, not target ids (a target id always has a period). */
 export const PRESET_TEXT_KEYS = ['label', 'description'] as const;
-/** The project-file field a chassis preset may set (TEMPLATE-SPEC C1: the drivetrain switch). */
+/** The project-file field a chassis preset may set (the drivetrain switch). */
 export const PRESET_DRIVETRAIN_KEY = 'robot.drivetrain';
 /** The drivetrains a preset may name (targetMap.ts DriveKind). */
 const PRESET_DRIVETRAINS = ['mecanum', 'xdrive', 'tank'];
@@ -151,7 +151,7 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
 const NOT_IN_TIERS = new Set([PRESET_DRIVETRAIN_KEY, 'Setup.DRIVE_MOTOR', 'Setup.ODOMETRY_POD']);
 
 /**
- * The top-level `tiers` and `chassisPresets` objects (TEMPLATE-SPEC FB-L6), flat:
+ * The top-level `tiers` and `chassisPresets` objects, flat:
  * {"starter": {"label": "Starter", "description": "...", "Localizer.TYPE": "driveEncoders", ...}, ...}.  `label` and
  * `description` are text; every other key is a target id, and a value is kept only when its target is in the map and
  * the value passes the target's own check (an enum value must be one of its enumValues), so a preset never writes what

@@ -1,8 +1,8 @@
-// Mechanism code generation (MECHANISM-TOOLS-SPEC §4.2.3): path B writes one self-contained `<Name>Mechanism.java` that
+// Mechanism code generation: path B writes one self-contained `<Name>Mechanism.java` that
 // runs the library's KineticMechanismControl (constants block first, @KineticTunable values, a Setpoint enum, init with
 // the directions from Check, homing, goTo, an auto command, and a one-call update); path C's core form is the same values
 // as TunableChange rows for the team's own @KineticTunable fields (the existing Write to code), and its library forms
-// (SolversLib and FTCLib feedforward, PIDF, and Motor coefficients, T34) are built by pathC.ts and turned into writer
+// (SolversLib and FTCLib feedforward, PIDF, and Motor coefficients) are built by pathC.ts and turned into writer
 // TargetEdits here (pathCTargetEdits, through INTEROP T25's patterns in electron/lib/javaPatterns.ts).  Pure and
 // test-importable (node --test): no React, no IPC.  app/tests/codegen.golden.test.mjs compares the output with the
 // checked-in robot/examples/mechanisms/*Mechanism.java.
@@ -34,7 +34,7 @@ export const HOMING = {
   volts: 1.5, stallTps: 20, stallS: 0.3, timeoutS: 3.0, maxTimeoutS: 10.0, travelMargin: 1.5,
 } as const;
 
-/** Where a generated class goes by default (§4.2.4) and its package. */
+/** Where a generated class goes by default and its package. */
 export const DEFAULT_FOLDER = 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/mechanisms/';
 export const DEFAULT_PACKAGE = 'org.firstinspires.ftc.teamcode.mechanisms';
 
@@ -44,7 +44,7 @@ const VELOCITY_TOLERANCE: Record<MechanismUnits, number> = { in: 1, deg: 10, rev
 /** Seconds a servo move takes before its command finishes (a servo does not report where it is). */
 const SERVO_MOVE_S = 0.5;
 /**
- * An analog-feedback servo (item 11 S46), checked like a turret: its at-target band (servo positions), the most seconds
+ * An analog-feedback servo, checked like a turret: its at-target band (servo positions), the most seconds
  * a move may take before its command stops waiting, and the feedback volts it starts with at servo positions 0 and 1
  * (the usual 0 to 3.3 V of an analog input; the student measures both ends).
  */
@@ -262,7 +262,7 @@ export function tunableChanges(
 // ------------------------------------------------------------------------------------------------ path C library forms
 
 /**
- * Where a path C form is in the team's code (MECHANISM-TOOLS-SPEC §4.2.3, T34): the file, the class chain, the variable
+ * Where a path C form is in the team's code: the file, the class chain, the variable
  * that holds the feedforward or the PIDFController (or the motor a setter is called on), and, when that variable is
  * assigned in a method or constructor rather than in its own declaration, that method.
  */
@@ -521,7 +521,7 @@ function motorClass(
   const tol = velocity ? `TOLERANCE_${u}_PER_S` : `TOLERANCE_${u}`;
   const label = name;
   const ends = endWords(type);
-  // a wrist on an arm (item 11 S46): cosine gravity adds the parent arm's angle every loop (validate checked the name)
+  // a wrist on an arm: cosine gravity adds the parent arm's angle every loop (validate checked the name)
   const parent = type === 'arm' && gravity === 'COSINE' ? parentArm(m) : null;
 
   const imports = [
@@ -993,7 +993,7 @@ function servoClass(name: string, className: string, m: AnyKineticMechanism, val
 }
 
 /**
- * Servo positions with analog position feedback (item 11 S46), checked like a turret: position() is measured from the
+ * Servo positions with analog position feedback, checked like a turret: position() is measured from the
  * feedback wire, atTarget() compares it with the target inside TOLERANCE_POSITION, and stuck() says when a move took
  * longer than MOVE_S (blocked, or the feedback is not wired), so an auto command never waits forever.
  */
@@ -1079,7 +1079,7 @@ function feedbackServoClass(name: string, className: string, m: AnyKineticMechan
 
 // ------------------------------------------------------------------------------------------------ path A: a missing template class
 
-/** The starter template's mechanism sections (MECHANISM-TOOLS-SPEC §6.2), in the order of RobotConstants.Mechanisms. */
+/** The starter template's mechanism sections, in the order of RobotConstants.Mechanisms. */
 export const TEMPLATE_SECTIONS = ['Lift', 'Arm', 'Flywheel', 'Turret', 'Intake', 'Claw'] as const;
 export type TemplateSection = (typeof TEMPLATE_SECTIONS)[number];
 
@@ -1120,7 +1120,7 @@ export function templateSetpointNames(section: TemplateSection, members: readonl
 }
 
 /**
- * The RobotConstants.Hardware constant of a template hardware role (`<Section>.<device>`, TEMPLATE-SPEC C2): the section
+ * The RobotConstants.Hardware constant of a template hardware role (`<Section>.<device>`): the section
  * in capitals, then the device in capitals unless it is the section's only motor or servo ("Lift.left" → LIFT_LEFT,
  * "Arm.motor" → ARM, "Flywheel.follower" → FLYWHEEL_FOLLOWER).  Null for a role with no section.
  */
@@ -1171,7 +1171,7 @@ function templateSetpointEnum(section: TemplateSection, names: readonly string[]
 
 /**
  * Path A, rule 2: the starter template's class for a section whose RobotConstants section exists but whose
- * subsystems/mechanisms/<Section>.java is gone (MECHANISM-TOOLS-SPEC §4.2.2 row A, §4.2.4 template row).  The text is the
+ * subsystems/mechanisms/<Section>.java is gone (§4.2.4 template row).  The text is the
  * template's own class (templateClasses.ts), placed next to RobotConstants.java, with the Setpoint enum built from the
  * setpoint members the map lists.  It reads only RobotConstants.Mechanisms.<Section> members the map lists and the
  * Hardware constants of the map's roles; when one is missing, it refuses with one sentence (never a guessed field).

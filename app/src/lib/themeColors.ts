@@ -1,4 +1,4 @@
-// The theme colors in the app (THEME-SPEC section 2.6): the `themeColors` setting as React state (with the legacy
+// The theme colors in the app: the `themeColors` setting as React state (with the legacy
 // `accentColor` mapped at read time), the live preview a color picker drives while it is dragged, writing the theme
 // into the document (<style id="kinetic-theme"> and <html data-theme-colors>), the short fade of a committed change,
 // and the first-paint colors for the next launch (`themePaint`).  lib/appearance.ts keeps the document in step; the

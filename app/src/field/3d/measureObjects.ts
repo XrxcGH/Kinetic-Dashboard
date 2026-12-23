@@ -1,9 +1,9 @@
-// The Measure panel's objects in the 3D view (item 8 plan S19): the labeled dimension line of the chosen row and the
+// The Measure panel's objects in the 3D view: the labeled dimension line of the chosen row and the
 // manual pose marker, plus the panel's view state (which point, which pose source, the manual pose, the chosen row).
 //
 // - Dimension line: a solid rod in a straight line from the point to the target, a ball at each end, and the two legs
 //   of its right triangle dashed (along the floor's direction at the point's height, then straight up or down to the
-//   target), so the floor distance and the rise both read. The label is a DOM chip (C14) at the rod's middle, laid out
+//   target), so the floor distance and the rise both read. The label is a DOM chip at the rod's middle, laid out
 //   by the page (`measureLabel`); this file draws nothing in text.
 // - Manual pose marker: a ring on the floor at the pose with an arrow out to a round handle along the heading. Drag the
 //   ring to move the pose and the handle to turn it (`pickManualHandle`, `dragManualPose`; the page turns pointer

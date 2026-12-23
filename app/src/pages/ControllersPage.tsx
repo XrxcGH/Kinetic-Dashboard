@@ -1,4 +1,4 @@
-// Controllers (CONTROLLERS-SPEC section 4): test controllers and label what each button does.  Header: Export PNG (the
+// Controllers: test controllers and label what each button does.  Header: Export PNG (the
 // controller sheet) and the profile picker.  Source bar: This laptop | Robot, the map (OpMode) picker, and "Announce
 // presses".  Then one card per gamepad (status, diagram, readout, "Pressed now", and the test panel), the Action
 // labels card, and, for the laptop source, the list of this laptop's controllers.  The diagram always renders, idle, so

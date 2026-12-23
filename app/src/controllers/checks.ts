@@ -1,4 +1,4 @@
-// Controller tests (CONTROLLERS-SPEC section 5.4): the "press every button" checklist, the stick drift check, and the
+// Controller tests: the "press every button" checklist, the stick drift check, and the
 // range check, as pure state machines.  Each step takes the state and one PadInput sample (plus the time where it
 // matters) and returns the next state and any announcements.  ui/TestPanel.tsx drives them; node --test checks them.
 import type { ControlId } from '@shared/protocol';

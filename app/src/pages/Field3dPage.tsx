@@ -1,7 +1,7 @@
-// 3D Field (ROBOT3D-SPEC §3, §3b; item 8 plan S14): the field, the robot (a box from the robot configuration, or the
+// 3D Field (§3b): the field, the robot (a box from the robot configuration, or the
 // demo robot), its ghosts and trail, the planned routes, the no-go areas, and the shot arc in 3D, live or in a replay,
 // with camera views, layers, and saved views. The view itself (three.js) loads on demand, so the app's first chunk
-// stays small. The help names the camera keys and the competition rule (R704: a practice and pit tool).
+// stays small. The help names the camera keys and the competition rule (a practice and pit tool).
 // G47: the header row holds the sources (Robot, Sim, Log…, Hub logs…) and Run sim (field3d/SourceBar.tsx); the page
 // also takes a dropped .wpilog or .jsonl, the view keys 1 to 6, and shows the wrong-season line (SourceExtras).
 import { lazy, Suspense, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import './field3d/field3d.css';
 
 const Field3dView = lazy(() => import('./field3d/Field3dView'));
 
-/** The competition note (R704), shown in the page help and under the side panels. */
+/** The competition note, shown in the page help and under the side panels. */
 export const FIELD3D_R704 = 'Practice and pit use only: no laptop on robot Wi-Fi during matches.';
 
 /** The page's own keys (anywhere on the page except in a text field), for the help. */

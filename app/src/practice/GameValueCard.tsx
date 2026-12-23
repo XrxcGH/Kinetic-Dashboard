@@ -1,4 +1,4 @@
-// The game value card (PRACTICE-MATCH-SPEC §4.13; item 10 plan S57), on the Shooter & Vision page and the Practice
+// The game value card, on the Shooter & Vision page and the Practice
 // Match page: what the shot log measured (shots made, make rates by distance, cycles), the inputs (every one visible and
 // editable: make rate, cycle time, pieces per cycle, the value model, and the pack params it reads), the estimate
 // (points per cycle and projected TELEOP points, plus the ranking-point outlook for a threshold achievement), and what

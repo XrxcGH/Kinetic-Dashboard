@@ -1,4 +1,4 @@
-// "What's missing?" (DEFAULT-TABS-SPEC §2.5): one entry per discovery point of the current layout, across all tabs,
+// "What's missing?": one entry per discovery point of the current layout, across all tabs,
 // and whether the robot sends it.  Discovery points are every role bind of every card (deduplicated by bind and role,
 // so the Battery on four tabs counts once; statusLevel only colors a glyph and is not counted) plus the cards that
 // list what the robot sends (Robot inputs, Mechanisms, Tunables, Camera, Auto choices, Drive, and Field), plus every
@@ -206,7 +206,7 @@ interface CardRule {
   found(config: Record<string, unknown>, robot: CoverageRobot, counters: CoverageCounters): boolean;
 }
 
-/** Cards that list what the robot sends, by widget type (DEFAULT-TABS-SPEC §2.5 table). */
+/** Cards that list what the robot sends, by widget type. */
 const CARD_RULES: Readonly<Record<string, CardRule>> = {
   'input-group': {
     help: inputHelp,

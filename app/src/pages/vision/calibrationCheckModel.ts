@@ -1,6 +1,6 @@
-// Calibration check view's pure parts (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28; item 11 plan S34): no DOM
+// Calibration check view's pure parts (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28): no DOM
 // and no IPC, so app/tests/vision/calibrationCheckView.test.mjs loads them in node.  CalibrationCheck.tsx reads a file
-// or pasted text through tuning/calibrationCheck.ts (S33) and shows the checks; this file holds what the view needs
+// or pasted text through tuning/calibrationCheck.ts and shows the checks; this file holds what the view needs
 // around that math:
 //   - the words for each check and status (never color alone: the view shows an icon and these words);
 //   - the typed boxes (image size, reprojection error, and the datasheet's field of view) read into the math's options;

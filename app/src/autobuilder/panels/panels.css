@@ -1715,7 +1715,7 @@ button.ab-cmd-chev:hover {
   margin-bottom: 2px;
 }
 
-/* ---------------------------------------------------------------- Choreo import and sampled paths (item 11 S5) */
+/* ---------------------------------------------------------------- Choreo import and sampled paths */
 .ab-import-mode {
   display: flex;
   flex-direction: column;
@@ -1760,7 +1760,7 @@ button.ab-cmd-chev:hover {
   border: 0;
 }
 
-/* ---------------------------------------------------------------- export for PathPlanner (item 11 S7) */
+/* ---------------------------------------------------------------- export for PathPlanner */
 .ab-export-what {
   display: flex;
   flex-direction: column;

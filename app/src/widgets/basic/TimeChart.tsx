@@ -8,7 +8,7 @@
 // (vertical ticks and shaded time spans in robot seconds, with labels).  Their labels go through the one collision-aware
 // label layout (robot/events.ts layoutMarkLabels): a label that has no room is left out, never drawn over another.
 // Without them the chart draws exactly as it always has.
-// Line options (MECHANISM-TOOLS §4.6.1, 7a A2a): a series may be `dashed` (the non-color cue for a setpoint), `stepped`
+// Line options (MECHANISM-TOOLS §4.6.1): a series may be `dashed` (the non-color cue for a setpoint), `stepped`
 // (each value held until the next sample, a staircase), and on the `right` axis (its own scale, labels, and the
 // `rightLabel` title); `zeroLine` draws a solid line at zero and widens the range to show it.  All optional: a chart
 // that uses none of them draws exactly as before.

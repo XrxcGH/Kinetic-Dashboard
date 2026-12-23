@@ -1,4 +1,4 @@
-// A fake laptop controller for development (CONTROLLERS-SPEC T7: "a dev-only ?fakepad=1 query hook"): one standard
+// A fake laptop controller for development ("a dev-only ?fakepad=1 query hook"): one standard
 // mapping Xbox 360 pad whose left stick circles and whose face buttons, bumpers, and triggers take turns.  The page
 // loads this module only under import.meta.env.DEV, so production builds never contain it.
 import type { GamepadLike } from '../detect.ts';

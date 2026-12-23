@@ -1,4 +1,4 @@
-// The Setup step's safety card (item 7 plan S11b; DRIVE-TUNING-SPEC §5.8, §9; SOLO-TESTING-SPEC §2.11, §2.12): what
+// The Setup step's safety card: what
 // must be true before any drive test, each line with an icon and words (never color alone), and the student's proof that
 // they can stop a test.  In click mode (the default) that proof is Practice stop, once per app session and shared by
 // every page: passing it checks this card (onCheck(true)), and a drill already passed on another page checks it too.

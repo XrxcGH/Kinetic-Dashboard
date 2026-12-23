@@ -63,7 +63,7 @@ const LEVEL_RANK: Record<BatteryLevel, number> = { low: 0, warn: 1, good: 2 };
  */
 export type BatteryStatus = BatteryLevel | 'load' | 'brownout';
 
-/** One wording for every battery badge, card, and check (Q2d): icon, word, and badge tone. */
+/** One wording for every battery badge, card, and check: icon, word, and badge tone. */
 export const BATTERY_TEXT: Readonly<Record<BatteryStatus, { icon: string; word: string; tone: 'ok' | 'warn' | 'err' | 'off' }>> = {
   good: { icon: '✓', word: 'Good', tone: 'ok' },
   warn: { icon: '!', word: 'Getting low', tone: 'warn' },

@@ -1,4 +1,4 @@
-// The words behind the default tabs' empty states and the "Show me how" dialog (DEFAULT-TABS-SPEC §2.4 and §5): for
+// The words behind the default tabs' empty states and the "Show me how" dialog: for
 // each kind of data a card finds by itself (a BIND_CATALOG entry in roleBind.ts) and each card that lists what the
 // robot sends (buttons, sliders, choices, cameras, the drive, tunables), a label, a not-found title, a one-sentence
 // hint, a Java snippet that uses only the Kinetic library's real API, and a docs link.  SLOT_HELP says which of these
@@ -48,7 +48,7 @@ const KINETIC_IMPORT = 'import com.kinetic.Kinetic;';
 const LOOP_NOTE =
   "The Kinetic library times your OpMode's telemetry.update() by itself. For the exact loop time, call Kinetic.loop() once per loop; with an older library, the guide shows how to send it yourself.";
 
-/** Help for each kind of data the default tabs find by role (DEFAULT-TABS-SPEC §5). */
+/** Help for each kind of data the default tabs find by role. */
 export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   battery: {
     id: 'battery',
@@ -156,7 +156,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
 
 const BUTTON_SNIPPET = 'if (Kinetic.button("Reset heading")) imu.resetYaw();';
 
-/** Help for the cards that list what the robot sends (DEFAULT-TABS-SPEC §5, second table). */
+/** Help for the cards that list what the robot sends (second table). */
 export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   robotButtons: {
     id: 'robotButtons',

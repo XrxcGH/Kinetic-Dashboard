@@ -1,7 +1,6 @@
 // Shot table widget: edits a double[][] {distance_in, speed_tps} tunable (by default the first one named SHOT_TABLE),
 // charts it with the robot's interpolation, marks the live range and speeds, records rows from the robot's live
-// values, sends them live, saves them on the robot, and writes them back into the code.  Plan item 10 S36
-// (MECHANISM-TOOLS-SPEC §4.7.4, §4.7.6): each row's evidence from the shot log (shots and hits near it), the hardware
+// values, sends them live, saves them on the robot, and writes them back into the code.  It also has each row's evidence from the shot log (shots and hits near it), the hardware
 // setup the rows were captured on (a row from another setup is tagged stale), the battery-spread warning, an advisory
 // line or curve fit drawn over the chart with its residuals and leave-one-out error, and the shot log's distance bins
 // with "promote this bin to a row" for a bin that reaches the hit-rate threshold (mounted on the Shooter & Vision page).
@@ -446,7 +445,7 @@ export function ShotTableEditor({
   const [ownFit, setOwnFit] = useState<FitMode>('off');
   const fitMode: FitMode = setConfig ? (raw.fit ?? 'off') : ownFit;
   const setFitMode = (m: FitMode) => (setConfig ? setConfig({ fit: m }) : setOwnFit(m));
-  // S36: each row's evidence from the shot log, its setup status, and the battery spread (the S35 model).
+  // Each row's evidence from the shot log, its setup status, and the battery spread (the S35 model).
   const meta = useShotMeta((s) => (st.id ? s.tables[st.id] : undefined));
   const shots = useLogShots();
   const pack = useActiveSeason().pack;

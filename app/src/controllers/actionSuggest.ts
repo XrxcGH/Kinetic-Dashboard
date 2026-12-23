@@ -1,4 +1,4 @@
-// Action autocomplete (CONTROLLERS-SPEC section 6.1): the Action field offers, in this order and de-duplicated without
+// Action autocomplete: the Action field offers, in this order and de-duplicated without
 // regard to case, (1) the Auto Builder project's named commands, (2) actions in the robot's controlMap topics, and
 // (3) actions already used in this profile.  Free text is always allowed.  Pure: node --test loads it.
 import type { ControlProfile } from './types';

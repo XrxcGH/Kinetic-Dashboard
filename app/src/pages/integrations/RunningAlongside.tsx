@@ -1,4 +1,4 @@
-// Robot Web Apps > "Running alongside" (INTEROP-SPEC T4): the other dashboards and libraries the robot found in its
+// Robot Web Apps > "Running alongside": the other dashboards and libraries the robot found in its
 // code (hello.coexist), with the ports each uses, what Kinetic does about it, and what the team does.  Live robot only:
 // hidden during a replay.  The robot's notes can change after the hello (Panels' LimelightProxy state settles a few
 // seconds after start-up, and the hello is not sent again), so the card reads /api/info on mount, after each new hello,

@@ -1,4 +1,4 @@
-// Drive Tuning Confirm model (item 7 plan S11d, item 10 S46; DRIVE-TUNING-SPEC §3.7, §5.7): the checklist (updated on
+// Drive Tuning Confirm model: the checklist (updated on
 // the robot, written to the code, deployed), the validation paths each follower takes (the path picker), each
 // validation run's metrics from its testResult values, and the before and after table.  "Before" is the last run of a
 // path and follower made before the latest apply; "after" the last one made since.

@@ -1,8 +1,8 @@
-// The Vision page's Fusion card (VISION-TOOLS-SPEC §4.5, V19; item 7c plan S25): for each pose estimator the robot
+// The Vision page's Fusion card: for each pose estimator the robot
 // publishes (KineticPoseEstimator, found by role in fusionTopics.ts), its mode, the latest decision, the frames per
 // reason as a bar chart with labels and numbers, a timeline of accepted and rejected frames (marks with numbers and
 // words), and the current std devs with units.  In Shadow mode it says that the team's code applies nothing yet.  No
-// dashboard widget in Phase 2 (D2).  It reads topics only: no robot request.  The timeline is built on this laptop from
+// dashboard widget in Phase 2.  It reads topics only: no robot request.  The timeline is built on this laptop from
 // the growth of "<name>/counts" while the card is on screen.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRobot, type RobotStore } from '../../robot/store';

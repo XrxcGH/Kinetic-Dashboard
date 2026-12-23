@@ -1,9 +1,9 @@
-// PathPlanner import converters (INTEROP-SPEC §6.7, item 11 S2): PathPlanner `.path`, `.auto`, `settings.json`, and
+// PathPlanner import converters: PathPlanner `.path`, `.auto`, `settings.json`, and
 // `navgrid.json` to Kinetic's `.kpath`, `.kauto`, `robot` block, and keep-outs, each with a report of what was converted,
-// approximated, and dropped.  Import only (export is pathplannerExport.ts, item 11 plan C4).  Pure: no DOM, no I/O, no
+// approximated, and dropped.  Import only (export is pathplannerExport.ts).  Pure: no DOM, no I/O, no
 // JSON import (node --test runs it by type stripping, so erasable TypeScript only).
 //
-// File-format facts only (INTEROP-SPEC D10): key names and units were read from PathPlannerLib's released source
+// File-format facts only: key names and units were read from PathPlannerLib's released source
 // (https://github.com/mjansen4857/pathplanner, tag v2026.1.2: PathPlannerPath, PathConstraints, PointTowardsZone,
 // config/RobotConfig.fromGUISettings, pathfinding/LocalADStar).  No PathPlanner file or code is copied; the tests use
 // Kinetic's own synthetic files.
@@ -16,8 +16,7 @@
 //    turn is a multiple of 90°, so rectangles stay axis-aligned.  Points go source → pedro → project frame with
 //    frames.ts fromPedro / rotationFromPedro; the exporter runs the exact inverse.
 //  - Imported lengths are rounded to 0.0001 in (far below anything a robot can follow) so files stay readable.
-//  - Physics values from settings.json get provenance "typed" (a person typed them into PathPlanner), never "measured"
-//    (item 11 plan C3).
+//  - Physics values from settings.json get provenance "typed" (a person typed them into PathPlanner), never "measured".
 import type {
   AutoFrame, KAuto, KCommandNode, KConstraintZone, KConstraints, KEventMarker, KKeepOut, KMotionState, KPath, KPoint,
   KPointTowardsZone, KPose, KRobotConfig, KRotationTarget, KWaypoint, Provenance,
@@ -29,11 +28,11 @@ import { emptyReport, InteropError, plural, type ImportReport } from './report.t
 
 // ------------------------------------------------------------------------------------------------ units and facts
 
-/** Inches per meter (exactly 1 / 0.0254; INTEROP-SPEC writes it × 39.3701). */
+/** Inches per meter (exactly 1 / 0.0254). */
 export const IN_PER_M = 1 / 0.0254;
-/** Pounds per kilogram (INTEROP-SPEC §6.7). */
+/** Pounds per kilogram. */
 export const LB_PER_KG = 2.20462;
-/** lb·in² per kg·m² (INTEROP-SPEC §6.7). */
+/** lb·in² per kg·m². */
 export const LBIN2_PER_KGM2 = 3417.17;
 /** The path and auto file version PathPlannerLib 2026 accepts (its loader checks that the major part is 2025). */
 export const PP_FILE_VERSION = '2025.0';
@@ -86,7 +85,7 @@ export const PP_ORIGIN_CORNERS: readonly PPOriginCorner[] = ['redAudience', 'blu
 /** How far the source frame is turned (counterclockwise, degrees) to put its origin on the corner. */
 export const PP_CORNER_TURN_DEG: Record<PPOriginCorner, number> = { redAudience: 0, blueAudience: 90, blueFar: 180, redFar: 270 };
 
-/** The source field and where it sits on the project field.  The dialog (item 11 S4) asks for both. */
+/** The source field and where it sits on the project field.  The dialog asks for both. */
 export interface PPFieldOptions {
   /** The project frame the result is written in. */
   frame: AutoFrame;
@@ -476,7 +475,7 @@ export interface PPAutoImportOptions extends Partial<PPFieldOptions> {
 export interface PPAutoImport {
   kauto: KAuto;
   report: ImportReport;
-  /** choreoAuto: true; its path steps name Choreo .traj files (the Choreo importer handles them, item 11 S5). */
+  /** choreoAuto: true; its path steps name Choreo .traj files (the Choreo importer handles them). */
   choreoAuto: boolean;
   /** The Kinetic path names the auto uses, in first-use order. */
   pathRefs: string[];
@@ -673,7 +672,7 @@ export function importSettings(json: unknown, opts: PPSettingsImportOptions = {}
       report.dropped.push(`robotTrackwidth: PathPlanner uses it only for a differential drive${mods.length ? '; the module offsets were used' : ''}.`);
   }
 
-  // bumper offset to tracking offset (sign convention UNVERIFIED, INTEROP-SPEC §6.7)
+  // bumper offset to tracking offset (sign convention UNVERIFIED)
   if (isNum(o.bumperOffsetX) || isNum(o.bumperOffsetY)) {
     const xIn = r4(numOr(o.bumperOffsetX, 0) * IN_PER_M);
     const yIn = r4(numOr(o.bumperOffsetY, 0) * IN_PER_M);
@@ -713,7 +712,7 @@ export function importSettings(json: unknown, opts: PPSettingsImportOptions = {}
       );
   }
 
-  // no Kinetic home for these yet (the proposed physics block, AUTO-BUILDER-SPEC)
+  // no Kinetic home for these yet (the proposed physics block)
   if (o.wheelCOF !== undefined) report.dropped.push('wheelCOF (wheel friction): Kinetic projects have no physics block yet.');
   if (o.driveCurrentLimit !== undefined) report.dropped.push('driveCurrentLimit: Kinetic projects have no physics block yet.');
   for (const k of EDITOR_ONLY_KEYS) if (o[k] !== undefined) report.dropped.push(`${k}: used only by PathPlanner's editor.`);

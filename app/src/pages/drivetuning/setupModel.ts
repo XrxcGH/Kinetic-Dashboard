@@ -1,4 +1,4 @@
-// Drive Tuning Setup model (item 7 plan S11b; DRIVE-TUNING-SPEC §5.2 "Setup", §4.4): the drive and localizer the tests
+// Drive Tuning Setup model (DRIVE-TUNING-SPEC §5.2 "Setup"): the drive and localizer the tests
 // drive, the hardware names they use (guessed from the robot's configuration, then checked against it), the IMU
 // orientation, and the params every drive test carries.  The Setup step edits a DriveSetup; the Run step sends
 // baseParams(setup) plus each test's own fields.
@@ -39,7 +39,7 @@ export const LOCALIZER_LABELS: Record<DriveLocalizerKind, string> = {
   auto: "The robot's configuration decides",
 };
 
-/** The localizer ids a starter template's Localizer.TYPE may hold: every kind a test can run, and `auto` (C15, FB-L5). */
+/** The localizer ids a starter template's Localizer.TYPE may hold: every kind a test can run, and `auto`. */
 export const TEMPLATE_LOCALIZER_IDS: readonly DriveLocalizerKind[] = [...LOCALIZER_KINDS, 'auto'];
 
 /** One device name a localizer needs: the job (the protocol key) and its words. */

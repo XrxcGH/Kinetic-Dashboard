@@ -307,7 +307,7 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
 }
 
 /**
- * The Template tab (item 9 S15): the bundled starter template's version and New project.  template.info() is read the
+ * The Template tab: the bundled starter template's version and New project.  template.info() is read the
  * first time the tab shows (it hashes the zip).  A project made here opens through ctx.setDir, like the other tabs.
  */
 export function TemplateTab({ ctx, active }: { ctx: Ctx; active: boolean }) {

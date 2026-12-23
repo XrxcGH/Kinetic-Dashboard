@@ -1,4 +1,4 @@
-// The Mechanism view card (MECHANISM-TOOLS-SPEC §4.9.1; plan item 10 S32): each mechanism the robot sends, drawn from
+// The Mechanism view card: each mechanism the robot sends, drawn from
 // its meta.mech (lift bar, arm angle, turret pointer, flywheel speed arc, roller arrow, servo with a "Commanded" badge)
 // or from a KineticMechanismView tree (meta.kind "mechanism2d"), with the target as a dashed ghost, the error in units,
 // hatched soft limits, and AtTarget as icon plus words.  A details strip gives value, target, error, AtTarget, an error

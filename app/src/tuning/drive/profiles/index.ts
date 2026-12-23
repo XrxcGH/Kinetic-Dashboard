@@ -1,6 +1,6 @@
-// Drive Tuning profiles (DRIVE-TUNING-SPEC §3.1, §5.1): one target map per built profile (Phase 1, plus Pedro 2.x from
+// Drive Tuning profiles: one target map per built profile (Phase 1, plus Pedro 2.x from
 // Phase 2 and Road Runner 0.5.x from Phase 3).  nextftcMap is built (profiles/nextftc.ts) but is not in TARGET_MAPS
-// until NextFTC's getter names are checked against its released sources.  The Kinetic starter template (D14) is built,
+// until NextFTC's getter names are checked against its released sources.  The Kinetic starter template is built,
 // but its map is the project's own kinetic.template.json (lib/templateProject.ts, profiles/template.ts), so it has no
 // entry in TARGET_MAPS either.  Data only.
 import type { ProfileId, TargetMap } from '../targetMap.ts';

@@ -1,4 +1,4 @@
-/* The Statistics view under a recording (StatisticsView.tsx, PS3-AMENDMENT R25).  The pickers and options wrap, the
+/* The Statistics view under a recording (StatisticsView.tsx).  The pickers and options wrap, the
    table and histogram sit side by side when there is room and stack when there is not, and every text block may wrap,
    so nothing is clipped from 1000 px wide to 4K. */
 .rec-stats {

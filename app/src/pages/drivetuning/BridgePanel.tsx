@@ -1,7 +1,7 @@
-// Drive Tuning: the Pedro Pathing 3 AutoTune bridge panel (item 10 S41; DRIVE-TUNING-SPEC §5.3).  For the "Pedro Pathing 3
+// Drive Tuning: the Pedro Pathing 3 AutoTune bridge panel.  For the "Pedro Pathing 3
 // (Foresight)" profile only (pedro3), and only when the student opens it from Run tests: Kinetic's own tests stay the
 // default path (BridgeOffer in RunStep.tsx).  The main process is the one client of Pedro's tuning server
-// (electron/ipc/pedroAutoTune.ts, item 10 S40); this panel lists the robot's procedures, starts one by name, and renders
+// (electron/ipc/pedroAutoTune.ts); this panel lists the robot's procedures, starts one by name, and renders
 // every server message natively through the S40 page model (tuning/drive/pedroAutoTune.ts: pedroSessionReduce,
 // pedroStopPlan, pedroInputDefaults, pedroInputErrors, mapPedroResults, pedroStepCannotStop, and pedroDriftWarning).
 //
@@ -50,10 +50,9 @@ import {
   type PedroSession,
   type PedroSessionEvent,
 } from '../../tuning/drive/pedroAutoTune';
-// --- d3-ff (item 11 S44): the resolved heading α on a Foresight result ---
+// The resolved heading α on a Foresight result
 import { bridgeAlphaText, resolveFollowerConstants } from '../../tuning/drive/estimators';
 import { useTeamTuner } from './teamTuner';
-// --- end d3-ff ---
 import type { DriveKind, DriveTarget } from '../../tuning/drive/targetMap';
 import type { MeasuredValue, TestAnalysis } from './analyze';
 import { targetKey, targetsForKey, valueText } from './applyModel';
@@ -68,7 +67,7 @@ import { parseDecimal } from '../../lib/num';
 export const BRIDGE_PROFILE = 'pedro3';
 export const BRIDGE_TITLE = 'Pedro AutoTune bridge';
 export const BRIDGE_NO_STOP_TITLE = 'Kinetic cannot stop this step';
-/** The red card's text before a step with canStop false (DRIVE-TUNING-SPEC §5.3 item 3). */
+/** The red card's text before a step with canStop false. */
 export const BRIDGE_NO_STOP_TEXT = 'Kinetic cannot stop this Pedro step. Keep a hand on the Driver Station STOP.';
 export const BRIDGE_NO_STOP_ACK = 'I will keep a hand on the Driver Station STOP during this step.';
 export const BRIDGE_ACK_FIRST = 'Acknowledge the red card first.';
@@ -81,7 +80,7 @@ export const BRIDGE_KINETIC_INSTEAD: readonly DriveTestKind[] = ['VMAX', 'DECEL'
 
 // ------------------------------------------------------------------------------------------------ model (pure)
 
-/** Why the bridge cannot send anything now, or null.  Competition mode comes first (R704, R904). */
+/** Why the bridge cannot send anything now, or null.  Competition mode comes first. */
 export function bridgeSendBlocked(f: { desktop: boolean; competition: boolean }): string | null {
   if (f.competition) return BRIDGE_COMPETITION;
   if (!f.desktop) return BRIDGE_DESKTOP_ONLY;
@@ -730,7 +729,7 @@ function ConfirmCard({
   // and the send read these, never the values captured at the click.
   const latest = useRef({ acked, disabled, blockedReason, onContinue });
   latest.current = { acked, disabled, blockedReason, onContinue };
-  // Continue starts the step's OpMode 3 s later (SOLO-TESTING-SPEC §4.1.9): nothing is sent until 0, and any key, a
+  // Continue starts the step's OpMode 3 s later: nothing is sent until 0, and any key, a
   // click, or leaving the window cancels it first.  Every second and at 0 the robot gate (competition mode, the desktop
   // block, a send in flight), the card's reason, and the focus are asked again.
   const startContinue = (startKey: string | null) => {
@@ -1033,10 +1032,9 @@ function ResultsCard({ session, testActive }: { session: PedroSession; testActiv
   const analyses = bridgeAnalyses(rows, procedure, { drive: setup?.drive ?? 'mecanum', localizer: setup?.localizer ?? null, usesImu: setup?.usesImu });
   const count = analyses.reduce((n, a) => n + a.values.length, 0);
   const bindable = bridgeBindable(targets);
-  // --- d3-ff (item 11 S44): one read-only line with the heading α the team's tuner copy uses, and ζ in words ---
+  // One read-only line with the heading α the team's tuner copy uses, and ζ in words
   const tuner = useTeamTuner();
   const alphaLine = map.procedure?.kind === 'foresight' && 'heading kP' in (session.results ?? {}) ? bridgeAlphaText(resolveFollowerConstants(tuner)) : null;
-  // --- end d3-ff ---
 
   const acceptAll = () => {
     for (const a of analyses) drivePage.accept(a, 'default', [], testActive);

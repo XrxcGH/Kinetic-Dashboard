@@ -1,4 +1,4 @@
-// Road Runner 1.0 tuning-log import (DRIVE-TUNING-SPEC §5.4; item 10 S42a).  Reads the JSON files road-runner-ftc's
+// Road Runner 1.0 tuning-log import.  Reads the JSON files road-runner-ftc's
 // ramp loggers save (ForwardRampLogger, LateralRampLogger, AngularRampLogger in Tuning.kt; field names as recorded in
 // research Run B and checked against road-runner-ftc v0.1.25) and returns exactly the inputs rrFits.ts takes, or one
 // plain error sentence.  Written for Kinetic from the field list; no RR code is copied.
@@ -291,7 +291,7 @@ export interface RrFedInputs {
 }
 
 /**
- * Feeds kS and kV from the forward ramp into the lateral and dead-wheel angular analyses (§5.4).  With no forward fit
+ * Feeds kS and kV from the forward ramp into the lateral and dead-wheel angular analyses.  With no forward fit
  * (or a failed one) kS and kV are NaN, so rrFits.ts refuses with its own "needs kS and kV from the forward ramp first";
  * likewise inPerTick (the forward push, or the project) for the lateral ramp.
  */

@@ -1,4 +1,4 @@
-// Controller PNG sheet (CONTROLLERS-SPEC section 7.3): the SheetAdapter the export button and dialog use
+// Controller PNG sheet: the SheetAdapter the export button and dialog use
 // (controllerSheetAdapter), drawn on a canvas from the pure layout in sheetLayout.ts.  The diagram is the same
 // buildDiagramScene primitives the page draws (screen: false: no live layers), so the PNG has the page's callout boxes
 // and wrapping.  Colors come from exportPalette(theme, theme colors) only: each CSS variable name (diagram roles through

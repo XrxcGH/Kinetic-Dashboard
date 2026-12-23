@@ -1,4 +1,4 @@
-// Vision accuracy test (VISION-TOOLS-SPEC §4.6 and §9 V20; item 7c plan S26): pick a tag layout, a tag, and marks in
+// Vision accuracy test: pick a tag layout, a tag, and marks in
 // front of it (default 24, 48, 72, and 96 in at 0 and 30 degrees), place the robot on each mark, and record N frames of
 // the robot's vision pose (role visionPose).  It shows bias, std dev, and dropout per mark next to the §10 pinhole
 // estimate, suggests std devs for KineticPoseEstimator.visionStdDevs, and exports the table as CSV (lib/files
@@ -15,7 +15,7 @@
 // The UI audit fills the dialog with made-up frames through accuracyAuditSeed.dev.ts (dev builds, while
 // globalThis.__kineticAudit is set): nothing moves the robot and nothing is written.
 //
-// One person (SOLO-TESTING-SPEC §4.7): 4 marks by default (2 distances x 2 angles; "More marks" adds the rest), each
+// One person: 4 marks by default (2 distances x 2 angles; "More marks" adds the rest), each
 // in floor words ("48 in straight out from tag 12, facing it"; x and y under Details).  Each mark's button, "Record in 5 s",
 // counts down (useCountdown: ticks, "Step out of the camera's view"; any key or click cancels it), then waits until the vision pose
 // is steady for 1 s (steadyPose), records, chimes, and selects the next mark.  The run view (RunOverlay) shows each

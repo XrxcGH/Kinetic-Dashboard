@@ -1,8 +1,8 @@
-// Drive Tuning units and conversions (DRIVE-TUNING-SPEC §3.13, §3.9, §3.12). Road Runner 1.0 keeps feedforward in volts
+// Drive Tuning units and conversions. Road Runner 1.0 keeps feedforward in volts
 // and tick units (the drive divides kV and kA by inPerTick); the Kinetic follower keeps it in motor power per in/s (power
 // units) unless its project is in volts mode; Pedro 3's coast kV is already power per in/s. Feedback gains are not
 // converted: RR's are robot-frame axial and lateral gains with velocity-error terms, Kinetic's are shared field-frame
-// translation gains, so they are not one-to-one (§3.13). Every function returns NaN for invalid input (a zero or
+// translation gains, so they are not one-to-one. Every function returns NaN for invalid input (a zero or
 // non-finite inPerTick or a non-positive voltage) instead of throwing, so a bad input can never become a written value.
 // Pure module, tested in node.
 
@@ -56,7 +56,7 @@ export function powerToVolts(x: number, volts: number = NOMINAL_VOLTS): number {
   return okVolts(volts) ? x * volts : NaN;
 }
 
-/** Pedro 3 coast kV (power per in/s, 1/K) → Kinetic kV: the same number (§3.13: comparable directly). */
+/** Pedro 3 coast kV (power per in/s, 1/K) → Kinetic kV: the same number (comparable directly). */
 export function pedroCoastKvToPower(coastKv: number): number {
   return Number.isFinite(coastKv) ? coastKv : NaN;
 }
@@ -104,7 +104,7 @@ export function wrapAngle(rad: number): number {
   return a;
 }
 
-/** RR 0.5 `LATERAL_MULTIPLIER` from 1.0-style results (§3.9): inPerTick / lateralInPerTick. */
+/** RR 0.5 `LATERAL_MULTIPLIER` from 1.0-style results: inPerTick / lateralInPerTick. */
 export function rr05LateralMultiplier(inPerTick: number, lateralInPerTick: number): number {
   return Number.isFinite(inPerTick) && okScale(lateralInPerTick) ? inPerTick / lateralInPerTick : NaN;
 }

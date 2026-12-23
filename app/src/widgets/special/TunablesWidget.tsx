@@ -1,4 +1,4 @@
-// "Tunables" card (type tunableList; DEFAULT-TABS-SPEC §6.7): every tunable of the robot on a dashboard tab, with a
+// "Tunables" card (type tunableList): every tunable of the robot on a dashboard tab, with a
 // search box, a Changed only filter, Revert all, and a per-row Revert.  The single-field card is `tunable`
 // (widgets/basic/inputs.tsx); this one is never named `tunables` so the two are not confused.
 // Layout follows the card's width, measured in columns of the standard 64 px grid so it holds at every grid size: below 6

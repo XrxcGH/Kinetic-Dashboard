@@ -1,4 +1,4 @@
-// Bindings data model (CONTROLLERS-SPEC section 3.4): the app setting `controls` (ControlsSettings), tolerant
+// Bindings data model: the app setting `controls` (ControlsSettings), tolerant
 // normalization (migration from absent to version 1), which profile and map are shown, and every edit as a pure
 // function (settings in, settings out).  bindingsStore.ts holds the live copy and saves it; node --test checks this.
 import type { BindMode, BindSource, Binding, ControlMap, ControlProfile, ControlsSettings, PadMap } from './types';

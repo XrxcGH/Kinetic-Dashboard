@@ -1,4 +1,4 @@
-// UI audit states of lane r3-export (item 8 plan S22; C14): the Export points section with the demo robot's points, each
+// UI audit states of lane r3-export: the Export points section with the demo robot's points, each
 // dialog open (the Copy as Java preview, Write to tunables with no robot, and the mechanism points preview), and a long
 // point name in the mechanism points table. Registered by PoiExportDialog.tsx once the view has started, after the other
 // panels' states, through `addField3dAuditStates` (auditStates.ts never changes for them). Only made-up values: points,

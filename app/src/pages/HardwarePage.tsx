@@ -472,7 +472,7 @@ function HoldButton({
   );
 }
 
-// ------------------------------------------------------------------------------------------------ timed run (SOLO-TESTING-SPEC §4.6)
+// ------------------------------------------------------------------------------------------------ timed run
 
 /** The countdown before a timed run sends anything (s). */
 export const TESTER_COUNTDOWN_S = 3;
@@ -830,7 +830,7 @@ function IdentifyButton({ name, reason, describedBy, run }: { name: string; reas
 interface CardGate {
   /** The tester runs (INIT or RUNNING). */
   active: boolean;
-  /** Connected, live, and not in competition mode (R704). */
+  /** Connected, live, and not in competition mode. */
   canSend: boolean;
   /** Connected, but the robot is not responding. */
   quiet: boolean;
@@ -1470,11 +1470,11 @@ function LiveLine({ name }: { name: string }) {
 }
 
 /**
- * The tester's current limit (DIAGNOSTICS-SPEC §4.5): 0.1 to 15 A for this session, starting at the Settings value
+ * The tester's current limit: 0.1 to 15 A for this session, starting at the Settings value
  * (diag.testerLimitAmps), sent as hwSet currentLimit when the tester starts and on every change while it runs.  "Off"
  * (currentLimit 0: no current or current-alert checks for this run; brownout and hub checks stay) only after a
  * confirmation that names the risk, and it turns back on when the tester stops.  Nothing is sent without a live
- * connection, in competition mode (R704), or to a robot library without the guard (hello.features.diag).
+ * connection, in competition mode, or to a robot library without the guard (hello.features.diag).
  */
 function LimitControl({ active, canSend, supported }: { active: boolean; canSend: boolean; supported: boolean }) {
   const { testerLimitAmps } = useDiagSettings();
@@ -1633,7 +1633,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const statusId = useId();
   const active = state?.name === DEVICE_TESTER_OPMODE && (state.state === 'INIT' || state.state === 'RUNNING');
   const otherRunning = !!state && !!state.name && state.state !== 'STOPPED' && !active && state.name !== '$Stop$Robot$';
-  // R704: never a device command in competition mode (the app makes no connection then, and the robot refuses hwSet)
+  // Never a device command in competition mode (the app makes no connection then, and the robot refuses hwSet)
   const canSend = connected && live && !competitionOff;
   const fault = active && typeof rawFault === 'string' && rawFault.trim() ? rawFault.trim() : null;
   const motors = devices.filter((d) => d.type === 'DcMotor' || d.type === 'CRServo');

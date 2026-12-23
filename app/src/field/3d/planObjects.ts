@@ -11,7 +11,7 @@
 //   dashed top edge, with the 2D rules of `field/keepOutDraw.ts`: off areas are skipped; an area that applies now
 //   (`keepOutApplies`) is in the stop color, more solid, and outlined on the floor; one that does not is muted and
 //   fainter with no floor outline. Its label is the 2D one (`keepOutLabel`: the name with its scope in words).
-// - Labels are DOM items, never text in WebGL (C14): `planLabels` lists them with world anchors, and `placePlanLabels`
+// - Labels are DOM items, never text in WebGL: `planLabels` lists them with world anchors, and `placePlanLabels`
 //   lays them out with `field/fieldView.ts`'s `Placer` and colors them with its `readableInk` (both passed in by the page,
 //   because fieldView.ts draws on a DOM canvas), so the audit's DOM checks cover them.
 // - Every built object is in world coordinates (meters, `sceneFrame.ts`), so a 'pedro' or an 'ftc' plan lands on the
@@ -451,7 +451,7 @@ export interface PlanLayerContext {
 
 export type PlanLabelKind = 'route' | 'step' | 'keepOut' | 'shot';
 
-/** A label of the plan layers: a DOM item at a world point (C14). */
+/** A label of the plan layers: a DOM item at a world point. */
 export interface PlanLabel {
   id: string;
   kind: PlanLabelKind;

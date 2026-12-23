@@ -1,4 +1,4 @@
-// One gamepad on the Controllers page (CONTROLLERS-SPEC sections 4.1 and 5): "Gamepad 1 · Driver" with the controller
+// One gamepad on the Controllers page: "Gamepad 1 · Driver" with the controller
 // type picker, "Rename role", and the "Test" toggle in its header; a status row (chip with icon and text, the device,
 // "Last input 2 s ago"); the diagram; the readout ("LS x 0.00 y −0.98 (up) · …"); the "Pressed now" line; and the test
 // panel.  Live samples (laptop: every animation frame; robot: every snapshot) go to the diagram, the text lines, and

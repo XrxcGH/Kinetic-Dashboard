@@ -1,4 +1,4 @@
-// The frozen-position watchdog and the stalled-stream stop (SOLO-TESTING-SPEC §2.5), app side.  It replaces the person
+// The frozen-position watchdog and the stalled-stream stop, app side.  It replaces the person
 // who used to let go of the button when the localizer froze.  It reads the streamed test samples of a latched powered
 // run (DriveTests.Proc columns: t, p0..pN, x, y, h, pos0..pN, gz; NaN where the robot has no value).
 //   Motion     the pose moved over the window: x or y by moveIn or more, or the heading (h, or gz integrated when h is

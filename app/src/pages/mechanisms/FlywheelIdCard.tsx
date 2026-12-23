@@ -1,4 +1,4 @@
-// Flywheel extras of Measure automatically (MECHANISM-TOOLS-SPEC §4.4.4; plan item 10 S24), shown under the panel for a
+// Flywheel extras of Measure automatically, shown under the panel for a
 // flywheel:
 //   Speed-up (first-order ID): from a finished STEP (the panel's quick step) or MAX_SPEED run of this flywheel, whichever
 //     card ran it: K, τ, kV = 1/K, and kA = τ/K (tuning/characterize/flywheelId.ts over firstOrder.ts), the guards' refusals

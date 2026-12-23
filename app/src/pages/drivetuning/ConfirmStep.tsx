@@ -1,4 +1,4 @@
-// Drive Tuning, step 4: Confirm and try it (item 7 plan S11d, item 10 S46; DRIVE-TUNING-SPEC §3.7, §5.7).  The
+// Drive Tuning, step 4: Confirm and try it.  The
 // checklist says, with an icon and words each, whether the new values are on the robot, written to the code, and
 // deployed.  The path picker offers the shapes the team's own follower takes (Pedro Pathing 3: Line, Curve,
 // Interpolation, and Hold; Pedro Pathing 2.x: Line, Hold, Circle, and Triangle; Road Runner 1.0: Line and RR spline)
@@ -8,7 +8,7 @@
 // own sentence.  The graph lays their tracking errors over each other.  Revert puts back the values the robot and the
 // code had before Kinetic changed them.
 //
-// One person (SOLO-TESTING-SPEC §4.2): the card has its own "Run route" (one click, a 3 s countdown, then the robot
+// One person: the card has its own "Run route" (one click, a 3 s countdown, then the robot
 // drives the route and ends by itself).  Hold is Walk-up: a longer countdown to reach the robot, no time budget sent (the
 // robot's computed cap, about 16.5 s, is already short), and no power cap (the team follower refuses one below 1).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -97,7 +97,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
   };
   const pickRun = (r: ValidationRun) => {
     setKind(r);
-    // A pick at the laptop makes it the gamepad chord target (SOLO-TESTING-SPEC §2.7).
+    // A pick at the laptop makes it the gamepad chord target.
     useDrivePage.setState({ chordKey: chordKeyFor(shownFollower, r) });
   };
   const runSettings = useRunSettings();

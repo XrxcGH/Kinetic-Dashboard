@@ -11,7 +11,7 @@
 // bounds gets a range slider in the full editor.  The editor is locked (with the reason) while the robot code locks
 // live tuning, and while an OpMode runs for a field declared with whileRunning = false.
 // TunableSourceBadge and TunableSourceNote: where the field was found (Kinetic, FTC Dashboard @Config, or Panels
-// @Configurable), in words, and the note on a field that FTC Dashboard can change too (INTEROP-SPEC §6.4).
+// @Configurable), in words, and the note on a field that FTC Dashboard can change too.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { LIVE_TUNING_TOPIC, type TopicInfo, type TunableField } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -444,7 +444,7 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
 // ------------------------------------------------------------------------------------------------ fixed length
 
 /**
- * Whether a 1-D array field offers add and remove (item 7c C10, S30): a field with `fixedLength` (an OpenCV Scalar or
+ * Whether a 1-D array field offers add and remove: a field with `fixedLength` (an OpenCV Scalar or
  * Rect, or a final 1-D array) keeps its length, so it offers neither and says why in words where the add control was;
  * every other array keeps both.  Pure (tests/vision/tunableFixedLength.test.mjs).
  */

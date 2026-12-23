@@ -1,4 +1,4 @@
-// The 3D Field page's Render mode row (ROBOT3D-SPEC §3b, K12-30 readout; lane r3-perf): picks Cinematic, Standard, or
+// The 3D Field page's Render mode row (K12-30 readout; lane r3-perf): picks Cinematic, Standard, or
 // Low power for the page's view and shows the measured frame rate and frame time ("58 fps · 17 ms"), or "Idle" while
 // the view redraws only on a change. Mounted once in ViewToolbar.tsx.
 //
