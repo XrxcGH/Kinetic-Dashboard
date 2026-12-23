@@ -287,7 +287,7 @@ final class TemplateRobot {
             Kinetic.tunables(constants); // the template's Robot.create does the same once
         }
         odometry = Kinetic.odometry(ODOMETRY).publishHeading(true);
-        drive = Kinetic.drive(DRIVE).velocityUnits("ticks/s");
+        drive = Kinetic.drive(DRIVE).type(KineticDrive.Type.MECANUM).velocityUnits("ticks/s");
         vision = Kinetic.vision(VISION).inInches().poseDegrees(false).frame(KineticFrames.FTC);
         Kinetic.driveMode(defaultMode());
         if (sim.vision.simLayoutTags != null) sim.vision.useTagLayout(sim.vision.simLayoutTags);

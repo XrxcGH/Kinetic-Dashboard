@@ -238,6 +238,7 @@ public class TemplateProfileTest {
         }
         assertEquals(Boolean.TRUE, topics.get("Vision/valid").value());
         assertEquals("ftc", topics.get("Field/Vision").meta().get("frame"));
+        assertEquals("mecanum", topics.get("Drive/frontLeft/power").meta().get("driveType"));
         assertEquals("heading", topics.get("Robot/HeadingDeg").meta().get("role"));
     }
 
